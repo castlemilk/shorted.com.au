@@ -29,6 +29,15 @@ func TestCollectPaginatesJobsExecutionsAndSchedules(t *testing.T) {
 		path := r.URL.Path
 		token := r.URL.Query().Get("pageToken")
 		calls[path+"?"+token]++
+		fields := r.URL.Query().Get("fields")
+		for _, excluded := range []string{"template", "env", "headers", "body"} {
+			if strings.Contains(fields, excluded) {
+				t.Errorf("inventory read requested %q in %q", excluded, fields)
+			}
+		}
+		if !strings.Contains(fields, "nextPageToken") {
+			t.Errorf("missing field selection for paginated request %s", path)
+		}
 		switch {
 		case strings.Contains(path, "/executions"):
 			if token == "" {
@@ -118,10 +127,12 @@ func TestReadTargetRequiresRegionForDuplicatesAndAllowsRetired(t *testing.T) {
 }
 func TestPendingAndMultipleActiveExecutions(t *testing.T) {
 	st := &JobStatus{}
-	applyExecutions(st, []*run.GoogleCloudRunV2Execution{
+	var history executionHistory
+	history.addPage([]*run.GoogleCloudRunV2Execution{
 		{Name: "job-pending", CreateTime: time.Now().UTC().Format(time.RFC3339)},
 		{Name: "job-running", StartTime: time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), RunningCount: 3},
-	})
+	}, time.Now())
+	history.apply(st)
 	if len(st.RunningExecutions) != 2 {
 		t.Fatalf("%+v", st)
 	}
@@ -136,5 +147,29 @@ func TestSchedulerTargetsRegionNotDisplayName(t *testing.T) {
 	mergeSchedulers(jobs, &order, []*cloudscheduler.Job{{Name: "projects/proj/locations/australia-southeast1/jobs/editorial-daily", State: "ENABLED", Schedule: "0 1 * * *", HttpTarget: &cloudscheduler.HttpTarget{Uri: "https://australia-southeast2-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/proj/jobs/shorted-news:run"}}})
 	if len(jobs["shorted-news"].Triggers) != 0 || len(jobs["australia-southeast2/shorted-news"].Triggers) != 1 || len(order) != 2 {
 		t.Fatalf("scheduler matched wrong region: %+v", jobs)
+	}
+}
+
+func TestExecutionHistoryAcrossPageBoundaries(t *testing.T) {
+	start := "2026-12-01T12:00:00Z"
+	fraction := "2026-12-01T12:00:00.125Z"
+	var h executionHistory
+	h.addPage([]*run.GoogleCloudRunV2Execution{
+		{Name: "old", StartTime: start, SucceededCount: 1},
+		{Name: "ongoing", StartTime: "2026-12-01T11:00:00Z", RunningCount: 1},
+	}, time.Now())
+	h.addPage([]*run.GoogleCloudRunV2Execution{
+		nil,
+		{Name: "new", StartTime: fraction, CompletionTime: "2026-12-01T12:00:10.125Z", FailedCount: 1},
+		{Name: "tie", StartTime: fraction, FailedCount: 1},
+		{Name: "pending", CreateTime: "2026-12-01T11:01:00Z"},
+	}, time.Now())
+	var got JobStatus
+	h.apply(&got)
+	if got.ExecutionName != "new" || got.LastRunStatus != "failed" || got.DurationSeconds != 10 || got.LastSuccessAt != start {
+		t.Fatalf("unexpected latest run: %+v", got)
+	}
+	if len(got.RunningExecutions) != 2 || got.RunningExecution != "pending" || got.RunningExecutions[1].ExecutionName != "ongoing" {
+		t.Fatalf("unexpected active runs: %+v", got.RunningExecutions)
 	}
 }

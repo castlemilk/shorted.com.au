@@ -89,7 +89,9 @@ func TestApplyExecutionsPicksNewestAndLastSuccess(t *testing.T) {
 		{Name: "p/newest-failed", StartTime: "2026-06-21T10:00:00Z", CompletionTime: "2026-06-21T10:01:00Z", FailedCount: 1},
 		{Name: "p/mid-success", StartTime: "2026-06-20T10:00:00Z", CompletionTime: "2026-06-20T10:06:00Z", SucceededCount: 1},
 	}
-	applyExecutions(st, execs)
+	var history executionHistory
+	history.addPage(execs, time.Now())
+	history.apply(st)
 
 	if st.ExecutionName != "newest-failed" {
 		t.Errorf("latest exec = %q, want newest-failed", st.ExecutionName)
