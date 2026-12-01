@@ -74,11 +74,11 @@ while IFS= read -r -d '' path; do
       ;;
   esac
   case "$path" in
-    Makefile|proto/*|api/schema/*|services/go.mod|services/go.sum|services/cmd/openapi-postprocess/*|\
+    Makefile|package.json|package-lock.json|proto/*|api/schema/*|services/go.mod|services/go.sum|services/cmd/openapi-postprocess/*|\
     services/gen/proto/*|services/pkg/protovisibility/*|sdks/java/*|web/package.json|web/package-lock.json|web/.npmrc|\
     web/scripts/generate-api-markdown.mjs|web/scripts/generate-private-docs.mjs|docs/mcp-admin.md|web/docs/*|\
     web/public/openapi.json|web/public/openapi.yaml|web/public/docs/*|web/src/server/private-docs/*|web/src/gen/*|\
-    scripts/tests/openapi-drift.test.mjs)
+    scripts/generate-openapi-spec.mjs|scripts/tests/openapi-drift.test.mjs)
       openapi=true
       matched=true
       ;;
@@ -88,7 +88,7 @@ while IFS= read -r -d '' path; do
   # receipts. The specialized jobs match first, including their docs inputs.
   case "$path" in
     services/*|web/*|scripts/*|test/integration/*|supabase/*|analysis/sql/*|.github/workflows/*|\
-    docs/*|CLAUDE.md|Taskfile.yml|docker-bake.hcl|package.json|package-lock.json|output/article-covers/*|\
+    docs/*|CLAUDE.md|Taskfile.yml|docker-bake.hcl|output/article-covers/*|\
     output/news-heroes/*|.claude/skills/newsroom/*|vercel.json)
       matched=true
       ;;
