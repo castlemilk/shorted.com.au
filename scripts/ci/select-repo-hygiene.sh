@@ -88,7 +88,7 @@ while IFS= read -r -d '' path; do
   # receipts. The specialized jobs match first, including their docs inputs.
   case "$path" in
     services/*|web/*|scripts/*|test/integration/*|supabase/*|analysis/sql/*|.github/workflows/*|\
-    docs/*|CLAUDE.md|Taskfile.yml|docker-bake.hcl|output/article-covers/*|\
+    .github/actions/extended-failure-issue/action.yml|docs/*|CLAUDE.md|Taskfile.yml|docker-bake.hcl|output/article-covers/*|\
     output/news-heroes/*|.claude/skills/newsroom/*|vercel.json)
       matched=true
       ;;

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 
-const yaml = readFileSync(new URL("./action.yml", import.meta.url), "utf8");
+const yaml = readFileSync(new URL("../../.github/actions/extended-failure-issue/action.yml", import.meta.url), "utf8");
 // Execute the github-script bodies shipped in the action, with a fake Issues API.
 const scripts = [...yaml.matchAll(/^        script: \|\n((?:^          .*\n)+)/gm)]
   .map(([, script]) => script);

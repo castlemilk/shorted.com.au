@@ -74,6 +74,8 @@ for (const [path, expected] of [
   ["docs/mcp-admin.md", ["openapi"]],
   [".github/workflows/repo-hygiene.yml", all],
   ["scripts/ci/select-repo-hygiene.sh", all],
+  [".github/actions/extended-failure-issue/action.yml", []],
+  ["scripts/tests/extended-failure-issue.test.mjs", []],
   ["package.json", ["openapi"]],
   ["package-lock.json", ["openapi"]],
   ["scripts/generate-openapi-spec.mjs", ["openapi"]],
@@ -100,6 +102,19 @@ test("the workflow admits changes to the OpenAPI generator and its root inputs",
   for (const input of ["scripts/generate-openapi-spec.mjs", "package.json", "package-lock.json", "docs/mcp-admin.md"]) {
     assert.equal(paths.filter((path) => path === input).length, 1, input);
   }
+});
+
+test("the always-on hygiene guard admits and runs the extended issue action contract", () => {
+  const action = ".github/actions/extended-failure-issue/action.yml";
+  const contract = "scripts/tests/extended-failure-issue.test.mjs";
+  const paths = workflow.on.pull_request.paths;
+  assert.ok(paths.includes(action));
+  assert.ok(paths.includes(contract));
+
+  const guard = workflow.jobs["portal-content-provenance"];
+  assert.equal(guard.if, undefined);
+  const tooling = guard.steps.find(({ name }) => name === "Test repository hygiene tooling");
+  assert.ok(tooling.run.split(/\s+/).includes(contract));
 });
 
 test("uses the PR merge base and the exact event head from a shallow checkout", (t) => {
