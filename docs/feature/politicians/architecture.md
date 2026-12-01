@@ -29,35 +29,13 @@ Senators' Interests** (Senate), published as PDFs by aph.gov.au.
 Measured against the live site during design (2026-07-25). Several contradict the
 obvious guess — **do not "simplify" them away.**
 
-### 1.1 The WAF is inverted
+### 1.1 Directory discovery and public statement access
 
-| Request | Result |
-|---|---|
-| **No `User-Agent` header at all** | **200 OK** |
-| Real Chrome UA string | 200 OK |
-| `shorted-data/1.0 (+https://shorted.com.au)` | **403 WAF block** |
-| `Mozilla/5.0` | **403** |
-| `Mozilla/5.0 (compatible; shorted-politics/1.0; +https://shorted.com.au)` | **403** |
-
-APH allowlists specific real-browser UA tokens and 403s everything else. The
-honest-identifier convention that works for ABS (`absdata.UserAgent`) **fails
-here**.
-
-**Our posture — omit `User-Agent`, self-identify out-of-band:**
-
-```
-(no User-Agent header)
-From: ops@shorted.com.au
-X-Crawler-Contact: https://shorted.com.au
-```
-
-Verified 200 on both listing pages and PDFs. **Do not spoof a browser UA** — that
-would be WAF evasion, against the `lobbyists.go` "never bypass a block" rule.
-`robots.txt` is `Allow: /` with 4 Disallow paths (events calendar, watch
-parliament), none touching the register, and no `Crawl-delay`.
-
-A 403 is therefore a **real signal** (policy change), never something to retry
-around. It gets its own freshness alarm.
+The collector identifies itself with a Shorted User-Agent and contact details on
+every APH request. On 2026-12-01 the directory returned HTTP 403, while a
+previously listed House document on the public statement API returned a PDF.
+A document check can establish that a known statement is current. Only a
+successful directory read establishes which members and statements are listed.
 
 ### 1.2 House of Representatives — structured HTML tables
 
@@ -342,7 +320,7 @@ Corollary: **Go never parses a PDF.** Page count and text-vs-scan classification
 are a Python stage (`--stage classify`), not fetch-time.
 
 ```
-aph.gov.au ──(no-UA + From:)──► influence-collector -mode register-discover
+aph.gov.au ──(Shorted User-Agent + From:)──► influence-collector -mode register-discover
                                     │  scrape 5 House tables + Senate volumes
                                     ▼
                               register_documents   ← the crawl cursor
@@ -838,7 +816,7 @@ alarm → workflow fails → GitHub notifies.
 
 | Check | Alarms when | Why it is otherwise silent |
 |---|---|---|
-| `aph-waf` | any document has `http_status = 403` | APH revoking the no-UA posture makes every fetch fail while nothing else looks wrong — the corpus just stops growing |
+| `aph-waf` | any document has `http_status = 403` | APH declined a document request. Investigate access with the publisher. |
 | `aph-staleness` | newest fetch > 28 days | the crawl stopped, for any reason |
 | `aph-extract-backlog` | text documents fetched but unparsed > 14 days | unparsed documents render as a member simply having fewer entries |
 
@@ -847,9 +825,7 @@ vision tier by design, and alarming on them would keep the check permanently red
 and train the operator to ignore it. Per-parliament coverage is reported as INFO
 and never fails the run.
 
-**On an `aph-waf` alarm, do not send a browser User-Agent.** That is WAF evasion.
-Re-probe the no-UA posture by hand; if it is genuinely revoked, stop crawling and
-contact the publisher. The alarm text says so at the point of failure.
+On an `aph-waf` alarm, stop requests to the denied source and contact the publisher.
 
 ### 5.4 Known gap: the CI prod-deploy bootstrap still runs `go run`
 

@@ -7,10 +7,8 @@
 #
 # Alarms, each for a failure that is otherwise SILENT:
 #
-#   aph-waf              a 403 means APH may have revoked the no-User-Agent
-#                        posture the crawl depends on. NEVER work around this by
-#                        spoofing a browser UA — that is WAF evasion. Re-probe by
-#                        hand and, if it is genuinely revoked, stop crawling.
+#   aph-waf              APH declined a document request. Stop the crawl and
+#                        check access with the publisher.
 #   aph-staleness        listing not read for 28 days = the crawl stopped.
 #                        The register crawl modes are OPERATOR-RUN and never
 #                        scheduled (see the influence-collector module header),

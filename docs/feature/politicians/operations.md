@@ -94,6 +94,21 @@ with `grep -v '^SET transaction_timeout'`.
 Caveat: `storage_uri` then points at the operator machine, so a prod **re-extract**
 needs a `register-fetch` first to populate the GCS bucket.
 
+## Recheck a published House statement
+
+Use the collector's existing operator credentials. Preview the oldest eligible
+document with `shorted influence -mode register-refresh`. To check one known
+document, set `REGISTER_DRY_RUN=false` and supply `-register-document-url` with
+the exact published URL from the manifest. For a small batch, omit the URL and
+set `-register-limit` (default 1, maximum 32). Documents become due seven days
+after their last successful fetch.
+
+The collector streams the PDF through SHA-256. Matching bytes advance the
+document's check time. Changed bytes enter the existing fetch queue and should
+go through fetch, classify, extract and load as described below. A failed
+request stops the batch. The listing timestamp and discovery alarm keep tracking
+the most recent successful directory read.
+
 ## The freshness sentinel
 
 `.github/workflows/register-freshness.yml` runs `-mode register-freshness` as a
@@ -121,7 +136,7 @@ gcloud logging read \
 
 | Check | Fires when | What it means |
 |---|---|---|
-| `aph-waf` | any document currently on HTTP 403 | APH may have revoked the no-UA posture. **Never** work around it with a browser UA — re-probe by hand, and stop crawling if it is real |
+| `aph-waf` | any document currently on HTTP 403 | Stop requests to the denied source and check access with the publisher |
 | `aph-staleness` | the listing has not been read for 28 days (`last_listed_at`; rows older than 000123 fall back to `fetched_at`) | `register-discover` has stopped running |
 | `aph-fetch-backlog` | documents still queued 7 days after the listing that queued them was read | discover runs, fetch does not |
 | `aph-extract-backlog` | fetched text documents whose **current bytes** have no extraction for 14 days | the extractor is not draining (scans and superseded rows excluded) |

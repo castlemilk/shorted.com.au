@@ -150,9 +150,11 @@ func prepare(in Inputs, s spec.Spec, r spec.Recipe, keepAll bool) (plan, error) 
 	}
 	eligible := make([]int, n)
 	triggered := make(map[string]bool)
+	var cands []engine.Candidate
 	for k, t := range dates {
 		regime := features.Regime(mkt.XJO, t)
-		var cands []engine.Candidate
+		clear(cands)
+		cands = cands[:0]
 		for _, code := range codes {
 			c, bad := idx.CandidateAt(code, t)
 			if bad != nil {

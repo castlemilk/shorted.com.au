@@ -6,26 +6,8 @@ package influence
 // aph_fetch.go; parsing PDFs happens in services/report-extractor (Go never
 // parses a PDF here).
 //
-// # The User-Agent situation (read before changing any header)
-//
-// APH sits behind a WAF that ALLOWLISTS real-browser User-Agent tokens and 403s
-// everything else. Measured 2026-07-25:
-//
-//	no User-Agent header at all ............................ 200
-//	Chrome UA string ...................................... 200
-//	"shorted-data/1.0 (+https://shorted.com.au)" .......... 403
-//	"Mozilla/5.0" ......................................... 403
-//	"Mozilla/5.0 (compatible; shorted-politics/1.0; +...)" . 403
-//
-// So the honest-identifier convention that works for ABS (absdata.UserAgent)
-// FAILS here, and the only non-deceptive option that works is to send no
-// User-Agent at all and identify ourselves out-of-band via From and a contact
-// header. We deliberately do NOT spoof a browser token: that would be WAF
-// evasion, which this package refuses to do (see errSourceUnavailable in
-// lobbyists.go — a block is a signal, never something to route around).
-//
-// robots.txt is `Allow: /` with four Disallow paths (events calendar, watch
-// parliament), none of which touch the register, and no Crawl-delay.
+// Requests identify the Shorted collector and include an operator contact.
+// Directory discovery and individual document retrieval report access failures independently.
 //
 // # Identity
 //
@@ -63,7 +45,8 @@ const (
 	houseRegisterPath = "/Senators_and_Members/Members/Register"
 	senateVolumesPath = "/Parliamentary_Business/Committees/Senate/Senators_Interests/Tabled_volumes"
 
-	// Out-of-band self-identification, since we cannot send a User-Agent.
+	// Identify the collector and its operator on each APH request.
+	registerUserAgent    = "Shorted-InfluenceCollector/1.0 (+https://shorted.com.au)"
 	registerContactEmail = "ops@shorted.com.au"
 	registerContactURL   = "https://shorted.com.au"
 
@@ -107,26 +90,13 @@ type RegisterDocument struct {
 	StatementsOnly  *bool
 }
 
-// newAPHRequest builds a request that sends NO User-Agent (see the file header)
-// while still identifying us via From and a contact header.
-//
-// net/http substitutes "Go-http-client/1.1" only when the User-Agent key is
-// ABSENT — and that default is itself 403'd by APH (measured). Assigning nil to
-// the map key suppresses the header entirely. Setting it to "" also works, but
-// nil states the intent unambiguously and cannot be mistaken for an accidental
-// empty value.
-//
-// Verified live 2026-07-25 against the House listing page:
-//
-//	Go default (header untouched) .......... 403
-//	Header.Set("User-Agent", "") ........... 200
-//	Header["User-Agent"] = nil ............. 200
+// newAPHRequest identifies the collector consistently on listing and document requests.
 func newAPHRequest(ctx context.Context, rawURL string) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header["User-Agent"] = nil
+	req.Header.Set("User-Agent", registerUserAgent)
 	req.Header.Set("From", registerContactEmail)
 	req.Header.Set("X-Crawler-Contact", registerContactURL)
 	req.Header.Set("Accept-Language", "en-AU,en;q=0.9")
@@ -198,8 +168,7 @@ var listedSizeRe = regexp.MustCompile(`(?i)^\d+(\.\d+)?\s*[KMG]B$`)
 // registerAPIHost serves member statements for the current parliament. APH moved
 // the 48th Parliament register onto it in 2026 (147 of 151 rows by 2026-09-15);
 // the listing page on www.aph.gov.au still carries the table, and each row's
-// download link now points here. It returns application/pdf to the same
-// no-User-Agent request the rest of the crawl makes (measured 2026-09-15).
+// download link now points here. The collector can fetch published PDFs from this host directly.
 const registerAPIHost = "interests-register-api-public.aph.gov.au"
 
 // houseStatementAPIRe matches /api/members/{member id}/statement/{parliament}.
