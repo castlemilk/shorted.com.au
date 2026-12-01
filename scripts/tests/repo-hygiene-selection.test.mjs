@@ -74,7 +74,12 @@ for (const [path, expected] of [
   ["docs/mcp-admin.md", ["openapi"]],
   [".github/workflows/repo-hygiene.yml", all],
   ["scripts/ci/select-repo-hygiene.sh", all],
-  ["package-lock.json", []],
+  ["package.json", ["openapi"]],
+  ["package-lock.json", ["openapi"]],
+  ["scripts/generate-openapi-spec.mjs", ["openapi"]],
+  ["services/gen/proto/go/shorts/v1alpha1/stock.pb.go", ["openapi"]],
+  ["services/pkg/protovisibility/visibility.go", ["openapi"]],
+  ["web/src/server/private-docs/private-api.md", ["openapi"]],
   [".node-version", all],
   [".github/workflows/terraform-deploy.yml", ["chart"]],
   ["docs/observability/flaggr-browser.md", []],
@@ -89,6 +94,13 @@ for (const [path, expected] of [
     assert.deepEqual(select(t, directory, base, commit()), expected);
   });
 }
+
+test("the workflow admits changes to the OpenAPI generator and its root inputs", () => {
+  const paths = workflow.on.pull_request.paths;
+  for (const input of ["scripts/generate-openapi-spec.mjs", "package.json", "package-lock.json", "docs/mcp-admin.md"]) {
+    assert.equal(paths.filter((path) => path === input).length, 1, input);
+  }
+});
 
 test("uses the PR merge base and the exact event head from a shallow checkout", (t) => {
   const { directory, write, commit } = fixture(t);
