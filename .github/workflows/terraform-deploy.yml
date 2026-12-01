@@ -23,6 +23,10 @@ env:
   GOPRIVATE: github.com/skunkworq/*
   GONOSUMCHECK: github.com/skunkworq/*
   GONOSUMDB: github.com/skunkworq/*
+  # Public deployment coordinates, shared without going through job outputs.
+  GCP_PROJECT_ID: rosy-clover-477102-t5
+  GCP_WIP_PROVIDER: projects/334313144667/locations/global/workloadIdentityPools/github-pool/providers/cuttlefish
+  GCP_SERVICE_ACCOUNT: github-actions-sa@rosy-clover-477102-t5.iam.gserviceaccount.com
   GCP_REGION: australia-southeast2
   ARTIFACT_REGISTRY: australia-southeast2-docker.pkg.dev
   TF_VERSION: "1.14.6"  # >=1.8 required for cross-type moved blocks (Cloudflare v5 migration)
@@ -43,11 +47,8 @@ jobs:
     timeout-minutes: 150
     outputs:
       environment: ${{ steps.set-env.outputs.environment }}
-      project-id: ${{ steps.set-env.outputs.project-id }}
       image-tag: ${{ steps.set-env.outputs.image-tag }}
       commit-sha: ${{ steps.set-env.outputs.commit-sha }}
-      wip-provider: ${{ steps.set-env.outputs.wip-provider }}
-      sa-email: ${{ steps.set-env.outputs.sa-email }}
     steps:
       - name: Determine environment
         id: set-env
@@ -58,9 +59,6 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           echo "environment=prod" >> "$GITHUB_OUTPUT"
-          echo "project-id=rosy-clover-477102-t5" >> "$GITHUB_OUTPUT"
-          echo "wip-provider=projects/334313144667/locations/global/workloadIdentityPools/github-pool/providers/cuttlefish" >> "$GITHUB_OUTPUT"
-          echo "sa-email=github-actions-sa@rosy-clover-477102-t5.iam.gserviceaccount.com" >> "$GITHUB_OUTPUT"
 
           if [ "${EVENT_NAME}" == "pull_request" ]; then
             echo "image-tag=pr-${PR_NUMBER}" >> "$GITHUB_OUTPUT"
@@ -219,8 +217,8 @@ jobs:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v3
         with:
-          workload_identity_provider: ${{ needs.determine-environment.outputs.wip-provider }}
-          service_account: ${{ needs.determine-environment.outputs.sa-email }}
+          workload_identity_provider: ${{ env.GCP_WIP_PROVIDER }}
+          service_account: ${{ env.GCP_SERVICE_ACCOUNT }}
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v3
@@ -247,7 +245,7 @@ jobs:
       # Image names, tags and all release gates remain unchanged.
       - name: Build and push all images
         env:
-          REGISTRY: ${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted
+          REGISTRY: ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted
           IMAGE_TAG: ${{ needs.determine-environment.outputs.image-tag }}
           PLATFORM: linux/amd64
           STEALTH_PAT: ${{ secrets.STEALTH_PAT }}
@@ -274,8 +272,8 @@ jobs:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v3
         with:
-          workload_identity_provider: ${{ needs.determine-environment.outputs.wip-provider }}
-          service_account: ${{ needs.determine-environment.outputs.sa-email }}
+          workload_identity_provider: ${{ env.GCP_WIP_PROVIDER }}
+          service_account: ${{ env.GCP_SERVICE_ACCOUNT }}
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v3
@@ -296,7 +294,7 @@ jobs:
         if: steps.cuttlefish-login.outcome == 'success'
         continue-on-error: true
         env:
-          SRC_REGISTRY: ${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted
+          SRC_REGISTRY: ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted
           DST_REGISTRY: cuttlefish-registry.benebsworth.com/shorted
           IMAGE_TAG: ${{ needs.determine-environment.outputs.image-tag }}
         run: |
@@ -371,8 +369,8 @@ jobs:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v3
         with:
-          workload_identity_provider: ${{ needs.determine-environment.outputs.wip-provider }}
-          service_account: ${{ needs.determine-environment.outputs.sa-email }}
+          workload_identity_provider: ${{ env.GCP_WIP_PROVIDER }}
+          service_account: ${{ env.GCP_SERVICE_ACCOUNT }}
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v3
@@ -386,7 +384,6 @@ jobs:
       - name: Ensure secrets exist in Secret Manager
         if: github.event_name != 'pull_request'
         env:
-          GCP_PROJECT_ID: ${{ needs.determine-environment.outputs.project-id }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           # The chat service has its own Gemini key (rotated 2026-10-24 after the
@@ -507,20 +504,20 @@ jobs:
         run: |
           terraform plan \
             -lock=${{ github.event_name == 'pull_request' && 'false' || 'true' }} \
-            -var="stock_price_ingestion_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/stock-price-ingestion:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="shorts_api_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/shorts:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="chat_service_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/chat-service:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="asx_discovery_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/asx-discovery:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="market_data_sync_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/market-data-sync:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="market_data_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/market-data:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="enrichment_processor_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/enrichment-processor:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="weekly_report_generator_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/weekly-report-generator:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="house_price_collector_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/house-price-collector:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="shorted_jobs_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/shorted-jobs:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="shorted_jobs_browser_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/shorted-jobs-browser:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="signals_collector_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/signals-collector:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="report_extractor_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/report-extractor:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="take_writer_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/take-writer:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="stock_price_ingestion_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/stock-price-ingestion:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="shorts_api_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/shorts:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="chat_service_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/chat-service:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="asx_discovery_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/asx-discovery:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="market_data_sync_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/market-data-sync:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="market_data_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/market-data:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="enrichment_processor_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/enrichment-processor:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="weekly_report_generator_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/weekly-report-generator:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="house_price_collector_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/house-price-collector:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="shorted_jobs_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/shorted-jobs:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="shorted_jobs_browser_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/shorted-jobs-browser:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="signals_collector_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/signals-collector:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="report_extractor_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/report-extractor:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="take_writer_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/take-writer:${{ needs.determine-environment.outputs.image-tag }}" \
             -out=tfplan
         # No continue-on-error: a failing plan must fail the PR check. This was
         # advisory-only for months and silently swallowed a missing-variable
@@ -563,7 +560,7 @@ jobs:
             </details>
 
             *Environment: ${{ needs.determine-environment.outputs.environment }}*
-            *Project: ${{ needs.determine-environment.outputs.project-id }}*
+            *Project: ${{ env.GCP_PROJECT_ID }}*
             *Image Tag: ${{ needs.determine-environment.outputs.image-tag }}*
             `;
 
@@ -580,7 +577,7 @@ jobs:
           echo "## 🔍 Terraform Plan Only (Dry Run)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**Environment:** ${{ needs.determine-environment.outputs.environment }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Project:** ${{ needs.determine-environment.outputs.project-id }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Project:** ${{ env.GCP_PROJECT_ID }}" >> $GITHUB_STEP_SUMMARY
           echo "**Image Tag:** ${{ needs.determine-environment.outputs.image-tag }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "✅ **Plan completed successfully** - No changes were applied." >> $GITHUB_STEP_SUMMARY
@@ -647,8 +644,8 @@ jobs:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v3
         with:
-          workload_identity_provider: ${{ needs.determine-environment.outputs.wip-provider }}
-          service_account: ${{ needs.determine-environment.outputs.sa-email }}
+          workload_identity_provider: ${{ env.GCP_WIP_PROVIDER }}
+          service_account: ${{ env.GCP_SERVICE_ACCOUNT }}
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v3
@@ -661,7 +658,6 @@ jobs:
 
       - name: Ensure all secrets exist in Secret Manager
         env:
-          GCP_PROJECT_ID: ${{ needs.determine-environment.outputs.project-id }}
           ENVIRONMENT: ${{ needs.determine-environment.outputs.environment }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -1242,20 +1238,20 @@ jobs:
           # Save a fresh, refreshed plan using the same release inputs. Neither
           # the plan nor its JSON/logs may be uploaded or printed.
           if ! terraform plan -input=false -out="$plan_dir/release.tfplan" \
-            -var="stock_price_ingestion_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/stock-price-ingestion:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="shorts_api_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/shorts:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="chat_service_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/chat-service:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="asx_discovery_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/asx-discovery:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="market_data_sync_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/market-data-sync:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="market_data_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/market-data:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="enrichment_processor_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/enrichment-processor:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="weekly_report_generator_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/weekly-report-generator:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="house_price_collector_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/house-price-collector:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="shorted_jobs_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/shorted-jobs:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="shorted_jobs_browser_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/shorted-jobs-browser:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="signals_collector_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/signals-collector:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="report_extractor_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/report-extractor:${{ needs.determine-environment.outputs.image-tag }}" \
-            -var="take_writer_image=${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/take-writer:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="stock_price_ingestion_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/stock-price-ingestion:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="shorts_api_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/shorts:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="chat_service_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/chat-service:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="asx_discovery_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/asx-discovery:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="market_data_sync_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/market-data-sync:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="market_data_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/market-data:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="enrichment_processor_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/enrichment-processor:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="weekly_report_generator_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/weekly-report-generator:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="house_price_collector_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/house-price-collector:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="shorted_jobs_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/shorted-jobs:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="shorted_jobs_browser_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/shorted-jobs-browser:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="signals_collector_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/signals-collector:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="report_extractor_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/report-extractor:${{ needs.determine-environment.outputs.image-tag }}" \
+            -var="take_writer_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/take-writer:${{ needs.determine-environment.outputs.image-tag }}" \
             -var="image_tag=${{ needs.determine-environment.outputs.image-tag }}" \
             >"$plan_dir/plan.log" 2>&1; then
             echo "::error::Release planning failed; apply blocked. Reproduce privately for diagnostics."
@@ -1289,7 +1285,6 @@ jobs:
 
       - name: Verify Deployed Services
         env:
-          GCP_PROJECT_ID: ${{ needs.determine-environment.outputs.project-id }}
           GCP_REGION: ${{ env.GCP_REGION }}
         run: |
           echo "🔍 Verifying deployed services..."
@@ -1319,7 +1314,6 @@ jobs:
       # built elsewhere are skipped rather than guessed at.
       - name: Assert running revisions match this commit
         env:
-          GCP_PROJECT_ID: ${{ needs.determine-environment.outputs.project-id }}
           GCP_REGION: ${{ env.GCP_REGION }}
           EXPECTED_TAG: ${{ needs.determine-environment.outputs.image-tag }}
         run: |
@@ -1367,7 +1361,6 @@ jobs:
 
       - name: Enforce minScale=0 on all services
         env:
-          GCP_PROJECT_ID: ${{ needs.determine-environment.outputs.project-id }}
           GCP_REGION: ${{ env.GCP_REGION }}
         run: |
           echo "🛡️ Cost guardrail: verifying all services have minScale=0..."
@@ -1431,7 +1424,7 @@ jobs:
           echo "## 🚀 Deployment Complete" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**Environment:** ${{ needs.determine-environment.outputs.environment }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Project:** ${{ needs.determine-environment.outputs.project-id }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Project:** ${{ env.GCP_PROJECT_ID }}" >> $GITHUB_STEP_SUMMARY
           echo "**Image Tag:** ${{ needs.determine-environment.outputs.image-tag }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "### 🌐 Service URLs" >> $GITHUB_STEP_SUMMARY
@@ -1609,8 +1602,8 @@ jobs:
         if: ${{ success() && steps.release-check.outputs.promote == 'true' }}
         uses: google-github-actions/auth@v3
         with:
-          workload_identity_provider: ${{ needs.determine-environment.outputs.wip-provider }}
-          service_account: ${{ needs.determine-environment.outputs.sa-email }}
+          workload_identity_provider: ${{ env.GCP_WIP_PROVIDER }}
+          service_account: ${{ env.GCP_SERVICE_ACCOUNT }}
 
       - name: Set up Cloud SDK
         if: ${{ success() && steps.release-check.outputs.promote == 'true' }}
@@ -1622,7 +1615,6 @@ jobs:
         env:
           TERRAFORM_SHORTS_URL: ${{ needs.terraform-apply.outputs.shorts-url }}
           TERRAFORM_MARKET_DATA_URL: ${{ needs.terraform-apply.outputs.market-data-url }}
-          GCP_PROJECT_ID: ${{ needs.determine-environment.outputs.project-id }}
         run: |
           # Use terraform output if available, otherwise query from gcloud
           SHORTS_URL="$TERRAFORM_SHORTS_URL"

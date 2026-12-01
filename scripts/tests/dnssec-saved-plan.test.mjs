@@ -106,7 +106,7 @@ test('image values retain registry/project/image-tag provenance',()=>{
  const vars=[...run.matchAll(/-var="([^=]+)=([^"\n]+)"/g)].map(x=>[x[1],x[2]]);
  const images=['stock-price-ingestion','shorts','chat-service','asx-discovery','market-data-sync','market-data','enrichment-processor','weekly-report-generator','house-price-collector','shorted-jobs','shorted-jobs-browser','signals-collector','report-extractor','take-writer'];
  assert.equal(vars.length,15);
- for(let i=0;i<images.length;i++)assert.equal(vars[i][1], '${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted/'+images[i]+':${{ needs.determine-environment.outputs.image-tag }}');
+ for(let i=0;i<images.length;i++)assert.equal(vars[i][1], '${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/'+images[i]+':${{ needs.determine-environment.outputs.image-tag }}');
  assert.deepEqual(vars[14],['image_tag','${{ needs.determine-environment.outputs.image-tag }}']);
 });
 test('test and job gates remain enforced, with no unguarded apply',()=>{

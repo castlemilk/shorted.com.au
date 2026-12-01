@@ -52,6 +52,24 @@ test("Terraform jobs install the Cloud SDK before their first gcloud consumer", 
   }
 });
 
+test("deployment uses the static production identity without forwarding it in job outputs", () => {
+  assert.equal(workflow.env.GCP_PROJECT_ID, "rosy-clover-477102-t5");
+  assert.equal(workflow.env.GCP_WIP_PROVIDER,
+    "projects/334313144667/locations/global/workloadIdentityPools/github-pool/providers/cuttlefish");
+  assert.equal(workflow.env.GCP_SERVICE_ACCOUNT,
+    "github-actions-sa@rosy-clover-477102-t5.iam.gserviceaccount.com");
+  assert.doesNotMatch(workflowSource, /outputs\.(?:project-id|wip-provider|sa-email)\b/);
+
+  const auth = Object.values(workflow.jobs).flatMap((job) =>
+    (job.steps ?? []).filter((step) => step.uses === "google-github-actions/auth@v3"),
+  );
+  assert.equal(auth.length, 5);
+  for (const step of auth) {
+    assert.equal(step.with.workload_identity_provider, "${{ env.GCP_WIP_PROVIDER }}");
+    assert.equal(step.with.service_account, "${{ env.GCP_SERVICE_ACCOUNT }}");
+  }
+});
+
 function runRevisionAssertion(tag, rows) {
   const assertion = step("terraform-apply", "Assert running revisions match this commit");
   return spawnSync("bash", ["-c", `gcloud() { printf '%s\\n' "$MOCK_SERVICE_ROWS"; }
@@ -102,7 +120,7 @@ test("infrastructure CI cannot recreate or authenticate to the retired dev envir
 
   const determine = step("determine-environment", "Determine environment").run;
   assert.match(determine, /environment=prod/);
-  assert.match(determine, /project-id=rosy-clover-477102-t5/);
+  assert.equal(workflow.env.GCP_PROJECT_ID, "rosy-clover-477102-t5");
   assert.doesNotMatch(determine, /environment=dev/);
 
   const ensureSecrets = step(
@@ -127,7 +145,7 @@ test("preflight computes the existing event outputs and validates repository sec
 
   const [determine, validate] = job.steps;
   assert.equal(validate.env.ENVIRONMENT, "${{ steps.set-env.outputs.environment }}");
-  assert.deepEqual(Object.keys(job.outputs), ["environment", "project-id", "image-tag", "commit-sha", "wip-provider", "sa-email"]);
+  assert.deepEqual(Object.keys(job.outputs), ["environment", "image-tag", "commit-sha"]);
   for (const name of Object.keys(job.outputs)) {
     assert.equal(job.outputs[name], "${{ steps.set-env.outputs." + name + " }}");
   }
@@ -166,9 +184,6 @@ test("preflight computes the existing event outputs and validates repository sec
       const outputs = Object.fromEntries(lines(readFileSync(output, "utf8")).map((line) => line.split("=")));
       assert.deepEqual(outputs, {
         environment: "prod", "image-tag": tag, "commit-sha": commit,
-        "project-id": "rosy-clover-477102-t5",
-        "wip-provider": "projects/334313144667/locations/global/workloadIdentityPools/github-pool/providers/cuttlefish",
-        "sa-email": "github-actions-sa@rosy-clover-477102-t5.iam.gserviceaccount.com",
       });
       for (const missing of [null, ...required]) {
         const env = { PATH: process.env.PATH, ENVIRONMENT: outputs.environment, ...secretValues };
@@ -271,7 +286,7 @@ test("every image is published by the shared bake job, and the deploy gates on i
   assert.equal(workflow.jobs["build-ko-images"], undefined, "the ko jobs must stay gone");
   const bake = step("build-images", "Build and push all images");
   assert.match(bake.run, /^python3 scripts\/ci\/publish-images\.py /);
-  assert.equal(bake.env.REGISTRY, "${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted");
+  assert.equal(bake.env.REGISTRY, "${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted");
   assert.equal(bake.env.IMAGE_TAG, "${{ needs.determine-environment.outputs.image-tag }}");
   assert.equal(bake.env.PLATFORM, "linux/amd64");
   assert.equal(bake.env.STEALTH_PAT, "${{ secrets.STEALTH_PAT }}", "the private Go module needs the token as a bake secret");
@@ -625,7 +640,9 @@ function runSyncStep(jobName, stepName, verdict) {
   );
   const stepDef = step(jobName, stepName);
   const env = { PATH: process.env.PATH, GITHUB_WORKSPACE: dir };
-  for (const [key, value] of Object.entries(stepDef.env ?? {})) {
+  for (const [key, value] of Object.entries({
+      ...workflow.env, ...workflow.jobs[jobName].env, ...stepDef.env,
+    })) {
     env[key] = String(value).replace(/\$\{\{[^}]*\}\}/g, `fake-${key.toLowerCase()}`);
   }
   try {
@@ -730,7 +747,9 @@ printf '200'
       GEMINI_VALIDATE_BASE_URL: "http://127.0.0.1:9/v1beta",
       GEMINI_VALIDATE_RETRY_DELAY_SEC: "0",
     };
-    for (const [key, value] of Object.entries(stepDef.env ?? {})) {
+    for (const [key, value] of Object.entries({
+      ...workflow.env, ...workflow.jobs[jobName].env, ...stepDef.env,
+    })) {
       env[key] = String(value).replace(/\$\{\{[^}]*\}\}/g, `fake-${key.toLowerCase()}`);
     }
     Object.assign(env, geminiEnv, extraEnv);
