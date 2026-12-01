@@ -931,7 +931,7 @@ test.shorts:
 .PHONY: test.topshorts.integration
 test.topshorts.integration:
 	@echo "Running top-shorts and sparkline store tests with disposable PostgreSQL"
-	$(SHORTS_STORE_TEST) -v -timeout=5m -run '^Test(FetchTimeSeriesData|TopShorts)' $(SHORTS_STORE_PKG)
+	TOP_SHORTS_REQUIRE_TEST_FIXTURE=1 $(SHORTS_STORE_TEST) -v -short=false -timeout=5m -run '^Test(FetchTimeSeriesData|TopShorts)' $(SHORTS_STORE_PKG)
 
 test.integration:
 	@echo "🧪 Running all integration tests (including market-data)..."

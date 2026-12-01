@@ -470,7 +470,9 @@ test("the local top-shorts target selects both tagged Postgres test families", (
     cwd: join(repoRoot, "services"),
     encoding: "utf8",
   });
+  assert.match(dryRun, /TOP_SHORTS_REQUIRE_TEST_FIXTURE=1 .*\bgo test\b/);
   assert.match(dryRun, /go test .* -tags=integration,testcontainers\b/);
+  assert.match(dryRun, /(?:^| )-short=false(?: |$)/m);
   assert.match(dryRun, /\.\/shorts\/internal\/store\/shorts\//);
   const selector = new RegExp(dryRun.match(/-run '([^']+)'/)?.[1] ?? "(?!)");
   for (const fixture of ["getTopshorts_test.go", "getTopshorts_sparkline_integration_test.go"]) {
