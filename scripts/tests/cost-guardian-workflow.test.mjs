@@ -60,3 +60,9 @@ test("manual destruction can be bounded to one exact secret version range", () =
   assert.match(secretJob, /ARGS\+=\(--destroy-max-version "\$DESTROY_MAX_VERSION"\)/);
   assert.match(secretJob, /ARGS\+=\(--skip-disable\)/);
 });
+
+test("cleanup keeps the Python exit result while removing the temporary inventory", () => {
+  const cleanup = jobBlock("cleanup-artifact-registry", "cleanup-secret-versions");
+  assert.match(cleanup, /trap 'rm -f "\$IN_USE_FILE"' EXIT/);
+  assert.match(cleanup.trimEnd(), /python3 scripts\/prune-artifact-registry\.py "\$REGISTRY" "\$IN_USE_FILE"$/);
+});
