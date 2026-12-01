@@ -84,6 +84,8 @@ def run_attempt(args, expected_packages=None):
         error = error or "retry results did not match the failed packages"
     if case_failures - failed:
         error = error or "Go test failures did not match the reported package results"
+    if status not in {0, 1}:
+        error = error or "Go test exited abnormally"
     if (status == 0) != (not failed and not build_failed):
         error = error or "Go exit status did not match the reported results"
 

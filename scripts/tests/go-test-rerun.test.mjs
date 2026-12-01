@@ -145,7 +145,7 @@ const fs = require("node:fs");
 const args = process.argv.slice(2);
 const retry = args.includes("-count=1");
 fs.appendFileSync("calls", JSON.stringify(args) + "\\n");
-const emit = (record) => console.log(JSON.stringify(record));
+const emit = (record) => fs.writeSync(1, JSON.stringify(record) + "\\n");
 const pkg = retry && process.env.SCENARIO === "wrong-package"
   ? "example.test/other" : "example.test/collector";
 const event = (Action, fields = {}) => emit({Package: pkg, Action, ...fields});
@@ -159,6 +159,11 @@ if (process.env.SCENARIO === "compile") {
   emit({Action: "build-fail", ImportPath: pkg});
   event("fail", {Elapsed: 0, FailedBuild: pkg});
   process.exit(1);
+}
+if (process.env.SCENARIO === "partial-signal" || process.env.SCENARIO === "partial-abnormal") {
+  event("fail", {Elapsed: 0.1});
+  if (process.env.SCENARIO === "partial-signal") process.kill(process.pid, "SIGTERM");
+  else process.exit(2);
 }
 if (process.env.SCENARIO === "case-fail-package-pass" ||
     (retry && process.env.SCENARIO === "retry-subtest-fail-package-pass")) {
@@ -240,6 +245,16 @@ test("an invalid Go report cannot turn either attempt green", (t) => {
     assert.equal(run.status, 1, scenario);
     assert.equal(report.outcome, "invalid_report", scenario);
     assert.ok(report.attempts.at(-1).report_error, scenario);
+  }
+});
+
+test("an abnormal Go exit never retries a partial stream with a package failure", (t) => {
+  for (const scenario of ["partial-signal", "partial-abnormal"]) {
+    const { run, report, calls } = goFixture(t, scenario);
+    assert.equal(run.status, 1, scenario);
+    assert.equal(report.outcome, "invalid_report", scenario);
+    assert.equal(report.attempts[0].report_error, "Go test exited abnormally", scenario);
+    assert.equal(calls.length, 1, scenario);
   }
 });
 
