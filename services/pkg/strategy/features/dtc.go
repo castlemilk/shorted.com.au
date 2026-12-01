@@ -2,6 +2,7 @@ package features
 
 import (
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -30,16 +31,29 @@ const (
 // be covered from. The value is unknown with fewer than 20 priced bars or fewer
 // than 10 traded bars in the window. reason is empty when the value is known.
 func DaysToCover(bars []Bar, asOf civil.Date, positions float64) (value float64, reason string) {
-	window := lastPricedBars(bars, asOf, dtcBars)
-	if len(window) < dtcBars {
-		return 0, ReasonNoVolume
+	end := len(bars)
+	if end > 0 && bars[end-1].Date.After(asOf) {
+		end = sort.Search(end, func(i int) bool { return bars[i].Date.After(asOf) })
+	}
+	// Walk backwards to select the final priced sessions, then add their
+	// volumes oldest first. Floating-point results must match the snapshot.
+	var volumes [dtcBars]float64
+	for i := len(volumes) - 1; i >= 0; i-- {
+		for end > 0 && !validPrice(bars[end-1].Close) {
+			end--
+		}
+		if end == 0 {
+			return 0, ReasonNoVolume
+		}
+		end--
+		volumes[i] = bars[end].Volume
 	}
 	traded := 0
 	sum := 0.0
-	for _, b := range window {
-		if b.Volume > 0 {
+	for _, volume := range volumes {
+		if volume > 0 {
 			traded++
-			sum += b.Volume
+			sum += volume
 		}
 	}
 	if traded < dtcMinTraded {
@@ -136,24 +150,4 @@ func incrementDecimal(s string) string {
 		b[i] = '0'
 	}
 	return "1" + string(b)
-}
-
-// lastPricedBars returns the last n bars dated on or before asOf whose close
-// passes validPrice, in date order. bars must be date ascending. It may return
-// fewer than n when the history holds fewer priced bars.
-func lastPricedBars(bars []Bar, asOf civil.Date, n int) []Bar {
-	end := len(bars)
-	for end > 0 && bars[end-1].Date.After(asOf) {
-		end--
-	}
-	var out []Bar
-	for i := end - 1; i >= 0 && len(out) < n; i-- {
-		if validPrice(bars[i].Close) {
-			out = append(out, bars[i])
-		}
-	}
-	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-		out[i], out[j] = out[j], out[i]
-	}
-	return out
 }

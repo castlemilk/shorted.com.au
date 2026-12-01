@@ -369,22 +369,15 @@ func TestParseAPHDate(t *testing.T) {
 	}
 }
 
-// The whole crawl depends on sending NO User-Agent: APH's WAF allowlists
-// real-browser tokens and 403s everything else, including Go's default. This
-// asserts we never regress into sending one (which would be a silent 403 storm)
-// and never start spoofing a browser (which would be WAF evasion).
-func TestNewAPHRequestSendsNoUserAgentButSelfIdentifies(t *testing.T) {
+// Every request carries the collector identity and contact details.
+func TestNewAPHRequestIdentifiesCollector(t *testing.T) {
 	req, err := newAPHRequest(t.Context(), aphBase+houseRegisterPath)
 	if err != nil {
 		t.Fatalf("newAPHRequest: %v", err)
 	}
 
-	values, present := req.Header["User-Agent"]
-	if !present {
-		t.Fatal("User-Agent key absent: net/http would substitute its default, which APH 403s")
-	}
-	if len(values) != 0 {
-		t.Errorf("User-Agent = %q, want no value at all", values)
+	if got := req.Header.Get("User-Agent"); got != registerUserAgent {
+		t.Errorf("User-Agent = %q", got)
 	}
 	if got := req.Header.Get("From"); got != registerContactEmail {
 		t.Errorf("From = %q, want %q", got, registerContactEmail)
@@ -410,8 +403,8 @@ func TestNewAPHRequestSendsNoUserAgentButSelfIdentifies(t *testing.T) {
 	}
 	_ = resp.Body.Close()
 
-	if ua := seen.Get("User-Agent"); ua != "" {
-		t.Errorf("server saw User-Agent %q; APH would 403 this", ua)
+	if ua := seen.Get("User-Agent"); ua != registerUserAgent {
+		t.Errorf("server saw User-Agent %q, want %q", ua, registerUserAgent)
 	}
 	if seen.Get("From") != registerContactEmail {
 		t.Errorf("server saw From %q", seen.Get("From"))

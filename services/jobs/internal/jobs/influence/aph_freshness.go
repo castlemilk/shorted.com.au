@@ -86,17 +86,13 @@ func collectRegisterFreshness(ctx context.Context, pool *pgxpool.Pool, now time.
 		}
 		checks = append(checks, freshnessCheck{"aph-waf", "ALARM", fmt.Sprintf(
 			"%d document(s) returned HTTP 403 — APH may have changed its WAF policy. "+
-				"Do NOT work around it by spoofing a browser User-Agent. Re-probe the "+
-				"no-UA posture by hand and, if it is genuinely revoked, stop crawling "+
-				"and contact the publisher. Most recent: %s", blocked, url)})
+				"Do NOT work around it by spoofing a browser User-Agent. Stop requests to the denied source and contact the publisher. Most recent: %s", blocked, url)})
 	}
 
 	// --- 2. Staleness -------------------------------------------------------
 	//
-	// Measured on the LISTING clock, not the fetch clock. Since fetch became
-	// incremental (re-queue on update), fetched_at only moves when APH changes a
-	// document, so a crawl that runs faithfully through a quiet recess would read
-	// as a dead one. last_listed_at moves every time discover succeeds. Rows from
+	// Discovery and individual PDF checks have independent clocks. Only
+	// last_listed_at moves every time discover succeeds. Rows from
 	// before that column existed have none, and fall back to the fetch clock.
 	var newestListing, newestFetch *time.Time
 	var fetched int
