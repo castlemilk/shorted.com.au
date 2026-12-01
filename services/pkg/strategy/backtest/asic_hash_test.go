@@ -26,7 +26,9 @@ func TestASICHashPreservesPublishedEncoding(t *testing.T) {
 		if row.Percent != nil {
 			pct = fmtFloat(*row.Percent)
 		}
-		fmt.Fprintf(ref, "asic|%s|%s|%s|%s|%s|%s\n", row.ReportDate, row.Code, row.Product, fmtFloat(row.Positions), fmtFloat(row.Issued), pct)
+		if _, err := fmt.Fprintf(ref, "asic|%s|%s|%s|%s|%s|%s\n", row.ReportDate, row.Code, row.Product, fmtFloat(row.Positions), fmtFloat(row.Issued), pct); err != nil {
+			t.Fatal(err)
+		}
 	}
 	got, err := InputHash(&MemoryInputs{Mkt: Market{ASIC: rows}})
 	if err != nil || got != fmt.Sprintf("%x", ref.Sum(nil)) {
