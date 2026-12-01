@@ -28,7 +28,10 @@ describe("robots.txt crawl policy", () => {
   it("has one group for everyone, one for the AI crawlers and one for the steered crawlers", () => {
     expect(groups).toHaveLength(3);
     expect(everyone.agents).toEqual(["*"]);
-    expect(ai.agents).toEqual(expect.arrayContaining(["GPTBot", "ClaudeBot", "CCBot"]));
+    expect(ai.agents).toEqual([
+      "GPTBot", "ChatGPT-User", "Google-Extended", "PerplexityBot",
+      "ClaudeBot", "anthropic-ai", "CCBot",
+    ]);
     expect(steered.agents).toEqual(STEERED_CRAWLERS);
   });
 
@@ -70,6 +73,30 @@ describe("robots.txt crawl policy", () => {
     }
   });
 
+  it("allows MCP discovery without opening the rest of the API", () => {
+    for (const agent of ["Googlebot", ...ai.agents]) {
+      const group = groupFor(groups, agent)!;
+      expect(isAllowed(group, "/api/mcp/mcp")).toBe(true);
+      expect(isAllowed(group, "/api/auth/session")).toBe(false);
+      expect(isAllowed(group, "/api/mcp-other/mcp")).toBe(false);
+    }
+    expect(isAllowed(steered, "/api/mcp/mcp")).toBe(false);
+  });
+
+  it("blocks gated roots, nested pages, and their query variants without matching unrelated prefixes", () => {
+    for (const group of [everyone, ai]) {
+      for (const root of ["/admin", "/alerts", "/billing", "/chat", "/dashboards", "/developer", "/portfolio"]) {
+        for (const suffix of ["", "/settings", "?return=here"]) {
+          const path = root + suffix;
+          expect({ path, allowed: isAllowed(group, path) }).toEqual({ path, allowed: false });
+        }
+      }
+    }
+    for (const path of ["/portfolios", "/billing-guide", "/docs/developers", "/shorts", "/methodology", "/reports", "/_next/static/css/app.css"]) {
+      expect(isAllowed(everyone, path)).toBe(true);
+    }
+  });
+
   it("asks the AI group for a crawl delay", () => {
     expect(ai.crawlDelay).toBe(5);
     expect(everyone.crawlDelay).toBeUndefined();
@@ -80,7 +107,15 @@ describe("robots.txt crawl policy", () => {
       for (const group of [everyone, ai]) {
         expect(group.disallows).toContain(`/*?${query}=`);
       }
-      expect(isAllowed(everyone, `/ownership/map?${query}=x`)).toBe(false);
+      for (const group of [everyone, ai]) {
+        for (const section of ["/ownership/map", "/strategies/canslim"]) {
+          for (const prefix of ["?", "?view=holdings&"]) {
+            const path = `${section}${prefix}${query}=x`;
+            expect({ path, allowed: isAllowed(group, path) }).toEqual({ path, allowed: false });
+          }
+        }
+        expect(isAllowed(group, `/ownership/map?keep_${query}=x`)).toBe(true);
+      }
     }
     // The chart share links carry period and view and must stay fetchable.
     expect(isAllowed(everyone, "/chart/WBT?view=short&period=3m")).toBe(true);

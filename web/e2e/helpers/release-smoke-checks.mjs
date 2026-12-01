@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { siteConfig } from "../../src/@/config/site.ts";
+import { PRIVATE_CRAWL_ROOTS } from "../../src/@/lib/seo/crawl-policy.ts";
+import { SITEMAP_CHILDREN } from "../../src/@/lib/seo/sitemap-xml.ts";
 import { releasePageText } from "./release-page-readiness.mjs";
 
 const appApiPattern =
@@ -260,9 +263,24 @@ export async function checkApiEdge(api, apiBaseUrl, headers = {}) {
 // the same floors are asserted across the children instead of one flat doc. A
 // child that silently empties (its RPC failing) is the exact failure this gate
 // exists to block, so every listed child must return URLs.
-const MIN_SITEMAP_CHILDREN = 4;
+const sitemapChildPaths = SITEMAP_CHILDREN.map((name) => `/${name}`);
+const excludedSitemapRoots = [
+  ...PRIVATE_CRAWL_ROOTS,
+  "/account",
+  "/discord/settings",
+  "/signin",
+  "/signup",
+  "/strategies/my",
+  "/strategies/alerts",
+  "/strategies/compare",
+];
 const MIN_SITEMAP_TOTAL_URLS = 2500;
 const MIN_SITEMAP_STOCK_URLS = 400;
+
+/** @param {string} xml */
+function sitemapLocations(xml) {
+  return [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1].trim());
+}
 
 /**
  * @param {import("@playwright/test").APIRequestContext} api
@@ -276,38 +294,48 @@ export async function checkSitemap(api, baseUrl, headers = {}) {
   const indexXml = await resp.text();
 
   assert.match(indexXml, /<sitemapindex/, "sitemap.xml is not a sitemapindex");
-  const childLocs = [...indexXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
+  const advertisedChildren = sitemapLocations(indexXml).sort();
+  const canonicalChildren = sitemapChildPaths.map((path) => `${siteConfig.url}${path}`).sort();
+  // Assertion errors may reach CI logs. Keep untrusted URL values out of them.
   assert(
-    childLocs.length >= MIN_SITEMAP_CHILDREN,
-    `sitemap.xml lists ${childLocs.length} child sitemaps (expected >= ${MIN_SITEMAP_CHILDREN})`,
+    advertisedChildren.length === canonicalChildren.length &&
+      advertisedChildren.every((loc, i) => loc === canonicalChildren[i]),
+    "sitemap.xml must list each intended child sitemap exactly once",
   );
 
-  // The index advertises canonical production URLs; re-resolve each child
-  // against BASE_URL so the smoke tests THIS deployment, not prod.
+  // The index advertises canonical production URLs; fetch only registered
+  // paths on BASE_URL so the smoke checks this deployment.
   let totalUrls = 0;
   let shortsChildStockCount = 0;
-  let sawShortsChild = false;
 
-  for (const loc of childLocs) {
-    const path = new URL(loc).pathname;
+  for (const path of sitemapChildPaths) {
     // Children are force-dynamic; the first hit after a deploy pays the fan-out.
     const childResp = await api.get(`${baseUrl}${path}`, { headers, maxRedirects: 0, timeout: 60_000 });
     assert.equal(childResp.status(), 200, `${path} status`);
     const childXml = await childResp.text();
     assert.match(childXml, /<urlset/, `${path} is not a urlset`);
 
-    const urlCount = (childXml.match(/<loc>/g) ?? []).length;
-    assert(urlCount > 0, `${path} is empty (its data fetch is failing)`);
-    totalUrls += urlCount;
+    const pagePaths = sitemapLocations(childXml).map((loc) => {
+      const url = URL.parse(loc);
+      assert(
+        url && url.href === `${siteConfig.url}${url.pathname}`,
+        `${path} advertises a noncanonical page URL`,
+      );
+      return decodeURIComponent(url.pathname);
+    });
+    assert(pagePaths.length > 0, `${path} is empty (its data fetch is failing)`);
+    const excluded = pagePaths.find((pathname) =>
+      excludedSitemapRoots.some((root) => pathname === root || pathname.startsWith(`${root}/`)),
+    );
+    assert(excluded === undefined, `${path} advertises a private or account URL`);
+    totalUrls += pagePaths.length;
 
-    if (path.includes("sitemap-shorts")) {
-      sawShortsChild = true;
-      shortsChildStockCount = (childXml.match(/\/shorts\/[A-Z0-9]+<\/loc>/g) ?? []).length;
+    if (path === "/sitemap-shorts.xml") {
+      shortsChildStockCount = pagePaths.filter((pathname) => /^\/shorts\/[A-Z0-9]+$/.test(pathname)).length;
     }
-    console.log(`  ${path}: ${urlCount} URLs`);
+    console.log(`  ${path}: ${pagePaths.length} URLs`);
   }
 
-  assert(sawShortsChild, "sitemap index does not reference sitemap-shorts.xml");
   assert(
     shortsChildStockCount >= MIN_SITEMAP_STOCK_URLS,
     `sitemap-shorts.xml has ${shortsChildStockCount} stock URLs (expected >= ${MIN_SITEMAP_STOCK_URLS} — stock list fell back to the hardcoded fallback)`,
