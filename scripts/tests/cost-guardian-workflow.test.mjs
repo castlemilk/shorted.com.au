@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
@@ -65,4 +66,33 @@ test("cleanup keeps the Python exit result while removing the temporary inventor
   const cleanup = jobBlock("cleanup-artifact-registry", "cleanup-secret-versions");
   assert.match(cleanup, /trap 'rm -f "\$IN_USE_FILE"' EXIT/);
   assert.match(cleanup.trimEnd(), /python3 scripts\/prune-artifact-registry\.py "\$REGISTRY" "\$IN_USE_FILE"$/);
+});
+
+test("a failed region inventory prevents pruning even after the reference floor is met", () => {
+  const cleanup = jobBlock("cleanup-artifact-registry", "cleanup-secret-versions");
+  const step = cleanup.split("        run: |\n").at(-1).replace(/^ {10}/gm, "");
+  const fixture = `
+    gcloud() {
+      if [[ "$3" == "list" && "$5" == "--region=australia-southeast2" ]]; then
+        printf '%s\\n' service-{1..5}:live
+        return 0
+      fi
+      if [[ "$2" == "$FAILED_RESOURCE" && "$5" == "--region=us-central1" ]]; then
+        echo "inventory denied" >&2
+        return 1
+      fi
+      return 0
+    }
+    python3() { echo "pruner invoked"; }
+  `;
+  for (const resource of ["services", "jobs"]) {
+    const result = spawnSync("bash", ["-eo", "pipefail", "-c", fixture + step], {
+      encoding: "utf8",
+      env: { ...process.env, PROJECT: "fixture", FAILED_RESOURCE: resource },
+    });
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, /inventory denied/);
+    assert.match(result.stdout, new RegExp(`Could not list Cloud Run ${resource} in us-central1`));
+    assert.doesNotMatch(result.stdout, /pruner invoked/);
+  }
 });

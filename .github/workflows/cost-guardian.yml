@@ -189,10 +189,16 @@ jobs:
           IN_USE_FILE=$(mktemp)
           trap 'rm -f "$IN_USE_FILE"' EXIT
           for region in australia-southeast2 us-central1 asia-southeast1; do
-            gcloud run services list --project="$PROJECT" --region="$region" \
-              --format='value(spec.template.spec.containers[0].image)' 2>/dev/null >> "$IN_USE_FILE" || true
-            gcloud run jobs list --project="$PROJECT" --region="$region" \
-              --format='value(spec.template.spec.template.spec.containers[0].image)' 2>/dev/null >> "$IN_USE_FILE" || true
+            if ! gcloud run services list --project="$PROJECT" --region="$region" \
+              --format='value(spec.template.spec.containers[0].image)' >> "$IN_USE_FILE"; then
+              echo "::error::Could not list Cloud Run services in $region; refusing to prune."
+              exit 1
+            fi
+            if ! gcloud run jobs list --project="$PROJECT" --region="$region" \
+              --format='value(spec.template.spec.template.spec.containers[0].image)' >> "$IN_USE_FILE"; then
+              echo "::error::Could not list Cloud Run jobs in $region; refusing to prune."
+              exit 1
+            fi
           done
           IN_USE_COUNT=$(sort -u "$IN_USE_FILE" | grep -c . || true)
           echo "  Protected: $IN_USE_COUNT distinct live image references"
