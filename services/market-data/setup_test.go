@@ -6,10 +6,12 @@ package main
 import (
 	"context"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -19,6 +21,7 @@ import (
 var (
 	postgresContainer *postgres.PostgresContainer
 	testDatabaseURL   string
+	fixtureDate       time.Time
 )
 
 // TestMain sets up and tears down the test environment
@@ -71,13 +74,15 @@ func TestMain(m *testing.M) {
 	fmt.Println("✅ Database schema initialized")
 
 	// Seed test data
+	fixtureDate = time.Now().UTC().Truncate(24 * time.Hour)
 	fmt.Println("  📊 Seeding test data...")
-	if err := seedTestData(ctx); err != nil {
+	seedStart := time.Now()
+	if err := seedTestData(ctx, fixtureDate); err != nil {
 		fmt.Printf("❌ Failed to seed test data: %v\n", err)
 		cleanup(ctx)
 		os.Exit(1)
 	}
-	fmt.Println("✅ Test data seeded")
+	fmt.Printf("✅ Test data seeded in %s\n", time.Since(seedStart).Round(time.Millisecond))
 
 	// Set environment variable for tests
 	os.Setenv("DATABASE_URL", testDatabaseURL)
@@ -142,17 +147,35 @@ func initializeSchema(ctx context.Context) error {
 	return nil
 }
 
-func seedTestData(ctx context.Context) error {
+func seedTestData(ctx context.Context, anchor time.Time) error {
 	pool, err := pgxpool.New(ctx, testDatabaseURL)
 	if err != nil {
 		return fmt.Errorf("failed to create connection pool: %w", err)
 	}
 	defer pool.Close()
 
-	// Insert test data for multiple stocks with historical data
-	// Generate data for the last 10 years to support max period queries
-	now := time.Now().UTC()
-	startDate := now.AddDate(-10, 0, 0)
+	// The anchor keeps time-relative queries meaningful. Given the same
+	// anchor, the prices and volumes reproduce from the fixed seed.
+	startDate := anchor.AddDate(-10, 0, 0)
+	random := rand.New(rand.NewPCG(1, 0))
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin fixture transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	const insertSQL = `
+		INSERT INTO stock_prices (stock_code, date, open, high, low, close, adjusted_close, volume)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (stock_code, date) DO UPDATE SET
+			open = EXCLUDED.open,
+			high = EXCLUDED.high,
+			low = EXCLUDED.low,
+			close = EXCLUDED.close,
+			adjusted_close = EXCLUDED.adjusted_close,
+			volume = EXCLUDED.volume
+	`
 
 	testStocks := []struct {
 		code      string
@@ -171,63 +194,32 @@ func seedTestData(ctx context.Context) error {
 	}
 
 	for _, stock := range testStocks {
-		currentDate := startDate
+		var batch pgx.Batch
 		price := stock.basePrice
 
-		for currentDate.Before(now) || currentDate.Equal(now) {
-			// Skip weekends
-			if currentDate.Weekday() == time.Saturday || currentDate.Weekday() == time.Sunday {
-				currentDate = currentDate.AddDate(0, 0, 1)
+		for date := startDate; !date.After(anchor); date = date.AddDate(0, 0, 1) {
+			if date.Weekday() == time.Saturday || date.Weekday() == time.Sunday {
 				continue
 			}
 
-			// Simulate price movement
-			change := (float64(time.Now().UnixNano()%100) - 50) / 1000.0 // Small random change
-			price += change
-			if price < stock.basePrice*0.9 {
-				price = stock.basePrice * 0.9
-			}
-			if price > stock.basePrice*1.1 {
-				price = stock.basePrice * 1.1
-			}
+			change := (float64(random.IntN(100)) - 50) / 1000.0
+			price = max(stock.basePrice*0.9, min(stock.basePrice*1.1, price+change))
 
 			open := price
 			close := price + change*0.5
 			high := price + abs(change)*0.8
 			low := price - abs(change)*0.8
-			volume := int64(1000000 + (time.Now().UnixNano() % 5000000))
+			volume := int64(1000000 + random.IntN(5000000))
 
-			insertSQL := `
-				INSERT INTO stock_prices (stock_code, date, open, high, low, close, adjusted_close, volume)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-				ON CONFLICT (stock_code, date) DO UPDATE SET
-					open = EXCLUDED.open,
-					high = EXCLUDED.high,
-					low = EXCLUDED.low,
-					close = EXCLUDED.close,
-					adjusted_close = EXCLUDED.adjusted_close,
-					volume = EXCLUDED.volume
-			`
+			batch.Queue(insertSQL, stock.code, date, open, high, low, close, close, volume)
+		}
 
-			_, err := pool.Exec(ctx, insertSQL,
-				stock.code,
-				currentDate.Format("2006-01-02"),
-				open,
-				high,
-				low,
-				close,
-				close, // adjusted_close same as close for simplicity
-				volume,
-			)
-			if err != nil {
-				return fmt.Errorf("failed to insert test data for %s: %w", stock.code, err)
-			}
-
-			currentDate = currentDate.AddDate(0, 0, 1)
+		if err := tx.SendBatch(ctx, &batch).Close(); err != nil {
+			return fmt.Errorf("failed to insert test data for %s: %w", stock.code, err)
 		}
 	}
 
-	return nil
+	return tx.Commit(ctx)
 }
 
 func abs(x float64) float64 {

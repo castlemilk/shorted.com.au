@@ -5,13 +5,10 @@
 #   1. golangci-lint ran in NO CI job at all. The pre-push hook was the only
 #      gate on Go quality, and it was failing on pre-existing issues — which
 #      trains everyone to push with --no-verify, which removes the gate.
-#   2. `run-tests` in terraform-deploy.yml runs only the services/jobs module
-#      and the integration suite. Nothing ran `go test` over the main `services`
-#      module, so two housing unit tests sat red on main unnoticed.
+#   2. The PR gate runs both Go modules. On pushes to main the deploy workflow
+#      owns the services module result for the exact commit it deploys. Its
+#      test gate does not depend on this workflow's separate checks.
 #
-# It runs on pull_request as well as push, unlike run-tests (which is
-# `if: github.event_name != 'pull_request'` and therefore gates the DEPLOY, not
-# the PR). A gate that only fires after merge is not a gate.
 name: Go quality
 
 on:
@@ -90,6 +87,9 @@ jobs:
           # Existing caches may still be restored.
           skip-save-cache: true
           version: ${{ env.GOLANGCI_VERSION }}
+          # Cuttlefish mounts the linter cache. Archiving it again in the action's
+          # post step timed out after 10 minutes after lint had already passed.
+          skip-save-cache: true
           working-directory: services
           # verify: false is deliberate. The action's default pre-step runs
           # `golangci-lint config verify`, which downloads the JSON schema from
@@ -153,18 +153,42 @@ jobs:
       # different collector tests over 2026-11-05 and 06, each green locally and
       # on the runs before and after.
       - name: services module
+        id: go-services
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
         working-directory: services
         env:
           GOWORK: off
           GOPRIVATE: github.com/skunkworq/*
+          GO_TEST_REPORT: ${{ runner.temp }}/shorted-go-test-results/services.json
         run: ../scripts/ci/go-test-rerun.sh ./... -short
 
+      - name: Record the authoritative services check for main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          printf 'The deployment **run-tests** job verifies the services module for [this commit](%s/%s/commit/%s/checks). This job verifies module tidiness, integration prefetch and the separate jobs module.\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
       - name: services/jobs module
+        id: go-jobs
         working-directory: services/jobs
         env:
           GOWORK: off
           GOPRIVATE: github.com/skunkworq/*
+          GO_TEST_REPORT: ${{ runner.temp }}/shorted-go-test-results/jobs.json
         run: ../../scripts/ci/go-test-rerun.sh ./... -short
+
+      - name: Upload Go attempt reports
+        if: >-
+          ${{ !cancelled() &&
+            (steps.go-services.outcome == 'success' || steps.go-services.outcome == 'failure' ||
+             steps.go-jobs.outcome == 'success' || steps.go-jobs.outcome == 'failure') }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
+        with:
+          name: go-unit-attempts
+          path: ${{ runner.temp }}/shorted-go-test-results/*.json
+          if-no-files-found: warn
+          retention-days: 14
 
   # Extended lane: the slow suites that used to sit on the PR and deploy gates.
   # Three independent jobs, so one failure never skips the others. They run on
@@ -172,7 +196,7 @@ jobs:
   # terraform-deploy.yml lists them in `needs`. A failing suite opens or comments
   # on a tracking issue (see .github/actions/extended-failure-issue).
   #
-  # Not here, deliberately: make test-alerts-e2e, which gates the deploy in
+  # The alerts evaluator and shorts store PostgreSQL suites gate the deploy in
   # terraform-deploy.yml run-tests (owner isolation and fail-closed checks).
 
   extended-race:
@@ -259,10 +283,30 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6.5.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
+      # A cold arm64 setup-go run downloaded Go, but the action's executable
+      # lookup returned an empty path and it tried to run " version" (#1011).
+      # Install a verified official archive and check its executable directly.
+      - name: Install Go for integration tests
+        shell: bash
+        env:
+          # Keep the checksums in sync with https://go.dev/dl/ on version bumps.
+          INTEGRATION_GO_VERSION: "1.27.4"
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            x86_64) arch=amd64; archive_sha=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840 ;;
+            aarch64|arm64) arch=arm64; archive_sha=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92 ;;
+            *) echo "Unsupported Go architecture: $(uname -m)" >&2; exit 1 ;;
+          esac
+          install_dir="$(mktemp -d "${RUNNER_TEMP}/integration-go.XXXXXX")"
+          archive="${install_dir}/go.tar.gz"
+          curl -fsSL --retry 3 --max-time 120 \
+            "https://go.dev/dl/go${INTEGRATION_GO_VERSION}.linux-${arch}.tar.gz" -o "$archive"
+          printf '%s  %s\n' "$archive_sha" "$archive" | sha256sum --check --status
+          tar -xzf "$archive" -C "$install_dir"
+          rm "$archive"
+          GOTOOLCHAIN=local "${install_dir}/go/bin/go" version
+          echo "${install_dir}/go/bin" >> "$GITHUB_PATH"
       - name: Configure private Go module access
         run: git config --global url."https://x-access-token:${{ secrets.STEALTH_PAT }}@github.com/skunkworq/".insteadOf "https://github.com/skunkworq/"
       - name: Integration suites (make test-integration-ci)
