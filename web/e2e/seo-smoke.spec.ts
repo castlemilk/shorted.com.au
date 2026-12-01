@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext } from "./helpers/test";
+import { checkSitemap } from "./helpers/release-smoke-checks.mjs";
 
 /**
  * SEO smoke suite. Verifies that the fixes shipped post-audit are live
@@ -14,11 +15,6 @@ async function fetchText(
 ): Promise<{ status: number; body: string }> {
   const res = await request.get(path, { maxRedirects: 5 });
   return { status: res.status(), body: await res.text() };
-}
-
-function countMatches(haystack: string, needle: RegExp): number {
-  const m = haystack.match(needle);
-  return m ? m.length : 0;
 }
 
 function extractJsonLd(html: string): Array<Record<string, unknown>> {
@@ -113,28 +109,33 @@ test.describe("SEO smoke — post-audit fixes", () => {
     }
   });
 
-  test("sitemap has no priority/changefreq noise and 1k+ URLs", async ({
+  test("sitemap sections advertise canonical stock, compare, seasonality, and historical report pages", async ({
     request,
+    baseURL,
   }) => {
-    const { body } = await fetchText(request, "/sitemap.xml");
-    expect(countMatches(body, /<url>/g)).toBeGreaterThan(1000);
-    expect(countMatches(body, /<priority>/g)).toBe(0);
-    expect(countMatches(body, /<changefreq>/g)).toBe(0);
-    // historical weekly reports should have a fixed lastmod (not today)
-    const weeklyLastmod = body.match(
-      /<loc>[^<]*\/reports\/weekly\/2026-W\d+<\/loc>\s*<lastmod>([^<]+)<\/lastmod>/,
-    );
-    expect(weeklyLastmod, "weekly report sitemap entry not found").toBeTruthy();
-    // Lastmod should be a fixed ISO date at midnight UTC
-    expect(weeklyLastmod?.[1]).toMatch(/T00:00:00\.000Z$/);
-  });
+    test.setTimeout(90_000);
+    if (!baseURL) throw new Error("The sitemap smoke requires a base URL");
+    const { indexXml, children } = await checkSitemap(request, baseURL);
+    for (const xml of [indexXml, ...children.map((child) => child.xml)]) {
+      expect(xml).not.toMatch(/<(?:priority|changefreq)[\s/>]/i);
+    }
 
-  test("canonical /shorts/[code] and no /stocks/[code] in sitemap", async ({
-    request,
-  }) => {
-    const { body } = await fetchText(request, "/sitemap.xml");
-    expect(body).toContain("<loc>https://shorted.com.au/shorts/BHP</loc>");
-    expect(body).not.toContain("<loc>https://shorted.com.au/stocks</loc>");
+    const paths = children.flatMap((child) => child.pagePaths);
+    expect(paths).toContain("/shorts/BHP");
+    expect(paths.some((path) => /^\/stocks(?:\/|$)/.test(path))).toBe(false);
+    expect(paths).toContain("/compare");
+    expect(paths.filter((path) => /^\/compare\/[A-Z0-9]{1,4}-vs-[A-Z0-9]{1,4}$/.test(path)).length)
+      .toBeGreaterThanOrEqual(5);
+    expect(paths).toContain("/seasonality");
+
+    const reports = children.find((child) => child.path === "/sitemap-reports.xml");
+    const week25Lastmod = reports?.xml.match(
+      /<loc>https:\/\/shorted\.com\.au\/reports\/weekly\/10-most-shorted-asx-stocks-week-25-2026<\/loc>\s*<lastmod>([^<]+)<\/lastmod>/,
+    )?.[1];
+    // Canonical week 25 of 2026 is anchored to its Saturday (20 June).
+    // A W3C date or midnight UTC datetime may express that same date.
+    expect(week25Lastmod, "Historical weekly report must keep its fixed sitemap lastmod")
+      .toMatch(/^2026-06-20(?:T00:00:00(?:\.0+)?(?:Z|\+00:00))?$/);
   });
 
   test("/shorts/[code] renders SSR dl + declarative sentence + Dataset schema", async ({
@@ -411,20 +412,6 @@ test.describe("SEO smoke — post-audit fixes", () => {
     expect(types).toContain("Person");
   });
 
-  test("sitemap contains /compare and at least one /compare/ pair", async ({
-    request,
-  }) => {
-    const { body } = await fetchText(request, "/sitemap.xml");
-    expect(body).toContain("<loc>https://shorted.com.au/compare</loc>");
-    const pairLocs = Array.from(
-      body.matchAll(
-        /<loc>https:\/\/shorted\.com\.au\/compare\/([A-Z0-9]{1,4}-vs-[A-Z0-9]{1,4})<\/loc>/g,
-      ),
-    );
-    expect(pairLocs.length).toBeGreaterThanOrEqual(5);
-  });
-
-
   test("/seasonality ships Article + FAQPage schema and substantive body", async ({
     request,
   }) => {
@@ -448,10 +435,4 @@ test.describe("SEO smoke — post-audit fixes", () => {
     expect(body).toContain('href="/methodology"');
     expect(body).toContain('href="/disclaimer"');
   });
-
-  test("sitemap contains /seasonality", async ({ request }) => {
-    const { body } = await fetchText(request, "/sitemap.xml");
-    expect(body).toContain("<loc>https://shorted.com.au/seasonality</loc>");
-  });
-
 });

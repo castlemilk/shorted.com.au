@@ -307,6 +307,7 @@ export async function checkSitemap(api, baseUrl, headers = {}) {
   // paths on BASE_URL so the smoke checks this deployment.
   let totalUrls = 0;
   let shortsChildStockCount = 0;
+  const children = [];
 
   for (const path of sitemapChildPaths) {
     // Children are force-dynamic; the first hit after a deploy pays the fan-out.
@@ -334,6 +335,7 @@ export async function checkSitemap(api, baseUrl, headers = {}) {
       shortsChildStockCount = pagePaths.filter((pathname) => /^\/shorts\/[A-Z0-9]+$/.test(pathname)).length;
     }
     console.log(`  ${path}: ${pagePaths.length} URLs`);
+    children.push({ path, xml: childXml, pagePaths });
   }
 
   assert(
@@ -344,4 +346,6 @@ export async function checkSitemap(api, baseUrl, headers = {}) {
     totalUrls >= MIN_SITEMAP_TOTAL_URLS,
     `sitemap children total ${totalUrls} URLs (expected >= ${MIN_SITEMAP_TOTAL_URLS} — runtime data fetches are failing)`,
   );
+
+  return { indexXml, children };
 }
