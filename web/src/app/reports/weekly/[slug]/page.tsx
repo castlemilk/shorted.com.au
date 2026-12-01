@@ -120,22 +120,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     ? `${headline}. Top shorted stocks, biggest risers and fallers for ${weekTitle}, from official ASIC data.`
     : `Weekly short selling report for the ASX — ${weekTitle}. Top shorted stocks, biggest movers, and industry analysis from official ASIC data.`;
 
-  // Derive publication date from the week slug (Friday of that week)
-  const parsed = slug.match(/^(\d{4})-W(\d{2})$/);
-  let publishedDate: string | undefined;
-  if (parsed?.[1] && parsed[2]) {
-    const year = parseInt(parsed[1]);
-    const week = parseInt(parsed[2]);
-    const simple = new Date(Date.UTC(year, 0, 1 + (week - 1) * 7));
-    const dow = simple.getUTCDay();
-    const monday = new Date(simple);
-    if (dow <= 4) monday.setUTCDate(simple.getUTCDate() - simple.getUTCDay() + 1);
-    else monday.setUTCDate(simple.getUTCDate() + 8 - simple.getUTCDay());
-    const friday = new Date(monday);
-    friday.setUTCDate(monday.getUTCDate() + 4);
-    publishedDate = friday.toISOString();
-  }
-
   // Thin-content guard: if AI narrative isn't ready yet, tell crawlers not to
   // index this URL. The page still renders for users; once narrative lands,
   // ISR will regenerate and this metadata flips to indexable.
@@ -173,8 +157,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       siteName: siteConfig.name,
       type: "article",
       locale: "en_AU",
-      publishedTime: publishedDate,
-      modifiedTime: publishedDate,
       authors: [siteConfig.author],
       images: [
         {
@@ -300,8 +282,6 @@ export default async function WeeklyReportPage({ params }: PageProps) {
     headline: enhanced?.headline ?? `The 10 Most Shorted ASX Stocks — ${weekTitle}`,
     alternativeHeadline: `The 10 Most Shorted ASX Stocks — ${weekTitle}`,
     description: cleanSummary,
-    datePublished: data.endDate,
-    dateModified: data.endDate,
     // Organization author only — "Shorted AI Research" is not a Person, and
     // Google's guidance requires author to accurately represent authorship.
     author: [
@@ -378,7 +358,9 @@ export default async function WeeklyReportPage({ params }: PageProps) {
             {hasNarrative ? enhanced.headline : "Weekly Short Selling Report"}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            {formatDate(data.startDate)} — {formatDate(data.endDate)}
+            Reporting period: <time dateTime={data.startDate}>{formatDate(data.startDate)}</time>
+            {" — "}
+            <time dateTime={data.endDate}>{formatDate(data.endDate)}</time>
           </p>
           {hasNarrative && enhanced.summary && (
             <p className="mt-4 max-w-prose font-serif text-lg leading-relaxed text-muted-foreground">
@@ -387,9 +369,6 @@ export default async function WeeklyReportPage({ params }: PageProps) {
           )}
           <p className="mt-4 text-xs text-muted-foreground">
             By <span className="font-medium text-foreground">Shorted AI Research</span>
-            {" · "}
-            Published{" "}
-            <time dateTime={data.endDate}>{formatDate(data.endDate)}</time>
             {" · "}
             Sourced from official ASIC short position reports (T+4 delay).
             {" "}
