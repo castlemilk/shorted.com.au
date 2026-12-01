@@ -146,6 +146,20 @@ describe("/data Dataset JSON-LD", () => {
     }));
     expect(within(cards[0]!).getByText("Latest short interest percentage").parentElement)
       .toHaveTextContent("PERCENT");
+
+    const shareCountField = "points[].reportedShortPositions";
+    expect(ranking?.variableMeasured).not.toContainEqual(expect.objectContaining({
+      name: shareCountField,
+    }));
+    expect(within(cards[0]!).queryByText(shareCountField)).toBeNull();
+
+    const history = datasets.find((json) => json.url === "https://shorted.com.au/data#historical-short-positions");
+    expect(history?.variableMeasured).toContainEqual(expect.objectContaining({
+      name: shareCountField,
+      unitText: "shares",
+    }));
+    expect(within(cards[1]!).getByText(shareCountField).parentElement)
+      .toHaveTextContent("shares");
     expect(container).not.toHaveTextContent(/CC[- ]BY|free programmatic access|bulk downloads/i);
   });
 });

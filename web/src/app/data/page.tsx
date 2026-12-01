@@ -96,7 +96,6 @@ const DATASETS: DatasetEntry[] = [
     variables: [
       { name: "productCode", unit: "ticker", description: "ASX stock code" },
       { name: "latestShortPosition", unit: "PERCENT", description: "Latest short interest percentage" },
-      { name: "points[].reportedShortPositions", unit: "shares", description: "Reported shares held short on the observation date" },
     ],
   },
   {
