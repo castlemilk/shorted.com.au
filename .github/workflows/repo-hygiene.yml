@@ -312,11 +312,6 @@ jobs:
           go-version-file: services/go.mod
           cache: false
 
-      # `services` depends on the private github.com/skunkworq/stealth module.
-      # Same step every other Go job in this repo runs.
-      - name: Configure private Go module access
-        run: git config --global url."https://x-access-token:${{ secrets.STEALTH_PAT }}@github.com/skunkworq/".insteadOf "https://github.com/skunkworq/"
-
       - name: Install OpenAPI template reader dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
 
@@ -329,6 +324,4 @@ jobs:
 
       # The OpenAPI plugin runs locally. Its locked proto dependencies are public.
       - name: Regenerate and diff
-        env:
-          GOPRIVATE: github.com/skunkworq/*
         run: env -u BUF_TOKEN node --test scripts/tests/openapi-drift.test.mjs
