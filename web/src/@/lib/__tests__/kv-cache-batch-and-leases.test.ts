@@ -47,6 +47,39 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+describe("production cache configuration", () => {
+  it.each(["[SENSITIVE]", "redis://[SENSITIVE]"])(
+    "starts without a cache when the build receives %s",
+    async (redisUrl) => {
+      process.env = {
+        ...originalEnv,
+        NODE_ENV: "production",
+        REDIS_URL: redisUrl,
+        KV_REST_API_URL: "https://cache.example.test",
+        KV_REST_API_TOKEN: "[SENSITIVE]",
+      };
+      const cache = require("../kv-cache") as CacheModule;
+      expect(cache.isCacheAvailable()).toBe(false);
+      expect(await cache.getCached("fixture")).toBeNull();
+      expect(mockIo.on).not.toHaveBeenCalled();
+    },
+  );
+
+  it("uses the configured REST cache when only the TCP URL was withheld", async () => {
+    process.env = {
+      ...originalEnv,
+      NODE_ENV: "production",
+      REDIS_URL: "[SENSITIVE]",
+      KV_REST_API_URL: "https://cache.example.test",
+      KV_REST_API_TOKEN: "test-token",
+    };
+    const cache = require("../kv-cache") as CacheModule;
+    await cache.getCached("fixture");
+    expect(mockRest.get).toHaveBeenCalledWith("fixture");
+    expect(mockIo.on).not.toHaveBeenCalled();
+  });
+});
+
 describe.each(["redis", "upstash"] as const)("%s batched cache", (mode) => {
   function store() { return mode === "redis" ? mockIo : mockRest; }
   function pipeline() { return mode === "redis" ? mockIoPipeline : mockRestPipeline; }

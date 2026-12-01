@@ -84,9 +84,20 @@ let upstashRedis: UpstashRedis | null = null;
 let ioRedis: Redis | null = null;
 let localCache: InMemoryCache | null = null;
 
-if (process.env.REDIS_URL) {
+// Vercel withholds sensitive runtime settings from its local production build.
+// A redacted URL or token cannot be used for page-data collection.
+function cacheSetting(value: string | undefined): string | undefined {
+  return value === "[SENSITIVE]" || value?.endsWith("://[SENSITIVE]")
+    ? undefined
+    : value;
+}
+
+const redisUrl = cacheSetting(process.env.REDIS_URL);
+const restUrl = cacheSetting(process.env.KV_REST_API_URL);
+const restToken = cacheSetting(process.env.KV_REST_API_TOKEN);
+if (redisUrl) {
   // Standard Redis URL (e.g., redis://... or rediss://...)
-  ioRedis = new Redis(process.env.REDIS_URL, {
+  ioRedis = new Redis(redisUrl, {
     maxRetriesPerRequest: 3,
     retryStrategy: (times) => {
       if (times > 3) return null; // Stop retrying after 3 attempts
@@ -100,11 +111,11 @@ if (process.env.REDIS_URL) {
   ioRedis.on("error", (err) => {
     console.error("Redis connection error:", err.message);
   });
-} else if (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN) {
+} else if (restUrl && restToken) {
   // Upstash REST API (Vercel KV)
   upstashRedis = new UpstashRedis({
-    url: process.env.KV_REST_API_URL,
-    token: process.env.KV_REST_API_TOKEN,
+    url: restUrl,
+    token: restToken,
   });
 } else {
   // Fallback to in-memory cache if no Redis configured
