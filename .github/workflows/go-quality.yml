@@ -86,6 +86,9 @@ jobs:
           GOWORK: "off"
           GOPRIVATE: github.com/skunkworq/*
         with:
+          # The self-hosted runner timed out saving 2.8 MB after lint passed.
+          # Existing caches may still be restored.
+          skip-save-cache: true
           version: ${{ env.GOLANGCI_VERSION }}
           working-directory: services
           # verify: false is deliberate. The action's default pre-step runs
