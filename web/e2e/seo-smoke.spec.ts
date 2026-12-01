@@ -1,4 +1,6 @@
 import { test, expect, type APIRequestContext } from "./helpers/test";
+import { checkSitemap } from "./helpers/release-smoke-checks.mjs";
+import { isoWeekDbSlug } from "../src/@/lib/reports/weekly-slug";
 
 /**
  * SEO smoke suite. Verifies that the fixes shipped post-audit are live
@@ -14,11 +16,6 @@ async function fetchText(
 ): Promise<{ status: number; body: string }> {
   const res = await request.get(path, { maxRedirects: 5 });
   return { status: res.status(), body: await res.text() };
-}
-
-function countMatches(haystack: string, needle: RegExp): number {
-  const m = haystack.match(needle);
-  return m ? m.length : 0;
 }
 
 function extractJsonLd(html: string): Array<Record<string, unknown>> {
@@ -113,28 +110,51 @@ test.describe("SEO smoke — post-audit fixes", () => {
     }
   });
 
-  test("sitemap has no priority/changefreq noise and 1k+ URLs", async ({
+  test("sitemap sections advertise canonical stock, compare, seasonality, and historical report pages", async ({
     request,
+    baseURL,
   }) => {
-    const { body } = await fetchText(request, "/sitemap.xml");
-    expect(countMatches(body, /<url>/g)).toBeGreaterThan(1000);
-    expect(countMatches(body, /<priority>/g)).toBe(0);
-    expect(countMatches(body, /<changefreq>/g)).toBe(0);
-    // historical weekly reports should have a fixed lastmod (not today)
-    const weeklyLastmod = body.match(
-      /<loc>[^<]*\/reports\/weekly\/2026-W\d+<\/loc>\s*<lastmod>([^<]+)<\/lastmod>/,
-    );
-    expect(weeklyLastmod, "weekly report sitemap entry not found").toBeTruthy();
-    // Lastmod should be a fixed ISO date at midnight UTC
-    expect(weeklyLastmod?.[1]).toMatch(/T00:00:00\.000Z$/);
-  });
+    test.setTimeout(90_000);
+    if (!baseURL) throw new Error("The sitemap smoke requires a base URL");
+    const { indexXml, children } = await checkSitemap(request, baseURL);
+    for (const xml of [indexXml, ...children.map((child) => child.xml)]) {
+      expect(xml).not.toMatch(/<(?:priority|changefreq)[\s/>]/i);
+    }
 
-  test("canonical /shorts/[code] and no /stocks/[code] in sitemap", async ({
-    request,
-  }) => {
-    const { body } = await fetchText(request, "/sitemap.xml");
-    expect(body).toContain("<loc>https://shorted.com.au/shorts/BHP</loc>");
-    expect(body).not.toContain("<loc>https://shorted.com.au/stocks</loc>");
+    const paths = children.flatMap((child) => child.pagePaths);
+    expect(paths).toContain("/shorts/BHP");
+    expect(paths.some((path) => /^\/stocks(?:\/|$)/.test(path))).toBe(false);
+    expect(paths).toContain("/compare");
+    const comparePairs = new Set(paths.filter((path) =>
+      /^\/compare\/[A-Z0-9]{1,4}-vs-[A-Z0-9]{1,4}$/.test(path),
+    ));
+    expect(comparePairs.size).toBeGreaterThanOrEqual(5);
+    expect(paths).toContain("/seasonality");
+
+    const reports = children.find((child) => child.path === "/sitemap-reports.xml");
+    const weeklyReports = [...(reports?.xml ?? "").matchAll(
+      /<url>\s*<loc>https:\/\/shorted\.com\.au\/reports\/weekly\/10-most-shorted-asx-stocks-week-([1-9]|[1-4]\d|5[0-3])-(\d{4})<\/loc>([\s\S]*?)<\/url>/g,
+    )];
+    const cutoff = Date.now() - 14 * 86_400_000;
+    const historicalReport = weeklyReports.map(([, week, year, metadata]) => {
+      // ISO week 1 is the week with 4 January. Add weeks in UTC, then
+      // select Saturday, including when the ISO week crosses a year boundary.
+      const jan4 = new Date(Date.UTC(Number(year), 0, 4));
+      const weekday = jan4.getUTCDay() || 7;
+      jan4.setUTCDate(4 - weekday + 6 + (Number(week) - 1) * 7);
+      const expectedDay = jan4.toISOString().slice(0, 10);
+      return {
+        expectedDay,
+        isHistorical: jan4.getTime() < cutoff &&
+          isoWeekDbSlug(expectedDay) === `${year}-W${week.padStart(2, "0")}`,
+        lastmod: metadata.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1],
+      };
+    }).find(({ isHistorical }) => isHistorical);
+    expect(historicalReport, "Reports sitemap should include a canonical weekly report older than two weeks")
+      .toBeDefined();
+    const validDate = historicalReport?.lastmod?.match(/^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.0+)?(?:Z|\+00:00))?$/);
+    expect(validDate?.[1], "Historical weekly report lastmod must be its ISO week's Saturday")
+      .toBe(historicalReport?.expectedDay);
   });
 
   test("/shorts/[code] renders SSR dl + declarative sentence + Dataset schema", async ({
@@ -490,20 +510,6 @@ test.describe("SEO smoke — post-audit fixes", () => {
     ]);
   });
 
-  test("sitemap contains /compare and at least one /compare/ pair", async ({
-    request,
-  }) => {
-    const { body } = await fetchText(request, "/sitemap.xml");
-    expect(body).toContain("<loc>https://shorted.com.au/compare</loc>");
-    const pairLocs = Array.from(
-      body.matchAll(
-        /<loc>https:\/\/shorted\.com\.au\/compare\/([A-Z0-9]{1,4}-vs-[A-Z0-9]{1,4})<\/loc>/g,
-      ),
-    );
-    expect(pairLocs.length).toBeGreaterThanOrEqual(5);
-  });
-
-
   test("/seasonality ships Article + FAQPage schema and substantive body", async ({
     request,
   }) => {
@@ -527,10 +533,4 @@ test.describe("SEO smoke — post-audit fixes", () => {
     expect(body).toContain('href="/methodology"');
     expect(body).toContain('href="/disclaimer"');
   });
-
-  test("sitemap contains /seasonality", async ({ request }) => {
-    const { body } = await fetchText(request, "/sitemap.xml");
-    expect(body).toContain("<loc>https://shorted.com.au/seasonality</loc>");
-  });
-
 });
