@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
 type fakeCronSource struct {
+	mu        sync.Mutex
 	monitors  []CronMonitor
 	runs      map[string][]CronRun
 	listErr   error
@@ -22,6 +24,8 @@ func (f *fakeCronSource) ListCronMonitors(context.Context) ([]CronMonitor, error
 }
 
 func (f *fakeCronSource) ListCronRuns(_ context.Context, id string, limit int) ([]CronRun, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.runReads++
 	f.runLimits = append(f.runLimits, limit)
 	if err := f.runErr[id]; err != nil {
@@ -48,6 +52,21 @@ func clusterRow(name string, lastCloudRun time.Duration, triggers ...Trigger) *J
 func finish(st *JobStatus) {
 	finalizeHealth(st)
 	escalateClusterTriggers(st, time.Now())
+}
+
+func TestBacktestMonitorSuppliesHourlyCadenceToOverview(t *testing.T) {
+	const name = "shorted-strategies-backtest"
+	jobs := map[string]*JobStatus{}
+	var order []string
+	addClusterOnlyJobs(jobs, &order)
+	source := &fakeCronSource{monitors: []CronMonitor{{ID: "backtest", Name: name, Schedule: "20 * * * *"}}}
+	if err := applyClusterRuns(context.Background(), jobs, source); err != nil {
+		t.Fatal(err)
+	}
+	job := jobs[name]
+	if job.Schedule != "20 * * * *" || job.ScheduleHuman != "Hourly at minute 20" || job.Triggers[0].ScheduleHuman != job.ScheduleHuman {
+		t.Errorf("overview schedule = %q (%q), trigger label = %q", job.Schedule, job.ScheduleHuman, job.Triggers[0].ScheduleHuman)
+	}
 }
 
 // The defect this fixes: shorted-economy read "No successful run for 37d"
