@@ -2085,6 +2085,7 @@ jobs:
         env:
           GOWORK: "off"
           GOPRIVATE: github.com/skunkworq/*
+          GO_TEST_REPORT: ${{ runner.temp }}/shorted-go-test-results/services.json
           EXPECTED_SHA: ${{ needs.determine-environment.outputs.commit-sha }}
         run: |
           set -euo pipefail
@@ -2095,6 +2096,16 @@ jobs:
           fi
           ../scripts/ci/go-test-rerun.sh ./... -short
           printf 'tested-sha=%s\n' "$tested_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Go attempt reports
+        if: ${{ !cancelled() && (steps.services-unit.outcome == 'success' || steps.services-unit.outcome == 'failure') }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
+        with:
+          name: go-deploy-attempts
+          path: ${{ runner.temp }}/shorted-go-test-results/services.json
+          if-no-files-found: warn
+          retention-days: 14
 
       # The index sync's write (services/jobs/internal/jobs/marketdata): one
       # series' upsert and bounded clean-up in one transaction, against a real

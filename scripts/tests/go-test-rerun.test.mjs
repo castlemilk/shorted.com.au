@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -33,6 +33,28 @@ test("the Go unit-test steps run through the rerun wrapper", () => {
   assert.ok(gate.run.split("\n").includes(services.run));
   assert.equal(gate.env.GOWORK, services.env.GOWORK);
   assert.equal(gate.env.GOPRIVATE, services.env.GOPRIVATE);
+  for (const [unit, name] of [[services, "services"], [jobs, "jobs"], [gate, "services"]]) {
+    assert.equal(unit.env.GO_TEST_REPORT, "${{ runner.temp }}/shorted-go-test-results/" + name + ".json");
+  }
+  const qualityUpload = step(".github/workflows/go-quality.yml", "unit-tests", "Upload Go attempt reports");
+  const releaseUpload = step(".github/workflows/terraform-deploy.yml", "run-tests", "Upload Go attempt reports");
+  assert.equal(qualityUpload.with.path, "${{ runner.temp }}/shorted-go-test-results/*.json");
+  assert.equal(releaseUpload.with.path, "${{ runner.temp }}/shorted-go-test-results/services.json");
+  for (const [upload, ids] of [[qualityUpload, ["go-services", "go-jobs"]], [releaseUpload, ["services-unit"]]]) {
+    assert.equal(upload.with["if-no-files-found"], "warn");
+    assert.equal(upload["continue-on-error"], true);
+    const expr = upload.if.trim().slice(3, -2).replace(/steps\.([\w-]+)\./g, 'steps["$1"].');
+    const evaluate = new Function("steps", "cancelled", "return (" + expr + ");");
+    const skipped = Object.fromEntries(ids.map((id) => [id, { outcome: "skipped" }]));
+    assert.equal(evaluate(skipped, () => false), false);
+    for (const id of ids) {
+      for (const outcome of ["success", "failure"]) {
+        const ran = { ...skipped, [id]: { outcome } };
+        assert.equal(evaluate(ran, () => false), true);
+        assert.equal(evaluate(ran, () => true), false);
+      }
+    }
+  }
 });
 
 test("main pushes exercise services once with PR, nightly and manual quality checks preserved", () => {
@@ -114,13 +136,111 @@ test("the deploy receipts only a passing services suite at the exact checkout", 
   }
 });
 
-test("the wrapper reruns only the failed packages, without the test cache, and fails on a second failure", () => {
-  const sh = read("scripts/ci/go-test-rerun.sh");
-  assert.match(sh, /grep -E '\^FAIL\[\[:space:\]\]\+\[\^\[:space:\]\]\+' "\$out"/, "the failed packages come from go test's FAIL lines");
-  assert.match(sh, /go test -count=1 "\$\{rerun\[@\]\}" \$failed/, "the rerun is -count=1 over the failed packages only");
-  assert.match(sh, /::warning::go test: the rerun passed/);
-  assert.match(sh, /::error::go test: failed on both runs/);
-  assert.match(sh, /^exit 1$/m);
+function goFixture(t, scenario) {
+  const directory = mkdtempSync(join(tmpdir(), "shorted-go-retry-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const go = join(directory, "go");
+  writeFileSync(go, `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+const retry = args.includes("-count=1");
+fs.appendFileSync("calls", JSON.stringify(args) + "\\n");
+const emit = (record) => console.log(JSON.stringify(record));
+const pkg = retry && process.env.SCENARIO === "wrong-package"
+  ? "example.test/other" : "example.test/collector";
+const event = (Action, fields = {}) => emit({Package: pkg, Action, ...fields});
+event("start");
+if (process.env.SCENARIO === "missing-terminal") process.exit(0);
+if (process.env.SCENARIO === "malformed" || (retry && process.env.SCENARIO === "bad-retry")) {
+  console.log("oops: this is not Go JSON");
+  process.exit(0);
+}
+if (process.env.SCENARIO === "compile") {
+  emit({Action: "build-fail", ImportPath: pkg});
+  event("fail", {Elapsed: 0, FailedBuild: pkg});
+  process.exit(1);
+}
+if (process.env.SCENARIO === "case-fail-package-pass" ||
+    (retry && process.env.SCENARIO === "retry-subtest-fail-package-pass")) {
+  const onlySubtest = process.env.SCENARIO === "retry-subtest-fail-package-pass";
+  event("fail", {Test: onlySubtest ? "TestFlaky/private-fixture-name" : "TestFlaky", Elapsed: 0.1});
+  event("pass", {Elapsed: 0.2});
+  process.exit(0);
+}
+const outcome = process.env.SCENARIO === "pass-first" ||
+  (retry && process.env.SCENARIO !== "repeat") ? "pass" : "fail";
+event("run", {Test: "TestFlaky"});
+event("output", {Test: "TestFlaky", Output: "AUTH_TOKEN=fixture-never-in-report\\n"});
+event(outcome, {Test: "TestFlaky/fixture-should-not-be-in-report", Elapsed: 0.1});
+event(outcome, {Test: "TestFlaky", Elapsed: 0.25});
+event(outcome, {Elapsed: 0.3});
+if (!retry) {
+  emit({Action: "start", Package: "example.test/other"});
+  emit({Action: "skip", Package: "example.test/other", Elapsed: 0});
+}
+process.exit(outcome === "fail" ? 1 : 0);
+`);
+  chmodSync(go, 0o755);
+  const file = join(directory, "go-report.json");
+  const run = spawnSync("bash", [join(root, "scripts/ci/go-test-rerun.sh"), "./...", "-short"], {
+    cwd: directory,
+    encoding: "utf8",
+    env: { ...process.env, PATH: directory + ":" + process.env.PATH, GO_TEST_REPORT: file, SCENARIO: scenario },
+  });
+  const text = readFileSync(file, "utf8");
+  assert.doesNotMatch(text, /AUTH_TOKEN|fixture-never-in-report|private-fixture-name/);
+  return {
+    run,
+    report: JSON.parse(text),
+    calls: readFileSync(join(directory, "calls"), "utf8").trim().split("\n").map(JSON.parse),
+  };
+}
+
+test("retry runs only the failed packages and preserves the first failed case", (t) => {
+  const { run, report, calls } = goFixture(t, "flake");
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(calls, [
+    ["test", "-json", "./...", "-short"],
+    ["test", "-json", "-count=1", "-short", "example.test/collector"],
+  ]);
+  assert.equal(report.outcome, "passed_after_retry");
+  assert.deepEqual(report.attempts.map(({ exit_code }) => exit_code), [1, 0]);
+  assert.deepEqual(report.attempts[0].cases.find(({ name }) => name === "TestFlaky"), {
+    package: "example.test/collector", name: "TestFlaky", outcome: "fail", elapsed_seconds: 0.25,
+  });
+  assert.match(run.stdout, /rerun passed/);
+});
+
+test("first-pass success is reported without a retry", (t) => {
+  const { run, report, calls } = goFixture(t, "pass-first");
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(report.outcome, "passed");
+  assert.equal(calls.length, 1);
+  assert.equal(report.attempts[0].exit_code, 0);
+});
+
+test("a repeated failure remains fatal", (t) => {
+  const { run, report } = goFixture(t, "repeat");
+  assert.equal(run.status, 1, run.stderr);
+  assert.equal(report.outcome, "failed_after_retry");
+  assert.deepEqual(report.attempts.map(({ exit_code }) => exit_code), [1, 1]);
+});
+
+test("a build failure is reported and is never retried", (t) => {
+  const { run, report, calls } = goFixture(t, "compile");
+  assert.equal(run.status, 1, run.stderr);
+  assert.equal(calls.length, 1);
+  assert.equal(report.outcome, "build_failed");
+});
+
+test("an invalid Go report cannot turn either attempt green", (t) => {
+  for (const scenario of ["malformed", "missing-terminal", "bad-retry", "wrong-package",
+    "case-fail-package-pass", "retry-subtest-fail-package-pass"]) {
+    const { run, report } = goFixture(t, scenario);
+    assert.equal(run.status, 1, scenario);
+    assert.equal(report.outcome, "invalid_report", scenario);
+    assert.ok(report.attempts.at(-1).report_error, scenario);
+  }
 });
 
 // A failed Terraform apply may already have changed resources. Unlike an image
