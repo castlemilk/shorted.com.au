@@ -1,13 +1,18 @@
 package ownership
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/xuri/excelize/v2"
 
 	"github.com/castlemilk/shorted.com.au/services/pkg/extractiontrust"
 )
@@ -109,6 +114,11 @@ var (
 
 // phdHeader reads a header row, or ok=false when the row is not one.
 func phdHeader(row []string) (phdColumns, bool) {
+	// Every supported layout requires a value column. Most portfolio rows
+	// are ordinary positions and need no further header matching.
+	if !slices.ContainsFunc(row, valueHeaderRe.MatchString) {
+		return phdColumns{}, false
+	}
 	c := phdColumns{name: -1, id: -1, units: -1, value: -1, weight: -1, class: -1, currency: -1, date: -1}
 	for i, raw := range row {
 		h := strings.TrimSpace(raw)
@@ -201,7 +211,7 @@ func isListedEquityClass(class string) bool {
 
 // parsePHD reads a fund option's holdings rows (CSV records or worksheet
 // rows) into a snapshot of its ASX stocks.
-func parsePHD(src phdSource, url string, rows [][]string, codes codeSet, ids map[string]identifier, period time.Time) (snapshot, error) {
+func parsePHD(src phdSource, url string, nextRow func() ([]string, error), codes codeSet, ids map[string]identifier, period time.Time) (snapshot, error) {
 	snap := snapshot{InstitutionSlug: src.Institution, FundName: src.Option, SourceKind: "super_phd", SourceURL: url}
 	var cols phdColumns
 	have := false
@@ -215,7 +225,14 @@ func parsePHD(src phdSource, url string, rows [][]string, codes codeSet, ids map
 		}
 		return ""
 	}
-	for _, row := range rows {
+	for {
+		row, err := nextRow()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return snapshot{}, fmt.Errorf("read disclosure row: %w", err)
+		}
 		if c, ok := phdHeader(row); ok {
 			cols, have = c, true
 			continue
@@ -312,16 +329,39 @@ func fetchPHD(ctx context.Context, client *http.Client, src phdSource, codes cod
 			lastErr = fmt.Errorf("%s: %w", url, err)
 			continue
 		}
-		var rows [][]string
 		if src.Format == "xlsx" {
-			rows, err = xlsxRows(body)
-		} else {
-			rows, err = readCSV(body)
+			return parsePHDWorkbook(src, url, body, codes, ids, p)
 		}
-		if err != nil {
-			return snapshot{}, fmt.Errorf("%s: %w", url, err)
-		}
-		return parsePHD(src, url, rows, codes, ids, p)
+		reader := holdingsCSV(body)
+		reader.ReuseRecord = true
+		return parsePHD(src, url, reader.Read, codes, ids, p)
 	}
 	return snapshot{}, lastErr
+}
+
+func parsePHDWorkbook(src phdSource, url string, body []byte, codes codeSet, ids map[string]identifier, period time.Time) (snapshot, error) {
+	book, err := excelize.OpenReader(bytes.NewReader(body))
+	if err != nil {
+		return snapshot{}, fmt.Errorf("%s: open workbook: %w", url, err)
+	}
+	defer func() { _ = book.Close() }()
+	sheets := book.GetSheetList()
+	if len(sheets) == 0 {
+		return snapshot{}, fmt.Errorf("%s: workbook has no sheets", url)
+	}
+	rows, err := book.Rows(sheets[0])
+	if err != nil {
+		return snapshot{}, fmt.Errorf("%s: open sheet: %w", url, err)
+	}
+	defer func() { _ = rows.Close() }()
+	next := func() ([]string, error) {
+		if rows.Next() {
+			return rows.Columns()
+		}
+		if err := rows.Error(); err != nil {
+			return nil, err
+		}
+		return nil, io.EOF
+	}
+	return parsePHD(src, url, next, codes, ids, period)
 }

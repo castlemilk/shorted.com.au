@@ -377,17 +377,23 @@ jobs:
     cloudRun:
       job: shorted-ownership
     image: jobs
-    args: ["ownership", "-mode", "all", "-limit", "3000"]
+    # Read notices sequentially. The single PDF child retains its full allowance
+    # for large filings while the parent holds at most one downloaded notice.
+    args: ["ownership", "-mode", "all", "-limit", "3000", "-workers", "1"]
     schedule: "45 12 * * *"
-    timeoutSeconds: 7200
+    timeoutSeconds: 14400
     maxRetries: 1
     resources:
-      cpuRequest: 500m
-      memory: 4Gi
-      memoryRequest: 2Gi
+      cpuRequest: 150m
+      memory: 2304Mi
+      memoryRequest: 1280Mi
+    nodeSelector: { vke.vultr.com/node-pool: core-large }
     profiles: [db, gcpProject, revalidate]
     env:
       OWNERSHIP_DRY_RUN: "false"
+      # PDF children set their own heap target from the document size.
+      GOMEMLIMIT: "384MiB"
+      GOMAXPROCS: "1"
 
   shorted-economy:
     # The Cloud Run job whose executions report to this monitor while

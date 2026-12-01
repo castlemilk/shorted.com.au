@@ -150,6 +150,16 @@ bt=shorted-strategies-backtest
   || fail "shorted-strategies-backtest: GOMEMLIMIT must be 850MiB"
 pass "shorted-strategies-backtest: writes only on STRATEGIES_DRY_RUN=false, one attempt, 1120Mi/3Gi, GOMEMLIMIT 850MiB, no WIF"
 
+owner=shorted-ownership
+[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.concurrencyPolicy')" == "Forbid" ]] || fail "ownership runs must not overlap"
+[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].args | join(" ")')" == "ownership -mode all -limit 3000 -workers 1" ]] || fail "ownership must read notices sequentially"
+[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.activeDeadlineSeconds')" == "14400" ]] || fail "ownership needs four hours per attempt"
+[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.nodeSelector."vke.vultr.com/node-pool"')" == "core-large" ]] || fail "ownership needs an 8 GB worker"
+[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.requests.cpu')" == "150m" ]] || fail "ownership must reserve 150m CPU"
+[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.requests.memory')" == "1280Mi" ]] || fail "ownership must reserve 1280Mi"
+[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.limits.memory')" == "2304Mi" ]] || fail "ownership must allow a large PDF child and the parent"
+pass "ownership: one notice at a time during a four-hour attempt on core-large"
+
 # --- 2. Nothing runs by default; enabling is per job and needs suspendAll=false.
 # Exactly the jobs in `enabled` run (none while suspendAll is true).
 want_live="$(yq -N 'select(.suspendAll != true) | .enabled[]' "${chart}/values.yaml" | sort | tr '\n' ' ')"
