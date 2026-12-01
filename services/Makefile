@@ -928,11 +928,10 @@ test.coverage:
 test.shorts:
 	go test ./shorts/... -v
 
+.PHONY: test.topshorts.integration
 test.topshorts.integration:
-	@echo "🧪 Running top shorts integration tests with testcontainers..."
-	@echo "⚠️  This requires Docker to be running"
-	@echo ""
-	cd shorts && go test -v -run TestFetchTimeSeriesData ./internal/store/shorts/ -timeout=5m
+	@echo "Running top-shorts and sparkline store tests with disposable PostgreSQL"
+	$(SHORTS_STORE_TEST) -v -timeout=5m -run '^Test(FetchTimeSeriesData|TopShorts)' $(SHORTS_STORE_PKG)
 
 test.integration:
 	@echo "🧪 Running all integration tests (including market-data)..."

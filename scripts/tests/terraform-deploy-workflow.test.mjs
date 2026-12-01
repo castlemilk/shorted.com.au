@@ -465,6 +465,22 @@ test("the deploy gate runs the alerts evaluator and every covered Postgres store
   }
 });
 
+test("the local top-shorts target selects both tagged Postgres test families", () => {
+  const dryRun = execFileSync("make", ["-n", "test.topshorts.integration"], {
+    cwd: join(repoRoot, "services"),
+    encoding: "utf8",
+  });
+  assert.match(dryRun, /go test .* -tags=integration,testcontainers\b/);
+  assert.match(dryRun, /\.\/shorts\/internal\/store\/shorts\//);
+  const selector = new RegExp(dryRun.match(/-run '([^']+)'/)?.[1] ?? "(?!)");
+  for (const fixture of ["getTopshorts_test.go", "getTopshorts_sparkline_integration_test.go"]) {
+    const source = readFileSync(join(repoRoot, "services/shorts/internal/store/shorts", fixture), "utf8");
+    const tests = [...source.matchAll(/^func (Test\w+)\(/gm)];
+    assert.ok(tests.length > 0, `no tests found in ${fixture}`);
+    for (const [, name] of tests) assert.match(name, selector);
+  }
+});
+
 // The Cuttlefish registry is a second home for the images, so rigs can pull
 // them with their control-plane token. It is never the deploy source: GAR is.
 // So the mirror may not sit on the deploy's path, and its failure may not
