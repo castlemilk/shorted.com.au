@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
+import { pageScenarios } from "../web/e2e/helpers/release-smoke-checks.mjs";
 
 function read(path) {
   return readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -212,9 +213,12 @@ test("production promotion condition rejects PRs, failed checks, failed applies 
 
 test("release smoke covers prior regression surfaces and Cloudflare API checks", () => {
   const spec = read("web/e2e/release-smoke.spec.ts");
+  const ciRunner = read("web/e2e/release-smoke-ci.mjs");
+  const checks = read("web/e2e/helpers/release-smoke-checks.mjs");
   const helper = read("web/e2e/helpers/cloudflare-testing-bypass.ts");
   const firebaseAuthHelper = read("web/e2e/helpers/firebase-google-auth-bootstrap.mjs");
 
+  const scenarioPaths = new Set(pageScenarios.map(({ path }) => path));
   for (const path of [
     "/shorts/LOT",
     "/housing",
@@ -224,31 +228,40 @@ test("release smoke covers prior regression surfaces and Cloudflare API checks",
     "/reports/weekly/2026-W25",
     "/reports/monthly/2026-06",
     "/reports/yearly/2025",
+    "/industry-intelligence",
   ]) {
-    assert.match(spec, new RegExp(path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.ok(scenarioPaths.has(path), `missing release smoke scenario for ${path}`);
+  }
+
+  for (const [name, adapter] of [["Playwright", spec], ["standalone", ciRunner]]) {
+    assert.match(adapter, /from "\.\/helpers\/release-smoke-checks\.mjs"/, name);
+    assert.match(adapter, /for \(const scenario of pageScenarios\)/, name);
+    assert.match(adapter, /await checkPage\(page, scenario\)/, name);
+    assert.match(adapter, /await checkNavigation\(page\)/, name);
+    assert.match(adapter, /await checkApiEdge\(/, name);
+    assert.match(adapter, /await checkSitemap\(/, name);
+    assert.match(adapter, /await checkFirebaseGoogleAuthBootstrap\(/, name);
+    assert.match(adapter, /await scopeReleaseBrowserHeaders\(/, name);
+    assert.match(adapter, /await isolateBrowserAnalytics\(/, name);
   }
 
   assert.match(spec, /api\.shorted\.com\.au/);
   assert.match(spec, /cloudflareTestingBypassHeaders/);
   assert.match(spec, /setExtraHTTPHeaders\(releaseHeaders\(\)\)/);
-  const ciRunner = read("web/e2e/release-smoke-ci.mjs");
   assert.match(ciRunner, /release smoke passed/);
-  assert.match(ciRunner, /GetCompanyTaxProfile/);
-  assert.match(ciRunner, /checkFirebaseGoogleAuthBootstrap/);
   assert.match(ciRunner, /check Firebase Google auth bootstrap/);
-  assert.match(spec, /checkFirebaseGoogleAuthBootstrap/);
   assert.match(spec, /Firebase Google sign-in bootstrap creates an auth URI with valid API key/);
-  assert.match(ciRunner, /cdn-cgi\/rum/);
-  assert.match(spec, /GetCompanyTaxProfile/);
-  assert.match(spec, /isIgnorableAppApiFailure/);
-  assert.match(spec, /cdn-cgi\/rum/);
-  assert.match(spec, /Element type is invalid/);
-  assert.match(spec, /Page changed from static to dynamic/);
-  assert.match(spec, /cf-mitigated/);
-  assert.match(spec, /GetStockData/);
-  assert.match(spec, /GetTopShorts/);
-  assert.match(spec, /cloudflareinsights\.com/);
-  assert.match(spec, /isIgnorableConsoleError/);
+
+  assert.match(checks, /GetCompanyTaxProfile/);
+  assert.match(checks, /isIgnorableAppApiFailure/);
+  assert.match(checks, /cdn-cgi\/rum/);
+  assert.match(checks, /Element type is invalid/);
+  assert.match(checks, /Page changed from static to dynamic/);
+  assert.match(checks, /cf-mitigated/);
+  assert.match(checks, /GetStockData/);
+  assert.match(checks, /GetTopShorts/);
+  assert.match(checks, /cloudflareinsights\.com/);
+  assert.match(checks, /isIgnorableConsoleError/);
 
   assert.match(helper, /X-Shorted-Testing-Bypass/);
   assert.match(helper, /Shorted-E2E\/1\.0/);
