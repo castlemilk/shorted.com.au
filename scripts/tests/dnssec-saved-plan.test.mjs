@@ -113,8 +113,8 @@ test('test and job gates remain enforced, with no unguarded apply',()=>{
  assert.equal((run.match(/terraform apply /g)||[]).length,1);
  assert.doesNotMatch(run,/sha256sum/);assert.match(run,/hashlib.sha256/);
  assert.match(run,/set -euo pipefail/);assert.doesNotMatch(run,/-auto-approve|sleep 60|-target|-refresh=false/);
- assert.match(workflow,/needs: \[determine-environment, validate-secrets, terraform-plan, run-tests, housing-contract-tests\]/);
- for(const job of ['terraform-plan','run-tests','housing-contract-tests'])assert.ok(workflow.includes(`needs.${job}.result == 'success'`));
+ assert.match(workflow,/needs: \[determine-environment, build-images, terraform-plan, run-tests, housing-contract-tests\]/);
+ for(const job of ['build-images','terraform-plan','run-tests','housing-contract-tests'])assert.ok(workflow.includes(`needs.${job}.result == 'success'`));
  assert.ok(workflow.includes('run: node --test scripts/tests/terraform-deploy-workflow.test.mjs scripts/tests/dnssec-saved-plan.test.mjs'));
 });
 test('PR plans are checked before their result is published',()=>{

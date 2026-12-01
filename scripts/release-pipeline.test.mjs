@@ -174,7 +174,7 @@ test("production web deploy preserves preflights, artifact promotion and test ga
   const gate = prodJob.slice(0, prodJob.indexOf("    steps:"));
   assert.match(gate, /needs:[^\n]*run-tests/);
   assert.match(gate, /needs\.run-tests\.result == 'success'/);
-  assert.match(gate, /needs\.validate-secrets\.result == 'success'/);
+  assert.match(gate, /needs\.determine-environment\.result == 'success'/);
   assert.match(gate, /github\.event_name != 'pull_request'/);
   assert.match(gate, /github\.event\.inputs\.plan_only != 'true'/);
 });
@@ -203,8 +203,8 @@ test("production promotion condition rejects PRs, failed checks, failed applies 
   ];
   for (const [name, event, tests, secrets, apply, planOnly, expected] of cases) {
     assert.equal(eligible({ event_name: event, event: { inputs: { plan_only: String(planOnly) } } }, {
-      "determine-environment": { outputs: { environment: "prod" } },
-      "run-tests": { result: tests }, "validate-secrets": { result: secrets },
+      "determine-environment": { result: secrets, outputs: { environment: "prod" } },
+      "run-tests": { result: tests },
       "terraform-apply": { result: apply },
     }, () => true), expected, name);
   }

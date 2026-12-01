@@ -724,7 +724,7 @@ test("the deploy's revalidation and prime calls send their secrets in headers, n
 test("production promotion is serialised and never cancels a run in flight", () => {
   const job = parse(workflowSource).jobs["deploy-vercel-prod"];
   assert.deepEqual(job.concurrency, { group: "vercel-prod-promote", "cancel-in-progress": false });
-  assert.deepEqual(job.needs, ["determine-environment", "validate-secrets", "terraform-apply", "run-tests"]);
+  assert.deepEqual(job.needs, ["determine-environment", "terraform-apply", "run-tests"]);
 });
 
 test("the build pulls the project after npm ci and before vercel build", () => {

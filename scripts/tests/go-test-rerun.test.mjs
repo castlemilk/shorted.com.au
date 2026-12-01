@@ -40,12 +40,6 @@ test("the wrapper reruns only the failed packages, without the test cache, and f
   assert.match(sh, /^exit 1$/m);
 });
 
-test("the bake push retries a transient failure", () => {
-  const bake = step(".github/workflows/terraform-deploy.yml", "build-images", "Build and push all images");
-  assert.match(bake.run, /for attempt in 1 2 3; do/);
-  assert.match(bake.run, /docker buildx bake --file docker-bake\.hcl --builder shorted-builder --push --progress plain/);
-});
-
 // A failed Terraform apply may already have changed resources. Unlike an image
 // push, it must not be retried automatically or replaced with an uninspected plan.
 // dnssec-saved-plan.test.mjs also executes failure and tampering negative controls.

@@ -51,41 +51,38 @@ jobs:
     steps:
       - name: Determine environment
         id: set-env
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          echo "environment=prod" >> $GITHUB_OUTPUT
-          echo "project-id=rosy-clover-477102-t5" >> $GITHUB_OUTPUT
-          echo "wip-provider=projects/334313144667/locations/global/workloadIdentityPools/github-pool/providers/cuttlefish" >> $GITHUB_OUTPUT
-          echo "sa-email=github-actions-sa@rosy-clover-477102-t5.iam.gserviceaccount.com" >> $GITHUB_OUTPUT
+          echo "environment=prod" >> "$GITHUB_OUTPUT"
+          echo "project-id=rosy-clover-477102-t5" >> "$GITHUB_OUTPUT"
+          echo "wip-provider=projects/334313144667/locations/global/workloadIdentityPools/github-pool/providers/cuttlefish" >> "$GITHUB_OUTPUT"
+          echo "sa-email=github-actions-sa@rosy-clover-477102-t5.iam.gserviceaccount.com" >> "$GITHUB_OUTPUT"
 
-          if [ "${{ github.event_name }}" == "pull_request" ]; then
-            echo "image-tag=pr-${{ github.event.pull_request.number }}" >> $GITHUB_OUTPUT
-            echo "commit-sha=${{ github.event.pull_request.head.sha }}" >> $GITHUB_OUTPUT
-          elif [ "${{ github.event_name }}" == "release" ]; then
-            echo "image-tag=${{ github.event.release.tag_name }}" >> $GITHUB_OUTPUT
-            echo "commit-sha=${{ github.sha }}" >> $GITHUB_OUTPUT
-          elif [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
-            echo "image-tag=manual-${{ github.sha }}" >> $GITHUB_OUTPUT
-            echo "commit-sha=${{ github.sha }}" >> $GITHUB_OUTPUT
+          if [ "${EVENT_NAME}" == "pull_request" ]; then
+            echo "image-tag=pr-${PR_NUMBER}" >> "$GITHUB_OUTPUT"
+            echo "commit-sha=${PR_HEAD_SHA}" >> "$GITHUB_OUTPUT"
+          elif [ "${EVENT_NAME}" == "release" ]; then
+            echo "image-tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+            echo "commit-sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          elif [ "${EVENT_NAME}" == "workflow_dispatch" ]; then
+            echo "image-tag=manual-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+            echo "commit-sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
           else
             # Push to main = prod deployment
-            echo "image-tag=main-${GITHUB_SHA::8}" >> $GITHUB_OUTPUT
-            echo "commit-sha=${{ github.sha }}" >> $GITHUB_OUTPUT
+            echo "image-tag=main-${GITHUB_SHA::8}" >> "$GITHUB_OUTPUT"
+            echo "commit-sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
           fi
-
-  validate-secrets:
-    needs: determine-environment
-    runs-on: [self-hosted, cuttlefish, linux]
-    timeout-minutes: 150
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
 
       # NOTE: Prod-specific secrets for OAuth and Stripe are stored in GitHub Environments
       # (Settings -> Environments -> prod), not as repo-level secrets with _PROD suffix.
       # Firebase still uses repo-level _PROD suffix secrets.
       - name: Validate required secrets
         env:
-          ENVIRONMENT: ${{ needs.determine-environment.outputs.environment }}
+          ENVIRONMENT: ${{ steps.set-env.outputs.environment }}
           # Common secrets
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_URL_PROD: ${{ secrets.DATABASE_URL_PROD }}
@@ -116,7 +113,7 @@ jobs:
           STRIPE_API_ACCESS_PRICE_ID: ${{ secrets.STRIPE_API_ACCESS_PRICE_ID }}
         run: |
           echo "=============================================="
-          echo "🔐 Secrets Validation: ${ENVIRONMENT^^}"
+          echo "🔐 Secrets Validation: $(printf '%s' "$ENVIRONMENT" | tr '[:lower:]' '[:upper:]')"
           echo "=============================================="
           
           MISSING=()
@@ -210,7 +207,7 @@ jobs:
           fi
 
   build-images:
-    needs: [determine-environment, validate-secrets]
+    needs: determine-environment
     # PRs plan the production configuration without publishing images.
     if: github.event_name != 'pull_request'
     runs-on: [self-hosted, cuttlefish, linux]
@@ -238,6 +235,11 @@ jobs:
           name: shorted-builder
           cleanup: false
 
+      - name: Set up Python for image publication
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
       # One job publishes every image using the same named BuildKit builder.
       # Its Go builder and cache are shared across batches. Keep the browser and
       # enrichment images separate from the other builds: running everything at
@@ -249,26 +251,7 @@ jobs:
           IMAGE_TAG: ${{ needs.determine-environment.outputs.image-tag }}
           PLATFORM: linux/amd64
           STEALTH_PAT: ${{ secrets.STEALTH_PAT }}
-        run: |
-          # Retry only the failed batch; the named builder retains completed
-          # layers across batches and transient registry failures.
-          for batch in go-core go-browser enrichment-processor python node-images; do
-            built=false
-            for attempt in 1 2 3; do
-              if docker buildx bake --file docker-bake.hcl --builder shorted-builder --push --progress plain "$batch"; then
-                built=true
-                break
-              fi
-              if [ "$attempt" -lt 3 ]; then
-                echo "::warning::bake $batch attempt $attempt failed; retrying in $((attempt * 30))s"
-                sleep $((attempt * 30))
-              fi
-            done
-            if [ "$built" != true ]; then
-              echo "::error::bake $batch failed on every attempt"
-              exit 1
-            fi
-          done
+        run: python3 scripts/ci/publish-images.py go-core go-browser enrichment-processor python node-images
 
   # Same images, second home: rigs pull task images from the Cuttlefish
   # registry with their control-plane token, so nothing on a rig needs a cloud
@@ -347,13 +330,13 @@ jobs:
         run: docker logout cuttlefish-registry.benebsworth.com || true
 
   terraform-plan:
-    needs: [determine-environment, validate-secrets, build-images]
+    needs: [determine-environment, build-images]
     # Run even when production image builds are skipped for a pull request
     if: |
       always() &&
       needs.determine-environment.result == 'success' &&
-      needs.validate-secrets.result == 'success' &&
-      (needs.build-images.result == 'success' || needs.build-images.result == 'skipped')
+      (needs.build-images.result == 'success' ||
+      (github.event_name == 'pull_request' && needs.build-images.result == 'skipped'))
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 150
     # dedupes runs of the same ref, so two PRs (or a PR + a push to main)
@@ -619,7 +602,7 @@ jobs:
     #
     # If a flaky test starts blocking deploys, fix or quarantine the test — do not
     # remove this edge, or the gate silently becomes decorative again.
-    needs: [determine-environment, validate-secrets, terraform-plan, run-tests, housing-contract-tests]
+    needs: [determine-environment, build-images, terraform-plan, run-tests, housing-contract-tests]
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 150
     # apply holds the lock far longer than a plan, so this is the job most
@@ -638,6 +621,8 @@ jobs:
     if: >-
       github.event_name != 'pull_request' &&
       github.event.inputs.plan_only != 'true' &&
+      needs.determine-environment.result == 'success' &&
+      needs.build-images.result == 'success' &&
       needs.terraform-plan.result == 'success' &&
       needs.run-tests.result == 'success' &&
       needs.housing-contract-tests.result == 'success'
@@ -1550,7 +1535,7 @@ jobs:
           echo "deploy/vke-jobs -> ${APPLIED_SHA::8} + images ${IMAGE_TAG}"
 
   deploy-vercel-prod:
-    needs: [determine-environment, validate-secrets, terraform-apply, run-tests]
+    needs: [determine-environment, terraform-apply, run-tests]
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 150
     # One production promotion at a time. Tag and dispatch runs must not race
@@ -1571,8 +1556,8 @@ jobs:
     # a failed apply, which this `if` now excludes.
     if: |
       github.event_name != 'pull_request' &&
+      needs.determine-environment.result == 'success' &&
       needs.determine-environment.outputs.environment == 'prod' &&
-      needs.validate-secrets.result == 'success' &&
       needs.terraform-apply.result == 'success' &&
       needs.run-tests.result == 'success' &&
       github.event.inputs.plan_only != 'true'
@@ -2046,7 +2031,7 @@ jobs:
         run: bash services/house-price-collector/deploy/stage-rig.test.sh
 
   run-tests:
-    needs: [determine-environment, build-images]
+    needs: determine-environment
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 150
     if: github.event_name != 'pull_request'

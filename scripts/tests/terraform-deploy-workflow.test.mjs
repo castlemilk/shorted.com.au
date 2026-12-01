@@ -119,6 +119,71 @@ test("infrastructure CI cannot recreate or authenticate to the retired dev envir
   assert.deepEqual(trackedUnder("terraform/modules/preview"), []);
 });
 
+test("preflight computes the existing event outputs and validates repository secrets in the same job", () => {
+  const job = workflow.jobs["determine-environment"];
+  assert.equal(workflow.jobs["validate-secrets"], undefined);
+  assert.equal(job.environment, undefined);
+  assert.deepEqual(job.steps.map(({ name }) => name), ["Determine environment", "Validate required secrets"]);
+
+  const [determine, validate] = job.steps;
+  assert.equal(validate.env.ENVIRONMENT, "${{ steps.set-env.outputs.environment }}");
+  assert.deepEqual(Object.keys(job.outputs), ["environment", "project-id", "image-tag", "commit-sha", "wip-provider", "sa-email"]);
+  for (const name of Object.keys(job.outputs)) {
+    assert.equal(job.outputs[name], "${{ steps.set-env.outputs." + name + " }}");
+  }
+  const required = [
+    "DATABASE_URL", "NEXTAUTH_SECRET", "ALGOLIA_APP_ID", "ALGOLIA_SEARCH_KEY",
+    "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "AUTH_FIREBASE_PROJECT_ID",
+    "AUTH_FIREBASE_CLIENT_EMAIL", "AUTH_FIREBASE_PRIVATE_KEY", "AUTH_FIREBASE_PROJECT_ID_PROD",
+    "AUTH_FIREBASE_CLIENT_EMAIL_PROD", "AUTH_FIREBASE_PRIVATE_KEY_PROD", "VERCEL_TOKEN",
+    "OPENAI_API_KEY", "GEMINI_API_KEY", "STRIPE_SECRET_KEY", "STRIPE_PUBLISHABLE_KEY",
+    "STRIPE_WEBHOOK_SECRET", "STRIPE_PRO_PRICE_ID", "INTERNAL_SERVICE_SECRET",
+  ];
+  const secretValues = Object.fromEntries(required.map((name) => [name, "fixture-value:" + name]));
+  for (const name of [...required, "DATABASE_URL_PROD", "STRIPE_API_ACCESS_PRICE_ID"]) {
+    assert.equal(validate.env[name], "${{ secrets." + name + " }}");
+  }
+  const sha = "527c166c3abbccddeeff00112233445566778899";
+  const head = "cabcdef0123456789abcdef0123456789abcdef0";
+  const cases = [
+    ["push", "main-527c166c", sha],
+    ["workflow_dispatch", "manual-" + sha, sha],
+    ["release", "v2.7.12", sha],
+    ["pull_request", "pr-1015", head],
+  ];
+  const directory = mkdtempSync(join(tmpdir(), "shorted-preflight-"));
+  try {
+    for (const [event, tag, commit] of cases) {
+      const output = join(directory, event);
+      const result = spawnSync("bash", ["-e", "-c", determine.run], {
+        encoding: "utf8",
+        env: {
+          PATH: process.env.PATH, GITHUB_OUTPUT: output, GITHUB_SHA: sha,
+          EVENT_NAME: event, PR_NUMBER: "1015", PR_HEAD_SHA: head, RELEASE_TAG: "v2.7.12",
+        },
+      });
+      assert.equal(result.status, 0, result.stderr);
+      const outputs = Object.fromEntries(lines(readFileSync(output, "utf8")).map((line) => line.split("=")));
+      assert.deepEqual(outputs, {
+        environment: "prod", "image-tag": tag, "commit-sha": commit,
+        "project-id": "rosy-clover-477102-t5",
+        "wip-provider": "projects/334313144667/locations/global/workloadIdentityPools/github-pool/providers/cuttlefish",
+        "sa-email": "github-actions-sa@rosy-clover-477102-t5.iam.gserviceaccount.com",
+      });
+      for (const missing of [null, ...required]) {
+        const env = { PATH: process.env.PATH, ENVIRONMENT: outputs.environment, ...secretValues };
+        if (missing) delete env[missing];
+        const validation = spawnSync("bash", ["-e", "-c", validate.run], { encoding: "utf8", env });
+        assert.equal(validation.status, missing ? 1 : 0, validation.stdout + validation.stderr);
+        if (missing) assert.ok(validation.stdout.includes("- " + missing + "\n"));
+        assert.doesNotMatch(validation.stdout + validation.stderr, /fixture-value:/);
+      }
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("production database migration step avoids golang-migrate and repairs schema state directly", () => {
   const run = step("terraform-apply", "Run database migrations").run;
   assert.equal(typeof run, "string");
@@ -205,15 +270,15 @@ test("every image is published by the shared bake job, and the deploy gates on i
   assert.equal(workflow.jobs["build-docker-images"], undefined, "the per-image docker matrix must stay gone");
   assert.equal(workflow.jobs["build-ko-images"], undefined, "the ko jobs must stay gone");
   const bake = step("build-images", "Build and push all images");
-  assert.match(bake.run, /docker buildx bake --file docker-bake\.hcl .*--push/);
+  assert.match(bake.run, /^python3 scripts\/ci\/publish-images\.py /);
   assert.equal(bake.env.REGISTRY, "${{ env.ARTIFACT_REGISTRY }}/${{ needs.determine-environment.outputs.project-id }}/shorted");
   assert.equal(bake.env.IMAGE_TAG, "${{ needs.determine-environment.outputs.image-tag }}");
   assert.equal(bake.env.PLATFORM, "linux/amd64");
   assert.equal(bake.env.STEALTH_PAT, "${{ secrets.STEALTH_PAT }}", "the private Go module needs the token as a bake secret");
-  for (const job of ["terraform-plan", "run-tests"]) {
-    assert.ok(workflow.jobs[job].needs.includes("build-images"), `${job} must wait for build-images`);
-  }
-  assert.match(String(workflow.jobs["terraform-plan"].if).replace(/\s+/g, " "), /needs\.build-images\.result == 'success' \|\| needs\.build-images\.result == 'skipped'/);
+  assert.deepEqual(workflow.jobs["terraform-plan"].needs, ["determine-environment", "build-images"]);
+  assert.equal(workflow.jobs["run-tests"].needs, "determine-environment");
+  assert.equal(workflow.jobs["run-tests"].if, "github.event_name != 'pull_request'");
+  assert.equal(workflow.jobs["build-images"].needs, "determine-environment");
 });
 
 test("release batches cover every image exactly once", () => {
@@ -226,7 +291,7 @@ test("release batches cover every image exactly once", () => {
     return [...targets[1].matchAll(/"([a-z-]+)"/g)].map((m) => m[1]);
   }
   const script = step("build-images", "Build and push all images").run;
-  const batches = /for batch in ([^;]+); do/.exec(script)?.[1].trim().split(/\s+/);
+  const batches = /^python3 scripts\/ci\/publish-images\.py (.+)$/.exec(script)?.[1].split(/\s+/);
   assert.deepEqual(batches, ["go-core", "go-browser", "enrichment-processor", "python", "node-images"]);
   const actual = [
     ...members("go-core"), ...members("go-browser"), "enrichment-processor",
@@ -235,45 +300,6 @@ test("release batches cover every image exactly once", () => {
   const expected = [...members("go"), ...members("python"), ...members("node")];
   assert.equal(new Set(actual).size, actual.length, "an image is built twice");
   assert.deepEqual(actual.sort(), expected.sort());
-});
-
-function runBakeBatches(failBatch, transient = false) {
-  const dir = mkdtempSync(join(tmpdir(), "shorted-bake-test-"));
-  const calls = join(dir, "calls");
-  const failed = join(dir, "failed");
-  const script = `
-docker() {
-  local batch="\${!#}"
-  printf '%s\\n' "$batch" >> "$CALLS"
-  if [ "$batch" = "$FAIL_BATCH" ] && { [ "$TRANSIENT" != 1 ] || [ ! -f "$FAILED" ]; }; then
-    : > "$FAILED"
-    return 1
-  fi
-}
-sleep() { :; }
-${step("build-images", "Build and push all images").run}`;
-  try {
-    const result = spawnSync("bash", ["--noprofile", "--norc", "-c", script], {
-      cwd: repoRoot,
-      encoding: "utf8",
-      env: { PATH: process.env.PATH, BASH_ENV: "/dev/null", ENV: "/dev/null", CALLS: calls, FAILED: failed, FAIL_BATCH: failBatch, TRANSIENT: transient ? "1" : "0" },
-    });
-    return { status: result.status, calls: readFileSync(calls, "utf8").trim().split("\n") };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-test("a transient push failure retries only its batch", () => {
-  const result = runBakeBatches("go-browser", true);
-  assert.equal(result.status, 0);
-  assert.deepEqual(result.calls, ["go-core", "go-browser", "go-browser", "enrichment-processor", "python", "node-images"]);
-});
-
-test("a failed batch stops the release after three attempts", () => {
-  const result = runBakeBatches("enrichment-processor");
-  assert.notEqual(result.status, 0);
-  assert.deepEqual(result.calls, ["go-core", "go-browser", "enrichment-processor", "enrichment-processor", "enrichment-processor"]);
 });
 
 test("the bake publishes every image Terraform consumes, under the names it expects", () => {
@@ -303,18 +329,58 @@ test("the bake publishes every image Terraform consumes, under the names it expe
 //
 // Two assertions, because either alone can be defeated: the `needs` edge, and the
 // explicit result check that survives someone adding always()/!cancelled().
-test("terraform-apply is gated on run-tests", () => {
-  const apply = workflow.jobs?.["terraform-apply"];
-  assert.ok(apply, "missing terraform-apply job");
-  assert.ok(
-    (apply.needs ?? []).includes("run-tests"),
-    "terraform-apply must list run-tests in needs, or a red suite deploys anyway",
-  );
-  assert.match(
-    String(apply.if ?? "").replace(/\s+/g, " "),
-    /needs\.run-tests\.result == 'success'/,
-    "terraform-apply must assert needs.run-tests.result explicitly, so the gate survives always()",
-  );
+test("the release joins publication, source tests and housing contracts before apply and promotion", () => {
+  const plan = workflow.jobs["terraform-plan"];
+  const apply = workflow.jobs["terraform-apply"];
+  const promote = workflow.jobs["deploy-vercel-prod"];
+  const shouldRun = (job, github, needs) => {
+    const expression = job.if.replace(/\bneeds\.([\w-]+)/g, 'needs["$1"]');
+    assert.deepEqual([...job.needs].sort(), Object.keys(needs).sort());
+    return new Function("github", "needs", "always", "return (" + expression + ");")(github, needs, () => true);
+  };
+  const passing = {
+    "determine-environment": { result: "success", outputs: { environment: "prod" } },
+    "build-images": { result: "success" },
+    "run-tests": { result: "success" },
+    "housing-contract-tests": { result: "success" },
+  };
+  const release = (eventName, results = passing, planOnly = false) => {
+    const github = { event_name: eventName, event: { inputs: { plan_only: String(planOnly) } } };
+    const planned = shouldRun(plan, github, {
+      "determine-environment": results["determine-environment"],
+      "build-images": results["build-images"],
+    });
+    const applied = shouldRun(apply, github, {
+      ...results,
+      "terraform-plan": { result: planned ? "success" : "skipped" },
+    });
+    const promoted = shouldRun(promote, github, {
+      "determine-environment": results["determine-environment"],
+      "run-tests": results["run-tests"],
+      "terraform-apply": { result: applied ? "success" : "skipped" },
+    });
+    return { planned, applied, promoted };
+  };
+  for (const event of ["push", "release", "workflow_dispatch"]) {
+    assert.deepEqual(release(event), { planned: true, applied: true, promoted: true });
+  }
+  for (const dependency of Object.keys(passing)) {
+    for (const result of ["failure", "cancelled", "skipped"]) {
+      assert.deepEqual(release("push", { ...passing, [dependency]: { result } }), {
+        planned: !["determine-environment", "build-images"].includes(dependency),
+        applied: false,
+        promoted: false,
+      }, dependency + " " + result);
+    }
+  }
+  assert.deepEqual(release("pull_request", {
+    ...passing,
+    "build-images": { result: "skipped" },
+    "run-tests": { result: "skipped" },
+  }), { planned: true, applied: false, promoted: false });
+  assert.deepEqual(release("workflow_dispatch", passing, true), {
+    planned: true, applied: false, promoted: false,
+  });
 });
 
 // The frontend promote inherits the gate through terraform-apply. If that edge is
