@@ -1939,12 +1939,14 @@ jobs:
         run: node scripts/playwright.mjs install --with-deps chromium
 
       - name: Verify promoted production release
+        id: production-smoke
         if: ${{ success() && (steps.vercel-promote.outputs.promoted == 'true' || steps.release-check.outputs.web-current == 'true') }}
         working-directory: web
         timeout-minutes: 12
         env:
           BASE_URL: https://shorted.com.au
           RELEASE_API_BASE_URL: https://api.shorted.com.au
+          RELEASE_SMOKE_REPORT: release-smoke-evidence.json
           CLOUDFLARE_TESTING_BYPASS_SECRET: ${{ secrets.CLOUDFLARE_TESTING_BYPASS_SECRET }}
         run: |
           if [ -z "${CLOUDFLARE_TESTING_BYPASS_SECRET:-}" ]; then
@@ -1952,6 +1954,16 @@ jobs:
             exit 1
           fi
           node e2e/release-smoke-ci.mjs
+
+      - name: Upload promoted release smoke evidence
+        if: ${{ !cancelled() && (steps.production-smoke.outcome == 'success' || steps.production-smoke.outcome == 'failure') }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
+        with:
+          name: promoted-release-smoke-evidence
+          path: web/release-smoke-evidence.json
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Production Deployment Summary
         if: ${{ success() && steps.release-check.outputs.promote == 'true' }}

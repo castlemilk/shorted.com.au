@@ -109,7 +109,10 @@ test("post-deploy smoke uses trusted-test headers and full production release sm
   assert.match(workflow, /RELEASE_API_BASE_URL:\s*https:\/\/api\.shorted\.com\.au/);
   assert.match(workflow, boundedReleaseSmokePattern);
   assert.match(workflow, /CLOUDFLARE_TESTING_BYPASS_SECRET is required/);
-  assert.match(workflow, /post-deploy-smoke-playwright-report/);
+  assert.match(workflow, /RELEASE_SMOKE_REPORT: release-smoke-evidence\.json/);
+  assert.match(workflow, /name: post-deploy-smoke-evidence/);
+  assert.match(workflow, /path: web\/release-smoke-evidence\.json/);
+  assert.match(workflow, /retention-days: 7/);
 });
 
 test("production web deploy preserves preflights, artifact promotion and test gates without preview smoke", () => {
