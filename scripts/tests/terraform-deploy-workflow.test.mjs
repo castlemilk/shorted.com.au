@@ -412,6 +412,36 @@ test("run-tests runs the separate jobs module", () => {
   assert.match(s.run, /go test \.\/\.\.\./, "must run the whole module's tests");
 });
 
+test("the deploy gate runs the alerts evaluator and every covered Postgres store fixture", () => {
+  const alerts = step("run-tests", "Run alerts evaluator end-to-end suite (gates the deploy)");
+  assert.match(alerts.run, /make test-alerts-job-e2e/);
+  const store = step("run-tests", "Run shorts store PostgreSQL suites (gates the deploy)");
+  assert.equal(store["working-directory"], "services");
+  assert.equal(store.run, "make test-shorts-store-pg");
+
+  const dryRun = execFileSync("make", ["-n", "test-shorts-store-pg"], {
+    cwd: join(repoRoot, "services"),
+    encoding: "utf8",
+  });
+  const selectors = [...dryRun.matchAll(/go test .* -run '([^']+)'/g)];
+  assert.equal(selectors.length, 1, "store tests must share one test process");
+  const selected = new RegExp(selectors[0][1]);
+  for (const fixture of [
+    "alerts", "alerts_admin", "resend_webhook", "strategy_saves",
+    "strategy_backtest_admin", "strategy_backtest_read", "market_moves", "strategy_snapshot",
+  ]) {
+    const source = readFileSync(
+      join(repoRoot, "services/shorts/internal/store/shorts", `postgres_${fixture}_integration_test.go`),
+      "utf8",
+    );
+    const tests = [...source.matchAll(/^func (Test\w+)\(/gm)].map((match) => match[1]);
+    assert.ok(tests.length > 0, `no tests found in the ${fixture} fixture`);
+    for (const name of tests) {
+      assert.match(name, selected, `${fixture} must run ${name} in the deploy gate`);
+    }
+  }
+});
+
 // The Cuttlefish registry is a second home for the images, so rigs can pull
 // them with their control-plane token. It is never the deploy source: GAR is.
 // So the mirror may not sit on the deploy's path, and its failure may not
