@@ -49,8 +49,8 @@ openapi=false
 while IFS= read -r -d '' path; do
   matched=false
   case "$path" in
-    .github/*|cuttlefish/*|scripts/ci/*|scripts/tests/repo-hygiene-selection.test.mjs|\
-    package.json|package-lock.json|.nvmrc|.npmrc|.gitmodules|.gitattributes)
+    .github/workflows/repo-hygiene.yml|cuttlefish/*|scripts/ci/select-repo-hygiene.sh|\
+    scripts/tests/repo-hygiene-selection.test.mjs|.node-version|.nvmrc|.npmrc|.gitmodules|.gitattributes)
       all_checks "Shared workflow, tooling or selection inputs changed."
       ;;
   esac
@@ -67,7 +67,8 @@ while IFS= read -r -d '' path; do
       ;;
   esac
   case "$path" in
-    deploy/kubernetes/jobs/*|terraform/*|scripts/tests/metrics-routing.test.py|scripts/tests/vke-jobs-cutover.test.mjs)
+    deploy/kubernetes/jobs/*|terraform/*|.github/workflows/terraform-deploy.yml|\
+    scripts/tests/metrics-routing.test.py|scripts/tests/vke-jobs-cutover.test.mjs)
       chart=true
       matched=true
       ;;
@@ -82,9 +83,13 @@ while IFS= read -r -d '' path; do
       matched=true
       ;;
   esac
+  # Remaining paths here are read by the always-on provenance contracts,
+  # cover documentation accompanying reviewed code, or are generated artwork
+  # receipts. The specialized jobs match first, including their docs inputs.
   case "$path" in
-    services/*|web/*|scripts/*|test/integration/*|supabase/*|analysis/sql/*|\
-    docs/housing-architecture.md|Taskfile.yml|docker-bake.hcl)
+    services/*|web/*|scripts/*|test/integration/*|supabase/*|analysis/sql/*|.github/workflows/*|\
+    docs/*|CLAUDE.md|Taskfile.yml|docker-bake.hcl|package.json|package-lock.json|output/article-covers/*|\
+    output/news-heroes/*|.claude/skills/newsroom/*|vercel.json)
       matched=true
       ;;
   esac

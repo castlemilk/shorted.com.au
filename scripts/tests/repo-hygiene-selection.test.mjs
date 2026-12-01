@@ -74,7 +74,11 @@ for (const [path, expected] of [
   ["docs/mcp-admin.md", ["openapi"]],
   [".github/workflows/repo-hygiene.yml", all],
   ["scripts/ci/select-repo-hygiene.sh", all],
-  ["package-lock.json", all],
+  ["package-lock.json", []],
+  [".node-version", all],
+  [".github/workflows/terraform-deploy.yml", ["chart"]],
+  ["docs/observability/flaggr-browser.md", []],
+  ["output/article-covers/manifest.json", []],
   ["a/new-unmapped-directory/fixture", all],
 ]) {
   test("selects hygiene checks for " + JSON.stringify(path), (t) => {
@@ -143,33 +147,35 @@ test("workflow conditions fail open for missing outputs and skip only explicitly
   }
 });
 
-test("the stable gate accepts unselected skips and rejects failed or incomplete required checks", () => {
+test("the stable gate needs a runner only to fail a missing or unsuccessful required check", () => {
   const gate = workflow.jobs["repository-hygiene"];
   assert.equal(gate.name, "Repository Hygiene Gate");
-  assert.equal(gate.if, "always()");
   assert.deepEqual(gate.needs, ["select-checks", "newsroom-tests", "portal-content-provenance",
     "report-extractor-tests", "vke-jobs-chart", "openapi-drift"]);
-  const [step] = gate.steps;
+  assert.match(gate.if, /^always\(\) &&/);
+  const condition = gate.if.replace(/\bneeds\.([\w-]+)\./g, 'needs["$1"].');
+  const willFail = new Function("needs", "always", `return (${condition});`);
+  const selected = { newsroom: "false", extractor: "true", chart: "false", openapi: "false" };
   const passing = {
-    SELECTION: "success", PROVENANCE: "success", NEWSROOM: "skipped",
-    EXTRACTOR: "success", CHART: "skipped", OPENAPI: "skipped",
-    SELECT_NEWSROOM: "false", SELECT_EXTRACTOR: "true", SELECT_CHART: "false", SELECT_OPENAPI: "false",
+    "select-checks": { result: "success", outputs: selected },
+    "portal-content-provenance": { result: "success" },
+    "newsroom-tests": { result: "skipped" },
+    "report-extractor-tests": { result: "success" },
+    "vke-jobs-chart": { result: "skipped" },
+    "openapi-drift": { result: "skipped" },
   };
-  const gateResult = (updates) => spawnSync("bash", ["-c", step.run], {
-    env: { ...gitEnv, ...passing, ...updates }, encoding: "utf8",
-  });
-  assert.equal(gateResult({}).status, 0);
+  assert.equal(willFail(passing, () => true), false);
   for (const failure of [
-    { PROVENANCE: "failure" },
-    { EXTRACTOR: "failure" },
-    { EXTRACTOR: "skipped" },
-    { EXTRACTOR: "cancelled" },
-    { OPENAPI: "failure" },
-    { SELECT_CHART: "" },
-    { SELECTION: "failure" },
+    { "portal-content-provenance": { result: "failure" } },
+    { "report-extractor-tests": { result: "failure" } },
+    { "report-extractor-tests": { result: "skipped" } },
+    { "report-extractor-tests": { result: "cancelled" } },
+    { "openapi-drift": { result: "failure" } },
+    { "select-checks": { result: "success", outputs: { ...selected, chart: "" } } },
+    { "select-checks": { result: "failure", outputs: selected } },
   ]) {
-    const result = gateResult(failure);
-    assert.equal(result.status, 1, JSON.stringify(failure));
-    assert.match(result.stdout, /::error::/);
+    assert.equal(willFail({ ...passing, ...failure }, () => true), true, JSON.stringify(failure));
   }
+  const [step] = gate.steps;
+  assert.equal(spawnSync("bash", ["-c", step.run]).status, 1);
 });

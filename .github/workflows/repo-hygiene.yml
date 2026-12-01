@@ -14,6 +14,7 @@ on:
       - "scripts/tests/repo-hygiene-selection.test.mjs"
       - "package-lock.json"
       - ".nvmrc"
+      - ".node-version"
       - ".npmrc"
       - ".gitattributes"
       - ".gitmodules"
@@ -404,35 +405,24 @@ jobs:
   repository-hygiene:
     name: Repository Hygiene Gate
     needs: [select-checks, newsroom-tests, portal-content-provenance, report-extractor-tests, vke-jobs-chart, openapi-drift]
-    if: always()
+    # GitHub accepts a skipped check as passing. Wait for every result in the
+    # planner, and use a rig only to report an unexpected result.
+    if: >-
+      always() &&
+      !(needs.select-checks.result == 'success' &&
+      needs.portal-content-provenance.result == 'success' &&
+      (needs.newsroom-tests.result == 'success' ||
+        (needs.select-checks.outputs.newsroom == 'false' && needs.newsroom-tests.result == 'skipped')) &&
+      (needs.report-extractor-tests.result == 'success' ||
+        (needs.select-checks.outputs.extractor == 'false' && needs.report-extractor-tests.result == 'skipped')) &&
+      (needs.vke-jobs-chart.result == 'success' ||
+        (needs.select-checks.outputs.chart == 'false' && needs.vke-jobs-chart.result == 'skipped')) &&
+      (needs.openapi-drift.result == 'success' ||
+        (needs.select-checks.outputs.openapi == 'false' && needs.openapi-drift.result == 'skipped')))
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 2
     steps:
-      - name: Verify selected checks passed
-        env:
-          SELECTION: ${{ needs.select-checks.result }}
-          PROVENANCE: ${{ needs.portal-content-provenance.result }}
-          NEWSROOM: ${{ needs.newsroom-tests.result }}
-          EXTRACTOR: ${{ needs.report-extractor-tests.result }}
-          CHART: ${{ needs.vke-jobs-chart.result }}
-          OPENAPI: ${{ needs.openapi-drift.result }}
-          SELECT_NEWSROOM: ${{ needs.select-checks.outputs.newsroom }}
-          SELECT_EXTRACTOR: ${{ needs.select-checks.outputs.extractor }}
-          SELECT_CHART: ${{ needs.select-checks.outputs.chart }}
-          SELECT_OPENAPI: ${{ needs.select-checks.outputs.openapi }}
+      - name: Report a failed or incomplete check
         run: |
-          set -euo pipefail
-          check() {
-            local job="$1" selected="$2" result="$3"
-            if [ "$result" = success ] || { [ "$selected" = false ] && [ "$result" = skipped ]; }; then
-              return
-            fi
-            echo "::error::$job finished with status $result"
-            return 1
-          }
-          check "Change selection" true "$SELECTION"
-          check "Portal content provenance" true "$PROVENANCE"
-          check "Newsroom publication tests" "$SELECT_NEWSROOM" "$NEWSROOM"
-          check "Report extractor tests" "$SELECT_EXTRACTOR" "$EXTRACTOR"
-          check "VKE jobs chart" "$SELECT_CHART" "$CHART"
-          check "OpenAPI spec is not stale" "$SELECT_OPENAPI" "$OPENAPI"
+          echo "::error::A required repository hygiene check failed or did not run. See the job results."
+          exit 1
