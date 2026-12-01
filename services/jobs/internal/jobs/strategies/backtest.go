@@ -36,8 +36,8 @@ const (
 	backtestBatchRuns = 5
 	// backtestBudget bounds the work an execution starts (a request is not started
 	// after it is spent). Load time, this budget, the overrun of the last request
-	// and the revalidation wait must fit the CronJob's 3300 s activeDeadlineSeconds.
-	backtestBudget = 20 * time.Minute
+	// and the revalidation wait must fit the CronJob's 5400 s activeDeadlineSeconds.
+	backtestBudget = 45 * time.Minute
 	// backtestRevalidateWait is how long the API's cache takes to turn over.
 	backtestRevalidateWait = 16 * time.Minute
 	backtestRevalidateTags = "strategy-backtests"

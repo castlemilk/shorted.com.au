@@ -91,13 +91,19 @@ func InputHash(in Inputs) (string, error) {
 	m := in.Market()
 	writeIndex(h, "xjo", m.XJO)
 	writeIndex(h, "xjt", m.XJT)
-	asic := append([]features.ASICRow(nil), m.ASIC...)
-	sort.SliceStable(asic, func(i, j int) bool {
+	asic := m.ASIC
+	less := func(i, j int) bool {
 		if asic[i].ReportDate != asic[j].ReportDate {
 			return asic[i].ReportDate.Before(asic[j].ReportDate)
 		}
 		return asic[i].Code < asic[j].Code
-	})
+	}
+	// PostgreSQL streams date/code order. Only an unordered caller needs a
+	// private sorted copy, and ties retain their original order.
+	if !sort.SliceIsSorted(asic, less) {
+		asic = append([]features.ASICRow(nil), asic...)
+		sort.SliceStable(asic, less)
+	}
 	for _, r := range asic {
 		writeTo(h, fmt.Sprintf("asic|%s|%s|%s|%s|%s|%s\n", r.ReportDate, r.Code, r.Product,
 			fmtFloat(r.Positions), fmtFloat(r.Issued), fmtOptFloat(r.Percent)))

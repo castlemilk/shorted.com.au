@@ -879,7 +879,7 @@ recipe fields on the wire (PR-12a).
   to be one session and the after recording to be the snapshot's).
 
 - **Backtest job (PR-16a, migration 000158, `shorted strategies -mode backtest`).**
-  A VKE CronJob (`shorted-strategies-backtest`, hourly at :20, 1536Mi request and
+  A VKE CronJob (`shorted-strategies-backtest`, hourly at :20, 1120Mi request and
   3Gi limit, `vkeNative`, `clusterOnlyJobs`). It idles, exit 0 in milliseconds
   without touching the database, until a live canonical version other than v0 has
   a recipe. Each execution takes the `strategies-backtest` lease, fails any request
@@ -888,7 +888,7 @@ recipe fields on the wire (PR-12a).
   every hour), queues the ISO-week publish request of each key, and runs at most
   five requests (publish before variant) over one REPEATABLE READ, READ ONLY
   snapshot, holding the batch while an XJO or XJT row is dated on a weekend. A
-  SIGTERM (a drain, or the 3300 s deadline) instead cancels the run and requeues its
+  SIGTERM (a drain, or the 5400 s deadline) instead cancels the run and requeues its
   open requests, the one that was running included. A version or recipe the daily
   snapshot has not recorded yet is requeued by each run, and each run loads the
   whole history before it finds that out: until the daily snapshot records v1, the

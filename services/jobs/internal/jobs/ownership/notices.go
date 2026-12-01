@@ -464,8 +464,8 @@ func (p *noticePass) process(ctx context.Context, pending []pendingNotice, resol
 		}
 	}
 	recordAt := func(n pendingNotice, code, outcome, detail string, version int) {
-		tally(outcome)
 		if p.dryRun {
+			tally(outcome)
 			if outcome != string(outcomeParsed) {
 				p.logf("DRY-RUN notice %s (%s): %s %s", n.URL, n.Headline, outcome, detail)
 			}
@@ -476,7 +476,10 @@ func (p *noticePass) process(ctx context.Context, pending []pendingNotice, resol
 		}
 		if err := p.store.RecordAttempt(ctx, noticeAttempt{URL: n.URL, StockCode: code, Outcome: outcome, Detail: detail}, version); err != nil {
 			p.logf("notice %s: recording outcome %s failed: %v", n.URL, outcome, err) // re-selected next run
+			tally("store_error")
+			return
 		}
+		tally(outcome)
 	}
 	record := func(n pendingNotice, code, outcome, detail string) {
 		recordAt(n, code, outcome, detail, noticeParserVersion)
@@ -586,7 +589,13 @@ func (p *noticePass) process(ctx context.Context, pending []pendingNotice, resol
 		}
 	}()
 	wg.Wait()
-	return res, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
+	if n := res.Outcomes["store_error"]; n > 0 {
+		return res, fmt.Errorf("database operations failed for %d notices", n)
+	}
+	return res, nil
 }
 
 // fetch returns a notice's PDF, or the outcome and detail to record when it

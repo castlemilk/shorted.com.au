@@ -50,6 +50,8 @@ type plan struct {
 	// sessions are the calendar's sessions from the seed session on. A session
 	// before the window has Seed set.
 	sessions []Session
+	// fill reconstructs one trading day into reusable scratch for the simulator.
+	fill func(k int, rows []CodeSession) []CodeSession
 	// eligible counts, per entry of sessions, the codes the universe admits.
 	eligible []int
 	// universe is pass 1's statistics per entry of sessions: the values
@@ -142,8 +144,12 @@ func prepare(in Inputs, s spec.Spec, r spec.Recipe, keepAll bool) (plan, error) 
 	// statistics are the eligible codes' own, read by the function the snapshot
 	// path uses.
 	envs := make([]*engine.Env, n)
-	universe := make([]engine.UniverseStats, n)
+	var universe []engine.UniverseStats
+	if keepAll {
+		universe = make([]engine.UniverseStats, n)
+	}
 	eligible := make([]int, n)
+	triggered := make(map[string]bool)
 	for k, t := range dates {
 		regime := features.Regime(mkt.XJO, t)
 		var cands []engine.Candidate
@@ -155,9 +161,27 @@ func prepare(in Inputs, s spec.Spec, r spec.Recipe, keepAll bool) (plan, error) 
 			cands = append(cands, c)
 		}
 		eligible[k] = len(cands)
-		universe[k] = engine.UniverseStatsOf(cands)
-		universe[k].Session = t
-		envs[k] = engine.NewEnvFromStats(regime, universe[k])
+		stats := engine.UniverseStatsOf(cands)
+		stats.Session = t
+		envs[k] = engine.NewEnvFromStats(regime, stats)
+		if keepAll {
+			universe[k] = stats
+			continue
+		}
+		// Only codes that trigger can ever hold a position. Find them while
+		// the day's eligible candidates are already in hand, then size the
+		// final session rows exactly and skip every other code in pass two.
+		for i := range cands {
+			c := &cands[i]
+			if triggered[c.StockCode] {
+				continue
+			}
+			c.Industry = mkt.Industry[c.StockCode]
+			engine.PrepareCandidates(cands[i : i+1])
+			if pick, ok := engine.EvaluateOne(strategy, *c, envs[k]); ok && pick.Status == engine.StatusTriggered {
+				triggered[c.StockCode] = true
+			}
+		}
 	}
 
 	// Pass 2: each code on each session. Only the codes that ever trigger keep
@@ -169,14 +193,45 @@ func prepare(in Inputs, s spec.Spec, r spec.Recipe, keepAll bool) (plan, error) 
 			picks[k] = map[string]engine.Pick{}
 		}
 	}
-	kept := make([][]CodeSession, 0)
-	keptCodes := make([]string, 0)
+	sessions := make([]Session, n)
+	for k, t := range dates {
+		sessions[k] = Session{
+			Date:      t,
+			Index:     k,
+			Seed:      seed[k],
+			CashRate:  rateOn(mkt.CashRate, t) / 100,
+			Benchmark: levelOn(mkt.XJT, t),
+		}
+	}
+
+	type events struct {
+		code string
+		div  map[int]float64
+		ca   map[int]CASuspect
+	}
+	var active []events
 	for _, code := range codes {
-		rows := make([]CodeSession, n)
-		triggered := false
-		caKnown := caBySession(idx.Suspects(code), dates, cal)
-		divAt := dividendsBySession(pin.Dividends[code], dates)
-		for k, t := range dates {
+		if !keepAll && !triggered[code] {
+			continue
+		}
+		e := events{code: code, div: map[int]float64{}, ca: map[int]CASuspect{}}
+		for k, v := range caBySession(idx.Suspects(code), dates, cal) {
+			if v.Known {
+				e.ca[k] = v
+			}
+		}
+		for k, v := range dividendsBySession(pin.Dividends[code], dates) {
+			if v != 0 {
+				e.div[k] = v
+			}
+		}
+		active = append(active, e)
+	}
+	fill := func(k int, rows []CodeSession) []CodeSession {
+		t := dates[k]
+		rows = rows[:0]
+		for _, e := range active {
+			code := e.code
 			// A code the universe admits is evaluated: it is a pick only when a
 			// stock-specific rule passes, and otherwise its row reads none, as the
 			// snapshot holds it. An excluded code keeps its price features as of its
@@ -214,34 +269,17 @@ func prepare(in Inputs, s spec.Spec, r spec.Recipe, keepAll bool) (plan, error) 
 				}
 			}
 			cs.Bar = barOn(bars[code], t)
-			cs.Dividend = divAt[k]
-			cs.CA = caKnown[k]
-			rows[k] = cs
-			if cs.Status == statusTriggered {
-				triggered = true
-			}
+			cs.Dividend = e.div[k]
+			cs.CA = e.ca[k]
+			rows = append(rows, cs)
 		}
-		if triggered || keepAll {
-			kept = append(kept, rows)
-			keptCodes = append(keptCodes, code)
-		}
+		return rows
 	}
-
-	sessions := make([]Session, n)
-	for k, t := range dates {
-		sessions[k] = Session{
-			Date:      t,
-			Index:     k,
-			Seed:      seed[k],
-			CashRate:  rateOn(mkt.CashRate, t) / 100,
-			Benchmark: levelOn(mkt.XJT, t),
-			Codes:     make([]CodeSession, 0, len(keptCodes)),
+	if keepAll {
+		for k := range sessions {
+			sessions[k].Codes = fill(k, make([]CodeSession, 0, len(active)))
 		}
-	}
-	for i := range keptCodes {
-		for k := range dates {
-			sessions[k].Codes = append(sessions[k].Codes, kept[i][k])
-		}
+		fill = nil
 	}
 
 	// The window's eligible counts, one per recorded session.
@@ -260,7 +298,7 @@ func prepare(in Inputs, s spec.Spec, r spec.Recipe, keepAll bool) (plan, error) 
 			cfg.LastLoaded[code] = last
 		}
 	}
-	return plan{sessions: sessions, eligible: windowEligible, universe: universe, picks: picks, cfg: cfg}, nil
+	return plan{sessions: sessions, fill: fill, eligible: windowEligible, universe: universe, picks: picks, cfg: cfg}, nil
 }
 
 // pipelineInputs reads the window's rows once into the pipeline's form: the
@@ -307,9 +345,26 @@ func pipelineInputs(in Inputs) (*pipeline.Inputs, Market, error) {
 // simulate runs the simulator over the plan's sessions and reports the run.
 func simulate(p plan) (Result, error) {
 	st := NewState(p.cfg)
-	for _, s := range p.sessions {
-		Step(st, s)
+	p.stepStates([]*State{st})
+	return resultOf(p, st)
+}
+
+// stepStates computes each session once for every cost/timing variant.
+// Only the current day's decision rows and the simulator states remain live.
+func (p plan) stepStates(states []*State) {
+	var scratch []CodeSession
+	for k, session := range p.sessions {
+		if p.fill != nil {
+			scratch = p.fill(k, scratch)
+			session.Codes = scratch
+		}
+		for _, state := range states {
+			Step(state, session)
+		}
 	}
+}
+
+func resultOf(p plan, st *State) (Result, error) {
 	trades := st.Finish()
 	recs := st.Records()
 	events := st.Events()

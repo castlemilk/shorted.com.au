@@ -177,7 +177,7 @@ func crawlMessage(rec *shortsstore.CrawlRunStatus) string {
 		}
 		msg += fmt.Sprintf("freshness %.0fh", *rec.FreshnessOldestHours)
 	}
-	if rec.Host != "" {
+	if rec.Host != "" && rec.Host != "server" {
 		if msg != "" {
 			msg += " · "
 		}
@@ -189,12 +189,36 @@ func crawlMessage(rec *shortsstore.CrawlRunStatus) string {
 // crawlRunStatusesToJobs maps a slice of health records to JobStatus rows. Pure +
 // nil-safe so it is directly unit-testable.
 func crawlRunStatusesToJobs(recs []*shortsstore.CrawlRunStatus, now time.Time) []jobmonitor.JobStatus {
+	// The local delta/full schedules were superseded at the fleet cutover
+	// (housing/operations.md). Keep their history. Require a finish from the
+	// corresponding server schedule, and keep any subsequent rig run active
+	// so a rollback or an accidental second producer remains visible.
+	cutover := time.Date(2026, 10, 30, 0, 0, 0, 0, time.UTC)
+	serverObserved := make(map[string]bool)
+	for _, r := range recs {
+		if r != nil && r.Host == "server" && (r.RunType == "delta" || r.RunType == "full") &&
+			r.FinishedAt != nil && !r.FinishedAt.Before(cutover) {
+			serverObserved[r.RunType] = true
+		}
+	}
 	out := make([]jobmonitor.JobStatus, 0, len(recs))
 	for _, r := range recs {
 		if r == nil {
 			continue
 		}
-		out = append(out, crawlRunToJobStatus(r, now))
+		job := crawlRunToJobStatus(r, now)
+		if r.Host == "server" && (r.RunType == "delta" || r.RunType == "full") {
+			job.Type = "scheduler"
+			job.DisplayName += " (server enqueue)"
+			job.ScheduleHuman = "Daily at 10:00 Australia/Sydney"
+			if r.RunType == "full" {
+				job.ScheduleHuman = "1st and 15th at 08:00 Australia/Sydney"
+			}
+		} else if serverObserved[r.RunType] && r.FinishedAt != nil && r.FinishedAt.Before(cutover) {
+			job.Retired = true
+			job.Note = "Local schedule superseded by server enqueue."
+		}
+		out = append(out, job)
 	}
 	return out
 }

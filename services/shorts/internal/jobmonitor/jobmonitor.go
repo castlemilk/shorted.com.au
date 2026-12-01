@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -85,7 +86,7 @@ type JobStatus struct {
 	Name           string `json:"name"`
 	DisplayName    string `json:"displayName"`
 	Category       string `json:"category"`
-	Type           string `json:"type"`   // "job" (Cloud Run Job) | "service" (scheduler-triggered HTTP service) | "rig"
+	Type           string `json:"type"`   // "job" (Cloud Run Job) | "service" (scheduler-triggered HTTP service) | "rig" | "scheduler" (server enqueue receipt)
 	Region         string `json:"region"` // Cloud Run region the job is deployed in
 	Schedule       string `json:"schedule"`
 	ScheduleHuman  string `json:"scheduleHuman"`
@@ -824,6 +825,13 @@ func expectedMaxGap(cron string) time.Duration {
 			return 80 * time.Hour
 		}
 		return 8 * 24 * time.Hour // weekly
+	}
+	// A stepped hour can legitimately leave several hours between runs.
+	// Allow half an interval for completion, with the existing 3h floor.
+	if step, ok := strings.CutPrefix(hour, "*/"); ok {
+		if hours, err := strconv.Atoi(step); err == nil && hours >= 1 && hours <= 23 {
+			return max(3*time.Hour, time.Duration(hours)*90*time.Minute)
+		}
 	}
 	// Sub-hourly/hourly cadence: minute or hour contains a step, or the hour
 	// field is a bare "*" (runs every hour at a fixed minute).
