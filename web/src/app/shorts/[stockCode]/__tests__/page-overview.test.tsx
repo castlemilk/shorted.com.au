@@ -260,7 +260,7 @@ describe("the stock Overview's own blocks: the chart, the About card and the sig
     ["same-date response", "2026-11-25", 68_187_356, 1.34116659],
     ["older response", "2026-11-24", undefined, 1.34116659],
     ["older cache shape", "2026-11-25", undefined, 1.34116659],
-    ["true zero", "2026-11-25", 0, 0],
+    ["dated zero percentage", "2026-11-25", undefined, 0],
   ])("uses only exact dated counts in prose and schema for a %s", async (label, date, exact, pct) => {
     const { getStockOrNotFound } = jest.requireMock<{ getStockOrNotFound: jest.Mock }>("~/app/actions/getStock");
     const { getLatestShortDate } = jest.requireMock<{ getLatestShortDate: jest.Mock }>("~/app/actions/getLatestShortDate");
@@ -286,17 +286,19 @@ describe("the stock Overview's own blocks: the chart, the About card and the sig
     expect(container).not.toHaveTextContent("68,187,360");
     if (exact === undefined) {
       expect(count).not.toHaveProperty("value");
-      expect(denominator).not.toHaveProperty("value");
+      if (pct === 0) {
+        expect(measured.find((v) => v.name === "percentShort")).toMatchObject({ value: 0, unitText: "PERCENT" });
+        expect(denominator).toMatchObject({ value: 5_084_182_410, unitText: "shares" });
+        expect(aboutCard()).toHaveTextContent("had no reportable short positions as of 25 Nov 2026");
+      } else {
+        expect(denominator).not.toHaveProperty("value");
+      }
       expect(container).not.toHaveTextContent("68,187,356");
     } else {
       expect(count).toMatchObject({ value: exact, unitText: "shares" });
       expect(denominator).toMatchObject({ value: 5_084_182_410, unitText: "shares" });
-      if (exact > 0) {
-        expect(container.querySelector("section.sr-only")).toHaveTextContent("as of 25 Nov 2026, representing 68,187,356 shares");
-        expect(aboutCard()).toHaveTextContent("as of 25 Nov 2026, or 68,187,356 shares");
-      } else {
-        expect(aboutCard()).toHaveTextContent("had no reportable short positions as of 25 Nov 2026");
-      }
+      expect(container.querySelector("section.sr-only")).toHaveTextContent("as of 25 Nov 2026, representing 68,187,356 shares");
+      expect(aboutCard()).toHaveTextContent("as of 25 Nov 2026, or 68,187,356 shares");
     }
   });
 

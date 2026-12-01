@@ -99,10 +99,9 @@ export function toDailyPoints(
       const issued = p.totalProductInIssue;
       const reported = p.reportedShortPositions;
       const hasIssuedCount = issued !== undefined && Number.isSafeInteger(issued) && issued > 0;
-      // Proto3 defaults omitted counts to zero. A zero numerator is usable
-      // only for a dated zero-percent observation with a known denominator.
-      const hasShortCount = reported !== undefined && Number.isSafeInteger(reported) &&
-        (reported > 0 || (reported === 0 && pct === 0 && hasIssuedCount));
+      // The proto3 count does not retain presence. A stored zero and SQL
+      // NULL both decode as zero, so only a positive count is attributable.
+      const hasShortCount = reported !== undefined && Number.isSafeInteger(reported) && reported > 0;
       latest = {
         date,
         pct,

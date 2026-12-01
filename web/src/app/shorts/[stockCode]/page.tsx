@@ -79,9 +79,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     const stock = await getStockOrNotFound(code);
     if (stock) {
       const companyName = stock.name ? cleanCompanyName(stock.name, code) : "";
-      const pct = statedShortPercent(stock.percentageShorted);
-      title = stockPageTitle(code, companyName, pct);
       percentShorted = stock.percentageShorted;
+      title = stockPageTitle(code, companyName, statedShortPercent(percentShorted));
 
       // The date of the latest ASIC report this stock appears in — NOT
       // `new Date()`. ASIC publishes T+4, so "as of <today>" describes a
@@ -98,6 +97,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       const asOfRead = getLatestShortDate(code);
       const series = await getDailyShortSeries(code);
       const asOf = await asOfRead;
+      const observation = shortObservationOnDate(series.at(-1), asOf);
+      percentShorted = observation?.pct ?? percentShorted;
+      const pct = statedShortPercent(percentShorted);
       const dateStr = asOf ? formatAsOfDate(asOf) : null;
       const descName = companyName || code;
       // A stock that has dropped out of ASIC's report (delisted, or no
@@ -105,7 +107,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       // snippet must not claim a live figure: AGF read "2.52% Shorted ...
       // up 2.52 points in 30 days ... Updated daily" from a 2016 report.
       const stale = isStaleShortDate(asOf);
-      if (stale) title = stockPageTitle(code, companyName, null);
+      title = stockPageTitle(code, companyName, stale ? null : pct);
       const shortInfo = !pct
         ? `${descName} short selling data from official ASIC reports.`
         : stale && dateStr
@@ -369,7 +371,7 @@ const Page = async ({ params }: PageProps) => {
               "@type": "PropertyValue",
               name: "percentShort",
               unitText: "PERCENT",
-              ...(statedPct ? { value: Number(statedPct) } : {}),
+              ...(shortPct === 0 ? { value: 0 } : statedPct ? { value: Number(statedPct) } : {}),
             },
             {
               "@type": "PropertyValue",

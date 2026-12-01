@@ -94,7 +94,7 @@ describe("getDailyShortSeries", () => {
   });
 
   it.each([
-    [0, 0, 5_084_182_410, { reportedShortPositions: 0, totalProductInIssue: 5_084_182_410 }],
+    [0, 0, 5_084_182_410, { totalProductInIssue: 5_084_182_410 }],
     [0, 0, 0, {}],
     [1.34, 0, 5_084_182_410, { totalProductInIssue: 5_084_182_410 }],
     [1.34, undefined, undefined, {}],

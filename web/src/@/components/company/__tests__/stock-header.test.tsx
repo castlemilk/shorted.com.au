@@ -268,12 +268,12 @@ describe("StockHeader exact count availability", () => {
     expect(figuresOf("Shares on issue")[0]).toHaveAttribute("title", "5,084,182,410");
   });
 
-  it("prints zero reported shorts for a dated zero observation", async () => {
+  it("shows a dated zero percentage without inventing a count", async () => {
     await renderHeader(props({
-      observation: { date: "2026-10-05", pct: 0, reportedShortPositions: 0, totalProductInIssue: 5_084_182_410 },
+      observation: { date: "2026-10-05", pct: 0, totalProductInIssue: 5_084_182_410 },
     }));
     expect(figuresOf("Short interest")[0]).toHaveTextContent("0.00%");
-    expect(figuresOf("Reported shorts")[0]).toHaveTextContent(/^0$/);
+    expect(screen.queryByText("Reported shorts")).toBeNull();
   });
 
   it("does not present missing report data as zero", async () => {
