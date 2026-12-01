@@ -625,6 +625,8 @@ jobs:
       needs.build-images.result == 'success' &&
       needs.terraform-plan.result == 'success' &&
       needs.run-tests.result == 'success' &&
+      needs.determine-environment.outputs.commit-sha != '' &&
+      needs.run-tests.outputs.services-tested-sha == needs.determine-environment.outputs.commit-sha &&
       needs.housing-contract-tests.result == 'success'
     environment:
       name: ${{ needs.determine-environment.outputs.environment }}
@@ -1560,6 +1562,8 @@ jobs:
       needs.determine-environment.outputs.environment == 'prod' &&
       needs.terraform-apply.result == 'success' &&
       needs.run-tests.result == 'success' &&
+      needs.determine-environment.outputs.commit-sha != '' &&
+      needs.run-tests.outputs.services-tested-sha == needs.determine-environment.outputs.commit-sha &&
       github.event.inputs.plan_only != 'true'
     environment: prod
     steps:
@@ -2034,14 +2038,17 @@ jobs:
     needs: determine-environment
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 150
+    outputs:
+      services-tested-sha: ${{ steps.services-unit.outputs.tested-sha }}
     if: github.event_name != 'pull_request'
-    # The deploy's test gate. terraform-apply lists run-tests in `needs` and asserts
-    # its result, so every suite here blocks the deploy. go-quality's unit-tests job
-    # runs the same -short suite on PRs only; main has no branch protection, so this
-    # job is the only thing between a red main and production.
+    # This is the authoritative services test result for the release commit.
+    # Go quality runs the same services suite independently on PR, nightly and
+    # manual runs. Apply and promotion use this job's result and tested SHA.
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.determine-environment.outputs.commit-sha }}
 
       - name: Setup Go
         # v6.5.0, not v6: see go-quality.yml.
@@ -2073,11 +2080,21 @@ jobs:
       # A package that fails is run once more on its own (scripts/ci/go-test-rerun.sh):
       # a flake passes with a warning naming its tests, a regression fails twice.
       - name: Run services unit tests (gates the deploy)
+        id: services-unit
         working-directory: services
         env:
           GOWORK: "off"
           GOPRIVATE: github.com/skunkworq/*
-        run: ../scripts/ci/go-test-rerun.sh ./... -short
+          EXPECTED_SHA: ${{ needs.determine-environment.outputs.commit-sha }}
+        run: |
+          set -euo pipefail
+          tested_sha=$(git rev-parse HEAD)
+          if [ "$tested_sha" != "$EXPECTED_SHA" ]; then
+            echo "::error::Services checkout does not match the release commit."
+            exit 1
+          fi
+          ../scripts/ci/go-test-rerun.sh ./... -short
+          printf 'tested-sha=%s\n' "$tested_sha" >> "$GITHUB_OUTPUT"
 
       # The index sync's write (services/jobs/internal/jobs/marketdata): one
       # series' upsert and bounded clean-up in one transaction, against a real

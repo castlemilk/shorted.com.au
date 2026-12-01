@@ -184,7 +184,8 @@ test("production promotion condition rejects PRs, failed checks, failed applies 
   const workflow = read(".github/workflows/terraform-deploy.yml");
   const job = workflow.slice(workflow.indexOf("  deploy-vercel-prod:"));
   const expression = job.match(/    if: \|\n([\s\S]*?)    environment: prod/)[1]
-    .trim().replace(/\bneeds\.([\w-]+)/g, 'needs["$1"]');
+    .trim().replace(/\bneeds\.([\w-]+)/g, 'needs["$1"]')
+    .replace(/\.((?:services-tested|commit)-sha)\b/g, '["$1"]');
   // Evaluate the actual simple GitHub condition with completed job results.
   const eligible = new Function("github", "needs", "always", `return (${expression});`);
   // The web release ships only against infrastructure that applied: a failed,
@@ -204,8 +205,8 @@ test("production promotion condition rejects PRs, failed checks, failed applies 
   ];
   for (const [name, event, tests, secrets, apply, planOnly, expected] of cases) {
     assert.equal(eligible({ event_name: event, event: { inputs: { plan_only: String(planOnly) } } }, {
-      "determine-environment": { result: secrets, outputs: { environment: "prod" } },
-      "run-tests": { result: tests },
+      "determine-environment": { result: secrets, outputs: { environment: "prod", "commit-sha": "a".repeat(40) } },
+      "run-tests": { result: tests, outputs: { "services-tested-sha": "a".repeat(40) } },
       "terraform-apply": { result: apply },
     }, () => true), expected, name);
   }

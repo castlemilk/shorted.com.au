@@ -334,14 +334,16 @@ test("the release joins publication, source tests and housing contracts before a
   const apply = workflow.jobs["terraform-apply"];
   const promote = workflow.jobs["deploy-vercel-prod"];
   const shouldRun = (job, github, needs) => {
-    const expression = job.if.replace(/\bneeds\.([\w-]+)/g, 'needs["$1"]');
+    const expression = job.if.replace(/\bneeds\.([\w-]+)/g, 'needs["$1"]')
+      .replace(/\.((?:services-tested|commit)-sha)\b/g, '["$1"]');
     assert.deepEqual([...job.needs].sort(), Object.keys(needs).sort());
     return new Function("github", "needs", "always", "return (" + expression + ");")(github, needs, () => true);
   };
+  const sha = "a".repeat(40);
   const passing = {
-    "determine-environment": { result: "success", outputs: { environment: "prod" } },
+    "determine-environment": { result: "success", outputs: { environment: "prod", "commit-sha": sha } },
     "build-images": { result: "success" },
-    "run-tests": { result: "success" },
+    "run-tests": { result: "success", outputs: { "services-tested-sha": sha } },
     "housing-contract-tests": { result: "success" },
   };
   const release = (eventName, results = passing, planOnly = false) => {
@@ -366,17 +368,23 @@ test("the release joins publication, source tests and housing contracts before a
   }
   for (const dependency of Object.keys(passing)) {
     for (const result of ["failure", "cancelled", "skipped"]) {
-      assert.deepEqual(release("push", { ...passing, [dependency]: { result } }), {
+      assert.deepEqual(release("push", { ...passing, [dependency]: { ...passing[dependency], result } }), {
         planned: !["determine-environment", "build-images"].includes(dependency),
         applied: false,
         promoted: false,
       }, dependency + " " + result);
     }
   }
+  for (const tested of ["", "b".repeat(40)]) {
+    assert.deepEqual(release("push", {
+      ...passing,
+      "run-tests": { result: "success", outputs: { "services-tested-sha": tested } },
+    }), { planned: true, applied: false, promoted: false });
+  }
   assert.deepEqual(release("pull_request", {
     ...passing,
     "build-images": { result: "skipped" },
-    "run-tests": { result: "skipped" },
+    "run-tests": { result: "skipped", outputs: { "services-tested-sha": "" } },
   }), { planned: true, applied: false, promoted: false });
   assert.deepEqual(release("workflow_dispatch", passing, true), {
     planned: true, applied: false, promoted: false,

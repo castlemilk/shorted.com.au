@@ -5,13 +5,10 @@
 #   1. golangci-lint ran in NO CI job at all. The pre-push hook was the only
 #      gate on Go quality, and it was failing on pre-existing issues — which
 #      trains everyone to push with --no-verify, which removes the gate.
-#   2. `run-tests` in terraform-deploy.yml runs only the services/jobs module
-#      and the integration suite. Nothing ran `go test` over the main `services`
-#      module, so two housing unit tests sat red on main unnoticed.
+#   2. The PR gate runs both Go modules. On pushes to main the deploy workflow
+#      owns the services module result for the exact commit it deploys. Its
+#      test gate does not depend on this workflow's separate checks.
 #
-# It runs on pull_request as well as push, unlike run-tests (which is
-# `if: github.event_name != 'pull_request'` and therefore gates the DEPLOY, not
-# the PR). A gate that only fires after merge is not a gate.
 name: Go quality
 
 on:
@@ -153,11 +150,18 @@ jobs:
       # different collector tests over 2026-11-05 and 06, each green locally and
       # on the runs before and after.
       - name: services module
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
         working-directory: services
         env:
           GOWORK: off
           GOPRIVATE: github.com/skunkworq/*
         run: ../scripts/ci/go-test-rerun.sh ./... -short
+
+      - name: Record the authoritative services check for main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          printf 'The deployment **run-tests** job verifies the services module for [this commit](%s/%s/commit/%s/checks). This job verifies module tidiness, integration prefetch and the separate jobs module.\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: services/jobs module
         working-directory: services/jobs
