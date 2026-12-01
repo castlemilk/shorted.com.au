@@ -147,8 +147,16 @@ describe("report ISR generation", () => {
       .map((script) => JSON.parse(script.textContent ?? ""));
     const article = schemas.find((schema) => schema["@type"] === "NewsArticle");
     expect(article).toMatchObject({ headline: "Short interest in a holiday week" });
-    expect(article).not.toHaveProperty("datePublished");
-    expect(article).not.toHaveProperty("dateModified");
+    expect(article?.author).toEqual([
+      { "@type": "Organization", name: "Shorted", url: "https://shorted.com.au" },
+    ]);
+    expect(schemas.find((schema) => schema["@type"] === "Dataset")).toMatchObject({
+      temporalCoverage: "2026-03-30/2026-04-03",
+    });
+    for (const schema of schemas) {
+      expect(schema).not.toHaveProperty("datePublished");
+      expect(schema).not.toHaveProperty("dateModified");
+    }
 
     const metadata = await weekly.generateMetadata(holidayWeek);
     expect(metadata.openGraph).not.toHaveProperty("publishedTime");

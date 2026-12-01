@@ -475,20 +475,19 @@ test.describe("SEO smoke — post-audit fixes", () => {
     expect(webpage, "/compare/[pair] missing WebPage schema").toBeDefined();
   });
 
-  test("weekly report carries Person author in Article schema", async ({
+  test("weekly report credits Shorted as the NewsArticle author", async ({
     request,
   }) => {
-    const { body } = await fetchText(request, "/reports/weekly/2025-W50");
-    const schemas = extractJsonLd(body);
-    const article = schemas.find((s) => s["@type"] === "Article");
-    if (!article) return; // rich-report absence is already covered elsewhere
-    const author = article.author as
-      | Array<{ "@type": string }>
-      | { "@type": string };
-    const types = Array.isArray(author)
-      ? author.map((a) => a["@type"])
-      : [author?.["@type"]];
-    expect(types).toContain("Person");
+    const { status, body } = await fetchText(
+      request,
+      "/reports/weekly/10-most-shorted-asx-stocks-week-50-2025",
+    );
+    expect(status).toBe(200);
+    const article = extractJsonLd(body).find((s) => s["@type"] === "NewsArticle");
+    expect(article, "weekly report missing NewsArticle schema").toBeDefined();
+    expect(article?.author).toEqual([
+      { "@type": "Organization", name: "Shorted", url: "https://shorted.com.au" },
+    ]);
   });
 
   test("sitemap contains /compare and at least one /compare/ pair", async ({

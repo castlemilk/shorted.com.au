@@ -24,7 +24,9 @@ interface EnhancedStructuredDataProps {
      * claims to live at the homepage and they collapse into one entity.
      */
     url?: string;
-    datePublished?: string;
+    /** Use null for a dataset without a known publication date. */
+    datePublished?: string | null;
+    temporalCoverage?: string;
     /**
      * The date the data runs to (the latest ASIC report it carries). Omitted
      * from the JSON-LD when absent: the render time is not a data date.
@@ -78,7 +80,9 @@ export function DatasetStructuredData({
   if (!datasetInfo) return <></>;
 
   const pageUrl = datasetInfo.url ?? siteConfig.url;
-  const datePublished = datasetInfo.datePublished ?? DATASET_PUBLISHED_ISO;
+  const datePublished = datasetInfo.datePublished === undefined
+    ? DATASET_PUBLISHED_ISO
+    : datasetInfo.datePublished;
   // dateModified is the data date, and only the caller knows it. It used to
   // fall back to `new Date()`, which told Google the homepage's data was
   // modified at render time (2026-10-21T00:34:49Z against data that ran to
@@ -92,10 +96,12 @@ export function DatasetStructuredData({
     description: datasetInfo.description,
     url: pageUrl,
     // Never let datePublished follow dateModified.
-    datePublished:
-      dateModified && new Date(dateModified) < new Date(datePublished)
-        ? dateModified
-        : datePublished,
+    ...(datePublished !== null ? {
+      datePublished:
+        dateModified && new Date(dateModified) < new Date(datePublished)
+          ? dateModified
+          : datePublished,
+    } : {}),
     ...(dateModified ? { dateModified } : {}),
     publisher: {
       "@type": "Organization",
@@ -121,6 +127,7 @@ export function DatasetStructuredData({
       "short selling data",
       "ASIC regulatory data",
     ],
+    ...(datasetInfo.temporalCoverage ? { temporalCoverage: datasetInfo.temporalCoverage } : {}),
     spatialCoverage: {
       "@type": "Place",
       name: "Australia",

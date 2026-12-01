@@ -331,8 +331,8 @@ export default async function WeeklyReportPage({ params }: PageProps) {
           name: `ASX Short Positions — ${weekTitle}`,
           description: `ASIC short position data for ASX-listed companies during ${weekTitle}`,
           url: `${siteConfig.url}${weeklyReportPath(slug)}`,
-          datePublished: data.startDate,
-          dateModified: data.endDate,
+          datePublished: null,
+          temporalCoverage: `${data.startDate}/${data.endDate}`,
         }}
       />
 
