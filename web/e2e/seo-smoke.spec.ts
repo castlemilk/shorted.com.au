@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext } from "./helpers/test";
 import { checkSitemap } from "./helpers/release-smoke-checks.mjs";
+import { isoWeekDbSlug } from "../src/@/lib/reports/weekly-slug";
 
 /**
  * SEO smoke suite. Verifies that the fixes shipped post-audit are live
@@ -124,18 +125,36 @@ test.describe("SEO smoke — post-audit fixes", () => {
     expect(paths).toContain("/shorts/BHP");
     expect(paths.some((path) => /^\/stocks(?:\/|$)/.test(path))).toBe(false);
     expect(paths).toContain("/compare");
-    expect(paths.filter((path) => /^\/compare\/[A-Z0-9]{1,4}-vs-[A-Z0-9]{1,4}$/.test(path)).length)
-      .toBeGreaterThanOrEqual(5);
+    const comparePairs = new Set(paths.filter((path) =>
+      /^\/compare\/[A-Z0-9]{1,4}-vs-[A-Z0-9]{1,4}$/.test(path),
+    ));
+    expect(comparePairs.size).toBeGreaterThanOrEqual(5);
     expect(paths).toContain("/seasonality");
 
     const reports = children.find((child) => child.path === "/sitemap-reports.xml");
-    const week25Lastmod = reports?.xml.match(
-      /<loc>https:\/\/shorted\.com\.au\/reports\/weekly\/10-most-shorted-asx-stocks-week-25-2026<\/loc>\s*<lastmod>([^<]+)<\/lastmod>/,
-    )?.[1];
-    // Canonical week 25 of 2026 is anchored to its Saturday (20 June).
-    // A W3C date or midnight UTC datetime may express that same date.
-    expect(week25Lastmod, "Historical weekly report must keep its fixed sitemap lastmod")
-      .toMatch(/^2026-06-20(?:T00:00:00(?:\.0+)?(?:Z|\+00:00))?$/);
+    const weeklyReports = [...(reports?.xml ?? "").matchAll(
+      /<url>\s*<loc>https:\/\/shorted\.com\.au\/reports\/weekly\/10-most-shorted-asx-stocks-week-([1-9]|[1-4]\d|5[0-3])-(\d{4})<\/loc>([\s\S]*?)<\/url>/g,
+    )];
+    const cutoff = Date.now() - 14 * 86_400_000;
+    const historicalReport = weeklyReports.map(([, week, year, metadata]) => {
+      // ISO week 1 is the week with 4 January. Add weeks in UTC, then
+      // select Saturday, including when the ISO week crosses a year boundary.
+      const jan4 = new Date(Date.UTC(Number(year), 0, 4));
+      const weekday = jan4.getUTCDay() || 7;
+      jan4.setUTCDate(4 - weekday + 6 + (Number(week) - 1) * 7);
+      const expectedDay = jan4.toISOString().slice(0, 10);
+      return {
+        expectedDay,
+        isHistorical: jan4.getTime() < cutoff &&
+          isoWeekDbSlug(expectedDay) === `${year}-W${week.padStart(2, "0")}`,
+        lastmod: metadata.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1],
+      };
+    }).find(({ isHistorical }) => isHistorical);
+    expect(historicalReport, "Reports sitemap should include a canonical weekly report older than two weeks")
+      .toBeDefined();
+    const validDate = historicalReport?.lastmod?.match(/^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.0+)?(?:Z|\+00:00))?$/);
+    expect(validDate?.[1], "Historical weekly report lastmod must be its ISO week's Saturday")
+      .toBe(historicalReport?.expectedDay);
   });
 
   test("/shorts/[code] renders SSR dl + declarative sentence + Dataset schema", async ({
