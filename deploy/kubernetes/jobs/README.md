@@ -32,7 +32,7 @@ replace Cloud Scheduler → Cloud Run Jobs, one job at a time.
 | `scripts/bump-image-tag.sh` | Called by CI after each main deploy |
 | `services/jobs/internal/jobs/cronreporter/` | The reporter's source |
 
-A job may set an optional `nodeSelector` in its `chart/values.yaml` entry, which the template renders onto the pod spec. `shorted-strategies-backtest` pins itself to the `core-large` pool (8 GB nodes) because its ~2.5 GiB working set does not fit the 4 GB `core` nodes, and on 2026-11-07 a run took one of them NotReady for 17 minutes.
+A job may set an optional `nodeSelector` in its `chart/values.yaml` entry, which the template renders onto the pod spec. `shorted-strategies-backtest` pins itself to the `core-large` pool (8 GB nodes) because its ~2.5 GiB working set does not fit the 4 GB `core` nodes, and on 2026-11-07 a run took one of them NotReady for 17 minutes. The ownership job also uses this pool. It reads one notice at a time, reserves 1280 MiB, and has four hours per attempt. A large filing can use the PDF reader's full single-document allowance.
 
 ## What moved, what stayed
 
