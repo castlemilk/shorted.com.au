@@ -67,7 +67,12 @@ describe("DiscordSettingsForm", () => {
     await waitFor(() => expect(mockPreview).toHaveBeenCalledWith("PLS"));
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it("previews a chart kept as posted, once its report date is known", async () => {
+    jest.useFakeTimers({ now: new Date("2026-10-21T00:00:00Z") });
     mockPreview.mockResolvedValue({
       code: "PLS",
       name: "Pilbara Minerals",
