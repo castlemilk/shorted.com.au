@@ -3,6 +3,7 @@ package ownership
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -207,7 +208,13 @@ func TestParsePHDLayouts(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			snap, err := parsePHD(phdSource{Institution: "x", Option: "y"}, "u", tc.rows, testCodes, ids, period)
+			var body bytes.Buffer
+			if err := csv.NewWriter(&body).WriteAll(tc.rows); err != nil {
+				t.Fatal(err)
+			}
+			reader := holdingsCSV(body.Bytes())
+			reader.ReuseRecord = true
+			snap, err := parsePHD(phdSource{Institution: "x", Option: "y"}, "u", reader.Read, testCodes, ids, period)
 			if err != nil {
 				t.Fatal(err)
 			}

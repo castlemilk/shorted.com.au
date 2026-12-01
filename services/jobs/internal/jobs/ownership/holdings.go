@@ -90,7 +90,11 @@ func fetchFile(ctx context.Context, client *http.Client, url string) ([]byte, er
 		return nil, fmt.Errorf("file over %d bytes", maxHoldingsBytes)
 	}
 	// An anti-bot page answers 200 with HTML.
-	if trimmed := bytes.TrimSpace(bytes.TrimPrefix(body, []byte("\ufeff"))); bytes.HasPrefix(bytes.ToLower(trimmed), []byte("<!doctype html")) || bytes.HasPrefix(bytes.ToLower(trimmed), []byte("<html")) {
+	trimmed := bytes.TrimSpace(bytes.TrimPrefix(body, []byte("\ufeff")))
+	// Only the signature is case insensitive. A workbook can be several MB.
+	prefix := trimmed[:min(len(trimmed), len("<!doctype html"))]
+	lower := bytes.ToLower(prefix)
+	if bytes.HasPrefix(lower, []byte("<!doctype html")) || bytes.HasPrefix(lower, []byte("<html")) {
 		return nil, errors.New("got an HTML page, not a holdings file")
 	}
 	return body, nil
@@ -452,7 +456,7 @@ func parseSPDRXLSX(src etfSource, body []byte, codes codeSet) (snapshot, error) 
 // market suffix ("BHP AT"); its derivative rows (index futures, options) carry
 // another asset class and are skipped.
 func parseBetashares(src etfSource, body []byte, codes codeSet) (snapshot, error) {
-	records, err := readCSV(body)
+	records, err := holdingsCSV(body).ReadAll()
 	if err != nil {
 		return snapshot{}, err
 	}
@@ -618,11 +622,11 @@ func globalXWorkbookURL(page []byte, code string) (string, error) {
 	return string(m), nil
 }
 
-func readCSV(body []byte) ([][]string, error) {
+func holdingsCSV(body []byte) *csv.Reader {
 	r := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(body, []byte("\ufeff"))))
 	r.FieldsPerRecord = -1
 	r.LazyQuotes = true
-	return r.ReadAll()
+	return r
 }
 
 // xlsxSheet is one named sheet's rows as strings.
