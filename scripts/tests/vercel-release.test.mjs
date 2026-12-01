@@ -317,7 +317,14 @@ const compareRoute = (status) => ({ match: "/compare/", ...json({ status }) });
 function checkout(t) {
   const dir = mkdtempSync(join(tmpdir(), "shorted-release-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const git = (...args) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+  // A pre-push hook exports its repository paths. Run fixture commands in
+  // their own repository even when the caller is a linked worktree.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
+  const git = (...args) => {
+    const result = spawnSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: dir, env, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result;
+  };
   git("init", "-q");
   writeFileSync(join(dir, ".gitignore"), ".vercel\n");
   git("add", ".gitignore");

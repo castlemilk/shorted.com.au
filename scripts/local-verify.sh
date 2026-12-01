@@ -26,6 +26,8 @@ export SKIP_ENV_VALIDATION="${SKIP_ENV_VALIDATION:-1}"
 export SKIP_STATIC_GENERATION=1
 export SKIP_VERSION_BUMP=1
 export SKIP_CACHE_WARM=1
+# Verify the published modules, including from a checkout without the optional stealth sibling.
+export GOWORK=off
 export GOMAXPROCS="${GOMAXPROCS:-4}"
 export GOTOOLCHAIN="${GOTOOLCHAIN:-local}"
 LOCAL_VERIFY_DOCKER_TIMEOUT="${LOCAL_VERIFY_DOCKER_TIMEOUT:-8}"
