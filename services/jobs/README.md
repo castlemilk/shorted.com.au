@@ -1088,7 +1088,7 @@ that. It exits 10 when a conclusive run disagrees.
 unchanged. Any mismatch is fixed before the daily snapshot job is built on it.
 
 **Strategy backtest** (`shorted strategies -mode backtest`, `services/jobs/internal/jobs/strategies/backtest.go`,
-migration 000158). Runs as `shorted-strategies-backtest` (VKE CronJob, hourly at :20; 200m CPU and 1120Mi memory requested, 3Gi limit, `GOMEMLIMIT` 850MiB, pinned to the 8 GB `core-large` node pool). It
+migration 000158). Runs as `shorted-strategies-backtest` (VKE CronJob, hourly at :20; 200m CPU and 960Mi memory requested, 3Gi limit, `GOMEMLIMIT` 780MiB, pinned to the 8 GB `core-large` node pool). It
 idles, exiting 0 in milliseconds, until a live canonical version other than v0 has a recipe. Each run takes the
 `strategies-backtest` lease, queues each live version's weekly publish request (keyed by ISO week), queues one
 immediately (keyed by day) for a key with no succeeded run and no request queued or running, fails any request a

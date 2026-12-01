@@ -734,7 +734,7 @@ jobs:
     timeoutSeconds: 5400
     maxRetries: 0
     # CPU is a scheduling reservation; leave it uncapped for spare cycles.
-    resources: { cpuRequest: 200m, memoryRequest: 1120Mi, memory: 3Gi }
+    resources: { cpuRequest: 200m, memoryRequest: 960Mi, memory: 3Gi }
     # Keep full-history verification on the 8 GB workers.
     nodeSelector: { vke.vultr.com/node-pool: core-large }
     profiles: [db, revalidate]
@@ -742,4 +742,4 @@ jobs:
       # Writes only when this is "false"; the dry run is the default everywhere else.
       STRATEGIES_DRY_RUN: "false"
       # Leave room above the Go heap for pgx, stacks and native allocations.
-      GOMEMLIMIT: "850MiB"
+      GOMEMLIMIT: "780MiB"
