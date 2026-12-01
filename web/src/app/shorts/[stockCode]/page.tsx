@@ -52,7 +52,7 @@ import {
   getShortInterestDeltas,
 } from "./short-interest-summary";
 import { loadStockOrFail } from "./stock-page-data";
-import { STOCK_CODE_PATTERN } from "./stock-page-shared";
+import { shortObservationOnDate, STOCK_CODE_PATTERN } from "./stock-page-shared";
 import { JsonLd } from "~/@/components/seo/json-ld";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
 
@@ -287,12 +287,14 @@ const Page = async ({ params }: PageProps) => {
   // the plain one; whitespace alone is nothing, and the paragraph is left out.
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- intentional: proto string fields default to "" which must fall through to the next summary
   const description = (stockDetails?.enhancedSummary || stockDetails?.summary || "").trim();
-  const shortPct = stock.percentageShorted ?? 0;
+  const observation = shortObservationOnDate(deltas.latestPoint, latestShortDate);
+  const shortPct = observation?.pct ?? (stock.percentageShorted > 0 ? stock.percentageShorted : undefined);
   // The level the Dataset states and the figure the summary shows: none and
   // "<0.01%" for a position that rounds to zero, as the title has it.
-  const statedPct = statedShortPercent(stock.percentageShorted);
-  const shortFigure = shortPercentFigure(stock.percentageShorted);
-  const shortPositions = stock.reportedShortPositions ?? 0;
+  const statedPct = statedShortPercent(shortPct);
+  const shortFigure = shortPercentFigure(shortPct);
+  const shortPositions = observation?.reportedShortPositions;
+  const sharesOnIssue = observation?.totalProductInIssue;
   // "" for none, and for the ASX's "Not Applic" of an ETF or a trust: no
   // sentence or meta tag on the page names a placeholder as an industry.
   const industry = industryLabel(stock.industry);
@@ -325,8 +327,8 @@ const Page = async ({ params }: PageProps) => {
         companyName={companyName}
         industry={industry}
         sector={industry}
-        shortPercentage={stock.percentageShorted || undefined}
-        currentShortPosition={stock.reportedShortPositions || undefined}
+        shortPercentage={shortPct}
+        currentShortPosition={shortPositions}
       />
 
       {(() => {
@@ -334,9 +336,9 @@ const Page = async ({ params }: PageProps) => {
         // About card's visible summary and the layout's header state the same
         // "as of" (asOfClauseFor, formatAsOfDate), and the three must not
         // disagree.
-        const positionsDisplay = shortPositions > 0
-          ? new Intl.NumberFormat("en-AU").format(Math.round(shortPositions))
-          : "—";
+        const positionsDisplay = shortPositions === undefined
+          ? null
+          : new Intl.NumberFormat("en-AU").format(shortPositions);
         const datasetSchema = {
           "@context": "https://schema.org",
           "@type": "Dataset",
@@ -373,7 +375,13 @@ const Page = async ({ params }: PageProps) => {
               "@type": "PropertyValue",
               name: "reportedShortPositions",
               unitText: "shares",
-              ...(shortPositions > 0 ? { value: Math.round(shortPositions) } : {}),
+              ...(shortPositions !== undefined ? { value: shortPositions } : {}),
+            },
+            {
+              "@type": "PropertyValue",
+              name: "totalProductInIssue",
+              unitText: "shares",
+              ...(sharesOnIssue !== undefined ? { value: sharesOnIssue } : {}),
             },
           ],
           license: "https://creativecommons.org/licenses/by/4.0/",
@@ -433,17 +441,19 @@ const Page = async ({ params }: PageProps) => {
                     <strong className="text-foreground">
                       {shortFigure}
                     </strong>{" "}
-                    of shares reported as short positions {asOfClause},
-                    representing {positionsDisplay} shares.
+                    of shares reported as short positions {asOfClause}
+                    {positionsDisplay ? `, representing ${positionsDisplay} shares` : ""}.
                     {industry ? ` ${companyName} operates in the ${industry} industry.` : ""}
                     {" "}Source: ASIC short position report (T+4 delay).
                   </>
-                ) : (
+                ) : shortPct === 0 ? (
                   <>
-                    {companyName} (ASX:{stockCode}) has no reportable short
-                    positions in the latest ASIC data {asOfClause}.
+                    {companyName} (ASX:{stockCode}) had no reportable short
+                    positions {asOfClause}.
                     {industry ? ` ${companyName} operates in the ${industry} industry.` : ""}
                   </>
+                ) : (
+                  <>Reported short interest is unavailable for {companyName} (ASX:{stockCode}).</>
                 )}
               </p>
               <p className="mt-4 text-xs text-muted-foreground">

@@ -16,6 +16,8 @@ export interface DailyShortPoint {
   /** The report date, YYYY-MM-DD. */
   date: string;
   pct: number;
+  reportedShortPositions?: number;
+  totalProductInIssue?: number;
 }
 
 /**
@@ -31,8 +33,8 @@ export interface DailyShortPoint {
  *
  * Fetched straight from the API, not the edge read: /edge/v1/stock/{code}/data
  * forwards only `period`, so it would drop full_resolution and serve the
- * weekly buckets under this name. Cached as date and percentage only, which is
- * a fifth of the full point and all that the figures use.
+ * weekly buckets under this name. Cache only date and percentage for
+ * historical observations, plus exact share counts for the latest observation.
  *
  * Resolves to [] when the series is unavailable; callers omit what they
  * cannot compute.
@@ -47,7 +49,7 @@ const fetchCached = withRetryAndNotFound(
     const code = normalizeStockPageCacheCode(productCode);
     return unstable_cache(
       async () => toDailyPoints(await fetchFullResolution(code)),
-      ["stock-daily-short-series", code],
+      ["stock-daily-short-series-v2", code],
       {
         tags: stockPageCacheTags("stock-daily-series", code),
         revalidate: STOCK_PAGE_CACHE_SECONDS,
@@ -76,17 +78,42 @@ async function fetchFullResolution(productCode: string) {
  * bigint or number) and an ISO string.
  */
 export function toDailyPoints(
-  series: { points?: Array<{ timestamp?: unknown; shortPosition?: unknown }> } | undefined,
+  series: {
+    points?: Array<{
+      timestamp?: unknown;
+      shortPosition?: number;
+      reportedShortPositions?: number;
+      totalProductInIssue?: number;
+    }>;
+  } | undefined,
 ): DailyShortPoint[] {
   const byDate = new Map<string, number>();
+  let latest: DailyShortPoint | undefined;
   for (const p of series?.points ?? []) {
     const date = isoDate(p.timestamp);
-    const pct = typeof p.shortPosition === "number" ? p.shortPosition : Number.NaN;
-    if (date && Number.isFinite(pct)) byDate.set(date, pct);
+    const pct = p.shortPosition;
+    if (!date || pct === undefined || !Number.isFinite(pct)) continue;
+
+    byDate.set(date, pct);
+    if (!latest || date >= latest.date) {
+      const issued = p.totalProductInIssue;
+      const reported = p.reportedShortPositions;
+      const hasIssuedCount = issued !== undefined && Number.isSafeInteger(issued) && issued > 0;
+      // Proto3 defaults omitted counts to zero. A zero numerator is usable
+      // only for a dated zero-percent observation with a known denominator.
+      const hasShortCount = reported !== undefined && Number.isSafeInteger(reported) &&
+        (reported > 0 || (reported === 0 && pct === 0 && hasIssuedCount));
+      latest = {
+        date,
+        pct,
+        ...(hasShortCount ? { reportedShortPositions: reported } : {}),
+        ...(hasIssuedCount ? { totalProductInIssue: issued } : {}),
+      };
+    }
   }
   return [...byDate.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([date, pct]) => ({ date, pct }));
+    .map(([date, pct]) => date === latest?.date ? latest : { date, pct });
 }
 
 function isoDate(value: unknown): string | null {
