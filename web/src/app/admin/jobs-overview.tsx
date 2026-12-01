@@ -61,6 +61,8 @@ function typeLabel(type: JobStatus["type"]): string {
       return "scheduled service";
     case "rig":
       return "residential rig";
+    case "scheduler":
+      return "server schedule";
     default:
       return "Cloud Run job";
   }

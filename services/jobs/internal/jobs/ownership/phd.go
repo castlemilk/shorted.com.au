@@ -43,7 +43,7 @@ var phdSources = []phdSource{
 	{"australian-retirement-trust", "Balanced", "https://files.australianretirementtrust.com.au/phd/super/diversified/Diversified_Balanced_Superannuation.csv", "csv"},
 	{"aware-super", "Balanced (Accumulation)", "https://aware.com.au/content/dam/aware/au/en/documents/member/disclosure/phd/portfolio-holdings-disclosure/Accumulation-Balanced.csv", "csv"},
 	{"hostplus", "Balanced", "https://hostplus.com.au/content/dam/hostplus-program/site/resources/investments/investment-holdings/accumulation-investment-holdings/Balanced.csv", "csv"},
-	{"cbus", "Growth (Cbus MySuper)", "https://www.cbussuper.com.au/content/dam/cbus/files/governance/investment-holdings/super-growth.csv", "csv"},
+	{"cbus", "Growth (Cbus MySuper)", "https://www.cbussuper.com.au/globalassets/global-media/cbus/csvs/portfolio-holdings-disclosures/accum/super-growth.csv", "csv"},
 	{"hesta", "Balanced Growth", "https://www.hesta.com.au/content/dam/hesta/phd-all-files/accum-{month}-{yyyy}/balanced-growth/Balanced-Growth-super-assets.csv", "csv"},
 	{"rest", "Growth", "https://rest.com.au/rest_web/media/documents/investments/portfolio-holdings-disclosure/super-growth-table1.csv", "csv"},
 	{"brighter-super", "Balanced", "https://www.brightersuper.com.au/-/media/public/files/portfolio-holdings-disclosure-{month}-{yyyy}/balanced_accumulation_{dd}{month}{yyyy}_table1.csv?la=en", "csv"},

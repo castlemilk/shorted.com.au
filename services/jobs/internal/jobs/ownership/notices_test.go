@@ -294,8 +294,8 @@ func TestNoticePass(t *testing.T) {
 	// A failed write records no attempt, so the notice is read again.
 	failing := &fakeStore{attempts: map[string]noticeAttempt{}, failRows: true, pending: store.pending[:1]}
 	pass.store = failing
-	if _, err := pass.run(context.Background(), 10, "2025-01-01"); err != nil {
-		t.Fatal(err)
+	if res, err := pass.run(context.Background(), 10, "2025-01-01"); err == nil || res.Outcomes["store_error"] != 1 {
+		t.Fatalf("failed write: outcomes %v, error %v", res.Outcomes, err)
 	}
 	if _, ok := failing.attempts["zip"]; ok {
 		t.Error("a notice whose row failed to write recorded an attempt")

@@ -34,7 +34,7 @@ func TestNoticeSelectionsAgainstPostgres(t *testing.T) {
 		`CREATE TEMP TABLE asx_announcements (pdf_url text, stock_code varchar, announcement_date date, headline text)`,
 		`CREATE TEMP TABLE substantial_holder_notice_attempts (announcement_url text PRIMARY KEY, stock_code varchar,
 			outcome varchar, detail text, parser_version integer, attempts integer, attempted_at timestamptz DEFAULT now())`,
-		`CREATE TEMP TABLE shorts ("PRODUCT_CODE" varchar, "DATE" date)`,
+		`CREATE TEMP TABLE shorts ("PRODUCT_CODE" varchar, "DATE" date, "TOTAL_PRODUCT_IN_ISSUE" bigint)`,
 		// A notice about a delisted company, lodged by a live holder: listed under both codes.
 		`INSERT INTO asx_announcements VALUES
 			('u-dead-live', 'DEAD', current_date - 2, 'Ceasing to be a substantial holder from MQG'),
@@ -67,6 +67,17 @@ func TestNoticeSelectionsAgainstPostgres(t *testing.T) {
 		if _, err := tx.Exec(ctx, stmt); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
 		}
+	}
+
+	// The production driver prepares this query with untyped parameters.
+	// PostgreSQL needs both window bounds typed to resolve date arithmetic.
+	if _, err := tx.Exec(ctx, `INSERT INTO shorts VALUES
+		('WINDOW', DATE '2025-01-01', 100), ('WINDOW', DATE '2025-01-08', 200)`); err != nil {
+		t.Fatal(err)
+	}
+	var issued int64
+	if err := tx.QueryRow(ctx, sharesOnIssueSQL, "WINDOW", "2025-01-04", SharesWindowBefore, SharesWindowAfter).Scan(&issued); err != nil || issued != 100 {
+		t.Fatalf("SharesOnIssue = %d, %v; want 100", issued, err)
 	}
 
 	selectAll := func(sql string, args ...any) map[string]pendingNotice {

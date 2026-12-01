@@ -166,6 +166,15 @@ func TestParsePHDLayouts(t *testing.T) {
 			asAt: "2026-06-30",
 		},
 		{
+			name: "Cbus Growth accumulation: SEDOL and percentage weights",
+			rows: [][]string{
+				{"Section", "Table Order", "Security Name", "Portfolio Name", "Manager Name", "Issuer", "Institution", "Security Identifier", "Ownership%", "Address", "Local Currency", "Units Held", "Market Value", "Weight"},
+				{"Listed equities", "04", "BHP GROUP (AU)", "", "", "", "", "6144690", "", "", "", "33085890.37", "1965301888.1", "2.3092 %"},
+			},
+			want: map[string][3]float64{"BHP": {33085890.37, 1965301888.1, 2.3092}},
+			asAt: "2026-06-30",
+		},
+		{
 			name: "HESTA: ISINs, weights as fractions, a date column",
 			rows: [][]string{
 				{"Effective Date", "Option", "Asset Class", "Internal/External", "Name/kind of investment item", "Units", "Value (AUD)", "Weighting", "% Ownership / Property Held", "Address", "Currency", "Security Identifier"},

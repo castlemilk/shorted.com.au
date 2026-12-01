@@ -1088,16 +1088,16 @@ that. It exits 10 when a conclusive run disagrees.
 unchanged. Any mismatch is fixed before the daily snapshot job is built on it.
 
 **Strategy backtest** (`shorted strategies -mode backtest`, `services/jobs/internal/jobs/strategies/backtest.go`,
-migration 000158). Runs as `shorted-strategies-backtest` (VKE CronJob, hourly at :20; 500m CPU and 1536Mi memory requested, 3Gi limit, `GOMEMLIMIT` 1400MiB, pinned to the `core-large` node pool; its peak RSS of ~1.6 GiB (a ~1.1 GiB live heap since #935) needs more free memory than the 4 GB `core` nodes reliably have). It
+migration 000158). Runs as `shorted-strategies-backtest` (VKE CronJob, hourly at :20; 200m CPU and 1120Mi memory requested, 3Gi limit, `GOMEMLIMIT` 850MiB, pinned to the 8 GB `core-large` node pool). It
 idles, exiting 0 in milliseconds, until a live canonical version other than v0 has a recipe. Each run takes the
 `strategies-backtest` lease, queues each live version's weekly publish request (keyed by ISO week), queues one
 immediately (keyed by day) for a key with no succeeded run and no request queued or running, fails any request a
 SIGKILLed execution left running (error "the execution that claimed it did not finish"), and processes at most five
-requests or 20 minutes of work over one `REPEATABLE READ, READ ONLY` read of the stored history. A publish's first
+requests or 45 minutes of new work over one `REPEATABLE READ, READ ONLY` read of the stored history. A publish's first
 attempt for a given input and output runs a verify pass in the same transaction: a second read must reproduce the input
 hash and the output hash, or the publish fails as a determinism failure (exit 10). A request an execution was
 SIGKILLed on (an out-of-memory kill, or a kill after its deadline) is failed, not requeued: requeueing it would rerun it
-every hour. A SIGTERM (a drain, or the 3300 s deadline) is different: the run unwinds and requeues the batch's open
+every hour. A SIGTERM (a drain, or the 5400 s deadline) is different: the run unwinds and requeues the batch's open
 requests, the one that was running included, so a request that always runs past its deadline is taken again each hour.
 Nothing bounds that loop yet. A key with no succeeded run gets the day's immediate request once its weekly request has
 failed, and one each UTC day while it keeps failing; a key that has one waits for the next ISO week's. A batch that

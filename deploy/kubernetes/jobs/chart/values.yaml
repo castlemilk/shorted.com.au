@@ -708,7 +708,7 @@ jobs:
   # milliseconds, until a live canonical version other than v0 has a recipe. Each
   # execution takes the strategies-backtest lease, queues the weekly publish request of each live
   # version and recipe (and one immediately when a key has no succeeded run), runs at most five
-  # requests or 20 minutes of work over one REPEATABLE READ read, and publishes only what the
+  # requests or 45 minutes of new work over one REPEATABLE READ snapshot, and publishes only what the
   # publication gate passes. maxRetries 0: a Kubernetes retry would only meet the attempt's lease
   # (2 h TTL) and exit 0. An errored batch is requeued for the next hourly run; a SIGKILLed attempt's
   # running request is failed by the next lease holder and retried by its key's next request (the
@@ -721,21 +721,17 @@ jobs:
     image: jobs
     args: ["strategies", "-mode", "backtest"]
     schedule: "20 * * * *"
-    timeoutSeconds: 3300
+    # Forbid prevents overlap with the next hourly trigger. The maximum job
+    # lifetime, including scheduling grace, stays below the two-hour lease.
+    timeoutSeconds: 5400
     maxRetries: 0
-    # 500m, not a whole core: the core-large nodes have ~0.85 core unrequested each (requests, not use:
-    # they run at 11-15% CPU), and a 1-core request left the 2026-11-07 republish unschedulable. No CPU
-    # limit is set, so the job still uses spare CPU; a publish takes a few minutes either way.
-    resources: { cpuRequest: 500m, memoryRequest: 1536Mi, memory: 3Gi }
-    # The ~2.5 GiB working set does not fit in the 4 GB `core` node's free memory. On 2026-11-07 a
-    # run took core-ef6b2792fa9a NotReady for 17 minutes. The core-large nodes are 8 GB.
+    # CPU is a scheduling reservation; leave it uncapped for spare cycles.
+    resources: { cpuRequest: 200m, memoryRequest: 1120Mi, memory: 3Gi }
+    # Keep full-history verification on the 8 GB workers.
     nodeSelector: { vke.vultr.com/node-pool: core-large }
     profiles: [db, revalidate]
     env:
       # Writes only when this is "false"; the dry run is the default everywhere else.
       STRATEGIES_DRY_RUN: "false"
-      # A soft ceiling about 1.3x the measured live peak (2026-11-07, on a dump of the real inputs:
-      # ~1.07 GiB live for Minervini, ~0.83 GiB for Crowded-Short, peak RSS ~1.6-1.7 GiB at this limit),
-      # so the job stays near its 1536Mi request; the 3Gi limit stays the hard stop. It was 2600MiB while
-      # the job held ~2.1 GiB live (report-set copies) and took a 4 GB node NotReady.
-      GOMEMLIMIT: "1400MiB"
+      # Leave room above the Go heap for pgx, stacks and native allocations.
+      GOMEMLIMIT: "850MiB"

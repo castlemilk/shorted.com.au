@@ -41,7 +41,7 @@ export interface JobStatus {
   // "job" = Cloud Run Job, "service" = Cloud Scheduler-triggered HTTP service,
   // "rig" = Mac-based residential housing crawl (self-reported via crawl_run_status,
   // migration 000089 — jobmonitor is GCP-only and can't see an off-Cloud-Run job).
-  type: "job" | "service" | "rig";
+  type: "job" | "service" | "rig" | "scheduler";
   /** Cloud Run region ("" for rig/service rows). */
   region?: string;
   schedule: string;

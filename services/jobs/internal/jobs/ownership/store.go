@@ -210,6 +210,16 @@ const (
 	SharesWindowAfter  = 60
 )
 
+const sharesOnIssueSQL = `
+		SELECT "TOTAL_PRODUCT_IN_ISSUE"
+		FROM shorts
+		WHERE "PRODUCT_CODE" = $1
+		  AND "DATE" <= $2::date + $4::int AND "DATE" >= $2::date - $3::int
+		  AND "TOTAL_PRODUCT_IN_ISSUE" > 0
+		ORDER BY CASE WHEN "DATE" <= $2::date + 3 THEN 0 ELSE 1 END,
+		         abs("DATE"::date - $2::date)
+		LIMIT 1`
+
 // SharesOnIssue is a code's total product in issue from ASIC's short position
 // report as at a date: the latest report on or before it (three days later for
 // ASIC's lag, up to SharesWindowBefore days earlier), else the earliest report
@@ -219,15 +229,7 @@ const (
 // against.
 func (s *pgStore) SharesOnIssue(ctx context.Context, code, on string) (float64, error) {
 	var issued float64
-	err := s.db.QueryRow(ctx, `
-		SELECT "TOTAL_PRODUCT_IN_ISSUE"
-		FROM shorts
-		WHERE "PRODUCT_CODE" = $1
-		  AND "DATE" <= $2::date + $4 AND "DATE" >= $2::date - $3
-		  AND "TOTAL_PRODUCT_IN_ISSUE" > 0
-		ORDER BY CASE WHEN "DATE" <= $2::date + 3 THEN 0 ELSE 1 END,
-		         abs("DATE"::date - $2::date)
-		LIMIT 1`, code, on, SharesWindowBefore, SharesWindowAfter).Scan(&issued)
+	err := s.db.QueryRow(ctx, sharesOnIssueSQL, code, on, SharesWindowBefore, SharesWindowAfter).Scan(&issued)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}

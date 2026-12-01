@@ -129,6 +129,12 @@ func IndexBars(ctx context.Context, db DB, indexCode string, from, to civil.Date
 // has no code to attach to. A NULL position or share count is NaN; a NULL
 // percentage stays nil.
 func ASICRows(ctx context.Context, db DB, from, to civil.Date) ([]features.ASICRow, error) {
+	return asicRows(ctx, db, from, to, 0)
+}
+
+const asicRowsFilter = `WHERE "DATE" BETWEEN $1::date AND $2::date AND "PRODUCT_CODE" IS NOT NULL`
+
+func asicRows(ctx context.Context, db DB, from, to civil.Date, capacity int) ([]features.ASICRow, error) {
 	ctx, cancel := queryContext(ctx)
 	defer cancel()
 
@@ -136,14 +142,26 @@ func ASICRows(ctx context.Context, db DB, from, to civil.Date) ([]features.ASICR
 		SELECT "PRODUCT_CODE"::text, "DATE"::date, COALESCE("PRODUCT", '')::text,
 		       "REPORTED_SHORT_POSITIONS"::float8, "TOTAL_PRODUCT_IN_ISSUE"::float8,
 		       "PERCENT_OF_TOTAL_PRODUCT_IN_ISSUE_REPORTED_AS_SHORT_POSITIONS"::float8
-		FROM shorts
-		WHERE "DATE" BETWEEN $1::date AND $2::date AND "PRODUCT_CODE" IS NOT NULL
+		FROM shorts `+asicRowsFilter+`
 		ORDER BY "DATE", "PRODUCT_CODE"`, from.String(), to.String())
 	if err != nil {
 		return nil, fmt.Errorf("query ASIC rows: %w", err)
 	}
 	defer rows.Close()
+	// A product name and code recur on each report date. Keep one string
+	// per spelling for this result, releasing the pgx scan copies as we go.
+	dictionary := make(map[string]string)
+	intern := func(value string) string {
+		if stored, ok := dictionary[value]; ok {
+			return stored
+		}
+		dictionary[value] = value
+		return value
+	}
 	var out []features.ASICRow
+	if capacity > 0 {
+		out = make([]features.ASICRow, 0, capacity)
+	}
 	for rows.Next() {
 		var (
 			code, product   string
@@ -154,7 +172,7 @@ func ASICRows(ctx context.Context, db DB, from, to civil.Date) ([]features.ASICR
 			return nil, fmt.Errorf("scan ASIC row: %w", err)
 		}
 		out = append(out, features.ASICRow{
-			Code: code, ReportDate: dateOf(d), Product: product,
+			Code: intern(code), ReportDate: dateOf(d), Product: intern(product),
 			Positions: nanOr(pos), Issued: nanOr(issued), Percent: finite(pc),
 		})
 	}

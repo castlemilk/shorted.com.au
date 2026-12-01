@@ -145,50 +145,56 @@ func RunSensitivities(in Inputs, s spec.Spec, r spec.Recipe) (Sensitivities, err
 	if err != nil {
 		return Sensitivities{}, err
 	}
-	base, err := simulate(p)
-	if err != nil {
-		return Sensitivities{}, err
-	}
-	return sensitivitiesOf(in, s, r, p, base)
+	_, out, err := simulateSensitivities(in, s, r, p)
+	return out, err
 }
 
-// sensitivitiesOf is RunSensitivities over a canonical run already prepared and
-// simulated: p is its plan and base its result.
-func sensitivitiesOf(in Inputs, s spec.Spec, r spec.Recipe, p plan, base Result) (Sensitivities, error) {
+// simulateSensitivities steps the base and simulator-only variants together.
+// The publication-lag variant has a different information set and its own pass.
+func simulateSensitivities(in Inputs, s spec.Spec, r spec.Recipe, p plan) (Result, Sensitivities, error) {
+	costs := p.cfg
+	costs.Costs = copyCosts(costs.Costs)
+	costs.Costs.Multiplier *= 2
+	delisting := p.cfg
+	delisting.DelistingAtZero = true
+	entry := p.cfg
+	entry.EntryLagSessions = entryLagSessionsVariant
+	flat := p.cfg
+	flat.Costs = copyCosts(flat.Costs)
+	bps := float64(flatMockupBps)
+	flat.Costs.FlatSlippageBps = &bps
+	variants := []struct {
+		id  string
+		cfg Config
+	}{{SensCostsX2, costs}, {SensDelistingZero, delisting}, {SensEntryPlus1, entry}, {SensFlatMockup, flat}}
+	states := []*State{NewState(p.cfg)}
+	for _, v := range variants {
+		states = append(states, NewState(v.cfg))
+	}
+	p.stepStates(states)
+	base, err := resultOf(p, states[0])
+	if err != nil {
+		return Result{}, Sensitivities{}, err
+	}
 	out := Sensitivities{Base: figuresOf(base)}
-
-	variant := func(id string, cfg Config) error {
-		q := p
-		q.cfg = cfg
-		res, err := simulate(q)
+	for i, v := range variants {
+		res, err := resultOf(p, states[i+1])
 		if err != nil {
-			return fmt.Errorf("backtest: sensitivity %s: %w", id, err)
+			return Result{}, Sensitivities{}, fmt.Errorf("backtest: sensitivity %s: %w", v.id, err)
 		}
 		f := figuresOf(res)
-		out.Runs = append(out.Runs, Sensitivity{
-			ID: id, Label: sensitivityLabels[id], Applies: true,
-			Figures: f, Fragile: flagFor(id, out.Base, f),
-		})
-		return nil
+		out.Runs = append(out.Runs, Sensitivity{ID: v.id, Label: sensitivityLabels[v.id], Applies: true, Figures: f, Fragile: flagFor(v.id, out.Base, f)})
 	}
-
-	cfg := p.cfg
-	cfg.Costs = copyCosts(p.cfg.Costs)
-	cfg.Costs.Multiplier *= 2
-	if err := variant(SensCostsX2, cfg); err != nil {
-		return Sensitivities{}, err
-	}
-
 	if r.StrategyID == spec.StrategyCrowdedShortBreakout {
 		lagged := s
 		lagged.Data.PublicationLagSessions += asicLagExtraSessions
 		q, err := prepare(in, lagged, r, false)
 		if err != nil {
-			return Sensitivities{}, fmt.Errorf("backtest: sensitivity %s: %w", SensASICLagPlus2, err)
+			return Result{}, Sensitivities{}, fmt.Errorf("backtest: sensitivity %s: %w", SensASICLagPlus2, err)
 		}
 		res, err := simulate(q)
 		if err != nil {
-			return Sensitivities{}, fmt.Errorf("backtest: sensitivity %s: %w", SensASICLagPlus2, err)
+			return Result{}, Sensitivities{}, fmt.Errorf("backtest: sensitivity %s: %w", SensASICLagPlus2, err)
 		}
 		f := figuresOf(res)
 		out.Runs = append(out.Runs, Sensitivity{
@@ -202,26 +208,6 @@ func sensitivitiesOf(in Inputs, s spec.Spec, r spec.Recipe, p plan, base Result)
 		})
 	}
 
-	cfg = p.cfg
-	cfg.DelistingAtZero = true
-	if err := variant(SensDelistingZero, cfg); err != nil {
-		return Sensitivities{}, err
-	}
-
-	cfg = p.cfg
-	cfg.EntryLagSessions = entryLagSessionsVariant
-	if err := variant(SensEntryPlus1, cfg); err != nil {
-		return Sensitivities{}, err
-	}
-
-	cfg = p.cfg
-	cfg.Costs = copyCosts(p.cfg.Costs)
-	flat := float64(flatMockupBps)
-	cfg.Costs.FlatSlippageBps = &flat
-	if err := variant(SensFlatMockup, cfg); err != nil {
-		return Sensitivities{}, err
-	}
-
 	// Keep the table's order: costs, publication, delisting, entry, flat.
 	sorted := make([]Sensitivity, 0, len(SensitivityIDs))
 	for _, id := range SensitivityIDs {
@@ -232,5 +218,5 @@ func sensitivitiesOf(in Inputs, s spec.Spec, r spec.Recipe, p plan, base Result)
 		}
 	}
 	out.Runs = sorted
-	return out, nil
+	return base, out, nil
 }

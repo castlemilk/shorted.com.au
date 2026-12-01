@@ -157,3 +157,24 @@ func TestCrawlRunStatusesToJobs(t *testing.T) {
 		}
 	}
 }
+
+func TestCrawlScheduleCutover(t *testing.T) {
+	before := time.Date(2026, 10, 29, 0, 0, 0, 0, time.UTC)
+	after := before.Add(48 * time.Hour)
+	recs := []*shortsstore.CrawlRunStatus{
+		{RunType: "delta", Host: "old", FinishedAt: &before, Status: "error"},
+		{RunType: "delta", Host: "restarted", FinishedAt: &after},
+		{RunType: "full", Host: "old", FinishedAt: &before},
+		{RunType: "agent", Host: "old", FinishedAt: &before},
+		{RunType: "delta", Host: "server", FinishedAt: &after, Status: "error"},
+	}
+	jobs := crawlRunStatusesToJobs(recs, after)
+	for i, job := range jobs {
+		if job.Retired != (i == 0) {
+			t.Errorf("%s retired = %v", job.Name, job.Retired)
+		}
+	}
+	if jobs[0].LastRunStatus != "failed" || jobs[4].Health != jobmonitor.HealthCritical || jobs[4].Type != "scheduler" {
+		t.Errorf("legacy and replacement outcomes: %+v / %+v", jobs[0], jobs[4])
+	}
+}

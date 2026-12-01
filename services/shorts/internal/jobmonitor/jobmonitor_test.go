@@ -24,7 +24,9 @@ func TestExpectedMaxGap(t *testing.T) {
 		{"0 13 * * 1", 8 * 24 * time.Hour}, // weekly (single DOW)
 		{"0 1 1 * *", 32 * 24 * time.Hour}, // monthly (DOM set)
 		{"30 */2 * * *", 3 * time.Hour},    // every 2h
-		{"garbage", 36 * time.Hour},        // unparseable
+		{"0 */4 * * *", 6 * time.Hour},     // news collection
+		{"0 */6 * * *", 9 * time.Hour},
+		{"garbage", 36 * time.Hour}, // unparseable
 	}
 	for _, c := range cases {
 		if got := expectedMaxGap(c.cron); got != c.max {
