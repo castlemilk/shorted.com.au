@@ -1,5 +1,6 @@
 import { type Metadata } from "next";
 import { pageTitle } from "~/@/lib/typography";
+import { safeExternalHref } from "~/@/lib/safe-external-href";
 import Link from "next/link";
 import { Database, ExternalLink } from "lucide-react";
 import { siteConfig } from "~/@/config/site";
@@ -320,13 +321,18 @@ export default async function DataHubPage() {
                 <dt className="text-muted-foreground">
                   {d.sources.length > 1 ? "Sources" : "Source"}
                 </dt>
-                {d.sources.map((source) => (
-                  <dd key={source.url}>
-                    <a href={source.url} className="underline hover:no-underline">
-                      {source.label}
-                    </a>
-                  </dd>
-                ))}
+                {d.sources.map((source) => {
+                  const href = safeExternalHref(source.url);
+                  return (
+                    <dd key={source.url}>
+                      {href ? (
+                        <a href={href} className="underline hover:no-underline">
+                          {source.label}
+                        </a>
+                      ) : source.label}
+                    </dd>
+                  );
+                })}
               </div>
               {d.temporalCoverage && (
                 <div>
