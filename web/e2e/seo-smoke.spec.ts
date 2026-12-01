@@ -189,7 +189,7 @@ test.describe("SEO smoke — post-audit fixes", () => {
     expect(facts.asOf).toBe(`as of ${reportDateText}`);
 
     const summary = facts.summary?.match(
-      /\(ASX:BHP\) has (\d+(?:\.\d+)?)% of its shares on issue reported as short positions as of ([^,]+), (?:or (?:about )?|representing )([\d,]+) shares\./,
+      /\(ASX:BHP\) has (\d+(?:\.\d+)?)% of its shares on issue reported as short positions as of ([^,]+), or ([\d,]+) shares\./,
     );
     expect(summary, "SSR prose should explain the percentage and quantify the dated short position").toBeTruthy();
     const [, percent, summaryDate, exactShares] = summary!;
@@ -200,6 +200,25 @@ test.describe("SEO smoke — post-audit fixes", () => {
 
     const shares = Number(exactShares.replaceAll(",", ""));
     expect(Number.isSafeInteger(shares) && shares > 0).toBe(true);
+
+    // Read the same report directly from the daily data API. Agreement among
+    // page surfaces alone would also pass if all of them shared a rounded
+    // value from the stock summary. A one-day query keeps this smoke bounded.
+    const apiOrigin = process.env.RELEASE_API_BASE_URL || "";
+    const dailyRead = await request.post(`${apiOrigin}/shorts.v1alpha1.StockService/GetStockData`, {
+      data: { productCode: "BHP", from: reportDateIso, to: reportDateIso, fullResolution: true },
+      maxRedirects: 0,
+    });
+    expect(dailyRead.status(), "BHP dated daily-series read").toBe(200);
+    const series = await dailyRead.json() as {
+      productCode: string;
+      points: { timestamp: string; reportedShortPositions: number }[];
+    };
+    expect(series.productCode).toBe("BHP");
+    const report = series.points.filter((point) => point.timestamp.slice(0, 10) === reportDateIso);
+    expect(report, "BHP must have one authoritative daily observation for the displayed day").toHaveLength(1);
+    expect(shares, "SSR prose must use the exact dated daily share count").toBe(report[0].reportedShortPositions);
+
     expect(dataset?.variableMeasured).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: "percentShort", unitText: "PERCENT", value: Number(percent) }),
       expect.objectContaining({ name: "reportedShortPositions", unitText: "shares", value: shares }),
@@ -213,10 +232,8 @@ test.describe("SEO smoke — post-audit fixes", () => {
     const displayed = Number(`${whole.replaceAll(",", "")}.${fraction}`) * scale;
     // The header may round for space. The sentence and Dataset give the full figure.
     expect(Math.abs(displayed - shares)).toBeLessThanOrEqual(scale / (2 * 10 ** fraction.length));
-    if (facts.exactSharesTitle != null) {
-      expect(facts.exactSharesTitle).toMatch(/^[\d,]+(?: shares)?$/);
-      expect(Number(facts.exactSharesTitle.replace(/,| shares$/g, ""))).toBe(shares);
-    }
+    expect(facts.exactSharesTitle, "Reported shorts tooltip must give the exact share count")
+      .toBe(shares.toLocaleString("en-AU"));
     expect(body).toContain('href="/methodology"');
     expect(body).toContain('href="/disclaimer"');
   });
