@@ -1,22 +1,20 @@
 import { type Metadata } from "next";
 import { pageTitle } from "~/@/lib/typography";
 import Link from "next/link";
-import { Database, ExternalLink, Calendar, Globe } from "lucide-react";
+import { Database, ExternalLink } from "lucide-react";
 import { siteConfig } from "~/@/config/site";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import {
   Breadcrumbs,
   BreadcrumbStructuredData,
 } from "~/@/components/seo/breadcrumbs";
-import { LLMMeta } from "~/@/components/seo/llm-meta";
-import { DatasetStructuredData } from "~/@/components/seo/enhanced-structured-data";
-import { latestAsicDataDate } from "~/@/components/home/asic-data-freshness";
+import { AsicDataFreshness, latestAsicDataDate } from "~/@/components/home/asic-data-freshness";
 import { getTopShortsData } from "~/app/actions/getTopShorts";
 import { JsonLd } from "~/@/components/seo/json-ld";
 
 export const metadata: Metadata = {
   // No brand: the root layout's `%s | Shorted` template appends it.
-  title: "ASX Short Selling Datasets: Open Data Hub",
+  title: "ASX Short Selling Datasets: Data Hub",
   description:
     "Explore ASX short selling datasets from 2010 onwards, with programmatic API access for research, journalism, and analysis.",
   keywords: [
@@ -30,7 +28,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "ASX Short Selling Datasets | Shorted",
     description:
-      "Open access to ASX short selling datasets with API endpoints and Dataset schema for indexing.",
+      "Explore ASX short positions, stock prices and director trades, with links to the API documentation.",
     url: `${siteConfig.url}/data`,
     siteName: siteConfig.name,
     type: "website",
@@ -42,7 +40,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "ASX Short Selling Datasets | Shorted",
     description:
-      "Open access to ASX short selling datasets sourced from ASIC.",
+      "Explore ASIC-reported short positions, historical ASX stock prices and director trades.",
   },
   alternates: {
     canonical: `${siteConfig.url}/data`,
@@ -56,16 +54,28 @@ export const metadata: Metadata = {
 
 export const revalidate = 86400;
 
+interface DatasetSource {
+  label: string;
+  organization: string;
+  url: string;
+}
+
+const ASIC_REPORTS: DatasetSource = {
+  label: "ASIC daily short position reports",
+  organization: "Australian Securities and Investments Commission",
+  url: "https://www.asic.gov.au/short-position-reports",
+};
+
 interface DatasetEntry {
   slug: string;
   name: string;
   description: string;
   browseHref: string;
   rpcName: string;
-  temporalCoverage: string;
+  sources: DatasetSource[];
+  temporalCoverage?: string;
   keywords: string[];
   variables: Array<{ name: string; unit: string; description: string }>;
-  rowCount?: string;
 }
 
 const DATASETS: DatasetEntry[] = [
@@ -76,7 +86,7 @@ const DATASETS: DatasetEntry[] = [
       "Daily-updated rankings of the most shorted stocks on the Australian Securities Exchange, with current short interest percentage and historical time series. Sourced from official ASIC short position reports.",
     browseHref: "/top",
     rpcName: "GetTopShorts",
-    temporalCoverage: "2010-06-01/..",
+    sources: [ASIC_REPORTS],
     keywords: [
       "ASX top shorts",
       "short interest",
@@ -85,38 +95,38 @@ const DATASETS: DatasetEntry[] = [
     ],
     variables: [
       { name: "productCode", unit: "ticker", description: "ASX stock code" },
-      { name: "percentageShorted", unit: "PERCENT", description: "Current short interest %" },
-      { name: "latestShortPosition", unit: "shares", description: "Reported short positions" },
+      { name: "latestShortPosition", unit: "PERCENT", description: "Latest short interest percentage" },
+      { name: "points[].reportedShortPositions", unit: "shares", description: "Reported shares held short on the observation date" },
     ],
-    rowCount: "~900 stocks",
   },
   {
     slug: "historical-short-positions",
     name: "Historical ASX Short Positions Time Series",
     description:
-      "Daily time-series of ASIC-reported short positions for each ASX-listed security from 2010 onwards. Includes percentage of shares on issue held short and absolute reported short positions.",
+      "Daily time series of ASIC-reported short positions for ASX-listed securities from June 2010. Includes percentage of shares on issue held short and absolute reported short positions.",
     browseHref: "/shorts/BHP",
     rpcName: "GetStockData",
-    temporalCoverage: "2010-06-01/..",
+    sources: [ASIC_REPORTS],
+    temporalCoverage: "2010-06/..",
     keywords: [
       "historical short interest",
       "ASX time series",
       "short selling history",
     ],
     variables: [
-      { name: "timestamp", unit: "ISO-8601", description: "Trading date" },
-      { name: "shortPosition", unit: "PERCENT", description: "Short interest % on that date" },
+      { name: "points[].timestamp", unit: "ISO-8601", description: "Observation date" },
+      { name: "points[].shortPosition", unit: "PERCENT", description: "Short interest percentage on that date" },
+      { name: "points[].reportedShortPositions", unit: "shares", description: "Reported shares held short on that date" },
     ],
-    rowCount: "~2.1M rows",
   },
   {
     slug: "industry-treemap",
     name: "ASX Short Positions by Industry",
     description:
-      "Industry-aggregated short positions and short-interest changes across ASX sectors over user-selected periods (3m, 6m, 1y, 2y, 5y). Useful for sector-rotation analysis and macro short-selling research.",
+      "Short positions and short-interest changes for ASX-listed securities, grouped by industry for the selected period.",
     browseHref: "/treemap",
     rpcName: "GetIndustryTreeMap",
-    temporalCoverage: "2010-06-01/..",
+    sources: [ASIC_REPORTS],
     keywords: [
       "ASX sector data",
       "industry short interest",
@@ -124,11 +134,10 @@ const DATASETS: DatasetEntry[] = [
       "sector rotation",
     ],
     variables: [
-      { name: "industry", unit: "name", description: "GICS industry sector" },
-      { name: "percentageChange", unit: "PERCENT", description: "Short interest change over period" },
-      { name: "currentShortPosition", unit: "PERCENT", description: "Current aggregated short %" },
+      { name: "stocks[].industry", unit: "name", description: "Industry group" },
+      { name: "stocks[].productCode", unit: "ticker", description: "ASX stock code" },
+      { name: "stocks[].shortPosition", unit: "PERCENT", description: "Short interest or percentage change, depending on the selected view" },
     ],
-    rowCount: "~6,200 rows per period",
   },
   {
     slug: "stock-prices",
@@ -137,7 +146,18 @@ const DATASETS: DatasetEntry[] = [
       "Daily OHLCV (open, high, low, close, volume) historical stock prices for ASX-listed securities, used alongside short position data for correlation and event-study analysis.",
     browseHref: "/shorts/BHP",
     rpcName: "GetHistoricalPrices",
-    temporalCoverage: "2010-01-01/..",
+    sources: [
+      {
+        label: "Yahoo Finance historical prices",
+        organization: "Yahoo Finance",
+        url: "https://finance.yahoo.com/",
+      },
+      {
+        label: "Alpha Vantage (fallback)",
+        organization: "Alpha Vantage",
+        url: "https://www.alphavantage.co/",
+      },
+    ],
     keywords: [
       "ASX stock prices",
       "OHLCV",
@@ -151,21 +171,25 @@ const DATASETS: DatasetEntry[] = [
       { name: "adjustedClose", unit: "AUD", description: "Dividend & split adjusted close" },
       { name: "volume", unit: "shares", description: "Trading volume" },
     ],
-    rowCount: "~3.7M rows",
   },
   {
     slug: "director-trades",
     name: "ASX Director Trades & Insider Activity",
     description:
-      "Director and substantial-holder trades from ASX Appendix 3Y filings, tagged with stock code, trade type (buy/sell/exercise), share count and disclosed price. Useful for insider-sentiment research.",
+      "Director interest changes from ASX Appendix 3Y filings, with fields for stock code, trade type, share count and disclosed value.",
     browseHref: "/insider-trading",
     rpcName: "GetDirectorTrades",
-    temporalCoverage: "2015-01-01/..",
+    sources: [
+      {
+        label: "Company Appendix 3Y filings published by ASX",
+        organization: "Australian Securities Exchange",
+        url: "https://www.asx.com.au/markets/trade-our-cash-market/todays-announcements",
+      },
+    ],
     keywords: [
       "insider trading",
       "director trades",
       "ASX Appendix 3Y",
-      "substantial holders",
     ],
     variables: [
       { name: "directorName", unit: "string", description: "Trading director" },
@@ -177,11 +201,18 @@ const DATASETS: DatasetEntry[] = [
   },
 ];
 
-// Rendered server-side; the page revalidates daily so the year stays current.
-const CURRENT_YEAR = new Date().getFullYear();
+function datasetCitation(d: DatasetEntry) {
+  const sources = d.sources.map((source) => source.label).join(" and ");
+  return `Shorted.com.au. ${d.name}. Derived from ${sources}. ${siteConfig.url}/data#${d.slug}`;
+}
 
-/** Suggested citation — mirrored in the #citation block and Dataset JSON-LD. */
-const DATASET_CITATION = `Shorted.com.au (${CURRENT_YEAR}). ASX Short Position Data 2010–${CURRENT_YEAR}, aggregated from ASIC daily short position reports. https://shorted.com.au/data`;
+function sourceOrganization(source: DatasetSource) {
+  return {
+    "@type": "Organization",
+    name: source.organization,
+    url: source.url,
+  };
+}
 
 function buildDatasetSchema(d: DatasetEntry) {
   return {
@@ -192,8 +223,6 @@ function buildDatasetSchema(d: DatasetEntry) {
     identifier: `https://shorted.com.au/data#${d.slug}`,
     url: `${siteConfig.url}/data#${d.slug}`,
     keywords: d.keywords,
-    isAccessibleForFree: true,
-    license: "https://creativecommons.org/licenses/by/4.0/",
     creator: {
       "@type": "Organization",
       name: siteConfig.name,
@@ -205,19 +234,15 @@ function buildDatasetSchema(d: DatasetEntry) {
       url: siteConfig.url,
       logo: { "@type": "ImageObject", url: siteConfig.ogImage },
     },
-    sourceOrganization: {
-      "@type": "Organization",
-      name: "Australian Securities and Investments Commission",
-      url: "https://asic.gov.au/regulatory-resources/markets/short-selling/",
-    },
+    sourceOrganization: d.sources.map(sourceOrganization),
     inLanguage: "en-AU",
     spatialCoverage: {
       "@type": "Place",
       name: "Australia",
       address: { "@type": "PostalAddress", addressCountry: "AU" },
     },
-    temporalCoverage: d.temporalCoverage,
-    citation: DATASET_CITATION,
+    ...(d.temporalCoverage ? { temporalCoverage: d.temporalCoverage } : {}),
+    citation: datasetCitation(d),
     variableMeasured: d.variables.map((v) => ({
       "@type": "PropertyValue",
       name: v.name,
@@ -242,81 +267,38 @@ export default async function DataHubPage() {
       {DATASETS.map((d) => (
         <JsonLd key={d.slug} data={buildDatasetSchema(d)} />
       ))}
-      <DatasetStructuredData
-        datasetInfo={{
-          name: `ASX Short Position Data 2010–${CURRENT_YEAR}`,
-          description:
-            "Every ASIC-reported short position on the Australian Securities Exchange from June 2010 to today, aggregated and republished by Shorted.com.au for research, journalism, and analysis.",
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "Dataset",
+          name: "ASX Short Position Data",
+          description: "ASIC-reported ASX short positions compiled by Shorted, with historical coverage from June 2010.",
           url: `${siteConfig.url}/data`,
-          dateModified: dataAsOf?.toISOString(),
+          publisher: { "@type": "Organization", name: siteConfig.name, url: siteConfig.url },
+          sourceOrganization: sourceOrganization(ASIC_REPORTS),
+          temporalCoverage: "2010-06/..",
+          ...(dataAsOf ? { dateModified: dataAsOf.toISOString() } : {}),
         }}
       />
-      <LLMMeta
-        title="ASX Short Selling Open Data Hub"
-        description="Catalog of open datasets for Australian short-selling research, with Dataset schema for Google Dataset Search indexing."
-        keywords={[
-          "ASX dataset",
-          "open finance data",
-          "ASIC data",
-          "short selling research",
-        ]}
-        dataSource="ASIC short position reports + ASX Appendix 3Y filings"
-        dataFrequency="daily"
-        requiresAuth={false}
-      />
-
       <section className="mb-4 flex items-center gap-3">
         <div className="rounded-lg bg-primary/10 p-2">
           <Database className="h-5 w-5 text-primary" />
         </div>
         <div>
           <h1 className={pageTitle}>
-            Explore ASX short-selling data, 2010 → today
+            Explore ASX short-selling data
           </h1>
           <p className="text-sm text-muted-foreground">
-            Free programmatic access to every ASIC-reported short position
-            since June 2010, plus stock prices and director trades. Each
-            dataset is published with{" "}
-            <code className="rounded bg-muted px-1 py-0.5 text-xs">Dataset</code>{" "}
-            schema for Google Dataset Search, and free to{" "}
-            <a href="#citation" className="underline hover:no-underline">
-              cite in research
-            </a>
-            .
+            Browse ASIC-reported short positions from June 2010, historical
+            stock prices and director trades. Each dataset lists its source and
+            suggested citation, with links to API documentation for programmatic access.
           </p>
         </div>
       </section>
 
       <Breadcrumbs items={breadcrumbItems} />
 
-      <div className="mt-2 grid gap-4 rounded-lg border bg-card p-4 text-sm md:grid-cols-2">
-        <div className="flex items-start gap-2">
-          <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-          <div>
-            <p className="font-medium">Update cadence</p>
-            <p className="text-muted-foreground">
-              Daily after ASIC publication (T+4 delay).
-            </p>
-          </div>
-        </div>
-        <div className="flex items-start gap-2">
-          <Globe className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-          <div>
-            <p className="font-medium">License</p>
-            <p className="text-muted-foreground">
-              <a
-                href="https://creativecommons.org/licenses/by/4.0/"
-                className="underline hover:no-underline"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                CC-BY 4.0
-              </a>{" "}
-              — attribute Shorted.com.au + ASIC.
-            </p>
-          </div>
-        </div>
-      </div>
+      <AsicDataFreshness date={dataAsOf} className="mt-2 text-sm text-muted-foreground" />
 
       <section className="mt-6 grid gap-4">
         {DATASETS.map((d) => (
@@ -329,11 +311,6 @@ export default async function DataHubPage() {
               <h2 className="text-lg font-semibold tracking-tight">
                 {d.name}
               </h2>
-              {d.rowCount && (
-                <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
-                  {d.rowCount}
-                </span>
-              )}
             </div>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               {d.description}
@@ -341,9 +318,23 @@ export default async function DataHubPage() {
 
             <dl className="mt-4 grid grid-cols-2 gap-3 text-xs md:grid-cols-3">
               <div>
-                <dt className="text-muted-foreground">Temporal coverage</dt>
-                <dd className="font-mono">{d.temporalCoverage}</dd>
+                <dt className="text-muted-foreground">
+                  {d.sources.length > 1 ? "Sources" : "Source"}
+                </dt>
+                {d.sources.map((source) => (
+                  <dd key={source.url}>
+                    <a href={source.url} className="underline hover:no-underline">
+                      {source.label}
+                    </a>
+                  </dd>
+                ))}
               </div>
+              {d.temporalCoverage && (
+                <div>
+                  <dt className="text-muted-foreground">Temporal coverage</dt>
+                  <dd className="font-mono">{d.temporalCoverage}</dd>
+                </div>
+              )}
               <div>
                 <dt className="text-muted-foreground">RPC</dt>
                 <dd className="font-mono">{d.rpcName}</dd>
@@ -353,6 +344,11 @@ export default async function DataHubPage() {
                 <dd className="font-mono">JSON over Connect-RPC</dd>
               </div>
             </dl>
+
+            <p className="mt-3 text-xs text-muted-foreground">
+              <span className="font-medium">Suggested citation</span>{" "}
+              <cite className="not-italic">{datasetCitation(d)}</cite>
+            </p>
 
             <details className="mt-3">
               <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">
@@ -394,38 +390,20 @@ export default async function DataHubPage() {
 
       <section id="citation" className="mt-8 rounded-lg border bg-card p-5">
         <h2 className="text-lg font-semibold tracking-tight">
-          Cite this dataset
+          Research enquiries
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Using this data in a paper, article, or thesis? A suggested
-          citation:
-        </p>
-        <blockquote className="mt-3 rounded-md bg-muted p-4 font-mono text-xs leading-relaxed">
-          {DATASET_CITATION}
-        </blockquote>
-        <p className="mt-3 text-xs text-muted-foreground">
-          The data is free for academic and journalistic use under CC-BY 4.0
-          — attribute both Shorted.com.au and ASIC. For research
-          collaborations, bulk extracts, or methodology questions, email{" "}
-          <a
-            href="mailto:ben@shorted.com.au"
-            className="underline hover:no-underline"
-          >
+          For reuse, see the linked sources and{" "}
+          <Link href="/terms" className="underline hover:no-underline">
+            Shorted’s terms
+          </Link>
+          . For research collaborations or methodology questions, email{" "}
+          <a href="mailto:ben@shorted.com.au" className="underline hover:no-underline">
             ben@shorted.com.au
           </a>
           .
         </p>
       </section>
-
-      <p className="mt-6 text-xs text-muted-foreground">
-        All datasets are derived from publicly-available sources (ASIC short
-        position reports and ASX Appendix 3Y filings) and republished under
-        CC-BY 4.0. When using this data in research or publications please{" "}
-        <a href="#citation" className="underline hover:no-underline">
-          cite both Shorted.com.au and ASIC
-        </a>
-        .
-      </p>
     </DashboardLayout>
   );
 }

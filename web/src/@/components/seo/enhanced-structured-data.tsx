@@ -121,8 +121,6 @@ export function DatasetStructuredData({
       "short selling data",
       "ASIC regulatory data",
     ],
-    license: "https://asic.gov.au/about-asic/asic-data/",
-    temporalCoverage: "2010-01-01/..",
     spatialCoverage: {
       "@type": "Place",
       name: "Australia",

@@ -92,6 +92,18 @@ describe("homepage Dataset JSON-LD", () => {
     expect(json.dateModified).toBe("2026-10-15T00:00:00.000Z");
   });
 
+  it("credits ASIC and omits unverified licensing, exact coverage and download claims", async () => {
+    mockTopShorts.mockResolvedValue(undefined);
+    const json = await homepageDataset();
+    expect(json.creator).toMatchObject({
+      name: "Australian Securities and Investments Commission",
+      url: "https://asic.gov.au",
+    });
+    expect(json).not.toHaveProperty("distribution");
+    expect(json).not.toHaveProperty("license");
+    expect(json).not.toHaveProperty("temporalCoverage");
+  });
+
   it("omits dateModified when the read carries no dated point", async () => {
     mockTopShorts.mockResolvedValue(undefined);
     const json = await homepageDataset();
