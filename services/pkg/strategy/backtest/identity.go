@@ -54,10 +54,18 @@ func fmtOptFloat(v *float64) string {
 	return fmtFloat(*v)
 }
 
-// barLine is a bar's canonical row: code|date|open|high|low|close|adj|volume.
-func barLine(code string, b features.Bar) string {
-	return fmt.Sprintf("bar|%s|%s|%s|%s|%s|%s|%s|%s\n", code, b.Date,
-		fmtFloat(b.Open), fmtFloat(b.High), fmtFloat(b.Low), fmtFloat(b.Close), fmtFloat(b.AdjClose), fmtFloat(b.Volume))
+// appendBarLine appends the canonical price row directly into the caller's
+// scratch buffer. The full hash and the cutoff digest use the same encoding.
+func appendBarLine(dst []byte, code string, b features.Bar) []byte {
+	dst = append(dst, "bar|"...)
+	dst = append(dst, code...)
+	dst = append(dst, '|')
+	dst = append(dst, b.Date.String()...)
+	for _, value := range [...]float64{b.Open, b.High, b.Low, b.Close, b.AdjClose, b.Volume} {
+		dst = append(dst, '|')
+		dst = strconv.AppendFloat(dst, value, 'g', -1, 64)
+	}
+	return append(dst, '\n')
 }
 
 // divLine is a dividend row: code|ex-date|amount per share.
@@ -71,12 +79,14 @@ func divLine(code string, d features.Dividend) string {
 // rate series. The calendar is derived from the index and ASIC dates, so it is
 // covered by them. Floats are written in their shortest round-trip form.
 func InputHash(in Inputs) (string, error) {
+	var line []byte
 	h := sha256.New()
 	codes := append([]string(nil), in.Codes()...)
 	sort.Strings(codes)
 	for _, code := range codes {
 		for _, b := range in.Bars(code) {
-			writeTo(h, barLine(code, b))
+			line = appendBarLine(line[:0], code, b)
+			_, _ = h.Write(line)
 		}
 		ds := append([]features.Dividend(nil), in.Dividends(code)...)
 		sort.SliceStable(ds, func(i, j int) bool { return ds[i].ExDate.Before(ds[j].ExDate) })
@@ -153,6 +163,7 @@ func writeIndex(h interface{ Write([]byte) (int, error) }, name string, bars []f
 // and ASIC rows are not in a digest: the first is undated, and the diff note lists
 // ASIC changes from the revisions table, not from digests.
 func CodeDigests(in Inputs, cutoff civil.Date) map[string]Digest {
+	var line []byte
 	out := map[string]Digest{}
 	codes := append([]string(nil), in.Codes()...)
 	sort.Strings(codes)
@@ -163,7 +174,8 @@ func CodeDigests(in Inputs, cutoff civil.Date) map[string]Digest {
 			if b.Date.After(cutoff) {
 				continue
 			}
-			writeTo(h, barLine(code, b))
+			line = appendBarLine(line[:0], code, b)
+			_, _ = h.Write(line)
 			rows++
 		}
 		for _, d := range in.Dividends(code) {
