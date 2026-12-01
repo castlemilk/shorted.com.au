@@ -458,6 +458,7 @@ jobs:
     schedule: "0 */4 * * *"
     timeoutSeconds: 900
     maxRetries: 2
+    resources: { memoryRequest: 256Mi }
     profiles: [db, otel, news]
 
   shorted-news-backfill-images:
@@ -652,6 +653,7 @@ jobs:
     schedule: "40 19 * * *"
     timeoutSeconds: 3000
     maxRetries: 0
+    resources: { memoryRequest: 256Mi }
     profiles: [db]
     env:
       KEY_METRICS_DRY_RUN: "false"
