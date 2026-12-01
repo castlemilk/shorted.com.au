@@ -41,6 +41,8 @@ const chartCard = () =>
   screen.getByRole("img", { name: /chart card the bot posts/i });
 
 describe("DiscordSettingsForm", () => {
+  afterEach(() => jest.useRealTimers());
+
   beforeEach(() => {
     mockSave.mockReset();
     mockSearch.mockReset().mockResolvedValue([]);
@@ -67,12 +69,8 @@ describe("DiscordSettingsForm", () => {
     await waitFor(() => expect(mockPreview).toHaveBeenCalledWith("PLS"));
   });
 
-  afterEach(() => {
-    jest.useRealTimers();
-  });
-
   it("previews a chart kept as posted, once its report date is known", async () => {
-    jest.useFakeTimers({ now: new Date("2026-10-21T00:00:00Z") });
+    jest.useFakeTimers({ now: new Date("2026-10-21T01:00:00Z") });
     mockPreview.mockResolvedValue({
       code: "PLS",
       name: "Pilbara Minerals",
@@ -82,7 +80,7 @@ describe("DiscordSettingsForm", () => {
     renderForm({ code: "PLS", asPosted: true });
     await waitFor(() =>
       expect(chartCard().getAttribute("src")).toMatch(
-        /[?&]asof=\d{4}-\d{2}-\d{2}/,
+        /[?&]asof=2026-10-21(?:&|$)/,
       ),
     );
     expect(
