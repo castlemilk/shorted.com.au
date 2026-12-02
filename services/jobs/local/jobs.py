@@ -440,8 +440,6 @@ def main():
         return 0
     if args.family and args.family not in FAMILIES:
         ap.error("unknown family; use list")
-    if args.action == "profile" and not args.family:
-        ap.error("profile needs one fixture family")
     if args.action == "replay" and (args.family or args.match):
         ap.error("replay runs the seeded news clustering job")
     if args.pg_bin:
@@ -481,11 +479,15 @@ def main():
             else ([args.family] if args.family else FAMILIES)
         )
         for name in names:
+            family_out = out
+            if args.action == "profile" and not args.family:
+                family_out = out / name
+                family_out.mkdir(mode=0o700)
             try:
                 if args.action in ("replay", "run"):
                     result = replay(args, env, out, home)
                 elif args.postgres and name in DB_SUITES:
-                    with postgres(args, env, home, out) as (dsn, pg):
+                    with postgres(args, env, home, family_out) as (dsn, pg):
                         for version in DB_MIGRATIONS.get(name, ()):
                             (migration,) = (SERVICES / "migrations").glob(
                                 f"{version:06}_*.up.sql"
@@ -508,7 +510,9 @@ def main():
                             out,
                         )
                 else:
-                    result = suite(name, args, env, out)
+                    result = suite(name, args, env, family_out)
+                if family_out != out and "log" in result:
+                    result["log"] = str(Path(name) / result["log"])
             except (
                 OSError,
                 ValueError,

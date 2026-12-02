@@ -12,7 +12,7 @@ go tool pprof -top /tmp/signals-profile/cpu.pprof
 
 The schedule listing uses mikefarah/yq v4 and the chart in this checkout. Several schedules share a fixture family. Verification runs families serially, includes nested Go packages, and records passes, skips, failures and logs. The Go short suite omits live-provider tests. With --postgres, supported integration suites also run against disposable databases. Each database is reachable only on its private Unix socket. Fixture runs use a temporary home and an allowlist of build settings. Pre-fetch private Go dependencies into the module cache before running on a new machine.
 
-Use **profile** for one family's top-level Go test package or the Python extractor suite. A test profile includes the fixture and test scaffolding. For Python use `python -m pstats /path/to/python.prof`. Use **replay** to profile a built job from process start to exit with PostgreSQL-backed output assertions.
+Use **profile** for a family’s top-level Go test package or the Python extractor suite. Omit the family to collect all profiles serially in separate directories. A test profile includes the fixture and test scaffolding. For Python use `python -m pstats /path/to/python.prof`. Use **replay** to profile a built job from process start to exit with PostgreSQL-backed output assertions.
 
 ```sh
 python3 services/jobs/local/jobs.py replay --groups 2500 --out /tmp/cluster-first
