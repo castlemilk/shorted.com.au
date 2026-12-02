@@ -51,13 +51,9 @@ const NOINDEX = {
 
 /**
  * The stock the page names, split by cause (loadStockOrFail's rule).
- * Undefined for a code the API does not know, which is a 404: the hub and the
- * sitemap list only codes from GetTopShorts, all of them stocks GetStock knows,
- * and without it any three or four characters generated a cached, indexable
- * "No director trades recorded" page. A failed read THROWS, so a regeneration
- * keeps the last good page instead of caching the ticker as the company name
- * for the hour. generateMetadata and the page make the same call, so React's
- * cache reads once. Any other error propagates untouched.
+ * GetStock is backed by short-position history. A confirmed missing stock
+ * can still have reviewed filings. A transient stock read throws to preserve
+ * the last good cached page.
  */
 async function readInsiderStock(code: string): Promise<Stock | undefined> {
   let stock: Stock | undefined;
@@ -91,19 +87,26 @@ async function readTrades(code: string): Promise<GetDirectorTradesResponse> {
   return response;
 }
 
+function hasReviewedFilings(response: GetDirectorTradesResponse): boolean {
+  return response.trades.some((trade) => trade.filingId && trade.formPage > 0);
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { stockCode } = await params;
   const code = stockCode.toUpperCase();
+  const missing = { title: "Stock not found", robots: NOINDEX };
+  if (!INSIDER_CODE_PATTERN.test(code)) return missing;
+
   // The page's own read, so the metadata fails with the render: a failed read
   // never caches the page as indexable (or noindexed) for the hour.
-  const stock = INSIDER_CODE_PATTERN.test(code) ? await readInsiderStock(code) : undefined;
-  if (!stock) return { title: "Stock not found", robots: NOINDEX };
+  const stock = await readInsiderStock(code);
+  if (!stock && !hasReviewedFilings(await readTrades(code))) return missing;
   const title = `${code} Director Trades & Insider Activity | ASX`;
   const description = `Director and insider trades for ${code} on the ASX, sourced from Appendix 3Y filings. Buy/sell/exercise history, share counts and disclosed prices.`;
 
   // Inherit the stock page's indexability gate: a noindexed thin stock must
   // not leak an indexable insider-trading subpage.
-  const shouldNoindex = !isStockIndexable({
+  const shouldNoindex = !stock || !isStockIndexable({
     code,
     name: stock.name,
     industry: stock.industry,
@@ -231,10 +234,11 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
   if (!INSIDER_CODE_PATTERN.test(code)) notFound();
 
   const [response, stock] = await Promise.all([readTrades(code), readInsiderStock(code)]);
-  if (!stock) notFound();
+  if (!stock && !hasReviewedFilings(response)) notFound();
 
   const trades: ApiTrade[] = response.trades as unknown as ApiTrade[];
-  const companyName = stock.name || code;
+  const companyName = stock?.name?.length ? stock.name : code;
+  const companyLabel = companyName === code ? code : `${companyName} (${code})`;
 
   // Aggregate buy/sell totals for the insider-sentiment summary.
   let totalBoughtValue = 0;
@@ -264,7 +268,7 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
   const article = {
     "@context": "https://schema.org",
     "@type": "Article",
-    headline: `${companyName} (${code}) Director Trades & Insider Activity`,
+    headline: `${companyLabel} Director Trades & Insider Activity`,
     description: `Recent director trades for ${companyName} on the ASX.`,
     url: `${siteConfig.url}/insider-trading/${code}`,
     ...(firstTrade && lastTrade ? { datePublished: firstTrade, dateModified: lastTrade } : {}),
@@ -327,19 +331,21 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
           </div>
           <div>
             <h1 className={pageTitle}>
-              {companyName} ({code}) Director Trades
+              {companyLabel} Director Trades
             </h1>
             <p className="text-sm text-muted-foreground">
               Insider activity from ASX Appendix 3Y filings.
             </p>
           </div>
         </div>
-        <Link
-          href={`/shorts/${code}`}
-          className="hidden rounded-md border bg-card px-3 py-1.5 text-sm hover:bg-muted md:inline-flex"
-        >
-          ← Back to {code}
-        </Link>
+        {stock && (
+          <Link
+            href={`/shorts/${code}`}
+            className="hidden rounded-md border bg-card px-3 py-1.5 text-sm hover:bg-muted md:inline-flex"
+          >
+            ← Back to {code}
+          </Link>
+        )}
       </section>
 
       <Breadcrumbs items={breadcrumbItems} />
@@ -351,7 +357,7 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
         >
           <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
             <div>
-              <dt className="text-muted-foreground">Disclosures shown</dt>
+              <dt className="text-muted-foreground">Changes shown</dt>
               <dd className="font-semibold text-base">{trades.length}</dd>
             </div>
             <div>
