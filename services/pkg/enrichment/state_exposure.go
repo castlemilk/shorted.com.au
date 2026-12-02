@@ -174,7 +174,7 @@ CSL Limited (CSL) — Melbourne-based biotech with mostly offshore operations:
 			{Role: openai.ChatMessageRoleSystem, Content: systemPrompt},
 			{Role: openai.ChatMessageRoleUser, Content: userPrompt},
 		},
-		Temperature: 0.1,
+		Temperature: requestTemperature(c.model, 0.1),
 	}
 
 	resp, err := retryableOpenAICall(ctx, defaultRetryConfig, "state exposure generation", func() (openai.ChatCompletionResponse, error) {

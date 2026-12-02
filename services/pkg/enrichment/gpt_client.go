@@ -112,6 +112,29 @@ func isRetryableError(err error) bool {
 	return false
 }
 
+// requestTemperature is the temperature actually put on a chat request: want,
+// or 0 (the field is then omitted and the API uses its default of 1) for the
+// reasoning model families.
+//
+// go-openai validates a request before sending it and, from v1.41, refuses any
+// "o1", "o3", "o4" or "gpt-5" model whose temperature is neither unset nor 1
+// (reasoning_validator.go). The refusal never reaches the network. After the
+// 1.40 to 1.43 bump on 2026-10-24 the default model (gpt-5.2) had every
+// enrichment, people extraction and state exposure request refused, and the
+// processor stored its minimal fallback instead. Omitting the field is the
+// only form the library sends for these models. The prefixes mirror the
+// library's own list; TestGPTRequestsReachTheAPI fails if the two drift apart
+// for the model in use. The weekly report generator carries the same rule
+// (services/jobs/internal/jobs/weeklyreport/llm_generator.go).
+func requestTemperature(model string, want float32) float32 {
+	for _, family := range []string{"o1", "o3", "o4", "gpt-5"} {
+		if strings.HasPrefix(model, family) {
+			return 0
+		}
+	}
+	return want
+}
+
 // GPTClient interface for company enrichment
 type GPTClient interface {
 	EnrichCompany(ctx context.Context, stockCode, companyName, industry, website, currentSummary string, reports []*stocksv1alpha1.FinancialReport, metadata *ScrapedMetadata) (*shortsv1alpha1.EnrichmentData, error)
@@ -222,7 +245,7 @@ IMPORTANT rules for key_people:
 			{Role: openai.ChatMessageRoleSystem, Content: systemPrompt},
 			{Role: openai.ChatMessageRoleUser, Content: userPrompt},
 		},
-		Temperature: 0.2,
+		Temperature: requestTemperature(c.model, 0.2),
 	}
 
 	// Use retry wrapper for the API call with longer timeout for enrichment
@@ -504,7 +527,7 @@ Website content:
 			{Role: openai.ChatMessageRoleSystem, Content: systemPrompt},
 			{Role: openai.ChatMessageRoleUser, Content: userPrompt},
 		},
-		Temperature: 0.1,
+		Temperature: requestTemperature(c.model, 0.1),
 	}
 
 	resp, err := retryableOpenAICall(ctx, defaultRetryConfig, "people extraction", func() (openai.ChatCompletionResponse, error) {
