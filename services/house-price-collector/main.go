@@ -279,9 +279,7 @@ func run() int {
 		// back-off (exit 0), not a retry into the same endpoint. See crawl_server.go.
 		return runServerPropertyResolve(ctx, pool)
 	case "crawl-finalize":
-		// S-SRV: sal-links, the housing MV refresh and one cache bust, run only when
-		// the fleet's ingest has written since the last finalize. Also prunes ingest
-		// receipts older than 14 days. See crawl_server.go.
+		// Finalize new ingest or refresh rolling views when their last refresh is due.
 		return runCrawlFinalize(pool)
 	case "freshness":
 		// READ-ONLY staleness guard: report per-suburb crawl freshness across the

@@ -291,7 +291,7 @@ resource "google_cloud_scheduler_job" "daily_drop_index" {
 #
 #   enqueue-delta     server-enqueue -selection delta    daily 10:00
 #   enqueue-full      server-enqueue -selection full     1st and 15th, 08:00
-#   crawl-finalize    crawl-finalize                     every 30 min, a no-op unless the ingest wrote
+#   crawl-finalize    crawl-finalize                     every 30 min, refresh idle views after 48h
 #   freshness         freshness                          daily 18:00 (exit 6 is the alarm, unchanged)
 #   property-resolve  server-property-resolve, CRAWL_DRY_RUN=false, cap 700   daily 21:20
 #
@@ -314,7 +314,7 @@ locals {
       env         = {}
     }
     crawl-finalize = {
-      description = "Sal links, housing MV refresh and one cache bust, only when the fleet's ingest has written since the last run (S-SRV)"
+      description = "Finalize new fleet ingest and refresh rolling housing views after 48 idle hours (S-SRV)"
       schedule    = "*/30 * * * *"
       args        = ["-mode", "crawl-finalize"]
       env         = {}
