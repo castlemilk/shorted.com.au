@@ -111,3 +111,9 @@ source's receipt. Other ABS clients and cloud jobs do not read this cooldown.
 A legacy successful receipt counts toward this month's due check and reports
 an unknown last local success until the designated worker commits its first
 run.
+
+On the designated Mac, run `python3 deploy/housing-worker-status.py` from the
+collector directory to see the LaunchAgent, source receipt, local BrandBrain
+agent and production Cloud Scheduler dispatch. The cloud fields describe
+scheduler delivery. Use the Cloud Run execution and ingest receipts to verify
+a cloud collection.
