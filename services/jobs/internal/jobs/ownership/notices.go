@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/castlemilk/shorted.com.au/services/jobs/internal/jobs/reportextract"
+	"github.com/castlemilk/shorted.com.au/services/jobs/internal/runner"
 	"github.com/castlemilk/shorted.com.au/services/pkg/extractiontrust"
 )
 
@@ -569,7 +570,7 @@ func (p *noticePass) process(ctx context.Context, pending []pendingNotice, resol
 
 	work := make(chan pendingNotice)
 	var wg sync.WaitGroup
-	workers := max(p.workers, 1)
+	workers := runner.Workers(ctx, max(p.workers, 1))
 	for range workers {
 		wg.Go(func() {
 			for n := range work {

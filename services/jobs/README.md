@@ -11,6 +11,8 @@ shorted -verbose reports sync -limit 10
 shorted market-data serve        # a long-running HTTP surface, not a batch run
 ```
 
+Use the [local job harness](local/README.md) to run fixture suites, replay a job against disposable PostgreSQL, and compare CPU, memory, contention and output across revisions.
+
 ## Layout
 
 ```

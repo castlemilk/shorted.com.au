@@ -114,6 +114,14 @@ spec:
                   valueFrom:
                     fieldRef:
                       fieldPath: metadata.name
+                {{- if has $job.image (list "jobs" "jobsBrowser" "housePriceCollector") }}
+                - name: SHORTED_CONTAINER_MEMORY_BYTES
+                  valueFrom:
+                    resourceFieldRef:
+                      containerName: job
+                      resource: limits.memory
+                      divisor: "1"
+                {{- end }}
                 {{- range $k, $v := $merged.env }}
                 - name: {{ $k }}
                   value: {{ $v | toString | quote }}
