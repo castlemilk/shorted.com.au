@@ -162,6 +162,8 @@ interface ApiTrade {
   totalValue?: number;
   tradeDate: string;
   announcementUrl?: string;
+  securityClass?: string;
+  changeDescription?: string;
 }
 
 /** A trade date as the API sends it (trade_date is a DATE): YYYY-MM-DD. */
@@ -349,7 +351,7 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
         >
           <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
             <div>
-              <dt className="text-muted-foreground">Trades shown</dt>
+              <dt className="text-muted-foreground">Disclosures shown</dt>
               <dd className="font-semibold text-base">{trades.length}</dd>
             </div>
             <div>
@@ -391,19 +393,19 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
         </p>
       ) : (
         <div className="mt-6 overflow-x-auto rounded-lg border bg-card">
-          <table className="w-full min-w-full text-sm">
-            <thead className="bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground">
+          <table className="block w-full text-sm md:table">
+            <thead className="sr-only bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground md:not-sr-only md:table-header-group">
               <tr>
                 <th className="px-4 py-3 text-left">Date</th>
                 <th className="px-4 py-3 text-left">Director</th>
                 <th className="px-4 py-3 text-left">Type</th>
-                <th className="px-4 py-3 text-right">Shares</th>
+                <th className="px-4 py-3 text-right">Quantity</th>
                 <th className="px-4 py-3 text-right">Price</th>
                 <th className="px-4 py-3 text-right">Value</th>
                 <th className="px-4 py-3 text-right">Filing</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="block divide-y md:table-row-group">
               {trades.map((t) => {
                 const tone = tradeTone(t.tradeType);
                 const Icon = tone.icon;
@@ -411,34 +413,37 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
                 const price = toNumber(t.pricePerShare);
                 const value = toNumber(t.totalValue);
                 return (
-                  <tr key={t.id} className="hover:bg-muted/40">
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-xs">
+                  <tr key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 p-3 hover:bg-muted/40 md:table-row md:p-0">
+                    <td className="col-start-2 row-start-1 self-center whitespace-nowrap text-right font-mono text-xs text-muted-foreground md:px-4 md:py-3 md:text-left">
                       {t.tradeDate}
                     </td>
-                    <td className="px-4 py-3 text-sm font-medium">
+                    <td className="col-start-1 row-start-1 self-center text-sm font-medium md:px-4 md:py-3">
                       {t.directorName}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="col-span-2 row-start-2 md:px-4 md:py-3">
                       <span
                         className={cn(
                           "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium",
                           tone.className,
                         )}
                       >
-                        <Icon className="h-3 w-3" />
-                        {tone.label}
+                        <Icon className="h-3 w-3 shrink-0" />
+                        {t.changeDescription || tone.label}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs">
+                    <td className="col-start-1 row-start-3 font-mono text-xs md:px-4 md:py-3 md:text-right">
                       {shares > 0 ? formatNumber(shares) : "—"}
+                      {t.securityClass && (
+                        <span className="block text-muted-foreground">{t.securityClass}</span>
+                      )}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs">
+                    <td className={cn("col-start-2 row-start-3 whitespace-nowrap text-right font-mono text-xs md:table-cell md:px-4 md:py-3", price <= 0 && "hidden")}>
                       {price > 0 ? formatPrice(price) : "—"}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs font-semibold">
+                    <td className={cn("col-start-2 row-start-4 whitespace-nowrap text-right font-mono text-xs font-semibold md:table-cell md:px-4 md:py-3", value <= 0 && "hidden")}>
                       {value > 0 ? formatMoney(value) : "—"}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="col-start-1 row-start-4 md:px-4 md:py-3 md:text-right">
                       {safeExternalHref(t.announcementUrl) ? (
                         <a
                           href={safeExternalHref(t.announcementUrl)}
@@ -446,7 +451,7 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                         >
-                          View
+                          View filing
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       ) : (
