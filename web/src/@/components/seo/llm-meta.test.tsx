@@ -9,7 +9,7 @@
 import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { LLMMeta } from "./llm-meta";
+import { LLMMeta, StockLLMMeta } from "./llm-meta";
 
 function renderLd(props: ComponentProps<typeof LLMMeta>): {
   raw: string;
@@ -196,5 +196,15 @@ describe("LLMMeta page images", () => {
     });
     expect(data).not.toHaveProperty("image");
     expect(data).not.toHaveProperty("primaryImageOfPage");
+  });
+});
+
+describe("StockLLMMeta short interest", () => {
+  it.each([0, undefined])("emits no stray text or meta tag for %s", (shortPercentage) => {
+    const html = renderToStaticMarkup(
+      <StockLLMMeta stockCode="BHP" companyName="BHP Group" industry="Materials" sector="Materials" shortPercentage={shortPercentage} />,
+    );
+    expect(html).not.toContain('name="stock:short-interest"');
+    expect(html).not.toMatch(/>0(?:<|$)/);
   });
 });

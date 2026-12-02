@@ -2,6 +2,7 @@ import { shortPercentFigure } from "~/@/lib/stocks/short-percent";
 import {
   getDailyShortSeries,
   reportDate,
+  type DailyShortPoint,
 } from "~/app/actions/getDailyShortSeries";
 
 /**
@@ -38,6 +39,7 @@ export interface ShortInterestDeltas {
   change90d: number | null;
   peakPct: number | null;
   peakDate: Date | null;
+  latestPoint?: DailyShortPoint;
 }
 
 /**
@@ -60,18 +62,17 @@ export async function getShortInterestDeltas(
     peakPct: null,
     peakDate: null,
   };
-  let points: Point[];
+  let series: DailyShortPoint[];
   try {
-    points = (await getDailyShortSeries(stockCode)).map((p) => ({
-      date: reportDate(p),
-      pct: p.pct,
-    }));
+    series = await getDailyShortSeries(stockCode);
   } catch {
     return empty;
   }
 
-  const latest = points[points.length - 1];
-  if (!latest) return empty;
+  const latestPoint = series.at(-1);
+  if (!latestPoint) return empty;
+  const points: Point[] = series.map((p) => ({ date: reportDate(p), pct: p.pct }));
+  const latest = { date: reportDate(latestPoint), pct: latestPoint.pct };
 
   const delta = (days: number): number | null => {
     const prev = valueAtOrBefore(
@@ -93,6 +94,7 @@ export async function getShortInterestDeltas(
     change90d: delta(90),
     peakPct: peak.pct,
     peakDate: peak.date,
+    latestPoint,
   };
 }
 
@@ -121,8 +123,8 @@ interface ShortInterestSummaryProps {
   stockCode: string;
   companyName: string;
   industry: string;
-  shortPct: number;
-  shortPositions: number;
+  shortPct: number | undefined;
+  shortPositions: number | undefined;
   /** "as of 12 Aug 2026" or "in the latest ASIC report" — never a raw date. */
   asOfClause: string;
   deltas: ShortInterestDeltas;
@@ -149,8 +151,8 @@ export function ShortInterestSummary({
 
   // Sentence 1 — the headline fact.
   const positions =
-    shortPositions > 0
-      ? new Intl.NumberFormat("en-AU").format(Math.round(shortPositions))
+    shortPositions !== undefined
+      ? new Intl.NumberFormat("en-AU").format(shortPositions)
       : null;
 
   // "<0.01%" for a position too small to state, never "0.00%" (the page's
@@ -158,9 +160,11 @@ export function ShortInterestSummary({
   const figure = shortPercentFigure(shortPct);
   const lead = figure
     ? `${companyName} (ASX:${stockCode}) has ${figure} of its shares on issue reported as short positions ${asOfClause}${
-        positions ? `, or about ${positions} shares` : ""
+        positions ? `, or ${positions} shares` : ""
       }.`
-    : `${companyName} (ASX:${stockCode}) has no reportable short positions ${asOfClause}.`;
+    : shortPct === 0
+      ? `${companyName} (ASX:${stockCode}) had no reportable short positions ${asOfClause}.`
+      : `Reported short interest is unavailable for ${companyName} (ASX:${stockCode}).`;
 
   // Sentence 2 — recent direction. Prefer the 30-day window (the one the
   // query cluster asks about); fall back to 7-day, then 90-day.
@@ -189,7 +193,7 @@ export function ShortInterestSummary({
   // Sentence 3 — historical context, only when the peak is meaningfully
   // above the current level (otherwise it restates sentence 1).
   const peakSentence =
-    peakPct !== null && peakDate && shortPct > 0 && peakPct > shortPct + 0.05
+    peakPct !== null && peakDate && shortPct !== undefined && shortPct > 0 && peakPct > shortPct + 0.05
       ? `Its highest recorded short interest was ${peakPct.toFixed(2)}% in ${fmtMonthYear(peakDate)}.`
       : null;
 

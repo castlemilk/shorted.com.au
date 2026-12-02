@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { Sparkles } from "lucide-react";
+import { type DailyShortPoint } from "~/app/actions/getDailyShortSeries";
 import { getStockDetails } from "~/app/actions/getStockDetails";
 import { Badge } from "~/@/components/ui/badge";
 import { CompanyLogo } from "~/@/components/ui/company-logo";
@@ -51,6 +52,7 @@ export interface StockHeaderProps {
   change30d: number | null;
   /** The ASIC report date the figures are as of. Null when unknown. */
   asOf: Date | null;
+  observation?: DailyShortPoint;
 }
 
 /**
@@ -62,17 +64,15 @@ export interface StockHeaderProps {
  * CompanyLogo, so nothing here puts Connect-RPC in a client bundle. Keep it
  * free of "use client" and of any @connectrpc/connect import of its own.
  *
- * A missing value is left out, never stood in for by "undefined", a
- * placeholder dash or a zero. The API sends a figure it does not hold as 0 (a
- * proto3 number has no unset), so "Shares on issue" is drawn only when it is
- * above 0, and "Reported shorts" only when it is above 0 or the short
- * percentage is itself 0, a true zero.
+ * Counts come from the dated historical observation, whose API retains
+ * integer precision. A missing count is left out.
  */
 export function StockHeader({
   stockCode,
   stock,
   change30d,
   asOf,
+  observation,
 }: StockHeaderProps) {
   // The backend title-caser mangles ticker acronyms ("BHP GROUP LIMITED" would
   // read "Bhp Group"); repair at display time. See lib/company-name.ts.
@@ -80,10 +80,8 @@ export function StockHeader({
   // The ASX's "Not Applic" of an ETF or a trust is a placeholder, not an
   // industry: it gets no badge, as an empty one does not.
   const industry = industryLabel(stock.industry);
-  const sharesOnIssue = stock.totalProductInIssue ?? 0;
-  const reportedShorts = stock.reportedShortPositions ?? 0;
-  const showSharesOnIssue = sharesOnIssue > 0;
-  const showReportedShorts = reportedShorts > 0 || stock.percentageShorted === 0;
+  const { totalProductInIssue, reportedShortPositions } = observation ?? {};
+  const pct = observation?.pct ?? (stock.percentageShorted > 0 ? stock.percentageShorted : undefined);
   const change =
     change30d !== null && Number.isFinite(change30d)
       ? describeChange(change30d)
@@ -144,9 +142,7 @@ export function StockHeader({
         <div className="row-span-2">
           <dt className={LABEL}>Short interest</dt>
           <dd className="font-mono text-2xl font-bold leading-none tabular-nums">
-            {/* "<0.01%" for a position too small to state; "0.00%" only for
-                a true zero (an absent field is one: protojson drops a zero). */}
-            {shortPercentFigure(stock.percentageShorted) ?? "0.00%"}
+            {shortPercentFigure(pct) ?? (pct === 0 ? "0.00%" : "Unavailable")}
           </dd>
           {change ? (
             <dd
@@ -167,17 +163,21 @@ export function StockHeader({
           ) : null}
         </div>
 
-        {showReportedShorts ? (
+        {reportedShortPositions !== undefined ? (
           <div>
             <dt className={LABEL}>Reported shorts</dt>
-            <dd className={FIGURE}>{formatNumber(reportedShorts)}</dd>
+            <dd className={FIGURE} title={reportedShortPositions.toLocaleString("en-AU")}>
+              {formatNumber(reportedShortPositions)}
+            </dd>
           </div>
         ) : null}
 
-        {showSharesOnIssue ? (
+        {totalProductInIssue !== undefined ? (
           <div>
             <dt className={LABEL}>Shares on issue</dt>
-            <dd className={FIGURE}>{formatNumber(sharesOnIssue, 3)}</dd>
+            <dd className={FIGURE} title={totalProductInIssue.toLocaleString("en-AU")}>
+              {formatNumber(totalProductInIssue, 3)}
+            </dd>
           </div>
         ) : null}
       </dl>
