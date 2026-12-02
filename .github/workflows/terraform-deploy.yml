@@ -209,9 +209,9 @@ jobs:
     # PRs plan the production configuration without publishing images.
     if: github.event_name != 'pull_request'
     runs-on: [self-hosted, cuttlefish, linux]
-    # 240: uploads leave from a 25 Mbps line, and a run that has to upload every
+    # 300: uploads leave from a 25 Mbps line, and a run that has to upload every
     # heavy layer (an empty layer cache) needs more than the old 150.
-    timeout-minutes: 240
+    timeout-minutes: 300
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -253,6 +253,9 @@ jobs:
           # Registry layer cache for the heavy images (docker-bake.hcl): an
           # unchanged Chromium, wheel or model layer is not uploaded again.
           LAYER_CACHE: "1"
+          # One batch's bake may take two hours: the browser batch's upload
+          # alone passed the script's default hour on 2026-12-02.
+          PUBLISH_BATCH_TIMEOUT_SECONDS: "7200"
           STEALTH_PAT: ${{ secrets.STEALTH_PAT }}
         run: python3 scripts/ci/publish-images.py go-core go-browser enrichment-processor python node-images
 
