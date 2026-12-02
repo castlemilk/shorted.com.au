@@ -32,7 +32,9 @@ read_by 'model' and a detail beginning "model:", so the notice is not offered ag
 
 Run (the financial-report-extractor job, by hand or as a Cloud Run job argument):
   DATABASE_URL=... OPENROUTER_API_KEY=... python extract_reports_concurrent.py --notices \
-      [--limit N] [--workers 4] [--budget-min 90] [--since 2026-01-01] [--no-dry-run]
+      [--limit N] [--workers 4] [--budget-min 90] [--since 2026-01-01] [--until 2026-12-03] [--no-dry-run]
+Notices announced from 2026-12-04 are under the new substantial holding regime and are never selected
+or read (REFORM_COMMENCEMENT, issue #971); --until cannot be later than 2026-12-03.
 Dry run is the default: it prints what it would write and writes nothing.
 """
 from __future__ import annotations
@@ -113,6 +115,19 @@ NAME_TAILS = (
 # spaces) after the holder's name. The word alone is no tail ("ABN AMRO" is a bank's name). The
 # pattern is the Go text exactly, so Go and Python cut the same name (test_notice_direct reads both).
 NAME_TAIL_ID = re.compile(r"(?i)[ \t]*\(?[ \t]*\b(?:acn|abn|arsn)[ \t]*:?[ \t]*[0-9][0-9 ]{8,13}\)?")
+# The new substantial holding notice regime (issue #971) starts on this ASX announcement date:
+# notice_commencement.go's reformCommencement, pinned by test_notice_reform.py. From it an Australian
+# notice is a new-format SHN or a transitional form 603/604/605, and a legacy-shaped reading of one can
+# be WRONG while passing every check here (an SHN's "Total votes ... 100%" row agrees with ASIC's share
+# count; a transitional 604 under 5% is not a cessation when derivatives keep the holder substantial).
+# This reader reads only the legacy forms (FORMS), so it stops at the day before: the selection takes no
+# notice announced after LAST_LEGACY_DAY, and validate_notice and extract() refuse one whatever its
+# layout, before any model call. Both dates are asx_announcements.announcement_date, the date ASX
+# prints on its announcements page (Sydney), compared as dates: no clock and no time zone is involved.
+# Neither bound moves until a reader for the new forms exists.
+REFORM_COMMENCEMENT = "2026-12-04"
+LAST_LEGACY_DAY = "2026-12-03"
+UNSUPPORTED_FORMAT = "unsupported_format"
 NO_SHARE_COUNT_OUTCOME = "invalid_no_share_count"  # extract()'s outcome when no count is on record
 MAX_SYSTEMIC_ERRORS = 5       # the run exits 1 at this many model errors making a twentieth of the calls (or 3 at a fifth)
 BUDGET_GRACE_S = 300          # a read still running this long past the budget is abandoned (nothing recorded)
@@ -337,6 +352,41 @@ def form_from_headline(headline: str) -> str:
     if "change in substantial holding" in h or "change of interests of substantial" in h:
         return "604"
     return ""
+
+
+def _iso_date(value: Any):
+    """A YYYY-MM-DD string as a date, or None when it is anything else."""
+    import datetime as _dt
+
+    text = str(value or "").strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return None
+    try:
+        return _dt.date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def announced_under_reform(announced_on: Any) -> bool:
+    """Whether a notice's ASX announcement date is on or after REFORM_COMMENCEMENT
+    (notice_commencement.go announcedUnderReform). A date that cannot be read counts as on or after:
+    a notice of unknown date is never assumed to be a legacy one."""
+    announced = _iso_date(announced_on)
+    return announced is None or announced >= _iso_date(REFORM_COMMENCEMENT)
+
+
+def legacy_until(until: Any) -> str:
+    """The selection's upper bound, checked: a YYYY-MM-DD date no later than LAST_LEGACY_DAY ("" is
+    LAST_LEGACY_DAY). Raises ValueError otherwise: the bound cannot be raised past the commencement
+    by a flag, only by the change that adds a reader for the new forms."""
+    text = str(until or "").strip() or LAST_LEGACY_DAY
+    day = _iso_date(text)
+    if day is None:
+        raise ValueError(f"--until must be a date (YYYY-MM-DD), got {text!r}")
+    if day > _iso_date(LAST_LEGACY_DAY):
+        raise ValueError(f"--until {text} is after {LAST_LEGACY_DAY}: notices announced from {REFORM_COMMENCEMENT} "
+                         "are under the new substantial holding regime, which this reader cannot read (#971)")
+    return text
 
 
 def votes_consistent(votes: Optional[int], pct: Optional[float], issued: float,
@@ -675,7 +725,11 @@ def validate_notice(answer: dict, text: str, *, headline: str, announced_on: str
                     company_name: str = "") -> tuple[Optional[Notice], str]:
     """One reader's answer, checked in code. Returns (notice, "") or (None, reason)."""
     if unsupported_notice_format(text):
-        return None, "unsupported_format"
+        return None, UNSUPPORTED_FORMAT
+    if announced_under_reform(announced_on):
+        # The commencement belt: no reading of a notice under the new regime is accepted, however
+        # legacy its layout and however well its figures check (REFORM_COMMENCEMENT, #971).
+        return None, UNSUPPORTED_FORMAT
     if not isinstance(answer, dict) or not answer:
         return None, "malformed"
     if answer.get("is_substantial_holder_notice") is False:
@@ -924,8 +978,10 @@ class NoticeExtractor:
     def extract(self, ctx: ReadContext) -> tuple[Optional[Notice], str]:
         """(notice, outcome). outcome: agree | majority | disputed | not_a_notice | invalid_<reason>.
         Raises dx.ModelCallError when a reader cannot answer: the notice is then not an attempt."""
-        if unsupported_notice_format(ctx.text):
-            return None, self._count("unsupported_format")
+        if unsupported_notice_format(ctx.text) or announced_under_reform(ctx.announced_on):
+            # Before any paid model call: a recognised new layout, or any notice announced under the
+            # new regime (REFORM_COMMENCEMENT, #971).
+            return None, self._count(UNSUPPORTED_FORMAT)
         if not self.checker:
             raise ValueError("notice_direct needs a checker model: EXTRACTOR_CHECKER_MODEL is empty")
         if ctx.scan:
@@ -1065,6 +1121,10 @@ def document_images(pdf: bytes, pages: int) -> list[bytes]:
 
 # --- selection and writing ----------------------------------------------------------------
 
+# The upper bound (until, never after LAST_LEGACY_DAY: legacy_until) is on the notice's NEWEST
+# announcement row, in HAVING: a WHERE on the rows would let a PDF listed on both sides of the
+# commencement through on its older row, dated as a legacy notice.
+
 SELECT_SQL = """
 SELECT a.announcement_url, a.stock_code, a.outcome, COALESCE(a.detail, ''),
        max(ann.announcement_date)::text,
@@ -1078,6 +1138,7 @@ WHERE a.outcome IN ('no_text', 'no_voting_power', 'no_holder')
   AND a.read_by = 'parser'
   AND (%(since)s::date IS NULL OR ann.announcement_date >= %(since)s::date)
 GROUP BY a.announcement_url, a.stock_code, a.outcome, a.detail, cm.market_cap, cm.company_name
+HAVING max(ann.announcement_date) <= %(until)s::date
 ORDER BY CASE WHEN a.detail LIKE 'model: error%%' THEN 1 ELSE 0 END,
          CASE WHEN btrim(cm.market_cap::text) ~ '^[-+]?[0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?$'
               THEN btrim(cm.market_cap::text)::float8 END DESC NULLS LAST,
@@ -1151,7 +1212,7 @@ def note_model_error(cur, url: str, outcome: str, reason: str) -> None:
 
 def record_withheld(cur, url: str, outcome: str, reason: str) -> None:
     """Record a deterministic format hold, or preserve an ordinary model-read refusal."""
-    if reason == "unsupported_format":
+    if reason == UNSUPPORTED_FORMAT:
         # The deterministic format guard made no model call. Record an explicit
         # reprocessing queue, retaining the source URL and prior parser outcome.
         # Do not overwrite a result another worker completed after selection.
@@ -1234,10 +1295,11 @@ def systemic(errors: int, calls: int) -> bool:
 
 
 def run(conn, extractor: NoticeExtractor, *, limit: int, workers: int, budget_min: float,
-        since: str, dry_run: bool, clock=time.monotonic) -> dict:
+        since: str, dry_run: bool, until: str = LAST_LEGACY_DAY, clock=time.monotonic) -> dict:
     """Reads the withheld notices, largest company first, within the budget. Writes only when
     not a dry run. Returns the counts; the caller decides the exit code from model_errors."""
     counts: Counter = Counter()
+    until = legacy_until(until)  # ValueError before anything is armed, selected or read
     watchdog_arm(budget_min * 60 + BUDGET_GRACE_S + WATCHDOG_MARGIN_S)
     with conn.cursor() as cur:
         bound(cur)
@@ -1247,7 +1309,7 @@ def run(conn, extractor: NoticeExtractor, *, limit: int, workers: int, budget_mi
         # 2026-11-06 selected 400, 287 of them without a count, and wrote 51. The selection reads
         # on past them until the limit is full of readable notices (a 605 states no votes and is
         # always readable).
-        cur.execute(SELECT_SQL, {"since": since or None, "limit": 10**9})
+        cur.execute(SELECT_SQL, {"since": since or None, "until": until, "limit": 10**9})
         rows = cur.fetchall()
         institutions = institution_index(institution_rows(cur))
         reference = load_reference(cur)
@@ -1257,6 +1319,12 @@ def run(conn, extractor: NoticeExtractor, *, limit: int, workers: int, budget_mi
             if len(cands) >= want:
                 break
             announced = announced or ""
+            if announced_under_reform(announced):
+                # The selection's own bound already excludes these; this is the same rule in code, so
+                # a notice under the new regime is neither fetched nor read, and nothing is recorded
+                # for it (the notices job has recorded its hold).
+                counts["held_new_regime"] += 1
+                continue
             own_codes = unique_codes([code])
             own = own_codes[0] if own_codes else ""
             # Every code the notice is listed under gets ASIC's count as at its date: the subject the
@@ -1470,12 +1538,20 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--budget-min", type=float, default=90,
                     help="stop starting new notices after this many minutes (in-flight ones finish)")
     ap.add_argument("--since", default="", help="only notices announced on or after this date (YYYY-MM-DD)")
+    ap.add_argument("--until", default=LAST_LEGACY_DAY,
+                    help=f"only notices announced on or before this date (YYYY-MM-DD); never after {LAST_LEGACY_DAY}, "
+                         f"the last day of the legacy forms: notices from {REFORM_COMMENCEMENT} are held (#971)")
     ap.add_argument("--dry-run", action=argparse.BooleanOptionalAction, default=True,
                     help="print what would be written and write nothing (the default); --no-dry-run writes")
     ap.add_argument("--skip-gold-check", action="store_true",
                     help="write although testdata/notices/gold.json has notices no person has read (not for a backfill)")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    try:
+        until = legacy_until(args.until)
+    except ValueError as e:
+        log.error("%s", e)
+        return 2
     if not args.dry_run and not args.skip_gold_check:
         # Spec 2.3: the gold set is read by hand before the first write, and the prompt changes only
         # against the bench. Writes wait until every gold notice has a hand reading.
@@ -1501,7 +1577,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     conn = psycopg2.connect(**connect_kwargs(dsn))
     try:
         counts = run(conn, extractor, limit=args.limit, workers=args.workers, budget_min=args.budget_min,
-                     since=args.since, dry_run=args.dry_run)
+                     since=args.since, dry_run=args.dry_run, until=until)
     finally:
         conn.close()
     for k in sorted(counts):
