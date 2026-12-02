@@ -112,14 +112,19 @@ function runDrain({ scenario, maxRounds = "4", rewarmRetries = "0" }) {
   };
 }
 
-test("launchd only ships a template for the official NSW housing input", () => {
-  const templates = readdirSync(deployDir).filter((name) => name.endsWith(".plist.template"));
-  assert.deepEqual(templates, ["com.shorted.housing-vg-nsw.plist.template"]);
+test("launchd ships only the reviewed NSW VG and ABS council inputs", () => {
+  const templates = readdirSync(deployDir).filter((name) => name.endsWith(".plist.template")).sort();
+  assert.deepEqual(templates, [
+    "com.shorted.housing-council-regional.plist.template",
+    "com.shorted.housing-vg-nsw.plist.template",
+  ]);
 
-  const official = readDeploy(templates[0]);
-  assert.match(official, /run-housing-vg-nsw\.sh/);
-  assert.match(plistSchedule(official), /<key>Hour<\/key><integer>4<\/integer>/);
-  assert.match(plistSchedule(official), /<key>Minute<\/key><integer>30<\/integer>/);
+  for (const input of ["council-regional", "vg-nsw"]) {
+    const official = readDeploy(`com.shorted.housing-${input}.plist.template`);
+    assert.ok(official.includes(`/run-housing-${input}.sh</string>`), `expected the ${input} wrapper`);
+    assert.match(plistSchedule(official), /<key>Hour<\/key><integer>4<\/integer>/);
+    assert.match(plistSchedule(official), /<key>Minute<\/key><integer>30<\/integer>/);
+  }
 });
 
 test("deployment documentation leads with open data and retires portal schedules", () => {
