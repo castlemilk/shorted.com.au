@@ -54,6 +54,53 @@ class Snapshot(unittest.TestCase):
                 )
 
 
+class Worker(unittest.TestCase):
+    def test_narrow_scope_and_observed_zero(self):
+        response = {
+            "data": {
+                "viewer": {
+                    "accounts": [
+                        {
+                            "workersInvocationsAdaptive": [
+                                {"sum": {"requests": 7, "errors": 0}}
+                            ]
+                        }
+                    ]
+                }
+            }
+        }
+        with patch.object(edge, "api", return_value=response) as req:
+            self.assertEqual(
+                edge.worker_snapshot("2026-12-02T12:00:00Z", "fixture"),
+                {"requests": 7, "errors": 0},
+            )
+            self.assertIn(
+                'scriptName:"shorted-edge-cache"', req.call_args.args[2]["query"]
+            )
+            self.assertEqual(
+                req.call_args.args[2]["variables"]["start"], "2026-12-02T11:00:00Z"
+            )
+
+    def test_zone_publication_survives_missing_worker_access(self):
+        with patch.object(
+            edge,
+            "snapshot",
+            return_value={"window_end": "2026-12-02T12:00:00Z", "cache": []},
+        ), patch.object(
+            edge,
+            "worker_snapshot",
+            side_effect=RuntimeError("Worker analytics unavailable"),
+        ), patch.object(
+            edge, "google_token", return_value="google"
+        ), patch.object(
+            edge, "api", return_value={}
+        ) as api, patch.dict(
+            edge.os.environ, {"CLOUDFLARE_ANALYTICS_TOKEN": "fixture"}
+        ):
+            edge.main()
+            self.assertNotIn("worker", api.call_args.args[2]["rows"][0]["json"])
+
+
 class Diagnostics(unittest.TestCase):
     def test_reports_only_the_provider_permission(self):
         import io

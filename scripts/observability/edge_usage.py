@@ -14,6 +14,11 @@ QUERY = """query Usage($zone: string!, $start: Time!, $end: Time!) {
  viewer { zones(filter:{zoneTag:$zone}) {
  httpRequestsAdaptiveGroups(limit:64,filter:{requestSource:"eyeball",datetime_geq:$start,datetime_lt:$end}) {
  dimensions { cacheStatus } count sum { edgeResponseBytes } } } } }"""
+ACCOUNT = "2132ccf47ceb5fff234c34d85490470a"
+WORKER_QUERY = """query Worker($account: string!, $start: Time!, $end: Time!) {
+ viewer { accounts(filter:{accountTag:$account}) {
+ workersInvocationsAdaptive(limit:1,filter:{scriptName:"shorted-edge-cache",datetime_geq:$start,datetime_lt:$end}) {
+ sum {requests errors} } } } }"""
 BQ = f"https://bigquery.googleapis.com/bigquery/v2/projects/{PROJECT}/datasets/shorted_observe/tables/edge_hourly/insertAll"
 
 
@@ -122,14 +127,58 @@ def snapshot(now):
     return {"window_end": stamps[1], "cache": list(statuses.values())}
 
 
+def worker_snapshot(window_end, token):
+    end = datetime.fromisoformat(window_end.replace("Z", "+00:00"))
+    start = (end - timedelta(hours=1)).isoformat().replace("+00:00", "Z")
+    result = api(
+        "https://api.cloudflare.com/client/v4/graphql",
+        token,
+        {
+            "query": WORKER_QUERY,
+            "variables": {"account": ACCOUNT, "start": start, "end": window_end},
+        },
+    )
+    if result.get("errors"):
+        raise RuntimeError("Worker analytics unavailable")
+    (account,) = result["data"]["viewer"]["accounts"]
+    (group,) = account["workersInvocationsAdaptive"]
+    totals = {k: group["sum"][k] for k in ("requests", "errors")}
+    if any(type(n) is not int or n < 0 for n in totals.values()):
+        raise ValueError("invalid Worker aggregate")
+    return totals
+
+
 def main():
     row = snapshot(datetime.now(timezone.utc))
+    token = (
+        os.environ.get("CLOUDFLARE_WORKER_ANALYTICS_TOKEN")
+        or os.environ["CLOUDFLARE_ANALYTICS_TOKEN"]
+    )
+    try:
+        row["worker"] = worker_snapshot(row["window_end"], token)
+    except (OSError, KeyError, TypeError, ValueError, RuntimeError) as exc:
+        # Keep the independent zone snapshot when account analytics is unavailable.
+        print("Worker analytics unavailable:", failure_reason(exc), file=sys.stderr)
     response = api(
-        BQ, google_token(), {"rows": [{"insertId": row["window_end"], "json": row}]}
+        BQ,
+        google_token(),
+        {
+            "rows": [
+                {
+                    "insertId": row["window_end"]
+                    + ("-worker" if "worker" in row else ""),
+                    "json": row,
+                }
+            ]
+        },
     )
     if response.get("insertErrors"):
         raise RuntimeError("insert rejected")
-    print("Published completed zone window", row["window_end"])
+    print(
+        "Published completed zone window",
+        row["window_end"],
+        "with Worker" if "worker" in row else "zone only",
+    )
 
 
 def failure_reason(exc):
@@ -176,6 +225,7 @@ def failure_reason(exc):
     if isinstance(exc, RuntimeError) and str(exc) in {
         "zone analytics permission denied",
         "zone analytics query rejected",
+        "Worker analytics unavailable",
         "insert rejected",
     }:
         return str(exc)
