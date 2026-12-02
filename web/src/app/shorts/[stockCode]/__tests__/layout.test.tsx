@@ -31,11 +31,13 @@ jest.mock("~/@/components/company/stock-header", () => ({
     stock,
     change30d,
     asOf,
+    observation,
   }: {
     stockCode: string;
     stock: { name: string };
     change30d: number | null;
     asOf: Date | null;
+    observation?: { reportedShortPositions?: number };
   }) => (
     <header
       data-testid="header"
@@ -43,6 +45,7 @@ jest.mock("~/@/components/company/stock-header", () => ({
       data-name={stock.name}
       data-change30d={String(change30d)}
       data-as-of={asOf ? asOf.toISOString() : "none"}
+      data-reported-shorts={observation?.reportedShortPositions}
     />
   ),
 }));
@@ -96,6 +99,19 @@ describe("stock layout", () => {
     expect(header).toHaveAttribute("data-name", "BHP GROUP LIMITED ORDINARY");
     expect(header).toHaveAttribute("data-as-of", "2026-10-02T00:00:00.000Z");
     expect(header).toHaveAttribute("data-change30d", "0.42");
+  });
+
+  it.each([
+    ["2026-10-02", "68187356"],
+    ["2026-10-01", null],
+  ])("uses counts from the stock header observation dated %s only if it matches", async (date, expected) => {
+    jest.mocked(getShortInterestDeltas).mockResolvedValueOnce({
+      change7d: null, change30d: null, change90d: null, peakPct: null, peakDate: null,
+      latestPoint: { date, pct: 1.34, reportedShortPositions: 68_187_356 },
+    });
+    mockGetStockOrNotFound.mockResolvedValue(stock);
+    render(await StockLayout({ params: Promise.resolve({ stockCode: "BHP" }), children: null }));
+    expect(screen.getByTestId("header").getAttribute("data-reported-shorts")).toBe(expected);
   });
 
   it("hands the header no 30-day change when the series could not give one", async () => {

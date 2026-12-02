@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  isInaccessible,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { useSession } from "next-auth/react";
 
 import type {
@@ -635,24 +641,35 @@ describe("SignalsIsland", () => {
         statusCounts: { triggered: 0, setup: 120, watch: 0, unknown: 0 },
         snapshot: SNAPSHOT,
       });
+    // Locate each button by its text before running accessibility checks, so
+    // the test doesn't recompute accessible names for every rendered row.
+    const buttonText = { selector: "button" };
+    const accessibleButton = (button: HTMLElement, name: string) => {
+      expect(button).toHaveRole("button");
+      expect(button).toHaveAccessibleName(name);
+      expect(isInaccessible(button)).toBe(false);
+      return button;
+    };
+
     render(<SignalsIsland {...props()} />);
-    await screen.findByRole("button", { name: "R0" }, LIST_WAIT);
+    accessibleButton(await screen.findByText("R0", buttonText, LIST_WAIT), "R0");
     expect(mockGetSignalsForViewer).toHaveBeenCalledTimes(1);
     expect(mockGetSignalsForViewer).toHaveBeenLastCalledWith(
       expect.objectContaining({ full: false }),
     );
     // The first page's 100 rows, of 120: the rest is one more step away.
+    const firstMore = "Show 50 more · 70 left";
     fireEvent.click(
-      screen.getByRole("button", { name: "Show 50 more · 70 left" }),
+      accessibleButton(screen.getByText(firstMore, buttonText), firstMore),
     );
-    expect(screen.queryByRole("button", { name: "R100" })).toBeNull();
+    expect(screen.queryByText("R100", buttonText)).toBeNull();
     expect(mockGetSignalsForViewer).toHaveBeenCalledTimes(1);
+    const finalMore = "Show 20 more · 20 left";
     fireEvent.click(
-      screen.getByRole("button", { name: "Show 20 more · 20 left" }),
+      accessibleButton(screen.getByText(finalMore, buttonText), finalMore),
     );
-    expect(
-      await screen.findByRole("button", { name: "R110" }, LIST_WAIT),
-    ).toBeVisible();
+    const finalRow = await screen.findByText("R110", buttonText, LIST_WAIT);
+    expect(accessibleButton(finalRow, "R110")).toBeVisible();
     expect(mockGetSignalsForViewer).toHaveBeenCalledTimes(2);
     expect(mockGetSignalsForViewer).toHaveBeenLastCalledWith(
       expect.objectContaining({ full: true }),

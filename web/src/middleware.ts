@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { STOCK_CODE_PATTERN } from "./app/shorts/[stockCode]/stock-page-shared";
 
 // ---------------------------------------------------------------------------
 // Browser rate limiting no longer lives here.
@@ -133,6 +134,17 @@ const AUTH_REQUIRED_API_PATHS = [
   "/chat.v1.ChatService",
 ];
 
+function isMalformedStockPagePath(pathname: string): boolean {
+  const segment = /^\/shorts\/([^/]+)/.exec(pathname)?.[1];
+  if (!segment || segment === "opengraph-image") return false;
+
+  try {
+    return !STOCK_CODE_PATTERN.test(decodeURIComponent(segment).toUpperCase());
+  } catch {
+    return true;
+  }
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -146,6 +158,15 @@ export async function middleware(request: NextRequest) {
   // paths in the app and none of the work below applies to them.
   if (isRewriteProxiedPath(pathname)) {
     return withFirstPartyMarker(request) ?? NextResponse.next();
+  }
+
+  // Reject paths the stock layout cannot serve before the page renderer starts
+  // metadata and data requests. Valid-looking codes still reach the normal 404.
+  if (isMalformedStockPagePath(pathname)) {
+    return new NextResponse(null, {
+      status: 404,
+      headers: { "X-Robots-Tag": "noindex" },
+    });
   }
 
   // Canonicalize stock-code case: /shorts/lot → 301 → /shorts/LOT.

@@ -175,7 +175,7 @@ describe("the stock Overview's own blocks: the chart, the About card and the sig
     const prose = within(card).getByRole("region", { name: "BHP short interest summary" });
     expect(prose).not.toHaveAttribute("class");
     expect(prose).toHaveTextContent(
-      "BHP Group (ASX:BHP) has 1.20% of its shares on issue reported as short positions in the latest ASIC report, or about 60,000,000 shares.",
+      "BHP Group (ASX:BHP) has 1.20% of its shares on issue reported as short positions in the latest ASIC report.",
     );
     expect(prose).toHaveTextContent(
       "Over the past 30 days that figure has risen 0.42 percentage points.",
@@ -234,6 +234,12 @@ describe("the stock Overview's own blocks: the chart, the About card and the sig
     ).getStockOrNotFound;
     const bhp = (await getStock.getMockImplementation()!("BHP")) as Record<string, unknown>;
     getStock.mockResolvedValueOnce({ ...bhp, percentageShorted: 0.0000205, reportedShortPositions: 164 });
+    const { getLatestShortDate } = jest.requireMock<{ getLatestShortDate: jest.Mock }>("~/app/actions/getLatestShortDate");
+    getLatestShortDate.mockResolvedValueOnce(new Date("2026-11-25"));
+    mockDeltas().mockResolvedValueOnce({
+      change7d: null, change30d: null, change90d: null, peakPct: null, peakDate: null,
+      latestPoint: { date: "2026-11-25", pct: 0.0000205, reportedShortPositions: 164 },
+    });
 
     const { container } = await renderOverview();
 
@@ -248,6 +254,52 @@ describe("the stock Overview's own blocks: the chart, the About card and the sig
     const measured = (dataset?.variableMeasured ?? []) as Array<Record<string, unknown>>;
     expect(measured.find((v) => v.name === "percentShort")).not.toHaveProperty("value");
     expect(measured.find((v) => v.name === "reportedShortPositions")).toMatchObject({ value: 164 });
+  });
+
+  it.each([
+    ["same-date response", "2026-11-25", 68_187_356, 1.34116659],
+    ["older response", "2026-11-24", undefined, 1.34116659],
+    ["older cache shape", "2026-11-25", undefined, 1.34116659],
+    ["dated zero percentage", "2026-11-25", undefined, 0],
+  ])("uses only exact dated counts in prose and schema for a %s", async (label, date, exact, pct) => {
+    const { getStockOrNotFound } = jest.requireMock<{ getStockOrNotFound: jest.Mock }>("~/app/actions/getStock");
+    const { getLatestShortDate } = jest.requireMock<{ getLatestShortDate: jest.Mock }>("~/app/actions/getLatestShortDate");
+    const bhp = (await getStockOrNotFound.getMockImplementation()!("BHP")) as Record<string, unknown>;
+    getStockOrNotFound.mockResolvedValueOnce({ ...bhp, percentageShorted: 1.3411666, reportedShortPositions: 68_187_360 });
+    getLatestShortDate.mockResolvedValueOnce(new Date("2026-11-25"));
+    mockDeltas().mockResolvedValueOnce({
+      change7d: null, change30d: null, change90d: null, peakPct: null, peakDate: null,
+      latestPoint: {
+        date, pct, reportedShortPositions: label === "older response" ? 68_187_356 : exact,
+        totalProductInIssue: label === "older cache shape" ? undefined : 5_084_182_410,
+      },
+    });
+
+    const { container } = await renderOverview();
+    const dataset = Array.from(container.querySelectorAll('script[type="application/ld+json"]'))
+      .map((script) => JSON.parse(script.innerHTML) as Record<string, unknown>)
+      .find((json) => json["@type"] === "Dataset");
+    const measured = dataset?.variableMeasured as Array<Record<string, unknown>>;
+    const count = measured.find((v) => v.name === "reportedShortPositions");
+    const denominator = measured.find((v) => v.name === "totalProductInIssue");
+    expect(dataset?.temporalCoverage).toBe("2010-06-01/2026-11-25");
+    expect(container).not.toHaveTextContent("68,187,360");
+    if (exact === undefined) {
+      expect(count).not.toHaveProperty("value");
+      if (pct === 0) {
+        expect(measured.find((v) => v.name === "percentShort")).toMatchObject({ value: 0, unitText: "PERCENT" });
+        expect(denominator).toMatchObject({ value: 5_084_182_410, unitText: "shares" });
+        expect(aboutCard()).toHaveTextContent("had no reportable short positions as of 25 Nov 2026");
+      } else {
+        expect(denominator).not.toHaveProperty("value");
+      }
+      expect(container).not.toHaveTextContent("68,187,356");
+    } else {
+      expect(count).toMatchObject({ value: exact, unitText: "shares" });
+      expect(denominator).toMatchObject({ value: 5_084_182_410, unitText: "shares" });
+      expect(container.querySelector("section.sr-only")).toHaveTextContent("as of 25 Nov 2026, representing 68,187,356 shares");
+      expect(aboutCard()).toHaveTextContent("as of 25 Nov 2026, or 68,187,356 shares");
+    }
   });
 
   it("leaves the short-interest sentences that need a move out when the series has none", async () => {
