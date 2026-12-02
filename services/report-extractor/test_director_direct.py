@@ -242,3 +242,22 @@ def test_the_retry_window_forgives_only_no_extract_markers_inside_it():
 ])
 def test_names_keep_their_written_casing(raw, want):
     assert dd.title_case(raw) == want
+
+
+def test_director_run_stops_admission_on_repeated_model_failures(monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(job.sys, "argv", ["extract_director_trades.py", "--backend", "gemini",
+                        "--workers", "1", "--limit", "20", "--retry-after-days", "0"])
+    monkeypatch.setattr(job.extract, "get_db_connection", lambda: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(job, "select_urls", lambda *a, **kw: list(range(20)))
+    seen = []
+
+    def fail(row, *args):
+        seen.append(row)
+        return job.extract.MODEL_ERROR
+
+    monkeypatch.setattr(job, "process_one", fail)
+    with pytest.raises(SystemExit) as exited:
+        job.main()
+    assert exited.value.code == 1
+    assert seen == list(range(job.extract.MAX_CONSECUTIVE_MODEL_ERRORS))
