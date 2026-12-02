@@ -1,13 +1,19 @@
 package news
 
-import "testing"
+import (
+	"encoding/csv"
+	"io"
+	"os"
+	"strings"
+	"testing"
+)
 
 // newTestMatcher builds an in-memory matcher with codes that overlap
 // with common English words plus a couple of unambiguous tickers, so we
 // can verify the strict-casing rule fires for ALL bare-ticker matches.
 func newTestMatcher() *StockMatcher {
-	return &StockMatcher{
-		codeToName: map[string]string{
+	return newStockMatcher(
+		map[string]string{
 			"BHP":  "BHP Group",
 			"CSL":  "CSL Limited",
 			"ZIP":  "Zip Co",
@@ -20,7 +26,7 @@ func newTestMatcher() *StockMatcher {
 			"LYC":  "Lynas Rare Earths",
 			"LOT":  "Lotus Resources",
 		},
-		nameToCode: map[string]string{
+		map[string]string{
 			"bhp group":                  "BHP",
 			"csl limited":                "CSL",
 			"zip co":                     "ZIP",
@@ -32,7 +38,7 @@ func newTestMatcher() *StockMatcher {
 			"lotus resources":            "LOT",
 			"lotus":                      "LOT",
 		},
-	}
+	)
 }
 
 func TestMatch(t *testing.T) {
@@ -79,5 +85,72 @@ func TestMatch(t *testing.T) {
 				t.Errorf("Match(%q) = %q, want %q", c.headline, got, c.want)
 			}
 		})
+	}
+}
+
+// Exercise ticker, company-name and untagged paths against the repository's ASX universe.
+func BenchmarkHeadlineMatch(b *testing.B) {
+	f, err := os.Open("../../../../../analysis/data/asx_company_metadata_basic.csv")
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer func() {
+		if err := f.Close(); err != nil {
+			b.Error(err)
+		}
+	}()
+	r := csv.NewReader(f)
+	if _, err := r.Read(); err != nil {
+		b.Fatal(err)
+	}
+	codes, aliases := map[string]string{}, map[string]string{}
+	for {
+		row, err := r.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			b.Fatal(err)
+		}
+		name, code := strings.ToLower(strings.TrimSpace(row[0])), strings.TrimSpace(row[5])
+		if code == "" {
+			continue
+		}
+		codes[strings.ToUpper(code)] = name
+		if name != "" {
+			aliases[name] = code
+			words := strings.Fields(name)
+			if len(words[0]) > 3 {
+				aliases[words[0]] = code
+			}
+		}
+	}
+	m := newStockMatcher(codes, aliases)
+	headlines := []string{
+		"Bond yields shock the market ahead of inflation figures",
+		"Why Lynas Rare Earths shares fell today",
+		"Iron ore prices fall as global steel demand slows",
+		"ASX:LOT posts quarterly update",
+	}
+	i := 0
+	for b.Loop() {
+		m.Match(headlines[i%len(headlines)])
+		i++
+	}
+}
+
+func TestIndexedCompanyNames(t *testing.T) {
+	m := newStockMatcher(nil, map[string]string{
+		"xy": "SHORT", "stone": "PART", "riverstone": "FULL",
+		"café": "CAFE", "rêve": "REVE", "delta": "LEFT", "alpha": "RIGHT",
+	})
+	for headline, want := range map[string]string{
+		"lobbyist": "", "xylophone": "SHORT", "cornerstone": "PART",
+		"stone and riverstone": "FULL", "CAFÉ": "CAFE", "un RÊVE": "REVE",
+		"delta alpha": "LEFT", "alpha delta": "RIGHT",
+	} {
+		if got := m.Match(headline); got != want {
+			t.Errorf("Match(%q) = %q, want %q", headline, got, want)
+		}
 	}
 }

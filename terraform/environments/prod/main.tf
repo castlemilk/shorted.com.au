@@ -480,11 +480,9 @@ module "house_price_collector" {
   # housing cache busting after a crawl-driven MV refresh.
   manage_revalidation_secret = true
 
-  # S-SRV server-side crawl schedules (enqueue, finalize, freshness, property-resolve).
-  # Created PAUSED; the Gamma-64 cutover (2026-10-30, owner-approved) flipped this to false.
-  # Terraform owns the state: a `gcloud scheduler jobs resume` while this says true is undone
-  # by the next deploy. Pause through this value (operations.md "Pause everything").
-  server_schedules_paused = false
+  # Retire the portal sighting alarm with its producers. Continue view finalization.
+  server_schedules_paused            = false
+  residential_crawl_schedules_paused = true
 
   depends_on = [
     google_project_service.required_apis,

@@ -20,20 +20,25 @@ runs:
       uses: actions/github-script@v7
       env:
         SUITE: ${{ inputs.suite }}
-        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       with:
         script: |
           const suite = process.env.SUITE;
           const label = `ci-extended-${suite}`;
-          const title = `Extended CI suite failing: ${suite}`;
+          const title = `Extended CI job failing: ${suite}`;
+          const failedAt = new Date().toISOString();
+          const job = process.env.GITHUB_JOB;
+          const repositoryUrl = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}`;
+          const receipt = process.env.CUTTLEFISH === "true"
+            ? [`Commit checks: ${repositoryUrl}/commit/${process.env.GITHUB_SHA}/checks`, "Check the job name and time to find the matching check."]
+            : [`GitHub Actions run: ${repositoryUrl}/actions/runs/${process.env.GITHUB_RUN_ID}`];
           const body = [
-            `The non-gating \`${suite}\` suite failed on ${new Date().toISOString()}.`,
+            `The non-gating extended CI job \`${job}\` in \`${process.env.GITHUB_WORKFLOW}\` failed on ${failedAt} (UTC).`,
             "",
-            `Run: ${process.env.RUN_URL}`,
+            ...receipt,
             "",
-            "This suite does not block PRs or deploys, so nothing here is broken for users.",
-            "It means the suite has stopped passing and somebody should look.",
-            "This issue is reused by every failing run and closes on the next green run.",
+            "Check the job log to see whether it stopped before the test suite started or failed during testing.",
+            "This job does not block PRs or deploys.",
+            "This issue tracks repeated failures and closes when the job completes successfully.",
           ].join("\n");
           const { owner, repo } = context.repo;
           const open = await github.rest.issues.listForRepo({
@@ -71,7 +76,7 @@ runs:
           if (!open.data.length) return;
           const number = open.data[0].number;
           await github.rest.issues.createComment({
-            owner, repo, issue_number: number, body: "Green again. Closing.",
+            owner, repo, issue_number: number, body: `The extended CI job \`${process.env.GITHUB_JOB}\` completed successfully. Closing.`,
           });
           await github.rest.issues.update({ owner, repo, issue_number: number, state: "closed" });
           core.info(`closed issue #${number}`);

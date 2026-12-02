@@ -175,6 +175,23 @@ test("a repeated identical mutation reaches the origin every time", async () => 
   });
 });
 
+test("a cold public RPC reads and hashes its POST body once for all cache tiers", async (t) => {
+  const path = `${SHORTS}/GetStock`;
+  const body = '{ "product_code": "ONE" }';
+  const request = rpc(path, body);
+  const clone = t.mock.method(request, "clone");
+  const digest = t.mock.method(crypto.subtle, "digest");
+  await withEdge(jsonOrigin, async ({ send, state }) => {
+    const response = await send(request);
+    assert.equal(response.headers.get("X-Shorted-Cache"), "MISS");
+    assert.deepEqual(await response.json(), { call: 1, echoed: body });
+    assert.equal(state.cacheWrites.length, 1);
+    assert.equal(state.kvWrites.length, 1);
+    assert.equal(digest.mock.callCount(), 1, "one SHA-256 across hot, Cache API and KV keys");
+    assert.ok(clone.mock.callCount() <= 1, "read at most one request clone");
+  });
+});
+
 test("allowlisted reads share one entry across callers", async () => {
   const path = `${SHORTS}/GetStock`;
   const body = JSON.stringify({ product_code: "SHR1" });

@@ -291,15 +291,18 @@ resource "google_cloud_scheduler_job" "daily_drop_index" {
 #
 #   enqueue-delta     server-enqueue -selection delta    daily 10:00
 #   enqueue-full      server-enqueue -selection full     1st and 15th, 08:00
-#   crawl-finalize    crawl-finalize                     every 30 min, a no-op unless the ingest wrote
+#   crawl-finalize    crawl-finalize                     every 30 min, refresh idle views after 48h
 #   freshness         freshness                          daily 18:00 (exit 6 is the alarm, unchanged)
 #   property-resolve  server-property-resolve, CRAWL_DRY_RUN=false, cap 700   daily 21:20
 #
 # Every schedule is PAUSED while var.server_schedules_paused is true (the default).
+# Portal freshness measures listing sightings and follows the residential schedule.
 # Cutover runbook: docs/feature/housing/operations.md "Server-side crawl jobs".
 # Scheduler bodies use the Cloud Run v1 :run spelling (see scheduler-override-body.test.mjs).
 # ---------------------------------------------------------------------------
 locals {
+  residential_crawl_schedules = toset(["enqueue-delta", "enqueue-full", "freshness", "property-resolve"])
+
   server_crawl_schedules = {
     enqueue-delta = {
       description = "Server enqueue, delta selection: post demand-sized suburbs to BrandBrain and write their ledger rows (S-SRV)"
@@ -314,7 +317,7 @@ locals {
       env         = {}
     }
     crawl-finalize = {
-      description = "Sal links, housing MV refresh and one cache bust, only when the fleet's ingest has written since the last run (S-SRV)"
+      description = "Finalize new fleet ingest and refresh rolling housing views after 48 idle hours (S-SRV)"
       schedule    = "*/30 * * * *"
       args        = ["-mode", "crawl-finalize"]
       env         = {}
@@ -353,7 +356,7 @@ resource "google_cloud_scheduler_job" "server_crawl" {
   attempt_deadline = "1800s" # Cloud Scheduler's platform maximum for an HTTP target
   region           = var.scheduler_region
   project          = var.project_id
-  paused           = var.server_schedules_paused
+  paused           = var.server_schedules_paused || (var.residential_crawl_schedules_paused && contains(local.residential_crawl_schedules, each.key))
 
   retry_config {
     retry_count          = 2

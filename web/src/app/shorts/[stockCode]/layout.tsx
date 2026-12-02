@@ -6,7 +6,7 @@ import { StockTabNav } from "~/@/components/company/stock-tab-nav";
 import { getLatestShortDate } from "~/app/actions/getLatestShortDate";
 import { getShortInterestDeltas } from "./short-interest-summary";
 import { loadStockOrFail } from "./stock-page-data";
-import { STOCK_CODE_PATTERN } from "./stock-page-shared";
+import { shortObservationOnDate, STOCK_CODE_PATTERN } from "./stock-page-shared";
 
 // The segment is ISR; the pages beneath export the trio (revalidate,
 // dynamicParams, generateStaticParams). Everything fetched here runs inside
@@ -80,6 +80,7 @@ export default async function StockLayout({ children, params }: LayoutProps) {
         stock={stock}
         change30d={deltas.change30d}
         asOf={latestShortDate}
+        observation={shortObservationOnDate(deltas.latestPoint, latestShortDate)}
       />
 
       <StockTabNav stockCode={stockCode} />

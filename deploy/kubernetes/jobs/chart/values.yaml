@@ -109,6 +109,8 @@ defaults:
 # CLOUD_RUN_EXECUTION, and the Kubernetes Job name has the same shape and the
 # same "one per run, shared by its retries" semantics.
 commonEnv:
+  # Upper bound for parallel Go phases and Python model workers. Per-job env can lower it.
+  SHORTED_MAX_WORKERS: "4"
   ENVIRONMENT: production
 
 # Named env/secret bundles a job pulls in with `profiles: [...]`. Merge order:
@@ -470,13 +472,14 @@ jobs:
     image: jobs
     args: ["news"]
     schedule: "0 3 * * *"
-    timeoutSeconds: 900
+    # Four concurrent fetches instead of six. Preserve the per-candidate time budget.
+    timeoutSeconds: 1350
     maxRetries: 2
     profiles: [db, otel, news]
     env:
       RUN_MODE: backfill-images
       BACKFILL_LIMIT: "2000"
-      BACKFILL_CONCURRENCY: "6"
+      BACKFILL_CONCURRENCY: "4"
 
   shorted-news-resolve-googlenews:
     # The Cloud Run job whose executions report to this monitor while

@@ -16,6 +16,8 @@ deleted, and neither are its children.
 Usage: prune-artifact-registry.py REGISTRY IN_USE_FILE
 Env: KEEP_COUNT (default 20), DRY_RUN ("true" lists without deleting),
      MAX_CONSECUTIVE_FAILURES (default 5).
+Each gcloud call has a 60-second timeout. An ambiguous delete gets one
+read-only reconciliation and stops the run for operator review.
 """
 
 import concurrent.futures
@@ -25,6 +27,13 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+
+GCLOUD_TIMEOUT_SECONDS = 60
+
+
+class CleanupStopped(RuntimeError):
+    pass
+
 
 INDEX_TYPES = {
     "application/vnd.oci.image.index.v1+json",
@@ -40,7 +49,10 @@ ACCEPT = ", ".join(
 
 
 def gcloud(*args):
-    out = subprocess.run(["gcloud", *args], check=True, capture_output=True, text=True)
+    out = subprocess.run(
+        ["gcloud", *args], check=True, capture_output=True, text=True,
+        timeout=GCLOUD_TIMEOUT_SECONDS,
+    )
     return out.stdout
 
 
@@ -74,20 +86,34 @@ class Pruner:
     def protected(self, pkg, digest, tags):
         return f"{pkg}@{digest}" in self.in_use or any(f"{pkg}:{t}" in self.in_use for t in tags)
 
+    def reconcile_delete(self, pkg, digest, reason):
+        self.failed += 1
+        image = f"{pkg}@{digest}"
+        try:
+            versions = json.loads(gcloud("artifacts", "docker", "images", "list", pkg, "--format=json"))
+            absent = all(v["version"] != digest for v in versions)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError, KeyError):
+            absent = False
+        outcome = "digest is no longer listed" if absent else "outcome remains unconfirmed"
+        raise CleanupStopped(f"{reason} for {image}; {outcome}. Review before rerunning cleanup.")
+
     def delete(self, pkg, digest):
         if self.dry_run:
             print(f"  would delete {digest}")
             return True
         try:
             gcloud("artifacts", "docker", "images", "delete", f"{pkg}@{digest}", "--quiet", "--delete-tags")
+        except subprocess.TimeoutExpired:
+            self.reconcile_delete(pkg, digest, f"gcloud delete exceeded {GCLOUD_TIMEOUT_SECONDS:g}s")
         except subprocess.CalledProcessError as e:
+            if "PERMISSION_DENIED" in (e.stderr or "").upper():
+                self.reconcile_delete(pkg, digest, "gcloud delete returned PERMISSION_DENIED")
             self.failed += 1
             self.consecutive += 1
             last = (e.stderr or "").strip().splitlines()[-1:] or ["(no output)"]
             print(f"  Failed to delete {digest}: {last[0]}")
             if self.consecutive >= self.max_failures:
-                print(f"::error::{self.consecutive} deletes in a row failed; stopping. Last error: {last[0]}")
-                sys.exit(1)
+                raise CleanupStopped(f"{self.consecutive} consecutive deletes failed. Last error: {last[0]}")
             return False
         self.deleted += 1
         self.consecutive = 0
@@ -111,7 +137,7 @@ class Pruner:
         for v in old:
             digest, tags = v["version"], tags_of(v)
             kids = facts[digest][1]
-            if self.protected(pkg, digest, tags) or any(self.protected(pkg, k, []) for k in kids):
+            if self.protected(pkg, digest, tags) or any(self.protected(pkg, k, tags_of(by_digest.get(k, {}))) for k in kids):
                 print(f"  PROTECTED {digest} — referenced by a live Cloud Run resource")
                 continue
             if not self.delete(pkg, digest):
@@ -125,7 +151,7 @@ class Pruner:
             by_digest.pop(digest, None)
 
 
-def main():
+def run_cleanup():
     registry, in_use_file = sys.argv[1], sys.argv[2]
     keep = int(os.environ.get("KEEP_COUNT", "20"))
     dry_run = os.environ.get("DRY_RUN", "false") == "true"
@@ -135,15 +161,32 @@ def main():
     token = gcloud("auth", "print-access-token").strip()
     pruner = Pruner(keep, dry_run, max_failures, in_use)
     packages = sorted({p["package"] for p in json.loads(gcloud("artifacts", "docker", "images", "list", registry, "--format=json"))})
-    for pkg in packages:
-        try:
-            pruner.prune(pkg, token)
-        except (subprocess.CalledProcessError, urllib.error.URLError) as e:
-            pruner.failed += 1
-            print(f"::warning::could not prune {pkg}: {e}")
-    print(f"\n=== Cleanup complete: deleted {pruner.deleted} manifests, {pruner.failed} failed ===")
+    try:
+        for pkg in packages:
+            try:
+                pruner.prune(pkg, token)
+            except (subprocess.CalledProcessError, urllib.error.URLError) as e:
+                pruner.failed += 1
+                print(f"::warning::could not prune {pkg}: {e}")
+    except CleanupStopped as e:
+        print(f"::error::{e}")
+        print(f"Cleanup stopped: deleted {pruner.deleted} manifests, {pruner.failed} failed or unconfirmed")
+        return 1
     if pruner.failed:
-        print(f"::warning::{pruner.failed} deletes or listings failed")
+        print(f"::error::Cleanup incomplete: deleted {pruner.deleted} manifests, {pruner.failed} failed")
+        return 1
+    print(f"\n=== Cleanup complete: deleted {pruner.deleted} manifests, 0 failed ===")
+    return 0
+
+
+def main():
+    try:
+        exit_code = run_cleanup()
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+        print(f"::error::Cleanup stopped: {e}")
+        exit_code = 1
+    if exit_code:
+        sys.exit(exit_code)
 
 
 if __name__ == "__main__":
