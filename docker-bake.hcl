@@ -27,6 +27,32 @@ variable "PLATFORM" {
   default = "linux/amd64"
 }
 
+# Set to any value by the deploy to keep each heavy image's layers in a registry
+# cache beside the image (tag `buildcache`). Empty (the default) means no
+# registry cache, so a laptop build never needs registry credentials.
+#
+# Why: the deploy uploads from a 25 Mbps line. Without this, a layer the
+# builder's local cache has dropped (Chromium, the Python wheels, the OCR
+# models) is rebuilt with a new digest and uploaded again in full; on
+# 2026-12-02 that took three deploys past the job's time limit. With it, an
+# unchanged layer is matched in the registry and neither rebuilt nor uploaded.
+variable "LAYER_CACHE" {
+  default = ""
+}
+
+function "cache_from" {
+  params = [name]
+  result = LAYER_CACHE == "" ? [] : ["type=registry,ref=${REGISTRY}/${name}:buildcache"]
+}
+
+# mode=min keeps only the final image's layers, which are already in this
+# repository, so the cache adds a manifest and no upload. ignore-error: a
+# failed cache write never fails a deploy.
+function "cache_to" {
+  params = [name]
+  result = LAYER_CACHE == "" ? [] : ["type=registry,ref=${REGISTRY}/${name}:buildcache,mode=min,image-manifest=true,oci-mediatypes=true,ignore-error=true"]
+}
+
 function "tags" {
   params = [name]
   result = ["${REGISTRY}/${name}:${IMAGE_TAG}", "${REGISTRY}/${name}:latest"]
@@ -102,6 +128,8 @@ target "shorted-jobs-browser" {
   inherits = ["_go"]
   target   = "shorted-jobs-browser"
   tags     = tags("shorted-jobs-browser")
+  cache-from = cache_from("shorted-jobs-browser")
+  cache-to   = cache_to("shorted-jobs-browser")
 }
 
 target "shorts" {
@@ -126,12 +154,16 @@ target "enrichment-processor" {
   inherits = ["_go"]
   target   = "enrichment-processor"
   tags     = tags("enrichment-processor")
+  cache-from = cache_from("enrichment-processor")
+  cache-to   = cache_to("enrichment-processor")
 }
 
 target "asx-discovery" {
   inherits = ["_go"]
   target   = "asx-discovery"
   tags     = tags("asx-discovery")
+  cache-from = cache_from("asx-discovery")
+  cache-to   = cache_to("asx-discovery")
 }
 
 target "market-data-sync" {
@@ -156,18 +188,24 @@ target "stock-price-ingestion" {
   context   = "services/stock-price-ingestion"
   platforms = [PLATFORM]
   tags      = tags("stock-price-ingestion")
+  cache-from = cache_from("stock-price-ingestion")
+  cache-to   = cache_to("stock-price-ingestion")
 }
 
 target "signals-collector" {
   context   = "services/signals-collector"
   platforms = [PLATFORM]
   tags      = tags("signals-collector")
+  cache-from = cache_from("signals-collector")
+  cache-to   = cache_to("signals-collector")
 }
 
 target "report-extractor" {
   context   = "services/report-extractor"
   platforms = [PLATFORM]
   tags      = tags("report-extractor")
+  cache-from = cache_from("report-extractor")
+  cache-to   = cache_to("report-extractor")
 }
 
 # take-writer bakes content/news into the image through a named context so a
@@ -179,4 +217,6 @@ target "take-writer" {
     content = "content/news"
   }
   tags = tags("take-writer")
+  cache-from = cache_from("take-writer")
+  cache-to   = cache_to("take-writer")
 }

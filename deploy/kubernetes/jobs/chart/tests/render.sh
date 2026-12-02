@@ -236,6 +236,18 @@ awk '/^module "shorted_job_picks" \{/{f=1} f{print} f && /^\}/{exit}' "${repo_ro
   | grep -qE '^ *STRATEGY_PARITY_SHADOW *= *"on"$' \
   && pass "Terraform's picks job sets STRATEGY_PARITY_SHADOW" || fail "terraform/environments/prod/main.tf: STRATEGY_PARITY_SHADOW is not on for the picks job"
 
+# Go runtimes receive the actual pod memory limit in bytes. The Python image
+# uses the worker ceiling and its provider budget, without Go runtime settings.
+for job in shorted-news asx-discovery house-price-collector-monthly; do
+  [[ "$(field "${tmp}/default.yaml" "${job}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "SHORTED_CONTAINER_MEMORY_BYTES") | .valueFrom.resourceFieldRef.resource')" == "limits.memory" ]] || fail "${job}: missing Go memory budget"
+done
+[[ -z "$(field "${tmp}/default.yaml" director-trade-extractor '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "SHORTED_CONTAINER_MEMORY_BYTES") | .name')" ]] || fail "Python image received a Go memory budget"
+for job in shorted-news director-trade-extractor; do
+  [[ "$(field "${tmp}/default.yaml" "${job}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "SHORTED_MAX_WORKERS") | .value')" == 4 ]] || fail "${job}: unexpected worker ceiling"
+done
+[[ "$(field "${tmp}/default.yaml" shorted-news-backfill-images '.spec.jobTemplate.spec.template.spec.activeDeadlineSeconds')" == 1350 ]] || fail "news image backfill needs time for four workers"
+pass "Go heap budgets, worker ceilings and image backfill deadline"
+
 # --- 6. Render-time guards fail loudly. -------------------------------------
 render --set 'jobs.shorted-news.image=nope' >/dev/null 2>&1 && fail "unknown image key rendered" || pass "unknown image key fails the render"
 render --set 'images.jobs.tag=' >/dev/null 2>&1 && fail "empty image tag rendered" || pass "empty image tag fails the render"

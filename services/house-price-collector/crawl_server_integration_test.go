@@ -58,6 +58,12 @@ CREATE TABLE crawl_ingest_receipts (
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_crawl_ingest_receipts_created_at ON crawl_ingest_receipts (created_at);
+CREATE TABLE housing_mv_refresh (
+    mv_name      TEXT PRIMARY KEY,
+    refreshed_at TIMESTAMPTZ NOT NULL,
+    data_through TIMESTAMPTZ
+);
+INSERT INTO housing_mv_refresh VALUES ('mv_fixture', now(), NULL);
 CREATE TABLE crawl_finalize_state (
     name        TEXT PRIMARY KEY,
     watermark   TIMESTAMPTZ NOT NULL,
@@ -509,6 +515,82 @@ func TestCrawlFinalize_NoOpWhenNothingChanged_Integration(t *testing.T) {
 	}
 	if wm, _ := watermarkOf(t, pool); !wm.Equal(cursor.Truncate(time.Microsecond)) {
 		t.Fatalf("watermark moved to %s, want it unchanged at %s", wm, cursor)
+	}
+}
+
+// Exercise the scheduled entry point against a real rolling view and a local cache endpoint.
+func TestCrawlFinalize_IdleRollingView_Integration(t *testing.T) {
+	pool := openServerTestPool(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	cursor := now.Add(-24 * time.Hour)
+	if err := saveFinalizeWatermark(ctx, pool, cursor); err != nil {
+		t.Fatal(err)
+	}
+	insertReceipt(t, pool, "retain", now.Add(-30*24*time.Hour))
+	_, err := pool.Exec(ctx, `
+        CREATE TABLE observations (seen timestamptz);
+        INSERT INTO observations VALUES (now());
+        CREATE MATERIALIZED VIEW rolling AS SELECT count(*) AS n FROM observations WHERE seen >= now() - interval '14 days';
+        UPDATE observations SET seen = now() - interval '20 days';
+        INSERT INTO housing_mv_refresh SELECT 'rolling', $1, seen FROM observations;
+        CREATE FUNCTION refresh_housing_materialized_views() RETURNS void LANGUAGE plpgsql AS $$
+        BEGIN
+          REFRESH MATERIALIZED VIEW rolling;
+          UPDATE housing_mv_refresh SET refreshed_at = now();
+        END $$;`, now.Add(-idleViewRefreshInterval))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	hits := make(chan bool, 4)
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits <- r.Method == http.MethodPost && r.Header.Get("X-Revalidate-Secret") == "fixture" && r.URL.Query().Encode() == crawlRevalidateQuery().Encode()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer endpoint.Close()
+	t.Setenv("REVALIDATION_URL", endpoint.URL)
+	t.Setenv("REVALIDATION_SECRET", "fixture")
+	for i := 0; i < 2; i++ {
+		if code := runCrawlFinalize(pool); code != 0 {
+			t.Fatalf("idle run %d exited %d", i+1, code)
+		}
+	}
+	if len(hits) != 1 || !<-hits {
+		t.Fatal("expected one crawl-scoped cache request over both scheduled runs")
+	}
+	var count, receipts int
+	var sameDataThrough bool
+	if err := pool.QueryRow(ctx, `SELECT n, (SELECT count(*) FROM crawl_ingest_receipts),
+        (SELECT data_through = seen FROM housing_mv_refresh, observations WHERE mv_name='rolling') FROM rolling`).Scan(&count, &receipts, &sameDataThrough); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 || receipts != 1 || !sameDataThrough {
+		t.Fatalf("rolling count=%d receipts=%d observation preserved=%v", count, receipts, sameDataThrough)
+	}
+	if wm, ok := watermarkOf(t, pool); !ok || !wm.Equal(cursor) {
+		t.Fatalf("idle refresh moved cursor to %s", wm)
+	}
+}
+
+func TestCrawlFinalize_EmptyRefreshHistoryRetriesSkippedView_Integration(t *testing.T) {
+	pool := openServerTestPool(t)
+	ctx := context.Background()
+	_, err := pool.Exec(ctx, `DELETE FROM housing_mv_refresh;
+        CREATE FUNCTION refresh_housing_materialized_views() RETURNS void LANGUAGE plpgsql AS $$
+        BEGIN RAISE WARNING 'Skipping mv_example: busy'; END $$;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops := productionFinalizeOps(pool)
+	ops.revalidate = func(string) { t.Fatal("revalidated after skipped refresh") }
+	for i := 0; i < 2; i++ {
+		if code := runCrawlFinalizeWith(ctx, pool, ops, "test-holder", time.Now().UTC()); code != 1 {
+			t.Fatalf("attempt %d exited %d", i+1, code)
+		}
+	}
+	if _, ok := watermarkOf(t, pool); ok {
+		t.Fatal("idle refresh created an ingest cursor")
 	}
 }
 

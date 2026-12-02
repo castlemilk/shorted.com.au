@@ -91,6 +91,12 @@ variable "server_schedules_paused" {
   default     = true
 }
 
+variable "residential_crawl_schedules_paused" {
+  description = "Pause the residential queues, address lookup and portal sighting alarm. Finalization remains governed by server_schedules_paused."
+  type        = bool
+  default     = false
+}
+
 variable "brandbrain_url" {
   description = "BrandBrain base URL for the server-side enqueue (BRANDBRAIN_AGENT_URL). Must be the BrandBrain environment that allowlists this job's service account."
   type        = string

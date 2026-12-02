@@ -67,23 +67,25 @@ jobs:
     name: Visual regression
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 25
-    # Keep the Bookworm rendering stack used to generate the committed baselines.
-    container:
-      image: node:26.13.1-bookworm-slim
-    defaults:
-      run:
-        working-directory: web
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
-      - name: Install dependencies
-        run: npm ci --legacy-peer-deps
-
-      - name: Install Playwright Chromium
-        run: node scripts/playwright.mjs install --with-deps chromium
-
-      - name: Run visual regression
-        run: npm run test:visual
+      # Cuttlefish's nested Docker permits the checked-out workspace bind.
+      # Use the same Bookworm image for Chromium and the baseline font stack.
+      # The nested container's default 1 GiB is too small for Storybook.
+      - name: Run visual regression in Bookworm
+        run: |
+          docker run --rm \
+            --memory 4g \
+            --volume "$GITHUB_WORKSPACE:/work" \
+            --workdir /work/web \
+            --env CI=true \
+            --env GITHUB_WORKSPACE=/work \
+            --env SKIP_ENV_VALIDATION \
+            node:26.13.1-bookworm-slim \
+            bash scripts/test-visual-ci.sh
 
       - name: Upload diffs on failure
         if: failure()

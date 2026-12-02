@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# stage-rig.sh — build and stage the residential-rig deploy, with drift checks.
+# stage-rig.sh — build and stage the housing collector, with drift checks.
 #
 # The rig binary (~/bin/house-price-collector) and the staged wrappers
 # (~/.shorted-housing-crawl-deploy/) are a HAND deploy, invisible to CI. On
@@ -7,8 +7,8 @@
 # run. This script makes the hand deploy repeatable and checkable:
 #
 #   stage-rig.sh            build from a CLEAN checkout at origin/main, install
-#                           the binary + wrappers, install the playwright
-#                           driver, print the deployed revision.
+#                           the binary and compatibility shims, then print
+#                           the deployed revision.
 #   stage-rig.sh --check    read-only: report binary-revision and wrapper drift
 #                           against origin/main; exit 0 = current, 1 = drifted.
 #
@@ -21,7 +21,14 @@ STAGE_SERVICES="$STAGE_REPO/services"
 STAGE_DEPLOY_SRC="$STAGE_SERVICES/house-price-collector/deploy"
 STAGE_BIN_DEST="${HOUSING_CRAWL_BIN:-$HOME/bin/house-price-collector}"
 STAGE_DIR="${HOUSING_CRAWL_STAGE_DIR:-$HOME/.shorted-housing-crawl-deploy}"
-STAGE_WRAPPERS=(housing-crawl-common.sh run-housing-delta.sh run-housing-full.sh run-housing-rescan.sh)
+# Replace old staged portal launchers in place, including copies no longer
+# referenced by an installable launchd template.
+STAGE_WRAPPERS=(
+	housing-crawl-common.sh
+	run-housing-agent.sh run-housing-crawl.sh run-housing-delta.sh
+	run-housing-full.sh run-housing-rescan.sh run-housing-property.sh
+	run-housing-property-resolve.sh
+)
 
 # rig_find_go mirrors hc_find_go in housing-crawl-common.sh: resolve go by
 # probing explicit candidates, not just PATH, so a non-interactive caller (or a
@@ -156,12 +163,7 @@ stage_install() {
 		/bin/chmod +x "$STAGE_DIR/$f"
 	done
 	[[ -n "$tmp_clone" ]] && rm -rf "$tmp_clone" || true
-	# Keep the driver in step with the freshly-built binary's playwright pin,
-	# in the sweep-proof directory the wrappers configure.
-	CRAWL_PW_DRIVER_DIR="${CRAWL_PW_DRIVER_DIR:-$HOME/.shorted-housing-crawl/pw-driver}" \
-		"$STAGE_BIN_DEST" -mode install-driver
 	echo "staged: $STAGE_BIN_DEST (vcs.revision=$(rig_binary_revision "$STAGE_BIN_DEST")) + ${#STAGE_WRAPPERS[@]} wrappers → $STAGE_DIR"
-	echo "next: ~/bin/house-price-collector -mode warmcheck"
 }
 
 # Only run when executed, so the test suite can source the functions.
