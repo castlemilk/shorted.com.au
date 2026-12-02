@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"path"
 	"regexp"
@@ -12,24 +14,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/PuerkitoBio/goquery"
 	"github.com/xuri/excelize/v2"
-
-	"github.com/castlemilk/shorted.com.au/services/pkg/stealthhttp"
 )
 
-// VIC Valuer-General "Median House by Suburb" time-series workbook (CC-BY).
-// land.vic.gov.au sits behind Cloudflare, so we fetch via stealthhttp's NATIVE
-// engine — its browser-realistic TLS fingerprint passes the challenge with no
-// browser (verified: native returns the .xlsx, curl gets the "Just a moment"
-// page). The workbook is wide: a header row carries year labels in scattered
-// columns, each data row is a suburb with an annual median under each year.
+// DataVic publishes the annual workbook as a machine-readable CKAN resource.
 const (
-	vicListingPageURL = "https://www.land.vic.gov.au/valuations/resources-and-reports/property-sales-statistics"
-	vicXLSXURL        = "https://www.land.vic.gov.au/__data/assets/excel_doc/0032/756581/houses-by-suburb-2014-2024.xlsx"
-	vicSource         = "vg_vic"
-	vicLicence        = "CC-BY-4.0"
-	xlsxAccept        = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream,*/*"
+	vicCatalogueURL = "https://discover.data.vic.gov.au/api/3/action/package_show?id=victorian-property-sales-report-median-house-by-suburb-time-series"
+	vicSource       = "vg_vic"
+	vicLicence      = "CC-BY-4.0"
+	xlsxAccept      = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream,*/*"
 )
 
 var (
@@ -38,118 +31,87 @@ var (
 	vicWorkbookNameRe = regexp.MustCompile(`(?i)^houses-by-suburb-((?:19|20)\d{2})-((?:19|20)\d{2})\.xlsx$`)
 )
 
-type vicFetcher interface {
-	FetchHTML(context.Context, string) (*goquery.Document, *url.URL, error)
-	FetchBytes(context.Context, string, string) ([]byte, string, error)
-}
-
-func ingestVICSuburbMedians(ctx context.Context) ([]Observation, error) {
-	client, err := stealthhttp.New(stealthhttp.WithTimeout(45 * time.Second))
-	if err != nil {
-		return nil, fmt.Errorf("stealth init: %w", err)
+func selectVICWorkbook(catalogue []byte) (string, error) {
+	var response struct {
+		Success bool
+		Result  struct {
+			Licence   string `json:"license_id"`
+			Resources []struct{ URL string }
+		}
 	}
-	b, err := fetchVICSuburbWorkbook(ctx, client)
-	if err != nil {
-		return nil, err
+	if err := json.Unmarshal(catalogue, &response); err != nil {
+		return "", fmt.Errorf("decode DataVic catalogue: %w", err)
 	}
-	return parseVICSuburbMedians(b)
-}
-
-// selectVICWorkbookURL finds the newest same-host annual house-median workbook
-// linked from the listing page. The final page URL is used as the resolution
-// base because the listing may redirect.
-func selectVICWorkbookURL(doc *goquery.Document, pageURL *url.URL) (string, error) {
-	if doc == nil || pageURL == nil {
-		return "", fmt.Errorf("VIC workbook listing has no document or final URL")
+	if !response.Success || response.Result.Licence != "cc-by" {
+		return "", fmt.Errorf("DataVic catalogue did not identify an available CC BY dataset")
 	}
-	fallbackMatch := vicWorkbookNameRe.FindStringSubmatch(path.Base(vicXLSXURL))
-	if fallbackMatch == nil {
-		return "", fmt.Errorf("VIC pinned fallback URL has an unrecognised workbook name")
+	var bestURL string
+	bestEnd, bestStart := "", ""
+	for _, resource := range response.Result.Resources {
+		u, err := url.Parse(resource.URL)
+		if err != nil || u.Scheme != "https" || u.Host != "www.land.vic.gov.au" || u.User != nil {
+			continue
+		}
+		years := vicWorkbookNameRe.FindStringSubmatch(path.Base(u.Path))
+		if years == nil || years[1] > years[2] {
+			continue
+		}
+		if years[2] > bestEnd || (years[2] == bestEnd && years[1] > bestStart) {
+			bestURL, bestEnd, bestStart = resource.URL, years[2], years[1]
+		}
 	}
-	fallbackEnd, _ := strconv.Atoi(fallbackMatch[2])
-
-	bestURL := ""
-	bestStart, bestEnd := -1, fallbackEnd
-	doc.Find("a[href]").Each(func(_ int, link *goquery.Selection) {
-		href, ok := link.Attr("href")
-		if !ok {
-			return
-		}
-		relative, err := url.Parse(strings.TrimSpace(href))
-		if err != nil {
-			return
-		}
-		candidate := pageURL.ResolveReference(relative)
-		if !strings.EqualFold(candidate.Host, pageURL.Host) {
-			return
-		}
-		match := vicWorkbookNameRe.FindStringSubmatch(path.Base(candidate.Path))
-		if match == nil {
-			return
-		}
-		start, _ := strconv.Atoi(match[1])
-		end, _ := strconv.Atoi(match[2])
-		if end > bestEnd || (bestURL != "" && end == bestEnd && start > bestStart) {
-			bestURL = candidate.String()
-			bestStart, bestEnd = start, end
-		}
-	})
-
 	if bestURL == "" {
-		return "", fmt.Errorf("no same-host houses-by-suburb annual workbook newer than pinned %d fallback found", fallbackEnd)
+		return "", fmt.Errorf("DataVic catalogue has no official annual house workbook")
 	}
 	return bestURL, nil
 }
 
-func fetchVICSuburbWorkbook(ctx context.Context, fetcher vicFetcher) ([]byte, error) {
-	doc, finalURL, discoveryErr := fetcher.FetchHTML(ctx, vicListingPageURL)
-	discoveredURL := ""
-	if discoveryErr == nil {
-		discoveredURL, discoveryErr = selectVICWorkbookURL(doc, finalURL)
+func ingestVICSuburbMedians(ctx context.Context) ([]Observation, error) {
+	client := &http.Client{
+		Timeout:       45 * time.Second,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
 	}
-
-	var attemptErrors []error
-	if discoveryErr != nil {
-		attemptErrors = append(attemptErrors, fmt.Errorf("discover VIC workbook: %w", discoveryErr))
-	} else {
-		body, err := fetchVICWorkbook(ctx, fetcher, discoveredURL)
-		if err == nil {
-			return body, nil
-		}
-		attemptErrors = append(attemptErrors, fmt.Errorf("fetch discovered VIC workbook %s: %w", discoveredURL, err))
-		if discoveredURL == vicXLSXURL {
-			return nil, fmt.Errorf("fetch VIC suburb workbook: %w", errors.Join(attemptErrors...))
-		}
-	}
-
-	body, err := fetchVICWorkbook(ctx, fetcher, vicXLSXURL)
-	if err == nil {
-		return body, nil
-	}
-	attemptErrors = append(attemptErrors, fmt.Errorf("fetch fallback VIC workbook %s: %w", vicXLSXURL, err))
-	return nil, fmt.Errorf("fetch VIC suburb workbook: %w", errors.Join(attemptErrors...))
+	return readVICSuburbMedians(ctx, client)
 }
 
-func fetchVICWorkbook(ctx context.Context, fetcher vicFetcher, workbookURL string) ([]byte, error) {
-	body, _, err := fetcher.FetchBytes(ctx, workbookURL, xlsxAccept)
+func readVICSuburbMedians(ctx context.Context, client *http.Client) ([]Observation, error) {
+	catalogue, err := readVICResource(ctx, client, vicCatalogueURL, "application/json", 2<<20)
+	if err != nil {
+		return nil, fmt.Errorf("DataVic catalogue: %w", err)
+	}
+	workbook, err := selectVICWorkbook(catalogue)
 	if err != nil {
 		return nil, err
 	}
-	if err := validateVICXLSX(body); err != nil {
-		return nil, fmt.Errorf("response did not return a valid xlsx (%d bytes): %w", len(body), err)
+	data, err := readVICResource(ctx, client, workbook, xlsxAccept, 32<<20)
+	if err != nil {
+		return nil, fmt.Errorf("DataVic annual workbook: %w", err)
 	}
-	return body, nil
+	return parseVICSuburbMedians(data)
 }
 
-func validateVICXLSX(body []byte) error {
-	workbook, err := excelize.OpenReader(bytes.NewReader(body))
+func readVICResource(ctx context.Context, client *http.Client, resource, accept string, limit int64) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, resource, nil)
 	if err != nil {
-		return fmt.Errorf("open xlsx: %w", err)
+		return nil, err
 	}
-	if err := workbook.Close(); err != nil {
-		return fmt.Errorf("close xlsx: %w", err)
+	req.Header.Set("Accept", accept)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("response exceeds %d bytes", limit)
+	}
+	return data, nil
 }
 
 // parseVICSuburbMedians decodes the wide suburb×year sheet into annual median
