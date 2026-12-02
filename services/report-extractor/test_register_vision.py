@@ -315,10 +315,20 @@ class TestGeminiReplyShapes(unittest.TestCase):
 
     def test_nil_marker_expands_and_is_kept(self):
         from register_vision import _expand_compact
-        rows = _expand_compact([{"p": 1, "i": 4, "h": "c", "n": 1}])
+        rows = _expand_compact([{"p": 1, "i": 4, "h": "c", "k": "b", "n": 1}])
         self.assertEqual(rows[0]["declared_text"], "Not Applicable")
         self.assertEqual(rows[0]["holder"], "dependent children")
         self.assertEqual(rows[0]["secondary_text"], "")
+
+
+    def test_compact_preserves_and_requires_change_types(self):
+        from register_vision import VisionError, _expand_compact
+        row = {"p": 2, "i": 7, "h": "s", "d": "sample"}
+        expanded = _expand_compact([{**row, "k": k} for k in ("b", "a", "d")])
+        self.assertEqual([r["change_type"] for r in expanded], ["declared", "addition", "deletion"])
+        for bad in (row, {**row, "k": "unknown"}):
+            with self.assertRaises(VisionError):
+                _expand_compact([bad])
 
 
 def test_a_page_the_size_of_a_photo_is_rendered_within_the_pixel_cap(tmp_path):
