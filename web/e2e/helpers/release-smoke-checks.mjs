@@ -63,18 +63,18 @@ export const pageScenarios = [
     requiredText: [/Year in Review/i, /ASX Short Selling/i, /Top Shorted Stocks/i],
   },
   {
-    // Guards the July 2026 all-"Other" regression: when the industry data
-    // fetch silently degrades, the page renders ONLY an "Other" group and no
-    // real industry name appears. At least one of the perennially-largest
-    // industries must be present for the release to promote.
+    // The workspace hydrates into a teaser for this signed-out browser.
+    // Require a real industry in the teaser to retain the all-"Other" guard.
     path: "/industry-intelligence",
     requiredText: [
       /Industry Intelligence/i,
-      /Top Shorts In This Industry/i,
-      /Industry ranking/i,
-      /Create daily alert/i,
-      /Materials|Financial Services|Energy|Health Care|Software|Pharmaceuticals|Capital Goods/i,
+      /Industry intelligence is a signed-in workspace/i,
+      /^Covers [^\n]*\b(?:Materials|Financial Services|Energy|Health Care|Software|Pharmaceuticals|Capital Goods)\b/im,
     ],
+    requiredLink: {
+      name: "Sign in to open the workspace",
+      href: "/signin?callbackUrl=%2Findustry-intelligence",
+    },
   },
 ];
 
@@ -155,7 +155,7 @@ async function assertManualCloudflareRumBeacon(page, path) {
 
 /**
  * @param {import("@playwright/test").Page} page
- * @param {{path: string, requiredText: RegExp[]}} scenario
+ * @param {{path: string, requiredText: RegExp[], requiredLink?: {name: string, href: string}}} scenario
  */
 export async function checkPage(page, scenario) {
   const guards = attachPageGuards(page);
@@ -173,6 +173,13 @@ export async function checkPage(page, scenario) {
   }
   for (const forbidden of forbiddenPageText) {
     assert.doesNotMatch(text, forbidden, `${scenario.path} contains forbidden text ${forbidden}`);
+  }
+
+  if (scenario.requiredLink) {
+    const { name, href } = scenario.requiredLink;
+    const link = page.getByRole("link", { name, exact: true });
+    await link.waitFor({ state: "visible", timeout: 5_000 });
+    assert.equal(await link.getAttribute("href"), href, `${scenario.path} sign-in link has an unexpected href`);
   }
 
   if (process.env.EXPECT_MANUAL_CLOUDFLARE_RUM === "1") {

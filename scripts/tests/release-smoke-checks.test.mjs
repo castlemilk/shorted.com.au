@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkApiEdge, checkSitemap, pageScenarios } from "../../web/e2e/helpers/release-smoke-checks.mjs";
+import { checkApiEdge, checkPage, checkSitemap, pageScenarios } from "../../web/e2e/helpers/release-smoke-checks.mjs";
 
 const app = "https://preview.example";
 const api = "https://api.example";
@@ -10,13 +10,41 @@ const response = (body, headers = {}) => ({
   text: async () => body,
 });
 
-test("industry intelligence requires real data, ranking, and alert text", () => {
-  const industry = pageScenarios.find(({ path }) => path === "/industry-intelligence");
-  const shell = "Industry Intelligence Top Shorts In This Industry Industry ranking Create daily alert";
-  const matches = (text) => industry.requiredText.every((pattern) => pattern.test(text));
-  assert.equal(matches(shell + " Other"), false);
-  assert.equal(matches("Industry Intelligence Materials"), false);
-  assert.equal(matches(shell + " Materials"), true);
+const industry = pageScenarios.find(({ path }) => path === "/industry-intelligence");
+const teaser = "Industry Intelligence\nIndustry intelligence is a signed-in workspace\nCovers Materials";
+const signInHref = "/signin?callbackUrl=%2Findustry-intelligence";
+
+function industryPage(text, href) {
+  return {
+    on() {},
+    goto: async () => ({ status: () => 200 }),
+    waitForFunction: async (_predicate, patterns) => {
+      assert.ok(patterns.every(({ source, flags }) => new RegExp(source, flags).test(text)), "page not ready");
+    },
+    locator: () => ({ innerText: async () => text }),
+    getByRole(role, options) {
+      assert.equal(role, "link");
+      assert.deepEqual(options, { name: "Sign in to open the workspace", exact: true });
+      return {
+        waitFor: async ({ state }) => {
+          assert.equal(state, "visible");
+          assert.ok(href, "link not visible");
+        },
+        getAttribute: async () => href,
+      };
+    },
+  };
+}
+
+test("industry release smoke requires the hydrated teaser and a real industry", async () => {
+  await checkPage(industryPage(teaser, signInHref), industry);
+  await assert.rejects(checkPage(industryPage(teaser.replace("Materials", "Other") + "\nEnergy news in the footer", signInHref), industry), /page not ready/);
+  await assert.rejects(checkPage(industryPage("Industry Intelligence Materials Top Shorts In This Industry Industry ranking Create daily alert", signInHref), industry), /page not ready/);
+});
+
+test("industry release smoke rejects a missing or incorrect sign-in destination", async () => {
+  await assert.rejects(checkPage(industryPage(teaser), industry), /link not visible/);
+  await assert.rejects(checkPage(industryPage(teaser, "/signin?callbackUrl=%2Ftop"), industry), /unexpected href/);
 });
 
 const sitemapChildren = ["core", "shorts", "reports", "housing", "politicians", "ownership"];
