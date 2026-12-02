@@ -34,8 +34,18 @@ const ownershipHistoryLimit = 100
 // withholdingOutcomes withhold a notice that was read or could not be read.
 // not_a_notice and fetch_error are documents, not withheld notices: they sit in
 // the overview's breakdown and never in a stock's withheld count.
+//
+// unsupported_format is a notice under the substantial holding regime that
+// started on 4 December 2026 (issue #971): the notices job holds every
+// Australian notice announced from that date, and any layout of the new forms it
+// recognises, until a reader for them exists. It is a real notice the register
+// does not show, so it is withheld, never set aside.
+//
+// The web's WITHHOLDING_OUTCOMES (web/src/@/lib/ownership/kinds.ts) is the same
+// list in the same order; kinds.test.ts reads this file and fails when they drift.
 var withholdingOutcomes = []string{
 	"no_text", "no_voting_power", "implausible", "ambiguous_target", "no_holder", "inconsistent_votes",
+	"unsupported_format",
 }
 
 // errOwnershipUniverseExpired is a build that finished past its own expiry. It

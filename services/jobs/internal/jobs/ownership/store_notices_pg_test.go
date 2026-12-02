@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -63,6 +64,11 @@ func TestNoticeSelectionsAgainstPostgres(t *testing.T) {
 			('u-share-b', 'MQG', current_date - 3, 'Becoming a substantial holder ')`,
 		`INSERT INTO substantial_holder_notice_attempts (announcement_url, stock_code, outcome, parser_version, attempts)
 			VALUES ('u-share-a', 'MQG', 'parsed', 3, 1), ('u-share-b', 'MQG', 'parsed', 3, 1)`,
+		// A notice held under the new regime (unsupported_format, #971), under ASX's new
+		// headline, recorded long enough ago for any retry rule to reach it.
+		`INSERT INTO asx_announcements VALUES ('u-held', 'MQG', current_date - 20, 'Substantial Holding Notice')`,
+		`INSERT INTO substantial_holder_notice_attempts (announcement_url, stock_code, outcome, parser_version, attempts, attempted_at)
+			VALUES ('u-held', 'MQG', 'unsupported_format', ` + strconv.Itoa(noticeParserVersion) + `, 1, now() - interval '30 days')`,
 	} {
 		if _, err := tx.Exec(ctx, stmt); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
@@ -127,6 +133,26 @@ func TestNoticeSelectionsAgainstPostgres(t *testing.T) {
 	pending := selectAll(pendingNoticesSQL, 10, "2025-01-01", noticeParserVersion, staleOutcomes(noticeParserVersion))
 	if len(pending) != 1 || pending["u-new"].PriorVersion != 0 || pending["u-new"].PriorOutcome != "" {
 		t.Errorf("pending notices = %v, want only the new notice with no prior attempt", keys(pending))
+	}
+
+	// A held notice is neither retried by the nightly pass (asserted above: only u-new is
+	// pending, though u-held's attempt is 30 days old) nor read by resolve-unavailable. The
+	// reader for the new regime reopens it on purpose: a later parser version that lists
+	// unsupported_format among the outcomes it changed selects it, and nothing else old.
+	if _, ok := resolvable["u-held"]; ok {
+		t.Error("resolve-unavailable selected a held notice")
+	}
+	reopened := selectAll(pendingNoticesSQL, 10, "2025-01-01", noticeParserVersion+1, []string{string(outcomeUnsupportedFormat)})
+	held, ok := reopened["u-held"]
+	if !ok || len(reopened) != 2 || reopened["u-new"].URL == "" {
+		t.Fatalf("a later version listing unsupported_format selected %v, want u-held and u-new", keys(reopened))
+	}
+	if held.PriorOutcome != string(outcomeUnsupportedFormat) || held.PriorVersion != noticeParserVersion || held.Headline != "Substantial Holding Notice" {
+		t.Errorf("reopened held notice = %+v", held)
+	}
+	// A later version that does not list it leaves the hold alone.
+	if again := selectAll(pendingNoticesSQL, 10, "2025-01-01", noticeParserVersion+1, []string{outcomeAmbiguousTarget}); len(again) != 1 || again["u-new"].URL == "" {
+		t.Errorf("a later version that changed other outcomes selected %v, want only u-new", keys(again))
 	}
 
 	// The shared-headline guard: the feed holds both of MQG's notices of the day
