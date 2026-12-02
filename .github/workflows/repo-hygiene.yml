@@ -339,4 +339,14 @@ jobs:
         env:
           GOPRIVATE: github.com/skunkworq/*
           BUF_TOKEN: ${{ secrets.BUF_TOKEN }}
-        run: node --test scripts/tests/openapi-drift.test.mjs
+        # A token the BSR rejects (expired or revoked) is worse than none: buf
+        # refuses to run at all ("BUF_TOKEN ... is not valid for buf.build"),
+        # and every pull request failed this check on 2026-12-02. Fall back to
+        # an anonymous pull, which works unless the runner is rate limited,
+        # and say so in the log so the secret gets replaced.
+        run: |
+          if [ -n "${BUF_TOKEN:-}" ] && ! buf registry whoami buf.build >/dev/null 2>&1; then
+            echo "::warning::BUF_TOKEN was rejected by buf.build; generating anonymously. Replace the BUF_TOKEN secret."
+            unset BUF_TOKEN
+          fi
+          node --test scripts/tests/openapi-drift.test.mjs
