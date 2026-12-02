@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/castlemilk/shorted.com.au/services/jobs/internal/runner"
 	"github.com/castlemilk/shorted.com.au/services/pkg/stealthhttp"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -37,6 +38,7 @@ func ResolveGoogleNews(ctx context.Context, db *pgxpool.Pool, opts ResolveGoogle
 	if opts.Concurrency <= 0 {
 		opts.Concurrency = 4
 	}
+	opts.Concurrency = runner.Workers(ctx, opts.Concurrency)
 	if opts.Limit <= 0 {
 		opts.Limit = 500
 	}

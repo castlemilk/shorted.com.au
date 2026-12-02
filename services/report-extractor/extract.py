@@ -118,7 +118,8 @@ def resolve_gemini_run_budget(
     max_workers = _positive_int_env(max_workers_env, default_max_workers)
 
     guarded_limit = max_items if limit <= 0 or limit > max_items else limit
-    guarded_workers = min(max(workers, 1), max_workers)
+    fleet_ceiling = _positive_int_env("SHORTED_MAX_WORKERS", max_workers)
+    guarded_workers = min(max(workers, 1), max_workers, fleet_ceiling)
     return guarded_limit, guarded_workers
 
 
