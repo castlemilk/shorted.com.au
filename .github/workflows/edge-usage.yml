@@ -1,0 +1,21 @@
+name: Shorted edge consumption
+on:
+  schedule:
+    - cron: '9 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  snapshot:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate the aggregate writer
+        run: python3 -m unittest discover -s scripts/observability -p test_edge_usage.py
+      - name: Publish the completed hour to the private Shorted usage table
+        env:
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+        run: python3 scripts/observability/edge_usage.py
