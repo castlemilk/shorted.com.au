@@ -94,4 +94,47 @@ describe("/api/community/reports", () => {
       userId: "user-123",
     });
   });
+
+  it("acknowledges a report without returning the reporter's account id", async () => {
+    (auth as jest.Mock).mockResolvedValue({
+      user: { id: "private-firebase-uid" },
+    });
+    (createCommunityReport as jest.Mock).mockResolvedValue({
+      id: "report-1",
+      stockCode: "BHP",
+      targetType: "thread",
+      targetId: "thread-1",
+      reason: "spam",
+      details: "Repeated pump messages",
+      userId: "private-firebase-uid",
+      status: "open",
+      createdAt: new Date("2026-11-10T00:00:00Z"),
+      updatedAt: new Date("2026-11-10T00:00:00Z"),
+    });
+
+    const response = await POST(
+      new NextRequest("http://localhost:3020/api/community/reports", {
+        method: "POST",
+        body: JSON.stringify({
+          stockCode: "BHP",
+          targetType: "thread",
+          targetId: "thread-1",
+          reason: "spam",
+        }),
+      }),
+    );
+    const text = await response.text();
+
+    expect(response.status).toBe(201);
+    expect(JSON.parse(text)).toEqual({
+      report: {
+        id: "report-1",
+        stockCode: "BHP",
+        targetType: "thread",
+        targetId: "thread-1",
+        status: "open",
+      },
+    });
+    expect(text).not.toContain("private-firebase-uid");
+  });
 });

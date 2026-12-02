@@ -29,6 +29,17 @@ POST response cannot expose it after sign-out or account switching. A refresh
 replaces persisted replies with current server data. A full load or direct
 navigation reads saved replies from the store.
 
+## Identity contract
+
+A stored author keeps the account id and a display name; an account email is
+never used as a name. Every response and every client component prop carries
+only `author.displayName`, and the projection replaces a stored name that looks
+like an email, a URL, markup or the account id with "Community member", so
+records written before this change are covered without rewriting them. Vote
+and report responses acknowledge the action without the caller's account id.
+`__tests__/public-boundary-source.test.ts` fails when a new reader outside
+this directory skips the projection.
+
 ## Caching and cost
 
 Community status can currently change without a guaranteed application cache
