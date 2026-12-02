@@ -109,6 +109,20 @@ go through fetch, classify, extract and load as described below. A failed
 request stops the batch. The listing timestamp and discovery alarm keep tracking
 the most recent successful directory read.
 
+## Cross-check the current House directory
+
+Run `python scripts/check_house_register_snapshot.py` with the collector's
+`DATABASE_URL` and psycopg2 available. The command reads the production
+House manifest and compares its canonical statement URLs and SHA-256 hashes with
+one immutable revision of the [ANU Cybernetic Studio's Peculiar Interests dataset](https://github.com/ANUcybernetics/peculiar-interests).
+It reports the revision, publication time, roster differences and changed PDF
+URLs. It exits nonzero on a mismatch, a snapshot older than 28 days, or
+unavailable evidence. A difference can also mean the official PDF changed
+after ANU's snapshot. Verify the source bytes before replacing a document.
+
+This check covers the 48th House. The separate discovery sentinel below covers
+the full crawl. Reading a snapshot leaves the direct discovery clock intact.
+
 ## The freshness sentinel
 
 `.github/workflows/register-freshness.yml` runs `-mode register-freshness` as a
