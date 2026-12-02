@@ -557,3 +557,34 @@ func TestOwnershipRpcsWithoutAStoreAnswerAsBefore(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, stock.Msg.Summary)
 }
+
+// A notice held under the substantial holding regime that started on 4 December
+// 2026 (unsupported_format, issue #971) is a withheld notice: it counts in a
+// stock's withheld figure beside the six older outcomes. Documents that are not
+// withheld notices (not a form, not yet downloaded, not available from ASX) and
+// parsed notices never do.
+func TestWithheldListedCountsNoticesHeldUnderTheNewRegime(t *testing.T) {
+	u := &ownershipUniverse{attemptsByStock: map[string]map[string]int{
+		"ZIP": {"unsupported_format": 3, "no_text": 1, "not_a_notice": 5, "fetch_error": 2, "unavailable": 4, "parsed": 9},
+		"BHP": {"unsupported_format": 2},
+		"CBA": {"not_a_notice": 1, "parsed": 2},
+	}}
+	if got := u.withheldListed("ZIP"); got != 4 {
+		t.Errorf("ZIP withheld = %d, want 4 (3 held under the new regime + 1 scan)", got)
+	}
+	if got := u.withheldListed("BHP"); got != 2 {
+		t.Errorf("BHP withheld = %d, want 2", got)
+	}
+	if got := u.withheldListed("CBA"); got != 0 {
+		t.Errorf("CBA withheld = %d, want 0", got)
+	}
+	want := []string{"no_text", "no_voting_power", "implausible", "ambiguous_target", "no_holder", "inconsistent_votes", "unsupported_format"}
+	if len(withholdingOutcomes) != len(want) {
+		t.Fatalf("withholdingOutcomes = %v, want %v", withholdingOutcomes, want)
+	}
+	for i, o := range want {
+		if withholdingOutcomes[i] != o {
+			t.Fatalf("withholdingOutcomes = %v, want %v", withholdingOutcomes, want)
+		}
+	}
+}

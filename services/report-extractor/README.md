@@ -101,7 +101,19 @@ to a second reader, under the same consensus as the director trades (`director_d
   adds the column.
 - **Selection.** Attempts with outcome `no_text`, `no_voting_power` or `no_holder` and
   `read_by = 'parser'`, largest company first (`company-metadata.market_cap`), optionally only
-  notices announced on or after `--since`.
+  notices announced on or after `--since`, and never a notice announced after `--until`
+  (default and maximum `2026-12-03`).
+- **The new regime is held (issue #971).** The substantial holding regime changed on 4 December
+  2026 (the new Substantial Holding Notice; transitional Forms 603/604/605 until 3 June 2027).
+  This reader reads only the legacy forms, and a legacy-shaped reading of a new notice can be
+  wrong while passing every check (an SHN's total votes row agrees with ASIC's share count; a
+  transitional 604 under 5% is not a cessation when derivatives keep the holder substantial). So
+  the selection stops at `LAST_LEGACY_DAY`, `--until` later than it is refused (exit 2), a run
+  skips any such candidate without fetching it (`held_new_regime`), and `validate_notice` and
+  `extract()` refuse one as `unsupported_format` before any model call, whatever its layout.
+  `REFORM_COMMENCEMENT` is the Go job's `reformCommencement` (`notice_commencement.go`), pinned
+  by `test_notice_reform.py`. The date is ASX's own announcement date (Sydney), compared as a
+  date. Neither bound moves until a reader for the new forms exists.
 
 Hand run (dry run by default: it prints what it would write and writes nothing):
 

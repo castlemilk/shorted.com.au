@@ -502,6 +502,15 @@ func (p *noticePass) process(ctx context.Context, pending []pendingNotice, resol
 			return
 		}
 		notice, parsed, parseDetail := parseSubstantialNotice(text, n.Headline)
+		if held, why := commencementHold(n.AnnouncedOn, text, parsed); held {
+			// The commencement belt (reformCommencement, #971): an Australian notice
+			// announced under the new regime is never turned into a holding by the
+			// legacy reader, even one it read without complaint. It is filed under the
+			// company its target names, as every refusal is.
+			code, _ := resolveTarget(n, notice.CompanyName, companies, live)
+			record(n, code, string(outcomeUnsupportedFormat), why)
+			return
+		}
 		if parsed != outcomeParsed {
 			// A refusal is filed under the company its target names, as a parsed notice
 			// is. Without this a listed holder's notice about another company (CBA's
