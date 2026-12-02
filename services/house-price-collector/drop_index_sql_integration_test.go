@@ -85,15 +85,9 @@ func TestCapitulationExcludesStaleDelistEvents_Integration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	defer pool.Close()
+	pool := isolatedListingPool(t, dsn)
 
 	if _, err := pool.Exec(ctx, `
-		DROP TABLE IF EXISTS property_price_events;
-		DROP TABLE IF EXISTS property_listings;
 		CREATE TABLE property_listings (id BIGINT PRIMARY KEY, last_seen_at TIMESTAMPTZ NOT NULL);
 		CREATE TABLE property_price_events (
 		  id BIGSERIAL PRIMARY KEY, listing_pk BIGINT NOT NULL,

@@ -771,26 +771,38 @@ test-indexsync-pg: test-integration-images
 	cd jobs && GOWORK=off CGO_ENABLED=0 INDEXSYNC_TESTCONTAINERS=1 \
 		go test -count=1 -tags=testcontainers -run IndexSyncPG ./internal/jobs/marketdata/
 
-# Alerts evaluator end-to-end suite (services/jobs/internal/jobs/alerts) and the
-# shorts API's alert store tests (services/shorts/internal/store/shorts, -tags=integration).
-# ALERTS_E2E_TESTCONTAINERS=1 with -tags=testcontainers has each test binary start one
-# postgres:15-alpine container through testcontainers, the mechanism test-integration-ci
-# uses, and remove it on exit. The tag keeps testcontainers out of a plain go test.
-# Those runners use the host's Docker daemon, so a port published on 127.0.0.1 inside
-# the runner is not reachable; this target therefore never connects to 127.0.0.1. To
-# run against a server you started, set ALERTS_TEST_DATABASE_URL (jobs) or
-# SHORTS_TEST_POSTGRES_URL (store) instead of the opt-in.
-#
-# The image is prefetched with retries first, as test-integration-ci does. CGO is off:
-# testcontainers pulls in gopsutil, whose cgo init crashes a macOS test binary before
-# any test runs.
-.PHONY: test-alerts-e2e
+# Store tests start one shared postgres:15-alpine container per Go test binary.
+# Every fixture still creates and drops its own database. Keep these selectors
+# shared with the focused targets so local and deploy coverage stay in sync.
+ALERT_STORE_TESTS = Alert|ReportWindow|ResumingADuplicate|CanonicalIndustry|StockCodeKnown|RecordResendFeedback
+STRATEGY_SAVES_STORE_TESTS = StrategySaves|StrategyBacktestQueue|StrategyStatusCarries|StrategyStatusCompletion|BacktestReaders|BacktestTrade|PaperReads
+MARKET_MOVES_STORE_TESTS = MarketMoves
+STRATEGY_SNAPSHOT_STORE_TESTS = StrategySnapshot|StrategySignalEvents|StrategyDataStatus
+
+# CGO is off because gopsutil's cgo init can crash a macOS test binary.
+SHORTS_STORE_TEST = GOWORK=off CGO_ENABLED=0 go test -count=1 -tags=integration,testcontainers
+SHORTS_STORE_PKG = ./shorts/internal/store/shorts/
+
+.PHONY: test-shorts-store-pg
+test-shorts-store-pg: test-integration-images
+	@ALERTS_E2E_TESTCONTAINERS=1 STRATEGY_SAVES_TESTCONTAINERS=1 STRATEGY_ADMIN_TESTCONTAINERS=1 \
+		MARKET_MOVES_TESTCONTAINERS=1 STRATEGY_SNAPSHOT_TESTCONTAINERS=1 \
+		$(SHORTS_STORE_TEST) -run '$(ALERT_STORE_TESTS)|$(STRATEGY_SAVES_STORE_TESTS)|$(MARKET_MOVES_STORE_TESTS)|$(STRATEGY_SNAPSHOT_STORE_TESTS)' $(SHORTS_STORE_PKG)
+
+# Alerts evaluator runs in the jobs module with its own container. The local
+# target combines it with the alerts store tests as before. For an existing
+# disposable server, use ALERTS_TEST_DATABASE_URL (jobs) or
+# SHORTS_TEST_POSTGRES_URL (store).
+.PHONY: test-alerts-e2e test-alerts-job-e2e
 test-alerts-e2e: test-integration-images
-	@set -e; \
-	GOWORK=off CGO_ENABLED=0 ALERTS_E2E_TESTCONTAINERS=1 \
-		go test -count=1 -tags=integration,testcontainers -run 'Alert|ReportWindow' ./shorts/internal/store/shorts/; \
-	cd jobs && GOWORK=off CGO_ENABLED=0 ALERTS_E2E_TESTCONTAINERS=1 \
-		go test -count=1 -tags=testcontainers -run TestAlertsE2E ./internal/jobs/alerts/
+	@ALERTS_E2E_TESTCONTAINERS=1 $(SHORTS_STORE_TEST) -run '$(ALERT_STORE_TESTS)' $(SHORTS_STORE_PKG)
+	@$(ALERTS_JOB_TEST)
+
+test-alerts-job-e2e: test-integration-images
+	@$(ALERTS_JOB_TEST)
+
+ALERTS_JOB_TEST = cd jobs && GOWORK=off CGO_ENABLED=0 ALERTS_E2E_TESTCONTAINERS=1 \
+	go test -count=1 -tags=testcontainers -run TestAlertsE2E ./internal/jobs/alerts/
 
 # The strategy capture suite (migration 000155): the vintage trigger and its replay, and the ingest writer's
 # SQL, against a throwaway postgres:15 container. Gates the deploy beside test-alerts-e2e.
@@ -848,9 +860,8 @@ test-strategies-backtest-pg: test-integration-images
 # STRATEGY_SAVES_TEST_DATABASE_URL uses a server you started.
 .PHONY: test-strategy-saves-pg
 test-strategy-saves-pg: test-integration-images
-	@set -e; \
-	GOWORK=off CGO_ENABLED=0 STRATEGY_SAVES_TESTCONTAINERS=1 STRATEGY_ADMIN_TESTCONTAINERS=1 \
-		go test -count=1 -tags=integration,testcontainers -run 'StrategySaves|StrategyBacktestQueue|StrategyStatusCarries|StrategyStatusCompletion' ./shorts/internal/store/shorts/
+	@STRATEGY_SAVES_TESTCONTAINERS=1 STRATEGY_ADMIN_TESTCONTAINERS=1 \
+		$(SHORTS_STORE_TEST) -run '$(STRATEGY_SAVES_STORE_TESTS)' $(SHORTS_STORE_PKG)
 
 # The market-moves store (migration 000160): the upsert's revision and unchanged paths, the final
 # retraction, the subject and cap refusals, two first posts of one key, the list's filters and keyset
@@ -858,9 +869,8 @@ test-strategy-saves-pg: test-integration-images
 # Gates the deploy: the handler tests fake the store. SHORTS_TEST_POSTGRES_URL uses a server you started.
 .PHONY: test-market-moves-pg
 test-market-moves-pg: test-integration-images
-	@set -e; \
-	GOWORK=off CGO_ENABLED=0 MARKET_MOVES_TESTCONTAINERS=1 \
-		go test -count=1 -tags=integration,testcontainers -run 'MarketMoves' ./shorts/internal/store/shorts/
+	@MARKET_MOVES_TESTCONTAINERS=1 \
+		$(SHORTS_STORE_TEST) -run '$(MARKET_MOVES_STORE_TESTS)' $(SHORTS_STORE_PKG)
 
 # The daily snapshot's API reads (migration 000156) against a throwaway postgres:15 container: the newest
 # completed session and the one before it, the unmigrated fallback, canonical and live-only signal events and
@@ -868,9 +878,8 @@ test-market-moves-pg: test-integration-images
 # you started.
 .PHONY: test-strategy-snapshot-pg
 test-strategy-snapshot-pg: test-integration-images
-	@set -e; \
-	GOWORK=off CGO_ENABLED=0 STRATEGY_SNAPSHOT_TESTCONTAINERS=1 \
-		go test -count=1 -tags=integration,testcontainers -run 'StrategySnapshot|StrategySignalEvents|StrategyDataStatus' ./shorts/internal/store/shorts/
+	@STRATEGY_SNAPSHOT_TESTCONTAINERS=1 \
+		$(SHORTS_STORE_TEST) -run '$(STRATEGY_SNAPSHOT_STORE_TESTS)' $(SHORTS_STORE_PKG)
 
 # The strategy feature parity suite (services/pkg/strategy/features): the Go port of
 # mv_price_features and mv_market_regime against migration 000130's own views, at fixed
@@ -928,11 +937,10 @@ test.coverage:
 test.shorts:
 	go test ./shorts/... -v
 
+.PHONY: test.topshorts.integration
 test.topshorts.integration:
-	@echo "🧪 Running top shorts integration tests with testcontainers..."
-	@echo "⚠️  This requires Docker to be running"
-	@echo ""
-	cd shorts && go test -v -run TestFetchTimeSeriesData ./internal/store/shorts/ -timeout=5m
+	@echo "Running top-shorts and sparkline store tests with disposable PostgreSQL"
+	TOP_SHORTS_REQUIRE_TEST_FIXTURE=1 $(SHORTS_STORE_TEST) -v -short=false -timeout=5m -run '^Test(FetchTimeSeriesData|TopShorts)' $(SHORTS_STORE_PKG)
 
 test.integration:
 	@echo "🧪 Running all integration tests (including market-data)..."

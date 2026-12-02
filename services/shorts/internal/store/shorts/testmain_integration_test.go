@@ -9,8 +9,7 @@ import (
 	"github.com/castlemilk/shorted.com.au/services/pkg/testpostgres"
 )
 
-// TestMain removes the container the alert store tests start under
-// ALERTS_E2E_TESTCONTAINERS=1. It starts nothing itself.
+// TestMain removes the shared Postgres container if a store fixture started it.
 func TestMain(m *testing.M) {
 	os.Exit(testpostgres.Main(m))
 }

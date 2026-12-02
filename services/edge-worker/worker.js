@@ -571,27 +571,23 @@ const worker = {
       }
       const ttl = resolveShortsTtl(path, defaults);
       const cacheVersion = await getCacheVersion(env);
-      let hotKey = null;
-
-      // Try hot cache first (only for GET-equivalent read-only requests)
-      if (request.method === "POST") {
-        hotKey = await buildHotCacheKey(request, path, cacheVersion);
-        const hot = getHot(request, hotKey);
-        if (hot) {
-          const resp = new Response(hot.body, {
-            status: 200,
-            headers: { "Content-Type": hot.contentType },
-          });
-          stampEdgeHeaders(resp, "HOT");
-          return withEdgeAnalytics(request, env, resp, "shorts", ttl, started);
-        }
+      const cacheBody = await readCacheBody(request);
+      const hotKey = `${cacheVersion}:${path}:${cacheBody.hash}`;
+      const hot = getHot(request, hotKey);
+      if (hot) {
+        const resp = new Response(hot.body, {
+          status: 200,
+          headers: { "Content-Type": hot.contentType },
+        });
+        stampEdgeHeaders(resp, "HOT");
+        return withEdgeAnalytics(request, env, resp, "shorts", ttl, started);
       }
 
-      const result = await handleCachedRequest(request, url, env, ctx, shortsApiOrigin, ttl, cacheVersion);
+      const result = await handleCachedRequest(request, url, env, ctx, shortsApiOrigin, ttl, cacheVersion, cacheBody);
 
       // After a successful origin fetch, populate hot cache for top shorts + stocks
       // Only for read-only requests that were cache misses
-      if (result.headers.get("X-Shorted-Cache") === "MISS" && request.method === "POST" && hotKey) {
+      if (result.headers.get("X-Shorted-Cache") === "MISS") {
         try {
           // Clone response body before it's consumed
           const body = await result.clone().arrayBuffer();
@@ -2326,7 +2322,8 @@ async function handlePublicEdgeRead(request, url, env, ctx, defaults, shortsApiO
   const ttl = positiveInt(defaults.cacheTtlPublicDaily, 3600);
   const staleTtl = positiveInt(defaults.cacheTtlPublicStale, 86400);
   const cacheVersion = await getCacheVersion(env);
-  const hotKey = await buildHotCacheKey(rpcRequest, route.path, cacheVersion);
+  const cacheBody = await readCacheBody(rpcRequest);
+  const hotKey = `${cacheVersion}:${route.path}:${cacheBody.hash}`;
   const hot = getHot(rpcRequest, hotKey);
   if (hot) {
     const response = new Response(hot.body, {
@@ -2338,7 +2335,7 @@ async function handlePublicEdgeRead(request, url, env, ctx, defaults, shortsApiO
     return response;
   }
 
-  const response = await handleCachedRequest(rpcRequest, rpcUrl, env, ctx, origin, ttl, cacheVersion);
+  const response = await handleCachedRequest(rpcRequest, rpcUrl, env, ctx, origin, ttl, cacheVersion, cacheBody);
   const cacheStatus = response.headers.get("X-Shorted-Cache");
   if (response.ok && ["MISS", "HIT", "KV"].includes(cacheStatus || "")) {
     try {
@@ -2828,42 +2825,22 @@ export function resolveShortsTtl(path, defaults) {
 }
 
 /**
- * Build a cache key suffix for the in-memory hot cache.
- * Only allowlisted public reads reach this function (see isCacheableRpc).
- * For POST requests the raw body bytes are hashed with SHA-256, so each
- * distinct request body gets its own entry.
- */
-async function buildHotCacheKey(request, path, cacheVersion = DEFAULT_CACHE_VERSION) {
-  if (request.method === "POST") {
-    const bodyHash = await hashRequestBody(request);
-    return `${cacheVersion}:${path}:${bodyHash}`;
-  }
-  return `${cacheVersion}:${path}`;
-}
-
-/**
  * Handle a cacheable request: hot cache -> Cache API -> KV -> origin.
  * KV is checked on Cache API miss for pre-warmed endpoints.
  * This means users get KV responses even when CF cache has expired between pre-warms.
  */
-async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cacheVersion) {
+async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cacheVersion, cacheBody) {
   const path = url.pathname;
   // Only allowlisted, caller-invariant reads are stored on any tier. Every
   // other request passes through to its origin, uncached.
   if (!isCacheableRpc(request, path)) {
     return proxyWithHeaders(request, origin, "BYPASS", env);
   }
-  let requestBody = undefined;
-
   try {
     const activeCacheVersion = cacheVersion || await getCacheVersion(env);
-    let kvKey = null; // declared early so both KV-hit and MISS branches can use it
-    requestBody = request.method !== "GET" && request.method !== "HEAD"
-      ? await request.clone().arrayBuffer()
-      : undefined;
-    const freshBody = () => requestBody ? requestBody.slice(0) : undefined;
+    cacheBody ??= await readCacheBody(request);
     const cache = caches.default;
-    const cacheKey = await buildCacheKey(request, url, activeCacheVersion);
+    const cacheKey = buildCacheKey(url, activeCacheVersion, cacheBody.hash);
 
     // Check edge cache (fastest, per-PoP)
     const cached = await cache.match(cacheKey);
@@ -2875,7 +2852,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
 
     // Cache miss — check KV if this is a pre-warmed endpoint
     // KV is globally consistent: any PoP can read the same pre-warmed data
-    kvKey = await buildKvCacheKey(request, path, activeCacheVersion);
+    const kvKey = isKvCacheableEndpoint(path) ? prewarmKey(path, activeCacheVersion, cacheBody.hash) : null;
     if (kvKey && env.EDGE_KV) {
       try {
         const kvValue = await env.EDGE_KV.get(kvKey);
@@ -2921,7 +2898,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
       {
         method: request.method,
         headers: filterRequestHeaders(request.headers),
-        body: freshBody(),
+        body: cacheBody.bytes.slice(0),
       },
       { originBase: origin, path }
     );
@@ -2978,9 +2955,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
   } catch {
     // If caching fails, fall through to origin
     const originUrl = buildOriginUrl(origin, url);
-    if (requestBody === undefined && request.method !== "GET" && request.method !== "HEAD") {
-      requestBody = await request.clone().arrayBuffer();
-    }
+    const retryBody = cacheBody?.bytes ?? await request.clone().arrayBuffer();
     return fetchOrigin(
       env,
       request,
@@ -2988,7 +2963,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
       {
         method: request.method,
         headers: filterRequestHeaders(request.headers),
-        body: requestBody ? requestBody.slice(0) : undefined,
+        body: retryBody.slice(0),
       },
       // retried: this is the second attempt at the same origin for one client
       // request, so two events for one cf_ray means both attempts failed.
@@ -3058,15 +3033,13 @@ function cacheableResponseHeaders(originResp, cacheTtl, method) {
  * derive the same key from the body it stores. Returns null otherwise.
  */
 export async function buildKvCacheKey(request, path, cacheVersion = DEFAULT_CACHE_VERSION) {
-  if (!isKvCacheableEndpoint(path)) {
-    return null;
-  }
-  if (request.method === "POST") {
-    const bodyHash = await hashRequestBody(request);
-    const pathClean = path.replace(/\//g, "_").replace(/^_/, "");
-    return `prewarm:${cacheVersion}:${pathClean}:${bodyHash}`;
-  }
-  return null;
+  if (request.method !== "POST" || !isKvCacheableEndpoint(path)) return null;
+  return prewarmKey(path, cacheVersion, (await readCacheBody(request)).hash);
+}
+
+function prewarmKey(path, version, hash) {
+  const pathClean = path.replace(/\//g, "_").replace(/^_/, "");
+  return `prewarm:${version}:${pathClean}:${hash}`;
 }
 
 /**
@@ -3254,14 +3227,10 @@ function stampEdgeHeaders(resp, cacheStatus) {
  * credential: only allowlisted reads reach this function, and those return the
  * same bytes to every caller (see isCacheableRpc).
  */
-async function buildCacheKey(request, url, cacheVersion = DEFAULT_CACHE_VERSION) {
+function buildCacheKey(url, cacheVersion, bodyHash) {
   const cacheUrl = new URL(url.toString());
   cacheUrl.searchParams.set("_cv", cacheVersion);
-
-  if (request.method === "POST") {
-    const bodyHash = await hashRequestBody(request);
-    cacheUrl.searchParams.set("_bh", bodyHash);
-  }
+  cacheUrl.searchParams.set("_bh", bodyHash);
 
   // Cache API only supports GET
   return new Request(cacheUrl.toString(), { method: "GET" });
@@ -3454,22 +3423,18 @@ async function handlePurge(env, request = null, started = Date.now()) {
 /**
  * SHA-256 hash of a string, returned as hex.
  */
-async function hashString(text) {
-  const data = new TextEncoder().encode(text);
-  const hash = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+function hashString(text) {
+  return sha256Hex(new TextEncoder().encode(text));
 }
 
-/**
- * SHA-256 hex digest of a request body's raw bytes, used by every cache key
- * that carries a body. For a JSON body the digest equals hashString of its
- * text, so the keys prewarm.js writes stay the same.
- */
-async function hashRequestBody(request) {
-  const hash = await crypto.subtle.digest("SHA-256", await request.clone().arrayBuffer());
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+async function sha256Hex(bytes) {
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Hash the raw bytes once per cacheable request. The three cache keys share
+// that digest, and the origin and fallback can replay the exact same payload.
+async function readCacheBody(request) {
+  const bytes = await request.clone().arrayBuffer();
+  return { bytes, hash: await sha256Hex(bytes) };
 }

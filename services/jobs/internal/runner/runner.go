@@ -50,8 +50,9 @@ type Dispatcher interface {
 // them from the context (FromContext) — typically as the DEFAULT for their own
 // -dry-run / -verbose flags, so per-job flags keep their existing semantics.
 type Globals struct {
-	DryRun  bool
-	Verbose bool
+	MaxWorkers int
+	DryRun     bool
+	Verbose    bool
 }
 
 type globalsKey struct{}
@@ -67,6 +68,14 @@ func FromContext(ctx context.Context) Globals {
 		return g
 	}
 	return Globals{}
+}
+
+// Workers applies the run-wide ceiling to a phase's own positive worker count.
+func Workers(ctx context.Context, requested int) int {
+	if ceiling := FromContext(ctx).MaxWorkers; ceiling > 0 {
+		return min(requested, ceiling)
+	}
+	return requested
 }
 
 // ErrUsage signals that the caller asked for help (or got the invocation wrong)

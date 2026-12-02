@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -9,6 +10,35 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// isolatedListingPool lets fixture tables coexist with a fully migrated housing
+// schema. Every connection searches only this test's own schema.
+func isolatedListingPool(t *testing.T, dsn string) *pgxpool.Pool {
+	t.Helper()
+	ctx := t.Context()
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(admin.Close)
+	schema := fmt.Sprintf("listing_fixture_%d", time.Now().UnixNano())
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Error(err)
+		}
+	})
+	cfg := admin.Config()
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
 
 // This integration test exercises the REAL pgx SAVEPOINT flow of diffSuburb
 // against a live Postgres (the offline suite has no DB). It is the "seeded-DB
@@ -31,20 +61,13 @@ func TestDiffSuburb_SavepointIsolation_Integration(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	defer pool.Close()
+	pool := isolatedListingPool(t, dbURL)
 
 	// Minimal schema mirroring migration 000076/000078/000079's columns, PLUS an
 	// artificial CHECK on display_address length: a listing over it raises SQLSTATE
 	// 23514 (check_violation) on upsert — exactly the class of PERMANENT per-row
 	// error the SAVEPOINT skip is designed to isolate.
 	schema := `
-DROP TABLE IF EXISTS property_price_events;
-DROP TABLE IF EXISTS property_listings;
-DROP TABLE IF EXISTS house_price_regions;
 CREATE TABLE house_price_regions (
   region_code TEXT PRIMARY KEY, region_type TEXT, region_name TEXT, state_code TEXT, postcode TEXT);
 CREATE TABLE property_listings (
