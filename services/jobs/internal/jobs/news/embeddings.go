@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/castlemilk/shorted.com.au/services/jobs/internal/runner"
 	"github.com/google/generative-ai-go/genai"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/api/googleapi"
@@ -98,7 +99,7 @@ func isRetryableEmbedErr(err error) bool {
 // idempotent backfill retries them on a later run.
 func (e *Embedder) EmbedBatch(ctx context.Context, texts []string) ([][]float32, error) {
 	out := make([][]float32, len(texts))
-	sem := make(chan struct{}, embedConcurrency)
+	sem := make(chan struct{}, runner.Workers(ctx, embedConcurrency))
 	var wg sync.WaitGroup
 	for i, t := range texts {
 		// Acquire a slot before Add() so the WaitGroup stays balanced if ctx

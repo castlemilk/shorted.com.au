@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/castlemilk/shorted.com.au/services/pkg/jobruntime"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -38,6 +39,10 @@ type officialJobIO struct {
 }
 
 func main() {
+	if err := jobruntime.ApplyMemoryBudget(); err != nil {
+		log.Print(err)
+		os.Exit(2)
+	}
 	os.Exit(run())
 }
 
@@ -83,7 +88,8 @@ func main() {
 // bought that distinction. drop-index also returns 1 on a query or write
 // failure (see runDropIndex in drop_index.go).
 // Wrapping the body lets deferred cleanup run before exit.
-func run() int {
+func run() (code int) {
+	profileDir := flag.String("profile-dir", "", "Create a new directory for CPU, heap, block and mutex profiles")
 	mode := flag.String("mode", "all", "version | official | official-market | vg-nsw | vg-vic | listings | details | property | property-resolve | agent | cycle | enqueue | server-enqueue | server-property-resolve | crawl-finalize | freshness | purge | mcp | warmcheck | install-driver | backfill-address | census | seifa | electorates | banners | amenities | elevation | hazards | planning | lga | erp-lga | census-lga | council-regional | building-approvals-lga | wikidata-lga | connectivity | funding | council-financials | crime | drop-index | refresh | revalidate | all")
 	selection := flag.String("selection", "delta", "server-enqueue only: delta (demand-sized suburbs) | full (the whole catalog) | smoke (one suburb, at queue priority, for an end-to-end check; see -suburb and -run-id)")
 	suburb := flag.String("suburb", "", "server-enqueue -selection smoke only: the catalog suburb slug to enqueue (empty = the stalest catalog suburb)")
@@ -102,6 +108,22 @@ func run() int {
 			return 0
 		}
 		return cycleFlagFailure(os.Args[1:], os.Stdout)
+	}
+
+	if *profileDir != "" {
+		finish, err := jobruntime.StartProfiles(*profileDir)
+		if err != nil {
+			log.Print(err)
+			return 1
+		}
+		defer func() {
+			if err := finish(); err != nil {
+				log.Print(err)
+				if code == 0 {
+					code = 1
+				}
+			}
+		}()
 	}
 
 	// version needs no environment at all: it prints the build revision as one
