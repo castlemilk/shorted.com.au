@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import {
   INVESTOR_KINDS,
   KIND_INFO,
@@ -225,6 +228,25 @@ describe("ownership kinds", () => {
     ]);
     expect(WITHHOLDING_OUTCOMES).not.toContain("not_a_notice");
     expect(WITHHOLDING_OUTCOMES).not.toContain("fetch_error");
+  });
+
+  it("withholds exactly the outcomes the API counts as withheld, in the same order", () => {
+    // The API's per-stock withheld count (withheld_listed) sums withholdingOutcomes; the hub's tile sums
+    // WITHHOLDING_OUTCOMES over the overview's breakdown. One list in two languages: a notice held under
+    // the 4 December 2026 regime (unsupported_format, issue #971) must count in both or in neither.
+    const go = readFileSync(
+      join(__dirname, "../../../../../../services/shorts/internal/services/shorts/ownership_universe.go"),
+      "utf8",
+    );
+    const block = /var withholdingOutcomes = \[\]string\{([^}]*)\}/.exec(go);
+    expect(block).not.toBeNull();
+    const api = Array.from((block?.[1] ?? "").matchAll(/"([a-z_]+)"/g), (m) => m[1]);
+    expect(api).toContain("unsupported_format");
+    expect(api).toEqual([...WITHHOLDING_OUTCOMES]);
+  });
+
+  it("says in the held outcome's copy which notices it holds", () => {
+    expect(OUTCOME_COPY.unsupported_format).toBe("new notice regime (from 4 December 2026), not yet read");
   });
 
   it("prints the copy each withholding outcome carries", () => {

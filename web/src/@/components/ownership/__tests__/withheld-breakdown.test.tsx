@@ -8,7 +8,7 @@ describe("WithheldBreakdown", () => {
     const { container } = render(
       <WithheldBreakdown outcomes={[{ outcome: "unsupported_format", count: 3 }]} />,
     );
-    expect(screen.getByText("new notice format not yet supported").nextElementSibling).toHaveTextContent("3");
+    expect(screen.getByText("new notice regime (from 4 December 2026), not yet read").nextElementSibling).toHaveTextContent("3");
     expect(screen.queryByText("unsupported_format")).toBeNull();
     expect(container.querySelector("p")).toBeNull();
   });
@@ -28,7 +28,7 @@ describe("WithheldBreakdown", () => {
       "company not identified",
       "holder not named",
       "votes do not fit the share count",
-      "new notice format not yet supported",
+      "new notice regime (from 4 December 2026), not yet read",
     ]);
     expect(screen.getByText("no text layer (a scan)").nextElementSibling).toHaveTextContent("4");
     expect(screen.getByText("holder not named").nextElementSibling).toHaveTextContent("0");
