@@ -138,5 +138,8 @@ class Tests(unittest.TestCase):
         for args,kwargs in f.calls:
             self.assertEqual(args[0],'docker');self.assertNotIn('login',args);self.assertNotIn('prune',args);self.assertNotIn('rm',args)
             self.assertLessEqual(kwargs['timeout'],3600)
+    def test_batch_timeout_is_bounded(self):
+        self.assertEqual(m.batch_timeout(None),3600);self.assertEqual(m.batch_timeout('7200'),7200)
+        for value in ['', 'abc', '0', '60', '-1', '10801', '999999']:self.assertEqual(m.batch_timeout(value),3600)
 
 if __name__ == '__main__':unittest.main()

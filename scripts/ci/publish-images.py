@@ -27,6 +27,18 @@ PERMANENT = re.compile(r'(?i)permission.?denied|access.?denied|\bdenied\b|unauth
 MISSING = re.compile(r'(?i)manifest unknown|manifest_unknown|no such manifest|name unknown')
 TRANSPORT = re.compile(r'(?i)DeadlineExceeded|context deadline exceeded|TLS handshake timeout|i/o timeout|connection reset by peer|no route to host|connection refused')
 TRUNCATED = '[publication output truncated; retry classification unavailable]'
+DEFAULT_BATCH_TIMEOUT = 3600
+MAX_BATCH_TIMEOUT = 10800
+
+
+def batch_timeout(value: str | None) -> int:
+    """Seconds one bake may run. PUBLISH_BATCH_TIMEOUT_SECONDS raises it for a
+    slow uplink; anything unreadable or out of range keeps the default."""
+    try:
+        seconds = int(value or '')
+    except ValueError:
+        return DEFAULT_BATCH_TIMEOUT
+    return seconds if DEFAULT_BATCH_TIMEOUT <= seconds <= MAX_BATCH_TIMEOUT else DEFAULT_BATCH_TIMEOUT
 
 class PublishError(RuntimeError):
     pass
@@ -173,7 +185,8 @@ def publish_batch(batch: str, registry: str, image_tag: str, run, sleep) -> None
             metadata_path = Path(directory) / f'metadata-{attempt}.json'
             print(f'publication batch={batch} attempt={attempt}/2 targets={len(targets)} builder={BUILDER}', flush=True)
             code, log = run([*bake, '--push', '--progress', 'plain',
-                             '--metadata-file', str(metadata_path), batch], timeout=3600, stream=True)
+                             '--metadata-file', str(metadata_path), batch],
+                            timeout=batch_timeout(os.environ.get('PUBLISH_BATCH_TIMEOUT_SECONDS')), stream=True)
             if code == 0:
                 try:
                     metadata = json.loads(metadata_path.read_text())
