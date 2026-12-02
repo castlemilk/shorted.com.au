@@ -2139,6 +2139,14 @@ jobs:
           cd services
           make test-keymetrics-pg
 
+      # The report upserts (services/jobs/internal/jobs/weeklyreport): a data-only fallback never
+      # overwrites a narrated report, and a narrated run replaces a fallback whole, on a real Postgres.
+      - name: Run weekly-report upsert container suite (gates the deploy)
+        run: |
+          echo "Running the weekly-report upsert suite (postgres container)..."
+          cd services
+          make test-weeklyreport-pg
+
       # The strategy feature parity suite (services/pkg/strategy/features): the Go port of
       # mv_price_features and mv_market_regime against migration 000130's views at fixed anchors.
       # It gates the deploy so that a change to either side fails here, not in a later PR.

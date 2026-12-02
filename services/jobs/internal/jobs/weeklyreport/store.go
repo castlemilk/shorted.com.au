@@ -54,52 +54,6 @@ func appendGenerationHistory(ctx context.Context, db *pgxpool.Pool, weekSlug str
 	return nil
 }
 
-func storeDataOnlyReport(ctx context.Context, db *pgxpool.Pool, weekSlug string, data *ReportData, dryRun bool) error {
-	if dryRun {
-		log.Println("DRY RUN - would store data-only report")
-		return nil
-	}
-
-	// The standalone binary ignored these marshal errors; a failure there wrote
-	// an empty string into a jsonb column and failed obscurely at the Exec.
-	cols, err := marshalReportColumns(data)
-	if err != nil {
-		return err
-	}
-
-	headline := fmt.Sprintf("ASX Short Selling Report: Week %s", weekSlug)
-	summary := fmt.Sprintf("Weekly short position data for %s. %d stocks tracked with an average short position of %.2f%%.",
-		weekSlug, data.MarketStats.TotalStocksShorted, data.MarketStats.AvgShortPct)
-
-	query := `
-		INSERT INTO weekly_reports (
-			week_slug, report_date, previous_date, headline, summary,
-			narrative, top_shorted, risers, fallers, market_stats,
-			industry_breakdown, published_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
-		ON CONFLICT (week_slug) DO UPDATE SET
-			report_date = EXCLUDED.report_date,
-			previous_date = EXCLUDED.previous_date,
-			headline = EXCLUDED.headline,
-			summary = EXCLUDED.summary,
-			top_shorted = EXCLUDED.top_shorted,
-			risers = EXCLUDED.risers,
-			fallers = EXCLUDED.fallers,
-			market_stats = EXCLUDED.market_stats,
-			-- Enrichment is WARN-and-continue: a failed industry query yields a
-			-- NULL breakdown, which must never clobber a previously stored one.
-			industry_breakdown = COALESCE(EXCLUDED.industry_breakdown, weekly_reports.industry_breakdown),
-			published_at = NOW()
-	`
-
-	_, err = db.Exec(ctx, query,
-		weekSlug, data.ReportDate, data.PreviousDate, headline, summary,
-		`{}`, cols.top, cols.risers, cols.fallers, cols.stats,
-		cols.industry,
-	)
-	return err
-}
-
 // reportColumns holds the JSONB-encoded data columns shared by both store paths.
 type reportColumns struct {
 	top, risers, fallers, stats string

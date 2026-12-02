@@ -85,6 +85,9 @@ var ErrUsage = errors.New("usage")
 //
 //	10 = DEGRADED — some sources collected, some failed (exit 1 = none did)
 //
+// `shorted weekly-report` uses 10 the same way: the period's figures were
+// stored, the narrative was not.
+//
 // Codes 3-7 are reserved: they were the residential-rig contract of the
 // `shorted house-prices` port, retired on 2026-09-24. That contract lives on
 // in services/house-price-collector (its deploy/*.sh launchers branch on

@@ -114,6 +114,14 @@ forced a change. The deliberate divergences:
   to `RevalidateRequest` for it), but the shared helper adds a 45s deadline on a
   detached context and REDACTS the URL from error logs; the original logged the
   raw `*url.Error`, which contains `?secret=`.
+- **`weekly-report`: a run with no narrative exits 10 (DEGRADED).** With no
+  `OPENAI_API_KEY`, or when generation fails, the figures are still stored and
+  published as a data-only report, and the run then fails so the cron monitor
+  alerts (exit 0 hid five weeks of narrative-free reports in 2026-11). A
+  fallback row is the one with `llm_model IS NULL` and `narrative = '{}'`; the
+  fallback's upsert updates only such a row, so it never overwrites a narrated
+  report, and a later narrated run replaces it whole. A dry run writes nothing
+  and exits 0. `make test-weeklyreport-pg` holds the two upsert rules.
 - **`signals` is a Python→Go rewrite.** Same flags, same SQL, same
   `sha1(code|polarity|headline)` content hash, same 1s/3s 5xx backoff. It writes
   through the shared pgx pool inside a per-stock transaction instead of one
