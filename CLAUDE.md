@@ -1433,8 +1433,18 @@ remain specified and unbuilt).
   `bank_broker`: ATH's 58% "crowded" register was 74% a lending desk. Banks and
   brokers stay in the register sums and the lending view; their notices are
   "often" securities lending, one word, everywhere.
-- **"Withheld" is eight outcomes, reported apart.** The overview carries
+- **"Withheld" is nine outcomes, reported apart.** The overview carries
   `withheld_by_outcome`; `not_a_notice` and `fetch_error` are never "unread".
+  Seven withhold a notice (`withholdingOutcomes` in `ownership_universe.go` and
+  the web's `WITHHOLDING_OUTCOMES`, one list, pinned by `kinds.test.ts`).
+  The seventh, `unsupported_format`, is the new substantial holding regime
+  (issue #971): the notices job holds every Australian notice announced on or
+  after 2026-12-04 (`reformCommencement`, `notice_commencement.go`) and every
+  new layout it recognises, and the model reader stops at 2026-12-03
+  (`notice_direct.py`). The legacy reader reads those notices WRONG with exit 0,
+  so neither bound moves until a reader for the new forms exists; that reader
+  reopens the held backlog by listing `unsupported_format` under its own parser
+  version in `staleRereads`.
   `GetStockOwnership.withheld_listed` is "listed under" the code (a notice
   under several codes is counted under one) and is never printed beside a sum.
   `history_total` says when the 100-notice `history` is capped.

@@ -1683,6 +1683,35 @@ Tables: migration `000137_add_ownership` (in the deploy allowlist, replay-safe).
   the list cannot download (no document key, or no date) withholds it
   (`ErrASXUnreadable`), since that item may be the notice. Both are recorded
   at version 2.
+- **Every Australian notice announced from 4 December 2026 is held (issue
+  #971).** The substantial holding regime changed on that date (the new
+  Substantial Holding Notice; transitional Forms 603/604/605 until 3 June
+  2027), and the legacy reader can read a new notice WRONG with exit 0: an SHN
+  whose "(4)" footnote marker is not in the text layer has its "Total votes ...
+  100%" row stored as a 100% holder, and a transitional 604 whose voting power
+  falls under 5% is stored as ceased though derivatives can keep the holder
+  substantial. Two guards record `unsupported_format` and write no holding: the
+  layout guard (`unsupportedNoticeFormat`, `notice_format.go`) for the new
+  layouts it recognises, on any date, and the commencement belt
+  (`reformCommencement`, `notice_commencement.go`) for every notice with a text
+  layer whose `asx_announcements.announcement_date` is on or after 2026-12-04,
+  whatever its layout and whatever the legacy reader made of it (a legacy
+  "parsed", a refusal, or "not a notice"). That date is the one ASX prints on
+  its announcements page (Sydney), compared as a date: no clock or time zone is
+  involved. A date that cannot be read is held. Not held: an NZ disclosure
+  (`FormNZ`, outside the Australian reform, read as before) and a scan, which
+  stays `no_text` because nothing in it says what it is. A held notice is not
+  read again: `unsupported_format` is in no `staleRereads` entry, is not
+  selected by `resolve-unavailable`, and is not offered to the model reader
+  (which has the same bound, `notice_direct.py`). The belt bumps no parser
+  version. The reader for the new forms removes the belt and reopens the
+  backlog by bumping `noticeParserVersion` and listing `unsupported_format`
+  under the new version in `staleRereads`; the legacy outcome each held notice
+  would have had is in its attempt's detail. A notice parsed by a build without
+  the belt is never read again, so the belt must be deployed before the first
+  notice of 4 December is read; check with `SELECT count(*) FROM
+  substantial_holder_notices WHERE announced_on >= '2026-12-04' AND form <>
+  'nz'` (want 0).
 - **A notice is withheld rather than guessed.** Every refusal is an attempt row
   with an outcome: `no_text` (scanned, retried after 7 days, at most 3 times),
   `fetch_error` (the display page gave neither a PDF nor ASX's refusal; retried
