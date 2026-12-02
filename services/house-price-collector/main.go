@@ -152,6 +152,12 @@ func run() int {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(collectorTimeoutMinutes(*mode))*time.Minute)
 	defer cancel()
 
+	// Browser readiness starts only the owned headless process. It needs no
+	// database peer and never makes a publisher request.
+	if *mode == "warmcheck" {
+		return runWarmCheck(ctx, nil)
+	}
+
 	// The ingest sink holds no database and opens no pool. runAgent gets nil, and its
 	// ingest path never dereferences it (crawl_sink.go).
 	if sink == crawlSinkIngest {
@@ -301,13 +307,6 @@ func run() int {
 		// cleaning is a single tool call. Registered in Claude Code; reuses the
 		// agent client's local-agent token auto-refresh. See crawl_mcp.go.
 		runMCP(ctx, pool)
-	case "warmcheck":
-		// Preflight verifier: fetches one REA search page via the SAME fetcher a
-		// real crawl uses and reports whether the dedicated Chrome's Kasada
-		// clearance is actually warm, rather than trusting the operator to
-		// remember to launch Chrome with a REA startup URL. See
-		// crawl_warmcheck.go and deploy/run-housing-crawl.sh.
-		return runWarmCheck(ctx, pool)
 	case "backfill-address":
 		// ONE-TIME pass (operator-run, not part of any scheduled mode): derive
 		// address_key for every existing property_listings row and propagate it

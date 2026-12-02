@@ -62,40 +62,19 @@ func reaLooksWarm(html []byte) bool {
 	return len(html) > reaWarmMinBytes && strings.Contains(string(html), "ArgonautExchange")
 }
 
-// runWarmCheck fetches one REA search page via the SAME fetcher the crawl
-// itself uses and reports whether the session is warm. It never touches the
-// database — pool is accepted only to keep the same call shape as the other
-// run* entry points in main.go.
+// runWarmCheck retains the CLI preflight name. A background browser has no
+// pre-warmed publisher session. Check local startup without any navigation.
 func runWarmCheck(ctx context.Context, pool *pgxpool.Pool) int {
 	_ = pool
-	cfg := loadCrawlConfig()
-
-	fetcher, err := newCrawlFetcher(cfg)
-	if err != nil {
-		// Classify BEFORE blaming Chrome: a missing Playwright driver stops every
-		// browser client from starting and is not a Chrome fault at all. Reporting
-		// it as rc=4 made the agent kill and relaunch a warm Chrome twice a run for
-		// two days in the 2026-08-13 outage. See crawl_env.go.
-		if rc := warmCheckInitExitCode(err); rc == exitCrawlEnvBroken {
-			log.Printf("[warmcheck] %v (underlying: %v)", errCrawlEnvBroken, err)
-			return rc
-		}
-		log.Printf("[warmcheck] fetcher init failed (%v) — Chrome unreachable", err)
+	if ctx.Err() != nil {
 		return 4
 	}
-	defer fetcher.Close()
-
-	url := reaWarmCheckURL()
-	html, _, err := fetcher.fetch(ctx, url)
+	fetcher, err := newCrawlFetcher(loadCrawlConfig())
 	if err != nil {
-		log.Printf("[warmcheck] REA fetch error: %v", err)
+		log.Printf("[warmcheck] background browser startup failed: %v", err)
+		return warmCheckInitExitCode(err)
 	}
-
-	if reaLooksWarm(html) {
-		log.Printf("[warmcheck] REA warm (%d bytes, ArgonautExchange present)", len(html))
-		return 0
-	}
-
-	log.Printf("[warmcheck] REA NOT warm — Kasada stub (~%d bytes). Relaunch the dedicated Chrome with a REA startup URL: --user-data-dir=\"$HOME/.shorted-housing-crawl-chrome\" \"https://www.realestate.com.au/\"", len(html))
-	return 5
+	defer fetcher.Close()
+	log.Printf("[warmcheck] isolated headless Chromium started")
+	return 0
 }

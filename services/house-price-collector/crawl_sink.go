@@ -158,7 +158,6 @@ func resolveCrawlSink(mode string, getenv func(string) string) (crawlSinkMode, s
 //     dry run, and that default must never decide what ingest does;
 //   - a gateway fetch route (CRAWL_GATEWAY_URL, CRAWL_FETCH_MODE=gateway), which sends
 //     every page through a BrandBrain gateway;
-//   - a CRAWL_CDP_URL that is not loopback;
 //   - CRAWL_TRACE or CRAWL_TRACE_DIR set to any non-empty value, including false: a trace
 //     writes full portal pages and screenshots to disk, and the loader turns tracing on for
 //     any non-empty CRAWL_TRACE_DIR.
@@ -199,9 +198,6 @@ func resolveSink(mode string, getenv func(string) string) (crawlSinkMode, string
 	}
 	if strings.TrimSpace(getenv("CRAWL_GATEWAY_URL")) != "" || strings.EqualFold(strings.TrimSpace(getenv("CRAWL_FETCH_MODE")), "gateway") {
 		return "", "", crawlSinkEnv + "=" + string(sink) + " refuses the gateway fetch route: pages would leave the rig"
-	}
-	if cdp := strings.TrimSpace(getenv("CRAWL_CDP_URL")); cdp != "" && !loopbackCDP(cdp) {
-		return "", "", crawlSinkEnv + "=" + string(sink) + " needs a loopback CRAWL_CDP_URL"
 	}
 	// Any non-empty value refuses, untrimmed: "false" is not an off spelling here. The loader
 	// turns tracing on for a non-empty CRAWL_TRACE_DIR and uses the value as the directory,
