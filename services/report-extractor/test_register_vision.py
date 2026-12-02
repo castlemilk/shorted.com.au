@@ -326,6 +326,9 @@ class TestGeminiReplyShapes(unittest.TestCase):
         row = {"p": 2, "i": 7, "h": "s", "d": "sample"}
         expanded = _expand_compact([{**row, "k": k} for k in ("b", "a", "d")])
         self.assertEqual([r["change_type"] for r in expanded], ["declared", "addition", "deletion"])
+        amendment = _expand_compact([{**row, "k": "a", "h": "u"}])[0]
+        from register_vision import normalise_row
+        self.assertEqual(normalise_row(amendment, 0)[2].holder, "unspecified")
         for bad in (row, {**row, "k": "unknown"}):
             with self.assertRaises(VisionError):
                 _expand_compact([bad])

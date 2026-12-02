@@ -255,8 +255,9 @@ Items 1-14; each is a table with rows Self, Spouse/partner, Dependent children.
 Item 2 has sub-tables 2.i and 2.ii - emit every holder row of both.
 IGNORE explanatory notes/instructions. Never create a numeric field.
 Output compact JSON only, no whitespace:
-{"r":[{"p":page,"i":item_no,"h":"s"|"p"|"c","k":"b"|"a"|"d","d":declared_text,"e":secondary_text}]}
-h: s=Self p=Spouse/partner c=Dependent children.
+{"r":[{"p":page,"i":item_no,"h":"s"|"p"|"c"|"u","k":"b"|"a"|"d","d":declared_text,"e":secondary_text}]}
+h: s=Self p=Spouse/partner c=Dependent children u=holder unspecified.
+When the alteration table has no holder column, use u. Never infer Self from an unlabelled row.
 k is required on every row. Use b for a base declaration, a under ADDITION and d under DELETION.
 Keep the change type even when a cell is nil.
 If a cell says Not Applicable/Nil/N/A, emit {"p":..,"i":..,"h":..,"k":..,"n":1} and OMIT d and e.
