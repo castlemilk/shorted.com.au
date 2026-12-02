@@ -185,7 +185,7 @@ func run() int {
 		jobs := marketOfficialJobs()
 		exitCode := runOfficialMarket(ctx, jobs,
 			func(ctx context.Context, source officialJob) bool { return runOfficialJob(ctx, pool, source) },
-			func(ctx context.Context) error { return refresh(ctx, pool) },
+			func(context.Context) error { return refreshWithViews(pool, refreshHousingMVChecked) },
 		)
 		if assertOfficialVGFreshness(ctx, pool, freshnessPoliciesForOfficialJobs(jobs, vgFreshnessPolicies)) != 0 {
 			return 1
@@ -691,6 +691,10 @@ func runBanners(ctx context.Context, pool *pgxpool.Pool) error {
 // refresh deliberately ignores the caller's context — see below — but keeps the
 // parameter so every call site reads like the rest of the pipeline.
 func refresh(_ context.Context, pool *pgxpool.Pool) error {
+	return refreshWithViews(pool, refreshHousingMV)
+}
+
+func refreshWithViews(pool *pgxpool.Pool, refreshViews func(context.Context, *pgxpool.Pool) error) error {
 	// Finalize on a DETACHED context (not the caller's run deadline): this links
 	// + refreshes writes that already committed, and `-mode crawl` shares the
 	// same long-deadline class as agent/listings — a deadline firing mid-crawl
@@ -705,7 +709,7 @@ func refresh(_ context.Context, pool *pgxpool.Pool) error {
 	} else {
 		log.Printf("linked %d suburb region(s) to sal_code", n)
 	}
-	if err := refreshHousingMV(ctx, pool); err != nil {
+	if err := refreshViews(ctx, pool); err != nil {
 		log.Printf("mv refresh failed: %v", err)
 		return err
 	}

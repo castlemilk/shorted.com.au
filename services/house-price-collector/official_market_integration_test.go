@@ -53,7 +53,7 @@ func TestOfficialMarketPersistsPartialRunAndRefreshes_Integration(t *testing.T) 
 	require.Equal(t, 1, runOfficialMarket(ctx, jobs, func(ctx context.Context, source officialJob) bool {
 		return runOfficialJob(ctx, pool, source)
 	}, func(ctx context.Context) error {
-		return refresh(ctx, pool)
+		return refreshWithViews(pool, refreshHousingMVChecked)
 	}))
 	var receipts, facts, headlines int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM house_price_ingest_runs WHERE
@@ -70,4 +70,23 @@ func TestOfficialMarketPersistsPartialRunAndRefreshes_Integration(t *testing.T) 
 	default:
 		t.Fatal("the refresh did not notify the housing cache")
 	}
+
+	// Match the production function's warning-and-continue contract. The
+	// collector has to detect the warning and leave the cache alone.
+	_, err = pool.Exec(ctx, `
+		CREATE OR REPLACE FUNCTION refresh_housing_materialized_views()
+		RETURNS void LANGUAGE plpgsql AS $$
+		BEGIN
+			RAISE WARNING 'Skipping mv_housing_headline: fixture view failure';
+		END;
+		$$
+	`)
+	require.NoError(t, err)
+	require.ErrorContains(t, refreshWithViews(pool, refreshHousingMVChecked), "skipped 1 view(s): mv_housing_headline")
+	select {
+	case <-revalidated:
+		t.Fatal("a skipped headline view must not be revalidated")
+	default:
+	}
+
 }

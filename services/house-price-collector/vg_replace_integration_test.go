@@ -45,6 +45,7 @@ func isolatedHousingTestPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	}
 	cfg.ConnConfig.RuntimeParams["search_path"] = schema
 	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	cfg.ConnConfig.OnNotice = housingNotices.handle
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatalf("connect (schema): %v", err)
