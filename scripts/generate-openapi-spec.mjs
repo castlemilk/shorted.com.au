@@ -10,16 +10,13 @@ if (plugins.length !== 1) {
   throw new Error("Expected one local connect-openapi plugin in proto/buf.gen.yaml");
 }
 
-// The schema's locked Buf dependencies are public. Do not use a registry
-// token or invoke any of the remote SDK generators in this documentation job.
-const env = { ...process.env };
-delete env.BUF_TOKEN;
+// The docs use public schema dependencies and one local plugin. The CI step
+// handles registry authentication before running the generator.
 execFileSync("buf", [
   "generate",
   "--timeout", "15m",
   "--template", JSON.stringify({ ...template, plugins }),
 ], {
   cwd: fileURLToPath(protoDir),
-  env,
   stdio: "inherit",
 });

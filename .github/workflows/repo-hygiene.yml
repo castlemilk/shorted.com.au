@@ -395,7 +395,15 @@ jobs:
       - name: Regenerate and diff
         env:
           CI: "true"
-        run: node --test scripts/tests/openapi-drift.test.mjs
+          BUF_TOKEN: ${{ secrets.BUF_TOKEN }}
+        # The docs generator uses only public, locked BSR dependencies. Keep
+        # authenticated pulls when available to avoid shared rate limits.
+        run: |
+          if [ -n "${BUF_TOKEN:-}" ] && ! buf registry whoami buf.build >/dev/null 2>&1; then
+            echo "::warning::BUF_TOKEN was rejected by buf.build; generating anonymously. Replace the BUF_TOKEN secret."
+            unset BUF_TOKEN
+          fi
+          node --test scripts/tests/openapi-drift.test.mjs
 
   repository-hygiene:
     name: Repository Hygiene Gate
