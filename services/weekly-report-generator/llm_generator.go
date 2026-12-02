@@ -118,6 +118,34 @@ func (g *LLMGenerator) generateMultiPass(ctx context.Context, data *ReportData, 
 	return gptNarrative, nil
 }
 
+// The temperatures the two GPT passes were tuned with; the amalgamation is the
+// creative-writing pass and runs slightly warmer.
+const (
+	draftTemperature      float32 = 0.2
+	amalgamateTemperature float32 = 0.4
+)
+
+// requestTemperature is the temperature actually put on a chat request: want,
+// or 0 (the field is then omitted and the API uses its default of 1) for the
+// reasoning model families.
+//
+// go-openai validates a request before sending it and, from v1.41, refuses any
+// "o1", "o3", "o4" or "gpt-5" model whose temperature is neither unset nor 1
+// (reasoning_validator.go). The refusal never reaches the network, so it
+// looked like a fast API failure: after the 1.40 to 1.43 bump on 2026-10-24
+// every narrative call failed in both response formats and every report was
+// stored as the data-only fallback. Omitting the field is the only form the
+// library sends for these models. The prefixes mirror the library's own list;
+// TestGPTRequestsReachTheAPI fails if the two drift apart for the model in use.
+func requestTemperature(model string, want float32) float32 {
+	for _, family := range []string{"o1", "o3", "o4", "gpt-5"} {
+		if strings.HasPrefix(model, family) {
+			return 0
+		}
+	}
+	return want
+}
+
 // narrativeResponseFormat is the strict structured-outputs format for
 // NarrativeResult. Used first; callers fall back to json_object if the
 // schema-constrained call errors.
@@ -136,7 +164,7 @@ func narrativeResponseFormat() *openai.ChatCompletionResponseFormat {
 // It requests structured outputs (json_schema); if that call errors it falls
 // back to json_object mode, and extractLikelyJSON remains the final safety net.
 func (g *LLMGenerator) gptGenerate(ctx context.Context, systemPrompt, userPrompt string) (*NarrativeResult, error) {
-	return g.gptChatJSON(ctx, systemPrompt, userPrompt, 0.2, "draft")
+	return g.gptChatJSON(ctx, systemPrompt, userPrompt, draftTemperature, "draft")
 }
 
 // gptChatJSON runs a chat completion expecting a NarrativeResult JSON payload,
@@ -148,7 +176,7 @@ func (g *LLMGenerator) gptChatJSON(ctx context.Context, systemPrompt, userPrompt
 
 	req := openai.ChatCompletionRequest{
 		Model:       g.openaiModel,
-		Temperature: temperature,
+		Temperature: requestTemperature(g.openaiModel, temperature),
 		Messages: []openai.ChatCompletionMessage{
 			{Role: openai.ChatMessageRoleSystem, Content: systemPrompt},
 			{Role: openai.ChatMessageRoleUser, Content: userPrompt},
@@ -271,8 +299,7 @@ func (g *LLMGenerator) amalgamate(ctx context.Context, data *ReportData, gpt, ge
 
 	sb.WriteString("Merge these two drafts into a single, polished weekly short selling report. Take the best from each. Return ONLY valid JSON.")
 
-	// Slightly higher temperature for the creative-writing pass.
-	result, err := g.gptChatJSON(ctx, amalgamationSystemPrompt, sb.String(), 0.4, "amalgamate")
+	result, err := g.gptChatJSON(ctx, amalgamationSystemPrompt, sb.String(), amalgamateTemperature, "amalgamate")
 	if err != nil {
 		return nil, fmt.Errorf("OpenAI amalgamation call failed: %w", err)
 	}
