@@ -296,12 +296,12 @@ resource "google_cloud_scheduler_job" "daily_drop_index" {
 #   property-resolve  server-property-resolve, CRAWL_DRY_RUN=false, cap 700   daily 21:20
 #
 # Every schedule is PAUSED while var.server_schedules_paused is true (the default).
-# The residential producer pause leaves monitoring and finalization available.
+# Portal freshness measures listing sightings and follows the residential schedule.
 # Cutover runbook: docs/feature/housing/operations.md "Server-side crawl jobs".
 # Scheduler bodies use the Cloud Run v1 :run spelling (see scheduler-override-body.test.mjs).
 # ---------------------------------------------------------------------------
 locals {
-  residential_producer_schedules = toset(["enqueue-delta", "enqueue-full", "property-resolve"])
+  residential_crawl_schedules = toset(["enqueue-delta", "enqueue-full", "freshness", "property-resolve"])
 
   server_crawl_schedules = {
     enqueue-delta = {
@@ -356,7 +356,7 @@ resource "google_cloud_scheduler_job" "server_crawl" {
   attempt_deadline = "1800s" # Cloud Scheduler's platform maximum for an HTTP target
   region           = var.scheduler_region
   project          = var.project_id
-  paused           = var.server_schedules_paused || (var.residential_producer_schedules_paused && contains(local.residential_producer_schedules, each.key))
+  paused           = var.server_schedules_paused || (var.residential_crawl_schedules_paused && contains(local.residential_crawl_schedules, each.key))
 
   retry_config {
     retry_count          = 2

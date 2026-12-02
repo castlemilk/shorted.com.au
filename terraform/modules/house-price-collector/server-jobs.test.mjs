@@ -100,14 +100,14 @@ test("prod keeps the general server-schedule pause off", () => {
   );
 });
 
-test("the residential pause selects exactly three producers and leaves monitors outside it", () => {
-  const selector = main.match(/residential_producer_schedules\s*=\s*toset\(\[([^\]]+)\]\)/)?.[1];
+test("the residential pause selects only the residential producers and their sighting alarm", () => {
+  const selector = main.match(/residential_crawl_schedules\s*=\s*toset\(\[([^\]]+)\]\)/)?.[1];
   assert.ok(selector, "the residential schedule selector is explicit");
   assert.deepEqual([...selector.matchAll(/"([^"]+)"/g)].map((match) => match[1]),
-    ["enqueue-delta", "enqueue-full", "property-resolve"]);
-  assert.match(serverResource, /paused\s*=\s*var\.server_schedules_paused\s*\|\|\s*\(var\.residential_producer_schedules_paused\s*&&\s*contains\(local\.residential_producer_schedules, each\.key\)\)/);
-  assert.match(block(variables, 'variable "residential_producer_schedules_paused"'), /default\s*=\s*false\b/);
-  assert.match(block(prodMain, 'module "house_price_collector"'), /residential_producer_schedules_paused\s*=\s*true\b/);
+    ["enqueue-delta", "enqueue-full", "freshness", "property-resolve"]);
+  assert.match(serverResource, /paused\s*=\s*var\.server_schedules_paused\s*\|\|\s*\(var\.residential_crawl_schedules_paused\s*&&\s*contains\(local\.residential_crawl_schedules, each\.key\)\)/);
+  assert.match(block(variables, 'variable "residential_crawl_schedules_paused"'), /default\s*=\s*false\b/);
+  assert.match(block(prodMain, 'module "house_price_collector"'), /residential_crawl_schedules_paused\s*=\s*true\b/);
   for (const [resource, variable] of [["monthly", "monthly_scheduler_paused"], ["daily_drop_index", "drop_index_scheduler_paused"]]) {
     assert.match(block(main, `resource "google_cloud_scheduler_job" "${resource}"`), new RegExp(`paused\\s*=\\s*var\\.${variable}\\b`));
   }

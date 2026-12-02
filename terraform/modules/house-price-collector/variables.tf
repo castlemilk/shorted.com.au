@@ -91,8 +91,8 @@ variable "server_schedules_paused" {
   default     = true
 }
 
-variable "residential_producer_schedules_paused" {
-  description = "Pause the delta/full residential queues and property resolution. Finalization and freshness remain governed by server_schedules_paused."
+variable "residential_crawl_schedules_paused" {
+  description = "Pause the residential queues, address lookup and portal sighting alarm. Finalization remains governed by server_schedules_paused."
   type        = bool
   default     = false
 }

@@ -1,5 +1,19 @@
 # Operations
 
+## Production open-data collection
+
+The monthly Cloud Run job ingests official housing data. Check each source in
+`house_price_ingest_runs` and compare its observation period with the publisher's
+release. An HTTP 200 from Cloud Scheduler confirms submission only. A failing
+source preserves its previous period and the collector still attempts the other
+feeds and refreshes the views. Production exits nonzero on any source failure.
+
+Residential portal collection is paused. The enqueue jobs, address resolver,
+and portal sighting alarm stay paused. Keep the local residential drain disabled.
+Finalization and the drop index retain dated historical observations. The legacy
+residential setup instructions below describe the former fleet. Annual government
+medians and asking-price cuts are separate series.
+
 ## Local
 
 ```bash

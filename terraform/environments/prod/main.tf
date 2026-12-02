@@ -480,10 +480,9 @@ module "house_price_collector" {
   # housing cache busting after a crawl-driven MV refresh.
   manage_revalidation_secret = true
 
-  # Residential portal collection is paused. Keep the freshness check and
-  # finalizer enabled so existing data can still be monitored and finalized.
-  server_schedules_paused               = false
-  residential_producer_schedules_paused = true
+  # Retire the portal sighting alarm with its producers. Continue view finalization.
+  server_schedules_paused            = false
+  residential_crawl_schedules_paused = true
 
   depends_on = [
     google_project_service.required_apis,

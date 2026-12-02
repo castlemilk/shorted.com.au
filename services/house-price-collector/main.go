@@ -723,20 +723,21 @@ func refresh(_ context.Context, pool *pgxpool.Pool) error {
 // NSW PSI is intentionally absent: its Cloudflare challenge only clears from the
 // residential rig, which invokes the dedicated -mode vg-nsw path below.
 func scheduledOfficialJobs() []officialJob {
+	inputs := newOfficialABSInputs(fetchABSCSV)
 	return []officialJob{
-		{name: "abs_res_dwell_st", fn: ingestRESDWELLST},
+		{name: "abs_res_dwell_st", fn: inputs.ingestRESDWELLST},
 		{name: "abs_res_dwell", fn: ingestRESDWELL},
 		{name: "abs_rppi", fn: ingestRPPI},
 		{name: "abs_lend_housing", fn: ingestLENDHOUSING},
-		{name: "abs_derived_index", fn: ingestDerivedPriceIndex},
+		{name: "abs_derived_index", fn: inputs.ingestDerivedPriceIndex},
 		{name: "rba", fn: ingestRBADebtToIncome},
 		{name: "rba_f6_rates", fn: ingestRBAMortgageRates},
 		{name: "rba_cash_rate", fn: ingestRBACashRate},
 		{name: "rba_housing_credit", fn: ingestRBAHousingCredit},
 		{name: "rba_balance_sheet", fn: ingestRBAHouseholdBalanceSheet},
-		{name: "abs_wpi", fn: ingestWPI},
+		{name: "abs_wpi", fn: inputs.ingestWPI},
 		{name: "abs_cpi_rents", fn: ingestCPIRents},
-		{name: "abs_price_to_income", fn: ingestPriceToIncome},
+		{name: "abs_price_to_income", fn: inputs.ingestPriceToIncome},
 		{name: "vg_sa", fn: ingestSAMetroMedians},
 		{name: "vg_vic", fn: ingestVICSuburbMedians},
 	}
