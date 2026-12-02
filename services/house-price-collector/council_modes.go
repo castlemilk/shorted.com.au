@@ -119,6 +119,11 @@ func applyCensusLGA(ctx context.Context, pool *pgxpool.Pool, rows []LGACensus) (
 // runCouncilRegional: ABS Data by Region council-level transfer medians and
 // counts + FY dwelling approvals → lga_series.
 func runCouncilRegional(ctx context.Context, pool *pgxpool.Pool) error {
+	release, err := lockOfficialJobSource(ctx, pool, regionalSource)
+	if err != nil {
+		return fmt.Errorf("lock regional source: %w", err)
+	}
+	defer release()
 	ix, err := loadLGAIndex(ctx, pool)
 	if err != nil {
 		return recordLGARun(ctx, pool, regionalSource, nil, 0, err)

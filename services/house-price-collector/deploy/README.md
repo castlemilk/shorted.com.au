@@ -82,3 +82,32 @@ FROM house_price_ingest_runs WHERE source = 'vg_nsw';
 Do not schedule this mode on Cloud Run and do not add a challenge-bypass or
 user-agent-only workaround. If the residential run is challenged, leave the
 non-zero status/error row intact and investigate the official source manually.
+
+### Local ABS Data by Region
+
+The daily background check is the fixed local owner of `abs_regional_lga`.
+This source covers council-level transfer medians and counts and FY dwelling
+approvals. Keep other scheduled `council-regional` jobs disabled. The existing
+cloud monthly job covers other feeds and should stay enabled.
+
+1. Build the reviewed checkout's collector into
+   `~/bin/house-price-collector-council`. Provision the approved collector
+   `DATABASE_URL` in the user-owned `~/.shorted-housing-council.env` (mode 0600).
+2. Run `deploy/run-housing-council-regional.sh --status` from the collector's
+   source directory. This checks the source receipt and persisted sale-price
+   period in a read-only transaction, without fetching ABS.
+3. Render `com.shorted.housing-council-regional.plist.template` with the stable
+   checkout root and home directory, run `plutil -lint`, then load it in
+   `gui/$(id -u)` on the designated Mac. The daily check runs at 04:30 local
+   time and records at most one success per UTC calendar month. Check
+   `~/Library/Logs/shorted-council-regional.err.log` for redacted receipts.
+   `launchctl bootout gui/$(id -u)/com.shorted.housing-council-regional`
+   disables this owner.
+
+The check avoids the cloud monthly ABS window (4th 16:00 to 6th 16:00 UTC).
+HTTP 429 ends the fetch immediately and delays the next local attempt by at
+least 24 hours, or longer if ABS specifies it. HTTP 401 or 403 pauses attempts for at least seven days. The cooldown is stored on this
+source's receipt. Other ABS clients and cloud jobs do not read this cooldown.
+A legacy successful receipt counts toward this month's due check and reports
+an unknown last local success until the designated worker commits its first
+run.
