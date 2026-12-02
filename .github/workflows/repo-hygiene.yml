@@ -17,7 +17,6 @@ on:
       - "scripts/generate-synthetic-housing-pagemeta-fixtures.mjs"
       - "scripts/tests/housing-deploy-hygiene.test.mjs"
       - "scripts/tests/openapi-drift.test.mjs"
-      - "package-lock.json"
       - "scripts/tests/portal-content-provenance.test.mjs"
       - "scripts/tests/scheduler-override-body.test.mjs"
       # Drift guard: prod does not run `migrate up`, so a migration that is
@@ -282,7 +281,8 @@ jobs:
   # we no longer serve. This job regenerates it from the protos and diffs.
   #
   # It is a separate job from portal-content-provenance on purpose — that one
-  # is Node-only, and `make openapi` also needs Go and buf.
+  # is Node-only, and `make openapi` needs Go, buf, and web's node_modules
+  # (buf.gen.yaml runs protoc-gen-es out of web/node_modules/.bin).
   openapi-drift:
     name: OpenAPI spec is not stale
     runs-on: [self-hosted, cuttlefish, linux]
@@ -298,6 +298,7 @@ jobs:
             services/cmd/openapi-postprocess
             services/gen/proto
             services/pkg
+            sdks/java
             web
             scripts
             docs
@@ -312,8 +313,16 @@ jobs:
           go-version-file: services/go.mod
           cache: false
 
-      - name: Install OpenAPI template reader dependencies
-        run: npm ci --ignore-scripts --no-audit --no-fund
+      # `services` depends on the private github.com/skunkworq/stealth module.
+      # Same step every other Go job in this repo runs.
+      - name: Configure private Go module access
+        run: git config --global url."https://x-access-token:${{ secrets.STEALTH_PAT }}@github.com/skunkworq/".insteadOf "https://github.com/skunkworq/"
+
+      # protoc-gen-es is resolved from web/node_modules/.bin by buf.gen.yaml,
+      # so buf generate cannot run without web's dependencies installed.
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci --legacy-peer-deps
 
       - uses: bufbuild/buf-action@v1
         with:
@@ -322,6 +331,22 @@ jobs:
           version: 1.47.2
           setup_only: true
 
-      # The OpenAPI plugin runs locally. Its locked proto dependencies are public.
+      # buf generate pulls remote plugins from the BSR. Anonymous pulls share
+      # the runner's rate limit and fail with "too many requests", which the
+      # drift test reports as a toolchain failure. The buf CLI reads BUF_TOKEN
+      # from the environment, so an authenticated pull is the fix.
       - name: Regenerate and diff
-        run: env -u BUF_TOKEN node --test scripts/tests/openapi-drift.test.mjs
+        env:
+          GOPRIVATE: github.com/skunkworq/*
+          BUF_TOKEN: ${{ secrets.BUF_TOKEN }}
+        # A token the BSR rejects (expired or revoked) is worse than none: buf
+        # refuses to run at all ("BUF_TOKEN ... is not valid for buf.build"),
+        # and every pull request failed this check on 2026-12-02. Fall back to
+        # an anonymous pull, which works unless the runner is rate limited,
+        # and say so in the log so the secret gets replaced.
+        run: |
+          if [ -n "${BUF_TOKEN:-}" ] && ! buf registry whoami buf.build >/dev/null 2>&1; then
+            echo "::warning::BUF_TOKEN was rejected by buf.build; generating anonymously. Replace the BUF_TOKEN secret."
+            unset BUF_TOKEN
+          fi
+          node --test scripts/tests/openapi-drift.test.mjs

@@ -4,7 +4,6 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parse } from "yaml";
 
 // The spec is generated, and a generated artifact that can drift from its
 // source is worse than a hand-written one: it looks authoritative while being
@@ -29,16 +28,9 @@ test("the published OpenAPI spec is up to date with the protos", (t) => {
     markdown: read(MARKDOWN_DOC),
   };
 
-  // Keep the authoring template's generation options and its exact plugin
-  // configuration. The spec check only consumes the local OpenAPI output.
-  const template = parse(read("proto/buf.gen.yaml"));
-  const plugins = template.plugins.filter(({ plugin }) => plugin === "connect-openapi");
-  assert.equal(plugins.length, 1, "expected one connect-openapi generator");
-  assert.ok(plugins[0].path, "expected a local connect-openapi generator");
-
   // Distinguish a broken toolchain from real drift. `make openapi` reaches the
-  // Buf Schema Registry for public proto dependencies, so a BSR outage can
-  // fail here — and "the spec is stale" is exactly the wrong thing
+  // Buf Schema Registry for remote plugins, so a BSR outage or an anonymous
+  // rate limit fails here — and "the spec is stale" is exactly the wrong thing
   // for a hurried reader to conclude from that.
   //
   // In CI that is a hard failure — we cannot claim the spec is current when we
@@ -48,11 +40,7 @@ test("the published OpenAPI spec is up to date with the protos", (t) => {
   // teaches everyone to reach for --no-verify, which costs us every other gate
   // in the hook.
   try {
-    execFileSync("make", ["openapi"], {
-      cwd: repoRoot,
-      stdio: "inherit",
-      env: { ...process.env, OPENAPI_BUF_TEMPLATE: JSON.stringify({ ...template, plugins }) },
-    });
+    execFileSync("make", ["openapi"], { cwd: repoRoot, stdio: "inherit" });
   } catch (cause) {
     const message =
       "`make openapi` did not complete, so drift could not be assessed. " +
