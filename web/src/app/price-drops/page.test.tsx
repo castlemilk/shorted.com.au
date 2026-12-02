@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 
-import PriceDropsPage from "./page";
+import PriceDropsPage, { metadata } from "./page";
 
 const preload = jest.fn();
 const getPriceDropsOverview = jest.fn();
@@ -103,8 +103,16 @@ describe("PriceDropsPage freshness", () => {
 
     expect(screen.getByTestId("price-drops-data-to")).toHaveTextContent("Data to 15 Sep 2026");
     expect(screen.getByTestId("price-drops-stale")).toHaveTextContent(/runs to 15 Sep 2026, not to today/);
+    expect(screen.getByRole("heading", { name: "Historical asking-price cuts" })).toBeInTheDocument();
+    expect(screen.getByText("New listing collection is paused. This page shows historical figures.")).toBeInTheDocument();
     const ld = jsonLd(container);
     expect(ld.dateModified).toBe("2026-09-15T02:00:00.000Z");
+    expect(ld.temporalCoverage).toBe("2026/2026-09-15");
+    expect(ld.name).toBe(metadata.title);
+    expect(ld.description).toBe(metadata.description);
+    expect(metadata.description).toMatch(/historical.*collection is paused/i);
+    expect(metadata.openGraph).toMatchObject({ title: metadata.title, description: metadata.description });
+    expect(metadata.twitter).toMatchObject({ title: metadata.title, description: metadata.description });
     expect(ld.license).toBe("https://shorted.com.au/terms");
   });
 
@@ -119,6 +127,7 @@ describe("PriceDropsPage freshness", () => {
 
     expect(screen.getByTestId("price-drops-data-to")).toHaveTextContent("Data to 23 Sep 2026");
     expect(screen.queryByTestId("price-drops-stale")).not.toBeInTheDocument();
+    expect(screen.getByText("New listing collection is paused. This page shows historical figures.")).toBeInTheDocument();
   });
 
   it("claims no date it does not have", async () => {
@@ -128,6 +137,7 @@ describe("PriceDropsPage freshness", () => {
     expect(screen.queryByTestId("price-drops-data-to")).not.toBeInTheDocument();
     expect(screen.queryByTestId("price-drops-stale")).not.toBeInTheDocument();
     expect(jsonLd(container).dateModified).toBeUndefined();
+    expect(jsonLd(container).temporalCoverage).toBeUndefined();
   });
 
   // Copy the audit found wrong: the catalog is 500 suburbs across five states
@@ -170,6 +180,8 @@ describe("PriceDropsPage empty but dated", () => {
     // data_through IS the newest sighting, so listings were seen on that day:
     // the page must say "since", never "in the 14 days to" it.
     expect(screen.getByText(/No listing has been seen since 15 Sep 2026\./)).toBeInTheDocument();
+    expect(screen.getByTestId("price-drops-empty")).toHaveTextContent("no listings qualify for this view");
+    expect(screen.queryByText(/until the listing crawl resumes/)).not.toBeInTheDocument();
     expect(screen.queryByText(/in the 14 days to/)).not.toBeInTheDocument();
     expect(screen.queryByText(/check back shortly/)).not.toBeInTheDocument();
   });
