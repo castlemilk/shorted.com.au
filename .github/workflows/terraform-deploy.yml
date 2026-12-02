@@ -209,7 +209,9 @@ jobs:
     # PRs plan the production configuration without publishing images.
     if: github.event_name != 'pull_request'
     runs-on: [self-hosted, cuttlefish, linux]
-    timeout-minutes: 150
+    # 240: uploads leave from a 25 Mbps line, and a run that has to upload every
+    # heavy layer (an empty layer cache) needs more than the old 150.
+    timeout-minutes: 240
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -248,6 +250,9 @@ jobs:
           REGISTRY: ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted
           IMAGE_TAG: ${{ needs.determine-environment.outputs.image-tag }}
           PLATFORM: linux/amd64
+          # Registry layer cache for the heavy images (docker-bake.hcl): an
+          # unchanged Chromium, wheel or model layer is not uploaded again.
+          LAYER_CACHE: "1"
           STEALTH_PAT: ${{ secrets.STEALTH_PAT }}
         run: python3 scripts/ci/publish-images.py go-core go-browser enrichment-processor python node-images
 
