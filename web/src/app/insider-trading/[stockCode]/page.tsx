@@ -409,6 +409,7 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
               {trades.map((t) => {
                 const tone = tradeTone(t.tradeType);
                 const Icon = tone.icon;
+                const label = t.changeDescription?.length ? t.changeDescription : tone.label;
                 const shares = toNumber(t.sharesTraded);
                 const price = toNumber(t.pricePerShare);
                 const value = toNumber(t.totalValue);
@@ -428,7 +429,7 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
                         )}
                       >
                         <Icon className="h-3 w-3 shrink-0" />
-                        {t.changeDescription || tone.label}
+                        {label}
                       </span>
                     </td>
                     <td className="col-start-1 row-start-3 font-mono text-xs md:px-4 md:py-3 md:text-right">
