@@ -24,14 +24,16 @@ test.describe("Premium Purchase Flow", () => {
 
     // Free tier card
     await expect(page.getByText("$0")).toBeVisible();
-    await expect(page.getByText("Short position data", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^Short position data for every ASX stock/)).toBeVisible();
 
-    // Premium tier card
+    // Premium tier card: what Premium really includes, and none of the items
+    // that were once listed without existing.
     await expect(page.getByText("$4")).toBeVisible();
-    await expect(page.getByText("AI Chat assistant")).toBeVisible();
-    await expect(page.getByText("Market Pulse dashboard")).toBeVisible();
-    await expect(page.getByText("Short-position alerts by email")).toBeVisible();
-    await expect(page.getByText("Advanced dashboard widgets")).toBeVisible();
+    await expect(page.getByText(/^AI chat: up to \d+ messages/)).toBeVisible();
+    await expect(page.getByText(/^Short-interest alerts by email/)).toBeVisible();
+    await expect(page.getByText(/market pulse/i)).toHaveCount(0);
+    await expect(page.getByText(/advanced dashboard widgets/i)).toHaveCount(0);
+    await expect(page.getByText(/priority support/i)).toHaveCount(0);
   });
 
   test("free user sees upgrade button on pricing page", async ({ page }) => {
@@ -166,11 +168,13 @@ test.describe("Premium Purchase Flow", () => {
     await page.waitForURL(/subscribe\/success/, { timeout: 60000 });
 
     // Verify success page content
+    // The heading reads "Premium is active" once the webhook has landed and
+    // "Thanks for subscribing to Premium" until then.
     await expect(
-      page.getByRole("heading", { name: /welcome to premium/i })
+      page.getByRole("heading", { name: /premium/i })
     ).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText("AI Chat assistant")).toBeVisible();
-    await expect(page.getByText("Market Pulse dashboard")).toBeVisible();
+    await expect(page.getByText(/^AI chat: up to \d+ messages/)).toBeVisible();
+    await expect(page.getByText(/market pulse/i)).toHaveCount(0);
   });
 });
 
@@ -197,31 +201,27 @@ test.describe("Premium Gating - Authenticated Free User", () => {
     ).toBeVisible({ timeout: 10000 });
   });
 
-  test("sidebar shows Pulse and Alerts with lock icons", async ({ page }) => {
+  test("sidebar sends a free account's Alerts link to pricing", async ({ page }) => {
     await page.goto("/dashboards");
     await page.waitForLoadState("networkidle");
 
-    // Look for Pulse and Alerts nav items
-    const pulseItem = page.getByRole("link", { name: /pulse/i });
-    const alertsItem = page.getByRole("link", { name: /alerts/i });
+    // Pulse is not built, so it is not in the sidebar at all.
+    await expect(page.getByRole("link", { name: /^pulse$/i })).toHaveCount(0);
 
-    if (
-      await pulseItem.isVisible({ timeout: 5000 }).catch(() => false)
-    ) {
+    const alertsItem = page.getByRole("link", { name: /alerts/i }).first();
+    if (await alertsItem.isVisible({ timeout: 5000 }).catch(() => false)) {
       // Click should go to /pricing for free users
-      await pulseItem.click();
+      await alertsItem.click();
       await expect(page).toHaveURL(/pricing/, { timeout: 5000 });
     }
   });
 
-  test("pulse page shows upgrade prompt", async ({ page }) => {
+  test("pulse page says it is in development and sells nothing", async ({ page }) => {
     await page.goto("/pulse");
     await page.waitForLoadState("networkidle");
 
-    // Look for the "View Plans" button specifically
-    await expect(
-      page.getByRole("link", { name: /view plans/i })
-    ).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/in development/i)).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("link", { name: /view plans/i })).toHaveCount(0);
   });
 
   test("alerts page shows upgrade prompt", async ({ page }) => {

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { useSubscription } from "~/@/hooks/use-subscription";
-import { PLANS, planPrice } from "~/@/config/pricing";
+import { PLANS, planPrice, planPricePerMonth } from "~/@/config/pricing";
 import { Button } from "~/@/components/ui/button";
 import {
   Card,
@@ -99,10 +99,11 @@ export function PricingContent() {
     <div className="container max-w-4xl py-12 px-4">
       <div className="text-center mb-10">
         <h1 className="text-3xl font-bold tracking-tight">
-          Simple, transparent pricing
+          Pricing
         </h1>
         <p className="text-muted-foreground mt-2">
-          Free to explore. Upgrade for the full experience.
+          Free to explore. {PLANS.premium.name} adds AI chat and
+          short-interest alerts by email.
         </p>
       </div>
 
@@ -119,8 +120,8 @@ export function PricingContent() {
           <CardContent className="space-y-4">
             <ul className="space-y-2.5 text-sm">
               {freeFeatures.map((f) => (
-                <li key={f} className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-lime-700 dark:text-lime-300 shrink-0" />
+                <li key={f} className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 text-lime-700 dark:text-lime-300 shrink-0" />
                   <span>{f}</span>
                 </li>
               ))}
@@ -161,8 +162,8 @@ export function PricingContent() {
           <CardContent className="space-y-4">
             <ul className="space-y-2.5 text-sm">
               {premiumFeatures.map((f) => (
-                <li key={f} className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-lime-700 dark:text-lime-300 shrink-0" />
+                <li key={f} className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 text-lime-700 dark:text-lime-300 shrink-0" />
                   <span>{f}</span>
                 </li>
               ))}
@@ -251,6 +252,29 @@ export function PricingContent() {
           </CardContent>
         </Card>
       </div>
+
+      {/*
+        API Access is bought on /docs/api, not here. It is named on this page
+        because a rate-limited API caller is sent here, and Premium does not
+        raise the API limits: without this line the page offered that caller
+        nothing that would help.
+      */}
+      <p
+        className="mt-8 text-center text-sm text-muted-foreground max-w-3xl mx-auto"
+        data-testid="pricing-api-access-note"
+      >
+        Need higher API limits? {PLANS.apiAccess.name} is{" "}
+        {planPricePerMonth("apiAccess")}: {PLANS.apiAccess.features[0]}. It is
+        a separate plan, sold on the{" "}
+        <Link
+          href="/docs/api#authentication"
+          prefetch={false}
+          className="text-primary underline underline-offset-4"
+        >
+          API docs page
+        </Link>
+        .
+      </p>
     </div>
   );
 }

@@ -10,7 +10,6 @@ import {
   ChartLine,
   FileText,
   CodeXml,
-  Activity,
   Bell,
   Lock,
 } from "lucide-react";
@@ -56,12 +55,8 @@ const sidebarItems: SidebarItem[] = [
     href: "/portfolio",
     icon: Briefcase,
   },
-  {
-    title: "Pulse",
-    href: "/pulse",
-    icon: Activity,
-    premium: true,
-  },
+  // Pulse is not listed: /pulse is a placeholder for a feature that is not
+  // built. A locked entry here sold it as a Premium feature.
   {
     title: "Alerts",
     href: "/alerts",

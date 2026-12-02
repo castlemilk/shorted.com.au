@@ -13,6 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { siteConfig } from "~/@/config/site";
+import { planPricePerMonth } from "~/@/config/pricing";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import {
   Card,
@@ -209,7 +210,7 @@ const faqCategories = [
       {
         question: "Is Shorted.com.au free to use?",
         answer:
-          "Yes! Shorted.com.au provides free access to ASIC short position data, historical charts, industry analysis, and basic features. We believe market transparency should be accessible to all Australian investors. Premium features for advanced analysis may be available in the future, but core functionality will always remain free.",
+          `Yes! Shorted.com.au provides free access to ASIC short position data, historical charts, industry analysis, and basic features. We believe market transparency should be accessible to all Australian investors. Premium (${planPricePerMonth("premium")}) adds AI chat and short-interest alerts by email, and core functionality will always remain free.`,
       },
       {
         question: "Where does Shorted.com.au get its data?",
@@ -295,7 +296,7 @@ const faqCategories = [
       {
         question: "Can I download or export data?",
         answer:
-          "Currently, data can be accessed through our web interface and API. We're exploring options for CSV/Excel exports for premium users. For bulk data needs or research purposes, please contact us to discuss data licensing options.",
+          "Data can be accessed through our web interface and API. Premium subscribers can export the evidence tables on Industry Intelligence as CSV; there is no other export yet. For bulk data needs or research purposes, please contact us to discuss data licensing options.",
       },
     ],
   },

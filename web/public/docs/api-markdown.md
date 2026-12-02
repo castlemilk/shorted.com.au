@@ -50,7 +50,8 @@ numbers — a paid *browser* session is unlimited, a paid *API* key is not.
 | --- | --- | --- | --- | --- |
 | anonymous | 30 | 500 | 60 | 5,000 |
 | free | 60 | 1,000 | 120 | 10,000 |
-| pro / premium (paid) | 120 | 10,000 | unlimited | unlimited |
+| premium | 60 | 1,000 | unlimited | unlimited |
+| api_access | 120 | 10,000 | unlimited | unlimited |
 | enterprise | 300 | 50,000 | unlimited | unlimited |
 
 Per-minute limits are enforced in process, per API instance; monthly quotas

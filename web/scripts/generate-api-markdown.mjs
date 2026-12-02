@@ -221,7 +221,10 @@ if (!PRIVATE) {
   lines.push("| --- | --- | --- | --- | --- |");
   lines.push("| anonymous | 30 | 500 | 60 | 5,000 |");
   lines.push("| free | 60 | 1,000 | 120 | 10,000 |");
-  lines.push("| pro / premium (paid) | 120 | 10,000 | unlimited | unlimited |");
+  // Premium is sold without the API Access plan: its tokens keep the free API
+  // limits. This row once read "pro / premium (paid) | 120 | 10,000".
+  lines.push("| premium | 60 | 1,000 | unlimited | unlimited |");
+  lines.push("| api_access | 120 | 10,000 | unlimited | unlimited |");
   lines.push("| enterprise | 300 | 50,000 | unlimited | unlimited |");
   lines.push("");
   lines.push(

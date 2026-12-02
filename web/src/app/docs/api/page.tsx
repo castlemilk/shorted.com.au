@@ -9,6 +9,7 @@ import { ArrowRight, Book, Terminal, Shield, Lock, TriangleAlert } from 'lucide-
 import { ApiAccessSection } from '~/@/components/docs/api-access-section';
 import { WebApiSchema } from '~/@/components/seo/web-api-schema';
 import { planPricePerMonth } from "~/@/config/pricing";
+import { API_RATE_LIMITS, formatCount } from "~/@/config/plan-limits";
 import { siteConfig } from '~/@/config/site';
 import { apiDocsMetadata } from './docs-metadata';
 
@@ -156,8 +157,9 @@ export default async function ApiDocsIndex() {
           </CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground mb-4">
-              These limits apply to <strong>programmatic API access</strong> (requests with API tokens).
-              Browser access via shorted.com.au has more relaxed limits and is not subject to these caps.
+              These limits apply to <strong>programmatic API access</strong>. Every endpoint answers at every
+              tier: a plan changes the limits, not which endpoints you can call. Browser access via
+              shorted.com.au has its own, higher limits.
             </p>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -166,21 +168,21 @@ export default async function ApiDocsIndex() {
                     <th className="text-left py-3 pr-4 font-semibold">Tier</th>
                     <th className="text-left py-3 pr-4 font-semibold">Per Minute</th>
                     <th className="text-left py-3 pr-4 font-semibold">Per Month</th>
-                    <th className="text-left py-3 font-semibold">Access</th>
+                    <th className="text-left py-3 font-semibold">How you get it</th>
                   </tr>
                 </thead>
                 <tbody className="text-muted-foreground">
                   <tr className="border-b">
                     <td className="py-3 pr-4 font-medium text-foreground">Anonymous</td>
-                    <td className="py-3 pr-4">30</td>
-                    <td className="py-3 pr-4">500</td>
-                    <td className="py-3">Public endpoints only, limited</td>
+                    <td className="py-3 pr-4">{formatCount(API_RATE_LIMITS.anonymous.perMinute)}</td>
+                    <td className="py-3 pr-4">{formatCount(API_RATE_LIMITS.anonymous.perMonth)}</td>
+                    <td className="py-3">No token, counted per IP address</td>
                   </tr>
                   <tr className="border-b">
                     <td className="py-3 pr-4 font-medium text-foreground">Free and Premium (signed in)</td>
-                    <td className="py-3 pr-4">60</td>
-                    <td className="py-3 pr-4">1,000</td>
-                    <td className="py-3">All endpoints, requires API token</td>
+                    <td className="py-3 pr-4">{formatCount(API_RATE_LIMITS.premium.perMinute)}</td>
+                    <td className="py-3 pr-4">{formatCount(API_RATE_LIMITS.premium.perMonth)}</td>
+                    <td className="py-3">Premium can create API tokens; a free account cannot</td>
                   </tr>
                   <tr className="border-b">
                     {/*
@@ -200,15 +202,15 @@ export default async function ApiDocsIndex() {
                         ({planPricePerMonth("apiAccess")})
                       </a>
                     </td>
-                    <td className="py-3 pr-4">120</td>
-                    <td className="py-3 pr-4">10,000</td>
-                    <td className="py-3">All endpoints, priority</td>
+                    <td className="py-3 pr-4">{formatCount(API_RATE_LIMITS.apiAccess.perMinute)}</td>
+                    <td className="py-3 pr-4">{formatCount(API_RATE_LIMITS.apiAccess.perMonth)}</td>
+                    <td className="py-3">API tokens at the higher limits</td>
                   </tr>
                   <tr>
                     <td className="py-3 pr-4 font-medium text-foreground">Enterprise</td>
-                    <td className="py-3 pr-4">300</td>
-                    <td className="py-3 pr-4">50,000</td>
-                    <td className="py-3">All endpoints, dedicated support</td>
+                    <td className="py-3 pr-4">{formatCount(API_RATE_LIMITS.enterprise.perMinute)}</td>
+                    <td className="py-3 pr-4">{formatCount(API_RATE_LIMITS.enterprise.perMonth)}</td>
+                    <td className="py-3">By arrangement, not sold online</td>
                   </tr>
                 </tbody>
               </table>
