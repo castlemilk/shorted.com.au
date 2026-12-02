@@ -84,7 +84,7 @@ func main() {
 // failure (see runDropIndex in drop_index.go).
 // Wrapping the body lets deferred cleanup run before exit.
 func run() int {
-	mode := flag.String("mode", "all", "version | official | vg-nsw | vg-vic | listings | details | property | property-resolve | agent | cycle | enqueue | server-enqueue | server-property-resolve | crawl-finalize | freshness | purge | mcp | warmcheck | install-driver | backfill-address | census | seifa | electorates | banners | amenities | elevation | hazards | planning | lga | erp-lga | census-lga | council-regional | building-approvals-lga | wikidata-lga | connectivity | funding | council-financials | crime | drop-index | refresh | revalidate | all")
+	mode := flag.String("mode", "all", "version | official | official-market | vg-nsw | vg-vic | listings | details | property | property-resolve | agent | cycle | enqueue | server-enqueue | server-property-resolve | crawl-finalize | freshness | purge | mcp | warmcheck | install-driver | backfill-address | census | seifa | electorates | banners | amenities | elevation | hazards | planning | lga | erp-lga | census-lga | council-regional | building-approvals-lga | wikidata-lga | connectivity | funding | council-financials | crime | drop-index | refresh | revalidate | all")
 	selection := flag.String("selection", "delta", "server-enqueue only: delta (demand-sized suburbs) | full (the whole catalog) | smoke (one suburb, at queue priority, for an end-to-end check; see -suburb and -run-id)")
 	suburb := flag.String("suburb", "", "server-enqueue -selection smoke only: the catalog suburb slug to enqueue (empty = the stalest catalog suburb)")
 	runID := flag.String("run-id", "", "server-enqueue -selection smoke only: the run id to write to the ledger, smoke-<UTC ts> with an optional -<8 hex> suffix (empty = generated)")
@@ -181,6 +181,16 @@ func run() int {
 	defer pool.Close()
 
 	switch *mode {
+	case "official-market":
+		jobs := marketOfficialJobs()
+		exitCode := runOfficialMarket(ctx, jobs,
+			func(ctx context.Context, source officialJob) bool { return runOfficialJob(ctx, pool, source) },
+			func(ctx context.Context) error { return refresh(ctx, pool) },
+		)
+		if assertOfficialVGFreshness(ctx, pool, freshnessPoliciesForOfficialJobs(jobs, vgFreshnessPolicies)) != 0 {
+			return 1
+		}
+		return exitCode
 	case "official", "abs", "all":
 		jobs := scheduledOfficialJobs()
 		total, failures := runOfficial(ctx, pool, jobs)
@@ -398,7 +408,7 @@ func run() int {
 			return 1
 		}
 	default:
-		log.Fatalf("unknown -mode %q (want official|vg-nsw|vg-vic|crawl|listings|details|property|property-resolve|agent|enqueue|freshness|warmcheck|backfill-address|census|seifa|electorates|banners|amenities|elevation|hazards|planning|lga|erp-lga|census-lga|council-regional|building-approvals-lga|wikidata-lga|connectivity|funding|council-financials|crime|drop-index|refresh|all)", *mode)
+		log.Fatalf("unknown -mode %q (want official|official-market|vg-nsw|vg-vic|crawl|listings|details|property|property-resolve|agent|enqueue|freshness|warmcheck|backfill-address|census|seifa|electorates|banners|amenities|elevation|hazards|planning|lga|erp-lga|census-lga|council-regional|building-approvals-lga|wikidata-lga|connectivity|funding|council-financials|crime|drop-index|refresh|all)", *mode)
 	}
 	return 0
 }
@@ -721,6 +731,11 @@ func refresh(_ context.Context, pool *pgxpool.Pool) error {
 // NSW PSI is intentionally absent: its Cloudflare challenge only clears from the
 // residential rig, which invokes the dedicated -mode vg-nsw path below.
 func scheduledOfficialJobs() []officialJob {
+	return append(marketOfficialJobs(), officialJob{name: vicSource, fn: ingestVICSuburbMedians})
+}
+
+// marketOfficialJobs is the bounded weekly set of published ABS, RBA and SA feeds.
+func marketOfficialJobs() []officialJob {
 	inputs := newOfficialABSInputs(fetchABSCSV)
 	return []officialJob{
 		{name: "abs_res_dwell_st", fn: inputs.ingestRESDWELLST},
@@ -737,7 +752,6 @@ func scheduledOfficialJobs() []officialJob {
 		{name: "abs_cpi_rents", fn: ingestCPIRents},
 		{name: "abs_price_to_income", fn: inputs.ingestPriceToIncome},
 		{name: "vg_sa", fn: ingestSAMetroMedians},
-		{name: "vg_vic", fn: ingestVICSuburbMedians},
 	}
 }
 
@@ -760,13 +774,31 @@ func freshnessPoliciesForOfficialJobs(jobs []officialJob, policies []vgFreshness
 // and records the run cursor. Only attempted jobs contribute to total, and an
 // attempted job contributes one failure when its shared runner returns false.
 func runOfficial(ctx context.Context, pool *pgxpool.Pool, jobs []officialJob) (total, failures int) {
-	total = len(jobs)
+	return len(jobs), runOfficialSources(ctx, jobs, func(ctx context.Context, source officialJob) bool {
+		return runOfficialJob(ctx, pool, source)
+	})
+}
+
+func runOfficialSources(ctx context.Context, jobs []officialJob, runSource func(context.Context, officialJob) bool) (failures int) {
 	for _, job := range jobs {
-		if !runOfficialJob(ctx, pool, job) {
+		if !runSource(ctx, job) {
 			failures++
 		}
 	}
-	return total, failures
+	return failures
+}
+
+func runOfficialMarket(ctx context.Context, jobs []officialJob, runSource func(context.Context, officialJob) bool, refreshViews func(context.Context) error) int {
+	failures := runOfficialSources(ctx, jobs, runSource)
+	refreshErr := refreshViews(ctx)
+	if officialRunFatal(len(jobs), failures, 0) {
+		log.Printf("official market ingest failed: %d/%d sources failed", failures, len(jobs))
+		return 1
+	}
+	if refreshErr != nil {
+		return 1
+	}
+	return 0
 }
 
 // runOfficialJob runs the shared fetch -> region -> fact -> cursor pipeline for
