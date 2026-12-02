@@ -1,4 +1,5 @@
 import json
+from contextlib import nullcontext
 from pathlib import Path
 import subprocess
 import sys
@@ -36,6 +37,30 @@ class LocalJobTests(unittest.TestCase):
             )
         self.assertEqual(result["exit"], 124)
         self.assertTrue(result["timed_out"])
+
+    def test_profile_matrix_keeps_database_profiles_in_the_family_directory(self):
+        def record(name, args, env, out):
+            (out / "cpu.pprof").touch()
+            (out / "fixture.log").touch()
+            return {"exit": 0, "log": "fixture.log"}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "matrix"
+            with patch.object(
+                sys, "argv", ["jobs.py", "profile", "--postgres", "--out", str(out)]
+            ), patch.object(
+                jobs, "FAMILIES", {"alerts": None, "signals": None}
+            ), patch.object(
+                jobs, "postgres", return_value=nullcontext(("socket", None))
+            ), patch.object(
+                jobs, "suite", side_effect=record
+            ):
+                self.assertEqual(jobs.main(), 0)
+            results = json.loads((out / "receipt.json").read_text())["results"]
+            for name, result in results.items():
+                self.assertTrue((out / result["log"]).is_file())
+                self.assertTrue((out / name / "cpu.pprof").is_file())
+            self.assertFalse((out / "cpu.pprof").exists())
 
     def test_failed_suite_keeps_its_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:

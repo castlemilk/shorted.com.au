@@ -256,6 +256,26 @@ def postgres(args, env, home, out):
             )
 
 
+def verify_family(name, args, env, out, home):
+    if not args.postgres or name not in DB_SUITES:
+        return suite(name, args, env, out)
+    with postgres(args, env, home, out) as (dsn, pg):
+        for version in DB_MIGRATIONS.get(name, ()):
+            (migration,) = (SERVICES / "migrations").glob(f"{version:06}_*.up.sql")
+            pg(
+                "psql",
+                "-Xq",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-d",
+                dsn,
+                "-f",
+                str(migration),
+                stdout=subprocess.DEVNULL,
+            )
+        return suite(name, args, dict(env, **dict.fromkeys(DB_SUITES[name], dsn)), out)
+
+
 def replay(args, env, out, home):
     python_job = args.runtime == "python-extractors"
     command = args.job_args
@@ -486,31 +506,8 @@ def main():
             try:
                 if args.action in ("replay", "run"):
                     result = replay(args, env, out, home)
-                elif args.postgres and name in DB_SUITES:
-                    with postgres(args, env, home, family_out) as (dsn, pg):
-                        for version in DB_MIGRATIONS.get(name, ()):
-                            (migration,) = (SERVICES / "migrations").glob(
-                                f"{version:06}_*.up.sql"
-                            )
-                            pg(
-                                "psql",
-                                "-Xq",
-                                "-v",
-                                "ON_ERROR_STOP=1",
-                                "-d",
-                                dsn,
-                                "-f",
-                                str(migration),
-                                stdout=subprocess.DEVNULL,
-                            )
-                        result = suite(
-                            name,
-                            args,
-                            dict(env, **dict.fromkeys(DB_SUITES[name], dsn)),
-                            out,
-                        )
                 else:
-                    result = suite(name, args, env, family_out)
+                    result = verify_family(name, args, env, family_out, home)
                 if family_out != out and "log" in result:
                     result["log"] = str(Path(name) / result["log"])
             except (
