@@ -222,11 +222,14 @@ export const Mobile: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    // ParentSize starts at 0×0. The browser must deliver the resize before
+    // the treemap can lay out cells and decide which labels fit.
     await waitFor(() => {
+      const svg = canvasElement.querySelector("svg");
+      expect(Number(svg?.getAttribute("width"))).toBeGreaterThan(0);
+      expect(Number(svg?.getAttribute("height"))).toBeGreaterThan(0);
       expect(canvas.getByText("PLS")).toBeInTheDocument();
-    });
-    expect(
-      canvasElement.querySelectorAll("svg rect").length,
-    ).toBeGreaterThan(5);
+      expect(svg?.querySelectorAll("rect").length).toBeGreaterThan(5);
+    }, { timeout: 5000 });
   },
 };

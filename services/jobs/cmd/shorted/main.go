@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strconv"
 
 	"github.com/castlemilk/shorted.com.au/services/jobs/internal/jobs/alerts"
 	"github.com/castlemilk/shorted.com.au/services/jobs/internal/jobs/announcements"
@@ -43,6 +44,7 @@ import (
 	"github.com/castlemilk/shorted.com.au/services/jobs/internal/jobs/weeklyreport"
 	"github.com/castlemilk/shorted.com.au/services/jobs/internal/pdfchild"
 	"github.com/castlemilk/shorted.com.au/services/jobs/internal/runner"
+	"github.com/castlemilk/shorted.com.au/services/pkg/jobruntime"
 )
 
 // jobs is the registry of everything this binary can run.
@@ -80,6 +82,14 @@ func main() {
 		os.Exit(code)
 	}
 
+	if err := jobruntime.ApplyMemoryBudget(); err != nil {
+		log.Print(err)
+		os.Exit(2)
+	}
+	os.Exit(run())
+}
+
+func run() int {
 	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
 
 	registry := jobs()
@@ -88,6 +98,8 @@ func main() {
 	root.SetOutput(os.Stderr)
 	dryRun := root.Bool("dry-run", false, "Global default for per-job -dry-run (jobs that support it)")
 	verbose := root.Bool("verbose", false, "Global default for per-job -verbose (jobs that support it)")
+	maxWorkers := root.Int("max-workers", 0, "Maximum concurrent workers per job phase (defaults to SHORTED_MAX_WORKERS)")
+	profileDir := root.String("profile-dir", "", "Create a new private directory for Go CPU, heap, block and mutex profiles")
 	root.Usage = func() {
 		registry.PrintUsage(os.Stderr, "shorted")
 		fmt.Fprintf(os.Stderr, "\nGlobal flags (before the job name):\n")
@@ -96,30 +108,55 @@ func main() {
 
 	if err := root.Parse(os.Args[1:]); err != nil {
 		// flag prints the error/usage itself.
-		os.Exit(2)
+		return 2
 	}
 
 	if root.NArg() == 0 {
 		root.Usage()
-		os.Exit(2)
+		return 2
 	}
 
+	if raw := os.Getenv("SHORTED_MAX_WORKERS"); raw != "" {
+		ceiling, err := strconv.Atoi(raw)
+		if err != nil || ceiling < 1 {
+			fmt.Fprintln(os.Stderr, "SHORTED_MAX_WORKERS must be a positive integer")
+			return 2
+		}
+		if *maxWorkers == 0 || ceiling < *maxWorkers {
+			*maxWorkers = ceiling
+		}
+	}
+	if *maxWorkers < 0 {
+		fmt.Fprintln(os.Stderr, "-max-workers must be nonnegative")
+		return 2
+	}
 	ctx, stop := runner.SignalContext(context.Background())
 	defer stop()
-	ctx = runner.WithGlobals(ctx, runner.Globals{DryRun: *dryRun, Verbose: *verbose})
+	ctx = runner.WithGlobals(ctx, runner.Globals{DryRun: *dryRun, Verbose: *verbose, MaxWorkers: *maxWorkers})
 
-	err := registry.Dispatch(ctx, "shorted", root.Args(), os.Stderr)
+	finish, err := jobruntime.StartProfiles(*profileDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	err = registry.Dispatch(ctx, "shorted", root.Args(), os.Stderr)
+	if profileErr := finish(); profileErr != nil {
+		fmt.Fprintln(os.Stderr, profileErr)
+		if err == nil {
+			return 1
+		}
+	}
 	switch {
 	case err == nil:
-		return
+		return 0
 	case errors.Is(err, runner.ErrUsage):
-		os.Exit(2)
+		return 2
 	default:
 		// ExitCodeOf is 1 for ordinary failures; a job that needs a caller to
 		// branch on the code returns a *runner.ExitCodeError instead of calling
 		// os.Exit, so its deferred cleanup and the runner's end-of-job line
 		// still happen.
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(runner.ExitCodeOf(err))
+		return runner.ExitCodeOf(err)
 	}
 }

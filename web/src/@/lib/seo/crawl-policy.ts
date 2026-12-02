@@ -37,3 +37,14 @@ export const STEERED_CRAWLERS = [
 
 /** Where a steered crawler is sent, and the one page it may read. */
 export const DATA_LICENCE_PATH = "/docs/data-licence";
+
+/** Route roots reserved for private or non-content product surfaces. */
+export const PRIVATE_CRAWL_ROOTS = [
+  "/admin",
+  "/alerts",
+  "/billing",
+  "/chat",
+  "/dashboards",
+  "/developer",
+  "/portfolio",
+] as const;

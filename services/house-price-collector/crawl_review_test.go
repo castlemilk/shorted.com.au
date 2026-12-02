@@ -439,7 +439,13 @@ func TestCrawlSinkIsIgnoredOutsideAgent(t *testing.T) {
 			}
 			t.Run(sink+"/"+mode, func(t *testing.T) {
 				code := runCollector(t, mode, "CRAWL_SINK="+sink, "SHORTED_INGEST_URL=https://api.shorted.com.au", "CRAWL_DRY_RUN=true")
-				if code == exitCrawlEnvBroken {
+				if mode == "warmcheck" {
+					// With no browser driver in the child HOME, readiness can
+					// itself return 8. The sink must not change that outcome.
+					if baseline := runCollector(t, mode); code != baseline {
+						t.Fatalf("warmcheck with CRAWL_SINK=%s exited %d; default exited %d", sink, code, baseline)
+					}
+				} else if code == exitCrawlEnvBroken {
 					t.Fatalf("-mode %s with CRAWL_SINK=%s exited 8", mode, sink)
 				}
 			})
@@ -930,8 +936,8 @@ func TestIngestSinkNeedsAnExplicitDryRun(t *testing.T) {
 	}
 }
 
-// M2c: gateway routes and a non-loopback CDP endpoint are refused under ingest and shadow.
-func TestSinkRefusesGatewayAndRemoteCDP(t *testing.T) {
+// M2c: gateways are refused. The unused legacy endpoint has no bearing on ingest.
+func TestSinkRefusesGatewayAndIgnoresLegacyCDP(t *testing.T) {
 	base := func(extra map[string]string) func(string) string {
 		m := map[string]string{"CRAWL_SINK": "ingest", "SHORTED_INGEST_URL": "https://api.shorted.com.au", "CRAWL_DRY_RUN": "false"}
 		for k, v := range extra {
@@ -940,18 +946,18 @@ func TestSinkRefusesGatewayAndRemoteCDP(t *testing.T) {
 		return func(k string) string { return m[k] }
 	}
 	refuse := map[string]map[string]string{
-		"gateway URL":         {"CRAWL_GATEWAY_URL": "http://192.168.1.5:7799"},
-		"gateway fetch mode":  {"CRAWL_FETCH_MODE": "gateway"},
-		"remote CDP":          {"CRAWL_CDP_URL": "http://host.docker.internal:9222"},
-		"remote CDP over TLS": {"CRAWL_CDP_URL": "https://browser.example:9222"},
+		"gateway URL":        {"CRAWL_GATEWAY_URL": "http://192.168.1.5:7799"},
+		"gateway fetch mode": {"CRAWL_FETCH_MODE": "gateway"},
 	}
 	for name, extra := range refuse {
 		if _, refusal := resolveCrawlSink("agent", base(extra)); refusal == "" {
 			t.Errorf("%s was accepted under ingest", name)
 		}
 	}
-	if sink, refusal := resolveCrawlSink("agent", base(map[string]string{"CRAWL_CDP_URL": "http://127.0.0.1:9222"})); refusal != "" || sink != crawlSinkIngest {
-		t.Errorf("a loopback CDP endpoint was refused: %s", refusal)
+	for _, endpoint := range []string{"http://127.0.0.1:9222", "https://browser.example:9222"} {
+		if sink, refusal := resolveCrawlSink("agent", base(map[string]string{"CRAWL_CDP_URL": endpoint})); refusal != "" || sink != crawlSinkIngest {
+			t.Errorf("unused CDP setting caused refusal: %s", refusal)
+		}
 	}
 }
 
