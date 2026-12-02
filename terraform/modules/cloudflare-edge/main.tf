@@ -894,6 +894,16 @@ resource "cloudflare_ruleset" "app_api_security_skip" {
       #     It filters a hardcoded in-memory list, mutates nothing, costs nothing
       #     to serve, and keeps its own app-layer limiter (BROWSER_READ_RATE_LIMIT).
       #
+      #   - the child sitemaps. /sitemap.xml is a sitemapindex over the six
+      #     children in SITEMAP_CHILDREN (web/src/@/lib/seo/sitemap-xml.ts),
+      #     and robots.txt lists each one. With only the index named here, a
+      #     non-verified client read the index and met 403 cf-mitigated:
+      #     challenge on every child (2026-12-02). Each child is named by
+      #     exact path, GET and HEAD only, never by a "/sitemap-" prefix, so
+      #     no other path gains the skip. security-skip-expression.test.mjs
+      #     and web/src/app/__tests__/sitemap-children.test.ts hold this list
+      #     equal to the registry: a new child needs a line here.
+      #
       # This skips ONLY SBFM/BIC/Security Level. WAF managed rules still apply,
       # and the zone rate limiter is deliberately NOT skipped here (it only
       # applies to the API host anyway). Nothing here mutates state.
@@ -916,6 +926,12 @@ resource "cloudflare_ruleset" "app_api_security_skip" {
                 or http.request.uri.path eq "/terms/"
                 or http.request.uri.path eq "/faq"
                 or http.request.uri.path eq "/faq/"
+                or http.request.uri.path eq "/sitemap-core.xml"
+                or http.request.uri.path eq "/sitemap-shorts.xml"
+                or http.request.uri.path eq "/sitemap-reports.xml"
+                or http.request.uri.path eq "/sitemap-housing.xml"
+                or http.request.uri.path eq "/sitemap-politicians.xml"
+                or http.request.uri.path eq "/sitemap-ownership.xml"
               )
             )
             or starts_with(http.request.uri.path, "/docs/")
