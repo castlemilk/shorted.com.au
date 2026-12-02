@@ -133,16 +133,33 @@ func goldenCSV(t *testing.T, name string) [][]string {
 func seedGolden(t *testing.T, pool *pgxpool.Pool) civil.Date {
 	t.Helper()
 	ctx := context.Background()
+	// In simple protocol, pgx keeps the same SQL and argument conversions but
+	// sends the queued statements in one query. Limit the size of each batch.
+	const batchSize = 256
+	var batch pgx.Batch
+	flush := func() {
+		t.Helper()
+		if batch.Len() == 0 {
+			return
+		}
+		require.NoError(t, pool.SendBatch(ctx, &batch).Close(), "inserting %d golden fixture rows", batch.Len())
+		batch = pgx.Batch{}
+	}
+	queue := func(sql string, args ...any) {
+		t.Helper()
+		batch.Queue(sql, args...)
+		if batch.Len() == batchSize {
+			flush()
+		}
+	}
 	var last civil.Date
 	for _, r := range goldenCSV(t, "bars.csv") {
-		_, err := pool.Exec(ctx, `INSERT INTO stock_prices VALUES ($1, $2::date, $3, $4, $5, $6, $7, $8::bigint)`,
+		queue(`INSERT INTO stock_prices VALUES ($1, $2::date, $3, $4, $5, $6, $7, $8::bigint)`,
 			r[0], r[1], r[2], r[3], r[4], r[5], r[6], intText(t, r[7]))
-		require.NoError(t, err)
 	}
 	for _, r := range goldenCSV(t, "index.csv") {
-		_, err := pool.Exec(ctx, `INSERT INTO index_prices VALUES ($1, $2::date, $3::float8, $4::float8, $5::float8)`,
+		queue(`INSERT INTO index_prices VALUES ($1, $2::date, $3::float8, $4::float8, $5::float8)`,
 			r[0], r[1], r[2], r[3], r[4])
-		require.NoError(t, err)
 		if r[0] == "XJO" {
 			d := civil.DateOf(mustParseDate(t, r[1]))
 			if last.IsZero() || last.Before(d) {
@@ -151,24 +168,19 @@ func seedGolden(t *testing.T, pool *pgxpool.Pool) civil.Date {
 		}
 	}
 	for _, r := range goldenCSV(t, "asic.csv") {
-		_, err := pool.Exec(ctx, `INSERT INTO shorts VALUES ($1::timestamp, $2, $3, $4::float8, $5::float8, $6::float8)`,
+		queue(`INSERT INTO shorts VALUES ($1::timestamp, $2, $3, $4::float8, $5::float8, $6::float8)`,
 			r[1], r[2], r[0], r[3], r[4], r[5])
-		require.NoError(t, err)
 	}
 	for _, r := range goldenCSV(t, "ingests.csv") {
-		_, err := pool.Exec(ctx, `INSERT INTO asic_report_ingests VALUES ($1::date, $2::int, $3::int)`, r[0], r[1], r[2])
-		require.NoError(t, err)
+		queue(`INSERT INTO asic_report_ingests VALUES ($1::date, $2::int, $3::int)`, r[0], r[1], r[2])
 	}
 	for _, r := range goldenCSV(t, "dividends.csv") {
-		_, err := pool.Exec(ctx, `INSERT INTO dividend_history VALUES ($1, $2::date, 'cash', $3::float8)`, r[0], r[1], r[2])
-		require.NoError(t, err)
+		queue(`INSERT INTO dividend_history VALUES ($1, $2::date, 'cash', $3::float8)`, r[0], r[1], r[2])
 	}
 	for _, r := range goldenCSV(t, "names.csv") {
-		_, err := pool.Exec(ctx, `INSERT INTO "company-metadata" (stock_code, company_name) VALUES ($1, $2)`, r[0], r[1])
-		require.NoError(t, err)
+		queue(`INSERT INTO "company-metadata" (stock_code, company_name) VALUES ($1, $2)`, r[0], r[1])
 	}
-	_, err := pool.Exec(ctx, `INSERT INTO economic_series (series_key) VALUES ('rates.cash_rate_target.aus')`)
-	require.NoError(t, err)
+	queue(`INSERT INTO economic_series (series_key) VALUES ('rates.cash_rate_target.aus')`)
 	// The golden rates apply in the month they are dated; the reader applies an
 	// observation from the month after it (monthlyForwardFill never reads a rate
 	// dated on or after its own month). Seeding each observation one month earlier
@@ -176,16 +188,15 @@ func seedGolden(t *testing.T, pool *pgxpool.Pool) civil.Date {
 	for _, r := range goldenCSV(t, "rates.csv") {
 		d := mustParseDate(t, r[0])
 		shifted := time.Date(d.Year(), d.Month()-1, 1, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
-		_, err := pool.Exec(ctx, `
+		queue(`
 			INSERT INTO economic_observations (series_id, period, value)
 			SELECT id, $1::date, $2::float8 FROM economic_series WHERE series_key = 'rates.cash_rate_target.aus'`, shifted, r[1])
-		require.NoError(t, err)
 	}
 	// The features phase of the last session is complete: the window end.
-	_, err = pool.Exec(ctx, `
+	queue(`
 		INSERT INTO strategy_daily_runs (as_of, phase, status, engine_version)
 		VALUES ($1::date, 'features', 'completed', 'test')`, last.String())
-	require.NoError(t, err)
+	flush()
 	return last
 }
 

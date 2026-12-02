@@ -36,8 +36,8 @@ test("the deploy resolves optional chat secrets by content, before both Terrafor
   }
 });
 
-test("the validate-secrets job does not require the optional chat secrets", () => {
-  const job = deployWorkflow.slice(deployWorkflow.indexOf("\n  validate-secrets:"), deployWorkflow.indexOf("\n  build-images:"));
+test("the release preflight does not require the optional chat secrets", () => {
+  const job = deployWorkflow.slice(deployWorkflow.indexOf("\n  determine-environment:"), deployWorkflow.indexOf("\n  build-images:"));
   assert.ok(job.length > 0);
   assert.doesNotMatch(job, /FLAGGR|DEEPSEEK|OPENROUTER/);
 });

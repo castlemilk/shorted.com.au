@@ -75,12 +75,10 @@ func agentExitForWarmFailure(err error) int {
 	return 4
 }
 
-// warmCheckInitExitCode classifies a newCrawlFetcher error into the warmcheck
-// exit code. A missing driver is an environment fault (rc 8); everything else —
-// a refused CDP connection, a Chrome with zero browser contexts — remains a
-// browser fault (rc 4) that the Chrome lifecycle can and should try to recover.
+// Browser installation and unsupported configuration require operator action;
+// they are not transient browser failures.
 func warmCheckInitExitCode(err error) int {
-	if errors.Is(err, errPlaywrightDriverMissing) {
+	if errors.Is(err, errPlaywrightDriverMissing) || errors.Is(err, errCrawlBrowserUnavailable) || errors.Is(err, errUnsupportedCrawlBrowser) {
 		return exitCrawlEnvBroken
 	}
 	return 4

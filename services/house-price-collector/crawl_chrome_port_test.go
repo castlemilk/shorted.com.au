@@ -586,39 +586,24 @@ func TestCheckCDPPortOwnerWarmOffGate(t *testing.T) {
 	}
 }
 
-func TestDefaultPortHelpersWarmOffGate(t *testing.T) {
-	captureLog(t)
+func TestDefaultPortHelpersIgnoreLegacyCDP(t *testing.T) {
 	t.Setenv("CRAWL_CDP_URL", "http://127.0.0.1:9333")
-	t.Setenv("CRAWL_GATEWAY_URL", "")
-	t.Setenv("CRAWL_FETCH_MODE", "")
-	t.Setenv("HOUSING_CRAWL_CHROME_PROFILE", t.TempDir())
-	// A foreign holder that does not answer /json/version. The fake stands in for lsof, ps and the
-	// probe, so the result is the same on a host with or without those tools.
-	withFakeDefaults(t, chromeDeps{
-		reachable: func(string) bool { return false },
-		listeners: func(string) ([]cdpListener, error) { return wildcardListeners([]int{foreignTestPID}), nil },
-		command:   func(pid int) (string, error) { return foreignCommand(pid), nil },
-		dedicated: func(string) ([]int, error) { return nil, nil },
-	})
-
-	t.Run("warm on: the foreign holder is a conflict", func(t *testing.T) {
-		t.Setenv("CRAWL_AUTO_WARM", "true")
-		if got := defaultChromeReachable(); got != chromePortConflict {
-			t.Fatalf("defaultChromeReachable = %q, want %q", got, chromePortConflict)
-		}
-		if !defaultCDPPortConflict() {
-			t.Fatal("defaultCDPPortConflict = false, want a conflict with the warm on")
-		}
-	})
-	t.Run("warm off: the ownership check is skipped", func(t *testing.T) {
-		t.Setenv("CRAWL_AUTO_WARM", "false")
-		if got := defaultChromeReachable(); got == chromePortConflict {
-			t.Fatalf("defaultChromeReachable = %q with the warm off, want no port conflict", got)
-		}
-		if defaultCDPPortConflict() {
-			t.Fatal("defaultCDPPortConflict = true with the warm off, want no conflict")
-		}
-	})
+	t.Setenv("CRAWL_AUTO_WARM", "true")
+	prev := chromeDepsForDefaults
+	chromeDepsForDefaults = func() chromeDeps {
+		t.Fatal("legacy configuration touched desktop Chrome")
+		return chromeDeps{}
+	}
+	t.Cleanup(func() { chromeDepsForDefaults = prev })
+	if got := defaultChromeReachable(); got != "not_used" {
+		t.Fatalf("defaultChromeReachable = %q; want not_used", got)
+	}
+	if defaultCDPPortConflict() {
+		t.Fatal("defaultCDPPortConflict unexpectedly reported a conflict")
+	}
+	if err := defaultRecoverChrome(); err == nil {
+		t.Fatal("unexpected desktop Chrome recovery")
+	}
 }
 
 // The invisible-holder verdict is re-checked just before it is returned. If the port has stopped

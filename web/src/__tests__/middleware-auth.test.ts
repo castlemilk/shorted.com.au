@@ -335,6 +335,41 @@ describe("Middleware Authentication", () => {
     });
   });
 
+  describe("Stock page routing", () => {
+    it.each([
+      "/shorts/ATBHQ",
+      "/shorts/ZIPDC/financials",
+      "/shorts/invalid-code",
+      "/shorts/BHP%2Ffinancials",
+      "/shorts/%zz",
+    ])("returns a non-indexable 404 before rendering %s", async (path) => {
+      const response = await middleware(new NextRequest(`https://shorted.com.au${path}`));
+
+      expect(response.status).toBe(404);
+      expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+      expect(response.headers.get("x-middleware-next")).toBeNull();
+      expect(mockGetToken).not.toHaveBeenCalled();
+    });
+
+    it.each(["/shorts", "/shorts/4DX", "/shorts/%42HP", "/shorts/opengraph-image"])(
+      "leaves %s for the normal Next.js route",
+      async (path) => {
+        const response = await middleware(new NextRequest(`https://shorted.com.au${path}`));
+
+        expect(response.headers.get("x-middleware-next")).toBe("1");
+      },
+    );
+
+    it("keeps stock navigation's uppercase canonical redirect and query", async () => {
+      const response = await middleware(
+        new NextRequest("https://shorted.com.au/shorts/bhp/news?period=3m"),
+      );
+
+      expect(response.status).toBe(301);
+      expect(response.headers.get("location")).toBe("https://shorted.com.au/shorts/BHP/news?period=3m");
+    });
+  });
+
   describe("Public Routes", () => {
     const publicRoutes = ["/", "/about", "/blog", "/signin"];
 
