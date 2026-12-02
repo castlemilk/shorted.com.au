@@ -8,10 +8,9 @@ package main
 //     crawl_dispatch row per target BrandBrain returns. The ingest accepts a sweep only
 //     for a job in that ledger, so this is the server's half of the trust boundary.
 //     -dry-run and -auth-check let an operator prove a first run without writing.
-//   - crawl-finalize runs the sal links, the housing MV refresh and one cache bust, but
-//     only when the ingest has written since the last run. A lease row keeps overlapping
-//     runs single-flight. It also prunes ingest receipts and terminal dispatch rows
-//     older than 14 days.
+//   - crawl-finalize links new ingest data, refreshes the housing views and prunes old
+//     receipts. During idle periods it periodically refreshes the rolling views.
+//     A lease serializes both paths. Each successful refresh revalidates housing pages.
 //   - server-property-resolve is -mode property-resolve for the schedule: it treats a
 //     blocked autocomplete as a logged back-off, as the rig wrapper does.
 //
@@ -64,6 +63,9 @@ const (
 	// finalizeLeaseTTL must outlast a finalize run. The run's own deadline is
 	// finalizeTimeout (10 min), so a lease that lapses mid-run would let a second run in.
 	finalizeLeaseTTL = 15 * time.Minute
+
+	// Refresh rolling time windows before the 72-hour housing freshness alert fires.
+	idleViewRefreshInterval = 48 * time.Hour
 
 	// crawlWatermarkMargin keeps the cursor this far behind the run start. A push's receipt
 	// is stamped at transaction start and becomes visible only at commit (ingest/store.go),
@@ -133,8 +135,8 @@ func loadServerEnqueueConfig() (serverEnqueueConfig, error) {
 // entry per requested job, in request order. A duplicate of a pending job reports that
 // job's id with created=false.
 type enqueueTargetsResponse struct {
-	Enqueued int                  `json:"enqueued"`
-	JobIDs   []string             `json:"job_ids"`
+	Enqueued int                 `json:"enqueued"`
+	JobIDs   []string            `json:"job_ids"`
 	Targets  []enqueueTargetItem `json:"targets"`
 }
 
@@ -527,7 +529,6 @@ func runSmokeEnqueue(ctx context.Context, pool *pgxpool.Pool, opts serverEnqueue
 	return 0
 }
 
-
 // selectSmokeTarget returns the catalog suburb a smoke run enqueues. The queue dedupes an enqueue
 // onto an existing pending job and keeps that job's priority, so a suburb with an open ledger row
 // is already queued and cannot be smoked at the smoke priority. See chooseSmokeTarget.
@@ -861,8 +862,8 @@ func releaseFinalizeLease(pool *pgxpool.Pool, holder string) {
 	}
 }
 
-// crawlFinalize runs the finalize steps only if the ingest has written since the cursor, and
-// returns whether it ran them. The steps run in dependency order: the suburb sal-link first,
+// crawlFinalize links new ingest data or refreshes aging views while ingest is idle.
+// For new data, the steps run in dependency order: the suburb sal-link first,
 // because the listing and price-event links copy from the region row it sets. The cursor moves
 // only after the MV refresh succeeds, to min(newest receipt, runStart − crawlWatermarkMargin).
 // A failed step holds the cursor and skips the cache bust. Housekeeping only logs on failure.
@@ -875,25 +876,40 @@ func crawlFinalize(ctx context.Context, pool *pgxpool.Pool, ops finalizeOps, run
 	if err != nil {
 		return false, fmt.Errorf("read ingest receipts: %w", err)
 	}
-	if !changed {
-		log.Printf("[crawl-finalize] no ingest writes since the last finalize — nothing to do")
-		return false, nil
-	}
-	steps := []struct {
-		name string
-		run  func(context.Context) error
-	}{
-		{"suburb sal_code link", ops.linkSuburb},
-		{"listing sal_code link", ops.linkListing},
-		{"price-event sal_code link", ops.linkPriceEvent},
-		{"housing MV refresh", ops.refreshMV},
-	}
-	for _, step := range steps {
-		if err := step.run(ctx); err != nil {
-			return true, fmt.Errorf("%s: %w", step.name, err)
+	if changed {
+		steps := []struct {
+			name string
+			run  func(context.Context) error
+		}{
+			{"suburb sal_code link", ops.linkSuburb},
+			{"listing sal_code link", ops.linkListing},
+			{"price-event sal_code link", ops.linkPriceEvent},
+		}
+		for _, step := range steps {
+			if err := step.run(ctx); err != nil {
+				return true, fmt.Errorf("%s: %w", step.name, err)
+			}
+		}
+	} else {
+		var due bool
+		err := pool.QueryRow(ctx, `SELECT COALESCE(min(refreshed_at) <= $1, true) FROM housing_mv_refresh`,
+			runStart.Add(-idleViewRefreshInterval)).Scan(&due)
+		if err != nil {
+			return false, fmt.Errorf("read housing view freshness: %w", err)
+		}
+		if !due {
+			log.Printf("[crawl-finalize] no new receipts and housing views are current")
+			return false, nil
 		}
 	}
+	if err := ops.refreshMV(ctx); err != nil {
+		return true, fmt.Errorf("housing MV refresh: %w", err)
+	}
 	ops.revalidate("crawl-finalize")
+	if !changed {
+		log.Printf("[crawl-finalize] refreshed rolling housing views during idle ingest")
+		return true, nil
+	}
 
 	next := newest
 	if floor := runStart.Add(-crawlWatermarkMargin); next.After(floor) {
