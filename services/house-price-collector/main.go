@@ -152,6 +152,12 @@ func run() int {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(collectorTimeoutMinutes(*mode))*time.Minute)
 	defer cancel()
 
+	// Browser readiness starts only the owned headless process. It needs no
+	// database peer and never makes a publisher request.
+	if *mode == "warmcheck" {
+		return runWarmCheck(ctx, nil)
+	}
+
 	// The ingest sink holds no database and opens no pool. runAgent gets nil, and its
 	// ingest path never dereferences it (crawl_sink.go).
 	if sink == crawlSinkIngest {
@@ -279,9 +285,7 @@ func run() int {
 		// back-off (exit 0), not a retry into the same endpoint. See crawl_server.go.
 		return runServerPropertyResolve(ctx, pool)
 	case "crawl-finalize":
-		// S-SRV: sal-links, the housing MV refresh and one cache bust, run only when
-		// the fleet's ingest has written since the last finalize. Also prunes ingest
-		// receipts older than 14 days. See crawl_server.go.
+		// Finalize new ingest or refresh rolling views when their last refresh is due.
 		return runCrawlFinalize(pool)
 	case "freshness":
 		// READ-ONLY staleness guard: report per-suburb crawl freshness across the
@@ -301,13 +305,6 @@ func run() int {
 		// cleaning is a single tool call. Registered in Claude Code; reuses the
 		// agent client's local-agent token auto-refresh. See crawl_mcp.go.
 		runMCP(ctx, pool)
-	case "warmcheck":
-		// Preflight verifier: fetches one REA search page via the SAME fetcher a
-		// real crawl uses and reports whether the dedicated Chrome's Kasada
-		// clearance is actually warm, rather than trusting the operator to
-		// remember to launch Chrome with a REA startup URL. See
-		// crawl_warmcheck.go and deploy/run-housing-crawl.sh.
-		return runWarmCheck(ctx, pool)
 	case "backfill-address":
 		// ONE-TIME pass (operator-run, not part of any scheduled mode): derive
 		// address_key for every existing property_listings row and propagate it
@@ -724,20 +721,21 @@ func refresh(_ context.Context, pool *pgxpool.Pool) error {
 // NSW PSI is intentionally absent: its Cloudflare challenge only clears from the
 // residential rig, which invokes the dedicated -mode vg-nsw path below.
 func scheduledOfficialJobs() []officialJob {
+	inputs := newOfficialABSInputs(fetchABSCSV)
 	return []officialJob{
-		{name: "abs_res_dwell_st", fn: ingestRESDWELLST},
+		{name: "abs_res_dwell_st", fn: inputs.ingestRESDWELLST},
 		{name: "abs_res_dwell", fn: ingestRESDWELL},
 		{name: "abs_rppi", fn: ingestRPPI},
 		{name: "abs_lend_housing", fn: ingestLENDHOUSING},
-		{name: "abs_derived_index", fn: ingestDerivedPriceIndex},
+		{name: "abs_derived_index", fn: inputs.ingestDerivedPriceIndex},
 		{name: "rba", fn: ingestRBADebtToIncome},
 		{name: "rba_f6_rates", fn: ingestRBAMortgageRates},
 		{name: "rba_cash_rate", fn: ingestRBACashRate},
 		{name: "rba_housing_credit", fn: ingestRBAHousingCredit},
 		{name: "rba_balance_sheet", fn: ingestRBAHouseholdBalanceSheet},
-		{name: "abs_wpi", fn: ingestWPI},
+		{name: "abs_wpi", fn: inputs.ingestWPI},
 		{name: "abs_cpi_rents", fn: ingestCPIRents},
-		{name: "abs_price_to_income", fn: ingestPriceToIncome},
+		{name: "abs_price_to_income", fn: inputs.ingestPriceToIncome},
 		{name: "vg_sa", fn: ingestSAMetroMedians},
 		{name: "vg_vic", fn: ingestVICSuburbMedians},
 	}

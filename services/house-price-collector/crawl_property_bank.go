@@ -8,37 +8,12 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/castlemilk/shorted.com.au/services/pkg/stealthhttp"
 )
 
 // -mode property-resolve: BANK the per-property links without crawling profiles.
 //
-// Why this is a separate mode from -mode property.
-//
-// A property.com.au profile lives at /{state}/{suburb}-{postcode}/{street}/{number}-pid-{PID}/
-// and the PID is the site's internal id — a constructed slug can never yield it.
-// So "having the link" is a RESOLUTION problem, not a storage one.
-//
-// Resolution and profile-crawling have completely different costs:
-//
-//   - RESOLUTION reads realestate.com.au's public consumer address autocomplete,
-//     a small JSON endpoint. No Kasada, no browser, no residential rig.
-//   - The PROFILE crawl reads property.com.au itself, which is Kasada+Akamai
-//     defended and needs the warm host-Chrome over CDP.
-//
-// -mode property does both, so the whole tier inherits the profile crawl's
-// constraints: it needs Chrome, defaults to a 200-address cap, and had reached
-// 20 resolved URLs against a 48,776-address active corpus. Splitting the cheap
-// half out means the link inventory can be built to completion now, and the
-// expensive half can run later at whatever rate the rig sustains — which is the
-// point, because a portal LISTING url dies when the listing is withdrawn while a
-// property PROFILE url is durable.
-//
-// This mode writes ONLY the resolved URL and its granularity. It never fetches a
-// profile, so it never produces valuation figures, and every row it writes carries
-// fetch_status='resolved' to distinguish "we know where this is" from "we have
-// read it". A later -mode property run treats those rows as due and fills them in.
+// This mode resolves a profile URL via address suggestions without fetching the
+// profile. It shares the collector's publisher policy and browser lifecycle.
 
 const (
 	// resolvedStatus marks a row whose profile URL is known but whose profile has
@@ -52,40 +27,7 @@ const (
 	// and a permalink TEMPLATE tripping a guard aimed at captured listing content
 	// would train people to weaken the guard.
 	reaPropertyOrigin = "https://www.realestate.com.au"
-
-	// suggestAccept is what the autocomplete returns. stealthhttp supplies the
-	// browser-realistic TLS/headers; per the crawl-tier rule we do NOT hand-set a
-	// User-Agent on top of it.
-	suggestAccept = "application/json"
 )
-
-// suggestFetcher adapts stealthhttp to the crawler's htmlFetcher seam so the
-// EXISTING resolution logic (resolveProfile -> resolveViaSearch -> the address
-// verification that rejects fuzzy nearest-neighbours) is reused verbatim rather
-// than reimplemented against a second HTTP path.
-//
-// It is deliberately not wired into crawlFetcherMode: this fetcher can read the
-// suggest API but NOT a Kasada-defended property page, so it must never become
-// the default for a mode that reads profiles.
-type suggestFetcher struct{ c *stealthhttp.Client }
-
-func newSuggestFetcher(timeout time.Duration) (*suggestFetcher, error) {
-	c, err := stealthhttp.New(stealthhttp.WithTimeout(timeout))
-	if err != nil {
-		return nil, fmt.Errorf("stealth init: %w", err)
-	}
-	return &suggestFetcher{c: c}, nil
-}
-
-func (f *suggestFetcher) fetch(ctx context.Context, url string) ([]byte, string, error) {
-	body, _, err := f.c.FetchBytes(ctx, url, suggestAccept)
-	if err != nil {
-		return nil, "", err
-	}
-	return body, url, nil
-}
-
-func (f *suggestFetcher) Close() {}
 
 // propertyResolveConfig is the mode's knobs. Defaults are deliberately small: the
 // first run of anything that talks to a third party at scale should be a sample
@@ -129,7 +71,9 @@ func (s propertyResolveStats) String() string {
 func runPropertyResolve(ctx context.Context, pool *pgxpool.Pool) int {
 	cfg := loadPropertyResolveConfig()
 
-	fetcher, err := newSuggestFetcher(cfg.timeout)
+	browserConfig := loadCrawlConfig()
+	browserConfig.fetchTimeout = cfg.timeout
+	fetcher, err := newCrawlFetcher(browserConfig)
 	if err != nil {
 		log.Printf("[property-resolve] fetcher init failed: %v", err)
 		return 7
@@ -166,8 +110,7 @@ func runPropertyResolve(ctx context.Context, pool *pgxpool.Pool) int {
 		stats.attempted++
 
 		// resolveProfile falls back to index-page TRAVERSAL when search misses.
-		// Traversal reads property.com.au itself, which this fetcher cannot clear —
-		// so call the search resolver directly. A search miss stays a miss here and
+		// Traversal reads property.com.au itself. This mode only resolves via suggestions. A search miss stays a miss here and
 		// is left for -mode property, rather than being recorded as a definitive
 		// notfound off a path that was never able to answer.
 		url, gran, st := cr.resolveViaSearch(ctx, t, caches, throttle)

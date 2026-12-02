@@ -89,6 +89,19 @@ test_webhook_state_reported_when_present() {
 	fi
 }
 
+# Every formerly scheduled name must be overwritten on staging, including
+# those whose old plist could point at a copy outside the checkout.
+test_stage_contains_all_retired_entry_points() {
+	bash -c '
+		source "$1/stage-rig.sh"
+		for mode in agent crawl delta full rescan property property-resolve; do
+			[[ " ${STAGE_WRAPPERS[*]} " == *" run-housing-$mode.sh "* ]] || exit 1
+			[[ ! -e "$1/com.shorted.housing-$mode.plist.template" ]] || exit 1
+		done
+		[[ -e "$1/com.shorted.housing-vg-nsw.plist.template" ]]
+	' _ "$DIR"
+}
+
 # --check must actually CALL the reporter, not merely define it.
 test_check_surfaces_webhook_state() {
 	if ! grep -q "rig_webhook_state" <<<"$(sed -n '/^stage_check()/,/^}/p' "$DIR/stage-rig.sh")"; then
@@ -97,6 +110,7 @@ test_check_surfaces_webhook_state() {
 	fi
 }
 
+test_stage_contains_all_retired_entry_points || failures=$((failures + 1))
 test_sourceable || failures=$((failures + 1))
 test_webhook_state_reported_when_missing || failures=$((failures + 1))
 test_webhook_state_reported_when_present || failures=$((failures + 1))
