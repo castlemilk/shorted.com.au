@@ -2056,12 +2056,11 @@ jobs:
         with:
           ref: ${{ needs.determine-environment.outputs.commit-sha }}
 
-      - name: Setup Go
-        # v6.5.0, not v6: see go-quality.yml.
-        uses: actions/setup-go@v6.5.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
+      # Release tests must not consume an incomplete, shared Go tool cache.
+      # Use the same official archives as extended-integration in go-quality.yml.
+      - name: Install verified Go in this job
+        shell: bash
+        run: bash scripts/ci/install-release-go.sh
 
       - name: Configure private Go module access
         run: git config --global url."https://x-access-token:${{ secrets.STEALTH_PAT }}@github.com/skunkworq/".insteadOf "https://github.com/skunkworq/"
