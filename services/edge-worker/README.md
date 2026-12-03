@@ -68,6 +68,7 @@ whatever headers it carries.
   none reads a caller, and a feed page's cursor is in the body. `cache-identity.test.mjs` pins the reviewed set, as a
   literal checked against `publicReadPaths()`, and checks each shorts read
   against its proto visibility annotation.
+- For the housing overview, only verified website renders without a user credential share a cache entry. A populated JSON response is cached for the public-daily TTL (one hour by default). An empty response during a data refresh goes back to the website without populating either cache.
 - Cache keys hash the raw request body bytes with SHA-256. The hot, Cache API and
   KV keys carry no caller credential.
 - `prewarm.js` writes KV under the same key that `buildKvCacheKey` reads. The two
