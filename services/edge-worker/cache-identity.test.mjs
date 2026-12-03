@@ -213,6 +213,61 @@ test("allowlisted reads share one entry across callers", async () => {
   });
 });
 
+test("housing caches populated website renders per region and sends other callers to origin", async () => {
+  const path = "/shorts.v1alpha1.HousingService/GetHousingOverview";
+  const headers = { "user-agent": "shorted-web-ssr", "x-shorted-ssr-bypass": "website-fixture", "connect-protocol-version": "1" };
+  const stateBody = JSON.stringify({ regionType: "state" });
+  let empty = true;
+  await withEdge((call) => {
+    const metrics = empty ? [] : [{ regionType: JSON.parse(call.body).regionType }];
+    return Response.json({ metrics }, { headers: { vary: "Origin, Accept-Encoding" } });
+  }, async ({ env, send, state }) => {
+    env.RATE_LIMIT_SSR_BYPASS_SECRET = "website-fixture";
+    const read = (body, identity) => send(rpc(path, body, identity));
+    assert.equal((await read(stateBody, headers)).headers.get("X-Shorted-Cache"), "BYPASS");
+    empty = false;
+    const first = await read(stateBody, headers);
+    assert.equal(first.headers.get("X-Shorted-Cache"), "MISS");
+    const repeat = await read(stateBody, headers);
+    assert.equal(repeat.headers.get("X-Shorted-Cache"), "HOT");
+    assert.deepEqual(await repeat.json(), await first.json());
+    const city = await read(JSON.stringify({ regionType: "gccsa" }), headers);
+    assert.equal(city.headers.get("X-Shorted-Cache"), "MISS");
+    assert.deepEqual(await city.json(), { metrics: [{ regionType: "gccsa" }] });
+    assert.equal(state.originCalls.length, 3);
+    for (const caller of [{}, { ...headers, "x-shorted-ssr-bypass": "expired" }, { ...headers, authorization: "Bearer member" }, { ...headers, cookie: "session=member" }, { ...headers, origin: "https://shorted.com.au" }]) {
+      assert.equal((await read(stateBody, caller)).headers.get("X-Shorted-Cache"), "BYPASS");
+    }
+    assert.equal(state.originCalls.length, 8);
+    assert.equal(state.cacheWrites.length, 2);
+  });
+});
+
+test("housing leaves failed, private and malformed origin responses out of both caches", async () => {
+  const path = "/shorts.v1alpha1.HousingService/GetHousingOverview";
+  const headers = { "user-agent": "shorted-web-ssr", "x-shorted-ssr-bypass": "website-fixture" };
+  const populated = JSON.stringify({ metrics: [{ regionType: "national" }] });
+  for (const [body, status, policy] of [
+    [null, 204, {}],
+    [populated, 200, { "cache-control": "private, no-store" }],
+    [populated, 200, { "set-cookie": "example=1" }],
+    [populated, 200, { vary: "Authorization" }],
+    ["invalid", 200, {}],
+    ["unavailable", 503, {}],
+  ]) {
+    await withEdge(() => new Response(body, { status, headers: { "content-type": "application/json", ...policy } }), async ({ env, send, state }) => {
+      env.RATE_LIMIT_SSR_BYPASS_SECRET = "website-fixture";
+      for (let i = 0; i < 2; i++) {
+        const response = await send(rpc(path, "{}", headers));
+        assert.equal(response.status, status);
+        assert.equal(response.headers.get("X-Shorted-Cache"), "BYPASS");
+      }
+      assert.equal(state.originCalls.length, 2);
+      assert.equal(state.cacheWrites.length, 0);
+    });
+  }
+});
+
 test("an ownership read shares one entry across callers and keeps feed pages apart", async () => {
   // OwnershipService's fourteen reads (and their ShortedStocksService mirrors) are
   // read-only and caller-invariant: each assembles its answer from the one universe
@@ -422,6 +477,7 @@ const REVIEWED_PUBLIC_READS = [
   "/marketdata.v1.MarketDataService/GetMultipleStockPrices",
   "/marketdata.v1.MarketDataService/GetStockCorrelations",
   "/marketdata.v1.MarketDataService/GetStockPrice",
+  "/shorts.v1alpha1.HousingService/GetHousingOverview",
   "/shorts.v1alpha1.IndustryIntelligenceService/GetIndustryIntelligence",
   "/shorts.v1alpha1.MarketService/GetAvailableDates",
   "/shorts.v1alpha1.MarketService/GetIndustryTreeMap",
