@@ -2854,19 +2854,29 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
     }
 
     // Cache miss — check KV if this is a pre-warmed endpoint
-    // KV is globally consistent: any PoP can read the same pre-warmed data
+    // A cold PoP can reuse a fill once KV has propagated it.
     const kvKey = isKvCacheableEndpoint(path) ? prewarmKey(path, activeCacheVersion, cacheBody.hash) : null;
     if (kvKey && env.EDGE_KV) {
       try {
-        const kvValue = await env.EDGE_KV.get(kvKey);
-        if (kvValue) {
+        let kvValue;
+        let remainingTtl = cacheTtl;
+        if (path === HOUSING_OVERVIEW_PATH) {
+          // All PoPs share the original freshness deadline. Reading a near-expiry
+          // value must not give the local Cache API another full hour.
+          const { value, metadata } = await env.EDGE_KV.getWithMetadata(kvKey);
+          kvValue = value;
+          remainingTtl = Math.min(cacheTtl, Math.floor((metadata?.expiresAt - Date.now()) / 1000));
+        } else {
+          kvValue = await env.EDGE_KV.get(kvKey);
+        }
+        if (kvValue && remainingTtl > 0) {
           // KV hit — serve it and repopulate CF cache in background
           const clientResp = new Response(kvValue, {
             status: 200,
             headers: { "Content-Type": "application/json" },
           });
           stampEdgeHeaders(clientResp, "KV");
-          clientResp.headers.set("Cache-Control", edgeCacheControl(request.method, cacheTtl));
+          clientResp.headers.set("Cache-Control", edgeCacheControl(request.method, remainingTtl));
 
           // Non-blocking: repopulate CF cache for this PoP from KV. A KV hit
           // should not immediately create another origin request.
@@ -2877,7 +2887,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
                 headers: { "Content-Type": "application/json" },
               });
               stampEdgeHeaders(cacheResp, "HIT");
-              cacheResp.headers.set("Cache-Control", edgeCacheControl(request.method, cacheTtl));
+              cacheResp.headers.set("Cache-Control", edgeCacheControl(request.method, remainingTtl));
               await cache.put(cacheKey, cacheResp);
             } catch (_) { /* non-fatal */ }
           })());
@@ -2949,7 +2959,12 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
           // Use the same TTL as CF cache, capped at 3600s for cache-aside writes.
           // KV is a safety net between pre-warms; prewarm writes 24h for static data.
           const kvTtl = Math.min(cacheTtl, 3600); // cap at 1h for cache-aside writes; prewarm uses 24h for static data
-          await env.EDGE_KV.put(kvKey, text, { expirationTtl: kvTtl });
+          const options = { expirationTtl: kvTtl };
+          if (path === HOUSING_OVERVIEW_PATH) {
+            if (kvTtl < 60) return; // KV requires a minimum TTL of 60 seconds.
+            options.metadata = { expiresAt: Date.now() + kvTtl * 1000 };
+          }
+          await env.EDGE_KV.put(kvKey, text, options);
         } catch (err) {
           // Non-fatal, but a persistently failing write means the KV tier
           // stops backstopping CF cache expiry across PoPs.
@@ -3304,7 +3319,7 @@ const PUBLIC_READ_RPCS = {
 /** Methods whose responses are also stored in KV (prewarm.js writes these). */
 const KV_CACHEABLE_METHODS = new Set([
   "GetTopShorts", "GetIndustryTreeMap", "GetIndustryIntelligence",
-  "GetWeeklyReport", "GetAvailableDates", "GetMarketByDate",
+  "GetWeeklyReport", "GetAvailableDates", "GetMarketByDate", "GetHousingOverview",
   "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices", "GetStockNews",
   "GetStockFinancialHighlights", "GetNews", "GetAnnouncement", "GetMarketNews",
   "GetStockPrice", "GetMultipleStockPrices", "GetHistoricalPrices",

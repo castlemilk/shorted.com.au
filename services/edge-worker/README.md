@@ -68,7 +68,8 @@ whatever headers it carries.
   none reads a caller, and a feed page's cursor is in the body. `cache-identity.test.mjs` pins the reviewed set, as a
   literal checked against `publicReadPaths()`, and checks each shorts read
   against its proto visibility annotation.
-- For the housing overview, only verified website renders without a user credential share a cache entry. A populated JSON response is cached for the public-daily TTL (one hour by default). An empty response during a data refresh goes back to the website without populating either cache.
+- For the housing overview, only verified website renders without a user credential share a cache entry. A populated JSON response is cached for the public-daily TTL (one hour by default). A cold location can read the populated response from KV and cache it locally until the original deadline. Empty responses, private responses and failed reads do not populate any tier.
+- For successful, cache-eligible housing renders, the observed hit fraction is `(HOT + HIT + KV) / (HOT + HIT + KV + MISS)` from `edge_request.cache_status`. Report the count of misses and the sample size alongside the ratio. A repeat test with the same body and cache version targets 100% after its first fill. Track bypasses and errors separately. The web-host CDN ratio in Paprika measures a different set of requests.
 - Cache keys hash the raw request body bytes with SHA-256. The hot, Cache API and
   KV keys carry no caller credential.
 - `prewarm.js` writes KV under the same key that `buildKvCacheKey` reads. The two
