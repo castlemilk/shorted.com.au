@@ -11,6 +11,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 REGISTRY = "cuttlefish-registry.benebsworth.com"
+USER_AGENT = "Shorted-RegistryMirror/1.0 (+https://github.com/castlemilk/shorted.com.au)"
 CHUNK = 8 * 1024 * 1024
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 
@@ -33,6 +34,7 @@ class JobIdentity:
             query = dict(parse_qsl(url.query))
             query["audience"] = "cuttlefish-registry"
             request = Request(urlunsplit(url._replace(query=urlencode(query))), headers={
+                "User-Agent": USER_AGENT,
                 "Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"],
             })
             with build_opener(NoRedirect).open(request, timeout=20) as response:
@@ -56,7 +58,8 @@ class Mirror:
     def request(self, method, path, data=None, headers=None, *, expected):
         for refresh in (False, True):
             req = Request(self.destination + path, method=method, data=data, headers={
-                **(headers or {}), "Authorization": "Bearer " + self.token(refresh),
+                **(headers or {}), "User-Agent": USER_AGENT,
+                "Authorization": "Bearer " + self.token(refresh),
             })
             try:
                 with self.http.open(req, timeout=60) as response:
