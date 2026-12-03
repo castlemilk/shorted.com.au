@@ -104,3 +104,25 @@ test("timeoutSeconds is an integer, not a duration string", () => {
     );
   }
 });
+
+test("production schedules the bounded market feed once through the existing collector", () => {
+  const housing = readFileSync(join(modulesDir, "house-price-collector/main.tf"), "utf8");
+  const prod = readFileSync(join(repoRoot, "terraform/environments/prod/main.tf"), "utf8");
+  const vke = readFileSync(join(repoRoot, "deploy/kubernetes/jobs/chart/values.yaml"), "utf8");
+  const weekly = housing.match(/^resource "google_cloud_scheduler_job" "weekly_market" \{[\s\S]*?^\}/m)?.[0];
+  const monthly = housing.match(/^resource "google_cloud_scheduler_job" "monthly" \{[\s\S]*?^\}/m)?.[0];
+  assert.ok(weekly, "missing official market scheduler");
+  assert.ok(monthly, "the comprehensive monthly schedule remains");
+  assert.match(weekly, /name\s*=\s*"\$\{local\.service_name\}-weekly-market"/);
+  assert.match(weekly, /schedule\s*=\s*"15 7 \* \* 2"/);
+  assert.match(weekly, /time_zone\s*=\s*"Australia\/Sydney"/);
+  assert.match(weekly, /uri\s*=\s*"[^"]*\/apis\/run\.googleapis\.com\/v1\/namespaces\/[^"]*\$\{google_cloud_run_v2_job\.collector\.name\}:run"/);
+  assert.match(weekly, /service_account_email\s*=\s*google_service_account\.scheduler_invoker\.email/);
+  assert.match(weekly, /google_cloud_run_v2_job_iam_member\.scheduler_developer/);
+  assert.match(weekly, /overrides\s*=\s*\{\s*container_overrides\s*=\s*\[\{\s*args\s*=\s*\["-mode", "official-market"\]/);
+  assert.equal(housing.match(/"official-market"/g)?.length, 1);
+  assert.match(monthly, /schedule\s*=\s*"0 16 5 \* \*"/);
+  assert.doesNotMatch(monthly, /official-market/);
+  assert.match(prod, /module "house_price_collector"\s*\{\s*source\s*=\s*"\.\.\/\.\.\/modules\/house-price-collector"/);
+  assert.doesNotMatch(vke, /official-market|house-price-collector-weekly-market/);
+});

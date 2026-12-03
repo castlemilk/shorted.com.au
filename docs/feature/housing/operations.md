@@ -79,7 +79,7 @@ force-writes one row, version 75, while prod carries objects from
 4. Revalidate (automated post-promote — verify it)
 5. Verify the *page*, not just the RPC
 
-### The scheduled job
+### The official schedules
 
 Cloud Run job `house-price-collector` (`australia-southeast2`, entrypoint
 `-mode all`, task timeout **1800s**, `max_retries = 2`) + scheduler
@@ -89,6 +89,23 @@ monolith's "not yet wired" is stale). Run one now with `gcloud run jobs execute
 house-price-collector --region australia-southeast2 --project
 rosy-clover-477102-t5`. Prod sets `manage_revalidation_secret = true`; **dev
 does not**, so a dev run's revalidate ping silently no-ops.
+
+The production Cloud Scheduler job `house-price-collector-weekly-market` runs
+the same Cloud Run collector every Tuesday at 07:15 Sydney time with
+`-mode official-market`. It refreshes 14 ABS, RBA and South Australian
+market feeds. Every source is attempted and successful writes and receipts
+persist even if a different source fails. The collector then refreshes the
+views and exits nonzero on any source or refresh failure. The weekly run also
+checks South Australian data against its existing freshness limit. The monthly
+run continues to cover Victoria and council sources.
+
+Run the weekly market mode on demand using the deployed job:
+
+```bash
+gcloud run jobs execute house-price-collector \
+  --region australia-southeast2 --project rosy-clover-477102-t5 \
+  --args=-mode,official-market --wait
+```
 
 ### The daily drop-index schedule (and how to catch up a gap)
 

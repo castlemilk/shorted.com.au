@@ -19,16 +19,16 @@ import (
 //
 //	HOUSING_TEST_DB_URL='postgresql://admin:password@localhost:5438/shorts' \
 //	  GOWORK=off go test -run TestReplaceObservations_ -v .
-func replaceTestPool(t *testing.T) (*pgxpool.Pool, context.Context) {
+func isolatedHousingTestPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	t.Helper()
 	dbURL := os.Getenv("HOUSING_TEST_DB_URL")
 	if dbURL == "" {
-		t.Skip("set HOUSING_TEST_DB_URL to a Postgres to run the VG replace integration test")
+		t.Skip("set HOUSING_TEST_DB_URL to a Postgres to run housing database integration tests")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 
-	schema := fmt.Sprintf("vg_replace_test_%d", time.Now().UnixNano())
+	schema := fmt.Sprintf("housing_test_%d", time.Now().UnixNano())
 	admin, err := pgxpool.New(ctx, dbURL)
 	if err != nil {
 		t.Fatalf("connect: %v", err)
@@ -45,12 +45,18 @@ func replaceTestPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	}
 	cfg.ConnConfig.RuntimeParams["search_path"] = schema
 	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	cfg.ConnConfig.OnNotice = housingNotices.handle
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatalf("connect (schema): %v", err)
 	}
 	t.Cleanup(pool.Close)
+	return pool, ctx
+}
 
+func replaceTestPool(t *testing.T) (*pgxpool.Pool, context.Context) {
+	t.Helper()
+	pool, ctx := isolatedHousingTestPool(t)
 	if _, err := pool.Exec(ctx, `
 		CREATE TABLE house_price_regions (region_code TEXT PRIMARY KEY);
 		CREATE TABLE house_prices (

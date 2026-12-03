@@ -700,7 +700,7 @@ Once the server-side crawl went live (2026-10-31), `crawl-finalize` sent the tag
 fleet's ingest had written, about 20 times a day. Each one rebuilt every state and suburb
 page. On 2026-11-08 `REVALIDATED delete_tag` was the largest cause of housing re-renders,
 300–470 a half hour against about 30 for the stock pages. `TestOnlyRefreshSendsTheHousingTag`
-pins `refresh()` as the tag's one sender.
+pins `refreshWithViews()` as the tag's one sender.
 
 **A crawl ping never names `/housing` either.** On Vercel, a plain `revalidatePath(p)`
 expires every page under `p`, not only `p` ([caching-architecture.md](../../caching-architecture.md),

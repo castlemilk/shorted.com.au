@@ -391,3 +391,43 @@ resource "google_cloud_scheduler_job" "server_crawl" {
     google_cloud_run_v2_job_iam_member.scheduler_developer,
   ]
 }
+
+resource "google_cloud_scheduler_job" "weekly_market" {
+  name             = "${local.service_name}-weekly-market"
+  description      = "Weekly ABS, RBA and South Australian housing market refresh"
+  schedule         = "15 7 * * 2" # Tuesday 07:15 Sydney, after the monthly and drop-index slots
+  time_zone        = "Australia/Sydney"
+  attempt_deadline = "1800s" # Cloud Scheduler's platform maximum for an HTTP target
+  region           = var.scheduler_region
+  project          = var.project_id
+
+  retry_config {
+    retry_count          = 2
+    max_retry_duration   = "3600s"
+    min_backoff_duration = "10s"
+    max_backoff_duration = "600s"
+  }
+
+  http_target {
+    http_method = "POST"
+    uri         = "https://${var.region}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${var.project_id}/jobs/${google_cloud_run_v2_job.collector.name}:run"
+
+    oauth_token {
+      service_account_email = google_service_account.scheduler_invoker.email
+    }
+
+    body = base64encode(jsonencode({
+      overrides = {
+        container_overrides = [{
+          args = ["-mode", "official-market"]
+        }]
+      }
+    }))
+  }
+
+  depends_on = [
+    google_cloud_run_v2_job.collector,
+    google_cloud_run_v2_job_iam_member.scheduler_invoker,
+    google_cloud_run_v2_job_iam_member.scheduler_developer,
+  ]
+}
