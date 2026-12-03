@@ -9,6 +9,8 @@ they get this behavior.
 The open-data collector runs in `official` mode. The dedicated NSW
 Valuer-General wrapper below remains available for the official PSI feed.
 
+For current advertised house prices, the [Domain and REA feed command](../official-feeds/README.md) reads an authorized suburb or agency from the official APIs. It uses HTTP without opening a browser and reports how many advertised prices it received. It requires provider credentials and has no production schedule.
+
 ## NSW Valuer-General PSI (`-mode vg-nsw`)
 
 The normal Cloud Run `official`/`all` schedule deliberately skips `vg_nsw` so it
