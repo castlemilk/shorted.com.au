@@ -18,7 +18,7 @@ for image in $images; do
     fi
     if [[ $(crane digest "$dst" 2>/dev/null) == "$digest" ]]; then
       reused=$((reused + 1))
-    elif crane copy "$src@$digest" "$dst" && [[ $(crane digest "$dst") == "$digest" ]]; then
+    elif python3 scripts/ci/mirror-image.py "$src@$digest" "$dst" && [[ $(crane digest "$dst") == "$digest" ]]; then
       copied=$((copied + 1))
     else
       failed+=("$image:$tag")

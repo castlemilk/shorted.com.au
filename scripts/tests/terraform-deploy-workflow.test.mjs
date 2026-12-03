@@ -500,17 +500,19 @@ test("the Cuttlefish mirror is off the deploy path and best-effort", () => {
     assert.ok(!needs.includes("mirror-images"), `${name} must not wait for the Cuttlefish mirror`);
   }
 
-  const login = step("mirror-images", "Log in to the Cuttlefish registry (OIDC)");
-  assert.equal(login.uses, "./.github/actions/cuttlefish-registry-login");
-  assert.equal(login["continue-on-error"], true);
   const copy = step("mirror-images", "Mirror every baked image to the Cuttlefish registry");
   assert.equal(copy["continue-on-error"], true);
-  assert.equal(copy.if, "steps.cuttlefish-login.outcome == 'success'");
+  assert.equal(copy.if, undefined);
   assert.equal(workflow.permissions["id-token"], "write", "the registry login needs the job's OIDC token");
 
   // Only build-images publishes, and it never talks to the second registry.
   const build = JSON.stringify(workflow.jobs["build-images"]);
   assert.doesNotMatch(build, /cuttlefish-registry/);
+});
+
+test("streaming mirror verifies layer bytes and refreshes its scoped identity", () => {
+  const result = spawnSync("python3", ["-B", "scripts/ci/test_mirror_image.py"], { cwd: repoRoot, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
 });
 
 function runMirror(dir, failOn = "") {
@@ -539,6 +541,11 @@ test("the mirror verifies every tag, skips unchanged content and continues past 
     '    if [[ "$3" == "$FAIL_ON" ]]; then exit 1; fi',
     '    echo ' + digest + ' > "$FIXTURE/${3##*/}" ;;',
     '  *) exit 1 ;;', "esac",
+  ].join("\n"), { mode: 0o755 });
+  writeFileSync(join(dir, "python3"), [
+    "#!/usr/bin/env bash", "set -eu",
+    '[[ "$1" == scripts/ci/mirror-image.py ]] || exit 1',
+    'exec crane copy "$2" "$3"',
   ].join("\n"), { mode: 0o755 });
   const targets = [...readFileSync(join(repoRoot, "docker-bake.hcl"), "utf8")
     .matchAll(/^target "([a-z][a-z0-9-]*)" \{$/gm)].map(match => match[1]);
