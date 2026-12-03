@@ -20,11 +20,11 @@ const (
 	stateFail     = "fail"
 )
 
-// Bounds the Telesis telemetry handler enforces (terminal_reason ≤1024 bytes,
+// Bounds the Telesis telemetry handler enforces (terminal_reason ≤255 bytes,
 // diagnostic_excerpt ≤16KiB, run_id ≤255). The excerpt is held well under its
 // ceiling so the envelope never tips the request over the body limit.
 const (
-	maxReasonBytes     = 1024
+	maxReasonBytes     = 255
 	maxDiagnosticBytes = 8 * 1024
 	maxRunIDBytes      = 255
 )

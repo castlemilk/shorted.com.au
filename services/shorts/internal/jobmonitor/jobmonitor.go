@@ -328,7 +328,7 @@ func collectWith(ctx context.Context, cfg Config, cron CronSource, authOpts ...o
 
 		jobsParent := fmt.Sprintf("projects/%s/locations/%s", cfg.ProjectID, region)
 		jobsResp := &run.GoogleCloudRunV2ListJobsResponse{}
-		err = runSvc.Projects.Locations.Jobs.List(jobsParent).PageSize(200).Pages(ctx, func(page *run.GoogleCloudRunV2ListJobsResponse) error {
+		err = runSvc.Projects.Locations.Jobs.List(jobsParent).Fields("nextPageToken,jobs(name,latestCreatedExecution(name,createTime,completionTime))").PageSize(200).Pages(ctx, func(page *run.GoogleCloudRunV2ListJobsResponse) error {
 			jobsResp.Jobs = append(jobsResp.Jobs, page.Jobs...)
 			return nil
 		})
@@ -359,13 +359,13 @@ func collectWith(ctx context.Context, cfg Config, cron CronSource, authOpts ...o
 
 			// Scan every page so an older in-flight execution cannot disappear
 			// behind 20 newer completed runs. The caller's deadline bounds I/O.
-			var executions []*run.GoogleCloudRunV2Execution
-			execErr := runSvc.Projects.Locations.Jobs.Executions.List(job.Name).PageSize(200).Pages(ctx, func(page *run.GoogleCloudRunV2ListExecutionsResponse) error {
-				executions = append(executions, page.Executions...)
+			var history executionHistory
+			execErr := runSvc.Projects.Locations.Jobs.Executions.List(job.Name).Fields(executionListFields).PageSize(200).Pages(ctx, func(page *run.GoogleCloudRunV2ListExecutionsResponse) error {
+				history.addPage(page.Executions, time.Now())
 				return nil
 			})
-			if len(executions) > 0 {
-				applyExecutions(st, executions)
+			if history.latest != nil {
+				history.apply(st)
 			} else if job.LatestCreatedExecution != nil {
 				st.ExecutionName = basename(job.LatestCreatedExecution.Name)
 				st.LastRunAt = firstNonEmpty(job.LatestCreatedExecution.CompletionTime, job.LatestCreatedExecution.CreateTime)
@@ -393,7 +393,7 @@ func collectWith(ctx context.Context, cfg Config, cron CronSource, authOpts ...o
 	if schedErr == nil {
 		schedParent := fmt.Sprintf("projects/%s/locations/%s", cfg.ProjectID, cfg.SchedulerRegion)
 		var triggers []*cloudscheduler.Job
-		schedErr = schedSvc.Projects.Locations.Jobs.List(schedParent).PageSize(200).Pages(ctx, func(page *cloudscheduler.ListJobsResponse) error {
+		schedErr = schedSvc.Projects.Locations.Jobs.List(schedParent).Fields("nextPageToken,jobs(name,schedule,state,lastAttemptTime,status(code,message),httpTarget(uri))").PageSize(200).Pages(ctx, func(page *cloudscheduler.ListJobsResponse) error {
 			triggers = append(triggers, page.Jobs...)
 			return nil
 		})
@@ -433,49 +433,61 @@ func collectWith(ctx context.Context, cfg Config, cron CronSource, authOpts ...o
 	return out, clusterErr, errors.Join(warnings...)
 }
 
-// applyExecutions picks the newest execution for last-run status and scans for
-// the most recent successful one for the "last success" timestamp.
-func applyExecutions(st *JobStatus, execs []*run.GoogleCloudRunV2Execution) {
-	sort.SliceStable(execs, func(i, j int) bool {
-		return execStart(execs[i]) > execStart(execs[j]) // newest first
-	})
+// Cloud Run can retain hundreds of executions. Only active executions are listed
+// in the fleet response; completed history supplies the latest run and success.
+type executionHistory struct {
+	latest, lastSuccess       *run.GoogleCloudRunV2Execution
+	latestStart, successStart time.Time
+	running                   []ExecutionSummary
+}
 
-	latest := execs[0]
+func (h *executionHistory) addPage(execs []*run.GoogleCloudRunV2Execution, now time.Time) {
+	for _, e := range execs {
+		if e == nil {
+			continue
+		}
+		start := parseTime(execStart(e))
+		if h.latest == nil || start.After(h.latestStart) {
+			h.latest, h.latestStart = e, start
+		}
+		status := execStatus(e)
+		if status == "succeeded" && (h.lastSuccess == nil || start.After(h.successStart)) {
+			h.lastSuccess, h.successStart = e, start
+		}
+		if summaryStatus(e, status) == "running" {
+			h.running = append(h.running, summarizeExecution(e, now))
+		}
+	}
+}
+
+func (h *executionHistory) apply(st *JobStatus) {
+	latest := h.latest
 	st.ExecutionName = basename(latest.Name)
-	st.LastRunAt = firstNonEmpty(latest.StartTime, latest.CreateTime)
+	st.LastRunAt = execStart(latest)
 	st.SucceededCount = latest.SucceededCount
 	st.FailedCount = latest.FailedCount
 	st.RunningCount = latest.RunningCount
 	st.LogUri = latest.LogUri
 	st.LastRunStatus = execStatus(latest)
 	if latest.CompletionTime != "" && latest.StartTime != "" {
-		if d := parseTime(latest.CompletionTime).Sub(parseTime(latest.StartTime)); d > 0 {
+		if d := parseTime(latest.CompletionTime).Sub(h.latestStart); d > 0 {
 			st.DurationSeconds = d.Seconds()
 		}
 	}
 	if msg := failureMessage(latest); msg != "" {
 		st.Message = msg
 	}
-
-	for _, e := range execs {
-		if execStatus(e) == "succeeded" {
-			st.LastSuccessAt = firstNonEmpty(e.CompletionTime, e.StartTime, e.CreateTime)
-			break
-		}
+	if e := h.lastSuccess; e != nil {
+		st.LastSuccessAt = firstNonEmpty(e.CompletionTime, e.StartTime, e.CreateTime)
 	}
-
-	// Every in-flight execution, including ones older than the latest run.
-	for _, e := range execs {
-		summary := summarizeExecution(e, time.Now())
-		if summary.Status == "running" {
-			st.RunningExecutions = append(st.RunningExecutions, summary)
-			if st.RunningExecution == "" {
-				st.RunningExecution = summary.ExecutionName
-				st.RunningStartedAt = summary.StartedAt
-			}
-		}
+	if len(h.running) > 0 {
+		sort.SliceStable(h.running, func(i, j int) bool {
+			return parseTime(h.running[i].StartedAt).After(parseTime(h.running[j].StartedAt))
+		})
+		st.RunningExecutions = h.running
+		st.RunningExecution = h.running[0].ExecutionName
+		st.RunningStartedAt = h.running[0].StartedAt
 	}
-
 }
 
 // mergeSchedulers attaches schedule/state to matching Cloud Run jobs and adds a
@@ -874,6 +886,17 @@ func humanizeCron(cron string) string {
 		return "Every " + strings.TrimPrefix(hour[strings.Index(hour, "/"):], "/") + "h"
 	case strings.Contains(minute, "/"):
 		return "Every " + strings.TrimPrefix(minute[strings.Index(minute, "/"):], "/") + "m"
+	case hour == "*":
+		if fields[3] != "*" || (dow != "*" && dow != "?") {
+			return cron
+		}
+		if minute == "*" {
+			return "Every minute"
+		}
+		if m, err := strconv.Atoi(minute); err == nil && m >= 0 && m < 60 {
+			return fmt.Sprintf("Hourly at minute %02d", m)
+		}
+		return cron
 	default:
 		return "Daily" + atTime()
 	}

@@ -191,6 +191,11 @@ func dirURLs(dir string, allowHTTP bool) urlSource {
 	}
 }
 
+type jobRetry struct {
+	next  time.Time
+	delay time.Duration
+}
+
 type reporter struct {
 	kube cluster
 	send sender
@@ -198,9 +203,11 @@ type reporter struct {
 	cfg  config
 	now  func() time.Time
 
-	lastOK        atomic.Int64 // unix nanos of the last successful reconcile
-	lastHeartbeat time.Time
-	cloudRun      *cloudRunWatcher // nil: Kubernetes only
+	lastOK         atomic.Int64 // unix nanos of the last successful reconcile
+	lastHeartbeat  time.Time
+	pendingRetries atomic.Int64
+	retries        map[string]jobRetry // in-memory delays, owned by the reconcile loop
+	cloudRun       *cloudRunWatcher    // nil: Kubernetes only
 
 	mu        sync.Mutex
 	warnedFor map[string]bool // CronJobs already warned about a missing URL
@@ -258,24 +265,36 @@ func (r *reporter) reconcile(ctx context.Context) error {
 	sort.Slice(jobs, func(i, j int) bool {
 		return jobs[i].Metadata.CreationTimestamp.Before(jobs[j].Metadata.CreationTimestamp)
 	})
+	// Keep only failures for events still in this listing. The terminal event
+	// has a different key, so a failed start never delays a completion or failure.
+	nextRetries := make(map[string]jobRetry, len(r.retries))
 	for i := range jobs {
-		if err := r.reconcileJob(ctx, &jobs[i]); err != nil {
-			// One Job's transient failure must not starve the rest; it is
-			// retried on the next tick because its annotation was not written.
-			log.Printf("ERROR cronjob-reporter: job %s: %v", jobs[i].Metadata.Name, err)
+		job := &jobs[i]
+		outcome, condition := classify(job)
+		key := job.Metadata.UID + ":" + outcome
+		retry := r.retries[key]
+		if r.now().Before(retry.next) {
+			nextRetries[key] = retry
+			continue
+		}
+		if err := r.reconcileJob(ctx, job, outcome, condition); err != nil {
+			delay := min(max(retry.delay*2, time.Minute), 5*time.Minute)
+			nextRetries[key] = jobRetry{next: r.now().Add(delay), delay: delay}
+			r.count("retryable_errors")
+			log.Printf("ERROR cronjob-reporter: job %s: %v (retry in %s)", job.Metadata.Name, err, delay)
 		}
 	}
+	r.retries = nextRetries
+	r.pendingRetries.Store(int64(len(nextRetries)))
 	return nil
 }
 
-func (r *reporter) reconcileJob(ctx context.Context, j *kjob) error {
+func (r *reporter) reconcileJob(ctx context.Context, j *kjob, outcome string, cond kjobCondition) error {
 	name := j.Metadata.Name
 	cron := j.Metadata.Labels[LabelCronJob]
 	if cron == "" || j.Metadata.Annotations[annEnd] != "" {
 		return nil
 	}
-	outcome, cond := classify(j)
-
 	checkinURL, ok := r.urls(cron)
 	if !ok {
 		r.warnOnce(cron)
@@ -332,7 +351,7 @@ var errRecorded = errors.New("check-in rejection recorded on the job")
 
 // deliver sends one check-in. A permanent rejection is recorded on the Job (so
 // it is not retried forever), logged as an ERROR, and reported as errRecorded;
-// anything else is returned for a retry on the next tick.
+// anything else is returned to the per-event retry loop.
 func (r *reporter) deliver(ctx context.Context, jobName, checkinURL string, c checkin) error {
 	if r.cfg.dryRun {
 		log.Printf("cronjob-reporter: [dry-run] job %s -> %s exit=%v reason=%q", jobName, c.State, derefInt(c.ExitCode), c.TerminalReason)
@@ -518,9 +537,10 @@ func (r *reporter) healthHandler() http.Handler {
 			w.WriteHeader(http.StatusServiceUnavailable)
 		}
 		body := map[string]any{
-			"healthy":             healthy,
-			"last_reconcile_ago":  age.Round(time.Second).String(),
-			"checkins_since_boot": stats,
+			"healthy":                       healthy,
+			"last_reconcile_ago":            age.Round(time.Second).String(),
+			"checkins_since_boot":           stats,
+			"kubernetes_jobs_pending_retry": r.pendingRetries.Load(),
 		}
 		if r.cloudRun != nil {
 			body["cloud_run"] = r.cloudRun.status()

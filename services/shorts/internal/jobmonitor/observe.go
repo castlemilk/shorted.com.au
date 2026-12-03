@@ -28,6 +28,9 @@ type ExecutionSummary struct {
 	Message         string  `json:"message,omitempty"`
 }
 
+// Fetch only operational fields for the inventory and execution history views.
+const executionListFields = "nextPageToken,executions(name,createTime,startTime,completionTime,succeededCount,failedCount,runningCount,cancelledCount,retriedCount,taskCount,logUri,conditions(type,state,message,reason))"
+
 type ExecutionPage struct {
 	Executions    []ExecutionSummary `json:"executions"`
 	NextPageToken string             `json:"nextPageToken,omitempty"`
@@ -46,7 +49,7 @@ func (l cloudRunExecutionLister) ListExecutions(ctx context.Context, project, re
 		return nil, err
 	}
 	parent := fmt.Sprintf("projects/%s/locations/%s/jobs/%s", project, region, job)
-	page, err := svc.Projects.Locations.Jobs.Executions.List(parent).PageSize(int64(limit)).PageToken(token).Context(ctx).Do()
+	page, err := svc.Projects.Locations.Jobs.Executions.List(parent).Fields(executionListFields).PageSize(int64(limit)).PageToken(token).Context(ctx).Do()
 	if err != nil {
 		return nil, err
 	}
@@ -59,16 +62,19 @@ func (l cloudRunExecutionLister) ListExecutions(ctx context.Context, project, re
 	return out, nil
 }
 
-func summarizeExecution(e *run.GoogleCloudRunV2Execution, now time.Time) ExecutionSummary {
-	status := execStatus(e)
+func summaryStatus(e *run.GoogleCloudRunV2Execution, status string) string {
 	if e.CancelledCount > 0 && e.CompletionTime != "" {
-		status = "cancelled"
+		return "cancelled"
 	}
 	// Pending executions may have no running tasks yet.
 	if status == "unknown" && e.CompletionTime == "" && (e.CreateTime != "" || e.StartTime != "") {
-		status = "running"
+		return "running"
 	}
-	out := ExecutionSummary{ExecutionName: basename(e.Name), Status: status,
+	return status
+}
+
+func summarizeExecution(e *run.GoogleCloudRunV2Execution, now time.Time) ExecutionSummary {
+	out := ExecutionSummary{ExecutionName: basename(e.Name), Status: summaryStatus(e, execStatus(e)),
 		StartedAt: firstNonEmpty(e.StartTime, e.CreateTime), CompletedAt: e.CompletionTime,
 		TaskCount: e.TaskCount, RunningCount: e.RunningCount, SucceededCount: e.SucceededCount,
 		FailedCount: e.FailedCount, CancelledCount: e.CancelledCount, RetriedCount: e.RetriedCount, LogUri: e.LogUri, Message: failureMessage(e)}

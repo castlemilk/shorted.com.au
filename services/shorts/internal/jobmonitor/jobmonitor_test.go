@@ -37,11 +37,17 @@ func TestExpectedMaxGap(t *testing.T) {
 
 func TestHumanizeCron(t *testing.T) {
 	cases := map[string]string{
-		"0 10 * * *":   "Daily at 10:00",
-		"0 8 * * 1-5":  "Weekdays at 08:00",
-		"0 13 * * 1":   "Weekly (Mon) at 13:00",
-		"0 1 1 * *":    "Monthly at 01:00",
-		"30 */2 * * *": "Every 2h",
+		"0 10 * * *":    "Daily at 10:00",
+		"0 8 * * 1-5":   "Weekdays at 08:00",
+		"0 13 * * 1":    "Weekly (Mon) at 13:00",
+		"0 1 1 * *":     "Monthly at 01:00",
+		"30 */2 * * *":  "Every 2h",
+		"20 * * * *":    "Hourly at minute 20",
+		"0 * * * *":     "Hourly at minute 00",
+		"* * * * *":     "Every minute",
+		"*/5 * * * *":   "Every 5m",
+		"15,45 * * * *": "15,45 * * * *",
+		"20 * * 1 *":    "20 * * 1 *",
 	}
 	for cron, want := range cases {
 		if got := humanizeCron(cron); got != want {
@@ -83,7 +89,9 @@ func TestApplyExecutionsPicksNewestAndLastSuccess(t *testing.T) {
 		{Name: "p/newest-failed", StartTime: "2026-06-21T10:00:00Z", CompletionTime: "2026-06-21T10:01:00Z", FailedCount: 1},
 		{Name: "p/mid-success", StartTime: "2026-06-20T10:00:00Z", CompletionTime: "2026-06-20T10:06:00Z", SucceededCount: 1},
 	}
-	applyExecutions(st, execs)
+	var history executionHistory
+	history.addPage(execs, time.Now())
+	history.apply(st)
 
 	if st.ExecutionName != "newest-failed" {
 		t.Errorf("latest exec = %q, want newest-failed", st.ExecutionName)

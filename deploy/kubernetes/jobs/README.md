@@ -70,6 +70,14 @@ Every chart job has a Telesis cron monitor, wherever it runs:
   match the monitor exactly. Ad hoc runs are ignored rather than paged on:
   operator re-fetches, validation runs, freshness checks.
 
+Kubernetes check-ins that fail temporarily retry after 1, 2, 4, then 5 minutes
+while the Job is retained and within its reporting age. A terminal outcome is
+attempted on the next poll even if its start is backing off. The reporter's
+`/healthz` exposes `kubernetes_jobs_pending_retry` for the current backlog and
+`checkins_since_boot.retryable_errors` for unsuccessful reconcile attempts
+across Kubernetes Jobs. A restart retries outstanding events using their
+existing idempotency keys.
+
 The admin job monitor (`/admin`, `list_async_jobs`) reads these monitors
 too, so a cut-over job shows its cluster runs instead of a paused trigger and
 an old Cloud Run run. It needs a read-role Telesis project token; see
