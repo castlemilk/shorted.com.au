@@ -82,15 +82,7 @@ func runCouncilRegionalWith(ctx context.Context, pool *pgxpool.Pool, client *abs
 		receipt.LastSuccess = fetched
 	}
 	now := clock().UTC()
-	next := regionalNextRun(receipt)
-	if worker == regionalWorkerBackup {
-		// Leave the full first UTC day to the Mac, including its 04:30 local run.
-		earliest := time.Date(now.Year(), now.Month(), 2, 0, 0, 0, 0, time.UTC)
-		next = laterOfRegionalTime(next, earliest)
-	}
-	if until, blocked := regionalCloudWindow(laterOfRegionalTime(now, next)); blocked {
-		next = laterOfRegionalTime(next, until)
-	}
+	next := regionalNextCheck(now, receipt, worker)
 	if statusOnly || next.After(now) {
 		var salePeriod *time.Time
 		if err := tx.QueryRow(ctx, `SELECT max(period) FROM lga_series
@@ -182,6 +174,20 @@ func recordRegionalFailure(ctx context.Context, tx pgx.Tx, receipt regionalRecei
 	}
 	log.Printf("source=%s status=%s cooldown_until=%s worker=%s retry_after=%s", regionalSource, reason, regionalTime(receipt.CooldownUntil), receipt.Worker, regionalTime(receipt.RetryAfter))
 	return 1
+}
+
+func regionalNextCheck(now time.Time, receipt regionalReceipt, worker regionalWorker) time.Time {
+	next := regionalNextRun(receipt)
+	if worker == regionalWorkerBackup {
+		// Leave the full first UTC day to the Mac, including its 04:30 local run.
+		eligible := laterOfRegionalTime(now, next).UTC()
+		earliest := time.Date(eligible.Year(), eligible.Month(), 2, 0, 0, 0, 0, time.UTC)
+		next = laterOfRegionalTime(next, earliest)
+	}
+	if until, blocked := regionalCloudWindow(laterOfRegionalTime(now, next)); blocked {
+		next = laterOfRegionalTime(next, until)
+	}
+	return next
 }
 
 func regionalNextRun(receipt regionalReceipt) time.Time {

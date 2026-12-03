@@ -213,3 +213,36 @@ test("drain preserves rc=3 and stable processed/empty contracts", () => {
   assert.match(zero.log, /0 processed and queue not reported empty/);
   assert.deepEqual(zero.captures, []);
 });
+
+test("the council status reports a verified Cloud Run target without emitting its request body", () => {
+  const uri = "https://australia-southeast2-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/rosy-clover-477102-t5/jobs/house-price-collector:run";
+  const args = ["-mode", "council-regional-backup"];
+  const target = (override, url = uri) => ({
+    httpMethod: "POST",
+    uri: url,
+    body: Buffer.from(JSON.stringify({ overrides: { container_overrides: [override] } })).toString("base64"),
+  });
+  const targets = [
+    target({ args }), target({ args: ["-mode", "all"] }), target({ args }, uri + "-other"),
+    target({ args, env: [{ name: "EXTRA", value: "fixture" }] }), { ...target({ args }), body: "%" },
+  ];
+  const program = `
+import json, runpy, subprocess, sys
+from unittest.mock import patch
+fn = runpy.run_path(sys.argv[1])["cloud_schedules"]
+out = []
+for target in json.load(sys.stdin):
+    row = {"name": "jobs/house-price-collector-council-regional-backup", "state": "ENABLED", "httpTarget": target}
+    with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, json.dumps([row]))):
+        out.append(fn())
+print(json.dumps(out))
+`;
+  const run = spawnSync("python3", ["-c", program, join(deployDir, "housing-worker-status.py")], {
+    encoding: "utf8", input: JSON.stringify(targets),
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const results = JSON.parse(run.stdout);
+  assert.deepEqual(results.map((r) => r.cloud_council_backup.target_verified), [true, false, false, false, false]);
+  assert.deepEqual(results[0].cloud_scheduler, { error: "scheduler_missing" });
+  assert.doesNotMatch(run.stdout, /httpTarget|fixture|container_overrides/);
+});

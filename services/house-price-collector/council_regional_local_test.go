@@ -33,6 +33,20 @@ func TestRegionalDueAcrossShortMonthAndProviderCooldown(t *testing.T) {
 	}
 }
 
+func TestRegionalBackupForecastIncludesNextMonthGrace(t *testing.T) {
+	now := time.Date(2026, time.December, 3, 0, 0, 0, 0, time.UTC)
+	receipt := regionalReceipt{LastSuccess: now.Add(-24 * time.Hour)}
+	local := time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
+	for worker, want := range map[regionalWorker]time.Time{
+		regionalWorkerLocal:  local,
+		regionalWorkerBackup: local.Add(24 * time.Hour),
+	} {
+		if next := regionalNextCheck(now, receipt, worker); !next.Equal(want) {
+			t.Errorf("%s next check = %v; want %v", worker, next, want)
+		}
+	}
+}
+
 func TestRegionalPriceCoverageExcludesOtherMeasuresAndHistoricalCouncils(t *testing.T) {
 	rows := []LGASeriesRow{
 		{LGACode: "a", Measure: "house_median_price", Value: 1, Period: june30(2024)},

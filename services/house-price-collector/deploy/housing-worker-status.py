@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Show the local council worker, BrandBrain agent and production housing schedule."""
+import base64
 import http.client
 import json
 import os
@@ -52,16 +53,39 @@ def brandbrain():
         conn.close()
 
 
+def backup_target_verified(target):
+    expected_uri = ("https://australia-southeast2-run.googleapis.com/apis/run.googleapis.com/"
+                    "v1/namespaces/rosy-clover-477102-t5/jobs/house-price-collector:run")
+    if target.get("httpMethod") != "POST" or target.get("uri") != expected_uri:
+        return False
+    try:
+        body = json.loads(base64.b64decode(target["body"], validate=True))
+    except (KeyError, TypeError, ValueError):
+        return False
+    return body == {"overrides": {"container_overrides": [{"args": ["-mode", "council-regional-backup"]}]}}
+
+
 def cloud_schedules():
     jobs = {"cloud_scheduler": "house-price-collector-monthly",
             "cloud_council_backup": "house-price-collector-council-regional-backup"}
     cmd = run("gcloud", "scheduler", "jobs", "list",
               "--project=rosy-clover-477102-t5", "--location=australia-southeast1",
-              "--filter=name~house-price-collector",
-              "--format=json(name,state,schedule,timeZone,lastAttemptTime,status.code)")
+              "--filter=name~'/(house-price-collector-monthly|house-price-collector-council-regional-backup)$'",
+              "--format=json(name,state,schedule,timeZone,lastAttemptTime,status.code,"
+              "httpTarget.httpMethod,httpTarget.uri,httpTarget.body)")
     cmd.check_returncode()
     by_name = {job["name"].rsplit("/", 1)[-1]: job for job in json.loads(cmd.stdout)}
-    return {label: by_name.get(name, {"error": "scheduler_missing"}) for label, name in jobs.items()}
+    schedules = {}
+    for label, name in jobs.items():
+        row = by_name.get(name)
+        if row is None:
+            schedules[label] = {"error": "scheduler_missing"}
+            continue
+        target = row.pop("httpTarget", {})
+        if label == "cloud_council_backup":
+            row["target_verified"] = backup_target_verified(target)
+        schedules[label] = row
+    return schedules
 
 
 def main():
@@ -84,7 +108,11 @@ def main():
         schedules = {label: {"error": type(exc).__name__}
                      for label in ("cloud_scheduler", "cloud_council_backup")}
     for label, value in schedules.items():
-        failed |= value.get("state") != "ENABLED" or bool(value.get("status", {}).get("code"))
+        code = value.get("status", {}).get("code")
+        never_attempted = code in (-1, "-1") and not value.get("lastAttemptTime")
+        failed |= value.get("state") != "ENABLED" or (code not in (None, 0, "0") and not never_attempted)
+        if label == "cloud_council_backup":
+            failed |= value.get("target_verified") is not True
         print(label, json.dumps(value, sort_keys=True))
     return int(failed)
 
