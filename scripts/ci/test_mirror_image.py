@@ -20,6 +20,7 @@ class MirrorTests(unittest.TestCase):
     def test_retries_authentication_with_same_chunk_and_no_redirect(self):
         attempts = []
         def send(req, timeout):
+            self.assertEqual(req.get_header("User-agent"), module.USER_AGENT)
             attempts.append((req.get_header("Authorization"), req.data))
             if len(attempts) == 1:
                 raise HTTPError(req.full_url, 401, "expired", {}, None)
