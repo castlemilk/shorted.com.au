@@ -136,3 +136,16 @@ test("the dispatch TTL default matches the ingest service's default", () => {
   assert.ok(collectorTTL, "collector ingest_dispatch_ttl has a default");
   assert.equal(collectorTTL, ingestTTL, "the enqueue's expiry and the ingest's view of it must agree");
 });
+
+test("the ABS council backup calls only its guarded mode on the existing official job", () => {
+  const backup = block(main, 'resource "google_cloud_scheduler_job" "council_regional_backup"');
+  assert.match(backup, /name\s*=\s*"\$\{local.service_name\}-council-regional-backup"/);
+  assert.match(backup, /schedule\s*=\s*"15 13 \* \* \*"/);
+  assert.match(backup, /time_zone\s*=\s*"Australia\/Melbourne"/);
+  assert.match(backup, /paused\s*=\s*var\.council_backup_scheduler_paused/);
+  assert.match(backup, /namespaces\/\$\{var.project_id\}\/jobs\/\$\{google_cloud_run_v2_job.collector.name\}:run/);
+  assert.match(backup, /container_overrides\s*=\s*\[\{\s*args\s*=\s*\["-mode", "council-regional-backup"\]\s*\}\]/);
+  assert.match(backup, /depends_on\s*=\s*\[[^\]]*google_cloud_run_v2_job_iam_member\.scheduler_developer/);
+  assert.match(block(variables, 'variable "council_backup_scheduler_paused"'), /default\s*=\s*true/);
+  assert.match(block(prodMain, 'module "house_price_collector"'), /council_backup_scheduler_paused\s*=\s*false/);
+});

@@ -67,6 +67,12 @@ variable "manage_revalidation_secret" {
   default     = false
 }
 
+variable "council_backup_scheduler_paused" {
+  description = "Pause cloud pickup of the local ABS Data by Region worker's overdue months."
+  type        = bool
+  default     = true
+}
+
 variable "monthly_scheduler_paused" {
   description = "Pause the monthly official-ingest trigger. Set true once the job runs as a Kubernetes CronJob on omega instead (deploy/kubernetes/jobs; driven by local.jobs_on_vke in environments/prod/main.tf). The Cloud Run job itself stays deployed for admin Run-now and manual executions."
   type        = bool

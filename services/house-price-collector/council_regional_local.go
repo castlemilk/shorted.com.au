@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/castlemilk/shorted.com.au/services/pkg/absdata"
@@ -14,23 +15,36 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+type regionalWorker string
+
+const (
+	regionalWorkerLocal      regionalWorker = "local"
+	regionalWorkerManual     regionalWorker = "manual"
+	regionalWorkerBackup     regionalWorker = "remote"
+	regionalTransientBackoff                = 2 * time.Hour
+)
+
 type regionalReceipt struct {
-	LastSuccess      time.Time `json:"last_success,omitempty"`
-	LastLocalSuccess time.Time `json:"last_local_success,omitempty"`
-	Failure          string    `json:"failure,omitempty"`
-	CooldownUntil    time.Time `json:"cooldown_until,omitempty"`
+	LastSuccess       time.Time      `json:"last_success,omitempty"`
+	LastLocalSuccess  time.Time      `json:"last_local_success,omitempty"`
+	Failure           string         `json:"failure,omitempty"`
+	LastRemoteSuccess time.Time      `json:"last_remote_success,omitempty"`
+	Worker            regionalWorker `json:"worker,omitempty"`
+	RetryAfter        time.Time      `json:"retry_after,omitempty"`
+	CooldownUntil     time.Time      `json:"cooldown_until,omitempty"`
 }
 
-func runLocalCouncilRegional(ctx context.Context, pool *pgxpool.Pool, statusOnly bool) int {
-	return runLocalCouncilRegionalWith(ctx, pool, absdata.NewClient().WithoutRetries(), time.Now, statusOnly)
+func runCouncilRegional(ctx context.Context, pool *pgxpool.Pool, worker regionalWorker, statusOnly bool) int {
+	return runCouncilRegionalWith(ctx, pool, absdata.NewClient().WithoutRetries(), time.Now, worker, statusOnly)
 }
 
-func runLocalCouncilRegionalWith(ctx context.Context, pool *pgxpool.Pool, client *absdata.Client, clock func() time.Time, statusOnly bool) int {
+func runCouncilRegionalWith(ctx context.Context, pool *pgxpool.Pool, client *absdata.Client, clock func() time.Time, worker regionalWorker, statusOnly bool) int {
 	// Keep the receipt, due decision and writes in the lock's transaction.
 	// Transaction-scoped locks also work through the transaction pooler.
 	var options pgx.TxOptions
 	if statusOnly {
 		options.AccessMode = pgx.ReadOnly
+		options.IsoLevel = pgx.RepeatableRead
 	}
 	tx, err := pool.BeginTx(ctx, options)
 	if err != nil {
@@ -41,13 +55,15 @@ func runLocalCouncilRegionalWith(ctx context.Context, pool *pgxpool.Pool, client
 		defer cancel()
 		_ = tx.Rollback(cleanup)
 	}()
-	var locked bool
-	if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))", regionalSource).Scan(&locked); err != nil {
-		return regionalOutcome("lock_error")
-	}
-	if !locked {
-		log.Printf("source=%s status=busy", regionalSource)
-		return 0
+	if !statusOnly {
+		var locked bool
+		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))", regionalSource).Scan(&locked); err != nil {
+			return regionalOutcome("lock_error")
+		}
+		if !locked {
+			log.Printf("source=%s status=busy worker=%s", regionalSource, worker)
+			return 0
+		}
 	}
 
 	var fetched time.Time
@@ -58,13 +74,21 @@ func runLocalCouncilRegionalWith(ctx context.Context, pool *pgxpool.Pool, client
 		return regionalOutcome("receipt_error")
 	}
 	var receipt regionalReceipt
-	_ = json.Unmarshal([]byte(detail), &receipt) // legacy manual receipts have no local metadata
-	if status == "ok" {
+	// Legacy manual receipts contain empty detail on success and plain text on failure.
+	if strings.HasPrefix(strings.TrimSpace(detail), "{") && json.Unmarshal([]byte(detail), &receipt) != nil {
+		return regionalOutcome("receipt_error")
+	}
+	if status == "ok" && receipt.LastSuccess.IsZero() {
 		receipt.LastSuccess = fetched
 	}
 	now := clock().UTC()
 	next := regionalNextRun(receipt)
-	if until, blocked := regionalCloudWindow(now); blocked {
+	if worker == regionalWorkerBackup {
+		// Leave the full first UTC day to the Mac, including its 04:30 local run.
+		earliest := time.Date(now.Year(), now.Month(), 2, 0, 0, 0, 0, time.UTC)
+		next = laterOfRegionalTime(next, earliest)
+	}
+	if until, blocked := regionalCloudWindow(laterOfRegionalTime(now, next)); blocked {
 		next = laterOfRegionalTime(next, until)
 	}
 	if statusOnly || next.After(now) {
@@ -77,12 +101,14 @@ func runLocalCouncilRegionalWith(ctx context.Context, pool *pgxpool.Pool, client
 		if !next.After(now) {
 			dueStatus = "due"
 		}
-		log.Printf("source=%s status=%s last_outcome=%s last_failure=%s last_attempt=%s next_check_after=%s last_success=%s last_local_success=%s sale_price_period=%s",
+		log.Printf("source=%s status=%s last_outcome=%s last_failure=%s last_attempt=%s next_check_after=%s last_success=%s last_local_success=%s sale_price_period=%s worker=%s last_worker=%s last_remote_success=%s cooldown_until=%s",
 			regionalSource, dueStatus, status, receipt.Failure, regionalTime(fetched), regionalTime(next),
-			regionalTime(receipt.LastSuccess), regionalTime(receipt.LastLocalSuccess), regionalPeriod(salePeriod))
+			regionalTime(receipt.LastSuccess), regionalTime(receipt.LastLocalSuccess), regionalPeriod(salePeriod), worker, receipt.Worker, regionalTime(receipt.LastRemoteSuccess), regionalTime(receipt.CooldownUntil))
 		return 0
 	}
 
+	receipt.Worker = worker
+	receipt.RetryAfter = now.Add(regionalTransientBackoff)
 	ix, err := loadLGAIndex(ctx, tx)
 	if err != nil {
 		return recordRegionalFailure(ctx, tx, receipt, "council_index_unavailable")
@@ -127,11 +153,20 @@ func runLocalCouncilRegionalWith(ctx context.Context, pool *pgxpool.Pool, client
 	}
 	period := latestSeriesPeriod(rows)
 	completed := clock().UTC()
-	receipt = regionalReceipt{LastSuccess: completed, LastLocalSuccess: completed}
+	receipt.LastSuccess = completed
+	receipt.Failure = ""
+	receipt.CooldownUntil = time.Time{}
+	receipt.RetryAfter = time.Time{}
+	switch worker {
+	case regionalWorkerLocal:
+		receipt.LastLocalSuccess = completed
+	case regionalWorkerBackup:
+		receipt.LastRemoteSuccess = completed
+	}
 	if _, err := tx.Exec(ctx, updateRunSQL, regionalSource, period, n, "ok", regionalDetail(receipt)); err != nil || tx.Commit(ctx) != nil {
 		return regionalOutcome("commit_error")
 	}
-	log.Printf("source=%s status=committed sale_price_period=%s max_series_period=%s rows=%d house_price_councils=%d attached_price_councils=%d last_local_success=%s", regionalSource, salePeriod.Format(time.DateOnly), period.Format(time.DateOnly), n, houseCouncils, attachedCouncils, regionalTime(receipt.LastLocalSuccess))
+	log.Printf("source=%s status=committed sale_price_period=%s max_series_period=%s rows=%d house_price_councils=%d attached_price_councils=%d last_local_success=%s worker=%s last_remote_success=%s", regionalSource, salePeriod.Format(time.DateOnly), period.Format(time.DateOnly), n, houseCouncils, attachedCouncils, regionalTime(receipt.LastLocalSuccess), worker, regionalTime(receipt.LastRemoteSuccess))
 	return 0
 }
 
@@ -145,17 +180,18 @@ func recordRegionalFailure(ctx context.Context, tx pgx.Tx, receipt regionalRecei
 	if _, err := tx.Exec(ctx, updateRunSQL, regionalSource, nil, 0, "error", regionalDetail(receipt)); err != nil || tx.Commit(ctx) != nil {
 		return regionalOutcome("failure_receipt_error")
 	}
-	log.Printf("source=%s status=%s cooldown_until=%s", regionalSource, reason, regionalTime(receipt.CooldownUntil))
+	log.Printf("source=%s status=%s cooldown_until=%s worker=%s retry_after=%s", regionalSource, reason, regionalTime(receipt.CooldownUntil), receipt.Worker, regionalTime(receipt.RetryAfter))
 	return 1
 }
 
 func regionalNextRun(receipt regionalReceipt) time.Time {
+	hold := laterOfRegionalTime(receipt.CooldownUntil, receipt.RetryAfter)
 	if receipt.LastSuccess.IsZero() {
-		return receipt.CooldownUntil
+		return hold
 	}
 	last := receipt.LastSuccess.UTC()
 	next := time.Date(last.Year(), last.Month()+1, 1, 0, 0, 0, 0, time.UTC)
-	return laterOfRegionalTime(next, receipt.CooldownUntil)
+	return laterOfRegionalTime(next, hold)
 }
 
 func regionalDetail(receipt regionalReceipt) string {

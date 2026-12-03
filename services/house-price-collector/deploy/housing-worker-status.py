@@ -52,17 +52,21 @@ def brandbrain():
         conn.close()
 
 
-def cloud():
-    cmd = run("gcloud", "scheduler", "jobs", "describe", "house-price-collector-monthly",
+def cloud_schedules():
+    jobs = {"cloud_scheduler": "house-price-collector-monthly",
+            "cloud_council_backup": "house-price-collector-council-regional-backup"}
+    cmd = run("gcloud", "scheduler", "jobs", "list",
               "--project=rosy-clover-477102-t5", "--location=australia-southeast1",
-              "--format=json(state,schedule,timeZone,lastAttemptTime,status.code)")
+              "--filter=name~house-price-collector",
+              "--format=json(name,state,schedule,timeZone,lastAttemptTime,status.code)")
     cmd.check_returncode()
-    return json.loads(cmd.stdout)
+    by_name = {job["name"].rsplit("/", 1)[-1]: job for job in json.loads(cmd.stdout)}
+    return {label: by_name.get(name, {"error": "scheduler_missing"}) for label, name in jobs.items()}
 
 
 def main():
     failed = False
-    for label, probe in (("local_council", council), ("brandbrain", brandbrain), ("cloud_scheduler", cloud)):
+    for label, probe in (("local_council", council), ("brandbrain", brandbrain)):
         try:
             value = probe()
             if label == "local_council":
@@ -70,11 +74,17 @@ def main():
                            or value["receipt"].get("last_outcome") == "error")
             elif label == "brandbrain":
                 failed |= value["state"] != "active"
-            else:
-                failed |= value["state"] != "ENABLED" or bool(value.get("status", {}).get("code"))
         except (OSError, ValueError, StopIteration, KeyError, RuntimeError, http.client.HTTPException, subprocess.SubprocessError) as exc:
             value = {"error": type(exc).__name__}
             failed = True
+        print(label, json.dumps(value, sort_keys=True))
+    try:
+        schedules = cloud_schedules()
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        schedules = {label: {"error": type(exc).__name__}
+                     for label in ("cloud_scheduler", "cloud_council_backup")}
+    for label, value in schedules.items():
+        failed |= value.get("state") != "ENABLED" or bool(value.get("status", {}).get("code"))
         print(label, json.dumps(value, sort_keys=True))
     return int(failed)
 

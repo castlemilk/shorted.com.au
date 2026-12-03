@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/castlemilk/shorted.com.au/services/pkg/absdata"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestRegionalDueAcrossShortMonthAndProviderCooldown(t *testing.T) {
@@ -45,8 +47,8 @@ func TestRegionalPriceCoverageExcludesOtherMeasuresAndHistoricalCouncils(t *test
 	}
 }
 
-func TestRegionalLocalLifecycle(t *testing.T) {
-	pool, ctx := replaceTestPool(t)
+func seedRegionalFixture(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
 	if _, err := pool.Exec(ctx, `
 		CREATE TABLE lga (lga_code24 text PRIMARY KEY, kind text, state_code text, lga_name text);
 		INSERT INTO lga SELECT i::text, 'council', 'NSW', 'Fixture' FROM generate_series(21000,21499) i;
@@ -60,6 +62,11 @@ func TestRegionalLocalLifecycle(t *testing.T) {
 	`); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestRegionalLocalLifecycle(t *testing.T) {
+	pool, ctx := replaceTestPool(t)
+	seedRegionalFixture(t, ctx, pool)
 	var requests, scenario atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -72,10 +79,7 @@ func TestRegionalLocalLifecycle(t *testing.T) {
 			w.WriteHeader(403)
 			return
 		}
-		_, _ = fmt.Fprintln(w, "LGA_2021,MEASURE,TIME_PERIOD,OBS_VALUE")
-		for i := 21000; i < 21500; i++ {
-			_, _ = fmt.Fprintf(w, "%d,HOUSES_3,2024,510000\n%d,HOUSES_5,2024,310000\n%d,BUILDING_4,2025,11\n", i, i, i)
-		}
+		writeRegionalFixtureCSV(w)
 	}))
 	defer server.Close()
 	client := absdata.NewClient().WithoutRetries().WithBaseURL(server.URL)
@@ -83,7 +87,7 @@ func TestRegionalLocalLifecycle(t *testing.T) {
 	clock = time.Date(clock.Year(), clock.Month(), 15, 12, 0, 0, 0, time.UTC)
 	run := func(at time.Time, statusOnly bool, want int) {
 		t.Helper()
-		if got := runLocalCouncilRegionalWith(ctx, pool, client, func() time.Time { return at }, statusOnly); got != want {
+		if got := runCouncilRegionalWith(ctx, pool, client, func() time.Time { return at }, regionalWorkerLocal, statusOnly); got != want {
 			t.Fatalf("code=%d want=%d", got, want)
 		}
 	}
@@ -135,5 +139,12 @@ func TestRegionalLocalLifecycle(t *testing.T) {
 	}
 	if !strings.Contains(receipt, "access_denied") || !strings.Contains(receipt, "last_local_success") {
 		t.Fatal("access denial lost the last local success")
+	}
+}
+
+func writeRegionalFixtureCSV(w http.ResponseWriter) {
+	_, _ = fmt.Fprintln(w, "LGA_2021,MEASURE,TIME_PERIOD,OBS_VALUE")
+	for i := 21000; i < 21500; i++ {
+		_, _ = fmt.Fprintf(w, "%d,HOUSES_3,2024,510000\n%d,HOUSES_5,2024,310000\n%d,BUILDING_4,2025,11\n", i, i, i)
 	}
 }

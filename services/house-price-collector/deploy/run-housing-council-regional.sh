@@ -1,5 +1,5 @@
 #!/bin/bash
-# The sole scheduled local owner of ABS Data by Region. No browser or proxy.
+# Local primary for ABS Data by Region. Shares its database receipt with Cloud Run.
 set -euo pipefail
 umask 077
 
