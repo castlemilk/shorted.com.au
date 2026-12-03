@@ -3,10 +3,11 @@ import hashlib
 import json
 import os
 import re
+import ssl
 import subprocess
 import sys
 import time
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -73,6 +74,34 @@ class Mirror:
                 if exc.code != 401 or refresh:
                     raise
 
+    def upload_chunk(self, path, chunk, offset):
+        end = offset + len(chunk) - 1
+        headers = {"Content-Type": "application/octet-stream", "Content-Range": f"{offset}-{end}"}
+        for attempt in range(3):
+            try:
+                if attempt:
+                    # R2 may have accepted the part before the connection closed.
+                    # Ask this upload session before sending the bytes again.
+                    _, progress = self.request("GET", path, expected=(204,))
+                    current = progress.get("Range")
+                    if current == f"0-{end}" and end > 0:
+                        return
+                    if current != f"0-{max(0, offset - 1)}":
+                        raise ValueError("Unexpected registry upload offset")
+                status, response = self.request("PATCH", path, chunk, headers,
+                                                expected=(202, 416) if attempt else (202,))
+                if status == 202:
+                    return
+                # A late first response can advance the offset between GET and PATCH.
+                if response.get("Range") == f"0-{end}":
+                    return
+                raise ValueError("Registry rejected the expected chunk offset")
+            except (URLError, ConnectionError, TimeoutError, ssl.SSLEOFError) as exc:
+                reason = exc.reason if isinstance(exc, URLError) else exc
+                if attempt == 2 or not isinstance(reason, (ConnectionError, TimeoutError, ssl.SSLEOFError)):
+                    raise
+                time.sleep(2 ** attempt)
+
     def blob(self, descriptor):
         digest, size = descriptor["digest"], descriptor["size"]
         if not DIGEST.fullmatch(digest) or type(size) is not int or size < 0:
@@ -97,10 +126,7 @@ class Mirror:
                         if end > size:
                             raise ValueError("Layer exceeds declared size")
                         hasher.update(chunk)
-                        self.request("PATCH", path, chunk, {
-                            "Content-Type": "application/octet-stream",
-                            "Content-Range": f"{offset}-{end-1}",
-                        }, expected=(202,))
+                        self.upload_chunk(path, chunk, offset)
                         offset = end
                     if proc.wait() or offset != size or "sha256:" + hasher.hexdigest() != digest:
                         raise ValueError("Source layer failed verification")

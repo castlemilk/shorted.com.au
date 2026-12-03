@@ -17,6 +17,31 @@ class MirrorTests(unittest.TestCase):
         self.client = module.Mirror("source.test/shorted/job", "https://destination.test/v2/shorted/job",
                                     lambda force: "renewed" if force else "first")
 
+    def test_resolves_lost_patch_response_at_the_recorded_offset(self):
+        lost = module.URLError(module.ssl.SSLEOFError("connection closed"))
+        for progress, status, expected_calls in [
+            ("0-17", 202, ["PATCH", "GET"]),
+            ("0-9", 202, ["PATCH", "GET", "PATCH"]),
+            ("0-9", 416, ["PATCH", "GET", "PATCH"]),
+        ]:
+            with self.subTest(progress=progress, status=status):
+                responses = [lost, (204, {"Range": progress}), (status, {"Range": "0-17"})]
+                with patch.object(self.client, "request", side_effect=responses) as request, patch.object(module.time, "sleep"):
+                    self.client.upload_chunk("/upload", b"12345678", 10)
+                self.assertEqual([call.args[0] for call in request.call_args_list], expected_calls)
+
+    def test_invalid_offset_and_permission_errors_stop_the_transfer(self):
+        lost = module.URLError(ConnectionResetError("connection reset"))
+        with patch.object(self.client, "request", side_effect=[lost, (204, {"Range": "0-11"})]), patch.object(module.time, "sleep"):
+            with self.assertRaisesRegex(ValueError, "upload offset"):
+                self.client.upload_chunk("/upload", b"12345678", 10)
+        denied = HTTPError("https://registry.test", 403, "denied", {}, None)
+        self.addCleanup(denied.close)
+        with patch.object(self.client, "request", side_effect=denied) as request:
+            with self.assertRaises(HTTPError):
+                self.client.upload_chunk("/upload", b"x", 0)
+        self.assertEqual(request.call_count, 1)
+
     def test_retries_authentication_with_same_chunk_and_no_redirect(self):
         attempts = []
         def send(req, timeout):

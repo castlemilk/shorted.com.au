@@ -144,6 +144,9 @@ spec:
                   cpu: {{ $res.cpuRequest | quote }}
                   memory: {{ ($res.memoryRequest | default $res.memory) | quote }}
                 limits:
+                  {{- with $res.cpuLimit }}
+                  cpu: {{ . | quote }}
+                  {{- end }}
                   memory: {{ $res.memory | quote }}
               securityContext:
                 allowPrivilegeEscalation: false
