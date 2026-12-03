@@ -513,55 +513,48 @@ test("the Cuttlefish mirror is off the deploy path and best-effort", () => {
   assert.doesNotMatch(build, /cuttlefish-registry/);
 });
 
-const logPath = join(tmpdir(), `mirror-docker-${process.pid}.log`);
-
-function runMirror({ failOn = "" } = {}) {
+function runMirror(dir, failOn = "") {
   const copy = step("mirror-images", "Mirror every baked image to the Cuttlefish registry");
-  return spawnSync("bash", ["-c", `docker() {
-  echo "docker $*" >> "$DOCKER_LOG"
-  if [ -n "$FAIL_ON" ] && [ "$1" = push ] && [[ "$*" == *"$FAIL_ON"* ]]; then return 1; fi
-  return 0
-}
-${copy.run}`], {
-    cwd: repoRoot,
-    encoding: "utf8",
-    env: {
-      PATH: process.env.PATH,
-      SRC_REGISTRY: "gar.example/proj/shorted",
-      DST_REGISTRY: "registry.example/shorted",
-      IMAGE_TAG: "main-f55838bd",
-      DOCKER_LOG: logPath,
-      FAIL_ON: failOn,
-    },
+  const log = join(dir, "copies");
+  const result = spawnSync("bash", ["-c", copy.run], {
+    cwd: repoRoot, encoding: "utf8",
+    env: { PATH: dir + ":" + process.env.PATH, SRC_REGISTRY: "gar.example/shorted",
+      DST_REGISTRY: "mirror.example/shorted", IMAGE_TAG: "main-fixture",
+      FIXTURE: dir, FAIL_ON: failOn },
   });
+  return { result, copies: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };
 }
 
-test("the mirror copies every bake target, under both tags, and cleans up", () => {
-  rmSync(logPath, { force: true });
-  const result = runMirror();
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  const log = readFileSync(logPath, "utf8");
-  const bake = readFileSync(new URL("../../docker-bake.hcl", import.meta.url), "utf8");
-  const targets = [...bake.matchAll(/^target "([a-z][a-z0-9-]*)" \{$/gm)].map((m) => m[1]);
-  assert.ok(targets.length >= 14, `expected every bake target, found ${targets.length}`);
-  assert.ok(!targets.includes("_go"), "the shared _go template is not an image");
-  for (const name of targets) {
-    for (const tag of ["main-f55838bd", "latest"]) {
-      assert.match(log, new RegExp(`docker pull -q gar\\.example/proj/shorted/${name}:${tag}\\n`));
-      assert.match(log, new RegExp(`docker push -q registry\\.example/shorted/${name}:${tag}\\n`));
-      assert.match(log, new RegExp(`docker image rm gar\\.example/proj/shorted/${name}:${tag} registry\\.example/shorted/${name}:${tag}\\n`));
-    }
-  }
-  rmSync(logPath, { force: true });
-});
-
-test("a failed push is a warning that names the image, after every other image is tried", () => {
-  rmSync(logPath, { force: true });
-  const result = runMirror({ failOn: "/shorts:latest" });
-  assert.equal(result.status, 1);
-  assert.match(result.stdout, /::warning::Cuttlefish registry mirror failed for shorts:latest \(GAR is unaffected\)/);
-  assert.match(readFileSync(logPath, "utf8"), /docker push -q registry\.example\/shorted\/take-writer:latest/);
-  rmSync(logPath, { force: true });
+test("the mirror verifies every tag, skips unchanged content and continues past a failed copy", t => {
+  const dir = mkdtempSync(join(tmpdir(), "shorted-mirror-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const digest = "sha256:" + "a".repeat(64);
+  writeFileSync(join(dir, "crane"), [
+    "#!/usr/bin/env bash", "set -eu",
+    'case "$1" in',
+    '  digest) if [[ "$2" == gar.example/* ]]; then echo ' + digest +
+      '; else cat "$FIXTURE/${2##*/}" 2>/dev/null; fi ;;',
+    '  copy) [[ "$2" == gar.example/*@' + digest + ' ]] || exit 1',
+    '    echo "$3" >> "$FIXTURE/copies"',
+    '    if [[ "$3" == "$FAIL_ON" ]]; then exit 1; fi',
+    '    echo ' + digest + ' > "$FIXTURE/${3##*/}" ;;',
+    '  *) exit 1 ;;', "esac",
+  ].join("\n"), { mode: 0o755 });
+  const targets = [...readFileSync(join(repoRoot, "docker-bake.hcl"), "utf8")
+    .matchAll(/^target "([a-z][a-z0-9-]*)" \{$/gm)].map(match => match[1]);
+  const destinations = targets.flatMap(name => ["main-fixture", "latest"].map(tag => "mirror.example/shorted/" + name + ":" + tag));
+  assert.ok(targets.length >= 14);
+  const first = runMirror(dir, "mirror.example/shorted/shorts:latest");
+  assert.equal(first.result.status, 1);
+  assert.deepEqual(first.copies, destinations);
+  assert.match(first.result.stdout, /failed for shorts:latest/);
+  const retry = runMirror(dir);
+  assert.equal(retry.result.status, 0, retry.result.stderr);
+  assert.deepEqual(retry.copies.slice(destinations.length), ["mirror.example/shorted/shorts:latest"]);
+  const warm = runMirror(dir);
+  assert.equal(warm.result.status, 0);
+  assert.deepEqual(warm.copies, retry.copies);
+  assert.ok(warm.result.stdout.includes(`reused=${destinations.length} copied=0 failed=0`));
 });
 
 // 2026-10-23: PR plans shared main's tfstate-<env> concurrency group. A group

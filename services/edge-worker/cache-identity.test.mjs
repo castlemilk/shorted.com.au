@@ -47,6 +47,7 @@ async function withEdge(originReply, fn) {
     cacheStore: new Map(),
     cacheWrites: [],
     kvStore: new Map(),
+    kvMetadata: new Map(),
     kvReads: [],
     kvWrites: [],
     pending: [],
@@ -83,7 +84,11 @@ async function withEdge(originReply, fn) {
         state.kvReads.push(key);
         return state.kvStore.get(key) ?? null;
       },
-      async put(key, value) {
+      async getWithMetadata(key) {
+        return { value: await this.get(key), metadata: state.kvMetadata.get(key) ?? null };
+      },
+      async put(key, value, options) {
+        state.kvMetadata.set(key, options?.metadata);
         state.kvWrites.push(key);
         state.kvStore.set(key, value);
       },
@@ -98,8 +103,8 @@ async function withEdge(originReply, fn) {
   try {
     // Background cache and KV writes are flushed before each response is
     // inspected, so assertions see what a real request would have stored.
-    const send = async (request) => {
-      const response = await worker.fetch(request, env, ctx);
+    const send = async (request, isolate = worker) => {
+      const response = await isolate.fetch(request, env, ctx);
       await Promise.all(state.pending);
       return response;
     };
@@ -243,6 +248,40 @@ test("housing caches populated website renders per region and sends other caller
   });
 });
 
+test("a cold PoP reuses a verified housing fill until its original deadline", async () => {
+  const path = "/shorts.v1alpha1.HousingService/GetHousingOverview";
+  const headers = { "user-agent": "shorted-web-ssr", "x-shorted-ssr-bypass": "website-fixture" };
+  const body = JSON.stringify({ regionType: "cold-pop" });
+  const data = { metrics: [{ count: 31 }] };
+  await withEdge(() => Response.json(data), async ({ state, env, send }) => {
+    env.RATE_LIMIT_SSR_BYPASS_SECRET = "website-fixture";
+    const fetchAt = async label => {
+      state.cacheStore.clear();
+      const { default: isolate } = await import("./worker.js?location=" + label);
+      return send(rpc(path, body, headers), isolate);
+    };
+    assert.equal((await fetchAt("first")).headers.get("X-Shorted-Cache"), "MISS");
+    assert.equal(state.kvWrites.length, 1);
+    const key = state.kvWrites[0];
+    assert.ok(state.kvMetadata.get(key).expiresAt > Date.now());
+    state.kvMetadata.set(key, { expiresAt: Date.now() + 30_000 });
+    for (let i = 0; i < 5; i++) {
+      const response = await fetchAt("warm" + i);
+      assert.equal(response.headers.get("X-Shorted-Cache"), "KV");
+      assert.deepEqual(await response.json(), data);
+      const local = [...state.cacheStore.values()][0];
+      const seconds = Number(local.headers.get("Cache-Control").match(/^s-maxage=(\d+)$/)[1]);
+      assert.ok(seconds > 0 && seconds <= 30);
+    }
+    assert.equal(state.originCalls.length, 1);
+    state.kvMetadata.set(key, { expiresAt: Date.now() - 1 });
+    assert.equal((await fetchAt("expired")).headers.get("X-Shorted-Cache"), "MISS");
+    state.kvMetadata.delete(key);
+    assert.equal((await fetchAt("missing-metadata")).headers.get("X-Shorted-Cache"), "MISS");
+    assert.equal(state.originCalls.length, 3);
+  });
+});
+
 test("housing leaves failed, private and malformed origin responses out of both caches", async () => {
   const path = "/shorts.v1alpha1.HousingService/GetHousingOverview";
   const headers = { "user-agent": "shorted-web-ssr", "x-shorted-ssr-bypass": "website-fixture" };
@@ -264,6 +303,7 @@ test("housing leaves failed, private and malformed origin responses out of both 
       }
       assert.equal(state.originCalls.length, 2);
       assert.equal(state.cacheWrites.length, 0);
+      assert.equal(state.kvWrites.length, 0);
     });
   }
 });
