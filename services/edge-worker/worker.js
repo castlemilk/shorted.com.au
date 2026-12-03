@@ -360,6 +360,8 @@ const SESSION_COOKIE_NAMES = [
 const SEARCH_CRAWLER_UA_PATTERN =
   /(googlebot|google-inspectiontool|bingbot|slurp|duckduckbot|baiduspider|yandex(bot|images)|applebot|petalbot|gptbot|oai-searchbot|chatgpt-user|perplexitybot|claudebot|anthropic-ai)/i;
 
+const HOUSING_OVERVIEW_PATH = "/shorts.v1alpha1.HousingService/GetHousingOverview";
+
 const worker = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -503,8 +505,10 @@ const worker = {
     // so they must be excluded here and fall through to their own path-based
     // routes below — otherwise every browser Connect call (which always sends
     // `connect-protocol-version`) gets misrouted to the Shorts origin and 404s.
+    const connectVersion = request.headers.get("connect-protocol-version");
+    const unaryHousing = path === HOUSING_OVERVIEW_PATH && connectVersion === "1" && isJsonRequest(request);
     if (
-      (request.headers.get("connect-protocol-version") ||
+      ((connectVersion && !unaryHousing) ||
         request.headers.get("grpc-timeout") ||
         request.headers.get("x-grpc-web")) &&
       !path.includes("/chat.v1.") &&
@@ -551,7 +555,7 @@ const worker = {
     // directly. After Cloudflare became the only origin path, this needed
     // to align with the actual gRPC path.
     if (path.includes("/marketdata.v1.")) {
-      if (!isCacheableRpc(request, path)) {
+      if (!isCacheableRpc(request, path, env)) {
         return withEdgeAnalytics(request, env, proxyWithHeaders(request, marketDataOrigin, "BYPASS", env), "market-data", 0, started);
       }
       return withEdgeAnalytics(
@@ -566,7 +570,7 @@ const worker = {
 
     // --- 3. SHORTS API -> endpoint-aware caching with hot path ---
     if (path.includes("/shorts.v1alpha1.")) {
-      if (!isCacheableRpc(request, path)) {
+      if (!isCacheableRpc(request, path, env)) {
         return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env), "shorts", 0, started);
       }
       const ttl = resolveShortsTtl(path, defaults);
@@ -722,11 +726,9 @@ export function resolveRateLimitBypass(request, env) {
     return "testing";
   }
 
-  const ssrSecret = env.RATE_LIMIT_SSR_BYPASS_SECRET || "";
   const ssrUa = env.RATE_LIMIT_SSR_BYPASS_USER_AGENT || "shorted-web-ssr";
-  const ssrHeader = env.RATE_LIMIT_SSR_BYPASS_HEADER_NAME || "x-shorted-ssr-bypass";
   if (ua.includes(ssrUa)) {
-    return ssrSecret && secretsMatch(request.headers.get(ssrHeader) || "", ssrSecret)
+    return hasSsrProof(request, env)
       ? "ssr"
       : // Marker present, proof missing. Generous bucket, loud event — never
         // the anonymous bucket. See the block comment above.
@@ -2809,6 +2811,7 @@ function isCacheableAnalyticsEvent(cacheStatus, cacheTtl) {
  * TTLs are safe and reduce unnecessary origin fetches.
  */
 export function resolveShortsTtl(path, defaults) {
+  if (path === HOUSING_OVERVIEW_PATH) return defaults.cacheTtlPublicDaily;
   if (/GetTopShorts|GetIndustryTreeMap|GetIndustryIntelligence|GetWeeklyReport|GetMarketByDate|GetAvailableDates/.test(path)) {
     return defaults.cacheTtlTopShorts; // 300s (5min) — safe for ASIC data
   }
@@ -2833,7 +2836,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
   const path = url.pathname;
   // Only allowlisted, caller-invariant reads are stored on any tier. Every
   // other request passes through to its origin, uncached.
-  if (!isCacheableRpc(request, path)) {
+  if (!isCacheableRpc(request, path, env)) {
     return proxyWithHeaders(request, origin, "BYPASS", env);
   }
   try {
@@ -2904,7 +2907,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
     );
 
     // Only cache successful responses
-    if (!originResp.ok) {
+    if (!originResp.ok || (path === HOUSING_OVERVIEW_PATH && originResp.status !== 200)) {
       const resp = new Response(originResp.body, originResp);
       stampEdgeHeaders(resp, "BYPASS");
       return resp;
@@ -2918,6 +2921,10 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
       status: originResp.status,
       headers: new Headers(originResp.headers),
     });
+    if (path === HOUSING_OVERVIEW_PATH && !populatedHousingOverview(originResp, body)) {
+      stampEdgeHeaders(clientResp, "BYPASS");
+      return clientResp;
+    }
     stampEdgeHeaders(clientResp, "MISS");
     clientResp.headers.set("Cache-Control", edgeCacheControl(request.method, cacheTtl));
 
@@ -3268,6 +3275,7 @@ const PUBLIC_READ_RPCS = {
     "ListStrategies", "GetStrategyPicks", "GetStockStrategyFit", "GetStrategyVersion",
     "ListStrategyVersions", "ListStrategyEvidence", "GetBacktestRun", "GetStrategyDataStatus",
   ],
+  "shorts.v1alpha1.HousingService": ["GetHousingOverview"],
   "shorts.v1alpha1.OwnershipService": [
     "GetOwnershipOverview", "ListInstitutions", "GetInstitution", "GetStockOwnership", "ListSubstantialNotices",
     "ListStockRegisters", "GetOwnershipMap", "GetOwnershipFlows", "GetOwnershipActivity", "ListFundPositionChanges",
@@ -3332,8 +3340,39 @@ export function isKvCacheableEndpoint(path) {
  * The single gate for every cache tier (hot, Cache API, KV): a POST to an
  * allowlisted public read. Every other request passes through uncached.
  */
-export function isCacheableRpc(request, path) {
+export function isCacheableRpc(request, path, env = {}) {
+  // Only the website's verified, anonymous server render can reuse housing
+  // aggregates. Customer traffic still reaches the origin for auth and quota.
+  if (path === HOUSING_OVERVIEW_PATH && !isVerifiedHousingRender(request, env)) return false;
   return request.method === "POST" && isJsonRequest(request) && isPublicReadEndpoint(path);
+}
+
+function isVerifiedHousingRender(request, env) {
+  const headers = request.headers;
+  if (new URL(request.url).search) return false;
+  const callerHeaders = ["origin", "authorization", "cookie", "x-api-key", "x-internal-secret", "x-user-id"];
+  if (callerHeaders.some(name => headers.has(name))) return false;
+  return (headers.get("user-agent") || "").includes(env.RATE_LIMIT_SSR_BYPASS_USER_AGENT || "shorted-web-ssr") &&
+    hasSsrProof(request, env);
+}
+
+function hasSsrProof(request, env) {
+  const secret = env.RATE_LIMIT_SSR_BYPASS_SECRET;
+  const header = env.RATE_LIMIT_SSR_BYPASS_HEADER_NAME || "x-shorted-ssr-bypass";
+  return Boolean(secret) && secretsMatch(request.headers.get(header) || "", secret);
+}
+
+function populatedHousingOverview(response, body) {
+  const vary = (response.headers.get("vary") || "").toLowerCase().split(",").map(name => name.trim());
+  if (vary.some(name => name && name !== "origin" && name !== "accept-encoding") || response.headers.has("set-cookie") ||
+      /(?:private|no-store|no-cache)/i.test(response.headers.get("cache-control") || "") ||
+      response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") return false;
+  try {
+    const metrics = JSON.parse(new TextDecoder().decode(body)).metrics;
+    return Array.isArray(metrics) && metrics.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /**

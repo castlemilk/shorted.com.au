@@ -90,7 +90,7 @@ export function DirectorTradesView({
               <TableHead>Date</TableHead>
               <TableHead>Director</TableHead>
               <TableHead>Type</TableHead>
-              <TableHead className="text-right">Shares</TableHead>
+              <TableHead className="text-right">Quantity</TableHead>
               <TableHead className="text-right">Price</TableHead>
               <TableHead className="text-right">Value</TableHead>
               <TableHead></TableHead>
@@ -110,13 +110,18 @@ export function DirectorTradesView({
                     variant="outline"
                     className={`text-xs border-0 ${tradeTypeStyles[trade.tradeType] ?? ""}`}
                   >
-                    {trade.tradeType.replace(/_/g, " ")}
+                    {trade.changeDescription || trade.tradeType.replace(/_/g, " ")}
                   </Badge>
                 </TableCell>
                 <TableCell className="text-right text-sm tabular-nums">
                   {trade.sharesTraded
                     ? Number(trade.sharesTraded).toLocaleString(NUMBER_LOCALE)
                     : "-"}
+                  {trade.securityClass && (
+                    <span className="block text-xs text-muted-foreground">
+                      {trade.securityClass}
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell className="text-right text-sm tabular-nums">
                   {trade.pricePerShare
