@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/castlemilk/shorted.com.au/services/pkg/jobruntime"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -38,6 +39,10 @@ type officialJobIO struct {
 }
 
 func main() {
+	if err := jobruntime.ApplyMemoryBudget(); err != nil {
+		log.Print(err)
+		os.Exit(2)
+	}
 	os.Exit(run())
 }
 
@@ -83,12 +88,13 @@ func main() {
 // bought that distinction. drop-index also returns 1 on a query or write
 // failure (see runDropIndex in drop_index.go).
 // Wrapping the body lets deferred cleanup run before exit.
-func run() int {
-	mode := flag.String("mode", "all", "version | official | vg-nsw | vg-vic | listings | details | property | property-resolve | agent | cycle | enqueue | server-enqueue | server-property-resolve | crawl-finalize | freshness | purge | mcp | warmcheck | install-driver | backfill-address | census | seifa | electorates | banners | amenities | elevation | hazards | planning | lga | erp-lga | census-lga | council-regional | building-approvals-lga | wikidata-lga | connectivity | funding | council-financials | crime | drop-index | refresh | revalidate | all")
+func run() (code int) {
+	profileDir := flag.String("profile-dir", "", "Create a new directory for CPU, heap, block and mutex profiles")
+	mode := flag.String("mode", "all", "version | official | vg-nsw | vg-vic | listings | details | property | property-resolve | agent | cycle | enqueue | server-enqueue | server-property-resolve | crawl-finalize | freshness | purge | mcp | warmcheck | install-driver | backfill-address | census | seifa | electorates | banners | amenities | elevation | hazards | planning | lga | erp-lga | census-lga | council-regional | council-regional-local | council-regional-backup | building-approvals-lga | wikidata-lga | connectivity | funding | council-financials | crime | drop-index | refresh | revalidate | all")
 	selection := flag.String("selection", "delta", "server-enqueue only: delta (demand-sized suburbs) | full (the whole catalog) | smoke (one suburb, at queue priority, for an end-to-end check; see -suburb and -run-id)")
 	suburb := flag.String("suburb", "", "server-enqueue -selection smoke only: the catalog suburb slug to enqueue (empty = the stalest catalog suburb)")
 	runID := flag.String("run-id", "", "server-enqueue -selection smoke only: the run id to write to the ledger, smoke-<UTC ts> with an optional -<8 hex> suffix (empty = generated)")
-	dryRun := flag.Bool("dry-run", false, "server-enqueue: select and build the jobs, log the counts, send nothing and write nothing. cycle: child rounds push dry (the server rolls back) and the cycle runs one round")
+	dryRun := flag.Bool("dry-run", false, "server-enqueue: select and build the jobs, log the counts, send nothing and write nothing. cycle: child rounds push dry (the server rolls back) and the cycle runs one round. council-regional modes: database status only")
 	limit := flag.Int("limit", 0, "server-enqueue only: post at most N selected targets (0 = no limit)")
 	authCheck := flag.Bool("auth-check", false, "server-enqueue only: prove the ID token and BrandBrain's allowlist with a read, create no jobs, then exit")
 	force := flag.Bool("force", false, "install-driver only: reinstall the driver even when it already verifies (default: a verified driver is a no-op)")
@@ -102,6 +108,22 @@ func run() int {
 			return 0
 		}
 		return cycleFlagFailure(os.Args[1:], os.Stdout)
+	}
+
+	if *profileDir != "" {
+		finish, err := jobruntime.StartProfiles(*profileDir)
+		if err != nil {
+			log.Print(err)
+			return 1
+		}
+		defer func() {
+			if err := finish(); err != nil {
+				log.Print(err)
+				if code == 0 {
+					code = 1
+				}
+			}
+		}()
 	}
 
 	// version needs no environment at all: it prints the build revision as one
@@ -152,6 +174,12 @@ func run() int {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(collectorTimeoutMinutes(*mode))*time.Minute)
 	defer cancel()
 
+	// Browser readiness starts only the owned headless process. It needs no
+	// database peer and never makes a publisher request.
+	if *mode == "warmcheck" {
+		return runWarmCheck(ctx, nil)
+	}
+
 	// The ingest sink holds no database and opens no pool. runAgent gets nil, and its
 	// ingest path never dereferences it (crawl_sink.go).
 	if sink == crawlSinkIngest {
@@ -168,8 +196,12 @@ func run() int {
 		log.Fatal("DATABASE_URL is required")
 	}
 
+	worker, regionalMode := regionalWorkerForMode(*mode)
 	pool, err := connect(ctx, dbURL)
 	if err != nil {
+		if regionalMode {
+			return regionalOutcome("database_configuration_invalid")
+		}
 		log.Fatalf("db connect: %v", err)
 	}
 	defer pool.Close()
@@ -279,9 +311,7 @@ func run() int {
 		// back-off (exit 0), not a retry into the same endpoint. See crawl_server.go.
 		return runServerPropertyResolve(ctx, pool)
 	case "crawl-finalize":
-		// S-SRV: sal-links, the housing MV refresh and one cache bust, run only when
-		// the fleet's ingest has written since the last finalize. Also prunes ingest
-		// receipts older than 14 days. See crawl_server.go.
+		// Finalize new ingest or refresh rolling views when their last refresh is due.
 		return runCrawlFinalize(pool)
 	case "freshness":
 		// READ-ONLY staleness guard: report per-suburb crawl freshness across the
@@ -301,13 +331,6 @@ func run() int {
 		// cleaning is a single tool call. Registered in Claude Code; reuses the
 		// agent client's local-agent token auto-refresh. See crawl_mcp.go.
 		runMCP(ctx, pool)
-	case "warmcheck":
-		// Preflight verifier: fetches one REA search page via the SAME fetcher a
-		// real crawl uses and reports whether the dedicated Chrome's Kasada
-		// clearance is actually warm, rather than trusting the operator to
-		// remember to launch Chrome with a REA startup URL. See
-		// crawl_warmcheck.go and deploy/run-housing-crawl.sh.
-		return runWarmCheck(ctx, pool)
 	case "backfill-address":
 		// ONE-TIME pass (operator-run, not part of any scheduled mode): derive
 		// address_key for every existing property_listings row and propagate it
@@ -361,9 +384,8 @@ func run() int {
 	case "census-lga":
 		// ABS Census 2021 council medians, tenure and SEIFA 2021 deciles → lga.
 		return ingestExit(runCensusLGA(ctx, pool))
-	case "council-regional":
-		// ABS Data by Region council-level transfer medians/counts → lga_series.
-		return ingestExit(runCouncilRegional(ctx, pool))
+	case "council-regional-local", "council-regional", "council-regional-backup":
+		return runCouncilRegional(ctx, pool, worker, *dryRun)
 	case "building-approvals-lga":
 		// ABS monthly dwelling approvals by council → lga_series.
 		return ingestExit(runBuildingApprovalsLGA(ctx, pool))
@@ -401,7 +423,7 @@ func run() int {
 			return 1
 		}
 	default:
-		log.Fatalf("unknown -mode %q (want official|vg-nsw|vg-vic|crawl|listings|details|property|property-resolve|agent|enqueue|freshness|warmcheck|backfill-address|census|seifa|electorates|banners|amenities|elevation|hazards|planning|lga|erp-lga|census-lga|council-regional|building-approvals-lga|wikidata-lga|connectivity|funding|council-financials|crime|drop-index|refresh|all)", *mode)
+		log.Fatalf("unknown -mode %q (want official|vg-nsw|vg-vic|crawl|listings|details|property|property-resolve|agent|enqueue|freshness|warmcheck|backfill-address|census|seifa|electorates|banners|amenities|elevation|hazards|planning|lga|erp-lga|census-lga|council-regional|council-regional-local|council-regional-backup|building-approvals-lga|wikidata-lga|connectivity|funding|council-financials|crime|drop-index|refresh|all)", *mode)
 	}
 	return 0
 }
@@ -427,9 +449,25 @@ func ingestExit(err error) int {
 	return 0
 }
 
+func regionalWorkerForMode(mode string) (regionalWorker, bool) {
+	switch mode {
+	case "council-regional-local":
+		return regionalWorkerLocal, true
+	case "council-regional":
+		return regionalWorkerManual, true
+	case "council-regional-backup":
+		return regionalWorkerBackup, true
+	default:
+		return "", false
+	}
+}
+
 // collectorTimeoutMinutes keeps the residential NSW operator knob separate from
 // crawl pacing while preserving CRAWL_TIMEOUT_MIN for all existing modes.
 func collectorTimeoutMinutes(mode string) int {
+	if _, ok := regionalWorkerForMode(mode); ok {
+		return 5
+	}
 	if mode == "vg-nsw" {
 		return envInt("VG_NSW_TIMEOUT_MIN", 240)
 	}
@@ -724,20 +762,21 @@ func refresh(_ context.Context, pool *pgxpool.Pool) error {
 // NSW PSI is intentionally absent: its Cloudflare challenge only clears from the
 // residential rig, which invokes the dedicated -mode vg-nsw path below.
 func scheduledOfficialJobs() []officialJob {
+	inputs := newOfficialABSInputs(fetchABSCSV)
 	return []officialJob{
-		{name: "abs_res_dwell_st", fn: ingestRESDWELLST},
+		{name: "abs_res_dwell_st", fn: inputs.ingestRESDWELLST},
 		{name: "abs_res_dwell", fn: ingestRESDWELL},
 		{name: "abs_rppi", fn: ingestRPPI},
 		{name: "abs_lend_housing", fn: ingestLENDHOUSING},
-		{name: "abs_derived_index", fn: ingestDerivedPriceIndex},
+		{name: "abs_derived_index", fn: inputs.ingestDerivedPriceIndex},
 		{name: "rba", fn: ingestRBADebtToIncome},
 		{name: "rba_f6_rates", fn: ingestRBAMortgageRates},
 		{name: "rba_cash_rate", fn: ingestRBACashRate},
 		{name: "rba_housing_credit", fn: ingestRBAHousingCredit},
 		{name: "rba_balance_sheet", fn: ingestRBAHouseholdBalanceSheet},
-		{name: "abs_wpi", fn: ingestWPI},
+		{name: "abs_wpi", fn: inputs.ingestWPI},
 		{name: "abs_cpi_rents", fn: ingestCPIRents},
-		{name: "abs_price_to_income", fn: ingestPriceToIncome},
+		{name: "abs_price_to_income", fn: inputs.ingestPriceToIncome},
 		{name: "vg_sa", fn: ingestSAMetroMedians},
 		{name: "vg_vic", fn: ingestVICSuburbMedians},
 	}

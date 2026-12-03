@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -828,60 +827,11 @@ func runAgentRound(ctx context.Context, pool *pgxpool.Pool, acfg agentConfig, lo
 	runID := crawlRunID(runType)
 	host := crawlHost()
 
-	// The per-source circuit breaker (crawl_circuit.go) is loaded BEFORE the warm check: the warm
-	// check fetches REA, and a persisted cooldown has to decide whether it may. The state is saved to
-	// the file (crawl_circuit_state.go), so a streak and its backoff carry across the rounds and
-	// cycles of one crawl. A dry run never reads or writes it.
+	// A dry run never reads or writes the per-source cooldown state.
 	cb := newPersistentCircuitBreaker(cfg.circuitTrip, cfg.circuitBase, cfg.circuitMax, circuitPathForRun(cfg.dryRun), time.Now().UTC())
 	circuitSources := []string{"rea", "domain"}
 	cb.events = events
 	cb.announceAll(circuitSources, time.Now().UTC())
-
-	// Self-warm the dedicated Chrome before crawling (in-process port of
-	// run-housing-agent.sh). Only when the run will ACTUALLY drive the host Chrome
-	// over CDP: selectFetcherMode mirrors newCrawlFetcher's precedence
-	// (gateway > cdp > playwright), so a gateway or self-launched-playwright run —
-	// which never touches our dedicated Chrome — won't waste ~60s warming one.
-	// Skipped for FIXTURE runs and when CRAWL_AUTO_WARM=false. On failure, exit 4
-	// so an unattended scheduler re-runs after a cooldown.
-	if cfg.fixtureDir == "" && selectFetcherMode(cfg.crawlConfig) == fetcherModeCDP {
-		// Both sources persisted-open and not yet due: the round would claim nothing, so the warm
-		// check (which fetches REA) is skipped. The round loop below exits on the same condition.
-		if ccfg := loadChromeConfig(cfg.cdpURL); ccfg.autoWarm && !warmBlockedByCircuit(cb, circuitSources, time.Now().UTC()) {
-			deps := chromeDepsForDefaults()
-			deps.reachable = chromeReachable
-			deps.launch = launchDedicatedChrome
-			deps.recover = recoverWedgedChrome
-			deps.warmProbe = func() int {
-				events.startup("warm_probe", "start", "")
-				rc := runWarmCheck(ctx, pool)
-				events.startup("warm_probe", "done", warmProbeOutcome(rc))
-				return rc
-			}
-			if err := ensureChromeWarm(ccfg, deps); err != nil {
-				rc := agentExitForWarmFailure(err)
-				if rc == exitCrawlEnvBroken {
-					// Not a re-warm situation — the driver is missing and no scheduler
-					// re-run will fix it. Say so, so the log does not send the operator
-					// to the Chrome runbook (the 2026-08-13 outage).
-					log.Printf("[agent] self-warm impossible (%v) — exiting %d for OPERATOR action", err, rc)
-				} else {
-					log.Printf("[agent] self-warm failed (%v) — exiting for re-warm (exit %d)", err, rc)
-				}
-				if !cfg.dryRun {
-					persistRunRecord(ctx, pool, crawlRunStatusRecord{
-						RunType: runType, Host: host, RunID: runID, StartedAt: runStart,
-						Status: "error", Detail: runRecordDetail("self-warm failed: ", err),
-					}, rc)
-				}
-				return rc
-			}
-			log.Printf("[agent] dedicated Chrome warm (self-managed)")
-			// The warm check just proved REA's session. A persisted REA cooldown no longer describes
-			// it, so one probe goes through. The streak and backoff are kept.
-			cb.reopenProbe("rea")
-		}
-	}
 
 	var fetcher crawlFetcher
 	if cfg.fixtureDir != "" {
@@ -890,47 +840,15 @@ func runAgentRound(ctx context.Context, pool *pgxpool.Pool, acfg agentConfig, lo
 	} else {
 		f, err := newCrawlFetcher(cfg.crawlConfig)
 		if err != nil {
-			// A missing driver fails here identically to a lost Chrome context, but
-			// hard-recovering would KILL a healthy warm Chrome to fix a fault that is
-			// not Chrome's. Bail before touching the browser.
-			if warmCheckInitExitCode(err) == exitCrawlEnvBroken {
-				log.Printf("[agent] %v (underlying: %v) — exiting %d for OPERATOR action", errCrawlEnvBroken, err, exitCrawlEnvBroken)
-				if !cfg.dryRun {
-					persistRunRecord(ctx, pool, crawlRunStatusRecord{
-						RunType: runType, Host: host, RunID: runID, StartedAt: runStart,
-						Status: "error", Detail: "crawl environment broken: " + err.Error(),
-					}, exitCrawlEnvBroken)
-				}
-				return exitCrawlEnvBroken
+			rc := warmCheckInitExitCode(err)
+			log.Printf("[agent] background browser startup failed (%v) — exit %d", err, rc)
+			if !cfg.dryRun {
+				persistRunRecord(ctx, pool, crawlRunStatusRecord{
+					RunType: runType, Host: host, RunID: runID, StartedAt: runStart,
+					Status: "error", Detail: "background browser startup failed: " + err.Error(),
+				}, rc)
 			}
-			// The warm preflight passed but the host Chrome lost its context between
-			// probe and crawl (a closed tab). Hard-recover once, then retry — mirrors
-			// the shell runner's agent-rc4 retry so an unattended run self-heals.
-			log.Printf("[agent] crawl fetcher init failed (%v) — hard-recovering Chrome and retrying", err)
-			if selectFetcherMode(cfg.crawlConfig) == fetcherModeCDP {
-				if rerr := recoverWedgedChrome(loadChromeConfig(cfg.cdpURL)); errors.Is(rerr, errChromePortConflict) {
-					// A foreign holder is an operator fault, not a Chrome one: no relaunch and no retry.
-					log.Printf("[agent] %v — exiting %d for OPERATOR action", rerr, exitCrawlEnvBroken)
-					if !cfg.dryRun {
-						persistRunRecord(ctx, pool, crawlRunStatusRecord{
-							RunType: runType, Host: host, RunID: runID, StartedAt: runStart,
-							Status: "error", Detail: runRecordDetail("", rerr),
-						}, exitCrawlEnvBroken)
-					}
-					return exitCrawlEnvBroken
-				}
-			}
-			f, err = newCrawlFetcher(cfg.crawlConfig)
-			if err != nil {
-				log.Printf("[agent] crawl fetcher init failed after recovery (%v) — exit 4", err)
-				if !cfg.dryRun {
-					persistRunRecord(ctx, pool, crawlRunStatusRecord{
-						RunType: runType, Host: host, RunID: runID, StartedAt: runStart,
-						Status: "error", Detail: "crawl fetcher init failed: " + err.Error(),
-					}, 4)
-				}
-				return 4
-			}
+			return rc
 		}
 		fetcher = f
 	}

@@ -1,6 +1,6 @@
 import { siteConfig } from "~/@/config/site";
 import { SITEMAP_CHILDREN } from "~/@/lib/seo/sitemap-xml";
-import { DATA_LICENCE_PATH, STEERED_CRAWLERS } from "~/@/lib/seo/crawl-policy";
+import { DATA_LICENCE_PATH, PRIVATE_CRAWL_ROOTS, STEERED_CRAWLERS } from "~/@/lib/seo/crawl-policy";
 
 export const dynamic = "force-static";
 
@@ -10,15 +10,12 @@ export const dynamic = "force-static";
 // This replaces both the old app/robots.ts and the stale public/robots.txt.
 
 const PRIVATE_PATHS = [
-  "/admin/",
+  // Keep similarly named public URLs outside these segment boundaries.
+  ...PRIVATE_CRAWL_ROOTS.flatMap((root) => [`${root}$`, `${root}?`, `${root}/`]),
   "/api/",
   "/embed/",
   "/subscribe/",
-  "/alerts/",
-  "/portfolio/",
-  "/chat/",
   "/metrics/",
-  "/dashboards/",
   // Paths reserved for the strategy workspace's private pages. /strategies/my and
   // /strategies/compare are built; /strategies/alerts is not yet.
   // Each path names the whole segment: a bare "/strategies/my" is safe only
@@ -65,11 +62,27 @@ const RPC_PATHS = [
  * Views that are one page under many URLs. The workspace selection (`?sel=`),
  * the strategy status and sort chips, and the notices feed's window are read
  * by islands and change nothing a crawler can index, yet every link that
- * carries one is a fresh URL to fetch. Disallowed for every agent. `?period=`
+ * carries one is a fresh URL to fetch. `?period=`
  * and `?view=` are NOT here: the chart share links carry them and must stay
  * fetchable by unfurlers (robots-rpc-disallow.test.ts).
  */
-const PARAMETERISED_VIEWS = ["/*?sel=", "/*?status=", "/*?sort=", "/*?window="];
+const VIEW_PARAMETERS = ["sel", "status", "sort", "window"];
+
+function parameterisedViews(pathPattern: string) {
+  return VIEW_PARAMETERS.flatMap((key) => [
+    `${pathPattern}?${key}=`,
+    `${pathPattern}?*&${key}=`,
+  ]);
+}
+
+// These product sections carry the views described above. Their AI Allows
+// outrank the generic query patterns, so use rules specific to their prefixes.
+const AI_PARAMETERISED_VIEWS = [
+  "/ownership",
+  "/ownership/*",
+  "/strategies",
+  "/strategies/*",
+].flatMap(parameterisedViews);
 
 const AI_CRAWLERS = [
   "GPTBot",
@@ -170,7 +183,7 @@ export function GET() {
   // RPC paths are disallowed for AI crawlers too — the same reasoning applies:
   // the indexable content is in the HTML, and protobuf-JSON is not useful to
   // them either.
-  const disallows = [...PRIVATE_PATHS, ...RPC_PATHS, ...PARAMETERISED_VIEWS]
+  const disallows = [...PRIVATE_PATHS, ...RPC_PATHS, ...parameterisedViews("/*")]
     .map((p) => `Disallow: ${p}`)
     .join("\n");
   const machineAllows = MACHINE_ALLOWED_PATHS.map((p) => `Allow: ${p}`).join(
@@ -196,6 +209,7 @@ Crawl-delay: ${AI_CRAWL_DELAY_SECONDS}
 ${AI_ALLOWED_PATHS.map((p) => `Allow: ${p}`).join("\n")}
 ${machineAllows}
 ${disallows}
+${AI_PARAMETERISED_VIEWS.map((path) => `Disallow: ${path}`).join("\n")}
 Disallow: /
 
 # Crawlers steered to the data-licence page (the edge redirects them there too).

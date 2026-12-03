@@ -48,3 +48,14 @@ test('the smoke warm call sends the revalidation secret as a bearer, never in a 
   assert.doesNotMatch(step, /set -x/);
   assert.match(step, /\| head -c 400 \|\| true/);
 });
+
+test('promoted release emits only bounded JSON diagnostics after the mandatory check', () => {
+  const smoke = job.indexOf('- name: Verify promoted production release');
+  const upload = job.indexOf('- name: Upload promoted release smoke evidence');
+  const summary = job.indexOf('- name: Production Deployment Summary');
+  assert.ok(smoke >= 0 && upload > smoke && summary > upload);
+  assert.match(job.slice(smoke, upload), /RELEASE_SMOKE_REPORT: release-smoke-evidence\.json/);
+  assert.match(job.slice(upload, summary), /steps\.production-smoke\.outcome == 'failure'/);
+  assert.match(job.slice(upload, summary), /path: web\/release-smoke-evidence\.json/);
+  assert.match(job.slice(upload, summary), /retention-days: 7/);
+});

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"fmt"
 	"math"
 	"testing"
 )
@@ -148,5 +150,50 @@ func TestParseDerivedPriceIndex(t *testing.T) {
 	}
 	if !approx(byPeriod["2011"], 100) || !approx(byPeriod["2012"], 110) || !approx(byPeriod["2013"], 120) {
 		t.Errorf("rebasing wrong: %+v", byPeriod)
+	}
+}
+
+func TestOfficialABSInputsShareOnlySuccessfulTablesWithinRun(t *testing.T) {
+	calls := map[string]int{}
+	fetch := func(_ context.Context, flow, key, start string) ([][]string, error) {
+		calls[flow]++
+		if start != "2011-Q3" {
+			t.Fatalf("unexpected start %s", start)
+		}
+		if flow == "WPI" && key == "1.THRPEB.7.TOT.20.AUS.Q" {
+			if calls[flow] == 1 {
+				return nil, fmt.Errorf("temporary failure")
+			}
+			return [][]string{{"REGION", "TIME_PERIOD", "OBS_VALUE"}, {"AUS", "2015-Q1", "100"}, {"AUS", "2016-Q1", "110"}}, nil
+		}
+		if flow != "RES_DWELL_ST" || key != "1+5..Q" {
+			t.Fatalf("unexpected query %s %s", flow, key)
+		}
+		return [][]string{{"MEASURE", "REGION", "TIME_PERIOD", "OBS_VALUE", "UNIT_MULT", "OBS_STATUS"},
+			{"1", "AUS", "2015-Q1", "9000", "0", "F"},
+			{"5", "AUS", "2015-Q1", "500000", "0", "F"},
+			{"5", "AUS", "2016-Q1", "550000", "0", "F"}}, nil
+	}
+	in := newOfficialABSInputs(fetch)
+	ctx := context.Background()
+	if _, err := in.ingestWPI(ctx); err == nil {
+		t.Fatal("expected first wage fetch to fail")
+	}
+	for _, tc := range []struct {
+		fn   func(context.Context) ([]Observation, error)
+		rows int
+	}{
+		{in.ingestRESDWELLST, 3}, {in.ingestDerivedPriceIndex, 2}, {in.ingestWPI, 2}, {in.ingestPriceToIncome, 2},
+	} {
+		rows, err := tc.fn(ctx)
+		if err != nil || len(rows) != tc.rows {
+			t.Fatalf("got %d rows, error %v", len(rows), err)
+		}
+	}
+	if calls["WPI"] != 2 || calls["RES_DWELL_ST"] != 1 {
+		t.Fatal(calls)
+	}
+	if _, err := newOfficialABSInputs(fetch).ingestRESDWELLST(ctx); err != nil || calls["RES_DWELL_ST"] != 2 {
+		t.Fatalf("new run: %v %v", calls, err)
 	}
 }

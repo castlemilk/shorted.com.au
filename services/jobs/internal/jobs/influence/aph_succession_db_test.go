@@ -16,6 +16,7 @@ package influence
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -321,6 +322,62 @@ func TestLoadNeverPublishesAnArtifactOfReplacedBytes(t *testing.T) {
 	}
 }
 
+// A corrected extraction can replace its payload in place at the same version
+// and PDF digest. Load the correction even if the queue was read before it.
+func TestRegisterLoadReadsCurrentPayloadOfQueuedExtraction(t *testing.T) {
+	db := newRegisterDB(t)
+	id := db.document("https://www.aph.gov.au/sample.pdf", "Zzsample, Ms Kay, Member for Mayo, SA",
+		"Mayo", "fetched", "extracted", "sha-sample", sydney(t, "2026-07-25 09:00"))
+	db.extraction(id, "sha-sample", "v1", false)
+	queued := db.loadQueue()[id]
+	db.exec(`UPDATE register_extractions SET payload = jsonb_set(payload,
+		'{statements,0,items,0,rows,0,declared_text}', '"corrected declaration"')
+		WHERE id = $1`, queued.ExtractionID)
+	db.mustLoad(queued)
+	var text string
+	db.scalar(&text, `SELECT declared_text FROM register_declared_items WHERE extraction_id = $1`, queued.ExtractionID)
+	if text != "corrected declaration" {
+		t.Fatalf("loaded %q, want the corrected payload", text)
+	}
+}
+
+func TestRegisterStatementBatchPreservesEmptyStatementsAndConflictOrder(t *testing.T) {
+	db := newRegisterDB(t)
+	id := db.document("https://www.aph.gov.au/batch.pdf", "Zzbatch, Ms Kay, Member for Mayo, SA",
+		"Mayo", "fetched", "extracted", "sha-batch", sydney(t, "2026-07-25 09:00"))
+	db.extraction(id, "sha-batch", "v1", false)
+	p := db.loadQueue()[id]
+	db.exec(`UPDATE register_extractions SET payload=jsonb_set(payload, '{statements}', $2::jsonb) WHERE id=$1`,
+		p.ExtractionID, `[
+		  {"ordinal":1,"kind":"base","page_from":1,"page_to":1,"items":[]},
+		  {"ordinal":2,"kind":"alteration","page_from":2,"page_to":2,"items":[
+		    {"item_no":1,"item_label":"Shares","rows":[
+		      {"holder":"self","change_type":"addition","ordinal":1,"declared_text":"first","declared_lines":["line one","line two"]},
+		      {"holder":"self","change_type":"addition","ordinal":1,"declared_text":"duplicate"}]},
+		    {"item_no":2,"rows":null}]}]`)
+	res := db.mustLoad(p)
+	if res.Statements != 2 || res.Items != 2 {
+		t.Fatalf("write counts = %+v, want two statements and two attempted rows", res)
+	}
+	var statements, firstRows int
+	db.scalar(&statements, `SELECT count(*) FROM register_statements WHERE document_id=$1`, id)
+	db.scalar(&firstRows, `SELECT count(*) FROM register_declared_items WHERE extraction_id=$1 AND declared_text='first'
+		AND declared_lines=ARRAY['line one','line two'] AND page_no IS NULL`, p.ExtractionID)
+	if statements != 2 || firstRows != 1 {
+		t.Fatalf("persisted statements=%d first rows=%d", statements, firstRows)
+	}
+	// An invalid row in a replacement must roll back the earlier DELETE as well.
+	db.exec(`UPDATE register_extractions SET payload=jsonb_set(payload,
+		'{statements,1,items,0,rows,0,holder}', '"invalid"') WHERE id=$1`, p.ExtractionID)
+	if _, err := loadExtraction(db.ctx, db.pool, p); err == nil {
+		t.Fatal("invalid holder accepted")
+	}
+	db.scalar(&firstRows, `SELECT count(*) FROM register_declared_items WHERE extraction_id=$1 AND declared_text='first'`, p.ExtractionID)
+	if firstRows != 1 {
+		t.Fatal("failed replacement lost previously published items")
+	}
+}
+
 // The whole reason for succession: "Antony" became "Tony" when APH moved the
 // register. Loading the new row by name would mint a second Pasin.
 func TestSuccessorCarriesIdentityAndRetiresItsPredecessorAtomically(t *testing.T) {
@@ -329,7 +386,8 @@ func TestSuccessorCarriesIdentityAndRetiresItsPredecessorAtomically(t *testing.T
 		"https://www.aph.gov.au/-/media/03_Senators_and_Members/32_Members/Register/48p/PS/Zzpasin_48P.pdf",
 		"Zzpasin, Mr Antony, Member for Barker, SA", "Barker", "fetched", "extracted", "sha-old", sydney(t, "2026-07-25 09:00"))
 	db.extraction(old, "sha-old", "old-doc", false)
-	db.mustLoad(db.loadQueue()[old])
+	stale := db.loadQueue()[old]
+	db.mustLoad(stale)
 
 	var person string
 	db.scalar(&person, `SELECT id::text FROM politicians WHERE person_key = 'ZZPASIN|ANTONY'`)
@@ -433,11 +491,9 @@ func TestSuccessorCarriesIdentityAndRetiresItsPredecessorAtomically(t *testing.T
 
 	// The load queue was read once at the start of a run; a predecessor retired
 	// by an earlier document in that run must not be loaded back.
-	stale := pendingExtraction{DocumentID: old, SourceURL: "stale", Chamber: "house", Parliament: 48,
-		MemberHint: "Zzpasin, Mr Antony, Member for Barker, SA", DivisionHint: "Barker", ExtractionSHA: "sha-old",
-		Payload: []byte(`{"statements":[]}`)}
-	if _, err := loadExtraction(db.ctx, db.pool, stale); err == nil {
-		t.Error("a retired predecessor loaded again from a stale queue entry")
+	_, err = loadExtraction(db.ctx, db.pool, stale)
+	if _, ok := errors.AsType[*errLoadWithheld](err); !ok {
+		t.Errorf("retired predecessor load returned %v, want withheld", err)
 	}
 }
 

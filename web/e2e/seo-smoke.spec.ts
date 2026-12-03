@@ -1,4 +1,6 @@
 import { test, expect, type APIRequestContext } from "./helpers/test";
+import { checkSitemap } from "./helpers/release-smoke-checks.mjs";
+import { isoWeekDbSlug } from "../src/@/lib/reports/weekly-slug";
 
 /**
  * SEO smoke suite. Verifies that the fixes shipped post-audit are live
@@ -14,11 +16,6 @@ async function fetchText(
 ): Promise<{ status: number; body: string }> {
   const res = await request.get(path, { maxRedirects: 5 });
   return { status: res.status(), body: await res.text() };
-}
-
-function countMatches(haystack: string, needle: RegExp): number {
-  const m = haystack.match(needle);
-  return m ? m.length : 0;
 }
 
 function extractJsonLd(html: string): Array<Record<string, unknown>> {
@@ -113,47 +110,150 @@ test.describe("SEO smoke — post-audit fixes", () => {
     }
   });
 
-  test("sitemap has no priority/changefreq noise and 1k+ URLs", async ({
+  test("sitemap sections advertise canonical stock, compare, seasonality, and historical report pages", async ({
     request,
+    baseURL,
   }) => {
-    const { body } = await fetchText(request, "/sitemap.xml");
-    expect(countMatches(body, /<url>/g)).toBeGreaterThan(1000);
-    expect(countMatches(body, /<priority>/g)).toBe(0);
-    expect(countMatches(body, /<changefreq>/g)).toBe(0);
-    // historical weekly reports should have a fixed lastmod (not today)
-    const weeklyLastmod = body.match(
-      /<loc>[^<]*\/reports\/weekly\/2026-W\d+<\/loc>\s*<lastmod>([^<]+)<\/lastmod>/,
-    );
-    expect(weeklyLastmod, "weekly report sitemap entry not found").toBeTruthy();
-    // Lastmod should be a fixed ISO date at midnight UTC
-    expect(weeklyLastmod?.[1]).toMatch(/T00:00:00\.000Z$/);
-  });
+    test.setTimeout(90_000);
+    if (!baseURL) throw new Error("The sitemap smoke requires a base URL");
+    const { indexXml, children } = await checkSitemap(request, baseURL);
+    for (const xml of [indexXml, ...children.map((child) => child.xml)]) {
+      expect(xml).not.toMatch(/<(?:priority|changefreq)[\s/>]/i);
+    }
 
-  test("canonical /shorts/[code] and no /stocks/[code] in sitemap", async ({
-    request,
-  }) => {
-    const { body } = await fetchText(request, "/sitemap.xml");
-    expect(body).toContain("<loc>https://shorted.com.au/shorts/BHP</loc>");
-    expect(body).not.toContain("<loc>https://shorted.com.au/stocks</loc>");
+    const paths = children.flatMap((child) => child.pagePaths);
+    expect(paths).toContain("/shorts/BHP");
+    expect(paths.some((path) => /^\/stocks(?:\/|$)/.test(path))).toBe(false);
+    expect(paths).toContain("/compare");
+    const comparePairs = new Set(paths.filter((path) =>
+      /^\/compare\/[A-Z0-9]{1,4}-vs-[A-Z0-9]{1,4}$/.test(path),
+    ));
+    expect(comparePairs.size).toBeGreaterThanOrEqual(5);
+    expect(paths).toContain("/seasonality");
+
+    const reports = children.find((child) => child.path === "/sitemap-reports.xml");
+    const weeklyReports = [...(reports?.xml ?? "").matchAll(
+      /<url>\s*<loc>https:\/\/shorted\.com\.au\/reports\/weekly\/10-most-shorted-asx-stocks-week-([1-9]|[1-4]\d|5[0-3])-(\d{4})<\/loc>([\s\S]*?)<\/url>/g,
+    )];
+    const cutoff = Date.now() - 14 * 86_400_000;
+    const historicalReport = weeklyReports.map(([, week, year, metadata]) => {
+      // ISO week 1 is the week with 4 January. Add weeks in UTC, then
+      // select Saturday, including when the ISO week crosses a year boundary.
+      const jan4 = new Date(Date.UTC(Number(year), 0, 4));
+      const weekday = jan4.getUTCDay() || 7;
+      jan4.setUTCDate(4 - weekday + 6 + (Number(week) - 1) * 7);
+      const expectedDay = jan4.toISOString().slice(0, 10);
+      return {
+        expectedDay,
+        isHistorical: jan4.getTime() < cutoff &&
+          isoWeekDbSlug(expectedDay) === `${year}-W${week.padStart(2, "0")}`,
+        lastmod: metadata.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1],
+      };
+    }).find(({ isHistorical }) => isHistorical);
+    expect(historicalReport, "Reports sitemap should include a canonical weekly report older than two weeks")
+      .toBeDefined();
+    const validDate = historicalReport?.lastmod?.match(/^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.0+)?(?:Z|\+00:00))?$/);
+    expect(validDate?.[1], "Historical weekly report lastmod must be its ISO week's Saturday")
+      .toBe(historicalReport?.expectedDay);
   });
 
   test("/shorts/[code] renders SSR dl + declarative sentence + Dataset schema", async ({
+    page,
     request,
   }) => {
-    const { body } = await fetchText(request, "/shorts/BHP");
-    // SSR dl with labels
-    expect(body).toMatch(/<dl[^>]*>/);
-    expect(body).toContain("Short interest");
-    expect(body).toContain("Reported positions");
-    expect(body).toContain("As of");
-    // Declarative quotable sentence
-    expect(body).toMatch(/reported as short positions as of/i);
-    // Dataset JSON-LD
-    const schemas = extractJsonLd(body);
-    const dataset = schemas.find((s) => s["@type"] === "Dataset");
-    expect(dataset, "Dataset schema should be present").toBeDefined();
-    expect(dataset?.name).toMatch(/BHP/);
-    // Methodology + disclaimer footer link
+    const response = await request.get("/shorts/BHP", { maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    const body = await response.text();
+    const facts = await page.evaluate((html) => {
+      // Read the raw response as inert markup. Template contents cannot run
+      // page scripts or fetch subresources, and React never mounts.
+      const template = document.createElement("template");
+      template.innerHTML = html;
+      // Next streams resolved Suspense markup in hidden S: segments before
+      // inserting it into the page. Distinguish those transport wrappers from
+      // content the application intentionally hides.
+      const isVisibleMarkup = (item: Element) =>
+        !item.closest('[hidden]:not([id^="S:"]), [aria-hidden="true"], .sr-only');
+      const terms = [...template.content.querySelectorAll("dl dt")];
+      const term = (label: string) =>
+        terms.find((item) => item.textContent?.trim() === label && isVisibleMarkup(item));
+      const definitions = (label: string) =>
+        [...(term(label)?.parentElement?.querySelectorAll("dd") ?? [])];
+      const shortInterest = definitions("Short interest");
+      const reportedShares = definitions("Reported shorts")[0];
+      const summary = [...template.content.querySelectorAll("p")].find((paragraph) =>
+        isVisibleMarkup(paragraph) &&
+        /of its shares on issue reported as short positions as of/i.test(paragraph.textContent ?? ""),
+      );
+      return {
+        percent: shortInterest[0]?.textContent?.trim(),
+        asOf: shortInterest.find((item) => /^as of /i.test(item.textContent?.trim() ?? ""))?.textContent?.trim(),
+        reportedShares: reportedShares?.textContent?.trim(),
+        exactSharesTitle: reportedShares?.getAttribute("title"),
+        summary: summary?.textContent?.trim(),
+      };
+    }, body);
+
+    const dataset = extractJsonLd(body).find((schema) => schema["@type"] === "Dataset");
+    expect(dataset, "BHP Dataset JSON-LD should be present").toMatchObject({
+      name: expect.stringMatching(/BHP/),
+      identifier: "ASX:BHP",
+    });
+    const reportDateIso = String(dataset?.temporalCoverage).split("/")[1];
+    expect(reportDateIso).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const reportDate = new Date(`${reportDateIso}T00:00:00.000Z`);
+    expect(reportDate.toISOString().slice(0, 10)).toBe(reportDateIso);
+    const reportDateText = reportDate.toLocaleDateString("en-AU", {
+      day: "numeric", month: "short", year: "numeric", timeZone: "Australia/Sydney",
+    });
+    expect(facts.asOf).toBe(`as of ${reportDateText}`);
+
+    const summary = facts.summary?.match(
+      /\(ASX:BHP\) has (\d+(?:\.\d+)?)% of its shares on issue reported as short positions as of ([^,]+), or ([\d,]+) shares\./,
+    );
+    expect(summary, "SSR prose should explain the percentage and quantify the dated short position").toBeTruthy();
+    const [, percent, summaryDate, exactShares] = summary!;
+    expect(Number(percent)).toBeGreaterThan(0);
+    expect(Number(percent)).toBeLessThanOrEqual(100);
+    expect(facts.percent).toBe(`${percent}%`);
+    expect(summaryDate).toBe(reportDateText);
+
+    const shares = Number(exactShares.replaceAll(",", ""));
+    expect(Number.isSafeInteger(shares) && shares > 0).toBe(true);
+
+    // Read the same report directly from the daily data API. Agreement among
+    // page surfaces alone would also pass if all of them shared a rounded
+    // value from the stock summary. A one-day query keeps this smoke bounded.
+    const apiOrigin = process.env.RELEASE_API_BASE_URL || "";
+    const dailyRead = await request.post(`${apiOrigin}/shorts.v1alpha1.StockService/GetStockData`, {
+      data: { productCode: "BHP", from: reportDateIso, to: reportDateIso, fullResolution: true },
+      maxRedirects: 0,
+    });
+    expect(dailyRead.status(), "BHP dated daily-series read").toBe(200);
+    const series = await dailyRead.json() as {
+      productCode: string;
+      points: { timestamp: string; reportedShortPositions: number }[];
+    };
+    expect(series.productCode).toBe("BHP");
+    const report = series.points.filter((point) => point.timestamp.slice(0, 10) === reportDateIso);
+    expect(report, "BHP must have one authoritative daily observation for the displayed day").toHaveLength(1);
+    expect(shares, "SSR prose must use the exact dated daily share count").toBe(report[0].reportedShortPositions);
+
+    expect(dataset?.variableMeasured).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "percentShort", unitText: "PERCENT", value: Number(percent) }),
+      expect.objectContaining({ name: "reportedShortPositions", unitText: "shares", value: shares }),
+    ]));
+
+    const compact = facts.reportedShares?.match(/^([\d,]+)(?:\.(\d+))?([KMBT])?$/);
+    expect(compact, "Reported shorts should display a numeric share count").toBeTruthy();
+    const [, whole, fraction = "", magnitude] = compact!;
+    const scales: Record<string, number> = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 };
+    const scale = scales[magnitude] ?? 1;
+    const displayed = Number(`${whole.replaceAll(",", "")}.${fraction}`) * scale;
+    // The header may round for space. The sentence and Dataset give the full figure.
+    expect(Math.abs(displayed - shares)).toBeLessThanOrEqual(scale / (2 * 10 ** fraction.length));
+    expect(facts.exactSharesTitle, "Reported shorts tooltip must give the exact share count")
+      .toBe(shares.toLocaleString("en-AU"));
     expect(body).toContain('href="/methodology"');
     expect(body).toContain('href="/disclaimer"');
   });
@@ -395,35 +495,20 @@ test.describe("SEO smoke — post-audit fixes", () => {
     expect(webpage, "/compare/[pair] missing WebPage schema").toBeDefined();
   });
 
-  test("weekly report carries Person author in Article schema", async ({
+  test("weekly report credits Shorted as the NewsArticle author", async ({
     request,
   }) => {
-    const { body } = await fetchText(request, "/reports/weekly/2025-W50");
-    const schemas = extractJsonLd(body);
-    const article = schemas.find((s) => s["@type"] === "Article");
-    if (!article) return; // rich-report absence is already covered elsewhere
-    const author = article.author as
-      | Array<{ "@type": string }>
-      | { "@type": string };
-    const types = Array.isArray(author)
-      ? author.map((a) => a["@type"])
-      : [author?.["@type"]];
-    expect(types).toContain("Person");
-  });
-
-  test("sitemap contains /compare and at least one /compare/ pair", async ({
-    request,
-  }) => {
-    const { body } = await fetchText(request, "/sitemap.xml");
-    expect(body).toContain("<loc>https://shorted.com.au/compare</loc>");
-    const pairLocs = Array.from(
-      body.matchAll(
-        /<loc>https:\/\/shorted\.com\.au\/compare\/([A-Z0-9]{1,4}-vs-[A-Z0-9]{1,4})<\/loc>/g,
-      ),
+    const { status, body } = await fetchText(
+      request,
+      "/reports/weekly/10-most-shorted-asx-stocks-week-50-2025",
     );
-    expect(pairLocs.length).toBeGreaterThanOrEqual(5);
+    expect(status).toBe(200);
+    const article = extractJsonLd(body).find((s) => s["@type"] === "NewsArticle");
+    expect(article, "weekly report missing NewsArticle schema").toBeDefined();
+    expect(article?.author).toEqual([
+      { "@type": "Organization", name: "Shorted", url: "https://shorted.com.au" },
+    ]);
   });
-
 
   test("/seasonality ships Article + FAQPage schema and substantive body", async ({
     request,
@@ -448,10 +533,4 @@ test.describe("SEO smoke — post-audit fixes", () => {
     expect(body).toContain('href="/methodology"');
     expect(body).toContain('href="/disclaimer"');
   });
-
-  test("sitemap contains /seasonality", async ({ request }) => {
-    const { body } = await fetchText(request, "/sitemap.xml");
-    expect(body).toContain("<loc>https://shorted.com.au/seasonality</loc>");
-  });
-
 });

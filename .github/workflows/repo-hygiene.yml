@@ -4,6 +4,22 @@ on:
   pull_request:
     paths:
       - "services/**"
+      - "content/news/**"
+      - "sdks/java/**"
+      - "test/integration/**"
+      - "supabase/**"
+      - "analysis/sql/**"
+      - "terraform/**"
+      - "scripts/ci/select-repo-hygiene.sh"
+      - "scripts/tests/repo-hygiene-selection.test.mjs"
+      - ".github/actions/extended-failure-issue/action.yml"
+      - "scripts/tests/extended-failure-issue.test.mjs"
+      - "package-lock.json"
+      - ".nvmrc"
+      - ".node-version"
+      - ".npmrc"
+      - ".gitattributes"
+      - ".gitmodules"
       - "web/**"
       - "proto/**"
       - "api/schema/**"
@@ -11,11 +27,14 @@ on:
       # flag or repoints -base would otherwise merge unchecked, and surface on
       # the next unrelated PR where it reads as that PR's fault.
       - "Makefile"
+      - "package.json"
       - "docs/housing-architecture.md"
+      - "docs/mcp-admin.md"
       - "scripts/check-portal-content-provenance.mjs"
       - "scripts/take-writer/**"
       - "scripts/generate-synthetic-housing-pagemeta-fixtures.mjs"
       - "scripts/tests/housing-deploy-hygiene.test.mjs"
+      - "scripts/generate-openapi-spec.mjs"
       - "scripts/tests/openapi-drift.test.mjs"
       - "scripts/tests/portal-content-provenance.test.mjs"
       - "scripts/tests/scheduler-override-body.test.mjs"
@@ -32,6 +51,9 @@ on:
       - "scripts/tests/snapshot-cutover-check.test.mjs"
       - ".github/workflows/perf-budget.yml"
       - "scripts/release-pipeline.test.mjs"
+      - "scripts/ci/go-test-rerun.sh"
+      - "scripts/ci/go-test-rerun.py"
+      - "scripts/tests/go-test-rerun.test.mjs"
       - "scripts/vercel-release.mjs"
       - "scripts/verify-web-release-artifact.mjs"
       - "scripts/contract-tests/vercel-cli.mjs"
@@ -47,11 +69,18 @@ on:
       - "scripts/tests/stock-chart-chunks.test.mjs"
       - "web/e2e/helpers/release-page-readiness.mjs"
       - "scripts/tests/release-page-readiness.test.mjs"
+      - "web/e2e/helpers/release-smoke-checks.mjs"
+      - "scripts/tests/release-smoke-checks.test.mjs"
+      - "web/e2e/helpers/release-smoke-evidence.mjs"
+      - "scripts/tests/release-smoke-evidence.test.mjs"
       - "web/e2e/helpers/scoped-release-headers.mjs"
       - "web/e2e/release-smoke-ci.mjs"
       - "web/e2e/release-smoke.spec.ts"
       - "services/migrations/**"
       - ".github/workflows/terraform-deploy.yml"
+      - "docker-bake.hcl"
+      - "scripts/ci/publish-images.py"
+      - "scripts/ci/test_publish_images.py"
       - "terraform/modules/**"
       # cost-guardrails.test.mjs pins prod's report_extractor limits too.
       - "terraform/environments/prod/main.tf"
@@ -70,7 +99,6 @@ on:
       - "scripts/tests/build-identity.test.mjs"
       - "scripts/tests/web-lint-cli.test.mjs"
       - "Taskfile.yml"
-      - "package.json"
       - "scripts/package.json"
       - "scripts/release-web.sh"
       - "scripts/local-verify.sh"
@@ -86,7 +114,31 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  select-checks:
+    name: Select repository hygiene checks
+    runs-on: [self-hosted, cuttlefish, linux]
+    timeout-minutes: 5
+    outputs:
+      newsroom: ${{ steps.select.outputs.newsroom }}
+      extractor: ${{ steps.select.outputs.extractor }}
+      chart: ${{ steps.select.outputs.chart }}
+      openapi: ${{ steps.select.outputs.openapi }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          filter: blob:none
+          sparse-checkout: scripts/ci
+      - name: Compare exact pull request commits
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ci/select-repo-hygiene.sh
+
   newsroom-tests:
+    needs: select-checks
+    if: always() && needs.select-checks.result != 'cancelled' && needs.select-checks.outputs.newsroom != 'false'
     name: Newsroom publication tests
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 10
@@ -152,7 +204,18 @@ jobs:
       # workers, pages, budget and retries (contract fundamentals-coverage
       # 6.2); until it was listed here it ran in no CI job.
       - name: Test repository hygiene tooling
-        run: node --test scripts/tests/portal-content-provenance.test.mjs scripts/tests/housing-deploy-hygiene.test.mjs scripts/tests/scheduler-override-body.test.mjs scripts/tests/migration-drift.test.mjs scripts/tests/self-hosted-toolchain.test.mjs scripts/tests/shorts-container-password.test.mjs scripts/tests/integration-image-prefetch.test.mjs scripts/tests/vke-jobs-cutover.test.mjs scripts/tests/build-identity.test.mjs scripts/tests/web-lint-cli.test.mjs scripts/tests/warm-cache-on-deploy.test.mjs terraform/modules/report-extractor/cost-guardrails.test.mjs scripts/release-pipeline.test.mjs scripts/bundle-budget-ci.test.mjs scripts/tests/browser-analytics-isolation.test.mjs scripts/tests/scoped-release-headers.test.mjs scripts/tests/testing-bypass-scope.test.mjs scripts/tests/snapshot-cutover-check.test.mjs scripts/tests/stock-tab-redirects.test.mjs scripts/tests/strategy-redirects.test.mjs scripts/tests/strategy-public-depth.test.mjs scripts/tests/route-kinds.test.mjs scripts/tests/stock-chart-chunks.test.mjs scripts/tests/release-page-readiness.test.mjs scripts/tests/test-db-target.test.mjs scripts/tests/go-test-rerun.test.mjs
+        run: node --test scripts/tests/portal-content-provenance.test.mjs scripts/tests/housing-deploy-hygiene.test.mjs scripts/tests/scheduler-override-body.test.mjs scripts/tests/migration-drift.test.mjs scripts/tests/self-hosted-toolchain.test.mjs scripts/tests/shorts-container-password.test.mjs scripts/tests/integration-image-prefetch.test.mjs scripts/tests/vke-jobs-cutover.test.mjs scripts/tests/build-identity.test.mjs scripts/tests/web-lint-cli.test.mjs scripts/tests/warm-cache-on-deploy.test.mjs terraform/modules/report-extractor/cost-guardrails.test.mjs scripts/release-pipeline.test.mjs scripts/bundle-budget-ci.test.mjs scripts/tests/browser-analytics-isolation.test.mjs scripts/tests/scoped-release-headers.test.mjs scripts/tests/testing-bypass-scope.test.mjs scripts/tests/snapshot-cutover-check.test.mjs scripts/tests/stock-tab-redirects.test.mjs scripts/tests/strategy-redirects.test.mjs scripts/tests/strategy-public-depth.test.mjs scripts/tests/route-kinds.test.mjs scripts/tests/stock-chart-chunks.test.mjs scripts/tests/release-page-readiness.test.mjs scripts/tests/release-smoke-checks.test.mjs scripts/tests/release-smoke-evidence.test.mjs scripts/tests/test-db-target.test.mjs scripts/tests/go-test-rerun.test.mjs scripts/tests/extended-failure-issue.test.mjs
+
+      - name: Set up Python for image publication contracts
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Test classified image publication
+        run: python3 scripts/ci/test_publish_images.py
+
+      - name: Test repository hygiene selection
+        run: node --test scripts/tests/repo-hygiene-selection.test.mjs
 
       - name: Production release guard contracts
         run: node --test scripts/tests/vercel-release.test.mjs
@@ -180,9 +243,11 @@ jobs:
   # and the Python half of the shared extractiontrust fixtures
   # (results_titles.json, document_meta_cases.json), whose Go half runs in
   # go-quality. Tests that need a database skip here (they are gated on
-  # REPORT_EXTRACTOR_TEST_DATABASE_URL). Runs on every PR this workflow
-  # triggers on: services/** covers both the extractor and the fixtures.
+  # REPORT_EXTRACTOR_TEST_DATABASE_URL). The change map includes the extractor,
+  # both shared fixtures and the Go parser sources that the contract reads.
   report-extractor-tests:
+    needs: select-checks
+    if: always() && needs.select-checks.result != 'cancelled' && needs.select-checks.outputs.extractor != 'false'
     name: Report extractor tests
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 10
@@ -219,6 +284,8 @@ jobs:
   # registration maths. Tools are installed explicitly: the runner image is not
   # a contract (scripts/tests/self-hosted-toolchain.test.mjs).
   vke-jobs-chart:
+    needs: select-checks
+    if: always() && needs.select-checks.result != 'cancelled' && needs.select-checks.outputs.chart != 'false'
     name: VKE jobs chart
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 10
@@ -280,10 +347,11 @@ jobs:
   # one is worse than none: it reads as authoritative while documenting an API
   # we no longer serve. This job regenerates it from the protos and diffs.
   #
-  # It is a separate job from portal-content-provenance on purpose — that one
-  # is Node-only, and `make openapi` needs Go, buf, and web's node_modules
-  # (buf.gen.yaml runs protoc-gen-es out of web/node_modules/.bin).
+  # Regenerate only OpenAPI and its public/private documentation. The local
+  # plugin uses the locked public schema and does not need SDK generators.
   openapi-drift:
+    needs: select-checks
+    if: always() && needs.select-checks.result != 'cancelled' && needs.select-checks.outputs.openapi != 'false'
     name: OpenAPI spec is not stale
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 20
@@ -297,8 +365,7 @@ jobs:
             api
             services/cmd/openapi-postprocess
             services/gen/proto
-            services/pkg
-            sdks/java
+            services/pkg/protovisibility
             web
             scripts
             docs
@@ -310,19 +377,13 @@ jobs:
       # v6.5.0, not v6: see go-quality.yml.
       - uses: actions/setup-go@v6.5.0
         with:
-          go-version-file: services/go.mod
+          go-version: "1.27.4"
           cache: false
 
-      # `services` depends on the private github.com/skunkworq/stealth module.
-      # Same step every other Go job in this repo runs.
-      - name: Configure private Go module access
-        run: git config --global url."https://x-access-token:${{ secrets.STEALTH_PAT }}@github.com/skunkworq/".insteadOf "https://github.com/skunkworq/"
-
-      # protoc-gen-es is resolved from web/node_modules/.bin by buf.gen.yaml,
-      # so buf generate cannot run without web's dependencies installed.
-      - name: Install web dependencies
-        working-directory: web
-        run: npm ci --legacy-peer-deps
+      # The narrow template reader uses the root yaml package. The docs
+      # generators use Node built-ins, so the web install is unnecessary.
+      - name: Install template reader dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - uses: bufbuild/buf-action@v1
         with:
@@ -331,12 +392,40 @@ jobs:
           version: 1.47.2
           setup_only: true
 
-      # buf generate pulls remote plugins from the BSR. Anonymous pulls share
-      # the runner's rate limit and fail with "too many requests", which the
-      # drift test reports as a toolchain failure. The buf CLI reads BUF_TOKEN
-      # from the environment, so an authenticated pull is the fix.
       - name: Regenerate and diff
         env:
-          GOPRIVATE: github.com/skunkworq/*
+          CI: "true"
           BUF_TOKEN: ${{ secrets.BUF_TOKEN }}
-        run: node --test scripts/tests/openapi-drift.test.mjs
+        # The docs generator uses only public, locked BSR dependencies. Keep
+        # authenticated pulls when available to avoid shared rate limits.
+        run: |
+          if [ -n "${BUF_TOKEN:-}" ] && ! buf registry whoami buf.build >/dev/null 2>&1; then
+            echo "::warning::BUF_TOKEN was rejected by buf.build; generating anonymously. Replace the BUF_TOKEN secret."
+            unset BUF_TOKEN
+          fi
+          node --test scripts/tests/openapi-drift.test.mjs
+
+  repository-hygiene:
+    name: Repository Hygiene Gate
+    needs: [select-checks, newsroom-tests, portal-content-provenance, report-extractor-tests, vke-jobs-chart, openapi-drift]
+    # GitHub accepts a skipped check as passing. Wait for every result in the
+    # planner, and use a rig only to report an unexpected result.
+    if: >-
+      always() &&
+      !(needs.select-checks.result == 'success' &&
+      needs.portal-content-provenance.result == 'success' &&
+      (needs.newsroom-tests.result == 'success' ||
+        (needs.select-checks.outputs.newsroom == 'false' && needs.newsroom-tests.result == 'skipped')) &&
+      (needs.report-extractor-tests.result == 'success' ||
+        (needs.select-checks.outputs.extractor == 'false' && needs.report-extractor-tests.result == 'skipped')) &&
+      (needs.vke-jobs-chart.result == 'success' ||
+        (needs.select-checks.outputs.chart == 'false' && needs.vke-jobs-chart.result == 'skipped')) &&
+      (needs.openapi-drift.result == 'success' ||
+        (needs.select-checks.outputs.openapi == 'false' && needs.openapi-drift.result == 'skipped')))
+    runs-on: [self-hosted, cuttlefish, linux]
+    timeout-minutes: 2
+    steps:
+      - name: Report a failed or incomplete check
+        run: |
+          echo "::error::A required repository hygiene check failed or did not run. See the job results."
+          exit 1

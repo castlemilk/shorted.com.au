@@ -36,7 +36,7 @@ jest.mock("~/@/components/seo/breadcrumbs", () => ({
 jest.mock("~/@/components/seo/llm-meta", () => ({ LLMMeta: () => null }));
 
 import { NotFoundError } from "~/app/actions/withRetry";
-import StockInsiderTradingPage from "../page";
+import StockInsiderTradingPage, { generateMetadata } from "../page";
 
 const BHP = { name: "BHP Group", industry: "Materials", percentageShorted: 0.4 };
 
@@ -127,6 +127,33 @@ describe("insider trading page", () => {
     getDirectorTrades.mockResolvedValue({ trades: [], totalCount: 0 });
 
     await expect(StockInsiderTradingPage(params("ZZZZ"))).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("shows reviewed filings when a ticker has no short-position history", async () => {
+    getStockOrNotFound.mockRejectedValue(new NotFoundError("stock not found: BAK"));
+    const filingUrl = "https://www.asx.com.au/asx/statistics/displayAnnouncement.do?idsId=03172528#page=2";
+    getDirectorTrades.mockResolvedValue({
+      trades: [{
+        ...trade("reviewed", "2026-11-26", "other"),
+        stockCode: "BAK",
+        filingId: "03172528",
+        formPage: 2,
+        securityClass: "Performance rights",
+        changeDescription: "Performance rights grant",
+        announcementUrl: filingUrl,
+      }],
+      totalCount: 1,
+    });
+
+    const { getByRole, getByText, queryByRole } = render(await StockInsiderTradingPage(params("BAK")));
+    expect(getByRole("heading", { level: 1 })).toHaveTextContent("BAK Director Trades");
+    expect(getByText("Performance rights grant")).toBeInTheDocument();
+    expect(getByRole("link", { name: "View filing" })).toHaveAttribute("href", filingUrl);
+    expect(queryByRole("link", { name: /Back to BAK/ })).toBeNull();
+    await expect(generateMetadata(params("BAK"))).resolves.toMatchObject({
+      title: "BAK Director Trades & Insider Activity | ASX",
+      robots: { index: false, follow: true },
+    });
   });
 
   it.each(["AB", "ABCDE", "B-H"])("answers 404 for %s without a read: the API rejects the code", async (code) => {

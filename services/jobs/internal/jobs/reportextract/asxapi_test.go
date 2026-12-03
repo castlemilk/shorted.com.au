@@ -455,3 +455,85 @@ func TestShortListWithTheDayAtItsOldestIsWithheld(t *testing.T) {
 		t.Errorf("the other holder's file was downloaded %d times for a notice the list cannot show", n)
 	}
 }
+
+func BenchmarkAnnouncementListHit(b *testing.B) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(listJSON))
+	}))
+	defer srv.Close()
+	api := newAnnouncementAPI(srv.Client(), srv.URL)
+	api.pace = 0
+	codes := []string{"BHP", "CBA", "CSL", "NAB", "WOW", "RIO", "FMG", "WES"}
+	ctx := b.Context()
+	for _, code := range codes {
+		if _, err := api.list(ctx, code); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		i := 0
+		for pb.Next() {
+			if _, err := api.list(ctx, codes[i%len(codes)]); err != nil {
+				b.Error(err)
+				return
+			}
+			i++
+		}
+	})
+}
+
+// A cancelled waiter leaves the owner's fetch intact. Temporary ASX failures
+// can be retried, while a definitive unknown symbol consumes one request.
+func TestAnnouncementListCancellationAndRetry(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	var calls, unknown atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/companies/NSB/announcements" {
+			unknown.Add(1)
+			http.Error(w, "Symbol not found", http.StatusBadRequest)
+			return
+		}
+		if calls.Add(1) == 1 {
+			close(started)
+			<-release
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte(listJSON))
+	}))
+	defer srv.Close()
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	api := newAnnouncementAPI(srv.Client(), srv.URL)
+	api.pace = 0
+	ctx := t.Context()
+	owner := make(chan error, 1)
+	go func() { _, err := api.list(ctx, " BHP "); owner <- err }()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("owner did not reach server")
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := api.list(cancelled, "bhp"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("waiter got %v", err)
+	}
+	unblock()
+	var se *StatusError
+	if err := <-owner; !errors.As(err, &se) || se.Code != http.StatusServiceUnavailable {
+		t.Fatalf("owner got %v", err)
+	}
+	for range 2 {
+		if l, err := api.list(ctx, "BHP"); err != nil || len(l.Items) != 3 {
+			t.Fatalf("retry got %v, %v", l, err)
+		}
+		if _, err := api.list(ctx, "NSB"); !errors.Is(err, ErrASXCodeUnknown) {
+			t.Fatalf("unknown got %v", err)
+		}
+	}
+	if calls.Load() != 2 || unknown.Load() != 1 {
+		t.Fatalf("requests BHP=%d NSB=%d", calls.Load(), unknown.Load())
+	}
+}

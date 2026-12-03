@@ -47,6 +47,7 @@ async function withEdge(originReply, fn) {
     cacheStore: new Map(),
     cacheWrites: [],
     kvStore: new Map(),
+    kvMetadata: new Map(),
     kvReads: [],
     kvWrites: [],
     pending: [],
@@ -83,7 +84,11 @@ async function withEdge(originReply, fn) {
         state.kvReads.push(key);
         return state.kvStore.get(key) ?? null;
       },
-      async put(key, value) {
+      async getWithMetadata(key) {
+        return { value: await this.get(key), metadata: state.kvMetadata.get(key) ?? null };
+      },
+      async put(key, value, options) {
+        state.kvMetadata.set(key, options?.metadata);
         state.kvWrites.push(key);
         state.kvStore.set(key, value);
       },
@@ -98,8 +103,8 @@ async function withEdge(originReply, fn) {
   try {
     // Background cache and KV writes are flushed before each response is
     // inspected, so assertions see what a real request would have stored.
-    const send = async (request) => {
-      const response = await worker.fetch(request, env, ctx);
+    const send = async (request, isolate = worker) => {
+      const response = await isolate.fetch(request, env, ctx);
       await Promise.all(state.pending);
       return response;
     };
@@ -175,6 +180,23 @@ test("a repeated identical mutation reaches the origin every time", async () => 
   });
 });
 
+test("a cold public RPC reads and hashes its POST body once for all cache tiers", async (t) => {
+  const path = `${SHORTS}/GetStock`;
+  const body = '{ "product_code": "ONE" }';
+  const request = rpc(path, body);
+  const clone = t.mock.method(request, "clone");
+  const digest = t.mock.method(crypto.subtle, "digest");
+  await withEdge(jsonOrigin, async ({ send, state }) => {
+    const response = await send(request);
+    assert.equal(response.headers.get("X-Shorted-Cache"), "MISS");
+    assert.deepEqual(await response.json(), { call: 1, echoed: body });
+    assert.equal(state.cacheWrites.length, 1);
+    assert.equal(state.kvWrites.length, 1);
+    assert.equal(digest.mock.callCount(), 1, "one SHA-256 across hot, Cache API and KV keys");
+    assert.ok(clone.mock.callCount() <= 1, "read at most one request clone");
+  });
+});
+
 test("allowlisted reads share one entry across callers", async () => {
   const path = `${SHORTS}/GetStock`;
   const body = JSON.stringify({ product_code: "SHR1" });
@@ -194,6 +216,96 @@ test("allowlisted reads share one entry across callers", async () => {
 
     assert.equal(state.originCalls.length, 1);
   });
+});
+
+test("housing caches populated website renders per region and sends other callers to origin", async () => {
+  const path = "/shorts.v1alpha1.HousingService/GetHousingOverview";
+  const headers = { "user-agent": "shorted-web-ssr", "x-shorted-ssr-bypass": "website-fixture", "connect-protocol-version": "1" };
+  const stateBody = JSON.stringify({ regionType: "state" });
+  let empty = true;
+  await withEdge((call) => {
+    const metrics = empty ? [] : [{ regionType: JSON.parse(call.body).regionType }];
+    return Response.json({ metrics }, { headers: { vary: "Origin, Accept-Encoding" } });
+  }, async ({ env, send, state }) => {
+    env.RATE_LIMIT_SSR_BYPASS_SECRET = "website-fixture";
+    const read = (body, identity) => send(rpc(path, body, identity));
+    assert.equal((await read(stateBody, headers)).headers.get("X-Shorted-Cache"), "BYPASS");
+    empty = false;
+    const first = await read(stateBody, headers);
+    assert.equal(first.headers.get("X-Shorted-Cache"), "MISS");
+    const repeat = await read(stateBody, headers);
+    assert.equal(repeat.headers.get("X-Shorted-Cache"), "HOT");
+    assert.deepEqual(await repeat.json(), await first.json());
+    const city = await read(JSON.stringify({ regionType: "gccsa" }), headers);
+    assert.equal(city.headers.get("X-Shorted-Cache"), "MISS");
+    assert.deepEqual(await city.json(), { metrics: [{ regionType: "gccsa" }] });
+    assert.equal(state.originCalls.length, 3);
+    for (const caller of [{}, { ...headers, "x-shorted-ssr-bypass": "expired" }, { ...headers, authorization: "Bearer member" }, { ...headers, cookie: "session=member" }, { ...headers, origin: "https://shorted.com.au" }]) {
+      assert.equal((await read(stateBody, caller)).headers.get("X-Shorted-Cache"), "BYPASS");
+    }
+    assert.equal(state.originCalls.length, 8);
+    assert.equal(state.cacheWrites.length, 2);
+  });
+});
+
+test("a cold PoP reuses a verified housing fill until its original deadline", async () => {
+  const path = "/shorts.v1alpha1.HousingService/GetHousingOverview";
+  const headers = { "user-agent": "shorted-web-ssr", "x-shorted-ssr-bypass": "website-fixture" };
+  const body = JSON.stringify({ regionType: "cold-pop" });
+  const data = { metrics: [{ count: 31 }] };
+  await withEdge(() => Response.json(data), async ({ state, env, send }) => {
+    env.RATE_LIMIT_SSR_BYPASS_SECRET = "website-fixture";
+    const fetchAt = async label => {
+      state.cacheStore.clear();
+      const { default: isolate } = await import("./worker.js?location=" + label);
+      return send(rpc(path, body, headers), isolate);
+    };
+    assert.equal((await fetchAt("first")).headers.get("X-Shorted-Cache"), "MISS");
+    assert.equal(state.kvWrites.length, 1);
+    const key = state.kvWrites[0];
+    assert.ok(state.kvMetadata.get(key).expiresAt > Date.now());
+    state.kvMetadata.set(key, { expiresAt: Date.now() + 30_000 });
+    for (let i = 0; i < 5; i++) {
+      const response = await fetchAt("warm" + i);
+      assert.equal(response.headers.get("X-Shorted-Cache"), "KV");
+      assert.deepEqual(await response.json(), data);
+      const local = [...state.cacheStore.values()][0];
+      const seconds = Number(local.headers.get("Cache-Control").match(/^s-maxage=(\d+)$/)[1]);
+      assert.ok(seconds > 0 && seconds <= 30);
+    }
+    assert.equal(state.originCalls.length, 1);
+    state.kvMetadata.set(key, { expiresAt: Date.now() - 1 });
+    assert.equal((await fetchAt("expired")).headers.get("X-Shorted-Cache"), "MISS");
+    state.kvMetadata.delete(key);
+    assert.equal((await fetchAt("missing-metadata")).headers.get("X-Shorted-Cache"), "MISS");
+    assert.equal(state.originCalls.length, 3);
+  });
+});
+
+test("housing leaves failed, private and malformed origin responses out of both caches", async () => {
+  const path = "/shorts.v1alpha1.HousingService/GetHousingOverview";
+  const headers = { "user-agent": "shorted-web-ssr", "x-shorted-ssr-bypass": "website-fixture" };
+  const populated = JSON.stringify({ metrics: [{ regionType: "national" }] });
+  for (const [body, status, policy] of [
+    [null, 204, {}],
+    [populated, 200, { "cache-control": "private, no-store" }],
+    [populated, 200, { "set-cookie": "example=1" }],
+    [populated, 200, { vary: "Authorization" }],
+    ["invalid", 200, {}],
+    ["unavailable", 503, {}],
+  ]) {
+    await withEdge(() => new Response(body, { status, headers: { "content-type": "application/json", ...policy } }), async ({ env, send, state }) => {
+      env.RATE_LIMIT_SSR_BYPASS_SECRET = "website-fixture";
+      for (let i = 0; i < 2; i++) {
+        const response = await send(rpc(path, "{}", headers));
+        assert.equal(response.status, status);
+        assert.equal(response.headers.get("X-Shorted-Cache"), "BYPASS");
+      }
+      assert.equal(state.originCalls.length, 2);
+      assert.equal(state.cacheWrites.length, 0);
+      assert.equal(state.kvWrites.length, 0);
+    });
+  }
 });
 
 test("an ownership read shares one entry across callers and keeps feed pages apart", async () => {
@@ -405,6 +517,7 @@ const REVIEWED_PUBLIC_READS = [
   "/marketdata.v1.MarketDataService/GetMultipleStockPrices",
   "/marketdata.v1.MarketDataService/GetStockCorrelations",
   "/marketdata.v1.MarketDataService/GetStockPrice",
+  "/shorts.v1alpha1.HousingService/GetHousingOverview",
   "/shorts.v1alpha1.IndustryIntelligenceService/GetIndustryIntelligence",
   "/shorts.v1alpha1.MarketService/GetAvailableDates",
   "/shorts.v1alpha1.MarketService/GetIndustryTreeMap",

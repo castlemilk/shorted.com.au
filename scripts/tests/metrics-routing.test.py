@@ -36,7 +36,8 @@ class MetricsRoutingTest(unittest.TestCase):
         events = workflow.get("on", workflow.get(True))
         self.assertIn("terraform/environments/prod/metrics-routing.auto.tfvars", events["pull_request"]["paths"])
         job = workflow["jobs"]["vke-jobs-chart"]
-        self.assertNotIn("if", job, "Production profile changes must not skip routing validation")
+        self.assertEqual(job["needs"], "select-checks")
+        self.assertIn("needs.select-checks.outputs.chart != 'false'", job["if"])
         checks = [step for step in job["steps"] if "terraform/tests/metrics-routing/run.py" in step.get("run", "")]
         self.assertEqual(len(checks), 1)
         self.assertNotIn("if", checks[0])

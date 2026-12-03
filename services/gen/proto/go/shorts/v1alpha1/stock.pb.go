@@ -862,18 +862,22 @@ func (x *FinancialMetric) GetAttributes() map[string]string {
 
 // A single director trade record
 type DirectorTrade struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Id              string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	StockCode       string                 `protobuf:"bytes,2,opt,name=stock_code,json=stockCode,proto3" json:"stock_code,omitempty"`
-	DirectorName    string                 `protobuf:"bytes,3,opt,name=director_name,json=directorName,proto3" json:"director_name,omitempty"`
-	TradeType       string                 `protobuf:"bytes,4,opt,name=trade_type,json=tradeType,proto3" json:"trade_type,omitempty"` // 'buy', 'sell', 'exercise_options'
-	SharesTraded    int64                  `protobuf:"varint,5,opt,name=shares_traded,json=sharesTraded,proto3" json:"shares_traded,omitempty"`
-	PricePerShare   float64                `protobuf:"fixed64,6,opt,name=price_per_share,json=pricePerShare,proto3" json:"price_per_share,omitempty"`
-	TotalValue      float64                `protobuf:"fixed64,7,opt,name=total_value,json=totalValue,proto3" json:"total_value,omitempty"`
-	TradeDate       string                 `protobuf:"bytes,8,opt,name=trade_date,json=tradeDate,proto3" json:"trade_date,omitempty"` // YYYY-MM-DD
-	AnnouncementUrl string                 `protobuf:"bytes,9,opt,name=announcement_url,json=announcementUrl,proto3" json:"announcement_url,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Id                string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	StockCode         string                 `protobuf:"bytes,2,opt,name=stock_code,json=stockCode,proto3" json:"stock_code,omitempty"`
+	DirectorName      string                 `protobuf:"bytes,3,opt,name=director_name,json=directorName,proto3" json:"director_name,omitempty"`
+	TradeType         string                 `protobuf:"bytes,4,opt,name=trade_type,json=tradeType,proto3" json:"trade_type,omitempty"`           // 'buy', 'sell', 'exercise_options', or 'other'
+	SharesTraded      int64                  `protobuf:"varint,5,opt,name=shares_traded,json=sharesTraded,proto3" json:"shares_traded,omitempty"` // quantity of the disclosed security
+	PricePerShare     float64                `protobuf:"fixed64,6,opt,name=price_per_share,json=pricePerShare,proto3" json:"price_per_share,omitempty"`
+	TotalValue        float64                `protobuf:"fixed64,7,opt,name=total_value,json=totalValue,proto3" json:"total_value,omitempty"`
+	TradeDate         string                 `protobuf:"bytes,8,opt,name=trade_date,json=tradeDate,proto3" json:"trade_date,omitempty"` // YYYY-MM-DD
+	AnnouncementUrl   string                 `protobuf:"bytes,9,opt,name=announcement_url,json=announcementUrl,proto3" json:"announcement_url,omitempty"`
+	SecurityClass     string                 `protobuf:"bytes,10,opt,name=security_class,json=securityClass,proto3" json:"security_class,omitempty"`
+	ChangeDescription string                 `protobuf:"bytes,11,opt,name=change_description,json=changeDescription,proto3" json:"change_description,omitempty"`
+	FilingId          string                 `protobuf:"bytes,12,opt,name=filing_id,json=filingId,proto3" json:"filing_id,omitempty"`
+	FormPage          int32                  `protobuf:"varint,13,opt,name=form_page,json=formPage,proto3" json:"form_page,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *DirectorTrade) Reset() {
@@ -967,6 +971,34 @@ func (x *DirectorTrade) GetAnnouncementUrl() string {
 		return x.AnnouncementUrl
 	}
 	return ""
+}
+
+func (x *DirectorTrade) GetSecurityClass() string {
+	if x != nil {
+		return x.SecurityClass
+	}
+	return ""
+}
+
+func (x *DirectorTrade) GetChangeDescription() string {
+	if x != nil {
+		return x.ChangeDescription
+	}
+	return ""
+}
+
+func (x *DirectorTrade) GetFilingId() string {
+	if x != nil {
+		return x.FilingId
+	}
+	return ""
+}
+
+func (x *DirectorTrade) GetFormPage() int32 {
+	if x != nil {
+		return x.FormPage
+	}
+	return 0
 }
 
 // Request for GetDirectorTrades RPC
@@ -4241,7 +4273,7 @@ const file_shorts_v1alpha1_stock_proto_rawDesc = "" +
 	"attributes\x1a=\n" +
 	"\x0fAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xba\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xca\x03\n" +
 	"\rDirectorTrade\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -4255,7 +4287,12 @@ const file_shorts_v1alpha1_stock_proto_rawDesc = "" +
 	"totalValue\x12\x1d\n" +
 	"\n" +
 	"trade_date\x18\b \x01(\tR\ttradeDate\x12)\n" +
-	"\x10announcement_url\x18\t \x01(\tR\x0fannouncementUrl\"O\n" +
+	"\x10announcement_url\x18\t \x01(\tR\x0fannouncementUrl\x12%\n" +
+	"\x0esecurity_class\x18\n" +
+	" \x01(\tR\rsecurityClass\x12-\n" +
+	"\x12change_description\x18\v \x01(\tR\x11changeDescription\x12\x1b\n" +
+	"\tfiling_id\x18\f \x01(\tR\bfilingId\x12\x1b\n" +
+	"\tform_page\x18\r \x01(\x05R\bformPage\"O\n" +
 	"\x18GetDirectorTradesRequest\x12\x1d\n" +
 	"\n" +
 	"stock_code\x18\x01 \x01(\tR\tstockCode\x12\x14\n" +
