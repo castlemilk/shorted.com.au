@@ -307,13 +307,7 @@ jobs:
           ACCESS_TOKEN: ${{ steps.mirror-gar.outputs.access_token }}
         run: printf '%s' "$ACCESS_TOKEN" | crane auth login "${{ env.ARTIFACT_REGISTRY }}" -u oauth2accesstoken --password-stdin
 
-      - name: Log in to the Cuttlefish registry (OIDC)
-        id: cuttlefish-login
-        continue-on-error: true
-        uses: ./.github/actions/cuttlefish-registry-login
-
       - name: Mirror every baked image to the Cuttlefish registry
-        if: steps.cuttlefish-login.outcome == 'success'
         continue-on-error: true
         env:
           SRC_REGISTRY: ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted
