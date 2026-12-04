@@ -10,10 +10,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/castlemilk/shorted.com.au/services/pkg/housingcrawl"
 )
 
 // crawl_freshness.go implements `-mode freshness` (READ-ONLY): it measures how
@@ -34,7 +35,7 @@ type freshnessConfig struct {
 
 func loadFreshnessConfig() freshnessConfig {
 	return freshnessConfig{
-		ttl:        time.Duration(envInt("CRAWL_DELTA_TTL_HOURS", 24)) * time.Hour,
+		ttl:        loadDeltaTTL(),
 		alarmAfter: time.Duration(envInt("CRAWL_FRESHNESS_ALARM_HOURS", 120)) * time.Hour,
 		churnDays:  envInt("CRAWL_DELTA_CHURN_DAYS", 7),
 		webhook:    os.Getenv("CRAWL_FRESHNESS_WEBHOOK"),
@@ -64,38 +65,21 @@ type freshnessReport struct {
 // forever regardless of how fresh the covered data is. Covered==0 (a fresh /
 // never-run environment) has no baseline to alarm against, so it never alarms.
 func classifyFreshness(rows []suburbFreshness, cfg freshnessConfig, now time.Time) freshnessReport {
-	r := freshnessReport{Catalog: len(rows)}
-	ages := make([]time.Duration, 0, len(rows))
-	var oldest time.Duration
-	var oldestSub CrawlTarget
-	for _, f := range rows {
-		if f.LastCrawled == nil {
-			r.NeverCrawled++
-			continue
-		}
-		age := max(now.Sub(*f.LastCrawled),
-			// clock skew: a future last_seen_at is treated as "just now"
-			0)
-		if age > cfg.ttl {
-			r.StaleOverTTL++
-		}
-		if len(ages) == 0 || age > oldest {
-			oldest = age
-			oldestSub = f.Target
-		}
-		ages = append(ages, age)
+	shared := housingcrawl.ClassifyFreshness(rows, housingcrawl.FreshnessConfig{
+		TTL:        cfg.ttl,
+		AlarmAfter: cfg.alarmAfter,
+	}, now)
+	return freshnessReport{
+		Catalog:      shared.Catalog,
+		Covered:      shared.Observed,
+		NeverCrawled: shared.NeverObserved,
+		FreshestAge:  shared.FreshestAge,
+		MedianAge:    shared.MedianAge,
+		OldestAge:    shared.OldestAge,
+		OldestSuburb: shared.OldestSuburb,
+		StaleOverTTL: shared.Stale,
+		Alarm:        shared.Alarm,
 	}
-	r.Covered = len(ages)
-	if r.Covered == 0 {
-		return r
-	}
-	slices.Sort(ages)
-	r.FreshestAge = ages[0]
-	r.OldestAge = ages[len(ages)-1]
-	r.MedianAge = ages[len(ages)/2]
-	r.OldestSuburb = oldestSub
-	r.Alarm = r.OldestAge > cfg.alarmAfter
-	return r
 }
 
 // runFreshness is the -mode=freshness entry point (READ-ONLY). It logs a structured
