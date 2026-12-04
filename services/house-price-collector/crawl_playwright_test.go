@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/mxschmitt/playwright-go"
 )
 
 // These tests exercise the rewired Tier-3 crawl ORCHESTRATION end-to-end with a
@@ -193,5 +195,134 @@ func TestPlaywrightFetcher_NoDriver(t *testing.T) {
 	}
 	if !strings.Contains(strings.ToLower(err.Error()), "playwright") {
 		t.Errorf("error should mention playwright, got: %v", err)
+	}
+}
+
+// fakeCrawlPage implements only the operations used by the crawl. Embedding the
+// generated interface keeps it assignable to playwright.Page without repeating
+// Playwright's full API in each test.
+type fakeCrawlPage struct {
+	playwright.Page
+	html            string
+	finalURL        string
+	closed          bool
+	gotoErr         error
+	waitErr         error
+	contentErr      error
+	screenshotErr   error
+	screenshotPNG   []byte
+	gotoURLs        []string
+	gotoOptions     []playwright.PageGotoOptions
+	waitOptions     []playwright.PageWaitForLoadStateOptions
+	contentCalls    int
+	closeCalls      int
+	screenshotCalls int
+}
+
+func (p *fakeCrawlPage) Goto(url string, options ...playwright.PageGotoOptions) (playwright.Response, error) {
+	p.gotoURLs = append(p.gotoURLs, url)
+	p.gotoOptions = append(p.gotoOptions, options...)
+	return nil, p.gotoErr
+}
+
+func (p *fakeCrawlPage) WaitForLoadState(options ...playwright.PageWaitForLoadStateOptions) error {
+	p.waitOptions = append(p.waitOptions, options...)
+	return p.waitErr
+}
+
+func (p *fakeCrawlPage) Content() (string, error) {
+	p.contentCalls++
+	return p.html, p.contentErr
+}
+
+func (p *fakeCrawlPage) URL() string { return p.finalURL }
+
+func (p *fakeCrawlPage) IsClosed() bool { return p.closed }
+
+func (p *fakeCrawlPage) Close(options ...playwright.PageCloseOptions) error {
+	p.closeCalls++
+	p.closed = true
+	return nil
+}
+
+func (p *fakeCrawlPage) Screenshot(options ...playwright.PageScreenshotOptions) ([]byte, error) {
+	p.screenshotCalls++
+	return p.screenshotPNG, p.screenshotErr
+}
+
+type fakeFetchContext struct {
+	playwright.BrowserContext
+	page         playwright.Page
+	newPageCalls int
+}
+
+func (c *fakeFetchContext) NewPage() (playwright.Page, error) {
+	c.newPageCalls++
+	return c.page, nil
+}
+
+func TestFetchInPageNavigationAndContent(t *testing.T) {
+	page := &fakeCrawlPage{
+		html:       "<html><body>rendered</body></html>",
+		finalURL:   "https://example.com/final",
+		waitErr:    errors.New("networkidle timed out"),
+		contentErr: nil,
+	}
+	cfg := crawlConfig{fetchTimeout: time.Second}
+
+	html, finalURL, err := fetchInPage(context.Background(), page, cfg, "https://example.com/start")
+	if err != nil {
+		t.Fatalf("fetchInPage returned an error despite a tolerated settle timeout: %v", err)
+	}
+	if string(html) != page.html || finalURL != page.finalURL {
+		t.Fatalf("fetchInPage = (%q, %q), want (%q, %q)", html, finalURL, page.html, page.finalURL)
+	}
+	if len(page.gotoURLs) != 1 || page.gotoURLs[0] != "https://example.com/start" {
+		t.Fatalf("goto URLs = %v, want one navigation", page.gotoURLs)
+	}
+	if len(page.gotoOptions) != 1 {
+		t.Fatalf("goto options = %d, want 1", len(page.gotoOptions))
+	}
+	gotoOpts := page.gotoOptions[0]
+	if gotoOpts.WaitUntil == nil || *gotoOpts.WaitUntil != *playwright.WaitUntilStateDomcontentloaded {
+		t.Errorf("goto WaitUntil = %v, want DOMContentLoaded", gotoOpts.WaitUntil)
+	}
+	if gotoOpts.Timeout == nil || *gotoOpts.Timeout != 45000 {
+		t.Errorf("goto Timeout = %v, want the 45000ms floor", gotoOpts.Timeout)
+	}
+	if len(page.waitOptions) != 1 {
+		t.Fatalf("WaitForLoadState calls = %d, want 1", len(page.waitOptions))
+	}
+	waitOpts := page.waitOptions[0]
+	if waitOpts.State == nil || *waitOpts.State != *playwright.LoadStateNetworkidle {
+		t.Errorf("settle state = %v, want networkidle", waitOpts.State)
+	}
+	if waitOpts.Timeout == nil || *waitOpts.Timeout != float64(settleCap/time.Millisecond) {
+		t.Errorf("settle Timeout = %v, want %dms", waitOpts.Timeout, settleCap/time.Millisecond)
+	}
+	if page.contentCalls != 1 {
+		t.Errorf("Content calls = %d, want 1", page.contentCalls)
+	}
+	if page.closeCalls != 0 {
+		t.Errorf("fetchInPage closed the caller-owned page %d times", page.closeCalls)
+	}
+}
+
+func TestFetchInPageContextWrapperCreatesAndClosesPage(t *testing.T) {
+	page := &fakeCrawlPage{html: "<html>context</html>", finalURL: "https://example.com/"}
+	bctx := &fakeFetchContext{page: page}
+
+	html, _, err := fetchInContext(context.Background(), bctx, crawlConfig{fetchTimeout: time.Second}, "https://example.com/")
+	if err != nil {
+		t.Fatalf("fetchInContext returned an error: %v", err)
+	}
+	if string(html) != page.html {
+		t.Fatalf("fetchInContext html = %q, want %q", html, page.html)
+	}
+	if bctx.newPageCalls != 1 {
+		t.Errorf("NewPage calls = %d, want 1", bctx.newPageCalls)
+	}
+	if page.closeCalls != 1 {
+		t.Errorf("self-launched context page Close calls = %d, want 1", page.closeCalls)
 	}
 }

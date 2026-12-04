@@ -22,8 +22,8 @@ import (
 // Persistence is the whole point of this fallback: the user-data-dir
 // (CRAWL_PROFILE_DIR) lets the Kasada clearance cookie survive across runs, so a
 // warm profile rarely re-triggers the JS challenge. We reuse ONE browser context
-// for the whole run and open a fresh page per suburb — the SAME fetch/settle logic
-// (fetchInContext, below) that the CDP fetcher reuses.
+// for the whole run and open a fresh page per suburb. The navigation/settle logic
+// is shared with the CDP fetcher, which instead owns one reusable work page.
 //
 // This file is compiled everywhere but only does real work when the Playwright
 // driver + chromium browser are present. We NEVER call playwright.Install() here —
@@ -90,24 +90,39 @@ func (f *playwrightFetcher) fetch(ctx context.Context, url string) ([]byte, stri
 	return fetchInContext(ctx, f.ctx, f.cfg, url)
 }
 
-// fetchInContext is the SHARED page-fetch/settle logic used by BOTH browser
-// fetchers (the self-launched persistent Chromium and the CDP-to-host-Chrome
-// fetcher). It opens a fresh page on the given BrowserContext, navigates with a
-// floored DOMContentLoaded timeout, waits a bounded network-idle settle (Kasada/
-// Akamai beacons keep the network "busy", so the settle is best-effort), and
-// returns the rendered DOM + final URL. Bounded by the page timeout and the
-// caller's context; it never hangs. The same looksBlocked detection (in crawl.go's
-// fetchPage) classifies the result for both fetchers.
+// crawlPage is the small page surface needed by the shared navigation helper.
+// A real playwright.Page satisfies it; tests need not reimplement Playwright's
+// generated interface just to exercise navigation.
+type crawlPage interface {
+	Goto(url string, options ...playwright.PageGotoOptions) (playwright.Response, error)
+	WaitForLoadState(options ...playwright.PageWaitForLoadStateOptions) error
+	Content() (string, error)
+	URL() string
+}
+
+// fetchInContext retains the self-launched path's page ownership: it opens a
+// fresh page and always closes it. CDP uses fetchInPage directly because its
+// managed work page belongs to the fetcher and is reused between operations.
 func fetchInContext(ctx context.Context, bctx playwright.BrowserContext, cfg crawlConfig, url string) ([]byte, string, error) {
 	if ctx.Err() != nil {
 		return nil, "", ctx.Err()
 	}
-
 	page, err := bctx.NewPage()
 	if err != nil {
 		return nil, "", fmt.Errorf("new page: %w", err)
 	}
 	defer func() { _ = page.Close() }()
+	return fetchInPage(ctx, page, cfg, url)
+}
+
+// fetchInPage navigates with a floored DOMContentLoaded timeout, waits a bounded
+// network-idle settle (Kasada/Akamai beacons keep the network "busy", so the
+// settle is best-effort), and returns the rendered DOM + final URL. The caller
+// owns the page; this helper never creates or closes one.
+func fetchInPage(ctx context.Context, page crawlPage, cfg crawlConfig, url string) ([]byte, string, error) {
+	if ctx.Err() != nil {
+		return nil, "", ctx.Err()
+	}
 
 	gotoTimeout := float64(cfg.fetchTimeout / time.Millisecond)
 	if gotoTimeout < 45000 {

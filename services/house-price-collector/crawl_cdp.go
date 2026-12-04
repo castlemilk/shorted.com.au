@@ -32,23 +32,56 @@ import (
 // Why reuse browser.Contexts()[0]: ConnectOverCDP attaches to the live browser,
 // and its first (default) context IS the host Chrome's warm, persistent context.
 // The Kasada clearance cookie + warmed profile live on the HOST and survive
-// across runs, so we don't re-trigger the JS challenge every run. We open a fresh
-// page per suburb on that shared context (same as the persistent-Chromium tier).
+// across runs, so we don't re-trigger the JS challenge every run. We reuse one
+// managed work page on that shared context instead of restoring a tab per suburb.
 //
 // Close() detaches WITHOUT killing the host browser — it's the user's Chrome, not
 // ours to terminate. We never call browser.Close() here.
+
+// cdpSession is the small CDP surface used to minimize a work page.
+type cdpSession interface {
+	Send(method string, params map[string]any) (any, error)
+	Detach() error
+}
+
+// workPageContext keeps page acquisition and window control testable without
+// reimplementing playwright.BrowserContext's generated interface.
+type workPageContext interface {
+	Pages() []playwright.Page
+	NewPage() (playwright.Page, error)
+	NewCDPSession(page playwright.Page) (cdpSession, error)
+}
+
+type cdpBrowserContext interface {
+	workPageContext
+	cookieJar
+	Close(options ...playwright.BrowserContextCloseOptions) error
+}
+
+// playwrightWorkContext adapts the real Playwright context to the small local
+// CDP seam while retaining the real page passed to NewCDPSession.
+type playwrightWorkContext struct {
+	playwright.BrowserContext
+}
+
+func (c playwrightWorkContext) NewCDPSession(page playwright.Page) (cdpSession, error) {
+	return c.BrowserContext.NewCDPSession(page)
+}
 
 // cdpFetcher drives an already-running host Chrome over CDP. Like
 // playwrightFetcher it is NOT safe for concurrent fetches (one shared context);
 // the crawl loop is serial by design, and the mutex is belt-and-braces.
 type cdpFetcher struct {
-	pw       *playwright.Playwright
-	browser  playwright.Browser
-	ctx      playwright.BrowserContext
-	ownedCtx bool // true if we created the context (must Close it); false if we reused the host's default context
-	cfg      crawlConfig
-	mu       sync.Mutex
-	closeMu  sync.Once
+	pw                 *playwright.Playwright
+	browser            playwright.Browser
+	ctx                cdpBrowserContext
+	workPage           playwright.Page
+	avoidExistingPages bool // sticky after any abandoned watchdog operation
+	needsReconnect     bool
+	ownedCtx           bool // true if we created the context (must Close it); false if we reused the host's default context
+	cfg                crawlConfig
+	mu                 sync.Mutex
+	closeMu            sync.Once
 }
 
 // newCDPFetcher starts the Playwright driver (the CDP client needs only the
@@ -86,13 +119,19 @@ func newCDPFetcher(cfg crawlConfig) (*cdpFetcher, error) {
 		return nil, fmt.Errorf("host Chrome on %s has 0 browser contexts (no open tab) — the warm REA session is gone; re-warm the dedicated Chrome", cfg.cdpURL)
 	}
 
-	return &cdpFetcher{pw: pw, browser: browser, ctx: ctxs[0], ownedCtx: false, cfg: cfg}, nil
+	return &cdpFetcher{
+		pw:       pw,
+		browser:  browser,
+		ctx:      playwrightWorkContext{BrowserContext: ctxs[0]},
+		ownedCtx: false,
+		cfg:      cfg,
+	}, nil
 }
 
-// fetch reuses the SAME page-fetch/settle logic as playwrightFetcher (a fresh
-// page on the shared context, floored DOMContentLoaded goto, bounded networkidle
-// settle, Content() + URL()). looksBlocked detection happens in crawl.go's
-// fetchPage, identical for both fetchers.
+// fetch reuses the SAME page-fetch/settle logic as playwrightFetcher (floored
+// DOMContentLoaded goto, bounded networkidle settle, Content() + URL()), but keeps
+// its acquired CDP work page open for the next operation. looksBlocked detection
+// happens in crawl.go's fetchPage, identical for both fetchers.
 func (f *cdpFetcher) fetch(ctx context.Context, url string) ([]byte, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -154,10 +193,16 @@ var errNoBrowserContext = errors.New("no browser context: browser has been close
 // parked in cgo/pipe land and cannot be cancelled. The reconnect that follows
 // calls pw.Stop(), which tears down the driver and releases it.
 func (f *cdpFetcher) fetchGuarded(ctx context.Context, url string) ([]byte, string, error) {
-	bctx := f.ctx // capture: a concurrent reconnect may nil the field
+	// Snapshot every shared value before starting the worker. If the watchdog
+	// abandons it, the worker must not observe or mutate later fetcher state.
+	bctx := f.ctx
+	cachedPage := f.workPage
+	avoidExistingPages := f.avoidExistingPages
+	cfg := f.cfg
 	type result struct {
 		html  []byte
 		final string
+		page  playwright.Page
 		err   error
 	}
 	if bctx == nil {
@@ -166,28 +211,130 @@ func (f *cdpFetcher) fetchGuarded(ctx context.Context, url string) ([]byte, stri
 
 	done := make(chan result, 1) // buffered so an abandoned goroutine can still exit
 	go func() {
+		var r result
 		// This goroutine is ABANDONED once the watchdog fires, so it outlives the
-		// caller and nothing upstream can recover for it. An unrecovered panic
-		// here would kill the whole collector from a detached goroutine — the
-		// worst possible failure mode, since the stack would point away from the
-		// real cause. Convert it to an error instead.
+		// caller and nothing upstream can recover for it. Convert a detached-worker
+		// panic into an ordinary result instead of killing the collector.
 		defer func() {
-			if r := recover(); r != nil {
-				done <- result{nil, "", fmt.Errorf("cdp fetch panicked (target closed): %v", r)}
+			if recovered := recover(); recovered != nil {
+				r.html, r.final = nil, ""
+				r.err = fmt.Errorf("cdp fetch panicked (target closed): %v", recovered)
 			}
+			done <- r
 		}()
-		h, fin, err := fetchInContext(ctx, bctx, f.cfg, url)
-		done <- result{h, fin, err}
+
+		page, acquired, err := acquireWorkPage(bctx, cachedPage, avoidExistingPages)
+		if err != nil {
+			r.err = fmt.Errorf("cdp work page: %w", err)
+			return
+		}
+		r.page = page
+		if acquired {
+			minimizeCDPWorkPage(cfg, bctx, page)
+		}
+		r.html, r.final, r.err = fetchInPage(ctx, page, cfg, url)
 	}()
 
 	timer := time.NewTimer(f.watchdog())
 	defer timer.Stop()
 	select {
 	case r := <-done:
+		// Only the mutex-held caller adopts a page, and only after a non-timeout
+		// result. A late worker can therefore never overwrite a newer work page.
+		if r.page != nil {
+			f.workPage = r.page
+		}
 		return r.html, r.final, r.err
 	case <-timer.C:
 		log.Printf("[cdp] fetch exceeded the %s watchdog (%s) — abandoning the call and reconnecting", f.watchdog(), url)
 		return nil, "", errCDPStalled
+	}
+}
+
+// acquireWorkPage selects the CDP crawler's persistent page. A healthy cached
+// page remains eligible even when context pages are quarantined. Otherwise an
+// existing open warm page is preferred unless quarantined, with NewPage as the
+// final fallback. The bool reports a newly acquired page, not a cache hit.
+func acquireWorkPage(bctx workPageContext, cached playwright.Page, avoidExistingPages bool) (playwright.Page, bool, error) {
+	if cached != nil && !cached.IsClosed() {
+		return cached, false, nil
+	}
+	if !avoidExistingPages {
+		for _, page := range bctx.Pages() {
+			if page != nil && !page.IsClosed() {
+				return page, true, nil
+			}
+		}
+	}
+	page, err := bctx.NewPage()
+	if err != nil {
+		return nil, false, err
+	}
+	return page, true, nil
+}
+
+// minimizeCDPWorkPage best-effort minimizes a newly acquired page only for a
+// collector-managed loopback Chrome. Window usability failures never fail a
+// fetch, and every successfully created session gets exactly one detach attempt.
+func minimizeCDPWorkPage(cfg crawlConfig, bctx workPageContext, page playwright.Page) {
+	if !loadChromeConfig(cfg.cdpURL).autoWarm || !loopbackCDP(cfg.cdpURL) || truthyEnv("HOUSING_CRAWL_CHROME_ONSCREEN") {
+		return
+	}
+
+	session, err := bctx.NewCDPSession(page)
+	if err != nil {
+		log.Printf("[cdp] minimize work page: create CDP session: %v", err)
+		return
+	}
+	defer func() {
+		if err := session.Detach(); err != nil {
+			log.Printf("[cdp] minimize work page: detach: %v", err)
+		}
+	}()
+
+	targetResult, err := session.Send("Target.getTargetInfo", map[string]any{})
+	if err != nil {
+		log.Printf("[cdp] minimize work page: Target.getTargetInfo: %v", err)
+		return
+	}
+	targetEnvelope, ok := targetResult.(map[string]any)
+	if !ok {
+		log.Printf("[cdp] minimize work page: Target.getTargetInfo returned %T", targetResult)
+		return
+	}
+	targetInfo, ok := targetEnvelope["targetInfo"].(map[string]any)
+	if !ok {
+		log.Printf("[cdp] minimize work page: Target.getTargetInfo has no targetInfo")
+		return
+	}
+	targetID, ok := targetInfo["targetId"].(string)
+	if !ok || targetID == "" {
+		log.Printf("[cdp] minimize work page: Target.getTargetInfo has no targetId")
+		return
+	}
+
+	windowResult, err := session.Send("Browser.getWindowForTarget", map[string]any{"targetId": targetID})
+	if err != nil {
+		log.Printf("[cdp] minimize work page: Browser.getWindowForTarget: %v", err)
+		return
+	}
+	windowEnvelope, ok := windowResult.(map[string]any)
+	if !ok {
+		log.Printf("[cdp] minimize work page: Browser.getWindowForTarget returned %T", windowResult)
+		return
+	}
+	windowID, ok := windowEnvelope["windowId"]
+	if !ok || windowID == nil {
+		log.Printf("[cdp] minimize work page: Browser.getWindowForTarget has no windowId")
+		return
+	}
+
+	_, err = session.Send("Browser.setWindowBounds", map[string]any{
+		"windowId": windowID,
+		"bounds":   map[string]any{"windowState": "minimized"},
+	})
+	if err != nil {
+		log.Printf("[cdp] minimize work page: Browser.setWindowBounds: %v", err)
 	}
 }
 
@@ -218,12 +365,15 @@ func (f *cdpFetcher) reconnectLocked() error {
 		_ = f.pw.Stop()
 	}
 	f.pw, f.browser, f.ctx = nil, nil, nil
+	f.workPage = nil
 
 	nf, err := newCDPFetcher(f.cfg)
 	if err != nil {
 		return err
 	}
 	f.pw, f.browser, f.ctx, f.ownedCtx = nf.pw, nf.browser, nf.ctx, nf.ownedCtx
+	f.workPage = nil
+	f.needsReconnect = false
 	return nil
 }
 
@@ -280,11 +430,10 @@ func (f *cdpFetcher) Close() {
 // with a synthetic BrowserContext; successful browser capture still needs an
 // operator against the live host Chrome.
 //
-// This opens its OWN short-lived page independent of fetch()'s page lifecycle
-// (fetch already closed its page by the time a caller decides to trace it),
-// so it is an EXTRA navigation on top of the fetch that already happened for
-// this page — an acceptable cost for an opt-in debug tool that the default
-// (non-tracing) path never pays.
+// This reuses the same managed work page as fetch and leaves it open. It performs
+// an EXTRA navigation on top of the fetch that already happened for this page — an
+// acceptable cost for an opt-in debug tool that the default non-tracing path never
+// pays.
 func (f *cdpFetcher) screenshot(ctx context.Context, url string) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -293,33 +442,43 @@ func (f *cdpFetcher) screenshot(ctx context.Context, url string) ([]byte, error)
 		return nil, ctx.Err()
 	}
 
-	bctx := f.ctx // capture: a later fetch may reconnect after this watchdog fires
+	// Keep the worker independent of the fetcher: after a watchdog timeout it may
+	// finish late, but it can only return its page through the buffered channel.
+	bctx := f.ctx
+	cachedPage := f.workPage
+	avoidExistingPages := f.avoidExistingPages
+	cfg := f.cfg
 	if bctx == nil {
 		return nil, fmt.Errorf("trace screenshot: %w", errNoBrowserContext)
 	}
 
 	type result struct {
-		png []byte
-		err error
+		png  []byte
+		page playwright.Page
+		err  error
 	}
 	done := make(chan result, 1) // buffered so an abandoned worker can still exit
 	go func() {
 		var r result
 		defer func() {
 			if recovered := recover(); recovered != nil {
-				r = result{err: fmt.Errorf("trace screenshot panicked (target closed): %v", recovered)}
+				r.png = nil
+				r.err = fmt.Errorf("trace screenshot panicked (target closed): %v", recovered)
 			}
 			done <- r
 		}()
 
-		page, err := bctx.NewPage()
+		page, acquired, err := acquireWorkPage(bctx, cachedPage, avoidExistingPages)
 		if err != nil {
-			r.err = fmt.Errorf("trace screenshot new page: %w", err)
+			r.err = fmt.Errorf("trace screenshot work page: %w", err)
 			return
 		}
-		defer func() { _ = page.Close() }()
+		r.page = page
+		if acquired {
+			minimizeCDPWorkPage(cfg, bctx, page)
+		}
 
-		gotoTimeout := float64(f.cfg.fetchTimeout / time.Millisecond)
+		gotoTimeout := float64(cfg.fetchTimeout / time.Millisecond)
 		if gotoTimeout < 45000 {
 			gotoTimeout = 45000
 		}
@@ -340,6 +499,9 @@ func (f *cdpFetcher) screenshot(ctx context.Context, url string) ([]byte, error)
 	defer timer.Stop()
 	select {
 	case r := <-done:
+		if r.page != nil {
+			f.workPage = r.page
+		}
 		return r.png, r.err
 	case <-timer.C:
 		log.Printf("[cdp] screenshot exceeded the %s watchdog (%s) — abandoning the call", f.watchdog(), url)
