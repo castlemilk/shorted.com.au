@@ -393,6 +393,199 @@ func TestServerEnqueue_ClosedJobNeverReopened_Integration(t *testing.T) {
 	}
 }
 
+// TestExpiredOpenDispatchIDs_Integration: only expired open jobs are selected, in job id
+// order so the caller's purge batches are deterministic.
+func TestExpiredOpenDispatchIDs_Integration(t *testing.T) {
+	pool := openServerTestPool(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO crawl_dispatch (job_id, run_id, selection, suburb, state, postcode, source, expires_at, closed_at) VALUES
+		('expired-z', 'r', 'delta', 'A', 'VIC', '3000', 'rea', now() - interval '2 hours', NULL),
+		('expired-a', 'r', 'delta', 'A', 'VIC', '3000', 'rea', now() - interval '1 hour', NULL),
+		('closed',    'r', 'delta', 'A', 'VIC', '3000', 'rea', now() - interval '3 hours', now() - interval '2 hours'),
+		('unexpired', 'r', 'delta', 'A', 'VIC', '3000', 'rea', now() + interval '1 hour', NULL)`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	ids, err := expiredOpenDispatchIDs(ctx, pool)
+	if err != nil {
+		t.Fatalf("expiredOpenDispatchIDs: %v", err)
+	}
+	if got, want := strings.Join(ids, ","), "expired-a,expired-z"; got != want {
+		t.Fatalf("ids = %v, want [%s]", ids, want)
+	}
+}
+
+func TestExpiredOpenDispatchIDs_EmptyIsNonNil_Integration(t *testing.T) {
+	pool := openServerTestPool(t)
+	ids, err := expiredOpenDispatchIDs(context.Background(), pool)
+	if err != nil {
+		t.Fatalf("expiredOpenDispatchIDs: %v", err)
+	}
+	if ids == nil || len(ids) != 0 {
+		t.Fatalf("ids = %#v, want a non-nil empty slice", ids)
+	}
+}
+
+// TestServerEnqueueLock_SerializesDeltaFullSmoke_Integration: all enqueue selections use
+// one transaction-scoped lock. A contender times out while the first transaction holds it,
+// then succeeds after the first commits or rolls back.
+func TestServerEnqueueLock_SerializesDeltaFullSmoke_Integration(t *testing.T) {
+	for _, tc := range []struct {
+		selection string
+		rollback  bool
+	}{
+		{selection: "delta", rollback: false},
+		{selection: "full", rollback: true},
+		{selection: "smoke", rollback: false},
+	} {
+		t.Run(tc.selection, func(t *testing.T) {
+			pool := openServerTestPool(t)
+			ctx := context.Background()
+			first, err := lockServerEnqueue(ctx, pool)
+			if err != nil {
+				t.Fatalf("first lock: %v", err)
+			}
+			defer func() { _ = first.Rollback(context.Background()) }()
+
+			blockedCtx, cancelBlocked := context.WithTimeout(ctx, 250*time.Millisecond)
+			defer cancelBlocked()
+			started := make(chan struct{})
+			blocked := make(chan error, 1)
+			go func() {
+				close(started)
+				tx, err := lockServerEnqueue(blockedCtx, pool)
+				if err == nil {
+					_ = tx.Rollback(context.Background())
+				}
+				blocked <- err
+			}()
+			<-started
+			select {
+			case err := <-blocked:
+				if !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("second lock error = %v, want context deadline while first holds the lock", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("second lock did not return after its context deadline")
+			}
+
+			if tc.rollback {
+				err = first.Rollback(ctx)
+			} else {
+				err = first.Commit(ctx)
+			}
+			if err != nil {
+				t.Fatalf("release first lock: %v", err)
+			}
+
+			retryCtx, cancelRetry := context.WithTimeout(ctx, 5*time.Second)
+			defer cancelRetry()
+			second, err := lockServerEnqueue(retryCtx, pool)
+			if err != nil {
+				t.Fatalf("second lock after release: %v", err)
+			}
+			if err := second.Rollback(context.Background()); err != nil {
+				t.Fatalf("release second lock: %v", err)
+			}
+		})
+	}
+}
+
+// extendDispatchUnderServerLock models another delta/full writer. The lock transaction
+// holds only the advisory lock; the ledger write uses the normal per-batch pool path.
+func extendDispatchUnderServerLock(ctx context.Context, pool *pgxpool.Pool) error {
+	tx, err := lockServerEnqueue(ctx, pool)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	jobs := []crawlEnqueueInput{{Kind: "housing", Suburb: "Richmond", State: "VIC", Postcode: "3121", Source: "rea", Tier: "listings"}}
+	got := []enqueueTargetItem{{JobID: "job-expired", Suburb: "Richmond", State: "VIC", Postcode: "3121", Source: "rea"}}
+	run := testRun("delta", 40, 72*time.Hour)
+	if err := writeDispatchRows(ctx, pool, jobs, got, run, run.Now.Add(run.TTL)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// TestServerEnqueueLock_ExpiryReadToPruneExcludesWriter_Integration: once an enqueue has
+// locked and read the expired snapshot, another writer cannot refresh one of those rows
+// while the prune request is still in flight.
+func TestServerEnqueueLock_ExpiryReadToPruneExcludesWriter_Integration(t *testing.T) {
+	pool := openServerTestPool(t)
+	ctx := context.Background()
+	expires := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO crawl_dispatch (job_id, run_id, selection, suburb, state, postcode, source, expires_at)
+		VALUES ('job-expired', 'delta-old', 'delta', 'Richmond', 'VIC', '3121', 'rea', $1)`, expires); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	first, err := lockServerEnqueue(ctx, pool)
+	if err != nil {
+		t.Fatalf("first lock: %v", err)
+	}
+	defer func() { _ = first.Rollback(context.Background()) }()
+	ids, err := expiredOpenDispatchIDs(ctx, pool)
+	if err != nil || strings.Join(ids, ",") != "job-expired" {
+		t.Fatalf("expiry read ids = %v, err = %v; want job-expired", ids, err)
+	}
+
+	pruneStarted := make(chan struct{})
+	finishPrune := make(chan struct{})
+	pruneDone := make(chan struct{})
+	go func() {
+		close(pruneStarted)
+		<-finishPrune // stands in for the blocking targeted prune HTTP request
+		close(pruneDone)
+	}()
+	<-pruneStarted
+
+	writerCtx, cancelWriter := context.WithTimeout(ctx, 250*time.Millisecond)
+	defer cancelWriter()
+	writerStarted := make(chan struct{})
+	writerResult := make(chan error, 1)
+	go func() {
+		close(writerStarted)
+		writerResult <- extendDispatchUnderServerLock(writerCtx, pool)
+	}()
+	<-writerStarted
+	var writerErr error
+	select {
+	case writerErr = <-writerResult:
+	case <-time.After(5 * time.Second):
+		t.Fatal("expiry writer did not return after its context deadline")
+	}
+	unchanged, _ := readDispatch(t, pool, "job-expired")
+
+	close(finishPrune)
+	select {
+	case <-pruneDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("simulated prune did not finish")
+	}
+	if !errors.Is(writerErr, context.DeadlineExceeded) {
+		t.Fatalf("writer error = %v, want context deadline while prune holds the enqueue lock", writerErr)
+	}
+	if !unchanged.Expires.Equal(expires) {
+		t.Fatalf("writer changed expiry during prune from %s to %s", expires, unchanged.Expires)
+	}
+
+	if err := first.Rollback(ctx); err != nil {
+		t.Fatalf("release prune lock: %v", err)
+	}
+	retryCtx, cancelRetry := context.WithTimeout(ctx, 5*time.Second)
+	defer cancelRetry()
+	if err := extendDispatchUnderServerLock(retryCtx, pool); err != nil {
+		t.Fatalf("writer after prune lock release: %v", err)
+	}
+	refreshed, _ := readDispatch(t, pool, "job-expired")
+	if !refreshed.Expires.After(expires) {
+		t.Fatalf("expiry = %s after lock release, want a refresh past %s", refreshed.Expires, expires)
+	}
+}
+
 // TestServerEnqueue_RefusedWritesNothing_Integration: a refusal from BrandBrain (401 or a
 // persistent 5xx) exits with an error, writes no ledger row and no status row.
 func TestServerEnqueue_RefusedWritesNothing_Integration(t *testing.T) {

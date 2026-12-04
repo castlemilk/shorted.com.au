@@ -436,11 +436,25 @@ func runServerEnqueue(ctx context.Context, pool *pgxpool.Pool, opts serverEnqueu
 // as expired in hours, not after the scheduled jobs' three days.
 const smokeDispatchTTL = 6 * time.Hour
 
-// smokeAdvisoryLock names the transaction-scoped advisory lock that serialises smoke runs. The lock
-// is taken before the target is chosen and held until the ledger rows commit, so two smokes can
-// never pick the same suburb or interleave their writes. A transaction lock works through the
-// transaction pooler (port 6543), which the server's DATABASE_URL is.
-const smokeAdvisoryLock = "hashtext('crawl-smoke')"
+// serverEnqueueAdvisoryLock serialises delta, full and smoke enqueues with the expiry read and
+// targeted prune. The transaction lock works through the transaction pooler (port 6543), which the
+// server's DATABASE_URL is. Keep the smoke name as an alias for its existing lock tests.
+const serverEnqueueAdvisoryLock = "hashtext('crawl-server-enqueue')"
+const smokeAdvisoryLock = serverEnqueueAdvisoryLock
+
+// lockServerEnqueue holds only the shared advisory lock. Dispatch writes keep using their own
+// per-batch transactions on the pool while this transaction remains open.
+func lockServerEnqueue(ctx context.Context, pool *pgxpool.Pool) (pgx.Tx, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock("+serverEnqueueAdvisoryLock+")"); err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, err
+	}
+	return tx, nil
+}
 
 // runSmokeEnqueue is -selection smoke: enqueue ONE catalog suburb, for both portals, at
 // smokeEnqueuePriority, under a run id the caller chose (the admin smoke tool) or a generated one.
