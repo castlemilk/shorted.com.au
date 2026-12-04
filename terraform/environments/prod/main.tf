@@ -481,9 +481,10 @@ module "house_price_collector" {
   # housing cache busting after a crawl-driven MV refresh.
   manage_revalidation_secret = true
 
-  # Retire the portal sighting alarm with its producers. Continue view finalization.
+  # Keep the recovered residential producers and portal sighting alarm enabled.
+  # Continue view finalization independently of the residential schedules.
   server_schedules_paused            = false
-  residential_crawl_schedules_paused = true
+  residential_crawl_schedules_paused = false
 
   depends_on = [
     google_project_service.required_apis,
