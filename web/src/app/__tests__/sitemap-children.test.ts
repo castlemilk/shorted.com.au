@@ -48,6 +48,24 @@ describe("sitemap children", () => {
     );
   });
 
+  // Cloudflare challenges a non-verified client on any .xml path the SBFM skip
+  // rule does not name, so a child missing from the rule is 403 to every
+  // crawler Cloudflare has not verified, with nothing failing in the app. The
+  // rule names each child by exact path (never a "/sitemap-" prefix);
+  // terraform/modules/cloudflare-edge/security-skip-expression.test.mjs
+  // evaluates the expression itself.
+  it("names every child, and nothing else, in the Cloudflare bot-challenge skip rule", () => {
+    const edgeRules = fs.readFileSync(
+      path.join(process.cwd(), "..", "terraform", "modules", "cloudflare-edge", "main.tf"),
+      "utf8",
+    );
+    const skipped = [
+      ...edgeRules.matchAll(/http\.request\.uri\.path eq "\/(sitemap-[^"]+)"/g),
+    ].map((m) => m[1]);
+
+    expect(skipped.sort()).toEqual([...SITEMAP_CHILDREN].sort());
+  });
+
   it("advertises every child in robots.txt", async () => {
     const body = await robotsTxt().text();
 
