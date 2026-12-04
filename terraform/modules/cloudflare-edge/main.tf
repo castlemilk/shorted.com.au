@@ -408,6 +408,14 @@ resource "cloudflare_workers_route" "api" {
   script  = cloudflare_workers_script.edge_cache.id
 }
 
+# Browser stock charts use a same-origin GET. The Worker applies both public
+# rate limits and serves the API's cache directly, avoiding the Vercel rewrite.
+resource "cloudflare_workers_route" "web_stock_reads" {
+  zone_id = var.cloudflare_zone_id
+  pattern = "https://shorted.com.au/edge/v1/stock/*"
+  script  = cloudflare_workers_script.edge_cache.id
+}
+
 # Only the nine public map documents share HTML across client-selected filters.
 # More specific no-script routes keep suburb and council pages off this Worker.
 locals {

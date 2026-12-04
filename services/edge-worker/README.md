@@ -1,7 +1,9 @@
 # Shorted Edge Worker
 
 Cloudflare Worker fronting **both** `api.shorted.com.au` (multi-tier caching
-proxy) and `shorted.com.au` (transparent proxy to Vercel).
+proxy) and `shorted.com.au`. Anonymous same-origin stock chart GETs reuse the
+API's public cache after both rate limits, avoiding the Vercel rewrite. Other
+requests on that route retain their original frontend handling.
 
 | File | Purpose |
 |---|---|
@@ -615,7 +617,9 @@ use their original representation. Suburb and council paths have no-script
 routes so those visits incur no Worker invocation.
 
 Measure hits per eligible navigation in Workers Analytics Engine. Count bypasses
-separately to see how much total traffic the optimization reaches. Compare
+separately to see how much total traffic the optimization reaches. Unpublished
+requests include a `blob2` reason for rejected response headers or document
+contents, origin errors, or the one-minute retry cooldown. Compare
 Vercel origin requests on these nine paths over equal traffic windows. A first
 fill that cannot be published falls back to the original request and the Worker
 suppresses further fill attempts for one minute in that location.

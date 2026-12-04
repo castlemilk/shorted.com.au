@@ -138,6 +138,45 @@ function isPrewarmKey(key) {
   return typeof key === "string" && key.startsWith(KV_PREFIX);
 }
 
+test("anonymous website charts reuse the API's public cache without a Vercel request", async () => {
+  const website = "https://shorted.com.au";
+  const path = "/edge/v1/stock/SHR9/data?period=1m";
+  await withEdge(jsonOrigin, async ({ send, state }) => {
+    const direct = await send(new Request(API + path));
+    assert.equal(direct.status, 200);
+    const chart = await send(new Request(website + path));
+    assert.equal(await chart.text(), await direct.text());
+    assert.ok(["HOT", "HIT", "KV"].includes(chart.headers.get("X-Shorted-Cache")));
+    assert.equal(state.originCalls.length, 1);
+    assert.ok(state.originCalls[0].url.startsWith(ORIGIN + "/"));
+    for (const original of [
+      new Request(website + path, { headers: { cookie: "session=fixture" } }),
+      new Request(website + path, { headers: { authorization: "Bearer fixture" } }),
+      new Request(website + path, { headers: { range: "bytes=0-9" } }),
+      new Request(website + path, { method: "HEAD" }),
+      new Request(website + path + "&asOf=2025-03-01"),
+      new Request(website + "/edge/v1/stock/SHR9/news"),
+    ]) {
+      await send(original);
+      assert.equal(state.originCalls.at(-1).url, original.url);
+    }
+  });
+});
+
+test("website chart reads enforce browser and API limits before reading the cache", async () => {
+  await withEdge(jsonOrigin, async ({ send, state, env }) => {
+    const checks = [];
+    env.EDGE_RATE_LIMIT_ENABLED = "true";
+    env.BROWSER_ANON_BURST_RATE_LIMITER = { limit() { checks.push("browser"); return { success: true }; } };
+    env.ANON_BURST_RATE_LIMITER = { limit() { checks.push("api"); return { success: false }; } };
+    const response = await send(new Request("https://shorted.com.au/edge/v1/stock/BHP/data?period=1m"));
+    assert.equal(response.status, 429);
+    assert.deepEqual(checks, ["browser", "api"]);
+    assert.equal(state.originCalls.length, 0);
+    assert.equal(state.kvReads.length, 0);
+  });
+});
+
 test("non-allowlisted paths pass through every tier, whatever headers they carry", async () => {
   const path = "/shorts.v1alpha1.ExampleService/UpdateExample";
   const body = JSON.stringify({ item: "same-body" });

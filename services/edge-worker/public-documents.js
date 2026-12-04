@@ -12,12 +12,15 @@ const documentHeaders = new Set([
   "accept", "accept-encoding", "accept-language", "connection", "host", "priority", "referer", "user-agent",
   "upgrade-insecure-requests", "sec-fetch-dest", "sec-fetch-mode", "sec-fetch-site", "sec-fetch-user",
   "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform",
-  "cdn-loop", "cf-connecting-ip", "cf-ipcountry", "cf-ray", "cf-visitor", "x-forwarded-proto", "x-forwarded-for",
+  "cdn-loop", "cf-connecting-ip", "cf-ipcountry", "cf-ray", "cf-visitor", "x-forwarded-proto", "x-forwarded-for", "x-real-ip",
 ]);
 
 function eligible(request, url, filters) {
   if (request.method !== "GET" || url.origin !== "https://shorted.com.au") return false;
   const headers = request.headers;
+  // Cloudflare supplies both on production navigations. Neither is forwarded
+  // on a canonical fill. A conflicting IP hint stays with the original request.
+  if (headers.has("x-real-ip") && headers.get("x-real-ip") !== headers.get("cf-connecting-ip")) return false;
   if (!headers.get("accept")?.split(",").some(type => type.trim().toLowerCase() === "text/html")) return false;
   if (headers.has("sec-fetch-dest") && headers.get("sec-fetch-dest") !== "document") return false;
   for (const name of headers.keys()) if (!documentHeaders.has(name)) return false;
@@ -117,9 +120,9 @@ export default {
     const url = new URL(request.url);
     const isHousing = housing.test(url.pathname);
     if (!isHousing && url.pathname !== "/ownership/connections") return fetch(request);
-    function record(outcome) {
+    function record(outcome, reason) {
       try {
-        env.DOCUMENT_CACHE?.writeDataPoint({ indexes: [url.pathname], blobs: [outcome] });
+        env.DOCUMENT_CACHE?.writeDataPoint({ indexes: [url.pathname], blobs: reason ? [outcome, reason] : [outcome] });
       } catch {
         // A telemetry failure must not fail the navigation.
       }
@@ -137,7 +140,7 @@ export default {
       cache = await caches.open("shorted-public-documents-v1");
       const existing = await cache.match(key);
       if (existing?.status === 204) {
-        record("unpublished");
+        record("unpublished", "cooldown");
         return fetch(request);
       }
       if (existing) {
@@ -166,10 +169,12 @@ export default {
       headers: { accept: "text/html", "user-agent": "Shorted-Public-Documents/1.0" },
       redirect: "manual",
     });
+    let rejection = "headers";
     try {
       const response = await fetch(canonical);
       const ttl = publishedTTL(response, isHousing);
       if (ttl) {
+        rejection = "document";
         const body = await publishedBody(response, isHousing ? "housing-state-v1" : "ownership-connections-v1");
         if (body) {
           const headers = new Headers(response.headers);
@@ -190,6 +195,7 @@ export default {
         await response.body?.cancel();
       }
     } catch {
+      rejection = "origin-error";
       // An origin or stream error during the cache fill must not break the page.
     }
     // During outages and while an older ISR deployment is serving, retry the
@@ -197,7 +203,7 @@ export default {
     ctx.waitUntil(cache.put(key, new Response(null, {
       status: 204, headers: { "cache-control": "public, max-age=60" },
     })).catch(() => record("write-error")));
-    record("unpublished");
+    record("unpublished", rejection);
     return fetch(request);
   },
 };

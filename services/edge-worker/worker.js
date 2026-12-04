@@ -407,13 +407,18 @@ const worker = {
       if (browserLimited) {
         return withEdgeAnalytics(request, env, browserLimited, "edge-ratelimit", 0, started);
       }
-      return withEdgeAnalytics(request, env, proxyFrontend(request, env, FRONTEND_ORIGIN), "frontend", 0, started);
+      if (hostname !== FRONTEND_HOST || !isAnonymousStockChart(request, url)) {
+        return withEdgeAnalytics(request, env, proxyFrontend(request, env, FRONTEND_ORIGIN), "frontend", 0, started);
+      }
+      // This exact public read used to go through a Vercel rewrite to the API.
+      // Keep its API ceiling and use the same cache key as a direct API read.
+      url.hostname = API_HOST;
     }
 
     // --- 0.25. EDGE RATE LIMIT: origin-protection ceilings for the API host.
     // Runs before any cache lookup or origin fetch so a limited request costs
     // nothing downstream.
-    const limited = await enforceEdgeRateLimit(request, env, path, hostname);
+    const limited = await enforceEdgeRateLimit(request, env, path, url.hostname);
     if (limited) {
       return withEdgeAnalytics(request, env, limited, "edge-ratelimit", 0, started);
     }
@@ -469,7 +474,7 @@ const worker = {
     // --- 0.5. PUBLIC EDGE READS: GET facade over public Connect RPC reads
     // The frontend can call these as normal GETs while the worker reuses the
     // same POST RPC cache keys that prewarm.js populates in KV.
-    if (hostname === API_HOST && path.startsWith(EDGE_READ_PREFIX)) {
+    if (url.hostname === API_HOST && path.startsWith(EDGE_READ_PREFIX)) {
       return withEdgeAnalytics(
         request,
         env,
@@ -2282,6 +2287,17 @@ function writeEdgeEventDataPoint(env, event) {
   } catch (_) {
     // Analytics Engine is a nice-to-have; the JSON line already landed.
   }
+}
+
+const originalChartRequestHeaders = [
+  "authorization", "proxy-authorization", "cookie", "x-api-key", "x-user-id", "x-internal-secret",
+  "range", "if-range", "if-match", "if-none-match", "if-modified-since", "if-unmodified-since", "cache-control", "pragma",
+];
+
+function isAnonymousStockChart(request, url) {
+  if (request.method !== "GET" || !/^\/edge\/v1\/stock\/[A-Z0-9.-]{1,16}\/data$/.test(url.pathname)) return false;
+  if (url.search && (url.searchParams.size !== 1 || !url.searchParams.has("period"))) return false;
+  return !originalChartRequestHeaders.some(name => request.headers.has(name));
 }
 
 async function handlePublicEdgeRead(request, url, env, ctx, defaults, shortsApiOrigin, marketDataOrigin) {
