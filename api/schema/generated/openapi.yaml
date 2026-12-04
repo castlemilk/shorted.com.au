@@ -7568,14 +7568,14 @@ components:
         tradeType:
           type: string
           title: trade_type
-          description: '''buy'', ''sell'', ''exercise_options'' (proto string)'
+          description: '''buy'', ''sell'', ''exercise_options'', or ''other'' (proto string)'
         sharesTraded:
           type:
             - integer
             - string
           title: shares_traded
           format: int64
-          description: (proto int64)
+          description: quantity of the disclosed security (proto int64)
         pricePerShare:
           type: number
           title: price_per_share
@@ -7594,6 +7594,23 @@ components:
           type: string
           title: announcement_url
           description: (proto string)
+        securityClass:
+          type: string
+          title: security_class
+          description: (proto string)
+        changeDescription:
+          type: string
+          title: change_description
+          description: (proto string)
+        filingId:
+          type: string
+          title: filing_id
+          description: (proto string)
+        formPage:
+          type: integer
+          title: form_page
+          format: int32
+          description: (proto int32)
       title: DirectorTrade
       additionalProperties: false
       description: A single director trade record

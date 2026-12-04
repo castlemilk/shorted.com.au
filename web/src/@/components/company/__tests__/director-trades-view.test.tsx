@@ -25,7 +25,7 @@ describe("DirectorTradesView", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Director trades" })).toBeInTheDocument();
     expect(
       screen.getAllByRole("columnheader").map((header) => header.textContent),
-    ).toEqual(["Date", "Director", "Type", "Shares", "Price", "Value", ""]);
+    ).toEqual(["Date", "Director", "Type", "Quantity", "Price", "Value", ""]);
     const rows = screen.getAllByRole("row");
     expect(rows).toHaveLength(2);
     const cells = within(rows[1]!).getAllByRole("cell");

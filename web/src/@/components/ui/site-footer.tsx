@@ -170,6 +170,7 @@ const SiteFooter = ({ copyrightYear }: { copyrightYear: number }) => {
           <div className="col-span-2 md:col-span-1">
             <Link
               href="/"
+              prefetch={false}
               className="mb-4 inline-flex items-center gap-2 transition-opacity hover:opacity-80"
             >
               <Icons.logo className="h-6 w-6" />

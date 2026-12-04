@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element, jsx-a11y/alt-text */
 import { ImageResponse } from "next/og";
+import { compactSocialPng } from "@/lib/og/compact-png";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getStock } from "~/app/actions/getStock";
@@ -107,7 +108,7 @@ export default async function Image({
   // "0.0%" (the page's one rule, ~/@/lib/stocks/short-percent).
   const shortPct = shortPercentFigure(stockData?.percentageShorted, 1) ?? "N/A";
 
-  return new ImageResponse(
+  const rendered = new ImageResponse(
     (
       <div
         style={{
@@ -333,4 +334,5 @@ export default async function Image({
       ...size,
     },
   );
+  return compactSocialPng(rendered);
 }

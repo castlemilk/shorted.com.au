@@ -231,12 +231,16 @@ message DirectorTrade {
   string id = 1;
   string stock_code = 2;
   string director_name = 3;
-  string trade_type = 4;          // 'buy', 'sell', 'exercise_options'
-  int64 shares_traded = 5;
+  string trade_type = 4;          // 'buy', 'sell', 'exercise_options', or 'other'
+  int64 shares_traded = 5;       // quantity of the disclosed security
   double price_per_share = 6;
   double total_value = 7;
   string trade_date = 8;          // YYYY-MM-DD
   string announcement_url = 9;
+  string security_class = 10;
+  string change_description = 11;
+  string filing_id = 12;
+  int32 form_page = 13;
 }
 
 // Request for GetDirectorTrades RPC

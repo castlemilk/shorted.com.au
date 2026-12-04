@@ -399,10 +399,7 @@ resource "cloudflare_workers_script" "edge_cache" {
 }
 
 # =============================================================================
-# Worker routes — attach worker to both API and frontend domains
-# The worker checks hostname internally and routes accordingly:
-#   - api.shorted.com.au/* -> Shorts API origin (with edge caching)
-#   - shorted.com.au/*     -> Vercel frontend (DDoS + WAF + real client IP forwarded)
+# Worker route for the API gateway
 # =============================================================================
 
 resource "cloudflare_workers_route" "api" {
@@ -411,9 +408,57 @@ resource "cloudflare_workers_route" "api" {
   script  = cloudflare_workers_script.edge_cache.id
 }
 
-# NOTE: shorted.com.au/* worker route is managed outside Terraform due to
-# cloudflare/provider#4395 (import returns empty ID). The route already
-# exists in Cloudflare and forwards frontend traffic through the worker.
+# Browser stock charts use a same-origin GET. The Worker applies both public
+# rate limits and serves the API's cache directly, avoiding the Vercel rewrite.
+resource "cloudflare_workers_route" "web_stock_reads" {
+  zone_id = var.cloudflare_zone_id
+  pattern = "https://shorted.com.au/edge/v1/stock/*"
+  script  = cloudflare_workers_script.edge_cache.id
+}
+
+# Only the nine public map documents share HTML across client-selected filters.
+# More specific no-script routes keep suburb and council pages off this Worker.
+locals {
+  public_map_documents = toset([
+    "housing/act", "housing/nsw", "housing/nt", "housing/qld",
+    "housing/sa", "housing/tas", "housing/vic", "housing/wa", "ownership/connections",
+  ])
+}
+
+resource "cloudflare_workers_kv_namespace" "public_documents" {
+  account_id = data.cloudflare_zone.shorted.account.id
+  title      = "shorted-public-documents-${var.environment}"
+}
+
+resource "cloudflare_workers_script" "public_documents" {
+  account_id         = data.cloudflare_zone.shorted.account.id
+  script_name        = "${var.worker_name}-public-documents"
+  main_module        = "public-documents.js"
+  compatibility_date = "2026-01-15"
+  content            = file("${path.module}/../../../services/edge-worker/public-documents.js")
+  bindings = [{
+    type    = "analytics_engine"
+    name    = "DOCUMENT_CACHE"
+    dataset = "shorted_document_cache_${var.environment}"
+    }, {
+    type         = "kv_namespace"
+    name         = "PUBLIC_DOCUMENTS"
+    namespace_id = cloudflare_workers_kv_namespace.public_documents.id
+  }]
+}
+
+resource "cloudflare_workers_route" "public_documents" {
+  for_each = local.public_map_documents
+  zone_id  = var.cloudflare_zone_id
+  pattern  = "https://shorted.com.au/${each.key}*"
+  script   = cloudflare_workers_script.public_documents.id
+}
+
+resource "cloudflare_workers_route" "document_descendants" {
+  for_each = local.public_map_documents
+  zone_id  = var.cloudflare_zone_id
+  pattern  = "https://shorted.com.au/${each.key}/*"
+}
 
 # =============================================================================
 # KV Namespace — globally distributed cache for pre-warmed responses
@@ -485,8 +530,70 @@ resource "cloudflare_workers_cron_trigger" "prewarm" {
 # Order matters: more specific rules must come first.
 # =============================================================================
 
+# Only the published stock and state/suburb social cards have this origin
+# contract. Stock metadata also publishes a short p= data version. It stays
+  # in the default cache key. Next navigation and session-bearing requests keep the
+# HTML bypass. Cloudflare wildcards can span slashes, so bound path depth.
+locals {
+  social_card_request = trimspace(<<-EXPR
+    http.host eq "shorted.com.au" and http.request.method in {"GET" "HEAD"} and
+    (http.request.uri.query eq "" or (starts_with(http.request.uri.path, "/shorts/") and starts_with(http.request.uri.query, "p=") and
+      len(http.request.uri.query) le 9 and not http.request.uri.query contains "&" and not http.request.uri.query contains ";" and
+      not http.request.uri.query contains "%" and all(http.request.uri.args.names[*] eq "p"))) and
+    ((http.request.uri.path strict wildcard "/shorts/*/opengraph-image" and not http.request.uri.path strict wildcard "/shorts/*/*/opengraph-image") or
+     (http.request.uri.path strict wildcard "/housing/*/*/opengraph-image" and not http.request.uri.path strict wildcard "/housing/*/*/*/opengraph-image")) and
+    not http.request.uri.path contains "." and not http.request.uri.path contains "%" and not http.request.uri.path contains "//" and
+    http.cookie eq "" and len(http.request.headers.names) le 32 and not any(lower(http.request.headers.names[*])[*] in {"cookie" "authorization" "rsc" "next-action" "next-router-state-tree" "next-router-prefetch" "next-router-segment-prefetch" "x-nextjs-data" "x-vercel-protection-bypass" "x-prerender-revalidate"})
+  EXPR
+  )
+  # Vercel publishes these PNGs with a year-long immutable browser lifetime.
+  # Accept only that observed response contract. A future change fails closed.
+  published_social_card = trimspace(<<-EXPR
+    http.response.code eq 200 and any(http.response.headers["content-type"][*] eq "image/png") and
+    any(http.response.headers["cache-control"][*] eq "public, immutable, no-transform, max-age=31536000") and
+    all(http.response.headers["cache-control"][*] eq "public, immutable, no-transform, max-age=31536000") and
+    not any(lower(http.response.headers.names[*])[*] in {"set-cookie" "content-range" "cf-mitigated" "cdn-cache-control" "cloudflare-cdn-cache-control" "vercel-cdn-cache-control"}) and
+    all(http.response.headers["vary"][*] in {"rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch" "Accept-Encoding"})
+  EXPR
+  )
+}
+
+resource "cloudflare_ruleset" "social_card_responses" {
+  count       = var.cache_rules_enabled ? 1 : 0
+  zone_id     = var.cloudflare_zone_id
+  name        = "shorted-social-card-cache"
+  description = "Cache published public social card images for one hour"
+  kind        = "zone"
+  phase       = "http_response_cache_settings"
+
+  rules = [
+    {
+      ref         = "published_social_card_ttl"
+      action      = "set_cache_control"
+      expression  = "(${local.social_card_request}) and (${local.published_social_card})"
+      description = "Limit published social card freshness at Cloudflare"
+      enabled     = true
+      action_parameters = {
+        s_maxage = { operation = "set", value = 3600, cloudflare_only = true }
+      }
+    },
+    {
+      ref         = "unpublished_social_card_no_store"
+      action      = "set_cache_control"
+      expression  = "(${local.social_card_request}) and not (${local.published_social_card})"
+      description = "Keep every other social card response out of cache"
+      enabled     = true
+      action_parameters = {
+        no_store = { operation = "set", cloudflare_only = true }
+      }
+    }
+  ]
+}
+
 resource "cloudflare_ruleset" "cache_rules" {
   count = var.cache_rules_enabled ? 1 : 0
+
+  depends_on = [cloudflare_ruleset.social_card_responses]
 
   zone_id     = var.cloudflare_zone_id
   name        = "shorted-cache-rules"
@@ -728,6 +835,18 @@ resource "cloudflare_ruleset" "cache_rules" {
       enabled     = true
       action_parameters = {
         cache = false
+      }
+    },
+    {
+      ref         = "cache_public_social_cards"
+      action      = "set_cache_settings"
+      expression  = local.social_card_request
+      description = "Cache canonical anonymous social card images"
+      enabled     = true
+      action_parameters = {
+        cache       = true
+        edge_ttl    = { mode = "bypass_by_default" }
+        browser_ttl = { mode = "respect_origin" }
       }
     }
   ]
