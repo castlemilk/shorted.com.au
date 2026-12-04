@@ -217,6 +217,22 @@ type CrawlScheduleOut = housingcrawlstatus.Schedule
 // CrawlStatusInput takes no arguments: the answer is the whole crawl.
 type CrawlStatusInput struct{}
 
+type crawlStatusTimeContextKey struct{}
+
+// WithCrawlStatusTime attaches an immutable fixed clock to one MCP request.
+// Transport tests use it to prove parity without mutating package-global time;
+// requests without it retain the production UTC wall clock.
+func WithCrawlStatusTime(ctx context.Context, now time.Time) context.Context {
+	return context.WithValue(ctx, crawlStatusTimeContextKey{}, now.UTC())
+}
+
+func crawlStatusNow(ctx context.Context) time.Time {
+	if now, ok := ctx.Value(crawlStatusTimeContextKey{}).(time.Time); ok && !now.IsZero() {
+		return now.UTC()
+	}
+	return time.Now().UTC()
+}
+
 func crawlStatusTool() AdminTool {
 	t := AdminTool{Name: CrawlStatusTool, Scope: ScopeCrawlRead}
 	t.register = func(server *sdk.Server, op AdminOperator) {
@@ -234,7 +250,7 @@ func crawlStatusTool() AdminTool {
 			}
 			ctx, cancel := context.WithTimeout(ctx, crawlTimeout)
 			defer cancel()
-			out := crawlStatus(ctx, op, tokenUserID(req), time.Now().UTC())
+			out := crawlStatus(ctx, op, tokenUserID(req), crawlStatusNow(ctx))
 			rigCount, queueCells, dispatchOpen := "unknown", "unknown", "unknown"
 			if out.Rigs != nil {
 				rigCount = strconv.Itoa(len(out.Rigs))
@@ -253,82 +269,22 @@ func crawlStatusTool() AdminTool {
 	return t
 }
 
-// crawlStatus only resolves transport dependencies; the canonical package owns
-// source independence, section assembly and all projection logic.
+// crawlStatusDependencySource is the narrow transport seam implemented by the
+// services-side adminMCPSource. Keeping the interface here avoids an mcp ->
+// services import cycle while ensuring both transports call the same builder.
+type crawlStatusDependencySource interface {
+	HousingCrawlDependencies(ctx context.Context, userID string) housingcrawlstatus.Dependencies
+}
+
+// crawlStatus consumes the same resolved sources as admin HTTP. The canonical
+// package owns source independence, section assembly and all projection logic.
 func crawlStatus(ctx context.Context, op AdminCrawlOpsOperator, userID string, now time.Time) CrawlStatusOutput {
-	deps := housingcrawlstatus.Dependencies{Scheduler: op}
-	if fleet := op.CrawlFleet(ctx, userID); fleet != nil {
-		deps.Rigs = fleet
-		deps.Queue = fleet
-	}
-	statusStore := op.CrawlStatus()
-	ops := op.CrawlOps()
-	if statusStore != nil {
-		deps.Catalog = statusStore
-	}
-	if statusStore != nil || ops != nil {
-		deps.Ingest = crawlStatusIngest{status: statusStore, ops: ops}
+	var deps housingcrawlstatus.Dependencies
+	if source, ok := op.(crawlStatusDependencySource); ok {
+		deps = source.HousingCrawlDependencies(ctx, userID)
 	}
 	ttl := housingcrawl.DeltaTTL(os.Getenv("CRAWL_DELTA_TTL_HOURS"))
 	return housingcrawlstatus.Read(ctx, deps, now, ttl)
-}
-
-// crawlStatusIngest adapts the two separately wired store views without adding
-// any status semantics. Missing views become errors and therefore null fields.
-type crawlStatusIngest struct {
-	status shortsstore.CrawlStatusAdminStore
-	ops    CrawlOpsStore
-}
-
-func (r crawlStatusIngest) CrawlDispatchStatus(ctx context.Context) (int64, int64, int64, error) {
-	if r.status == nil {
-		return 0, 0, 0, errCrawlLedgerUnavailable
-	}
-	return r.status.CrawlDispatchStatus(ctx)
-}
-
-func (r crawlStatusIngest) CrawlLatestAcceptedReceipt(ctx context.Context) (time.Time, bool, error) {
-	if r.status == nil {
-		return time.Time{}, false, errCrawlLedgerUnavailable
-	}
-	return r.status.CrawlLatestAcceptedReceipt(ctx)
-}
-
-func (r crawlStatusIngest) ReceiptGroups(ctx context.Context, since time.Time) ([]housingcrawlstatus.ReceiptGroup, error) {
-	if r.ops == nil {
-		return nil, errCrawlLedgerUnavailable
-	}
-	groups, err := r.ops.ReceiptGroups(ctx, since, "", nil)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]housingcrawlstatus.ReceiptGroup, 0, len(groups))
-	for _, group := range groups {
-		out = append(out, housingcrawlstatus.ReceiptGroup{Source: group.Source, AppliedStatus: group.AppliedStatus, Suburb: group.Suburb, Count: group.Count})
-	}
-	return out, nil
-}
-
-func (r crawlStatusIngest) QuarantineReasons(ctx context.Context, since time.Time) ([]housingcrawlstatus.QuarantineReason, error) {
-	if r.ops == nil {
-		return nil, errCrawlLedgerUnavailable
-	}
-	reasons, err := r.ops.QuarantineReasons(ctx, since, "")
-	if err != nil {
-		return nil, err
-	}
-	out := make([]housingcrawlstatus.QuarantineReason, 0, len(reasons))
-	for _, reason := range reasons {
-		out = append(out, housingcrawlstatus.QuarantineReason{Reason: reason.Reason, Count: reason.Count})
-	}
-	return out, nil
-}
-
-func (r crawlStatusIngest) FinalizeWatermark(ctx context.Context) (time.Time, time.Time, bool, error) {
-	if r.ops == nil {
-		return time.Time{}, time.Time{}, false, errCrawlLedgerUnavailable
-	}
-	return r.ops.FinalizeWatermark(ctx)
 }
 
 // Compatibility forwards keep the existing MCP projection tests pointed at the

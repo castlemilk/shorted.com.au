@@ -292,14 +292,19 @@ func (s *ShortsServer) Serve(ctx context.Context, logger *log.Logger, address st
 	// One Firebase reader for the admin MCP server. Nil without INTERNAL_SERVICE_SECRET,
 	// which keeps the smoke test's refusal. The verified-address rule is
 	// verifiedAccountEmail (firebase_users.go), kept for reuse by the public alerts tools.
+	adminSource := newAdminMCPSource(s, firebaseUsers)
 	adminMCPHandler := mcpauth.RequireBearerToken(
 		mcp.NewTokenVerifier(s.tokenService, mcp.AdminResourceURI(apiBaseURL)),
 		mcp.AdminBearerTokenOptions(apiBaseURL),
-	)(mcp.RequireAdmin(adminCheck)(mcp.AdminHandler(newAdminMCPSource(s, firebaseUsers))))
+	)(mcp.RequireAdmin(adminCheck)(mcp.AdminHandler(adminSource)))
 	mcp.RegisterIconHandlers(mux)
 	mux.Handle("/mcp/admin", adminMCPHandler)
 	mux.Handle("/mcp/admin/", adminMCPHandler)
 	mux.Handle(mcp.AdminProtectedResourceMetadataPath, mcp.AdminProtectedResourceMetadataHandler(apiBaseURL))
+
+	// The same canonical source builder, but no OAuth identity: this fixed read
+	// is authenticated by the internal service secret, not a Firebase user.
+	registerHousingCrawlAdminRoute(mux, adminSource, time.Now, os.Getenv)
 
 	// RFC 9728 protected resource metadata. This is the document the
 	// WWW-Authenticate challenge points at, and the first thing an MCP client

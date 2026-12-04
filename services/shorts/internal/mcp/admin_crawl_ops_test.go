@@ -18,6 +18,7 @@ import (
 
 	"github.com/castlemilk/shorted.com.au/services/pkg/housingcrawl"
 	"github.com/castlemilk/shorted.com.au/services/shorts/internal/brandbrain"
+	"github.com/castlemilk/shorted.com.au/services/shorts/internal/housingcrawlstatus"
 	"github.com/castlemilk/shorted.com.au/services/shorts/internal/jobmonitor"
 	shortsstore "github.com/castlemilk/shorted.com.au/services/shorts/internal/store/shorts"
 )
@@ -309,6 +310,83 @@ func (f *fakeCrawlOpsOp) CrawlSchedules(context.Context) ([]CrawlSchedule, error
 	return f.schedules, f.schedErr
 }
 
+// HousingCrawlDependencies gives the MCP transport the same narrow resolved
+// source contract as production while retaining these small operator fakes.
+func (f *fakeCrawlOpsOp) HousingCrawlDependencies(ctx context.Context, userID string) housingcrawlstatus.Dependencies {
+	deps := housingcrawlstatus.Dependencies{Scheduler: f}
+	if fleet := f.CrawlFleet(ctx, userID); fleet != nil {
+		deps.Rigs = fleet
+		deps.Queue = fleet
+	}
+	statusStore := f.CrawlStatus()
+	ops := f.CrawlOps()
+	if statusStore != nil {
+		deps.Catalog = statusStore
+	}
+	if statusStore != nil || ops != nil {
+		deps.Ingest = fakeCrawlStatusIngest{status: statusStore, ops: ops}
+	}
+	return deps
+}
+
+// fakeCrawlStatusIngest adapts the pre-existing ops fake to the canonical test
+// dependency shape. Production has only the adminMCPSource implementation.
+type fakeCrawlStatusIngest struct {
+	status shortsstore.CrawlStatusAdminStore
+	ops    CrawlOpsStore
+}
+
+func (r fakeCrawlStatusIngest) CrawlDispatchStatus(ctx context.Context) (int64, int64, int64, error) {
+	if r.status == nil {
+		return 0, 0, 0, errCrawlLedgerUnavailable
+	}
+	return r.status.CrawlDispatchStatus(ctx)
+}
+
+func (r fakeCrawlStatusIngest) CrawlLatestAcceptedReceipt(ctx context.Context) (time.Time, bool, error) {
+	if r.status == nil {
+		return time.Time{}, false, errCrawlLedgerUnavailable
+	}
+	return r.status.CrawlLatestAcceptedReceipt(ctx)
+}
+
+func (r fakeCrawlStatusIngest) ReceiptGroups(ctx context.Context, since time.Time) ([]housingcrawlstatus.ReceiptGroup, error) {
+	if r.ops == nil {
+		return nil, errCrawlLedgerUnavailable
+	}
+	groups, err := r.ops.ReceiptGroups(ctx, since, "", nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]housingcrawlstatus.ReceiptGroup, 0, len(groups))
+	for _, group := range groups {
+		out = append(out, housingcrawlstatus.ReceiptGroup{Source: group.Source, AppliedStatus: group.AppliedStatus, Suburb: group.Suburb, Count: group.Count})
+	}
+	return out, nil
+}
+
+func (r fakeCrawlStatusIngest) QuarantineReasons(ctx context.Context, since time.Time) ([]housingcrawlstatus.QuarantineReason, error) {
+	if r.ops == nil {
+		return nil, errCrawlLedgerUnavailable
+	}
+	reasons, err := r.ops.QuarantineReasons(ctx, since, "")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]housingcrawlstatus.QuarantineReason, 0, len(reasons))
+	for _, reason := range reasons {
+		out = append(out, housingcrawlstatus.QuarantineReason{Reason: reason.Reason, Count: reason.Count})
+	}
+	return out, nil
+}
+
+func (r fakeCrawlStatusIngest) FinalizeWatermark(ctx context.Context) (time.Time, time.Time, bool, error) {
+	if r.ops == nil {
+		return time.Time{}, time.Time{}, false, errCrawlLedgerUnavailable
+	}
+	return r.ops.FinalizeWatermark(ctx)
+}
+
 func (f *fakeCrawlOpsOp) RunCrawlSmoke(_ context.Context, req jobmonitor.CrawlSmokeRequest) (*jobmonitor.CrawlSmokeRun, error) {
 	f.runCalls++
 	f.runReq = req
@@ -331,6 +409,21 @@ func (f *fakeCrawlOpsOp) CrawlSmokeResult(context.Context, string) (*jobmonitor.
 		f.execs = f.execs[1:]
 	}
 	return st, nil
+}
+
+// dependencySourceCrawlOpsOp proves the transport consumes the narrow resolved
+// dependency interface instead of reaching through the broader ops operator.
+type dependencySourceCrawlOpsOp struct {
+	fakeCrawlOpsOp
+	deps   housingcrawlstatus.Dependencies
+	calls  int
+	userID string
+}
+
+func (f *dependencySourceCrawlOpsOp) HousingCrawlDependencies(_ context.Context, userID string) housingcrawlstatus.Dependencies {
+	f.calls++
+	f.userID = userID
+	return f.deps
 }
 
 // shortPolls makes every wait in the crawl tools return within a few milliseconds.
@@ -658,6 +751,65 @@ func TestRedactTextRemovesWhatAListingLeaks(t *testing.T) {
 }
 
 // --- status and not-configured behaviour ----------------------------------------------
+
+func TestCrawlStatusUsesAdminSourceDependencies(t *testing.T) {
+	fleet := &fakeFleet{rigs: []brandbrain.Rig{{ID: "rig-from-resolved-source"}}, summary: []brandbrain.StatusSourceCount{}}
+	source := &dependencySourceCrawlOpsOp{deps: housingcrawlstatus.Dependencies{Rigs: fleet, Queue: fleet}}
+
+	out := crawlStatus(context.Background(), source, "oauth-user-42", fixedNow)
+
+	assert.Equal(t, 1, source.calls, "MCP must call the same source builder as HTTP")
+	assert.Equal(t, "oauth-user-42", source.userID, "the OAuth identity must reach the source builder")
+	require.Len(t, out.Rigs, 1)
+	assert.Equal(t, "rig-from-resolved-source", out.Rigs[0].RigID)
+}
+
+// This is the fixed-clock MCP half of the HTTP parity fixture. The hostile job
+// payload and valid numeric count are deliberate: counts.listings survives,
+// while listing content and raw errors cannot become canonical status fields.
+func TestCrawlStatusParityMCPFixedClock(t *testing.T) {
+	fleet := &fakeFleet{
+		serverTime: &fixedNow,
+		rigs: []brandbrain.Rig{{ID: "rig-1", Version: "1.2.3", Resources: brandbrain.RigResources{HousingCrawl: &brandbrain.HousingCrawl{
+			State:    "running",
+			InFlight: &brandbrain.InFlight{Job: "drain", Phase: "sweeping", Counts: &brandbrain.Counts{Listings: 512}},
+			Jobs:     map[string]brandbrain.DrainSched{"drain": {Enabled: true, Last: &brandbrain.DrainRun{Outcome: "complete", Counts: brandbrain.Counts{Listings: 512}}}},
+		}}}},
+		jobs: []brandbrain.CrawlJob{{
+			ID: "job-hostile", Status: "failed",
+			ErrorMessage: "RAW_JOB_ERROR 12 Smith Street $900k https://portal.invalid/listing",
+			ResultSummary: json.RawMessage(`{
+				"property_listings":[{"display_address":"12 Smith Street","listing_url":"https://portal.invalid/listing","price_display":"$900k"}],
+				"listing_rows":[{"addresses":["12 Smith Street"],"prices":["$900k"]}],
+				"credentials":"RAW_CREDENTIAL","raw_error":"RAW_RESULT_ERROR"
+			}`),
+		}},
+		summary: []brandbrain.StatusSourceCount{{Status: "pending", Source: "rea", Count: 7}},
+	}
+	latest, watermark := fixedNow.Add(-time.Hour), fixedNow.Add(-2*time.Hour)
+	ledger := &fakeLedger{
+		catalogRows: []housingcrawl.FreshnessRow{{Target: housingcrawl.Target{Suburb: "bondi", State: "NSW", Postcode: "2026"}}},
+		open:        8, soon: 3, expired: 2, latest: &latest, watermark: &watermark,
+		groups:  []CrawlReceiptGroup{{Source: "rea", AppliedStatus: "SWEEP_STATUS_COMPLETE", Count: 5}},
+		reasons: []CrawlReasonCount{{Reason: "mass_delist", Count: 1}},
+	}
+
+	out := crawlStatus(context.Background(), &fakeCrawlOpsOp{fleet: fleet, ledger: ledger}, "oauth-parity-user", fixedNow)
+	require.Equal(t, fixedNow.Format(time.RFC3339), out.GeneratedAt)
+	require.Len(t, out.Rigs, 1)
+	assert.Equal(t, 512, out.Rigs[0].InFlight.Counts.Listings)
+	require.NotNil(t, out.Rigs[0].LastDrain)
+	assert.Equal(t, 512, out.Rigs[0].LastDrain.Counts.Listings)
+	raw, err := json.Marshal(out)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"listings":512`)
+	for _, forbidden := range []string{
+		"property_listings", "listing_rows", "display_address", "listing_url", "price_display", "addresses", "prices", "credentials", "raw_error",
+		"12 Smith Street", "$900k", "portal.invalid", "RAW_CREDENTIAL", "RAW_JOB_ERROR", "RAW_RESULT_ERROR",
+	} {
+		assert.NotContains(t, string(raw), forbidden)
+	}
+}
 
 func TestCrawlStatusToolTextMarksUnavailableAndFailedSourcesUnknown(t *testing.T) {
 	cases := []struct {
