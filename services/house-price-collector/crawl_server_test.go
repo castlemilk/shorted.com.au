@@ -222,3 +222,51 @@ func TestEnqueueJSONContract(t *testing.T) {
 		}
 	}
 }
+
+// TestServerPurgeJSONContract pins the targeted expired-dispatch purge to the
+// canonical BrandBrain job_ids filter and the server's existing ID-token auth.
+func TestServerPurgeJSONContract(t *testing.T) {
+	var body struct {
+		JobIDs   []string `json:"job_ids"`
+		Statuses []string `json:"statuses"`
+		Kind     string   `json:"kind"`
+		DryRun   *bool    `json:"dry_run"`
+	}
+	var gotAuth string
+	var decodeErr error
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		decodeErr = json.NewDecoder(r.Body).Decode(&body)
+		_, _ = w.Write([]byte(`{"purged":2,"dry_run":false}`))
+	}))
+	defer srv.Close()
+
+	c := newBrandbrainIDTokenClient(srv.URL, testIDTokens())
+	resp, err := c.purge(context.Background(), crawlPurgeRequest{
+		JobIDs: []string{"job-b", "job-a"}, Kind: "housing", Statuses: []string{"pending"}, DryRun: false,
+	})
+	if err != nil {
+		t.Fatalf("purge: %v", err)
+	}
+	if decodeErr != nil {
+		t.Fatalf("decode request: %v", decodeErr)
+	}
+	if gotAuth != "Bearer test-id-token-value" {
+		t.Errorf("Authorization = %q, want the ID token bearer", gotAuth)
+	}
+	if strings.Join(body.JobIDs, ",") != "job-b,job-a" {
+		t.Errorf("job_ids = %v, want stable input order", body.JobIDs)
+	}
+	if strings.Join(body.Statuses, ",") != "pending" {
+		t.Errorf("statuses = %v, want [pending]", body.Statuses)
+	}
+	if body.Kind != "housing" {
+		t.Errorf("kind = %q, want housing", body.Kind)
+	}
+	if body.DryRun == nil || *body.DryRun {
+		t.Errorf("dry_run = %v, want an explicit false", body.DryRun)
+	}
+	if resp.Purged != 2 {
+		t.Errorf("purged = %d, want 2", resp.Purged)
+	}
+}
