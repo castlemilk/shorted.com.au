@@ -409,6 +409,7 @@ test("only canonical public card requests become eligible after the HTML bypass"
   const request = mainTf.split("social_card_request = trimspace(<<-EXPR")[1].split("EXPR")[0];
   for (const required of ['http.host eq "shorted.com.au"', 'http.request.uri.query eq ""',
     'starts_with(http.request.uri.query, "p=")', 'all(http.request.uri.args.names[*] eq "p")', 'not http.request.uri.query contains "&"',
+    'not http.request.headers.truncated', 'not any(lower(http.request.headers.names[*])[*] in',
     'http.request.method in {"GET" "HEAD"}', 'not http.request.uri.path strict wildcard "/shorts/*/*/opengraph-image"',
     'not http.request.uri.path strict wildcard "/housing/*/*/*/opengraph-image"', '"cookie"', '"authorization"', '"rsc"']) {
     assert.ok(request.includes(required), required);
@@ -424,7 +425,8 @@ test("only canonical public card requests become eligible after the HTML bypass"
 
 test("only published PNGs get a bounded shared TTL and other card responses get no-store", () => {
   const published = mainTf.split("published_social_card = trimspace(<<-EXPR")[1].split("EXPR")[0];
-  for (const condition of ["http.response.code eq 200", '"image/png"', '"set-cookie"', '"content-range"',
+  for (const condition of ["not any(lower(http.response.headers.names[*])[*] in",
+    "http.response.code eq 200", '"image/png"', '"set-cookie"', '"content-range"',
     '"cf-mitigated"', 'all(http.response.headers["cache-control"]', 'all(http.response.headers["vary"]']) {
     assert.ok(published.includes(condition), condition);
   }
