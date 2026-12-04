@@ -514,6 +514,31 @@ func TestEvaluateOneMatchesTheRankedList(t *testing.T) {
 	}
 }
 
+func TestIsTriggeredMatchesFullEvaluation(t *testing.T) {
+	candidates := append(signalsUniverse(), goldenCandidates()...)
+	strategies := append(Registry(),
+		Strategy{Rules: []Rule{{ID: RuleRegime, Core: true}, {ID: RuleLiquidity}}},
+		Strategy{Rules: []Rule{{ID: RuleRegime, Core: true}}},
+		Strategy{Rules: []Rule{{ID: RuleLiquidity}}},
+		Strategy{Rules: []Rule{{ID: "unknown", Core: true}}},
+		Strategy{},
+	)
+	for _, strategy := range strategies {
+		for _, version := range []bool{false, true} {
+			strategy.UnknownStatus = version
+			for _, env := range []*Env{nil, NewEnv(candidates, uptrend)} {
+				for _, c := range candidates {
+					pick, ok := EvaluateOne(strategy, c, env)
+					want := ok && pick.Status == StatusTriggered
+					if got := IsTriggered(strategy, c, env); got != want {
+						t.Fatalf("%s rules=%v unknownStatus=%t stock=%s: triggered=%t, full status=%s pick=%t", strategy.ID, strategy.Rules, version, c.StockCode, got, pick.Status, ok)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestPrepareCandidatesDecidesFinancialsAndValuesOnce(t *testing.T) {
 	bank := qualityReady("CBA")
 	bank.Industry = "Banks"

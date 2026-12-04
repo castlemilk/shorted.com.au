@@ -609,6 +609,40 @@ A failed enqueue exits 7. A refused batch writes nothing, and an earlier accepte
 kept (its ledger rows are already committed). Re-running is safe: BrandBrain deduplicates
 onto the pending job, and the ledger row is upserted.
 
+### Expired dispatch recovery
+
+Every real `-mode server-enqueue -selection delta|full|smoke` run takes the shared
+transaction-scoped advisory lock `hashtext('crawl-server-enqueue')` before target selection and
+the expiry read, and holds it through pruning, enqueue and the ledger commit. This prevents
+another server enqueue from extending an expired job's TTL between the read and the prune.
+The run selects every `crawl_dispatch.job_id` with `closed_at IS NULL` and
+`expires_at <= now()`, not just IDs for the newly selected targets. It sends those IDs to
+BrandBrain in batches of 500 with `statuses=["pending"]`, `kind="housing"` and
+`dry_run=false`. BrandBrain therefore deletes only expired open dispatches that are still
+pending; live pending jobs, active claims and terminal jobs survive. No expired IDs means no
+purge request.
+
+An empty delta still performs this cleanup before recording its successful empty run.
+`-dry-run` and `-auth-check` never prune: they take no enqueue lock, enqueue nothing and write
+nothing. A dry run only reports the expired-open count it read.
+
+Failure ordering is deliberate. A ledger-read or purge failure releases the lock and exits 7
+before any new enqueue. Delta/full record a preflight `error`, including for an empty
+selection, with selected, expired-found and pruned counts. Purge batches that already succeeded
+stay deleted and are safe to retry; later batches do not run after a failure. Once pruning
+succeeds, dispatch batches keep their existing commits: if a later enqueue batch is refused,
+earlier accepted batches retain their ledger rows and remain ingestible. A first-batch refusal
+still writes no run-status row.
+
+A pending job claimed between the expiry read and purge no longer matches BrandBrain's
+`pending` predicate, so the prune cannot delete that active claim. If its sweep reaches ingest
+after expiry, the existing terminal `dispatch_expired` response with `no_retry` remains the
+fallback; it is not a successful crawl.
+
+Do **not** run a full enqueue merely to clear the expired backlog. One normal delta reads and
+prunes the full expired-open ID set before enqueueing only the current delta. A full run adds a
+whole-catalog enqueue without improving that cleanup.
+
 ### The ingest service
 
 `housing-ingest` is a Cloud Run service built from the shorts API image, run with

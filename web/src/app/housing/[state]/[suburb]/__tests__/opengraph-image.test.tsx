@@ -5,6 +5,7 @@ const resolveSuburbSalCode = jest.fn();
 const getSuburbProfile = jest.fn();
 const getSuburbGeometry = jest.fn();
 
+jest.mock("@/lib/og/compact-png", () => ({ compactSocialPng: (rendered: unknown) => rendered }));
 jest.mock("next/og", () => ({
   ImageResponse: class MockImageResponse {
     element: React.ReactElement;

@@ -1,7 +1,9 @@
 # Shorted Edge Worker
 
 Cloudflare Worker fronting **both** `api.shorted.com.au` (multi-tier caching
-proxy) and `shorted.com.au` (transparent proxy to Vercel).
+proxy) and `shorted.com.au`. Anonymous same-origin stock chart GETs reuse the
+API's public cache after both rate limits, avoiding the Vercel rewrite. Other
+requests on that route retain their original frontend handling.
 
 | File | Purpose |
 |---|---|
@@ -68,6 +70,8 @@ whatever headers it carries.
   none reads a caller, and a feed page's cursor is in the body. `cache-identity.test.mjs` pins the reviewed set, as a
   literal checked against `publicReadPaths()`, and checks each shorts read
   against its proto visibility annotation.
+- For the housing overview, only verified website renders without a user credential share a cache entry. A populated JSON response is cached for the public-daily TTL (one hour by default). A cold location can read the populated response from KV and cache it locally until the original deadline. Empty responses, private responses and failed reads do not populate any tier.
+- For successful, cache-eligible housing renders, the observed hit fraction is `(HOT + HIT + KV) / (HOT + HIT + KV + MISS)` from `edge_request.cache_status`. Report the count of misses and the sample size alongside the ratio. A repeat test with the same body and cache version targets 100% after its first fill. Track bypasses and errors separately. The web-host CDN ratio in Paprika measures a different set of requests.
 - Cache keys hash the raw request body bytes with SHA-256. The hot, Cache API and
   KV keys carry no caller credential.
 - `prewarm.js` writes KV under the same key that `buildKvCacheKey` reads. The two
@@ -602,3 +606,33 @@ headers with no body; other methods return 405. This exact route does not call
 Cloud Run or change MCP authentication. The value is intentionally public and
 must match the active publisher Portal challenge. It ships through the normal
 Terraform-owned Worker deployment above.
+
+## Public map documents
+
+A separate Worker serves anonymous document navigations to the eight housing
+state pages and the ownership connections page. Their server components opt in
+only when populated. A cold location checks a dedicated Workers KV namespace before contacting Vercel. Its absolute expiry preserves the remaining freshness across locations. The browser still reads its original map selections.
+Cookie-bearing requests, Next navigation, unknown parameters and other routes
+use their original representation. Suburb and council paths have no-script
+routes so those visits incur no Worker invocation.
+
+Measure hits per eligible navigation in Workers Analytics Engine. Count bypasses
+separately to see how much total traffic the optimization reaches. Unpublished
+requests include a `blob2` reason for rejected response headers or document
+contents, origin errors, or the one-minute retry cooldown. Compare
+Vercel origin requests on these nine paths over equal traffic windows. A first
+fill that cannot be published falls back to the original request and the Worker
+suppresses further fill attempts for one minute in that location.
+
+```sql
+SELECT index1 AS path, blob1 AS outcome, SUM(_sample_interval) AS requests
+FROM shorted_document_cache_production
+WHERE timestamp >= NOW() - INTERVAL '1' DAY
+GROUP BY path, outcome
+ORDER BY path, requests DESC
+```
+
+Compute the hit rate as (hit + kv-hit) divided by (hit + kv-hit + miss + unavailable + unpublished). Write and KV errors are secondary events. The
+`X-Shorted-Document-Cache` response header exposes a single request’s HIT, KV or MISS. A warm document can live for up to one hour, within its remaining ISR
+freshness. Account-level billing and the API Worker's Cloud Run requests have
+their own measurements.

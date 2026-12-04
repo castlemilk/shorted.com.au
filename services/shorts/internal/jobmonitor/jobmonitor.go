@@ -874,6 +874,17 @@ func humanizeCron(cron string) string {
 		return "Every " + strings.TrimPrefix(hour[strings.Index(hour, "/"):], "/") + "h"
 	case strings.Contains(minute, "/"):
 		return "Every " + strings.TrimPrefix(minute[strings.Index(minute, "/"):], "/") + "m"
+	case hour == "*":
+		if fields[3] != "*" || (dow != "*" && dow != "?") {
+			return cron
+		}
+		if minute == "*" {
+			return "Every minute"
+		}
+		if m, err := strconv.Atoi(minute); err == nil && m >= 0 && m < 60 {
+			return fmt.Sprintf("Hourly at minute %02d", m)
+		}
+		return cron
 	default:
 		return "Daily" + atTime()
 	}
