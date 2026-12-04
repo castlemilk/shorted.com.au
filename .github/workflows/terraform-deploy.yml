@@ -756,7 +756,10 @@ jobs:
 
           DB_PASS=$(echo "$DATABASE_URL" | sed -n 's|postgresql://[^:]*:\([^@]*\)@.*|\1|p' | tr -d '\n\r')
           if [ -n "$DB_PASS" ]; then
-            ensure_secret "postgres-password" "$DB_PASS"
+            # Production uses a dedicated API login. Keep owner password rotation in one secret.
+            if [ "$ENVIRONMENT" != "prod" ]; then
+              ensure_secret "postgres-password" "$DB_PASS"
+            fi
             ensure_secret "APP_STORE_POSTGRES_PASSWORD" "$DB_PASS"
           fi
 

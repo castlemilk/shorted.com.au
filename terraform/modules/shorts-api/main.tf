@@ -86,10 +86,14 @@ removed {
 
 # Grant Secret Manager access to service account
 resource "google_secret_manager_secret_iam_member" "postgres_password" {
-  secret_id = "APP_STORE_POSTGRES_PASSWORD"
+  secret_id = var.postgres_password_secret
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.shorts_api.email}"
   project   = var.project_id
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 # Grant access to Algolia secrets
@@ -360,6 +364,22 @@ resource "google_cloud_run_v2_service" "shorts_api" {
 
     containers {
       image = var.image_url
+      # The current Alpine image already contains sh and the API binary. Write the
+      # public CA into the instance filesystem before the API opens its first pool.
+      command = var.postgres_root_ca_pem == null ? null : ["/bin/sh", "-ec"]
+      args    = var.postgres_root_ca_pem == null ? null : ["umask 077; printf '%s' \"$SHORTED_DB_ROOT_CA\" > /tmp/shorted-db-root.crt; exec ./shorts-service"]
+
+      dynamic "env" {
+        for_each = var.postgres_root_ca_pem == null ? {} : {
+          SHORTED_DB_ROOT_CA = var.postgres_root_ca_pem
+          PGSSLMODE          = "verify-full"
+          PGSSLROOTCERT      = "/tmp/shorted-db-root.crt"
+        }
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
 
       ports {
         container_port = 9091
@@ -521,7 +541,7 @@ resource "google_cloud_run_v2_service" "shorts_api" {
         name = "APP_STORE_POSTGRES_PASSWORD"
         value_source {
           secret_key_ref {
-            secret  = "APP_STORE_POSTGRES_PASSWORD"
+            secret  = var.postgres_password_secret
             version = "latest"
           }
         }
