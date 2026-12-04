@@ -25,11 +25,13 @@ jest.mock("~/app/actions/getDirectorTrades", () => ({
   getDirectorTrades: jest.fn(),
 }));
 
+import { getDirectorTrades } from "~/app/actions/getDirectorTrades";
 import { getStockOrNotFound } from "~/app/actions/getStock";
 import { NotFoundError } from "~/app/actions/withRetry";
 import { generateMetadata } from "~/app/insider-trading/[stockCode]/page";
 
 const mockGetStock = getStockOrNotFound as jest.Mock;
+const mockGetDirectorTrades = getDirectorTrades as jest.Mock;
 
 const params = Promise.resolve({ stockCode: "bhp" });
 
@@ -66,10 +68,18 @@ describe("insider-trading page metadata", () => {
     await expect(generateMetadata({ params })).rejects.toThrow(/transiently unavailable/);
   });
 
-  it("noindexes a code the API does not know", async () => {
+  it("noindexes a missing stock with no director filings", async () => {
+    mockGetDirectorTrades.mockResolvedValueOnce({ trades: [] });
     mockGetStock.mockRejectedValue(new NotFoundError("stock not found: ZZZZ"));
     const meta = await generateMetadata({ params: Promise.resolve({ stockCode: "ZZZZ" }) });
     expect(meta).toEqual({ title: "Stock not found", robots: NOINDEX });
+  });
+
+  it("preserves cached metadata if a missing stock's filings are unavailable", async () => {
+    mockGetStock.mockRejectedValueOnce(new NotFoundError("stock not found: ZZZZ"));
+    mockGetDirectorTrades.mockResolvedValueOnce(undefined);
+    await expect(generateMetadata({ params: Promise.resolve({ stockCode: "ZZZZ" }) }))
+      .rejects.toThrow(/director trades transiently unavailable/);
   });
 
   it.each(["AB", "ABCDE", "B-H"])("noindexes %s without a read: the API rejects the code", async (stockCode) => {

@@ -51,13 +51,9 @@ const NOINDEX = {
 
 /**
  * The stock the page names, split by cause (loadStockOrFail's rule).
- * Undefined for a code the API does not know, which is a 404: the hub and the
- * sitemap list only codes from GetTopShorts, all of them stocks GetStock knows,
- * and without it any three or four characters generated a cached, indexable
- * "No director trades recorded" page. A failed read THROWS, so a regeneration
- * keeps the last good page instead of caching the ticker as the company name
- * for the hour. generateMetadata and the page make the same call, so React's
- * cache reads once. Any other error propagates untouched.
+ * GetStock is backed by short-position history. A confirmed missing stock
+ * can still have reviewed filings. A transient stock read throws to preserve
+ * the last good cached page.
  */
 async function readInsiderStock(code: string): Promise<Stock | undefined> {
   let stock: Stock | undefined;
@@ -91,19 +87,26 @@ async function readTrades(code: string): Promise<GetDirectorTradesResponse> {
   return response;
 }
 
+function hasReviewedFilings(response: GetDirectorTradesResponse): boolean {
+  return response.trades.some((trade) => trade.filingId && trade.formPage > 0);
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { stockCode } = await params;
   const code = stockCode.toUpperCase();
+  const missing = { title: "Stock not found", robots: NOINDEX };
+  if (!INSIDER_CODE_PATTERN.test(code)) return missing;
+
   // The page's own read, so the metadata fails with the render: a failed read
   // never caches the page as indexable (or noindexed) for the hour.
-  const stock = INSIDER_CODE_PATTERN.test(code) ? await readInsiderStock(code) : undefined;
-  if (!stock) return { title: "Stock not found", robots: NOINDEX };
+  const stock = await readInsiderStock(code);
+  if (!stock && !hasReviewedFilings(await readTrades(code))) return missing;
   const title = `${code} Director Trades & Insider Activity | ASX`;
   const description = `Director and insider trades for ${code} on the ASX, sourced from Appendix 3Y filings. Buy/sell/exercise history, share counts and disclosed prices.`;
 
   // Inherit the stock page's indexability gate: a noindexed thin stock must
   // not leak an indexable insider-trading subpage.
-  const shouldNoindex = !isStockIndexable({
+  const shouldNoindex = !stock || !isStockIndexable({
     code,
     name: stock.name,
     industry: stock.industry,
@@ -162,6 +165,8 @@ interface ApiTrade {
   totalValue?: number;
   tradeDate: string;
   announcementUrl?: string;
+  securityClass?: string;
+  changeDescription?: string;
 }
 
 /** A trade date as the API sends it (trade_date is a DATE): YYYY-MM-DD. */
@@ -229,10 +234,11 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
   if (!INSIDER_CODE_PATTERN.test(code)) notFound();
 
   const [response, stock] = await Promise.all([readTrades(code), readInsiderStock(code)]);
-  if (!stock) notFound();
+  if (!stock && !hasReviewedFilings(response)) notFound();
 
   const trades: ApiTrade[] = response.trades as unknown as ApiTrade[];
-  const companyName = stock.name || code;
+  const companyName = stock?.name?.length ? stock.name : code;
+  const companyLabel = companyName === code ? code : `${companyName} (${code})`;
 
   // Aggregate buy/sell totals for the insider-sentiment summary.
   let totalBoughtValue = 0;
@@ -262,7 +268,7 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
   const article = {
     "@context": "https://schema.org",
     "@type": "Article",
-    headline: `${companyName} (${code}) Director Trades & Insider Activity`,
+    headline: `${companyLabel} Director Trades & Insider Activity`,
     description: `Recent director trades for ${companyName} on the ASX.`,
     url: `${siteConfig.url}/insider-trading/${code}`,
     ...(firstTrade && lastTrade ? { datePublished: firstTrade, dateModified: lastTrade } : {}),
@@ -325,19 +331,21 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
           </div>
           <div>
             <h1 className={pageTitle}>
-              {companyName} ({code}) Director Trades
+              {companyLabel} Director Trades
             </h1>
             <p className="text-sm text-muted-foreground">
               Insider activity from ASX Appendix 3Y filings.
             </p>
           </div>
         </div>
-        <Link
-          href={`/shorts/${code}`}
-          className="hidden rounded-md border bg-card px-3 py-1.5 text-sm hover:bg-muted md:inline-flex"
-        >
-          ← Back to {code}
-        </Link>
+        {stock && (
+          <Link
+            href={`/shorts/${code}`}
+            className="hidden rounded-md border bg-card px-3 py-1.5 text-sm hover:bg-muted md:inline-flex"
+          >
+            ← Back to {code}
+          </Link>
+        )}
       </section>
 
       <Breadcrumbs items={breadcrumbItems} />
@@ -349,7 +357,7 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
         >
           <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
             <div>
-              <dt className="text-muted-foreground">Trades shown</dt>
+              <dt className="text-muted-foreground">Changes shown</dt>
               <dd className="font-semibold text-base">{trades.length}</dd>
             </div>
             <div>
@@ -391,54 +399,58 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
         </p>
       ) : (
         <div className="mt-6 overflow-x-auto rounded-lg border bg-card">
-          <table className="w-full min-w-full text-sm">
-            <thead className="bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground">
+          <table className="block w-full text-sm md:table">
+            <thead className="sr-only bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground md:not-sr-only md:table-header-group">
               <tr>
                 <th className="px-4 py-3 text-left">Date</th>
                 <th className="px-4 py-3 text-left">Director</th>
                 <th className="px-4 py-3 text-left">Type</th>
-                <th className="px-4 py-3 text-right">Shares</th>
+                <th className="px-4 py-3 text-right">Quantity</th>
                 <th className="px-4 py-3 text-right">Price</th>
                 <th className="px-4 py-3 text-right">Value</th>
                 <th className="px-4 py-3 text-right">Filing</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="block divide-y md:table-row-group">
               {trades.map((t) => {
                 const tone = tradeTone(t.tradeType);
                 const Icon = tone.icon;
+                const label = t.changeDescription?.length ? t.changeDescription : tone.label;
                 const shares = toNumber(t.sharesTraded);
                 const price = toNumber(t.pricePerShare);
                 const value = toNumber(t.totalValue);
                 return (
-                  <tr key={t.id} className="hover:bg-muted/40">
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-xs">
+                  <tr key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 p-3 hover:bg-muted/40 md:table-row md:p-0">
+                    <td className="col-start-2 row-start-1 self-center whitespace-nowrap text-right font-mono text-xs text-muted-foreground md:px-4 md:py-3 md:text-left">
                       {t.tradeDate}
                     </td>
-                    <td className="px-4 py-3 text-sm font-medium">
+                    <td className="col-start-1 row-start-1 self-center text-sm font-medium md:px-4 md:py-3">
                       {t.directorName}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="col-span-2 row-start-2 md:px-4 md:py-3">
                       <span
                         className={cn(
                           "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium",
                           tone.className,
                         )}
                       >
-                        <Icon className="h-3 w-3" />
-                        {tone.label}
+                        <Icon className="h-3 w-3 shrink-0" />
+                        {label}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs">
+                    <td className="col-start-1 row-start-3 font-mono text-xs md:px-4 md:py-3 md:text-right">
                       {shares > 0 ? formatNumber(shares) : "—"}
+                      {t.securityClass && (
+                        <span className="block text-muted-foreground">{t.securityClass}</span>
+                      )}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs">
+                    <td className={cn("col-start-2 row-start-3 whitespace-nowrap text-right font-mono text-xs md:table-cell md:px-4 md:py-3", price <= 0 && "hidden")}>
                       {price > 0 ? formatPrice(price) : "—"}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs font-semibold">
+                    <td className={cn("col-start-2 row-start-4 whitespace-nowrap text-right font-mono text-xs font-semibold md:table-cell md:px-4 md:py-3", value <= 0 && "hidden")}>
                       {value > 0 ? formatMoney(value) : "—"}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="col-start-1 row-start-4 md:px-4 md:py-3 md:text-right">
                       {safeExternalHref(t.announcementUrl) ? (
                         <a
                           href={safeExternalHref(t.announcementUrl)}
@@ -446,7 +458,7 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                         >
-                          View
+                          View filing
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       ) : (

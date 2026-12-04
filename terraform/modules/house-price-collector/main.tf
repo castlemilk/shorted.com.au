@@ -282,6 +282,41 @@ resource "google_cloud_scheduler_job" "daily_drop_index" {
   ]
 }
 
+# The Mac checks ABS Data by Region at 04:30 Melbourne time. This invocation
+# checks the same receipt later in the day and fetches only if it can claim
+# an overdue month. The collector enforces the grace period and shared cooldown.
+resource "google_cloud_scheduler_job" "council_regional_backup" {
+  name             = "${local.service_name}-council-regional-backup"
+  description      = "Pick up the ABS regional council feed when the local worker has missed its monthly check"
+  schedule         = "15 13 * * *"
+  time_zone        = "Australia/Melbourne"
+  attempt_deadline = "180s"
+  region           = var.scheduler_region
+  project          = var.project_id
+  paused           = var.council_backup_scheduler_paused
+
+  http_target {
+    http_method = "POST"
+    uri         = "https://${var.region}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${var.project_id}/jobs/${google_cloud_run_v2_job.collector.name}:run"
+
+    oauth_token {
+      service_account_email = google_service_account.scheduler_invoker.email
+    }
+
+    body = base64encode(jsonencode({
+      overrides = {
+        container_overrides = [{ args = ["-mode", "council-regional-backup"] }]
+      }
+    }))
+  }
+
+  depends_on = [
+    google_cloud_run_v2_job.collector,
+    google_cloud_run_v2_job_iam_member.scheduler_invoker,
+    google_cloud_run_v2_job_iam_member.scheduler_developer,
+  ]
+}
+
 # ---------------------------------------------------------------------------
 # Server-side crawl jobs (fleet-managed housing crawl, S-SRV).
 #

@@ -1490,6 +1490,7 @@ type crawlPurgeRequest struct {
 	Kind     string   `json:"kind,omitempty"`
 	Source   string   `json:"source,omitempty"`
 	Tier     string   `json:"tier,omitempty"`
+	JobIDs   []string `json:"job_ids,omitempty"`
 	Statuses []string `json:"statuses"`
 	DryRun   bool     `json:"dry_run"`
 }

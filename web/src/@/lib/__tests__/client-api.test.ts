@@ -3,6 +3,7 @@
  * requests a window produces, and how a failure reads. A transient failure
  * must reject, so TanStack retries it instead of caching an empty answer.
  */
+jest.unmock("@bufbuild/protobuf");
 const mockGetStockData = jest.fn();
 const mockGetStockPrices = jest.fn();
 jest.mock("@connectrpc/connect-web", () => ({
@@ -45,9 +46,24 @@ afterEach(() => {
 });
 
 describe("fetchStockDataClient (live)", () => {
-  it("makes the live request, unchanged", async () => {
-    await fetchStockDataClient("BHP", "1y");
-    expect(mockGetStockData).toHaveBeenCalledWith({ productCode: "BHP", period: "1y" });
+  it("uses a shared public GET and decodes the chart protobuf including timestamps", async () => {
+    jest.mocked(fetch).mockResolvedValueOnce({
+      ok: true, status: 200,
+      json: async () => ({ productCode: "BHP", points: [{ timestamp: "2026-12-01T00:00:00Z", shortPosition: 1.5 }] }),
+    } as Response);
+    const series = await fetchStockDataClient("bhp", "1Y");
+    expect(fetch).toHaveBeenCalledWith("/edge/v1/stock/BHP/data?period=1y", {
+      headers: { Accept: "application/json" }, credentials: "omit",
+    });
+    expect(series?.points[0]?.timestamp?.seconds).toBe(BigInt(1796083200));
+    expect(series?.points[0]?.shortPosition).toBe(1.5);
+    expect(mockGetStockData).not.toHaveBeenCalled();
+  });
+
+  it("preserves an unavailable chart and does not double the origin load on errors", async () => {
+    jest.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 429 } as Response);
+    expect(await fetchStockDataClient("BHP", "1m")).toBeUndefined();
+    expect(mockGetStockData).not.toHaveBeenCalled();
   });
 });
 

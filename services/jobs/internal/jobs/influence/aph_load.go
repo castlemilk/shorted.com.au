@@ -10,6 +10,7 @@ package influence
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -88,12 +89,12 @@ type pendingExtraction struct {
 	DivisionHint  string
 	StateHint     string
 	TabledFrom    *time.Time
-	Payload       []byte
 	ExtractionSHA string
 	LastListedAt  *time.Time
 }
 
-// selectExtractionsToLoad returns the newest artifact per document.
+// selectExtractionsToLoad queues the newest extraction ID per document. The
+// payload stays in PostgreSQL until loadExtraction locks that document.
 //
 // 'partial' documents are excluded: a document whose pages are mostly
 // unattributed is indistinguishable from a member who declared nothing, and
@@ -113,7 +114,7 @@ func selectExtractionsToLoad(ctx context.Context, pool *pgxpool.Pool, limit int)
 		SELECT DISTINCT ON (e.document_id)
 		       e.id::text, e.document_id::text, d.source_url, d.chamber,
 		       COALESCE(d.parliament, 0), d.member_hint, d.division_hint,
-		       d.state_hint, d.tabled_from, e.payload, e.content_sha256, d.last_listed_at
+		       d.state_hint, d.tabled_from, e.content_sha256, d.last_listed_at
 		FROM register_extractions e
 		JOIN register_documents d ON d.id = e.document_id
 		WHERE d.extract_status = 'extracted'
@@ -134,7 +135,7 @@ func selectExtractionsToLoad(ctx context.Context, pool *pgxpool.Pool, limit int)
 	for rows.Next() {
 		var p pendingExtraction
 		if err := rows.Scan(&p.ExtractionID, &p.DocumentID, &p.SourceURL, &p.Chamber,
-			&p.Parliament, &p.MemberHint, &p.DivisionHint, &p.StateHint, &p.TabledFrom, &p.Payload,
+			&p.Parliament, &p.MemberHint, &p.DivisionHint, &p.StateHint, &p.TabledFrom,
 			&p.ExtractionSHA, &p.LastListedAt); err != nil {
 			return nil, err
 		}
@@ -324,11 +325,6 @@ type loadOutcome struct {
 // transaction, so a document is either wholly loaded or not at all.
 func loadExtraction(ctx context.Context, pool *pgxpool.Pool, p pendingExtraction) (loadOutcome, error) {
 	var out loadOutcome
-	var artifact registerArtifact
-	if err := json.Unmarshal(p.Payload, &artifact); err != nil {
-		return out, fmt.Errorf("decode artifact: %w", err)
-	}
-
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return out, err
@@ -338,18 +334,19 @@ func loadExtraction(ctx context.Context, pool *pgxpool.Pool, p pendingExtraction
 	// Re-check under a row lock. The queue was read before the loop started, and
 	// an earlier document in this same run may have retired this one — loading it
 	// anyway would put a superseded member's rows straight back.
-	var status, currentSHA string
-	var superseded bool
-	if err := tx.QueryRow(ctx, `
-		SELECT extract_status, COALESCE(content_sha256, ''), superseded_by IS NOT NULL
-		FROM register_documents WHERE id = $1 FOR UPDATE`, p.DocumentID).
-		Scan(&status, &currentSHA, &superseded); err != nil {
-		return out, fmt.Errorf("lock document: %w", err)
+	var artifact registerArtifact
+	err = tx.QueryRow(ctx, `
+		SELECT e.payload
+		FROM register_documents d
+		JOIN register_extractions e ON e.document_id = d.id AND e.content_sha256 = d.content_sha256
+		WHERE d.id = $1 AND e.id = $2 AND e.content_sha256 = $3
+		  AND d.extract_status = 'extracted' AND d.superseded_by IS NULL
+		FOR UPDATE OF d`, p.DocumentID, p.ExtractionID, p.ExtractionSHA).Scan(&artifact)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, &errLoadWithheld{Reason: "document or extraction changed since the queue was read"}
 	}
-	if status != "extracted" || superseded || currentSHA != p.ExtractionSHA {
-		return out, &errLoadWithheld{Reason: fmt.Sprintf(
-			"document changed since the queue was read (status=%s superseded=%v current_bytes=%v)",
-			status, superseded, currentSHA == p.ExtractionSHA)}
+	if err != nil {
+		return out, fmt.Errorf("read extraction under document lock: %w", err)
 	}
 
 	identity := parseMemberHint(p.MemberHint)
@@ -458,62 +455,51 @@ func loadExtraction(ctx context.Context, pool *pgxpool.Pool, p pendingExtraction
 			}
 		}
 
-		var statementID string
-		if err := tx.QueryRow(ctx, `
-			INSERT INTO register_statements
-				(document_id, extraction_id, politician_id, statement_ordinal,
-				 statement_kind, chamber, parliament, declared_surname,
-				 declared_other_names, declared_division, declared_state,
-				 lodged_date, date_is_stated, page_from, page_to,
-				 identity_status, source_url)
-			VALUES ($1, $2, NULLIF($3, '')::uuid, $4, $5, $6, NULLIF($7, 0), $8, $9,
-			        $10, $11, $12, $13, $14, $15, $16, $17)
-			RETURNING id::text`,
+		// Write the statement and its ordered item rows in one round trip. The
+		// statement CTE also runs when an empty statement has no items to insert.
+		rowsJSON, err := json.Marshal(s.Items)
+		if err != nil {
+			return out, fmt.Errorf("encode items for statement %d: %w", s.Ordinal, err)
+		}
+		if _, err := tx.Exec(ctx, `
+			WITH statement AS (
+				INSERT INTO register_statements
+					(document_id, extraction_id, politician_id, statement_ordinal,
+					 statement_kind, chamber, parliament, declared_surname,
+					 declared_other_names, declared_division, declared_state,
+					 lodged_date, date_is_stated, page_from, page_to,
+					 identity_status, source_url)
+				VALUES ($1, $2, NULLIF($3, '')::uuid, $4, $5, $6, NULLIF($7, 0), $8, $9,
+				        $10, $11, $12, $13, $14, $15, $16, $17)
+				RETURNING id, politician_id, extraction_id, source_url
+			)
+			INSERT INTO register_declared_items
+				(statement_id, politician_id, item_no, item_label, holder,
+				 change_type, row_ordinal, declared_text, declared_lines,
+				 secondary_text, tertiary_text, is_nil, page_no,
+				 extraction_id, contains_amount, source_url)
+			SELECT s.id, s.politician_id, i.item_no, i.item_label, r.holder,
+			       r.change_type, r.ordinal, r.declared_text, COALESCE(r.declared_lines, '{}'),
+			       r.secondary_text, r.tertiary_text, r.is_nil, NULLIF(r.page_no, 0),
+			       s.extraction_id, r.contains_amount, s.source_url
+			FROM statement s
+			CROSS JOIN ROWS FROM (jsonb_to_recordset(NULLIF($18::jsonb, 'null'::jsonb))
+				AS (item_no int, item_label text, rows jsonb)) WITH ORDINALITY AS i
+			CROSS JOIN LATERAL ROWS FROM (jsonb_to_recordset(NULLIF(i.rows, 'null'::jsonb))
+				AS (holder text, change_type text, ordinal int, declared_text text, declared_lines text[],
+				    secondary_text text, tertiary_text text, is_nil boolean, page_no int, contains_amount boolean))
+				WITH ORDINALITY AS r
+			ORDER BY i.ordinality, r.ordinality
+			ON CONFLICT (statement_id, item_no, holder, change_type, row_ordinal) DO NOTHING`,
 			p.DocumentID, p.ExtractionID, stmtPoliticianID, s.Ordinal, s.Kind, p.Chamber,
 			stmtParliament, stmtSurname, stmtGiven, p.DivisionHint,
 			stmtState, lodged, s.DateIsStated, s.PageFrom, s.PageTo,
-			stmtStatus, p.SourceURL).Scan(&statementID); err != nil {
-			return out, fmt.Errorf("insert statement %d: %w", s.Ordinal, err)
+			stmtStatus, p.SourceURL, string(rowsJSON)); err != nil {
+			return out, fmt.Errorf("insert statement %d and declared items: %w", s.Ordinal, err)
 		}
 		out.Statements++
-
-		batch := &pgx.Batch{}
-		queued := 0
 		for _, item := range s.Items {
-			for _, r := range item.Rows {
-				lines := r.DeclaredLines
-				if lines == nil {
-					lines = []string{}
-				}
-				batch.Queue(`
-					INSERT INTO register_declared_items
-						(statement_id, politician_id, item_no, item_label, holder,
-						 change_type, row_ordinal, declared_text, declared_lines,
-						 secondary_text, tertiary_text, is_nil, page_no,
-						 extraction_id, contains_amount, source_url)
-					VALUES ($1, NULLIF($2, '')::uuid, $3, $4, $5, $6, $7, $8, $9,
-					        $10, $11, $12, NULLIF($13, 0), $14, $15, $16)
-					ON CONFLICT (statement_id, item_no, holder, change_type, row_ordinal)
-					DO NOTHING`,
-					statementID, stmtPoliticianID, item.ItemNo, item.ItemLabel, r.Holder,
-					r.ChangeType, r.Ordinal, r.DeclaredText, lines, r.SecondaryText,
-					r.TertiaryText, r.IsNil, r.PageNo, p.ExtractionID, r.ContainsAmount,
-					p.SourceURL)
-				queued++
-			}
-		}
-		if queued > 0 {
-			br := tx.SendBatch(ctx, batch)
-			for range queued {
-				if _, err := br.Exec(); err != nil {
-					_ = br.Close()
-					return out, fmt.Errorf("insert declared item: %w", err)
-				}
-				out.Items++
-			}
-			if err := br.Close(); err != nil {
-				return out, err
-			}
+			out.Items += len(item.Rows)
 		}
 	}
 

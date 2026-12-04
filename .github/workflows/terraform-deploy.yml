@@ -278,62 +278,49 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Authenticate to Google Cloud
+        id: mirror-gar
         uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ env.GCP_WIP_PROVIDER }}
           service_account: ${{ env.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
 
-      - name: Set up Cloud SDK
-        uses: google-github-actions/setup-gcloud@v3
-
-      - name: Configure Docker for Artifact Registry
+      - name: Install the pinned registry client
         run: |
-          gcloud auth configure-docker ${{ env.ARTIFACT_REGISTRY }}
+          set -euo pipefail
+          case "$(uname -m)" in
+            x86_64) arch=x86_64; checksum=0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0 ;;
+            aarch64|arm64) arch=arm64; checksum=898c0cff975f898a33e8c4580bdafb0e7c02c7faa33374e946762f97c4ab7110 ;;
+            *) exit 1 ;;
+          esac
+          dir=$(mktemp -d "${RUNNER_TEMP}/shorted-mirror.XXXXXX")
+          mkdir -m 700 "$dir/auth"
+          echo "DOCKER_CONFIG=$dir/auth" >> "$GITHUB_ENV"
+          curl --fail --silent --show-error --location --retry 2 \
+            "https://github.com/google/go-containerregistry/releases/download/v0.22.1/go-containerregistry_Linux_${arch}.tar.gz" -o "$dir/client.tgz"
+          echo "$checksum  $dir/client.tgz" | sha256sum -c -
+          tar -xzf "$dir/client.tgz" -C "$dir" crane
+          echo "$dir" >> "$GITHUB_PATH"
 
-      - name: Log in to the Cuttlefish registry (OIDC)
-        id: cuttlefish-login
-        continue-on-error: true
-        uses: ./.github/actions/cuttlefish-registry-login
+      - name: Authenticate registry reads
+        env:
+          ACCESS_TOKEN: ${{ steps.mirror-gar.outputs.access_token }}
+        run: printf '%s' "$ACCESS_TOKEN" | crane auth login "${{ env.ARTIFACT_REGISTRY }}" -u oauth2accesstoken --password-stdin
 
-      # The image list is docker-bake.hcl's targets, so a new image is mirrored
-      # without anyone remembering this job. Each pulled image is removed again:
-      # the rig's disk is shared by every runner replica on the host.
       - name: Mirror every baked image to the Cuttlefish registry
-        if: steps.cuttlefish-login.outcome == 'success'
         continue-on-error: true
         env:
           SRC_REGISTRY: ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted
           DST_REGISTRY: cuttlefish-registry.benebsworth.com/shorted
           IMAGE_TAG: ${{ needs.determine-environment.outputs.image-tag }}
-        run: |
-          set -uo pipefail
-          images=$(sed -n 's/^target "\([a-z][a-z0-9-]*\)" {$/\1/p' docker-bake.hcl)
-          if [ -z "$images" ]; then
-            echo "::warning::no image targets found in docker-bake.hcl; nothing mirrored"
-            exit 1
-          fi
-          failed=()
-          for name in $images; do
-            for tag in "$IMAGE_TAG" latest; do
-              src="${SRC_REGISTRY}/${name}:${tag}"
-              dst="${DST_REGISTRY}/${name}:${tag}"
-              if docker pull -q "$src" && docker tag "$src" "$dst" && docker push -q "$dst"; then
-                echo "mirrored ${name}:${tag}"
-              else
-                failed+=("${name}:${tag}")
-              fi
-              docker image rm "$src" "$dst" >/dev/null 2>&1 || true
-            done
-          done
-          if [ "${#failed[@]}" -gt 0 ]; then
-            echo "::warning::Cuttlefish registry mirror failed for ${failed[*]} (GAR is unaffected)"
-            exit 1
-          fi
+        run: bash scripts/mirror-release-images.sh
 
-      - name: Log out of the Cuttlefish registry
+      - name: Remove job-local registry credentials
         if: always()
-        continue-on-error: true
-        run: docker logout cuttlefish-registry.benebsworth.com || true
+        run: |
+          case "${DOCKER_CONFIG:-}" in
+            "$RUNNER_TEMP"/shorted-mirror.*/auth) rm -f "$DOCKER_CONFIG/config.json" ;;
+          esac
 
   terraform-plan:
     needs: [determine-environment, build-images]
@@ -1806,6 +1793,7 @@ jobs:
             --non-interactive
 
           node scripts/verify-vercel-function-limits.mjs .vercel/output
+          node scripts/vercel-prebuilt-file-map.mjs .vercel/output
           node scripts/vercel-deployment-identity.mjs bind .vercel/output web/.next
 
           # One upload attempt. An interrupted response may already have created
@@ -2062,12 +2050,11 @@ jobs:
         with:
           ref: ${{ needs.determine-environment.outputs.commit-sha }}
 
-      - name: Setup Go
-        # v6.5.0, not v6: see go-quality.yml.
-        uses: actions/setup-go@v6.5.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
+      # Release tests must not consume an incomplete, shared Go tool cache.
+      # Use the same official archives as extended-integration in go-quality.yml.
+      - name: Install verified Go in this job
+        shell: bash
+        run: bash scripts/ci/install-release-go.sh
 
       - name: Configure private Go module access
         run: git config --global url."https://x-access-token:${{ secrets.STEALTH_PAT }}@github.com/skunkworq/".insteadOf "https://github.com/skunkworq/"

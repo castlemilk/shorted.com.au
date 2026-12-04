@@ -2151,10 +2151,23 @@ components:
           description: (proto string)
           title: announcement_url
           type: string
+        changeDescription:
+          description: (proto string)
+          title: change_description
+          type: string
         directorName:
           description: (proto string)
           title: director_name
           type: string
+        filingId:
+          description: (proto string)
+          title: filing_id
+          type: string
+        formPage:
+          description: (proto int32)
+          format: int32
+          title: form_page
+          type: integer
         id:
           description: (proto string)
           title: id
@@ -2164,8 +2177,12 @@ components:
           format: double
           title: price_per_share
           type: number
+        securityClass:
+          description: (proto string)
+          title: security_class
+          type: string
         sharesTraded:
-          description: (proto int64)
+          description: quantity of the disclosed security (proto int64)
           format: int64
           title: shares_traded
           type:
@@ -2185,7 +2202,8 @@ components:
           title: trade_date
           type: string
         tradeType:
-          description: '''buy'', ''sell'', ''exercise_options'' (proto string)'
+          description: '''buy'', ''sell'', ''exercise_options'', or ''other'' (proto
+            string)'
           title: trade_type
           type: string
       title: DirectorTrade

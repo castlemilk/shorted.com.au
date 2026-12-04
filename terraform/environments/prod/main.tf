@@ -473,16 +473,18 @@ module "house_price_collector" {
   image_url             = var.house_price_collector_image
   official_max_failures = var.house_price_collector_official_max_failures
 
-  monthly_scheduler_paused    = contains(local.jobs_on_vke, "house-price-collector-monthly")
-  drop_index_scheduler_paused = contains(local.jobs_on_vke, "house-price-collector-drop-index")
+  council_backup_scheduler_paused = false
+  monthly_scheduler_paused        = contains(local.jobs_on_vke, "house-price-collector-monthly")
+  drop_index_scheduler_paused     = contains(local.jobs_on_vke, "house-price-collector-drop-index")
   # REVALIDATION_SECRET exists in prod Secret Manager (shared with short-data-sync)
   # + the matching value is set in the Vercel frontend env, so enable event-driven
   # housing cache busting after a crawl-driven MV refresh.
   manage_revalidation_secret = true
 
-  # Retire the portal sighting alarm with its producers. Continue view finalization.
+  # Keep the recovered residential producers and portal sighting alarm enabled.
+  # Continue view finalization independently of the residential schedules.
   server_schedules_paused            = false
-  residential_crawl_schedules_paused = true
+  residential_crawl_schedules_paused = false
 
   depends_on = [
     google_project_service.required_apis,
