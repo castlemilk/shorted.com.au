@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import { compactSocialPng } from "@/lib/og/compact-png";
 
 import { getSuburbProfile, resolveSuburbSalCode } from "~/app/actions/getHousing";
 import { STATE_NAMES, slugToState, titleCaseName } from "@/lib/housing/states";
@@ -119,7 +120,7 @@ export default async function Image({
 
   const [logoSrc, sceneSrc] = [await getOgLogo(), sceneDataUri(archetype)];
 
-  return new ImageResponse(
+  const rendered = new ImageResponse(
     (
       <OgSceneCard
         eyebrow={stateName ? `House prices · ${stateName}` : "House prices"}
@@ -134,4 +135,5 @@ export default async function Image({
     ),
     { ...size },
   );
+  return compactSocialPng(rendered);
 }

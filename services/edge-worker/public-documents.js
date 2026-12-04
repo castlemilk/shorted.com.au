@@ -1,0 +1,216 @@
+// These ISR pages render the same public data for every visitor. Only their
+// client islands read the listed query parameters, from the browser location.
+const housing = /^\/housing\/(act|nsw|nt|qld|sa|tas|vic|wa)$/;
+const housingFilters = new Set(["sal", "overlays", "metric", "level", "boundaries"]);
+const ownershipFilters = new Set(["sel", "sector"]);
+const nextVary = new Set(["accept-encoding", "rsc", "next-router-prefetch", "next-router-state-tree", "next-router-segment-prefetch"]);
+const maxDocumentBytes = 2 * 1024 * 1024;
+
+// An unfamiliar client header may select an origin representation. Let the
+// origin handle it, including sessions, conditional reads and Next navigation.
+const documentHeaders = new Set([
+  "accept", "accept-encoding", "accept-language", "connection", "host", "priority", "referer", "user-agent",
+  "upgrade-insecure-requests", "sec-fetch-dest", "sec-fetch-mode", "sec-fetch-site", "sec-fetch-user",
+  "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform",
+  "cdn-loop", "cf-connecting-ip", "cf-ipcountry", "cf-ray", "cf-visitor", "x-forwarded-proto", "x-forwarded-for", "x-real-ip",
+]);
+
+// Cloudflare evaluates its own bot-management and challenge cookies before
+// invoking the Worker. Neither the public fill nor the cache key forwards them.
+function onlyEdgeCookies(value) {
+  return value.split(";").every(pair => /^(?:__cf_bm|cf_clearance)=[A-Za-z0-9._~+/=-]+$/.test(pair.trim()));
+}
+
+function bypassReason(request, url, filters) {
+  if (request.method !== "GET" || url.origin !== "https://shorted.com.au") return "method-or-origin";
+  const headers = request.headers;
+  if (headers.has("authorization") || (headers.has("cookie") && !onlyEdgeCookies(headers.get("cookie")))) return "credentials";
+  if (headers.has("x-real-ip") && headers.get("x-real-ip") !== headers.get("cf-connecting-ip")) return "forwarding";
+  if (headers.has("rsc") || headers.has("next-action") || url.searchParams.has("_rsc")) return "next-navigation";
+  if (!headers.get("accept")?.split(",").some(type => type.trim().toLowerCase() === "text/html")) return "representation";
+  if (headers.has("sec-fetch-dest") && headers.get("sec-fetch-dest") !== "document") return "representation";
+  for (const name of headers.keys()) if (name !== "cookie" && !documentHeaders.has(name)) return "other-header";
+  for (const name of url.searchParams.keys()) if (!filters.has(name)) return "other-query";
+  return null;
+}
+
+function publishedTTL(response, isHousing) {
+  const h = response.headers;
+  if (response.status !== 200 || h.has("set-cookie") || h.has("cf-mitigated") || h.has("content-range") ||
+      !/^text\/html(?:;|$)/i.test(h.get("content-type") ?? "") || h.get("x-vercel-cache") !== "HIT") return 0;
+  if (!/(?:^|,)\s*public\s*(?:,|$)/i.test(h.get("cache-control") ?? "")) return 0;
+  let freshness = isHousing ? 86400 : 3600;
+  for (const name of ["cache-control", "cdn-cache-control", "cloudflare-cdn-cache-control", "vercel-cdn-cache-control"]) {
+    const directives = h.get(name) ?? "";
+    if (/(?:no-store|private|no-cache)/i.test(directives)) return 0;
+    for (const directive of directives.split(",")) {
+      const [key, raw] = directive.trim().toLowerCase().split("=");
+      if (key !== "s-maxage" && !(name !== "cache-control" && key === "max-age")) continue;
+      if (!/^\d+$/.test(raw ?? "")) return 0;
+      freshness = Math.min(freshness, Number(raw));
+    }
+  }
+  if ((h.get("vary") ?? "").split(",").some(name => name.trim() && !nextVary.has(name.trim().toLowerCase()))) return 0;
+  if (/nonce-/i.test(h.get("content-security-policy") ?? "")) return 0;
+  const age = Number(h.get("age") ?? 0);
+  return Number.isSafeInteger(age) && age >= 0 ? Math.max(0, Math.min(3600, freshness - age)) : 0;
+}
+
+async function publishedBody(response, marker) {
+  if (!response.body) return null;
+  if (Number(response.headers.get("content-length")) > maxDocumentBytes) {
+    await response.body.cancel();
+    return null;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let length = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    length += value.byteLength;
+    if (length > maxDocumentBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.length;
+  }
+  const html = new TextDecoder().decode(body);
+  if (!html.includes('data-public-document="' + marker + '"') || !html.includes("</html>") ||
+      /data-isr-shell="empty"|__CF\$cv\$?params|\/cdn-cgi\/challenge-platform|\snonce=["']/i.test(html)) return null;
+  return body;
+}
+
+// KV is shared between locations. Keep an absolute expiry inside the value:
+// a location can see an earlier version during KV propagation. Promoting it
+// into the local cache must never renew the original ISR freshness window.
+async function readSnapshot(kv, key) {
+  const value = await kv.get(key, { type: "arrayBuffer", cacheTtl: 60 });
+  if (!value) return null;
+  const bytes = new Uint8Array(value);
+  const separator = bytes.subarray(0, 16384).indexOf(10);
+  if (separator < 0 || bytes.length - separator - 1 > maxDocumentBytes) return null;
+  const { expires, headers } = JSON.parse(new TextDecoder().decode(bytes.subarray(0, separator)));
+  const ttl = Math.floor((expires - Date.now()) / 1000);
+  if (!Number.isSafeInteger(ttl) || ttl <= 0 || ttl > 3600) return null;
+  const snapshot = new Response(bytes.subarray(separator + 1), { headers });
+  snapshot.headers.set("cache-control", "public, max-age=" + ttl);
+  return snapshot;
+}
+
+async function writeSnapshot(kv, key, headers, body, ttl) {
+  // KV's minimum expiration is 60 seconds. A nearly expired page stays local.
+  if (ttl < 60) return;
+  const expires = Date.now() + ttl * 1000;
+  const prefix = JSON.stringify({ expires, headers: [...headers] }) + "\n";
+  if (new TextEncoder().encode(prefix).byteLength > 16384) return;
+  const value = await new Blob([prefix, body]).arrayBuffer();
+  await kv.put(key, value, { expirationTtl: ttl });
+}
+
+function view(response, outcome) {
+  const result = new Response(response.body, response);
+  result.headers.set("cache-control", "private, no-store");
+  result.headers.set("x-shorted-document-cache", outcome);
+  return result;
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const isHousing = housing.test(url.pathname);
+    if (!isHousing && url.pathname !== "/ownership/connections") return fetch(request);
+    function record(outcome, reason) {
+      try {
+        env.DOCUMENT_CACHE?.writeDataPoint({ indexes: [url.pathname], blobs: reason ? [outcome, reason] : [outcome] });
+      } catch {
+        // A telemetry failure must not fail the navigation.
+      }
+    }
+    const bypass = bypassReason(request, url, isHousing ? housingFilters : ownershipFilters);
+    if (bypass) {
+      record("bypass", bypass);
+      return fetch(request);
+    }
+    let cache;
+    // A named cache keeps edge-only entries separate from ordinary CDN reads.
+    // The zone bypasses HTML. Override that rule only on this named Cache API
+    // key, never on the actual origin fetch or the visitor's response.
+    const key = new Request(url.origin + url.pathname, { cf: { cacheEverything: true } });
+    try {
+      cache = await caches.open("shorted-public-documents-v1");
+      const existing = await cache.match(key);
+      if (existing?.status === 204) {
+        record("unpublished", "cooldown");
+        return fetch(request);
+      }
+      if (existing) {
+        record("hit");
+        return view(existing, "HIT");
+      }
+    } catch {
+      record("unavailable");
+      return fetch(request);
+    }
+    const snapshotKey = "v1" + url.pathname;
+    if (env.PUBLIC_DOCUMENTS) {
+      try {
+        const snapshot = await readSnapshot(env.PUBLIC_DOCUMENTS, snapshotKey);
+        if (snapshot) {
+          ctx.waitUntil(cache.put(key, snapshot.clone()).catch(() => record("write-error")));
+          record("kv-hit");
+          return view(snapshot, "KV");
+        }
+      } catch {
+        record("kv-error");
+      }
+    }
+    // Only a canonical anonymous request may populate this shared cache.
+    const canonical = new Request(key.url, {
+      headers: { accept: "text/html", "user-agent": "Shorted-Public-Documents/1.0" },
+      redirect: "manual",
+    });
+    let rejection = "headers";
+    try {
+      const response = await fetch(canonical);
+      const ttl = publishedTTL(response, isHousing);
+      if (ttl) {
+        rejection = "document";
+        const body = await publishedBody(response, isHousing ? "housing-state-v1" : "ownership-connections-v1");
+        if (body) {
+          const headers = new Headers(response.headers);
+          for (const name of ["age", "date", "cf-ray", "cf-cache-status", "x-vercel-id", "x-vercel-cache",
+            "content-encoding", "content-length", "transfer-encoding", "etag", "cdn-cache-control",
+            "vercel-cdn-cache-control", "cloudflare-cdn-cache-control"]) headers.delete(name);
+          headers.set("cache-control", "public, max-age=" + ttl);
+          const stored = new Response(body, { headers });
+          ctx.waitUntil(cache.put(key, stored.clone()).catch(() => record("write-error")));
+          if (env.PUBLIC_DOCUMENTS) {
+            ctx.waitUntil(writeSnapshot(env.PUBLIC_DOCUMENTS, snapshotKey, headers, body, ttl)
+              .catch(() => record("kv-error")));
+          }
+          record("miss");
+          return view(stored, "MISS");
+        }
+      } else {
+        await response.body?.cancel();
+      }
+    } catch {
+      rejection = "origin-error";
+      // An origin or stream error during the cache fill must not break the page.
+    }
+    // During outages and while an older ISR deployment is serving, retry the
+    // candidate at most once per minute in a warm colo. No origin body is saved.
+    ctx.waitUntil(cache.put(key, new Response(null, {
+      status: 204, headers: { "cache-control": "public, max-age=60" },
+    })).catch(() => record("write-error")));
+    record("unpublished", rejection);
+    return fetch(request);
+  },
+};

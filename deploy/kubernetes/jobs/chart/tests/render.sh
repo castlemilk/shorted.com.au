@@ -135,20 +135,24 @@ strat=shorted-strategies-daily
 pass "shorted-strategies-daily: writes only on STRATEGIES_DRY_RUN=false, one attempt, no WIF"
 
 # shorted-strategies-backtest: writes only when STRATEGIES_DRY_RUN is "false" (the job itself defaults to a
-# dry run), one attempt, a 5400-second deadline, a 1120Mi request and a 3Gi limit (the whole history of a
+# dry run), one attempt, a 5400-second deadline, a 896Mi request and a 3Gi limit (the whole history of a
 # batch is held in memory), VKE-native, no GCS identity.
 bt=shorted-strategies-backtest
 [[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "STRATEGIES_DRY_RUN") | .value')" == "false" ]] \
   || fail "shorted-strategies-backtest: STRATEGIES_DRY_RUN must be \"false\" in the chart"
 [[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.backoffLimitPerIndex')" == "0" ]] || fail "shorted-strategies-backtest: backoffLimitPerIndex must be 0"
 [[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.activeDeadlineSeconds')" == "5400" ]] || fail "shorted-strategies-backtest: per-attempt activeDeadlineSeconds must be 5400"
-[[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].resources.requests.memory')" == "1120Mi" ]] || fail "shorted-strategies-backtest: memory request must be 1120Mi"
+[[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].resources.requests.memory')" == "896Mi" ]] || fail "shorted-strategies-backtest: memory request must be 896Mi"
 [[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].resources.limits.memory')" == "3Gi" ]] || fail "shorted-strategies-backtest: memory limit must be 3Gi"
 [[ -z "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "GOOGLE_APPLICATION_CREDENTIALS") | .name')" ]] \
   || fail "shorted-strategies-backtest: writes no GCS, so it must have no GOOGLE_APPLICATION_CREDENTIALS"
-[[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "GOMEMLIMIT") | .value')" == "850MiB" ]] \
-  || fail "shorted-strategies-backtest: GOMEMLIMIT must be 850MiB"
-pass "shorted-strategies-backtest: writes only on STRATEGIES_DRY_RUN=false, one attempt, 1120Mi/3Gi, GOMEMLIMIT 850MiB, no WIF"
+[[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "GOMEMLIMIT") | .value')" == "700MiB" ]] \
+  || fail "shorted-strategies-backtest: GOMEMLIMIT must be 700MiB"
+[[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].resources.limits.cpu')" == "650m" ]] \
+  || fail "shorted-strategies-backtest: CPU limit must be 650m"
+[[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "GOMAXPROCS") | .value')" == "1" ]] \
+  || fail "shorted-strategies-backtest: Go parallelism must be one"
+pass "shorted-strategies-backtest: writes only on STRATEGIES_DRY_RUN=false, one attempt, 896Mi/3Gi, GOMEMLIMIT 700MiB, no WIF"
 
 owner=shorted-ownership
 [[ "$(field "${tmp}/default.yaml" "$owner" '.spec.concurrencyPolicy')" == "Forbid" ]] || fail "ownership runs must not overlap"
@@ -156,7 +160,8 @@ owner=shorted-ownership
 [[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.activeDeadlineSeconds')" == "14400" ]] || fail "ownership needs four hours per attempt"
 [[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.nodeSelector."vke.vultr.com/node-pool"')" == "core-large" ]] || fail "ownership needs an 8 GB worker"
 [[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.requests.cpu')" == "150m" ]] || fail "ownership must reserve 150m CPU"
-[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.requests.memory')" == "1280Mi" ]] || fail "ownership must reserve 1280Mi"
+[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.limits.cpu')" == "650m" ]] || fail "ownership must be capped at 650m CPU"
+[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.requests.memory')" == "896Mi" ]] || fail "ownership must reserve 896Mi"
 [[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.limits.memory')" == "2304Mi" ]] || fail "ownership must allow a large PDF child and the parent"
 pass "ownership: one notice at a time during a four-hour attempt on core-large"
 
