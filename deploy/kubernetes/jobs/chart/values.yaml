@@ -387,8 +387,9 @@ jobs:
     maxRetries: 1
     resources:
       cpuRequest: 150m
+      cpuLimit: 650m
       memory: 2304Mi
-      memoryRequest: 1280Mi
+      memoryRequest: 896Mi
     nodeSelector: { vke.vultr.com/node-pool: core-large }
     profiles: [db, gcpProject, revalidate]
     env:

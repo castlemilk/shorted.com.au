@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"log"
 	"math"
 	"net/http"
@@ -398,13 +399,12 @@ func parseVanguardJSON(src etfSource, body []byte, codes codeSet) (snapshot, err
 // Number of Shares, Weight (%), Country, Local Price. No market value: it is
 // shares times price, which is AUD only for an AUD line.
 func parseSPDRXLSX(src etfSource, body []byte, codes codeSet) (snapshot, error) {
-	rows, err := xlsxRows(body)
-	if err != nil {
-		return snapshot{}, err
-	}
 	snap := newETFSnapshot(src)
 	col := map[string]int{}
-	for _, row := range rows {
+	for row, err := range firstSheetRows(body) {
+		if err != nil {
+			return snapshot{}, err
+		}
 		if len(row) >= 2 && strings.HasPrefix(strings.TrimSpace(row[0]), "Holdings") {
 			snap.AsAt = parseAsAt(row[1])
 			continue
@@ -456,13 +456,18 @@ func parseSPDRXLSX(src etfSource, body []byte, codes codeSet) (snapshot, error) 
 // market suffix ("BHP AT"); its derivative rows (index futures, options) carry
 // another asset class and are skipped.
 func parseBetashares(src etfSource, body []byte, codes codeSet) (snapshot, error) {
-	records, err := holdingsCSV(body).ReadAll()
-	if err != nil {
-		return snapshot{}, err
-	}
+	reader := holdingsCSV(body)
+	reader.ReuseRecord = true
 	snap := newETFSnapshot(src)
 	col := map[string]int{}
-	for _, row := range records {
+	for {
+		row, err := reader.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return snapshot{}, err
+		}
 		if len(col) == 0 {
 			if len(row) >= 2 && strings.EqualFold(strings.TrimSpace(row[0]), "Date") {
 				snap.AsAt = parseAsAt(row[1])
@@ -515,14 +520,13 @@ func nonEmptyCells(row []string) int {
 // multiplied by 100 here. The Sector column is not read: the issuer's own
 // tagging is unreliable (NAB is tagged Energy in one fund).
 func parseGlobalXXLSX(src etfSource, body []byte, codes codeSet) (snapshot, error) {
-	rows, err := xlsxRows(body, excelize.Options{RawCellValue: true})
-	if err != nil {
-		return snapshot{}, err
-	}
 	snap := newETFSnapshot(src)
 	var col map[string]int
 	baseCCY := ""
-	for _, row := range rows {
+	for row, err := range firstSheetRows(body, excelize.Options{RawCellValue: true}) {
+		if err != nil {
+			return snapshot{}, err
+		}
 		if col == nil {
 			if len(row) >= 2 {
 				switch strings.ToLower(strings.TrimSpace(row[0])) {
@@ -654,19 +658,37 @@ func readAllLimited(resp *http.Response, limit int64) ([]byte, error) {
 	return body, nil
 }
 
-// xlsxRows is the first sheet's rows as strings. Options pass through to
-// excelize: RawCellValue returns the stored number, not the text Excel shows.
-func xlsxRows(body []byte, opts ...excelize.Options) ([][]string, error) {
-	f, err := excelize.OpenReader(bytes.NewReader(body))
-	if err != nil {
-		return nil, fmt.Errorf("open workbook: %w", err)
+// firstSheetRows releases the worksheet on exhaustion, a read error or an early
+// return by the parser. RawCellValue is needed for Global X's decimal weights.
+func firstSheetRows(body []byte, opts ...excelize.Options) iter.Seq2[[]string, error] {
+	return func(yield func([]string, error) bool) {
+		book, err := excelize.OpenReader(bytes.NewReader(body))
+		if err != nil {
+			yield(nil, fmt.Errorf("open workbook: %w", err))
+			return
+		}
+		defer func() { _ = book.Close() }()
+		sheets := book.GetSheetList()
+		if len(sheets) == 0 {
+			yield(nil, errors.New("workbook has no sheets"))
+			return
+		}
+		rows, err := book.Rows(sheets[0])
+		if err != nil {
+			yield(nil, err)
+			return
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			row, err := rows.Columns(opts...)
+			if !yield(row, err) || err != nil {
+				return
+			}
+		}
+		if err := rows.Error(); err != nil {
+			yield(nil, err)
+		}
 	}
-	defer func() { _ = f.Close() }()
-	sheets := f.GetSheetList()
-	if len(sheets) == 0 {
-		return nil, errors.New("workbook has no sheets")
-	}
-	return f.GetRows(sheets[0], opts...)
 }
 
 var (
