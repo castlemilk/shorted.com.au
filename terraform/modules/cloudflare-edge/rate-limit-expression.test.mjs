@@ -408,6 +408,7 @@ test("every rate limit namespace id is unique", () => {
 test("only canonical public card requests become eligible after the HTML bypass", () => {
   const request = mainTf.split("social_card_request = trimspace(<<-EXPR")[1].split("EXPR")[0];
   for (const required of ['http.host eq "shorted.com.au"', 'http.request.uri.query eq ""',
+    'starts_with(http.request.uri.query, "p=")', 'all(http.request.uri.args.names[*] eq "p")', 'not http.request.uri.query contains "&"',
     'http.request.method in {"GET" "HEAD"}', 'not http.request.uri.path strict wildcard "/shorts/*/*/opengraph-image"',
     'not http.request.uri.path strict wildcard "/housing/*/*/*/opengraph-image"', '"cookie"', '"authorization"', '"rsc"']) {
     assert.ok(request.includes(required), required);

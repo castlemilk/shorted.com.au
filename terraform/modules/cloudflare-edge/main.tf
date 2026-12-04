@@ -531,11 +531,15 @@ resource "cloudflare_workers_cron_trigger" "prewarm" {
 # =============================================================================
 
 # Only the published stock and state/suburb social cards have this origin
-# contract. Next navigation, previews and session-bearing requests keep the
+# contract. Stock metadata also publishes a short p= data version. It stays
+  # in the default cache key. Next navigation and session-bearing requests keep the
 # HTML bypass. Cloudflare wildcards can span slashes, so bound path depth.
 locals {
   social_card_request = trimspace(<<-EXPR
-    http.host eq "shorted.com.au" and http.request.method in {"GET" "HEAD"} and http.request.uri.query eq "" and
+    http.host eq "shorted.com.au" and http.request.method in {"GET" "HEAD"} and
+    (http.request.uri.query eq "" or (starts_with(http.request.uri.path, "/shorts/") and starts_with(http.request.uri.query, "p=") and
+      len(http.request.uri.query) le 9 and not http.request.uri.query contains "&" and not http.request.uri.query contains ";" and
+      not http.request.uri.query contains "%" and all(http.request.uri.args.names[*] eq "p"))) and
     ((http.request.uri.path strict wildcard "/shorts/*/opengraph-image" and not http.request.uri.path strict wildcard "/shorts/*/*/opengraph-image") or
      (http.request.uri.path strict wildcard "/housing/*/*/opengraph-image" and not http.request.uri.path strict wildcard "/housing/*/*/*/opengraph-image")) and
     not http.request.uri.path contains "." and not http.request.uri.path contains "%" and not http.request.uri.path contains "//" and
