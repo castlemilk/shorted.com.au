@@ -78,6 +78,33 @@ async function publishedBody(response, marker) {
   return body;
 }
 
+// KV is shared between locations. Keep an absolute expiry inside the value:
+// a location can see an earlier version during KV propagation. Promoting it
+// into the local cache must never renew the original ISR freshness window.
+async function readSnapshot(kv, key) {
+  const value = await kv.get(key, { type: "arrayBuffer", cacheTtl: 60 });
+  if (!value) return null;
+  const bytes = new Uint8Array(value);
+  const separator = bytes.subarray(0, 16384).indexOf(10);
+  if (separator < 0 || bytes.length - separator - 1 > maxDocumentBytes) return null;
+  const { expires, headers } = JSON.parse(new TextDecoder().decode(bytes.subarray(0, separator)));
+  const ttl = Math.floor((expires - Date.now()) / 1000);
+  if (!Number.isSafeInteger(ttl) || ttl <= 0 || ttl > 3600) return null;
+  const snapshot = new Response(bytes.subarray(separator + 1), { headers });
+  snapshot.headers.set("cache-control", "public, max-age=" + ttl);
+  return snapshot;
+}
+
+async function writeSnapshot(kv, key, headers, body, ttl) {
+  // KV's minimum expiration is 60 seconds. A nearly expired page stays local.
+  if (ttl < 60) return;
+  const expires = Date.now() + ttl * 1000;
+  const prefix = JSON.stringify({ expires, headers: [...headers] }) + "\n";
+  if (new TextEncoder().encode(prefix).byteLength > 16384) return;
+  const value = await new Blob([prefix, body]).arrayBuffer();
+  await kv.put(key, value, { expirationTtl: ttl });
+}
+
 function view(response, outcome) {
   const result = new Response(response.body, response);
   result.headers.set("cache-control", "private, no-store");
@@ -121,6 +148,19 @@ export default {
       record("unavailable");
       return fetch(request);
     }
+    const snapshotKey = "v1" + url.pathname;
+    if (env.PUBLIC_DOCUMENTS) {
+      try {
+        const snapshot = await readSnapshot(env.PUBLIC_DOCUMENTS, snapshotKey);
+        if (snapshot) {
+          ctx.waitUntil(cache.put(key, snapshot.clone()).catch(() => record("write-error")));
+          record("kv-hit");
+          return view(snapshot, "KV");
+        }
+      } catch {
+        record("kv-error");
+      }
+    }
     // Only a canonical anonymous request may populate this shared cache.
     const canonical = new Request(key.url, {
       headers: { accept: "text/html", "user-agent": "Shorted-Public-Documents/1.0" },
@@ -139,6 +179,10 @@ export default {
           headers.set("cache-control", "public, max-age=" + ttl);
           const stored = new Response(body, { headers });
           ctx.waitUntil(cache.put(key, stored.clone()).catch(() => record("write-error")));
+          if (env.PUBLIC_DOCUMENTS) {
+            ctx.waitUntil(writeSnapshot(env.PUBLIC_DOCUMENTS, snapshotKey, headers, body, ttl)
+              .catch(() => record("kv-error")));
+          }
           record("miss");
           return view(stored, "MISS");
         }

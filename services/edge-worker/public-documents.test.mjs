@@ -10,7 +10,7 @@ const body = (marker) => '<html><main data-public-document="' + marker + '">Publ
 const publicHeaders = { "content-type": "text/html", "cache-control": "public, max-age=0, must-revalidate",
   "x-vercel-cache": "HIT", vary: "rsc, next-router-state-tree, accept-encoding" };
 
-function harness(t, origin) {
+function harness(t, origin, bindings = {}) {
   const objects = new Map();
   const calls = [];
   const events = [];
@@ -22,7 +22,7 @@ function harness(t, origin) {
   t.after(() => previous ? Object.defineProperty(globalThis, "caches", previous) : delete globalThis.caches);
   t.mock.method(globalThis, "fetch", async request => { calls.push(request); return origin(request); });
   return { calls, events, objects, async run(request) {
-    const result = await worker.fetch(request, { DOCUMENT_CACHE: { writeDataPoint: x => events.push(x.blobs[0]) } },
+    const result = await worker.fetch(request, { ...bindings, DOCUMENT_CACHE: { writeDataPoint: x => events.push(x.blobs[0]) } },
       { waitUntil: work => pending.push(work) });
     await Promise.all(pending);
     return result;
@@ -95,4 +95,49 @@ test("declined publication returns the original request and suppresses repeat fi
     assert.equal(h.objects.get(base + "/housing/nsw").status, 204);
     assert.deepEqual(h.events, ["unpublished", "unpublished"]);
   });
+});
+
+test("a cold location imports the shared bytes without renewing the origin freshness", async t => {
+  const storage = new Map();
+  const kv = {
+    get: async key => storage.get(key),
+    put: async (key, value, options) => {
+      assert.equal(options.expirationTtl, 600);
+      storage.set(key, value);
+    },
+  };
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const h = harness(t, () => new Response(body("ownership-connections-v1"), {
+    headers: { ...publicHeaders, age: "3000" },
+  }), { PUBLIC_DOCUMENTS: kv });
+  const path = "/ownership/connections";
+  const first = await h.run(page(path + "?sel=one"));
+  const expected = await first.text();
+  assert.equal(storage.size, 1);
+  h.objects.clear();
+  now += 300000;
+  const shared = await h.run(page(path + "?sel=two"));
+  assert.equal(shared.headers.get("x-shorted-document-cache"), "KV");
+  assert.equal(await shared.text(), expected);
+  assert.equal(h.objects.get(base + path).headers.get("cache-control"), "public, max-age=300");
+  assert.equal((await h.run(page(path))).headers.get("x-shorted-document-cache"), "HIT");
+  assert.equal(h.calls.length, 1);
+  h.objects.clear();
+  const privateView = page(path, { headers: { cookie: "session=fixture" } });
+  await h.run(privateView);
+  assert.equal(h.calls.at(-1), privateView);
+  now += 300001;
+  assert.equal((await h.run(page(path))).headers.get("x-shorted-document-cache"), "MISS");
+  assert.deepEqual(h.events, ["miss", "kv-hit", "hit", "bypass", "miss"]);
+});
+
+test("a KV outage falls through to a real origin fill and keeps the local hit", async t => {
+  const failing = async () => { throw Error("KV unavailable"); };
+  const h = harness(t, () => new Response(body("housing-state-v1"), { headers: publicHeaders }),
+    { PUBLIC_DOCUMENTS: { get: failing, put: failing } });
+  assert.equal((await h.run(page("/housing/wa"))).headers.get("x-shorted-document-cache"), "MISS");
+  assert.equal((await h.run(page("/housing/wa"))).headers.get("x-shorted-document-cache"), "HIT");
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.events.filter(x => x === "kv-error").length, 2);
 });

@@ -417,6 +417,11 @@ locals {
   ])
 }
 
+resource "cloudflare_workers_kv_namespace" "public_documents" {
+  account_id = data.cloudflare_zone.shorted.account.id
+  title      = "shorted-public-documents-${var.environment}"
+}
+
 resource "cloudflare_workers_script" "public_documents" {
   account_id         = data.cloudflare_zone.shorted.account.id
   script_name        = "${var.worker_name}-public-documents"
@@ -427,6 +432,10 @@ resource "cloudflare_workers_script" "public_documents" {
     type    = "analytics_engine"
     name    = "DOCUMENT_CACHE"
     dataset = "shorted_document_cache_${var.environment}"
+    }, {
+    type         = "kv_namespace"
+    name         = "PUBLIC_DOCUMENTS"
+    namespace_id = cloudflare_workers_kv_namespace.public_documents.id
   }]
 }
 

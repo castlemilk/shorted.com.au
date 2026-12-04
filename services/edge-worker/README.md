@@ -609,7 +609,7 @@ Terraform-owned Worker deployment above.
 
 A separate Worker serves anonymous document navigations to the eight housing
 state pages and the ownership connections page. Their server components opt in
-only when populated. The browser still reads its original map selections.
+only when populated. A cold location checks a dedicated Workers KV namespace before contacting Vercel. Its absolute expiry preserves the remaining freshness across locations. The browser still reads its original map selections.
 Cookie-bearing requests, Next navigation, unknown parameters and other routes
 use their original representation. Suburb and council paths have no-script
 routes so those visits incur no Worker invocation.
@@ -628,9 +628,7 @@ GROUP BY path, outcome
 ORDER BY path, requests DESC
 ```
 
-Compute the hit rate as hits divided by hits, misses, unavailable and
-unpublished navigations combined. Write errors are secondary events. The
-`X-Shorted-Document-Cache` response header exposes a single request's HIT or
-MISS. A warm document can live for up to one hour, within its remaining ISR
+Compute the hit rate as (hit + kv-hit) divided by (hit + kv-hit + miss + unavailable + unpublished). Write and KV errors are secondary events. The
+`X-Shorted-Document-Cache` response header exposes a single request’s HIT, KV or MISS. A warm document can live for up to one hour, within its remaining ISR
 freshness. Account-level billing and the API Worker's Cloud Run requests have
 their own measurements.
