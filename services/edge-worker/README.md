@@ -1,7 +1,9 @@
 # Shorted Edge Worker
 
 Cloudflare Worker fronting **both** `api.shorted.com.au` (multi-tier caching
-proxy) and `shorted.com.au` (transparent proxy to Vercel).
+proxy) and `shorted.com.au`. Anonymous same-origin stock chart GETs reuse the
+API's public cache after both rate limits, avoiding the Vercel rewrite. Other
+requests on that route retain their original frontend handling.
 
 | File | Purpose |
 |---|---|
