@@ -27,10 +27,10 @@ export function PremiumUpsellBanner() {
           </div>
           <div>
             <p className="text-sm font-medium">
-              Unlock AI Chat, Pulse, Alerts & more
+              AI chat and short-interest alerts by email
             </p>
             <p className="text-xs text-muted-foreground">
-              Upgrade to Premium for just {planPricePerMonth("premium")}
+              Premium is {planPricePerMonth("premium")}
             </p>
           </div>
         </div>

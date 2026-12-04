@@ -1,8 +1,16 @@
-import { planPricePerMonth } from "~/@/config/pricing";
+import { PLANS, planPricePerMonth } from "~/@/config/pricing";
 
 // The roadmap's features, read by both views of /roadmap: the interactive tree
 // (roadmap-tree.tsx, a client component) and the server-rendered list beneath
 // it (roadmap-feature-list.tsx). One source, so the two cannot disagree.
+//
+// A STATUS IS A CLAIM ABOUT THE CODE. "done" means a visitor can use the
+// feature today, and the entitlement is the gate the code applies, not a plan
+// for one. This file once showed Alerts and News as planned while both were
+// live, Pulse as shipped while /pulse was a placeholder, and indicators and
+// dashboards as Premium while neither was behind a Premium gate. When a status
+// changes, check it against the route and its gate
+// (__tests__/roadmap-status.test.ts pins the ones that were wrong).
 
 export type FeatureStatus = "done" | "in-progress" | "planned" | "exploring";
 export type FeatureEntitlement = "free" | "account" | "premium" | "api_access" | "enterprise";
@@ -55,17 +63,17 @@ export const roadmapData: Feature = {
           id: "indicators",
           name: "Indicators",
           description:
-            "Premium technical indicators including RSI, MACD, Bollinger Bands, and short-interest overlays",
-          status: "planned",
-          entitlement: "premium",
+            "Chart indicators: moving averages, Bollinger Bands, RSI, MACD and short-interest averages. The longer ones need a free account",
+          status: "done",
+          entitlement: "account",
         },
         {
           id: "advanced-dashboards",
           name: "Dashboards",
           description:
-            "Premium dashboard widgets for repeat monitoring workflows, saved layouts, and richer cross-stock comparisons",
-          status: "in-progress",
-          entitlement: "premium",
+            "Custom dashboards built from widgets and saved to a free account",
+          status: "done",
+          entitlement: "account",
         },
       ],
     },
@@ -101,14 +109,14 @@ export const roadmapData: Feature = {
           id: "news",
           name: "News",
           description:
-            "Real-time news feeds and ASX announcements for companies",
-          status: "planned",
+            "News matched to ASX stocks from publishers' feeds, with a sentiment reading",
+          status: "done",
         },
         {
           id: "ai-chat",
           name: "AI Chat",
           description:
-            "Premium conversational research assistant for stock questions, market context, and portfolio investigation",
+            "Premium AI chat for questions about ASX stocks and short positions, answered from Shorted's data",
           status: "done",
           entitlement: "premium",
         },
@@ -116,9 +124,8 @@ export const roadmapData: Feature = {
           id: "market-pulse",
           name: "Pulse",
           description:
-            "Premium market pulse view for surfacing unusual short interest, crowded trades, and emerging risk signals",
-          status: "done",
-          entitlement: "premium",
+            "A market-wide view of unusual short interest and crowded trades. Not built yet, and not part of any plan",
+          status: "planned",
         },
       ],
     },
@@ -140,7 +147,7 @@ export const roadmapData: Feature = {
           id: "top-shorts",
           name: "Top Shorts",
           description:
-            "Live ranking of the most shorted ASX stocks with real-time updates",
+            "Ranking of the most shorted ASX stocks, updated with each daily ASIC report",
           status: "done",
         },
       ],
@@ -162,9 +169,8 @@ export const roadmapData: Feature = {
           id: "rest-api",
           name: "REST API",
           description:
-            "Paid API Access endpoints for programmatic short position and stock data usage",
+            "Public API for short position and stock data. Every endpoint answers without a token; a plan raises the request limits",
           status: "done",
-          entitlement: "api_access",
         },
         {
           id: "llm-docs",
@@ -177,7 +183,7 @@ export const roadmapData: Feature = {
           id: "api-tokens",
           name: "API Tokens",
           description:
-            "Paid API token management with request limits tied to subscription tier",
+            "API tokens for Premium and API Access subscribers, with request limits set by the plan",
           status: "done",
           entitlement: "api_access",
         },
@@ -209,15 +215,15 @@ export const roadmapData: Feature = {
           id: "alerts",
           name: "Alerts",
           description:
-            "Premium notifications for short position changes, price targets, portfolio moves, and watchlist events",
-          status: "planned",
+            "Premium email alerts when a stock's or an industry's short interest goes above a level, rises by set points, or a stock enters an industry's top ten",
+          status: "done",
           entitlement: "premium",
         },
         {
           id: "watchlists",
           name: "Watchlists",
           description:
-            "Account-based watchlists that become a conversion path into Premium alerts and monitoring",
+            "Watchlists saved to an account. Today a watchlist exists only as a dashboard widget",
           status: "exploring",
           entitlement: "account",
         },
@@ -234,7 +240,7 @@ export const roadmapData: Feature = {
           id: "premium-plan",
           name: "Premium",
           description:
-            `${planPricePerMonth("premium")} investor workflow tier bundling AI Chat, Pulse, alerts, advanced dashboards, and priority support`,
+            `${planPricePerMonth("premium")} plan. ${PLANS.premium.tagline}`,
           status: "done",
           entitlement: "premium",
         },
@@ -242,7 +248,7 @@ export const roadmapData: Feature = {
           id: "api-access-plan",
           name: "API Access",
           description:
-            `${planPricePerMonth("apiAccess")} developer tier for API tokens, higher request limits, and programmatic data access`,
+            `${planPricePerMonth("apiAccess")} plan. ${PLANS.apiAccess.tagline}`,
           status: "done",
           entitlement: "api_access",
         },

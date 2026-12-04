@@ -288,7 +288,10 @@ export async function POST(request: NextRequest) {
         },
       ],
       expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_SESSION_LIFETIME_SECONDS,
-      success_url: `${baseUrl}/subscribe/success?session_id={CHECKOUT_SESSION_ID}`,
+      // `tier` tells the success page which plan's list to show while the webhook
+      // is still on its way. It is display only: the page reads the account's own
+      // subscription first, and no feature reads this parameter.
+      success_url: `${baseUrl}/subscribe/success?tier=${priceResolution.tier}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${baseUrl}/pricing?canceled=true`,
       subscription_data: {
         metadata: {
