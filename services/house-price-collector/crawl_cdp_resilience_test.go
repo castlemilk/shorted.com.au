@@ -7,20 +7,86 @@ import (
 	"log"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/mxschmitt/playwright-go"
 )
 
-type stalledScreenshotContext struct {
-	playwright.BrowserContext
+// cdpPageBlock parks one real page operation until the test releases it. The
+// page is acquired successfully before the block, so watchdog tests exercise
+// Goto/Content/Screenshot rather than a stuck NewPage call.
+type cdpPageBlock struct {
+	started  chan struct{}
+	release  chan struct{}
+	finished chan struct{}
+	once     sync.Once
 }
 
-func (stalledScreenshotContext) Pages() []playwright.Page { return nil }
+func newCDPPageBlock() *cdpPageBlock {
+	return &cdpPageBlock{
+		started:  make(chan struct{}),
+		release:  make(chan struct{}),
+		finished: make(chan struct{}),
+	}
+}
 
-func (stalledScreenshotContext) NewPage() (playwright.Page, error) {
-	select {}
+func (b *cdpPageBlock) wait() {
+	close(b.started)
+	<-b.release
+	close(b.finished)
+}
+
+func (b *cdpPageBlock) unblock() {
+	b.once.Do(func() { close(b.release) })
+}
+
+func waitForCDPPageBlock(t *testing.T, ch <-chan struct{}, description string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("timed out waiting for %s", description)
+	}
+}
+
+type controlledCDPPage struct {
+	*fakeCrawlPage
+	gotoBlock       *cdpPageBlock
+	contentBlock    *cdpPageBlock
+	screenshotBlock *cdpPageBlock
+}
+
+func (p *controlledCDPPage) Goto(url string, options ...playwright.PageGotoOptions) (playwright.Response, error) {
+	response, err := p.fakeCrawlPage.Goto(url, options...)
+	if p.gotoBlock != nil {
+		p.gotoBlock.wait()
+	}
+	return response, err
+}
+
+func (p *controlledCDPPage) Content() (string, error) {
+	if p.contentBlock != nil {
+		p.contentBlock.wait()
+	}
+	return p.fakeCrawlPage.Content()
+}
+
+func (p *controlledCDPPage) Screenshot(options ...playwright.PageScreenshotOptions) ([]byte, error) {
+	if p.screenshotBlock != nil {
+		p.screenshotBlock.wait()
+	}
+	return p.fakeCrawlPage.Screenshot(options...)
+}
+
+type fakeCDPDriver struct {
+	stopCalls int
+}
+
+func (d *fakeCDPDriver) Stop() error {
+	d.stopCalls++
+	return nil
 }
 
 // TestCDPFetch_NilContextDoesNotPanic is the regression for the prod SIGSEGV.
@@ -121,10 +187,18 @@ func TestCDPScreenshot_NilContextIsAnErrorNotAPanic(t *testing.T) {
 }
 
 func TestCDPScreenshot_WatchdogReleasesFetcherLock(t *testing.T) {
-	f := &cdpFetcher{
-		ctx: playwrightWorkContext{BrowserContext: stalledScreenshotContext{}},
-		cfg: crawlConfig{fetchTimeout: time.Millisecond},
+	disableWorkPageMinimization(t)
+	block := newCDPPageBlock()
+	page := &controlledCDPPage{
+		fakeCrawlPage:   &fakeCrawlPage{screenshotPNG: []byte("late png")},
+		screenshotBlock: block,
 	}
+	f := &cdpFetcher{
+		ctx:      &fakeWorkContext{},
+		workPage: page,
+		cfg:      crawlConfig{fetchTimeout: time.Millisecond},
+	}
+	t.Cleanup(block.unblock)
 	done := make(chan error, 1)
 	go func() {
 		_, err := f.screenshot(context.Background(), "https://example.com/")
@@ -145,6 +219,8 @@ func TestCDPScreenshot_WatchdogReleasesFetcherLock(t *testing.T) {
 		t.Fatal("screenshot watchdog must release the fetcher lock for later fetches")
 	}
 	f.mu.Unlock()
+	block.unblock()
+	waitForCDPPageBlock(t, block.finished, "abandoned screenshot completion")
 }
 
 // fakeWorkContext implements the small workPageContext seam. Its pages still
@@ -157,11 +233,15 @@ type fakeWorkContext struct {
 	session            cdpSession
 	newCDPSessionErr   error
 	newCDPSessionCalls int
+	closeCalls         int
 }
 
 func (c *fakeWorkContext) Pages() []playwright.Page { return c.pages }
 
-func (c *fakeWorkContext) Close(options ...playwright.BrowserContextCloseOptions) error { return nil }
+func (c *fakeWorkContext) Close(options ...playwright.BrowserContextCloseOptions) error {
+	c.closeCalls++
+	return nil
+}
 
 func (c *fakeWorkContext) Cookies(urls ...string) ([]playwright.Cookie, error) { return nil, nil }
 
@@ -497,5 +577,237 @@ func TestCDPWorkPageScreenshotReusesCachedPage(t *testing.T) {
 	}
 	if len(page.gotoURLs) != 1 {
 		t.Errorf("trace screenshot should retain its extra Goto, got %d", len(page.gotoURLs))
+	}
+}
+
+func TestCDPFetchWatchdogReconnectQuarantinesStalledPage(t *testing.T) {
+	disableWorkPageMinimization(t)
+	block := newCDPPageBlock()
+	stalled := &controlledCDPPage{
+		fakeCrawlPage: &fakeCrawlPage{html: "stale", finalURL: "https://example.com/stale"},
+		gotoBlock:     block,
+	}
+	t.Cleanup(block.unblock)
+	oldCtx := &fakeWorkContext{pages: []playwright.Page{stalled}}
+	replacement := &fakeCrawlPage{html: "fresh", finalURL: "https://example.com/fresh"}
+	newCtx := &fakeWorkContext{
+		pages:   []playwright.Page{stalled},
+		newPage: replacement,
+	}
+	reconnects := 0
+	f := &cdpFetcher{
+		ctx:      oldCtx,
+		workPage: stalled,
+		cfg:      crawlConfig{fetchTimeout: time.Millisecond},
+	}
+	f.connect = func(cfg crawlConfig) (*cdpFetcher, error) {
+		reconnects++
+		return &cdpFetcher{ctx: newCtx, cfg: cfg}, nil
+	}
+
+	html, finalURL, err := f.fetch(context.Background(), "https://example.com/")
+	if err != nil {
+		t.Fatalf("fetch should reconnect once and retry on a fresh page: %v", err)
+	}
+	if string(html) != replacement.html || finalURL != replacement.finalURL {
+		t.Fatalf("retry used the stalled page instead of its replacement: %q, %q", html, finalURL)
+	}
+	if reconnects != 1 || newCtx.newPageCalls != 1 {
+		t.Fatalf("reconnects/NewPage = %d/%d, want 1/1", reconnects, newCtx.newPageCalls)
+	}
+	if f.workPage != playwright.Page(replacement) || !f.avoidExistingPages || f.needsReconnect {
+		t.Errorf("post-retry state workPage=%p quarantine=%v needsReconnect=%v", f.workPage, f.avoidExistingPages, f.needsReconnect)
+	}
+
+	// Let the abandoned first Goto finish only after the retry has adopted its
+	// replacement. Its buffered late result must never overwrite that page.
+	block.unblock()
+	waitForCDPPageBlock(t, block.finished, "abandoned fetch completion")
+	if f.workPage != playwright.Page(replacement) {
+		t.Fatal("late completion of the abandoned fetch overwrote the replacement work page")
+	}
+
+	if _, _, err := f.fetch(context.Background(), "https://example.com/next"); err != nil {
+		t.Fatalf("subsequent fetch on healthy replacement failed: %v", err)
+	}
+	if reconnects != 1 || newCtx.newPageCalls != 1 {
+		t.Errorf("healthy replacement was not reused: reconnects/NewPage = %d/%d, want 1/1", reconnects, newCtx.newPageCalls)
+	}
+	if !f.avoidExistingPages {
+		t.Error("context-page quarantine must remain sticky across reconnect and later fetches")
+	}
+	if replacement.closeCalls != 0 || stalled.closeCalls != 0 {
+		t.Errorf("successful fetch closed a work page: replacement/stalled = %d/%d", replacement.closeCalls, stalled.closeCalls)
+	}
+}
+
+func TestCDPScreenshotWatchdogReconnectsBeforeNextOperation(t *testing.T) {
+	disableWorkPageMinimization(t)
+	block := newCDPPageBlock()
+	stalled := &controlledCDPPage{
+		fakeCrawlPage:   &fakeCrawlPage{html: "stale", screenshotPNG: []byte("stale png")},
+		screenshotBlock: block,
+	}
+	t.Cleanup(block.unblock)
+	oldCtx := &fakeWorkContext{pages: []playwright.Page{stalled}}
+	replacement := &fakeCrawlPage{html: "fresh", finalURL: "https://example.com/fresh"}
+	newCtx := &fakeWorkContext{pages: []playwright.Page{stalled}, newPage: replacement}
+	reconnects := 0
+	f := &cdpFetcher{
+		ctx:      oldCtx,
+		workPage: stalled,
+		cfg:      crawlConfig{fetchTimeout: time.Millisecond},
+	}
+	f.connect = func(cfg crawlConfig) (*cdpFetcher, error) {
+		reconnects++
+		return &cdpFetcher{ctx: newCtx, cfg: cfg}, nil
+	}
+
+	png, err := f.screenshot(context.Background(), "https://example.com/")
+	if err != errCDPScreenshotStalled || png != nil {
+		t.Fatalf("screenshot timeout = (%q, %v), want the direct screenshot-stalled error", png, err)
+	}
+	if reconnects != 0 {
+		t.Fatalf("screenshot watchdog reconnected by itself %d times", reconnects)
+	}
+	if f.workPage != nil || !f.avoidExistingPages || !f.needsReconnect {
+		t.Fatalf("screenshot timeout state workPage=%p quarantine=%v needsReconnect=%v; want nil/true/true", f.workPage, f.avoidExistingPages, f.needsReconnect)
+	}
+
+	// The next operation owns the rebuild. The first Screenshot is still parked,
+	// so selecting it again would either hang or adopt an abandoned worker's page.
+	html, _, err := f.fetch(context.Background(), "https://example.com/")
+	if err != nil || string(html) != replacement.html {
+		t.Fatalf("fetch after screenshot timeout = (%q, %v), want fresh replacement", html, err)
+	}
+	if reconnects != 1 || newCtx.newPageCalls != 1 {
+		t.Fatalf("next-operation reconnects/NewPage = %d/%d, want 1/1", reconnects, newCtx.newPageCalls)
+	}
+	if f.workPage != playwright.Page(replacement) || f.needsReconnect || !f.avoidExistingPages {
+		t.Errorf("replacement adoption state is incorrect after screenshot recovery")
+	}
+	block.unblock()
+	waitForCDPPageBlock(t, block.finished, "abandoned screenshot completion")
+	if f.workPage != playwright.Page(replacement) {
+		t.Error("late screenshot completion overwrote the healthy replacement")
+	}
+	if replacement.closeCalls != 0 || stalled.closeCalls != 0 {
+		t.Errorf("watchdog recovery closed a page: replacement/stalled = %d/%d", replacement.closeCalls, stalled.closeCalls)
+	}
+}
+
+func TestCDPReconnectFailureAndGuardedRetryAdoption(t *testing.T) {
+	disableWorkPageMinimization(t)
+	stale := &fakeCrawlPage{html: "stale"}
+	oldCtx := &fakeWorkContext{pages: []playwright.Page{stale}}
+	contentBlock := newCDPPageBlock()
+	replacement := &controlledCDPPage{
+		fakeCrawlPage: &fakeCrawlPage{html: "fresh", finalURL: "https://example.com/fresh"},
+		contentBlock:  contentBlock,
+	}
+	t.Cleanup(contentBlock.unblock)
+	newCtx := &fakeWorkContext{newPage: replacement}
+	attempts := 0
+	f := &cdpFetcher{
+		ctx:            oldCtx,
+		workPage:       stale,
+		needsReconnect: true,
+		cfg:            crawlConfig{fetchTimeout: time.Second},
+	}
+	f.connect = func(cfg crawlConfig) (*cdpFetcher, error) {
+		attempts++
+		if attempts == 1 {
+			return nil, errors.New("synthetic reconnect failure")
+		}
+		return &cdpFetcher{ctx: newCtx, cfg: cfg}, nil
+	}
+
+	if _, _, err := f.fetch(context.Background(), "https://example.com/"); err == nil {
+		t.Fatal("fetch should surface the failed reconnect")
+	}
+	if f.workPage != nil || !f.needsReconnect {
+		t.Fatalf("failed reconnect left workPage=%p needsReconnect=%v; want nil/true", f.workPage, f.needsReconnect)
+	}
+
+	type fetchResult struct {
+		html []byte
+		err  error
+	}
+	done := make(chan fetchResult, 1)
+	go func() {
+		html, _, err := f.fetch(context.Background(), "https://example.com/")
+		done <- fetchResult{html: html, err: err}
+	}()
+	waitForCDPPageBlock(t, contentBlock.started, "guarded retry Content call")
+	if f.workPage != nil {
+		t.Error("replacement was cached before its guarded operation completed")
+	}
+	if f.needsReconnect {
+		t.Error("successful context reattachment should clear needsReconnect before guarded page use")
+	}
+
+	contentBlock.unblock()
+	waitForCDPPageBlock(t, contentBlock.finished, "guarded retry completion")
+	result := <-done
+	if result.err != nil || string(result.html) != "fresh" {
+		t.Fatalf("guarded retry = (%q, %v), want fresh content", result.html, result.err)
+	}
+	if f.workPage != playwright.Page(replacement) || f.needsReconnect {
+		t.Errorf("successful retry did not adopt replacement and clear reconnect state")
+	}
+
+	// Disable the one-shot block and prove a later operation neither reconnects nor
+	// creates another page.
+	replacement.contentBlock = nil
+	if _, _, err := f.fetch(context.Background(), "https://example.com/next"); err != nil {
+		t.Fatalf("later fetch failed: %v", err)
+	}
+	if attempts != 2 || newCtx.newPageCalls != 1 {
+		t.Errorf("reconnect attempts/NewPage = %d/%d, want 2/1 (one failure, one success)", attempts, newCtx.newPageCalls)
+	}
+}
+
+func TestCDPScreenshotClosedWorkPageIsReplaced(t *testing.T) {
+	disableWorkPageMinimization(t)
+	closed := &fakeCrawlPage{closed: true}
+	replacement := &fakeCrawlPage{screenshotPNG: []byte("replacement png"), finalURL: "https://example.com/"}
+	bctx := &fakeWorkContext{newPage: replacement}
+	f := &cdpFetcher{ctx: bctx, workPage: closed, cfg: crawlConfig{fetchTimeout: time.Second}}
+
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			t.Fatalf("closed cached page must not cause a nil dereference: %v", recovered)
+		}
+	}()
+	png, err := f.screenshot(context.Background(), "https://example.com/")
+	if err != nil || string(png) != "replacement png" {
+		t.Fatalf("screenshot with closed cached page = (%q, %v)", png, err)
+	}
+	if bctx.newPageCalls != 1 || f.workPage != playwright.Page(replacement) {
+		t.Errorf("closed-page screenshot replacement NewPage/cache = %d/%p, want 1/%p", bctx.newPageCalls, f.workPage, replacement)
+	}
+	if closed.closeCalls != 0 || replacement.closeCalls != 0 {
+		t.Errorf("screenshot closed a page: old/replacement = %d/%d", closed.closeCalls, replacement.closeCalls)
+	}
+}
+
+func TestCDPCloseStopsOnlyLocalDriver(t *testing.T) {
+	driver := &fakeCDPDriver{}
+	warmCtx := &fakeWorkContext{}
+	workPage := &fakeCrawlPage{}
+	f := &cdpFetcher{
+		pw:       driver,
+		ctx:      warmCtx,
+		workPage: workPage,
+		ownedCtx: true, // even an owned context is not closed by the CDP detach path
+	}
+
+	f.Close()
+	f.Close()
+	if driver.stopCalls != 1 {
+		t.Errorf("driver Stop calls = %d, want exactly 1", driver.stopCalls)
+	}
+	if warmCtx.closeCalls != 0 || workPage.closeCalls != 0 {
+		t.Errorf("CDP Close closed context/page = %d/%d, want 0/0", warmCtx.closeCalls, workPage.closeCalls)
 	}
 }

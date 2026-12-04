@@ -68,18 +68,25 @@ func (c playwrightWorkContext) NewCDPSession(page playwright.Page) (cdpSession, 
 	return c.BrowserContext.NewCDPSession(page)
 }
 
+// cdpDriver is the local Playwright driver lifecycle used by CDP attachment.
+// The host browser and its warm context deliberately live outside this seam.
+type cdpDriver interface {
+	Stop() error
+}
+
 // cdpFetcher drives an already-running host Chrome over CDP. Like
 // playwrightFetcher it is NOT safe for concurrent fetches (one shared context);
 // the crawl loop is serial by design, and the mutex is belt-and-braces.
 type cdpFetcher struct {
-	pw                 *playwright.Playwright
+	pw                 cdpDriver
 	browser            playwright.Browser
 	ctx                cdpBrowserContext
 	workPage           playwright.Page
 	avoidExistingPages bool // sticky after any abandoned watchdog operation
 	needsReconnect     bool
-	ownedCtx           bool // true if we created the context (must Close it); false if we reused the host's default context
+	ownedCtx           bool // true if we created the context; false if we reused the host's default context
 	cfg                crawlConfig
+	connect            func(crawlConfig) (*cdpFetcher, error)
 	mu                 sync.Mutex
 	closeMu            sync.Once
 }
@@ -147,6 +154,12 @@ func (f *cdpFetcher) fetch(ctx context.Context, url string) ([]byte, string, err
 		log.Printf("[cdp] no browser context (a previous reconnect failed) — rebuilding before fetch")
 		if rerr := f.reconnectLocked(); rerr != nil {
 			return nil, "", fmt.Errorf("cdp has no browser context and reconnect failed: %w", rerr)
+		}
+	}
+	if f.needsReconnect {
+		log.Printf("[cdp] previous watchdog invalidated the connection — rebuilding before fetch")
+		if rerr := f.reconnectLocked(); rerr != nil {
+			return nil, "", fmt.Errorf("cdp reconnect before fetch failed: %w", rerr)
 		}
 	}
 
@@ -246,6 +259,12 @@ func (f *cdpFetcher) fetchGuarded(ctx context.Context, url string) ([]byte, stri
 		}
 		return r.html, r.final, r.err
 	case <-timer.C:
+		// The worker may remain parked in Goto/Content and finish much later. Drop
+		// its page, quarantine every existing context page, and force a reconnect
+		// before any later operation can adopt or reuse stalled state.
+		f.workPage = nil
+		f.avoidExistingPages = true
+		f.needsReconnect = true
 		log.Printf("[cdp] fetch exceeded the %s watchdog (%s) — abandoning the call and reconnecting", f.watchdog(), url)
 		return nil, "", errCDPStalled
 	}
@@ -358,6 +377,10 @@ func (f *cdpFetcher) watchdog() time.Duration {
 // clearance cookie lives on the host and survives the reconnect). Must be called
 // with f.mu held.
 func (f *cdpFetcher) reconnectLocked() error {
+	// Invalidate before attachment. A failed factory call must leave neither a
+	// reusable page nor the impression that the connection is already healthy.
+	f.workPage = nil
+	f.needsReconnect = true
 	if f.ownedCtx && f.ctx != nil {
 		_ = f.ctx.Close()
 	}
@@ -367,7 +390,11 @@ func (f *cdpFetcher) reconnectLocked() error {
 	f.pw, f.browser, f.ctx = nil, nil, nil
 	f.workPage = nil
 
-	nf, err := newCDPFetcher(f.cfg)
+	connect := f.connect
+	if connect == nil {
+		connect = newCDPFetcher
+	}
+	nf, err := connect(f.cfg)
 	if err != nil {
 		return err
 	}
@@ -402,19 +429,12 @@ func isCDPConnLost(err error) bool {
 	return false
 }
 
-// Close detaches from the host Chrome WITHOUT killing it. We only close a context
-// WE created (never the host's warm default context), then stop the driver. We
-// deliberately do NOT call browser.Close() — that would terminate the user's host
-// Chrome. Idempotent.
+// Close detaches from the host Chrome WITHOUT killing it. It stops only the
+// local driver: the warm context and managed work page belong to the host Chrome
+// and remain open for the existing cycle-end lifecycle owner. We deliberately do
+// NOT call browser.Close(), context.Close() or page.Close(). Idempotent.
 func (f *cdpFetcher) Close() {
 	f.closeMu.Do(func() {
-		// Only tear down a context we created ourselves; never the host's warm
-		// default context (closing it would discard the Kasada clearance cookie).
-		if f.ownedCtx && f.ctx != nil {
-			_ = f.ctx.Close()
-		}
-		// Stop the local driver. We intentionally skip browser.Close() so the
-		// host Chrome keeps running (it's the user's browser, not ours).
 		if f.pw != nil {
 			_ = f.pw.Stop()
 		}
@@ -440,6 +460,12 @@ func (f *cdpFetcher) screenshot(ctx context.Context, url string) ([]byte, error)
 
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
+	}
+	if f.needsReconnect {
+		log.Printf("[cdp] previous watchdog invalidated the connection — rebuilding before screenshot")
+		if err := f.reconnectLocked(); err != nil {
+			return nil, fmt.Errorf("cdp reconnect before screenshot failed: %w", err)
+		}
 	}
 
 	// Keep the worker independent of the fetcher: after a watchdog timeout it may
@@ -504,6 +530,9 @@ func (f *cdpFetcher) screenshot(ctx context.Context, url string) ([]byte, error)
 		}
 		return r.png, r.err
 	case <-timer.C:
+		f.workPage = nil
+		f.avoidExistingPages = true
+		f.needsReconnect = true
 		log.Printf("[cdp] screenshot exceeded the %s watchdog (%s) — abandoning the call", f.watchdog(), url)
 		return nil, errCDPScreenshotStalled
 	}
