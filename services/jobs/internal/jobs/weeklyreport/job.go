@@ -20,6 +20,14 @@
 //	-max-retries N    retry attempts on a quality-gate failure
 //	-print-data       dump the collected ReportData JSON and exit
 //	-print-prompt     print the exact LLM user prompt and exit
+//
+// Exit codes (runner.ExitCodeError, economy's convention):
+//
+//	0   a narrated report was stored (or a dry run finished)
+//	1   nothing was stored
+//	10  DEGRADED: no narrative could be generated. The figures were stored as
+//	    a data-only report, or an already narrated report was kept; either way
+//	    the run fails so the cron monitor alerts (see dataonly.go).
 package weeklyreport
 
 import (
@@ -239,18 +247,22 @@ func generate(ctx context.Context, db *pgxpool.Pool, cfg config, kind reportKind
 		return nil
 	}
 
+	// Both fallback paths end here: no key, and a failed generation.
+	finishWithoutNarrative := func(cause error) error {
+		store := func(ctx context.Context, slug string, data *ReportData) (dataOnlyOutcome, error) {
+			return storeDataOnlyReport(ctx, db, slug, data)
+		}
+		err := finishRunWithoutNarrative(ctx, store, slug, data, cfg.dryRun, cause)
+		recordSyncResult(err == nil)
+		return err
+	}
+
 	// Step 2: Generate narrative with LLM
 	log.Println("Step 2: Generating narrative...")
 	openaiKey := os.Getenv("OPENAI_API_KEY")
 	if openaiKey == "" {
 		log.Println("OPENAI_API_KEY not set, skipping narrative generation")
-		if err := storeDataOnlyReport(ctx, db, slug, data, cfg.dryRun); err != nil {
-			recordSyncResult(false)
-			return fmt.Errorf("store data-only report: %w", err)
-		}
-		recordSyncResult(true)
-		log.Println("Stored data-only report (no narrative)")
-		return nil
+		return finishWithoutNarrative(errNoOpenAIKey)
 	}
 
 	generator := NewLLMGenerator(openaiKey, os.Getenv("GEMINI_API_KEY"))
@@ -264,12 +276,7 @@ func generate(ctx context.Context, db *pgxpool.Pool, cfg config, kind reportKind
 	if err != nil {
 		log.Printf("WARNING: LLM generation failed: %v", err)
 		log.Println("Storing data-only report...")
-		if err := storeDataOnlyReport(ctx, db, slug, data, cfg.dryRun); err != nil {
-			recordSyncResult(false)
-			return fmt.Errorf("store data-only report: %w", err)
-		}
-		recordSyncResult(true)
-		return nil
+		return finishWithoutNarrative(fmt.Errorf("LLM generation failed: %w", err))
 	}
 
 	// Step 3: Quality check with best-of-N selection
@@ -374,4 +381,17 @@ func generate(ctx context.Context, db *pgxpool.Pool, cfg config, kind reportKind
 		Tag:    "report-" + slug,
 	})
 	return nil
+}
+
+// finishRunWithoutNarrative stores the figures without a narrative, then fails
+// the run with exit 10 so the cron monitor alerts: an ERROR log with exit 0
+// pages nobody. A dry run writes nothing and passes; a failed write is an
+// ordinary error (exit 1).
+func finishRunWithoutNarrative(ctx context.Context, store dataOnlyStore, slug string, data *ReportData, dryRun bool, cause error) error {
+	err := finishDataOnly(ctx, store, slug, data, dryRun, cause)
+	var missing *narrativeMissingError
+	if errors.As(err, &missing) {
+		return &runner.ExitCodeError{Code: exitCodeDegraded, Err: err}
+	}
+	return err
 }

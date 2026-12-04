@@ -821,6 +821,15 @@ test-keymetrics-pg: test-integration-images
 	cd jobs && GOWORK=off CGO_ENABLED=0 KEY_METRICS_TESTCONTAINERS=1 \
 		go test -count=1 -tags=testcontainers -run KeyMetricsPG ./internal/jobs/keymetrics/
 
+# The report upserts (services/jobs/internal/jobs/weeklyreport) on the table migrations 000016, 000018 and
+# 000019 build: a data-only fallback never overwrites a narrated report, and a narrated run replaces a
+# fallback whole. The headline shapes and the exit code need no server and run in the plain go test.
+.PHONY: test-weeklyreport-pg
+test-weeklyreport-pg: test-integration-images
+	@set -e; \
+	cd jobs && GOWORK=off CGO_ENABLED=0 WEEKLY_REPORT_TESTCONTAINERS=1 \
+		go test -count=1 -tags=testcontainers -run WeeklyReportPG ./internal/jobs/weeklyreport/
+
 # The strategy daily snapshot suite (services/jobs/internal/jobs/strategies): migrations 000156 and 000159
 # applied to a throwaway database, one session written, a dry run that writes nothing, a re-run that writes the
 # same rows, and a second session diffed against the first. The paper track (migration 000159, a catch-up after
