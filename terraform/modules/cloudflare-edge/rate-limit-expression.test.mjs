@@ -404,3 +404,33 @@ test("every rate limit namespace id is unique", () => {
   assert.ok(ids.length >= 9, `namespace scan found only ${ids.length}`);
   assert.equal(new Set(ids).size, ids.length, `duplicate namespace id in ${ids}`);
 });
+
+test("only canonical public card requests become eligible after the HTML bypass", () => {
+  const request = mainTf.split("social_card_request = trimspace(<<-EXPR")[1].split("EXPR")[0];
+  for (const required of ['http.host eq "shorted.com.au"', 'http.request.uri.query eq ""',
+    'starts_with(http.request.uri.query, "p=")', 'all(http.request.uri.args.names[*] eq "p")', 'not http.request.uri.query contains "&"',
+    'http.request.method in {"GET" "HEAD"}', 'not http.request.uri.path strict wildcard "/shorts/*/*/opengraph-image"',
+    'not http.request.uri.path strict wildcard "/housing/*/*/*/opengraph-image"', '"cookie"', '"authorization"', '"rsc"']) {
+    assert.ok(request.includes(required), required);
+  }
+  const cache = ruleBlockByDescription("Cache canonical anonymous social card images");
+  assert.match(cache, /expression\s+= local\.social_card_request/);
+  assert.match(cache, /bypass_by_default/);
+  assert.doesNotMatch(cache, /override_origin/);
+  assert.ok(mainTf.indexOf(cache) > mainTf.indexOf("Bypass edge cache for HTML pages"));
+  // Install the response-side gate before making these URLs eligible.
+  assert.match(mainTf, /depends_on = \[cloudflare_ruleset\.social_card_responses\]/);
+});
+
+test("only published PNGs get a bounded shared TTL and other card responses get no-store", () => {
+  const published = mainTf.split("published_social_card = trimspace(<<-EXPR")[1].split("EXPR")[0];
+  for (const condition of ["http.response.code eq 200", '"image/png"', '"set-cookie"', '"content-range"',
+    '"cf-mitigated"', 'all(http.response.headers["cache-control"]', 'all(http.response.headers["vary"]']) {
+    assert.ok(published.includes(condition), condition);
+  }
+  const rules = mainTf.split('resource "cloudflare_ruleset" "social_card_responses"')[1].split('resource "cloudflare_ruleset"')[0];
+  assert.ok(rules.includes('and (${local.published_social_card})'));
+  assert.ok(rules.includes('and not (${local.published_social_card})'));
+  assert.match(rules, /s_maxage = \{ operation = "set", value = 3600, cloudflare_only = true \}/);
+  assert.match(rules, /no_store = \{ operation = "set", cloudflare_only = true \}/);
+});
