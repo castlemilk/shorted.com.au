@@ -1,7 +1,9 @@
 import { getSyncStatus, type SyncRun } from "~/app/actions/getSyncStatus";
 import { getJobsOverview, type JobsOverview as JobsOverviewData } from "~/app/actions/getJobsOverview";
+import { getHousingCrawl } from "~/app/actions/getHousingCrawl";
 import { isStuckRun, isZeroRecordRun, getRunHealth } from "./sync-utils";
 import { JobsOverview } from "./jobs-overview";
+import { HousingCrawlPanel } from "./housing-crawl-panel";
 import Container from "@/components/ui/container";
 import {
   Card,
@@ -244,8 +246,9 @@ export default async function AdminDashboard({ searchParams }: AdminPageProps) {
   const environment = params.environment ?? "all";
   const showLocal = params.showLocal !== "false";
 
-  const [jobsOverview, runs] = await Promise.all([
+  const [jobsOverview, housingCrawl, runs] = await Promise.all([
     getJobsOverview(),
+    getHousingCrawl(),
     getSyncStatus({
       limit: 20,
       environment: environment === "all" ? "" : environment,
@@ -312,6 +315,9 @@ export default async function AdminDashboard({ searchParams }: AdminPageProps) {
 
         {/* PRIMARY: all async jobs */}
         <JobsOverview overview={jobsOverview} />
+
+        {/* Housing-specific truth: catalog coverage is separate from queue rows. */}
+        <HousingCrawlPanel result={housingCrawl} />
 
         {/* Cache & revalidation controls */}
         <CachePanel />

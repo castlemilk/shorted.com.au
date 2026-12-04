@@ -462,6 +462,11 @@ module "short_data_sync" {
   ]
 }
 
+# One catalog freshness boundary for collector delta selection and API status.
+locals {
+  crawl_delta_ttl_hours = 24
+}
+
 # House-price collector (ABS/RBA quarterly ingest + MV refresh)
 module "house_price_collector" {
   source = "../../modules/house-price-collector"
@@ -472,6 +477,7 @@ module "house_price_collector" {
   environment           = "production"
   image_url             = var.house_price_collector_image
   official_max_failures = var.house_price_collector_official_max_failures
+  crawl_delta_ttl_hours = local.crawl_delta_ttl_hours
 
   council_backup_scheduler_paused = false
   monthly_scheduler_paused        = contains(local.jobs_on_vke, "house-price-collector-monthly")
@@ -1362,15 +1368,16 @@ module "shorts_api" {
   # Cloud Run Job alerts. Empty when alert_recipient_email is unset.
   notification_channel_ids = compact([module.job_monitoring.notification_channel_id])
 
-  project_id        = var.project_id
-  region            = var.region
-  environment       = "production"
-  image_url         = var.shorts_api_image
-  min_instances     = 0 # Scale to zero when idle
-  max_instances     = 25
-  postgres_address  = var.postgres_address
-  postgres_database = var.postgres_database
-  postgres_username = var.postgres_username
+  project_id            = var.project_id
+  region                = var.region
+  environment           = "production"
+  image_url             = var.shorts_api_image
+  min_instances         = 0 # Scale to zero when idle
+  max_instances         = 25
+  postgres_address      = var.postgres_address
+  postgres_database     = var.postgres_database
+  postgres_username     = var.postgres_username
+  crawl_delta_ttl_hours = local.crawl_delta_ttl_hours
 
   # App-layer rate limiting. The first-party class must exist before this can be
   # true at all, or our own SSR shares one anonymous bucket.

@@ -98,6 +98,17 @@ variable "brandbrain_fleet_ops_secret_exists" {
   default     = false
 }
 
+variable "crawl_delta_ttl_hours" {
+  description = "Catalog freshness TTL in positive whole hours (CRAWL_DELTA_TTL_HOURS). Shared with the house-price collector so status and delta selection agree."
+  type        = number
+  default     = 24
+
+  validation {
+    condition     = var.crawl_delta_ttl_hours > 0 && floor(var.crawl_delta_ttl_hours) == var.crawl_delta_ttl_hours
+    error_message = "crawl_delta_ttl_hours must be a positive whole number of hours."
+  }
+}
+
 variable "housing_ingest_service_name" {
   description = "Name of the housing-ingest Cloud Run service (module housing-ingest's service_name). Grants shorts-api roles/run.viewer on that one service and points HOUSING_INGEST_RUN_SERVICE at it, so the admin housing-crawl tools can report whether the deployed ingest admits a rig. Empty leaves the admission signal unknown."
   type        = string
