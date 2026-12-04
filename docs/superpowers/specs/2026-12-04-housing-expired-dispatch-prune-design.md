@@ -38,11 +38,14 @@ extension and ledger commit occur wholly before or after A's prune. The lock als
 prevents smoke from deduplicating onto an expired pending job that a scheduled
 run is about to delete.
 
-`enqueueServer` and smoke write their dispatch batches through this same
-transaction rather than committing each batch independently. If a later BrandBrain
-batch fails, the ledger transaction rolls back; already-created BrandBrain jobs
-are harmless and deduplicate on retry, when their ledger rows are restored. This
-changes only the ledger's batch-commit boundary, not the queue's accepted work.
+The lock transaction holds only the advisory lock; it does not carry normal
+delta/full dispatch writes. `enqueueServer` keeps its existing per-batch dispatch
+commits on the pool while the separate lock transaction remains open across the
+whole prune/enqueue operation. Smoke can retain its existing single-transaction
+write. If a later BrandBrain batch fails, earlier accepted batches keep their
+committed ledger rows and remain ingestible; unwritten later batches are retried
+on the next run. This also avoids holding dispatch row locks across subsequent
+network batches.
 
 ## BrandBrain bounded ID purge
 
@@ -68,21 +71,22 @@ For real `-mode server-enqueue -selection delta|full|smoke` runs:
 1. Begin the shared transaction and acquire the shared enqueue advisory lock.
 2. Complete read-only target selection and read all `crawl_dispatch.job_id`
    values where `closed_at IS NULL` and `expires_at <= now()`. The query runs
-   after the lock and uses the same database transaction as the eventual ledger
-   writes. BrandBrain queue status is never used to infer expiry.
+   after the lock, while that lock prevents every other new enqueue writer from
+   changing expiry or dedup state. BrandBrain queue status is never used to infer
+   expiry.
 3. Zero expired IDs sends **no purge request**. Otherwise purge the IDs in
    batches of 500 with `statuses=["pending"]`, `kind="housing"`,
    `dry_run=false`.
-4. If the ledger read or any purge batch fails, roll back and return the existing
-   non-zero enqueue failure without enqueueing. Earlier deleted batches are
+4. If the ledger read or any purge batch fails, release the lock and return the
+   existing non-zero enqueue failure without enqueueing. Earlier deleted batches are
    idempotent and safe; the next scheduled run retries the remaining IDs. This
    avoids extending an expired pending job's ledger TTL through partial cleanup
    followed by enqueue deduplication.
-5. After all batches succeed, execute the existing enqueue through the same
-   transaction and commit its ledger rows. Delta recreates only currently
-   due/churning/never-crawled targets; expired targets not selected remain
-   absent. Full recreates the whole catalog. Smoke selects its target after the
-   prune, so `queuedSuburbSlugs` cannot select an expired pending job.
+5. After all batches succeed, execute the existing enqueue with its existing
+   per-batch ledger commits while continuing to hold the lock. Delta recreates
+   only currently due/churning/never-crawled targets; expired targets not selected
+   remain absent. Full recreates the whole catalog. Smoke selects its target after
+   the prune, so `queuedSuburbSlugs` cannot select an expired pending job.
 6. Include selected, expired-found and expired-pruned counts in the existing
    structured run log/detail. No new health writer or migration is needed.
 
@@ -125,10 +129,11 @@ Replaying the same prune is idempotent.
 - Expired ledger selection excludes closed and unexpired rows.
 - Dry-run/auth-check perform no deletes or enqueues.
 - Batching covers 0, 1, 500 and 501 IDs without duplication or omission.
-- A purge error stops before enqueue, rolls back the ledger transaction and
-  returns the existing non-zero code; a successful prune preserves the enqueue
-  request/result contract. Retry restores any ledger rows for BrandBrain jobs
-  created before a later batch failure.
+- A purge error stops before enqueue, releases the lock and returns the existing
+  non-zero code; a successful prune preserves the enqueue request/result contract.
+  `TestServerEnqueue_LaterBatchRefused_KeepsEarlierBatch_Integration` still proves
+  an earlier accepted batch keeps its committed dispatch row and remains
+  ingestible when a later batch fails.
 - Zero selected targets with non-zero expired IDs still prunes before recording
   the empty delta. Zero expired IDs sends no purge request.
 - The exact expiry-extension interleaving is serialized: run B cannot extend a
@@ -138,8 +143,8 @@ Replaying the same prune is idempotent.
   smoke selects after the shared-lock prune and commits under the same lock.
 - A pending-to-active claim race is covered by the BrandBrain predicate test and
   the existing collector `dispatch_expired` no-retry mapping test.
-- Run the existing server-enqueue integration/contract suites, updated for the
-  single ledger transaction.
+- Run the existing server-enqueue integration/contract suites with the separate
+  lock transaction and unchanged per-batch ledger commits.
 
 ## Recovery and rollout
 
