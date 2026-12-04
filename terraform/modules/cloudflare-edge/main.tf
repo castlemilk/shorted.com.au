@@ -543,7 +543,7 @@ locals {
     ((http.request.uri.path strict wildcard "/shorts/*/opengraph-image" and not http.request.uri.path strict wildcard "/shorts/*/*/opengraph-image") or
      (http.request.uri.path strict wildcard "/housing/*/*/opengraph-image" and not http.request.uri.path strict wildcard "/housing/*/*/*/opengraph-image")) and
     not http.request.uri.path contains "." and not http.request.uri.path contains "%" and not http.request.uri.path contains "//" and
-    not http.request.headers.truncated and not any(lower(http.request.headers.names[*])[*] in {"cookie" "authorization" "rsc" "next-action" "next-router-state-tree" "next-router-prefetch" "next-router-segment-prefetch" "x-nextjs-data" "x-vercel-protection-bypass" "x-prerender-revalidate"})
+    http.cookie eq "" and len(http.request.headers.names) le 32 and not any(lower(http.request.headers.names[*])[*] in {"cookie" "authorization" "rsc" "next-action" "next-router-state-tree" "next-router-prefetch" "next-router-segment-prefetch" "x-nextjs-data" "x-vercel-protection-bypass" "x-prerender-revalidate"})
   EXPR
   )
   # Vercel publishes these PNGs with a year-long immutable browser lifetime.
