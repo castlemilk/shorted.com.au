@@ -16,8 +16,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/castlemilk/shorted.com.au/services/pkg/housingcrawl"
 	"github.com/castlemilk/shorted.com.au/services/shorts/internal/brandbrain"
 	"github.com/castlemilk/shorted.com.au/services/shorts/internal/jobmonitor"
+	shortsstore "github.com/castlemilk/shorted.com.au/services/shorts/internal/store/shorts"
 )
 
 // --- fixtures -------------------------------------------------------------------------
@@ -35,7 +37,8 @@ type fakeFleet struct {
 	mu         sync.Mutex
 	rigs       []brandbrain.Rig
 	serverTime *time.Time
-	listErr    error
+	rigErr     error
+	queueErr   error
 	jobs       []brandbrain.CrawlJob
 	summary    []brandbrain.StatusSourceCount
 	// Log requests: the command the next RequestRuntimeLogs creates, and its answer.
@@ -62,8 +65,8 @@ type fakeFleet struct {
 }
 
 func (f *fakeFleet) ListRigs(context.Context) (*brandbrain.RigList, error) {
-	if f.listErr != nil {
-		return nil, f.listErr
+	if f.rigErr != nil {
+		return nil, f.rigErr
 	}
 	return &brandbrain.RigList{Rigs: f.rigs, ServerTime: f.serverTime}, nil
 }
@@ -96,8 +99,8 @@ func (f *fakeFleet) CommandByRequestKey(_ context.Context, _ string, key string)
 }
 
 func (f *fakeFleet) ListCrawlJobs(_ context.Context, q brandbrain.CrawlJobQuery) (*brandbrain.CrawlJobsPage, error) {
-	if f.listErr != nil {
-		return nil, f.listErr
+	if f.queueErr != nil {
+		return nil, f.queueErr
 	}
 	page := &brandbrain.CrawlJobsPage{Jobs: []brandbrain.CrawlJob{}, Summary: brandbrain.CrawlJobSummary{ByStatusSource: f.summary}}
 	for _, j := range f.jobs {
@@ -159,10 +162,31 @@ type fakeLedger struct {
 	receipts   map[string][]CrawlReceipt
 	quarantine map[string][]CrawlQuarantine
 	runErr     error
+
+	catalogRows []housingcrawl.FreshnessRow
+	catalogErr  error
+	expired     int64
+	latest      *time.Time
+	latestErr   error
 }
 
 func (l *fakeLedger) DispatchOpen(context.Context) (int64, int64, error) {
 	return l.open, l.soon, l.openErr
+}
+
+func (l *fakeLedger) CrawlCatalogFreshness(context.Context) ([]housingcrawl.FreshnessRow, error) {
+	return l.catalogRows, l.catalogErr
+}
+
+func (l *fakeLedger) CrawlDispatchStatus(context.Context) (int64, int64, int64, error) {
+	return l.open, l.soon, l.expired, l.openErr
+}
+
+func (l *fakeLedger) CrawlLatestAcceptedReceipt(context.Context) (time.Time, bool, error) {
+	if l.latest == nil {
+		return time.Time{}, false, l.latestErr
+	}
+	return *l.latest, true, l.latestErr
 }
 
 func (l *fakeLedger) ReceiptGroups(_ context.Context, _ time.Time, _ string, statuses []string) ([]CrawlReceiptGroup, error) {
@@ -244,6 +268,7 @@ func hasString(xs []string, x string) bool {
 type fakeCrawlOpsOp struct {
 	fleet     CrawlFleet
 	ledger    CrawlOpsStore
+	status    shortsstore.CrawlStatusAdminStore
 	schedules []CrawlSchedule
 	schedErr  error
 	// Smoke.
@@ -267,6 +292,17 @@ func (f *fakeCrawlOpsOp) CrawlOps() CrawlOpsStore {
 		return nil
 	}
 	return f.ledger
+}
+
+func (f *fakeCrawlOpsOp) CrawlStatus() shortsstore.CrawlStatusAdminStore {
+	if f.status != nil {
+		return f.status
+	}
+	if f.ledger == nil {
+		return nil
+	}
+	status, _ := f.ledger.(shortsstore.CrawlStatusAdminStore)
+	return status
 }
 
 func (f *fakeCrawlOpsOp) CrawlSchedules(context.Context) ([]CrawlSchedule, error) {
@@ -623,16 +659,81 @@ func TestRedactTextRemovesWhatAListingLeaks(t *testing.T) {
 
 // --- status and not-configured behaviour ----------------------------------------------
 
+func TestCrawlStatusToolTextMarksUnavailableAndFailedSourcesUnknown(t *testing.T) {
+	cases := []struct {
+		name string
+		fake *fakeCrawlOpsOp
+	}{
+		{name: "unconfigured sources", fake: &fakeCrawlOpsOp{}},
+		{name: "failed sources", fake: &fakeCrawlOpsOp{
+			fleet:  &fakeFleet{rigErr: errors.New("rig read failed"), queueErr: errors.New("queue read failed")},
+			ledger: &fakeLedger{openErr: errors.New("dispatch read failed")},
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, _ := opsStack(t, tc.fake, ScopeCrawlRead)
+			res := parseToolResult(t, crawlCall(t, srv, "t", CrawlStatusTool, `{}`))
+			require.False(t, res.Refused, res.Text)
+			assert.Contains(t, res.Text, "unknown rig(s)")
+			assert.Contains(t, res.Text, "queue unknown job cell(s)")
+			assert.Contains(t, res.Text, "dispatch open unknown")
+			assert.NotContains(t, res.Text, "0 rig(s)")
+			assert.NotContains(t, res.Text, "queue 0 job cell(s)")
+			assert.NotContains(t, res.Text, "dispatch open 0")
+
+			// The text correction must not turn unavailable structured sections into
+			// successful empty arrays/objects or zero counts.
+			assert.Nil(t, res.Structured["rigs"])
+			assert.Nil(t, res.Structured["queue"])
+			if res.Structured["ingest"] == nil {
+				assert.Nil(t, res.Structured["ingest"])
+			} else {
+				ingest, ok := res.Structured["ingest"].(map[string]any)
+				require.True(t, ok, "ingest section: %#v", res.Structured["ingest"])
+				assert.Nil(t, ingest["dispatch_open"])
+			}
+		})
+	}
+}
+
+func TestCrawlStatusToolTextRetainsSuccessfulZeroes(t *testing.T) {
+	fleet := &fakeFleet{rigs: []brandbrain.Rig{}, summary: []brandbrain.StatusSourceCount{}}
+	ledger := &fakeLedger{open: 0, soon: 0, expired: 0}
+	srv, _ := opsStack(t, &fakeCrawlOpsOp{fleet: fleet, ledger: ledger}, ScopeCrawlRead)
+	res := parseToolResult(t, crawlCall(t, srv, "t", CrawlStatusTool, `{}`))
+	require.False(t, res.Refused, res.Text)
+	assert.Contains(t, res.Text, "0 rig(s)")
+	assert.Contains(t, res.Text, "queue 0 job cell(s)")
+	assert.Contains(t, res.Text, "dispatch open 0")
+
+	rigs, ok := res.Structured["rigs"].([]any)
+	require.True(t, ok)
+	assert.Empty(t, rigs)
+	queue, ok := res.Structured["queue"].(map[string]any)
+	require.True(t, ok)
+	cells, ok := queue["by_status_source"].([]any)
+	require.True(t, ok)
+	assert.Empty(t, cells)
+	ingest, ok := res.Structured["ingest"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, float64(0), ingest["dispatch_open"])
+}
+
 func TestStatusReportsUnconfiguredSourcesAndNeverPretendsHealth(t *testing.T) {
 	out := crawlStatus(context.Background(), &fakeCrawlOpsOp{}, "uid", fixedNow)
-	assert.Empty(t, out.Rigs)
-	assert.Equal(t, 0, len(out.Queue.ByStatusSource))
+	assert.Nil(t, out.Rigs)
+	assert.Nil(t, out.Queue)
+	assert.Nil(t, out.Coverage)
+	assert.Nil(t, out.Ingest)
+	assert.False(t, out.Complete)
 	got := map[string]string{}
 	for _, s := range out.Sources {
 		got[s.Name] = s.Status
 	}
-	assert.Equal(t, "unconfigured", got["brandbrain_fleet"])
-	assert.Equal(t, "unconfigured", got["shorted_ledger"])
+	assert.Equal(t, "unconfigured", got["brandbrain_rigs"])
+	assert.Equal(t, "unconfigured", got["brandbrain_queue"])
+	assert.Equal(t, "unconfigured", got["shorted_db"])
 }
 
 func TestStatusShowsLedgerCountsAndSchedulesWithoutRows(t *testing.T) {
@@ -644,14 +745,18 @@ func TestStatusShowsLedgerCountsAndSchedulesWithoutRows(t *testing.T) {
 	}, reasons: []CrawlReasonCount{{Reason: "mass_delist", Count: 2}}, watermark: &wm}
 	fake := &fakeCrawlOpsOp{ledger: ledger, schedules: []CrawlSchedule{{Name: "house-price-collector-enqueue-delta", State: "ENABLED", LastStatus: "succeeded"}}}
 	out := crawlStatus(context.Background(), fake, "uid", fixedNow)
-	assert.Equal(t, int64(12), out.Shorted.DispatchOpen)
-	assert.Equal(t, int64(3), out.Shorted.DispatchExpiringWithin24h)
-	require.Len(t, out.Shorted.ReceiptsLast24h, 2, "receipts are aggregated over suburb")
+	require.NotNil(t, out.Ingest)
+	require.NotNil(t, out.Ingest.DispatchOpen)
+	require.NotNil(t, out.Ingest.DispatchExpiringWithin24h)
+	assert.Equal(t, int64(12), *out.Ingest.DispatchOpen)
+	assert.Equal(t, int64(3), *out.Ingest.DispatchExpiringWithin24h)
+	require.Len(t, out.Ingest.ReceiptsLast24h, 2, "receipts are aggregated over suburb")
 	// Sorted by portal: domain, then rea.
-	assert.Equal(t, "domain", out.Shorted.ReceiptsLast24h[0].Source)
-	assert.Equal(t, int64(6), out.Shorted.ReceiptsLast24h[1].Count)
-	assert.Equal(t, "mass_delist", out.Shorted.QuarantineLast24h[0].Reason)
-	assert.Equal(t, wm.Format(time.RFC3339), out.Shorted.FinalizeWatermark)
+	assert.Equal(t, "domain", out.Ingest.ReceiptsLast24h[0].Source)
+	assert.Equal(t, int64(6), out.Ingest.ReceiptsLast24h[1].Count)
+	assert.Equal(t, "mass_delist", out.Ingest.QuarantineLast24h[0].Reason)
+	require.NotNil(t, out.Ingest.FinalizeWatermark)
+	assert.Equal(t, wm.Format(time.RFC3339), *out.Ingest.FinalizeWatermark)
 	require.Len(t, out.Schedules, 1)
 	assert.Equal(t, "enabled", out.Schedules[0].State)
 }
@@ -1227,7 +1332,9 @@ func TestCrawlRigEnvKeepsHeartbeatStateWords(t *testing.T) {
 		{"", "", "", ""},
 	}
 	for _, c := range cases {
-		got := CrawlRigEnv{Chrome: closedWord(c.chrome, crawlChromeStates), Driver: closedWord(c.driver, crawlDriverStates)}
+		got := rigStatus(brandbrain.Rig{Resources: brandbrain.RigResources{HousingCrawl: &brandbrain.HousingCrawl{
+			Env: &brandbrain.CrawlEnv{Chrome: c.chrome, Driver: c.driver},
+		}}}, &fixedNow).Env
 		if got.Chrome != c.wantChrome || got.Driver != c.wantDriver {
 			t.Errorf("env(%q, %q) = %+v, want chrome %q driver %q", c.chrome, c.driver, got, c.wantChrome, c.wantDriver)
 		}
