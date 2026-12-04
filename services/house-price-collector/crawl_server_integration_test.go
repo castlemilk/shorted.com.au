@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -74,6 +76,18 @@ CREATE TABLE crawl_finalize_lease (
     holder      TEXT NOT NULL,
     expires_at  TIMESTAMPTZ NOT NULL
 );
+CREATE TABLE property_listings (
+    id           BIGSERIAL PRIMARY KEY,
+    suburb       TEXT,
+    state_code   TEXT,
+    postcode     TEXT,
+    last_seen_at TIMESTAMPTZ,
+    is_active    BOOLEAN NOT NULL DEFAULT TRUE
+);
+CREATE TABLE property_price_events (
+    listing_pk  BIGINT REFERENCES property_listings(id),
+    observed_at TIMESTAMPTZ NOT NULL
+);
 CREATE TABLE crawl_run_status (
     run_type                TEXT NOT NULL,
     host                    TEXT NOT NULL,
@@ -140,15 +154,28 @@ func openServerTestPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// fakeBrandbrain stands in for BrandBrain's enqueue route. It answers in request order.
-// A target listed in existing is deduplicated onto that job id, as BrandBrain does for
-// a pending job. statusFor, when set and non-zero for a call (1-based), refuses it.
+// fakeBrandbrain stands in for BrandBrain's enqueue and targeted purge routes. It answers
+// in request order. A target listed in existing is deduplicated onto that job id, as
+// BrandBrain does for a pending job. statusFor, when set and non-zero for an enqueue call
+// (1-based), refuses it. purgeStatusFor does the same for purge calls.
 type fakeBrandbrain struct {
-	srv         *httptest.Server
-	mu          sync.Mutex
-	calls       int
-	authHeaders []string
-	agentHeader []string
+	srv            *httptest.Server
+	mu             sync.Mutex
+	calls          int
+	purgeCalls     int
+	operations     []string
+	purges         []crawlPurgeRequest
+	authHeaders    []string
+	agentHeader    []string
+	existing       map[string]string
+	purgeStatusFor func(call int) int
+
+	// lockProbePool makes every fake request check the real Postgres advisory lock with
+	// pg_try_advisory_xact_lock. No sleeps or assumptions about goroutine scheduling.
+	lockProbePool *pgxpool.Pool
+	lockProbeFree []bool
+	lockProbeErr  error
+
 	// mangle, when set before a call, rewrites the reply's targets: a short, reordered or
 	// otherwise wrong answer from BrandBrain. Set it before the request is made.
 	mangle func([]enqueueTargetItem) []enqueueTargetItem
@@ -156,15 +183,77 @@ type fakeBrandbrain struct {
 
 func newFakeBrandbrain(t *testing.T, existing map[string]string, statusFor func(call int) int) *fakeBrandbrain {
 	t.Helper()
-	fb := &fakeBrandbrain{}
+	fb := &fakeBrandbrain{existing: existing}
 	fb.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
+		op := "enqueue"
+		if r.Method == http.MethodGet {
+			op = "auth-check"
+		} else if r.URL.Path == "/api/v1/agent/crawl-jobs/purge" {
+			op = "purge"
+		}
+
 		fb.mu.Lock()
-		fb.calls++
-		call := fb.calls
+		fb.operations = append(fb.operations, op)
 		fb.authHeaders = append(fb.authHeaders, r.Header.Get("Authorization"))
 		fb.agentHeader = append(fb.agentHeader, r.Header.Get("X-Agent-ID"))
+		call := 0
+		switch op {
+		case "enqueue":
+			fb.calls++
+			call = fb.calls
+		case "purge":
+			fb.purgeCalls++
+			call = fb.purgeCalls
+		}
 		fb.mu.Unlock()
+
+		if fb.lockProbePool != nil {
+			free, err := serverEnqueueLockFree(fb.lockProbePool)
+			fb.mu.Lock()
+			fb.lockProbeFree = append(fb.lockProbeFree, free)
+			if err != nil {
+				fb.lockProbeErr = err
+			}
+			fb.mu.Unlock()
+		}
+
+		if op == "auth-check" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
+		if op == "purge" {
+			var req crawlPurgeRequest
+			if err := json.Unmarshal(raw, &req); err != nil {
+				http.Error(w, "bad purge body", http.StatusBadRequest)
+				return
+			}
+			fb.mu.Lock()
+			fb.purges = append(fb.purges, req)
+			fb.mu.Unlock()
+			if fb.purgeStatusFor != nil {
+				if code := fb.purgeStatusFor(call); code != 0 {
+					http.Error(w, "purge refused by the fake", code)
+					return
+				}
+			}
+			purged := 0
+			fb.mu.Lock()
+			for key, id := range fb.existing {
+				for _, purgeID := range req.JobIDs {
+					if id == purgeID {
+						delete(fb.existing, key)
+						purged++
+						break
+					}
+				}
+			}
+			fb.mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(crawlPurgeResponse{Purged: purged, DryRun: req.DryRun})
+			return
+		}
 
 		if statusFor != nil {
 			if code := statusFor(call); code != 0 {
@@ -183,7 +272,7 @@ func newFakeBrandbrain(t *testing.T, existing map[string]string, statusFor func(
 		for _, j := range req.Jobs {
 			key := dedupKey(j.Suburb, j.State, j.Postcode, j.Source)
 			item := enqueueTargetItem{Suburb: j.Suburb, State: j.State, Postcode: j.Postcode, Source: j.Source}
-			if id, ok := existing[key]; ok {
+			if id, ok := fb.existing[key]; ok {
 				item.JobID, item.Created = id, false
 			} else {
 				item.JobID = fakeJobID(j)
@@ -201,6 +290,39 @@ func newFakeBrandbrain(t *testing.T, existing map[string]string, statusFor func(
 	}))
 	t.Cleanup(fb.srv.Close)
 	return fb
+}
+
+// serverEnqueueLockFree probes the shared lock in its own transaction. It returns false
+// while runServerEnqueue holds the lock, without waiting for that run to finish.
+func serverEnqueueLockFree(pool *pgxpool.Pool) (bool, error) {
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	var free bool
+	if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock("+serverEnqueueAdvisoryLock+")").Scan(&free); err != nil {
+		return false, err
+	}
+	return free, nil
+}
+
+// useFakeServerIDTokenClient routes the production factory seam to fb and counts calls.
+func useFakeServerIDTokenClient(t *testing.T, fb *fakeBrandbrain) *int {
+	t.Helper()
+	previous := serverIDTokenClientFactory
+	calls := 0
+	serverIDTokenClientFactory = func(_ context.Context, cfg serverEnqueueConfig) (*brandbrainAgentClient, error) {
+		calls++
+		if cfg.brandbrainURL != fb.srv.URL {
+			return nil, errors.New("factory received the wrong BrandBrain URL")
+		}
+		return newBrandbrainIDTokenClient(cfg.brandbrainURL, testIDTokens()), nil
+	}
+	t.Cleanup(func() { serverIDTokenClientFactory = previous })
+	t.Setenv("BRANDBRAIN_AGENT_URL", fb.srv.URL)
+	return &calls
 }
 
 func dedupKey(suburb, state, postcode, source string) string {
@@ -583,6 +705,345 @@ func TestServerEnqueueLock_ExpiryReadToPruneExcludesWriter_Integration(t *testin
 	refreshed, _ := readDispatch(t, pool, "job-expired")
 	if !refreshed.Expires.After(expires) {
 		t.Fatalf("expiry = %s after lock release, want a refresh past %s", refreshed.Expires, expires)
+	}
+}
+
+// seedExpiredPendingDispatch adds one expired open ledger row and tells the fake that the
+// same job is still pending remotely. The fake's purge must remove it before an enqueue can
+// create fresh work. The dummy catalog key is deliberately not a real crawl target.
+func seedExpiredPendingDispatch(t *testing.T, pool *pgxpool.Pool, id string) map[string]string {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `
+		INSERT INTO crawl_dispatch (job_id, run_id, selection, suburb, state, postcode, source, expires_at)
+		VALUES ($1, 'delta-old', 'delta', 'Expired Pending', 'VIC', '3000', 'rea', now() - interval '1 hour')`, id); err != nil {
+		t.Fatalf("seed expired dispatch: %v", err)
+	}
+	return map[string]string{dedupKey("Expired Pending", "VIC", "3000", "rea"): id}
+}
+
+func seedFreshCatalog(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	for _, target := range crawlTargets {
+		if _, err := pool.Exec(context.Background(), `
+			INSERT INTO property_listings (suburb, state_code, postcode, last_seen_at, is_active)
+			VALUES ($1, $2, $3, now(), true)`, target.Display, target.State, target.Postcode); err != nil {
+			t.Fatalf("seed fresh catalog target %s: %v", target.Suburb, err)
+		}
+	}
+	t.Setenv("CRAWL_DELTA_TTL_HOURS", "24")
+	t.Setenv("CRAWL_DELTA_CHURN_MIN", "0")
+	t.Setenv("CRAWL_DELTA_CHURN_DAYS", "7")
+}
+
+type serverStatusRow struct {
+	RunID    string
+	Status   string
+	Selected int
+	Detail   string
+}
+
+func readServerStatus(t *testing.T, pool *pgxpool.Pool, selection string) serverStatusRow {
+	t.Helper()
+	var row serverStatusRow
+	if err := pool.QueryRow(context.Background(), `
+		SELECT COALESCE(run_id, ''), status, suburbs_selected, COALESCE(detail, '')
+		FROM crawl_run_status WHERE run_type = $1 AND host = 'server'`, selection).
+		Scan(&row.RunID, &row.Status, &row.Selected, &row.Detail); err != nil {
+		t.Fatalf("read %s status: %v", selection, err)
+	}
+	return row
+}
+
+func captureServerEnqueueLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(previous) })
+	return &buf
+}
+
+func assertFakeOperationOrder(t *testing.T, fb *fakeBrandbrain, want string) {
+	t.Helper()
+	if got := strings.Join(fb.operations, ","); got != want {
+		t.Fatalf("BrandBrain operation order = %q, want %q", got, want)
+	}
+	if fb.lockProbeErr != nil {
+		t.Fatalf("advisory-lock probe: %v", fb.lockProbeErr)
+	}
+	if len(fb.lockProbeFree) != len(fb.operations) {
+		t.Fatalf("lock probes = %d for %d operation(s)", len(fb.lockProbeFree), len(fb.operations))
+	}
+	for i, free := range fb.lockProbeFree {
+		if free {
+			t.Errorf("%s request %d did not hold the shared enqueue lock", fb.operations[i], i+1)
+		}
+	}
+}
+
+// TestRunServerEnqueue_PrunesBeforeEnqueue_Integration exercises the real delta/full paths.
+// Selection and the expiry read happen under the shared lock; the exact-ID purge completes
+// before enqueue, whose per-batch ledger commit remains visible after the run returns.
+func TestRunServerEnqueue_PrunesBeforeEnqueue_Integration(t *testing.T) {
+	for _, selection := range []string{"delta", "full"} {
+		t.Run(selection, func(t *testing.T) {
+			pool := openServerTestPool(t)
+			existing := seedExpiredPendingDispatch(t, pool, "expired-"+selection)
+			fb := newFakeBrandbrain(t, existing, nil)
+			fb.lockProbePool = pool
+			factoryCalls := useFakeServerIDTokenClient(t, fb)
+			t.Setenv("CRAWL_ENQUEUE_SOURCE", "split")
+			t.Setenv("CRAWL_DELTA_MAX_SUBURBS", "1")
+
+			if rc := runServerEnqueue(context.Background(), pool, serverEnqueueOpts{Selection: selection, Limit: 1}); rc != 0 {
+				t.Fatalf("runServerEnqueue exit = %d, want 0", rc)
+			}
+			assertFakeOperationOrder(t, fb, "purge,enqueue")
+			if *factoryCalls != 1 || fb.purgeCalls != 1 || fb.callCount() != 1 {
+				t.Fatalf("factory/purge/enqueue calls = %d/%d/%d, want 1/1/1", *factoryCalls, fb.purgeCalls, fb.callCount())
+			}
+			if len(fb.purges) != 1 {
+				t.Fatalf("purge requests = %d, want 1", len(fb.purges))
+			}
+			purge := fb.purges[0]
+			if strings.Join(purge.JobIDs, ",") != "expired-"+selection || purge.Kind != "housing" ||
+				strings.Join(purge.Statuses, ",") != "pending" || purge.DryRun {
+				t.Fatalf("purge request = %+v, want exact expired pending housing ID", purge)
+			}
+			if got := countRows(t, pool, "crawl_dispatch"); got != 3 {
+				t.Fatalf("dispatch rows = %d, want the expired row plus two committed target rows", got)
+			}
+			status := readServerStatus(t, pool, selection)
+			if status.Status != "ok" || status.Selected != 1 {
+				t.Fatalf("status = %+v, want ok with one selected target", status)
+			}
+			for _, want := range []string{"selected=1", "expired-found=1", "pruned=1"} {
+				if !strings.Contains(status.Detail, want) {
+					t.Errorf("status detail %q does not contain %q", status.Detail, want)
+				}
+			}
+		})
+	}
+}
+
+// TestRunServerEnqueue_EmptyDeltaPrunesAndRecordsSuccess_Integration: pruning is not gated
+// on selecting work. An empty delta still purges expired pending jobs and records a healthy
+// empty selection with the expired/pruned counts.
+func TestRunServerEnqueue_EmptyDeltaPrunesAndRecordsSuccess_Integration(t *testing.T) {
+	pool := openServerTestPool(t)
+	seedFreshCatalog(t, pool)
+	existing := seedExpiredPendingDispatch(t, pool, "expired-empty-delta")
+	fb := newFakeBrandbrain(t, existing, nil)
+	fb.lockProbePool = pool
+	factoryCalls := useFakeServerIDTokenClient(t, fb)
+
+	if rc := runServerEnqueue(context.Background(), pool, serverEnqueueOpts{Selection: "delta"}); rc != 0 {
+		t.Fatalf("empty delta exit = %d, want 0", rc)
+	}
+	assertFakeOperationOrder(t, fb, "purge")
+	if *factoryCalls != 1 || fb.callCount() != 0 {
+		t.Fatalf("factory/enqueue calls = %d/%d, want 1/0", *factoryCalls, fb.callCount())
+	}
+	status := readServerStatus(t, pool, "delta")
+	if status.Status != "ok" || status.Selected != 0 {
+		t.Fatalf("status = %+v, want ok empty delta", status)
+	}
+	for _, want := range []string{"selected=0", "expired-found=1", "pruned=1"} {
+		if !strings.Contains(status.Detail, want) {
+			t.Errorf("status detail %q does not contain %q", status.Detail, want)
+		}
+	}
+}
+
+// TestRunServerEnqueue_EmptyDeltaWithoutExpiredSkipsPurgeAndEnqueue_Integration: no expired
+// jobs means no client construction or HTTP request, while the empty success is still written.
+func TestRunServerEnqueue_EmptyDeltaWithoutExpiredSkipsPurgeAndEnqueue_Integration(t *testing.T) {
+	pool := openServerTestPool(t)
+	seedFreshCatalog(t, pool)
+	fb := newFakeBrandbrain(t, nil, nil)
+	factoryCalls := useFakeServerIDTokenClient(t, fb)
+	buf := captureServerEnqueueLog(t)
+
+	if rc := runServerEnqueue(context.Background(), pool, serverEnqueueOpts{Selection: "delta"}); rc != 0 {
+		t.Fatalf("empty delta exit = %d, want 0", rc)
+	}
+	if *factoryCalls != 0 || len(fb.operations) != 0 {
+		t.Fatalf("factory/BrandBrain calls = %d/%v, want no client and no requests", *factoryCalls, fb.operations)
+	}
+	status := readServerStatus(t, pool, "delta")
+	if status.Status != "ok" || status.Selected != 0 {
+		t.Fatalf("status = %+v, want ok empty delta", status)
+	}
+	if !strings.Contains(buf.String(), "selected=0") || !strings.Contains(buf.String(), "expired-found=0") {
+		t.Fatalf("empty delta log %q does not report selected/expired counts", buf.String())
+	}
+}
+
+// TestRunServerEnqueue_PurgeFailureWritesPreflightError_Integration: purge failure is a
+// pre-enqueue failure even when zero batches were accepted. The dedicated recorder must not
+// use recordServerRun's first-batch-refusal guard, and must work for an empty delta too.
+func TestRunServerEnqueue_PurgeFailureWritesPreflightError_Integration(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		selection    string
+		emptyDelta   bool
+		wantSelected int
+	}{
+		{name: "selected targets", selection: "full", wantSelected: 1},
+		{name: "empty delta", selection: "delta", emptyDelta: true, wantSelected: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := openServerTestPool(t)
+			if tc.emptyDelta {
+				seedFreshCatalog(t, pool)
+			}
+			existing := seedExpiredPendingDispatch(t, pool, "expired-preflight-failure")
+			fb := newFakeBrandbrain(t, existing, nil)
+			fb.purgeStatusFor = func(int) int { return http.StatusUnauthorized }
+			fb.lockProbePool = pool
+			useFakeServerIDTokenClient(t, fb)
+
+			rc := runServerEnqueue(context.Background(), pool, serverEnqueueOpts{Selection: tc.selection, Limit: 1})
+			if rc != 7 {
+				t.Fatalf("purge failure exit = %d, want 7", rc)
+			}
+			assertFakeOperationOrder(t, fb, "purge")
+			if fb.callCount() != 0 {
+				t.Fatalf("enqueue calls = %d after purge failure, want 0", fb.callCount())
+			}
+			if got := countRows(t, pool, "crawl_dispatch"); got != 1 {
+				t.Fatalf("dispatch rows = %d, want only the seeded expired row", got)
+			}
+			status := readServerStatus(t, pool, tc.selection)
+			if status.Status != "error" || status.Selected != tc.wantSelected {
+				t.Fatalf("preflight status = %+v, want error with selected=%d", status, tc.wantSelected)
+			}
+			for _, want := range []string{fmt.Sprintf("selected=%d", tc.wantSelected), "expired-found=1", "pruned=0"} {
+				if !strings.Contains(status.Detail, want) {
+					t.Errorf("preflight detail %q does not contain %q", status.Detail, want)
+				}
+			}
+		})
+	}
+}
+
+// TestRunServerEnqueue_DryRunDoesNotLockPruneOrWrite_Integration holds the shared lock in
+// another transaction. A dry run that tried to take it would block and fail its context.
+// It still reads and logs the expired count, but constructs no client and writes nothing.
+func TestRunServerEnqueue_DryRunDoesNotLockPruneOrWrite_Integration(t *testing.T) {
+	for _, selection := range []string{"full", "smoke"} {
+		t.Run(selection, func(t *testing.T) {
+			pool := openServerTestPool(t)
+			seedExpiredPendingDispatch(t, pool, "expired-dry-run")
+			fb := newFakeBrandbrain(t, nil, nil)
+			factoryCalls := useFakeServerIDTokenClient(t, fb)
+			buf := captureServerEnqueueLog(t)
+			held, err := lockServerEnqueue(context.Background(), pool)
+			if err != nil {
+				t.Fatalf("hold enqueue lock: %v", err)
+			}
+			defer func() { _ = held.Rollback(context.Background()) }()
+
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			opts := serverEnqueueOpts{Selection: selection, DryRun: true, Limit: 1}
+			if selection == "smoke" {
+				opts.Suburb = "st-kilda"
+				opts.RunID = "smoke-20261204T000000Z"
+			}
+			if rc := runServerEnqueue(ctx, pool, opts); rc != 0 {
+				t.Fatalf("dry run exit = %d while another transaction held the lock, want 0", rc)
+			}
+			if *factoryCalls != 0 || len(fb.operations) != 0 {
+				t.Fatalf("dry run factory/operations = %d/%v, want none", *factoryCalls, fb.operations)
+			}
+			if got := countRows(t, pool, "crawl_dispatch"); got != 1 {
+				t.Fatalf("dry run dispatch rows = %d, want only the seeded row", got)
+			}
+			if got := countRows(t, pool, "crawl_run_status"); got != 0 {
+				t.Fatalf("dry run status rows = %d, want 0", got)
+			}
+			if !strings.Contains(buf.String(), "expired-found=1") || !strings.Contains(buf.String(), "DRY RUN") {
+				t.Fatalf("dry run log %q does not report the expired count", buf.String())
+			}
+		})
+	}
+}
+
+// TestRunServerEnqueue_AuthCheckDoesNotTakeEnqueueLock_Integration: auth-check is a read-only
+// preflight and must not contend with a real enqueue holding the shared lock.
+func TestRunServerEnqueue_AuthCheckDoesNotTakeEnqueueLock_Integration(t *testing.T) {
+	pool := openServerTestPool(t)
+	fb := newFakeBrandbrain(t, nil, nil)
+	factoryCalls := useFakeServerIDTokenClient(t, fb)
+	held, err := lockServerEnqueue(context.Background(), pool)
+	if err != nil {
+		t.Fatalf("hold enqueue lock: %v", err)
+	}
+	defer func() { _ = held.Rollback(context.Background()) }()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	if rc := runServerEnqueue(ctx, pool, serverEnqueueOpts{Selection: "full", AuthCheck: true}); rc != 0 {
+		t.Fatalf("auth-check exit = %d while enqueue lock was held, want 0", rc)
+	}
+	if *factoryCalls != 1 || strings.Join(fb.operations, ",") != "auth-check" {
+		t.Fatalf("auth-check factory/operations = %d/%v", *factoryCalls, fb.operations)
+	}
+	if got := countRows(t, pool, "crawl_dispatch") + countRows(t, pool, "crawl_run_status"); got != 0 {
+		t.Fatalf("auth-check wrote %d row(s)", got)
+	}
+}
+
+// TestRunSmokeEnqueue_PrunesExpiredPendingBeforeSelection_Integration: the remote exact-ID
+// purge removes expired pending duplicates before selectSmokeTarget reads queuedSuburbSlugs.
+// Both portals therefore return newly-created jobs, which get fresh 6h smoke ledger rows.
+func TestRunSmokeEnqueue_PrunesExpiredPendingBeforeSelection_Integration(t *testing.T) {
+	pool := openServerTestPool(t)
+	existing := map[string]string{
+		dedupKey("St Kilda", "VIC", "3182", "rea"):    "expired-smoke-rea",
+		dedupKey("St Kilda", "VIC", "3182", "domain"): "expired-smoke-domain",
+	}
+	if _, err := pool.Exec(context.Background(), `
+		INSERT INTO crawl_dispatch (job_id, run_id, selection, suburb, state, postcode, source, expires_at) VALUES
+		('expired-smoke-rea', 'delta-old', 'delta', 'St Kilda', 'VIC', '3182', 'rea', now() - interval '1 hour'),
+		('expired-smoke-domain', 'delta-old', 'delta', 'St Kilda', 'VIC', '3182', 'domain', now() - interval '1 hour')`); err != nil {
+		t.Fatalf("seed expired smoke jobs: %v", err)
+	}
+	fb := newFakeBrandbrain(t, existing, nil)
+	fb.lockProbePool = pool
+	factoryCalls := useFakeServerIDTokenClient(t, fb)
+	t.Setenv("CRAWL_ENQUEUE_SOURCE", "split")
+	buf := captureServerEnqueueLog(t)
+	runID := "smoke-20261204T000000Z"
+
+	rc := runServerEnqueue(context.Background(), pool, serverEnqueueOpts{Selection: "smoke", Suburb: "st-kilda", RunID: runID})
+	if rc != 0 {
+		t.Fatalf("smoke exit = %d, want 0", rc)
+	}
+	assertFakeOperationOrder(t, fb, "purge,enqueue")
+	if *factoryCalls != 1 || len(fb.purges) != 1 {
+		t.Fatalf("factory/purge requests = %d/%d, want 1/1", *factoryCalls, len(fb.purges))
+	}
+	if got := strings.Join(fb.purges[0].JobIDs, ","); got != "expired-smoke-domain,expired-smoke-rea" {
+		t.Fatalf("smoke purge IDs = %q, want both exact IDs in ledger order", got)
+	}
+	for _, source := range []string{"rea", "domain"} {
+		jobID := fakeJobID(crawlEnqueueInput{Suburb: "St Kilda", State: "VIC", Postcode: "3182", Source: source})
+		row, ok := readDispatch(t, pool, jobID)
+		if !ok {
+			t.Fatalf("fresh smoke %s job %s has no ledger row; enqueue deduplicated instead of pruning", source, jobID)
+		}
+		if row.RunID != runID || row.Selection != "smoke" {
+			t.Errorf("fresh %s ledger run = %q/%q, want %q/smoke", source, row.RunID, row.Selection, runID)
+		}
+		if remaining := time.Until(row.Expires); remaining < 5*time.Hour || remaining > 6*time.Hour+time.Minute {
+			t.Errorf("fresh %s smoke expiry is %s away, want about 6h", source, remaining)
+		}
+	}
+	if !strings.Contains(buf.String(), "expired-found=2") || !strings.Contains(buf.String(), "pruned=2") ||
+		!strings.Contains(buf.String(), "2 job(s) created") {
+		t.Fatalf("smoke log %q does not report prune and fresh-create counts", buf.String())
 	}
 }
 

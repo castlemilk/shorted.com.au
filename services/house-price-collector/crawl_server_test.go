@@ -225,6 +225,46 @@ func TestEnqueueJSONContract(t *testing.T) {
 
 // TestServerPurgeJSONContract pins the targeted expired-dispatch purge to the
 // canonical BrandBrain job_ids filter and the server's existing ID-token auth.
+// TestServerIDTokenClientFactory_FakeSkipsGoogleCredentials pins the narrow test seam used
+// by the server-enqueue integration tests. The fake supplies a static token, so no Google
+// credentials are needed to exercise the real runServerEnqueue path.
+func TestServerIDTokenClientFactory_FakeSkipsGoogleCredentials(t *testing.T) {
+	fb := newFakeBrandbrain(t, nil, nil)
+	previous := serverIDTokenClientFactory
+	serverIDTokenClientFactory = func(_ context.Context, cfg serverEnqueueConfig) (*brandbrainAgentClient, error) {
+		if cfg.brandbrainURL != fb.srv.URL {
+			return nil, errors.New("factory received the wrong BrandBrain URL")
+		}
+		return newBrandbrainIDTokenClient(cfg.brandbrainURL, testIDTokens()), nil
+	}
+	t.Cleanup(func() { serverIDTokenClientFactory = previous })
+	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", "/nonexistent/credentials.json")
+
+	client, err := serverIDTokenClientFactory(context.Background(), serverEnqueueConfig{brandbrainURL: fb.srv.URL})
+	if err != nil {
+		t.Fatalf("fake client factory: %v", err)
+	}
+	if _, err := client.enqueueTargets(context.Background(), nil); err != nil {
+		t.Fatalf("fake enqueue: %v", err)
+	}
+	if fb.callCount() != 1 {
+		t.Fatalf("BrandBrain calls = %d, want 1", fb.callCount())
+	}
+}
+
+func TestServerEnqueuePreflightDetail_BoundsErrorAndCounts(t *testing.T) {
+	runErr := errors.New("purge failed: " + strings.Repeat("x", serverEnqueuePreflightDetailLimit*2))
+	detail := serverEnqueuePreflightDetail(12, 3, 1, runErr)
+	if got := len([]rune(detail)); got > serverEnqueuePreflightDetailLimit {
+		t.Fatalf("detail length = %d runes, want at most %d", got, serverEnqueuePreflightDetailLimit)
+	}
+	for _, want := range []string{"selected=12", "expired-found=3", "pruned=1", "purge failed"} {
+		if !strings.Contains(detail, want) {
+			t.Errorf("detail %q does not contain %q", detail, want)
+		}
+	}
+}
+
 func TestServerPurgeJSONContract(t *testing.T) {
 	var body struct {
 		JobIDs   []string `json:"job_ids"`
