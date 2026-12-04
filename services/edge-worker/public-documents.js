@@ -91,7 +91,11 @@ export default {
     const isHousing = housing.test(url.pathname);
     if (!isHousing && url.pathname !== "/ownership/connections") return fetch(request);
     function record(outcome) {
-      env.DOCUMENT_CACHE?.writeDataPoint({ indexes: [url.pathname], blobs: [outcome] });
+      try {
+        env.DOCUMENT_CACHE?.writeDataPoint({ indexes: [url.pathname], blobs: [outcome] });
+      } catch {
+        // A telemetry failure must not fail the navigation.
+      }
     }
     if (!eligible(request, url, isHousing ? housingFilters : ownershipFilters)) {
       record("bypass");
@@ -99,7 +103,9 @@ export default {
     }
     let cache;
     // A named cache keeps edge-only entries separate from ordinary CDN reads.
-    const key = new Request(url.origin + url.pathname);
+    // The zone bypasses HTML. Override that rule only on this named Cache API
+    // key, never on the actual origin fetch or the visitor's response.
+    const key = new Request(url.origin + url.pathname, { cf: { cacheEverything: true } });
     try {
       cache = await caches.open("shorted-public-documents-v1");
       const existing = await cache.match(key);
