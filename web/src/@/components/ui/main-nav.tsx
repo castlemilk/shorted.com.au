@@ -69,6 +69,7 @@ export const MainNav = ({ items, modeToggle }: MainNavProps) => {
       <MobileNav items={items} />
       <Link
         href="/"
+        prefetch={false}
         className="flex items-center space-x-2 shrink-0 transition-opacity hover:opacity-80"
       >
         <Icons.logo className="h-6 w-6" />

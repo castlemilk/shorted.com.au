@@ -399,10 +399,7 @@ resource "cloudflare_workers_script" "edge_cache" {
 }
 
 # =============================================================================
-# Worker routes — attach worker to both API and frontend domains
-# The worker checks hostname internally and routes accordingly:
-#   - api.shorted.com.au/* -> Shorts API origin (with edge caching)
-#   - shorted.com.au/*     -> Vercel frontend (DDoS + WAF + real client IP forwarded)
+# Worker route for the API gateway
 # =============================================================================
 
 resource "cloudflare_workers_route" "api" {
@@ -411,9 +408,40 @@ resource "cloudflare_workers_route" "api" {
   script  = cloudflare_workers_script.edge_cache.id
 }
 
-# NOTE: shorted.com.au/* worker route is managed outside Terraform due to
-# cloudflare/provider#4395 (import returns empty ID). The route already
-# exists in Cloudflare and forwards frontend traffic through the worker.
+# Only the nine public map documents share HTML across client-selected filters.
+# More specific no-script routes keep suburb and council pages off this Worker.
+locals {
+  public_map_documents = toset([
+    "housing/act", "housing/nsw", "housing/nt", "housing/qld",
+    "housing/sa", "housing/tas", "housing/vic", "housing/wa", "ownership/connections",
+  ])
+}
+
+resource "cloudflare_workers_script" "public_documents" {
+  account_id         = data.cloudflare_zone.shorted.account.id
+  script_name        = "${var.worker_name}-public-documents"
+  main_module        = "public-documents.js"
+  compatibility_date = "2026-01-15"
+  content            = file("${path.module}/../../../services/edge-worker/public-documents.js")
+  bindings = [{
+    type    = "analytics_engine"
+    name    = "DOCUMENT_CACHE"
+    dataset = "shorted_document_cache_${var.environment}"
+  }]
+}
+
+resource "cloudflare_workers_route" "public_documents" {
+  for_each = local.public_map_documents
+  zone_id  = var.cloudflare_zone_id
+  pattern  = "https://shorted.com.au/${each.key}*"
+  script   = cloudflare_workers_script.public_documents.id
+}
+
+resource "cloudflare_workers_route" "document_descendants" {
+  for_each = local.public_map_documents
+  zone_id  = var.cloudflare_zone_id
+  pattern  = "https://shorted.com.au/${each.key}/*"
+}
 
 # =============================================================================
 # KV Namespace — globally distributed cache for pre-warmed responses

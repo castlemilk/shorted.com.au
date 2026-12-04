@@ -29,12 +29,14 @@ export default async function OwnershipConnectionsPage() {
   // A failed read is an outage, never an empty sankey: the cache is not kept with it.
   if (!flows.ok) await bailOnEmptyRender();
 
+  const publishDocument = flows.ok && (flows.positions.length > 0 || flows.changes.length > 0);
+
   return (
     <DashboardLayout fullWidth>
       <WorkspacePage
         inspector={<Inspector resolve={loadInspector} emptyText="Select a connection to inspect its holders." />}
       >
-        <div className="mx-auto w-full max-w-[100rem] space-y-6">
+        <div className="mx-auto w-full max-w-[100rem] space-y-6" data-public-document={publishDocument ? "ownership-connections-v1" : undefined}>
           {/* The build's render and an outage are the same shell: the sweep re-primes it (spec 14.7). */}
           {!flows.ok ? <span hidden data-isr-shell="empty" /> : null}
           <header className="space-y-1.5">
