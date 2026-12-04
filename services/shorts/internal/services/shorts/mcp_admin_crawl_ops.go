@@ -62,6 +62,27 @@ func (a *adminMCPSource) CrawlOps() mcp.CrawlOpsStore {
 	return crawlOpsAdapter{store: s}
 }
 
+// CrawlStatus returns the separate bounded catalog/ingest view, or nil when the
+// store does not provide it. A missing view never becomes a zero-valued success.
+func (a *adminMCPSource) CrawlStatus() shortsstore.CrawlStatusAdminStore {
+	if a == nil || a.server == nil {
+		return nil
+	}
+	// StoreAdapter implements every forwarded view, so check its wrapped backend
+	// before returning it; otherwise an unconfigured backend would look available.
+	if adapter, ok := a.server.store.(*StoreAdapter); ok {
+		if _, err := adapter.crawlStatusStoreOf(); err != nil {
+			return nil
+		}
+		return adapter
+	}
+	s, ok := a.server.store.(shortsstore.CrawlStatusAdminStore)
+	if !ok {
+		return nil
+	}
+	return s
+}
+
 // CrawlSchedules returns the state and last attempt of the house-price-collector server
 // schedules, as the job monitor reports them.
 func (a *adminMCPSource) CrawlSchedules(ctx context.Context) ([]mcp.CrawlSchedule, error) {

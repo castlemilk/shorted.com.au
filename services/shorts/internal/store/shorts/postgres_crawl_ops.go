@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/castlemilk/shorted.com.au/services/pkg/housingcrawl"
 )
 
 // crawlOpsStatementTimeout bounds every crawl-ops read. The prod pool has three connections per
@@ -62,6 +64,18 @@ type CrawlOpsAdminStore interface {
 	CrawlReceiptsForJob(ctx context.Context, jobID string) ([]CrawlReceipt, error)
 	// CrawlQuarantineForJob returns the quarantine rows a job produced.
 	CrawlQuarantineForJob(ctx context.Context, jobID string) ([]CrawlQuarantineEntry, error)
+}
+
+// CrawlStatusAdminStore is the separate, additive status view used by the canonical
+// housing crawl read. It exposes only aggregate catalog rows, dispatch counts and
+// receipt timestamps; keeping it separate leaves existing CrawlOpsAdminStore fakes intact.
+type CrawlStatusAdminStore interface {
+	// CrawlCatalogFreshness returns the shared catalog's listing-derived aggregate freshness.
+	CrawlCatalogFreshness(ctx context.Context) ([]housingcrawl.FreshnessRow, error)
+	// CrawlDispatchStatus counts open, open-and-expiring-within-24h, and expired unclosed dispatches.
+	CrawlDispatchStatus(ctx context.Context) (open, expiringWithin24h, expired int64, err error)
+	// CrawlLatestAcceptedReceipt is the latest persisted accepted receipt. ok is false when none exists.
+	CrawlLatestAcceptedReceipt(ctx context.Context) (createdAt time.Time, ok bool, err error)
 }
 
 // CrawlDispatchRow is one crawl_dispatch row: a job the server enqueued for a rig.
@@ -114,17 +128,53 @@ type CrawlQuarantineEntry struct {
 	CreatedAt time.Time
 }
 
-// CrawlDispatchOpen implements CrawlOpsAdminStore.
-func (s *postgresStore) CrawlDispatchOpen(ctx context.Context) (int64, int64, error) {
-	var open, soon int64
+// CrawlCatalogFreshness implements CrawlStatusAdminStore. Coverage needs no churn,
+// so the optional price-event query is deliberately omitted. Only shared aggregate
+// freshness rows leave the store, never listing rows or listing content fields.
+func (s *postgresStore) CrawlCatalogFreshness(ctx context.Context) ([]housingcrawl.FreshnessRow, error) {
+	var out []housingcrawl.FreshnessRow
+	err := s.crawlOpsRead(ctx, func(tx pgx.Tx) error {
+		var err error
+		out, err = housingcrawl.QueryCatalogFreshness(ctx, tx, housingcrawl.CatalogTargets, 0)
+		return err
+	})
+	return out, err
+}
+
+// CrawlDispatchStatus implements CrawlStatusAdminStore with one filtered-count SELECT.
+func (s *postgresStore) CrawlDispatchStatus(ctx context.Context) (int64, int64, int64, error) {
+	var open, soon, expired int64
 	err := s.crawlOpsRead(ctx, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
 			SELECT count(*) FILTER (WHERE closed_at IS NULL AND expires_at > now()),
 			       count(*) FILTER (WHERE closed_at IS NULL AND expires_at > now()
-			                          AND expires_at <= now() + interval '24 hours')
-			FROM crawl_dispatch`).Scan(&open, &soon)
+			                          AND expires_at <= now() + interval '24 hours'),
+			       count(*) FILTER (WHERE closed_at IS NULL AND expires_at <= now())
+			FROM crawl_dispatch`).Scan(&open, &soon, &expired)
 	})
+	return open, soon, expired, err
+}
+
+// CrawlDispatchOpen implements CrawlOpsAdminStore as the legacy two-count compatibility view.
+func (s *postgresStore) CrawlDispatchOpen(ctx context.Context) (int64, int64, error) {
+	open, soon, _, err := s.CrawlDispatchStatus(ctx)
 	return open, soon, err
+}
+
+// CrawlLatestAcceptedReceipt implements CrawlStatusAdminStore. Receipt rows themselves
+// are the accepted-ingest evidence; failed job records are deliberately not consulted.
+func (s *postgresStore) CrawlLatestAcceptedReceipt(ctx context.Context) (time.Time, bool, error) {
+	var latest *time.Time
+	err := s.crawlOpsRead(ctx, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT max(created_at) FROM crawl_ingest_receipts`).Scan(&latest)
+	})
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	if latest == nil {
+		return time.Time{}, false, nil
+	}
+	return *latest, true, nil
 }
 
 // CrawlReceiptGroups implements CrawlOpsAdminStore. A receipt whose key has no ledger row (a key from

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/castlemilk/shorted.com.au/services/pkg/housingcrawl"
 	"github.com/castlemilk/shorted.com.au/services/shorts/internal/store/shorts"
 )
 
@@ -165,9 +166,10 @@ func TestAdapterOverAStoreWithoutTheAllowlistSaysSo(t *testing.T) {
 // production while the tests, which fake the store directly, passed. Adding a view means
 // adding it here: the build then fails until StoreAdapter forwards it.
 var (
-	_ shorts.AdminAlertsStore    = (*StoreAdapter)(nil)
-	_ shorts.IngestRigAdminStore = (*StoreAdapter)(nil)
-	_ shorts.CrawlOpsAdminStore  = (*StoreAdapter)(nil)
+	_ shorts.AdminAlertsStore      = (*StoreAdapter)(nil)
+	_ shorts.IngestRigAdminStore   = (*StoreAdapter)(nil)
+	_ shorts.CrawlOpsAdminStore    = (*StoreAdapter)(nil)
+	_ shorts.CrawlStatusAdminStore = (*StoreAdapter)(nil)
 
 	// The version reads the served version and the version RPCs take by type assertion.
 	_ shorts.StrategyLiveReader    = (*StoreAdapter)(nil)
@@ -216,6 +218,47 @@ func TestCrawlOpsReachableThroughTheAdapter(t *testing.T) {
 func TestAdapterOverAStoreWithoutTheCrawlLedgerSaysSo(t *testing.T) {
 	_, _, err := NewStoreAdapter(plainStore{}).CrawlDispatchOpen(context.Background())
 	assert.ErrorContains(t, err, "does not provide the housing crawl ledger")
+}
+
+// crawlStatusStore is deliberately separate from crawlLedgerStore: adding the
+// bounded status view must not widen CrawlOpsAdminStore or break existing fakes.
+type crawlStatusStore struct{ crawlLedgerStore }
+
+func (crawlStatusStore) CrawlCatalogFreshness(context.Context) ([]housingcrawl.FreshnessRow, error) {
+	return []housingcrawl.FreshnessRow{{Target: housingcrawl.CatalogTargets[0]}}, nil
+}
+func (crawlStatusStore) CrawlDispatchStatus(context.Context) (int64, int64, int64, error) {
+	return 8, 3, 1, nil
+}
+func (crawlStatusStore) CrawlLatestAcceptedReceipt(context.Context) (time.Time, bool, error) {
+	return time.Date(2026, 12, 4, 10, 30, 0, 0, time.UTC), true, nil
+}
+
+func TestCrawlStatusReachableThroughTheAdapter(t *testing.T) {
+	src := newAdminMCPSource(&ShortsServer{store: NewStoreAdapter(crawlStatusStore{}), logger: NewLoggerAdapter()}, nil)
+	status := src.CrawlStatus()
+	require.NotNil(t, status, "the adapter must expose the bounded housing crawl status view")
+
+	rows, err := status.CrawlCatalogFreshness(context.Background())
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, housingcrawl.CatalogTargets[0], rows[0].Target, "the forwarded catalog read reaches the store")
+
+	open, expiring, expired, err := status.CrawlDispatchStatus(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, int64(8), open)
+	assert.Equal(t, int64(3), expiring)
+	assert.Equal(t, int64(1), expired)
+
+	latest, ok, err := status.CrawlLatestAcceptedReceipt(context.Background())
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, time.Date(2026, 12, 4, 10, 30, 0, 0, time.UTC), latest)
+}
+
+func TestCrawlStatusMissingViewReturnsNil(t *testing.T) {
+	src := newAdminMCPSource(&ShortsServer{store: NewStoreAdapter(plainStore{}), logger: NewLoggerAdapter()}, nil)
+	assert.Nil(t, src.CrawlStatus(), "an unconfigured status view is nil, never a zero-valued success")
 }
 
 // strategyStatusStore is a backend that provides the strategy daily status view.
