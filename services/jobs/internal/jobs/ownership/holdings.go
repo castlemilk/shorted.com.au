@@ -101,6 +101,8 @@ func fetchFile(ctx context.Context, client *http.Client, url string) ([]byte, er
 	return body, nil
 }
 
+var numberFormatting = strings.NewReplacer(",", "", "$", "", "%", "", " ", "", "AUD", "")
+
 // parseNumber reads "1,060,879,624.00", "$860,645,623", "(498,470.97)",
 // " 33085890.37", "2.66%". ok=false for an empty or dash cell.
 func parseNumber(s string) (float64, bool) {
@@ -109,7 +111,7 @@ func parseNumber(s string) (float64, bool) {
 	if strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")") {
 		neg, s = true, s[1:len(s)-1]
 	}
-	s = strings.NewReplacer(",", "", "$", "", "%", "", " ", "", "AUD", "").Replace(s)
+	s = numberFormatting.Replace(s)
 	if s == "" || s == "-" || strings.EqualFold(s, "n/a") {
 		return 0, false
 	}
