@@ -1,38 +1,39 @@
-# Private housing property archive pilot
+# Private housing property archive — exploratory smoke test
 
-## Goal and owner direction
+## Scope
 
-Build a standalone, local-only archiver for a bounded pilot of **40 active
-listings: 20 REA and 20 Domain**. Archive the listing detail response, recognized
-metadata and asking-pricing observations, plus original image/floorplan bytes and
-their source relationships. Store original bytes under content hashes with zstd
-compression on `gamma-systems-2`.
+Build a standalone local archive and test it with **one explicitly selected active
+REA listing and one explicitly selected active Domain listing**. The archive keeps
+the detail response, recognized metadata and asking-price observations, plus
+original image/floorplan bytes and their source relationships on
+`gamma-systems-2`.
 
-The owner has directed this local private pilot. That is operational direction,
-not a legal determination. Existing source/licence restrictions still apply:
-portal blocks are stop signals, not problems to bypass. This change does not
-re-enable retired public listing producers or authorize public redistribution.
+The owner has waived a separate authorization-review gate for this exploratory
+public-data test. This is not production approval, a scheduler launch or authority
+to build the systematic corpus. Portal blocks remain stop signals, never something
+to bypass. Any expansion beyond the two smoke targets requires a fresh owner and
+source-policy review.
 
-The current listing drain remains separate. The archiver never runs concurrently
-with it and never uses a personal browser profile.
+Offline implementation and verification come first. Live acquisition is a separate
+explicit step and is refused unless `--live --exploration-id <id> --target-id <id>`
+selects one persisted smoke target.
 
-## Existing state and why a separate runner
+## Separate runner
 
-`house-price-collector -mode details` has an active-listing worklist and a latest
--row `property_listing_details` upsert, but it stores only an image count and has
-no production rows. It lacks media URLs/bytes, immutable attempts, per-asset
-resume and an artifact ledger. Current `origin/main` also refuses the target
-publisher hosts in its active fetch path; the warm dedicated-Chrome CDP path is
-legacy and not selected by that code.
+Create `services/housing-archive` in the existing Go module. The current
+`house-price-collector -mode details` has an active-listing worklist but stores only
+an image count and has no production rows; it lacks immutable attempts, media
+bytes and per-asset resume. Current `origin/main` also refuses these hosts in its
+normal publisher path.
 
-Do not force the archive into that overwrite-only cursor. Create
-`services/housing-archive`, a standalone local command in the existing Go module.
-It reuses pure extraction helpers where practical, but does not import the
-collector's `package main`, call BrandBrain, or expose public API fields.
+The archive does not import the collector's `package main`, call BrandBrain,
+change the publisher refusal for other modes, or expose public API fields. Pure
+extractors may move into a focused shared/internal package when behavior-preserving
+tests cover the move.
 
-## Private archive layout
+## Private storage
 
-The only permitted live root is:
+The only live archive root is:
 
 ```text
 /Volumes/gamma-systems-2/shorted-crawl/housing-property-archive/
@@ -42,184 +43,239 @@ The only permitted live root is:
 └── runs/<run-id>.done
 ```
 
-There is no fallback to `/tmp`, a repository directory, a public bucket or a
-BrandBrain upload. The root must resolve to that exact path without a symlink
-escape. Directories are `0700`; ledger, manifests and objects are `0600`.
+There is no fallback to `/tmp`, a repository, a public bucket or BrandBrain. The
+root must resolve to that exact path without symlink escape. Directories are
+`0700`; ledgers, manifests and objects are `0600`.
 
-Use `github.com/klauspost/compress` for zstd and `mattn/go-sqlite3` for the local
-ledger, making both direct dependencies. SQLite runs with foreign keys, WAL,
-`busy_timeout` and a single writer. Every object write is temporary-file →
-fsync → hash/size verification → atomic rename. Verify by decompressing and
-hashing the original bytes.
+Use direct dependencies on `github.com/klauspost/compress` for zstd and
+`mattn/go-sqlite3` for SQLite. SQLite enables foreign keys, WAL, `busy_timeout` and
+one writer.
 
-## Protobuf record model
+## Go-only internal protobuf records
 
-Add an internal, non-public `proto/shortedapi/housingarchive/v1/archive.proto`.
-It defines records rather than a network service:
+Place the internal proto and its Go-only generation config under
+`services/housing-archive/internal/proto/housingarchive/v1/`, outside the main Buf
+module. It must not be emitted by the root `proto/buf.gen.yaml` into `web/`,
+`sdks/`, OpenAPI or public schemas. A generation/drift test proves no archive
+output appears in those trees.
 
-- `ArchiveTarget`: internal target ID, source, listing ID/PK, address key,
-  requested/canonical URL, active status, licence and identity warnings.
-- `FetchObservation`: observation/run/target IDs, requested/final URLs,
-  started/finished times, HTTP status/outcome, original SHA-256, extractor
-  version and a closed retryable/permanent error class.
+Messages include:
+
+- `ArchiveTarget`: stable internal target ID, source, listing ID/PK, address key,
+  private requested/canonical URLs, active status, licence and identity warnings.
+- `FetchObservation`: observation/run/target IDs, request correlation ID,
+  requested/final URLs, start/finish times, HTTP status/outcome, body kind,
+  content-encoding provenance, original decoded-entity SHA-256 and closed error
+  class.
+- `ListingSnapshot`: source/listing identity, parser version, detail-observation
+  ID, recognized metadata, raw-body artifact hash and metadata-artifact hash.
+  Optional numeric fields are presence-aware.
+- `AskingPriceObservation`: snapshot ID, observation time, source vintage when
+  supplied, display/range/kind and optional numeric/currency fields.
 - `Artifact`: SHA-256, media type, original/compressed sizes, codec and relative
   object path.
 - `MediaLink`: detail observation, media kind, ordinal, original URL,
-  caption/alt text, variant/dimensions, artifact hash and download outcome.
-- `PropertyRelation`: listing ↔ address key/profile identity when known,
-  including ambiguity and exact/building qualifiers. Property.com.au ingestion
-  is outside this pilot; do not invent a PID relationship from an address alone.
-- `RunManifest`: run ID, pilot caps, selected-target IDs, counts by outcome and
-  completion evidence.
+  caption/variant/dimensions, artifact hash and download outcome.
+- `PropertyRelation`: listing ↔ address key/profile identity only when actually
+  known, with ambiguity and exact/building qualifiers. No property.com.au PID is
+  inferred from an address in this test.
+- `Exploration` and `RunManifest`: persistent two-target membership, caps,
+  per-target smoke evidence, completion revision and counts by outcome.
 
-Raw listing addresses, source URLs and media are private. They never enter logs,
-metrics, commit fixtures or queue summaries. Logs use internal target IDs and
-counts only.
+The SQLite schema has matching `targets`, `explorations`,
+`exploration_targets`, `runs`, `fetch_observations`, `listing_snapshots`,
+`asking_price_observations`, `artifacts`, `media_links`, `property_relations` and
+`target_media_state` tables. Raw-body and metadata artifact hashes link to the
+same detail observation. Repeated bytes share an artifact without erasing any
+observation or relationship.
 
-## Ledger and resume model
+Logs/metrics contain only internal IDs and counts, never addresses, URLs, source
+text, media, wrapped driver URLs or credentials. Real captures never enter git;
+committed tests use synthetic derivatives.
 
-SQLite tables:
+## Body capture and identity correctness
 
-- `targets`: stable internal target ID, source/listing identity, private URLs,
-  active status, current phase, attempt count, lease owner/expiry, next retry and
-  terminal state.
-- `runs`: run ID, start/end, phase counts, byte cap and completion marker state.
-- `fetch_observations`: immutable page/asset attempt history with timestamps,
-  status/outcome, hashes and extractor version.
-- `artifacts`: original hash, media type, byte sizes and object path; one row per
-  distinct original-byte hash.
-- `media_links`: listing observation → discovered media, ordinal/class/source
-  metadata, download state and artifact hash.
-- `target_media_state`: per-target discovery/download completion and terminal
-  failure classification.
+Hashes apply to **decoded HTTP entity bytes**. `body_kind` distinguishes
+`http_entity`, `serialized_dom`, `metadata_only` and `unknown`; encoding records
+the source content encoding and CDP `base64Encoded` flag. A serialized DOM can be
+stored for diagnostics but is non-complete for the raw-detail smoke test.
 
-Repeated bytes share an artifact but never erase a distinct observation or
-listing relationship. A process crash leaves recoverable lease/attempt state.
-An expired lease can be reclaimed only after its process is gone. Temporary
-object files are never treated as committed artifacts.
+For each detail page:
 
-## Extraction
+1. Correlate the main-frame navigation request, frame/target and final response.
+2. Capture the final main-document response with `Network.getResponseBody`, decode
+   base64 when flagged, and record whether a cached response supplied the bytes.
+   Intermediate redirect bodies are not mistaken for the final document.
+3. Empty, unavailable, ambiguous or timed-out body capture is non-complete.
+4. Require exact source + listing-ID agreement among the seeded target, final
+   canonical URL and selected embedded object. Redirects to another listing,
+   related-property objects and ambiguous identities are non-complete.
+5. Record `media_discovery=complete|uncertain`. Unknown extractor shapes prevent
+   completion; zero discovered assets cannot pass merely because there was
+   nothing to download.
 
-Extend pure detail extraction to retain:
+Choose one target per source with non-empty metadata and photos, and ensure the
+two-target set positively exercises at least one floorplan. Smoke verification
+asserts those expected relationships rather than accepting zero discoveries.
+Non-empty CDP body capture is independently proven for each source.
 
-- actual media entries, ordering, captions/alt text, variants and dimensions;
-- media kind `photo`, `floorplan`, `document`, `video`, `virtual_tour` or `other`,
-  preserving the portal's own type/label as private source metadata;
-- asking-price display/range/kind and observation time using the existing price
-  extraction helper where its object shape matches;
-- the current description, property/land/building attributes, features,
-  inspection/auction/listing dates and source agency fields.
+## Fail-closed browser and network controls
 
-Retain raw detail-response bytes as an artifact. Recognized metadata is stored as
-versioned protobuf/ProtoJSON, not only a lossy latest database row. Video and
-virtual-tour metadata is retained, but video bytes are not downloaded in this
-pilot.
+The live adapter uses only the dedicated warmed native macOS Chrome on the
+configured loopback CDP endpoint.
 
-Use synthetic fixtures in git. Real captured HTML/media stays only in the private
-archive. A private validation report contains counts/classification accuracy,
-never source text, addresses, URLs or images.
+- Require an independently acquired single-drainer lock; parent/child passthrough
+  is not accepted. A busy listing drain produces a busy result and no requests.
+- Require loopback plus exact dedicated-profile ownership. `lsof`, `ps`, listener
+  or profile lookup failure refuses attachment; there is no fail-open path.
+- Do not auto-rewarm/relaunch after a challenge. A block stops that source's live
+  work and preserves retryable state.
+- Disable browser cache during detail navigation and intercept/block automatic
+  image, media, document and video subresources. Only the bounded archiver's media
+  downloader retrieves those assets. Scripts/styles needed for the native page
+  remain allowed.
+- All driver/HTTP errors are sanitized to closed classes before logging.
 
-## Fetch and browser isolation
+Media uses a Go HTTP transport with a predeclared exact-host allowlist (initially
+only the verified REA/Domain media CDN hostnames needed by the selected targets).
+Unknown hosts are refused; there is no page-derived host addition at runtime.
+Every redirect is revalidated. DNS resolution/dial rejects loopback, private,
+link-local and unspecified destinations at connection time to prevent rebinding.
+No browser cookies or authorization headers are injected. A normal Referer may be
+sent only when required by the documented media request; a refusal stops rather
+than escalating to cookie reuse.
 
-Implement a local fetch adapter for the existing dedicated, warmed native macOS
-Chrome on the collector's configured loopback CDP endpoint. Do not use the
-current isolated/headless restricted publisher and do not weaken its host
-refusals for other modes.
+Per-file cap is 25 MiB and per-target cap is 100 discovered entries. Video and
+virtual-tour metadata is retained, but their bytes are policy-skipped.
 
-- Reuse the warm default browser context and its existing clearance.
-- Never launch or attach to personal Chrome. Keep the dedicated profile,
-  loopback ownership and port-conflict checks.
-- Acquire the existing housing single-drainer lock before any browser or media
-  network request. If the listing drain owns it, wait politely or exit with a
-  clear busy result; never run concurrently on the residential IP.
-- Return a rich fetch result: requested/final URL, HTTP status, selected safe
-  response metadata, started/finished times and original response bytes.
-- Page DOM serialization is not assumed to be original response bytes. Capture
-  the main document response through CDP where available; if unavailable, store
-  the serialized DOM explicitly labelled as such rather than misrepresenting it.
-- Use bounded navigation, response/body size, media size, redirect and total-run
-  deadlines. Preserve cookies only in the dedicated browser profile, never in
-  the archive or logs.
+## Durable CAS, commit and resume order
 
-Media downloads enforce an allowed HTTPS host set derived from the archived
-page's recognized media references, reject userinfo and non-HTTPS URLs, bound
-redirects, verify declared MIME plus file magic, and retain the original bytes.
-Per-file cap is 25 MiB; per-target cap is 100 discovered media entries. Video is
-metadata-only.
+1. Stream to a same-filesystem temporary file while computing original SHA-256 and
+   reserving/checking the remaining exploration allowance before each write.
+2. fsync the file, verify decoded size/hash, write/fsync the zstd object, and
+   validate any already-existing destination rather than overwriting it.
+3. fsync the object parent directories and atomically rename.
+4. Only after CAS is durable, commit artifact + observation + snapshot/price/link
+   state in one SQLite transaction with the current fencing token.
 
-## Pilot limits and completion
+A crash before the SQLite commit leaves a safe unreferenced object. `verify`
+classifies it as an orphan; a later cleanup removes it only after proving no
+ledger reference. A crash before CAS rename leaves only a classified temporary
+file. Existing destinations with mismatched content are fatal corruption.
 
-- 40 active targets: 20 REA + 20 Domain, selected deterministically with a mix of
-  never-fetched listings rather than one suburb or agency.
-- One explicitly selected target per source must pass smoke verification before
-  the remaining pilot targets run.
-- 25 MiB per file, 100 media entries per target, and **5 GiB total original bytes
-  written during the pilot**. Reaching a cap stops new work non-zero and leaves
-  existing work resumable; it is not a healthy completed pilot.
-- A target completes only when its detail response/metadata is archived and every
-  discovered required asset is archived or has a terminal classified outcome
-  (for example verified not-found or policy-skipped video). Blocked, timeout,
-  oversized, unknown-host and uncertain writes remain non-complete.
-- The run's `.done` marker is written only after ledger/CAS verification and all
-  40 targets meet that completion rule.
+`verify` runs SQLite integrity and foreign-key checks plus streaming decompress,
+hash, original/compressed size and path checks. Manifest and `.done` files use the
+same atomic-write/fsync protocol. `.done` carries the run-manifest SHA-256 and
+completion revision, so a missing, stale or mismatched marker is detected.
 
-## Commands and failure behavior
+## Fencing and interrupted work
 
-`housing-archive` supports:
+Each live process persists a random owner ID, monotonically increasing fencing
+token, PID and OS process-start identity. Long fetches/writes heartbeat their
+lease, and every state transition/commit checks the fencing token. Recovery uses
+process-start identity, not PID alone, to handle PID reuse and reboot. An old
+suspended owner cannot commit after a newer owner fences it. Interrupted attempts
+remain immutable; temporary files and expired leases are recovered without marking
+them complete.
 
-- `seed`: read-only Shorted DB selection and local ledger write; no network;
-- `run`: private live archive, requiring an explicit `--live` flag;
-- `verify`: offline ledger/object/hash/completion verification;
-- `delete`: takedown by source + listing ID, deleting relationships/observations
-  and only artifacts left unreferenced, with a dry-run default;
-- `status`: local counts/bytes/outcomes without private field output.
+## Exploration cap and CLI
 
-Without `--live`, `run` performs no network and no archive writes. The existing
-crawler's `CRAWL_DRY_RUN` semantics are not reused for this command.
+The two targets and their source/listing identities are durable members of one
+`exploration`. `seed` imports that local selection without network access;
+`run --live --exploration-id E --target-id T` processes exactly one member;
+`resume` uses the same explicit exploration/target syntax. Each successful target
+writes persistent smoke-pass evidence. There is no automatic remaining-38 run or
+scheduler in this scope.
 
-A seed, page fetch, asset fetch or verification failure exits non-zero. No
-operator wrapper can interpret a partial/blocked run as healthy.
+The cumulative cap is **500 MiB original decoded bytes across the exploration**,
+including detail bodies, metadata artifacts and media. Deduplicated reuse does not
+consume the allowance twice, but each distinct artifact does. Reserve/check the
+remaining allowance before streaming; an over-cap attempt removes only its
+ temporary file, leaves prior work intact and exits non-zero.
+
+Commands:
+
+- `seed`: local selection + ledger write, no network;
+- `run`/`resume`: require the explicit live/exploration/target flags above;
+- `verify`: offline ledger/CAS/marker verification;
+- `delete`: dry-run by default, exact source + listing-ID takedown;
+- `status`: counts/bytes/outcomes only, no private fields.
+
+## Outcome, completion and exit matrix
+
+| Outcome | Target complete? | Process result |
+|---|---:|---:|
+| Metadata + required media archived | yes | 0 when every requested target is complete |
+| Verified asset not-found with exact target identity | terminal asset outcome | may complete; 0 if all else complete |
+| Video/virtual-tour policy skip | terminal asset outcome | may complete; 0 if all else complete |
+| Detail not-found/delisted before metadata capture | delisted target, not a smoke pass | 0 as classified, but select a replacement explicitly for smoke evidence |
+| Identity mismatch/ambiguous extraction | no | non-zero |
+| Unknown media shape/zero-evidence smoke target | no | non-zero |
+| Blocked, timeout, uncertain body or unavailable host | no, retryable | non-zero |
+| Oversize, cap reached, CAS/SQLite/write/verification failure | no | non-zero |
+| Verification failure or stale/missing `.done` | no | non-zero |
+
+A delisted target is never silently counted as a successful metadata/media smoke
+target. Replacement requires an explicit new target member; no automatic crawl
+selection occurs.
+
+## Takedown
+
+`delete` removes the target, observations, snapshots, prices, media/state,
+property relations, exploration membership and affected completion markers. It
+uses a crash-safe order: fencing/lease exclusion → SQLite deletion transaction →
+recompute unreferenced artifacts → unlink only those objects → verify ledger and
+markers. Shared artifacts survive while referenced.
+
+SQLite uses `secure_delete` and WAL checkpoint/truncation (or ledger rebuild) to
+remove stale pages. After the dedicated browser is safely stopped under the lock,
+its crawl-related cache/history entries are purged using the existing dedicated
+-profile-only lifecycle controls; personal browser state is never touched. APFS
+physical-erasure guarantees are not claimed.
 
 ## Tests
 
-### Offline unit/integration
+### Offline
 
-- Media extraction: REA/Domain synthetic photos, floorplans, ordering, captions,
-  variants, documents, video/virtual-tour links and unknown shapes.
-- Pricing/metadata: range/kind, source vintage, missing fields and no cross-target
-  field leakage.
-- CAS: identical bytes deduplicate, distinct observations remain, zstd round-trip
-  and SHA-256 verify, unsafe paths/symlinks are refused.
-- Crash/resume: interrupted page/asset/lease states resume without duplicate
-  artifacts or false completion.
-- Media policy: HTTPS/host/userinfo/redirect/MIME/magic/size caps and video skip.
-- Completion: every terminal classification, blocked/timeout/oversize/cap and
-  missing-asset cases prevent `.done`.
-- Delete: dry-run, exact listing takedown, shared-artifact reference retention
-  and irreversible deletion only with explicit confirmation.
-- Root permissions/path pinning and no network/no writes without `--live`.
+- REA/Domain synthetic metadata, prices, photos, floorplans, ordering, captions,
+  variants, documents, video/virtual-tour and unknown shapes.
+- Exact seed/final/embedded listing identity; mismatch and ambiguity fail.
+- Presence-aware numeric fields, source vintage and observation timestamps.
+- Body kind/encoding/base64/cache/request-correlation cases; serialized DOM and
+  failed/empty body capture remain non-complete.
+- CAS dedup, zstd/hash/size/path verification, existing-destination validation,
+  orphan/temp recovery, directory fsync and manifest-bound `.done` markers.
+- Lease fencing across live owner, dead owner, reboot, suspension and PID reuse.
+- Exact CDN hosts, unsafe redirect/DNS/private destinations, cookie refusal and
+  automatic-subresource blocking.
+- Cumulative cap across detail/metadata/media and repeated runs; dedup accounting
+  and over-cap temp cleanup.
+- Outcome/exit matrix, delisted replacement and non-vacuous smoke evidence.
+- Takedown including shared artifacts, pilot/run references, stale markers,
+  secure-delete/WAL handling and dedicated-only browser cleanup.
+- Root permissions/path pinning; no network or writes without explicit flags.
+- Proto generation/drift and no output under `web/`, `sdks/` or public schemas.
+- Existing collector tests for any shared extraction refactor and the repository
+  provenance gate with no real portal content.
 
-Run the new package's tests, the existing house-price-collector tests for any
-shared extraction refactor, protobuf generation/drift checks and git provenance
-checks. No real portal fixture may enter git.
+### Live smoke gates
 
-### Live pilot gates
+1. Seed two explicit targets; verify membership and zero network requests.
+2. Verify synthetic crash/resume/CAS behavior on the actual volume.
+3. With the listing drain not holding the lock, run the REA target alone; repeat
+   for Domain only after REA passes. Either source can run first if the other is
+   blocked, but a block stops that source.
+4. Independently verify non-empty decoded body capture, exact identity, expected
+   photos/floorplan, object hashes, relationships, private modes and sanitized
+   logs. No private examples are printed.
+5. Write `.done` only when both targets meet the completion rule and `verify`
+   passes. Report object counts, original/compressed bytes, outcome counts and
+   remaining free space without private content.
 
-1. Seed only; verify 40 private targets and zero network requests.
-2. Verify offline storage/resume using synthetic data on the actual volume.
-3. With the listing drain not holding the lock, run one named target per source.
-4. Independently verify object hashes, media relationships and private file modes;
-   check logs/queue telemetry contain no addresses, URLs or media content.
-5. Only then run the remaining 38 targets under the 5 GiB cap.
-6. `verify` must pass before `.done` exists. Report actual object count,
-   original/compressed bytes, per-source outcomes, blocked/retryable counts and
-   remaining free space. Do not print private examples.
+## Expansion
 
-## Rollout and expansion
-
-The pilot is manually invoked on the rig only after the queue-health recovery is
-stable. It has no scheduler, Cloud Run job, public RPC or BrandBrain integration.
-Expansion beyond 40 targets/5 GiB requires a new owner decision covering measured
-storage, retention/deletion, source posture and portal block rates. Public or
-cross-service serving of archived media/source content is explicitly out of
-scope.
+This exploration has no scheduler, Cloud Run job, public RPC or BrandBrain
+integration. It runs only after queue-health recovery is stable. Expansion beyond
+two targets/500 MiB requires new owner/source-policy review using measured storage,
+retention/deletion, block rates and parser accuracy. Public or cross-service
+serving of archived content is out of scope.
