@@ -70,7 +70,19 @@ export async function POST(request: NextRequest) {
       userId: session.user.id,
     });
 
-    return NextResponse.json({ vote }, { status: 201 });
+    // The stored vote carries the voter's account id, and its id is a hash
+    // of that id. The client needs only the acknowledgement.
+    return NextResponse.json(
+      {
+        vote: {
+          stockCode: vote.stockCode,
+          targetType: vote.targetType,
+          targetId: vote.targetId,
+          value: vote.value,
+        },
+      },
+      { status: 201 },
+    );
   } catch (error) {
     console.error("Failed to create community vote", error);
     return NextResponse.json(

@@ -71,7 +71,20 @@ export async function POST(request: NextRequest) {
       userId: session.user.id,
     });
 
-    return NextResponse.json({ report }, { status: 201 });
+    // The stored report carries the reporter's account id; the client needs
+    // only the acknowledgement.
+    return NextResponse.json(
+      {
+        report: {
+          id: report.id,
+          stockCode: report.stockCode,
+          targetType: report.targetType,
+          targetId: report.targetId,
+          status: report.status,
+        },
+      },
+      { status: 201 },
+    );
   } catch (error) {
     console.error("Failed to create community report", error);
     return NextResponse.json(
