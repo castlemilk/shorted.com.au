@@ -71,7 +71,7 @@ func TestCrawlAgentJob_ResumeWindowSkipStillSucceeds(t *testing.T) {
 	cfg := listingsConfig{dryRun: true, resumeWindow: 24 * time.Hour}
 
 	target, _ := resolveCrawlTarget(job)
-	rs := resumeSet{resumeKey("rea", target.regionCode()): now.Add(-time.Minute)}
+	rs := resumeSet{resumeKey("rea", regionCode(target)): now.Add(-time.Minute)}
 
 	_, status, _, _, retryAfter := crawlAgentJob(
 		context.Background(), nil, nil, cfg, job, rs, cb, nil, nil)

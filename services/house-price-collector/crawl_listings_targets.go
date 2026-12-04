@@ -18,7 +18,7 @@ const (
 // domainSearchURL is a Domain for-sale search page for the suburb.
 //
 //	https://www.domain.com.au/sale/bondi-nsw-2026/?page=2
-func (t CrawlTarget) domainSearchURL(page int) string {
+func domainSearchURL(t CrawlTarget, page int) string {
 	u := domainOrigin + "/sale/" + t.Suburb + "-" + strings.ToLower(t.State) + "-" + t.Postcode + "/"
 	if page > 1 {
 		u += "?page=" + strconv.Itoa(page)
@@ -31,7 +31,7 @@ func (t CrawlTarget) domainSearchURL(page int) string {
 // slug) and encodes pagination as the /list-N path segment.
 //
 //	https://www.realestate.com.au/buy/in-st+kilda,+vic+3182/list-1
-func (t CrawlTarget) reaSearchURL(page int) string {
+func reaSearchURL(t CrawlTarget, page int) string {
 	if page < 1 {
 		page = 1
 	}

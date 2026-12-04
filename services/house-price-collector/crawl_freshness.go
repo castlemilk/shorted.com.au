@@ -122,7 +122,7 @@ func runFreshness(ctx context.Context, pool *pgxpool.Pool) int {
 	}
 
 	log.Printf("[freshness] oldest covered suburb: %s (last crawled %s ago)",
-		rep.OldestSuburb.regionName(), humanAge(rep.OldestAge))
+		regionName(rep.OldestSuburb), humanAge(rep.OldestAge))
 
 	// Annotate this run-type/host's dashboard health row with the oldest-covered age
 	// so the admin jobs dashboard shows corpus staleness alongside the crawl's run
@@ -141,7 +141,7 @@ func runFreshness(ctx context.Context, pool *pgxpool.Pool) int {
 	}
 
 	msg := fmt.Sprintf("housing crawl freshness ALARM: oldest covered suburb %q last crawled %s ago (> %s threshold). The price-drops board is going stale — check the residential crawl rigs.",
-		rep.OldestSuburb.regionName(), humanAge(rep.OldestAge), cfg.alarmAfter)
+		regionName(rep.OldestSuburb), humanAge(rep.OldestAge), cfg.alarmAfter)
 	log.Printf("[freshness] ***** %s *****", msg)
 	postFreshnessAlarm(cfg.webhook, rep, msg)
 	return 6
@@ -167,7 +167,7 @@ func postFreshnessAlarm(webhook string, rep freshnessReport, msg string) {
 	}
 	payload := map[string]any{
 		"text":             msg,
-		"oldest_suburb":    rep.OldestSuburb.regionName(),
+		"oldest_suburb":    regionName(rep.OldestSuburb),
 		"oldest_age_hours": rep.OldestAge.Hours(),
 		"covered":          rep.Covered,
 		"never_crawled":    rep.NeverCrawled,

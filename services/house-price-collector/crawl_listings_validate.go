@@ -8,7 +8,7 @@ import (
 // The gate itself is housingcrawl.MatchesTarget; ApplySweep applies it again before
 // any write.
 func matchesTarget(r RawListing, t CrawlTarget) bool {
-	return housingcrawl.MatchesTarget(r, t.lib())
+	return housingcrawl.MatchesTarget(r, t)
 }
 
 // clampListingPrice nulls a canonical price outside the trusted band, keeping the

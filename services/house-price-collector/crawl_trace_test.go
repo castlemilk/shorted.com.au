@@ -225,11 +225,11 @@ func TestSweep_TraceModeWritesArtifactsWithFakeFetcher(t *testing.T) {
 	lc := testLC()
 	lc.cfg.traceCfg = traceConfig{enabled: true, dir: dir, runID: "run1"}
 	lc.fetcher = &pagedFetcher{pages: map[string]string{
-		bondi.domainSearchURL(1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026"),
+		domainSearchURL(bondi, 1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026"),
 		// page 2 is the default empty page -> natural end -> complete
 	}}
 	blocks := 0
-	sw := lc.sweepSuburbSource(context.Background(), bondi, "domain", bondi.domainSearchURL, &blocks)
+	sw := lc.sweepSuburbSource(context.Background(), bondi, "domain", func(page int) string { return domainSearchURL(bondi, page) }, &blocks)
 	if sw.status != sweepComplete {
 		t.Fatalf("sweep status = %s, want complete", sw.status)
 	}
@@ -277,7 +277,7 @@ func TestSweep_TraceModeWritesArtifactsWithFakeFetcher(t *testing.T) {
 func TestSweep_TraceModeDisabledTouchesNoFilesystem(t *testing.T) {
 	t.Chdir(t.TempDir())
 	_ = sweepWith(map[string]string{
-		bondi.domainSearchURL(1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026"),
+		domainSearchURL(bondi, 1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026"),
 	})
 	if _, err := os.Stat("traces"); !os.IsNotExist(err) {
 		t.Errorf("tracing is disabled by default (testLC's zero-value traceConfig) -- must not create ./traces, stat err=%v", err)

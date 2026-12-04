@@ -312,7 +312,7 @@ func runStubRound(ctx context.Context, ir *ingestRound, fetcher htmlFetcher, cfg
 // stubDomainFetcher serves one domain search page of five listings for Bondi.
 func stubDomainFetcher() htmlFetcher {
 	return &pagedFetcher{pages: map[string]string{
-		bondi.domainSearchURL(1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026"),
+		domainSearchURL(bondi, 1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026"),
 	}}
 }
 
