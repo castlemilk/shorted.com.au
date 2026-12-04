@@ -130,6 +130,12 @@ configured loopback CDP endpoint.
   or profile lookup failure refuses attachment; there is no fail-open path.
 - Do not auto-rewarm/relaunch after a challenge. A block stops that source's live
   work and preserves retryable state.
+- Detail response bodies are capped at 10 MiB, navigation at five redirects and
+  120 seconds, and each one-target invocation at 60 minutes including media.
+  A hard wall-clock watchdog is independent of context cancellation because
+  Playwright driver calls can ignore context deadlines. Timeout is retryable and
+  non-zero, never auto-rewarm. Cleanup closes only archive-owned pages and driver
+  resources, then releases the independently acquired lock.
 - Disable browser cache during detail navigation and intercept/block automatic
   image, media, document and video subresources. Only the bounded archiver's media
   downloader retrieves those assets. Scripts/styles needed for the native page
@@ -145,6 +151,12 @@ No browser cookies or authorization headers are injected. A normal Referer may b
 sent only when required by the documented media request; a refusal stops rather
 than escalating to cookie reuse.
 
+Required photo/floorplan downloads must return HTTP 200 and pass both declared-MIME
+and detected-magic validation against the accepted set: JPEG, PNG, WebP, GIF and
+PDF. HTML/challenge/error bodies, malformed content, mismatched MIME/magic and any
+decompression/read uncertainty are non-complete and return non-zero. An allowed
+CDN hostname alone never establishes that content is an image or floorplan.
+
 Per-file cap is 25 MiB and per-target cap is 100 discovered entries. Video and
 virtual-tour metadata is retained, but their bytes are policy-skipped.
 
@@ -152,21 +164,27 @@ virtual-tour metadata is retained, but their bytes are policy-skipped.
 
 1. Stream to a same-filesystem temporary file while computing original SHA-256 and
    reserving/checking the remaining exploration allowance before each write.
-2. fsync the file, verify decoded size/hash, write/fsync the zstd object, and
-   validate any already-existing destination rather than overwriting it.
-3. fsync the object parent directories and atomically rename.
+2. fsync the temporary file, verify decoded size/hash, write/fsync the zstd
+   temporary object, and validate any already-existing destination rather than
+   overwriting it.
+3. Atomically rename the object, then fsync its parent directory and every newly
+   created parent directory. A crash-safe object is not reported to SQLite before
+   this point.
 4. Only after CAS is durable, commit artifact + observation + snapshot/price/link
    state in one SQLite transaction with the current fencing token.
 
-A crash before the SQLite commit leaves a safe unreferenced object. `verify`
-classifies it as an orphan; a later cleanup removes it only after proving no
-ledger reference. A crash before CAS rename leaves only a classified temporary
-file. Existing destinations with mismatched content are fatal corruption.
+A crash between rename and the SQLite commit leaves a safe unreferenced object.
+`verify` classifies it as an orphan; cleanup runs under the same lease/fencing
+exclusion as live writers and rechecks that no active attempt owns the object
+immediately before unlinking it. A crash before CAS rename leaves only a
+classified temporary file. Existing destinations with mismatched content are
+fatal corruption.
 
 `verify` runs SQLite integrity and foreign-key checks plus streaming decompress,
-hash, original/compressed size and path checks. Manifest and `.done` files use the
-same atomic-write/fsync protocol. `.done` carries the run-manifest SHA-256 and
-completion revision, so a missing, stale or mismatched marker is detected.
+hash, original/compressed size and path checks. Manifest and `.done` files use
+the same temporary-file fsync → atomic rename → parent-directory fsync protocol.
+`.done` carries the run-manifest SHA-256 and completion revision, so a stale or
+mismatched marker is detected.
 
 ## Fencing and interrupted work
 
@@ -197,7 +215,12 @@ Commands:
 
 - `seed`: local selection + ledger write, no network;
 - `run`/`resume`: require the explicit live/exploration/target flags above;
-- `verify`: offline ledger/CAS/marker verification;
+- `verify`: offline ledger/CAS verification in `partial`, `pre-final` or `final`
+  mode. Missing `.done` is valid for partial/pre-final work, fails only when final
+  completion is asserted or an already-finalized run is checked, and post-takedown
+  verification uses partial mode. Finalization is ordered: atomically write the
+  manifest → pre-final ledger/CAS verification → atomically publish the bound
+  `.done` → final verification;
 - `delete`: dry-run by default, exact source + listing-ID takedown;
 - `status`: counts/bytes/outcomes only, no private fields.
 
@@ -212,8 +235,11 @@ Commands:
 | Identity mismatch/ambiguous extraction | no | non-zero |
 | Unknown media shape/zero-evidence smoke target | no | non-zero |
 | Blocked, timeout, uncertain body or unavailable host | no, retryable | non-zero |
+| Media HTTP/MIME/magic/malformed/read mismatch | no | non-zero |
 | Oversize, cap reached, CAS/SQLite/write/verification failure | no | non-zero |
-| Verification failure or stale/missing `.done` | no | non-zero |
+| Verification failure or stale/mismatched final `.done` | no | non-zero |
+| Missing `.done` during partial/pre-final/post-takedown verification | n/a | valid for that mode |
+| Missing `.done` when asserting final completion | no | non-zero |
 
 A delisted target is never silently counted as a successful metadata/media smoke
 target. Replacement requires an explicit new target member; no automatic crawl
@@ -246,8 +272,11 @@ physical-erasure guarantees are not claimed.
 - CAS dedup, zstd/hash/size/path verification, existing-destination validation,
   orphan/temp recovery, directory fsync and manifest-bound `.done` markers.
 - Lease fencing across live owner, dead owner, reboot, suspension and PID reuse.
-- Exact CDN hosts, unsafe redirect/DNS/private destinations, cookie refusal and
-  automatic-subresource blocking.
+- Exact CDN hosts, unsafe redirect/DNS/private destinations, cookie refusal,
+  automatic-subresource blocking, and HTTP/MIME/magic agreement for every accepted
+  photo/floorplan format, including HTML/challenge/malformed/mismatch rejection.
+- Detail-body/redirect/navigation/whole-invocation bounds and an independent hard
+  watchdog that releases the lock without auto-rewarm or foreign-page cleanup.
 - Cumulative cap across detail/metadata/media and repeated runs; dedup accounting
   and over-cap temp cleanup.
 - Outcome/exit matrix, delisted replacement and non-vacuous smoke evidence.
@@ -268,8 +297,9 @@ physical-erasure guarantees are not claimed.
 4. Independently verify non-empty decoded body capture, exact identity, expected
    photos/floorplan, object hashes, relationships, private modes and sanitized
    logs. No private examples are printed.
-5. Write `.done` only when both targets meet the completion rule and `verify`
-   passes. Report object counts, original/compressed bytes, outcome counts and
+5. When both targets meet the completion rule, atomically write the manifest,
+   run pre-final `verify`, publish the manifest-bound `.done`, then run final
+   `verify`. Report object counts, original/compressed bytes, outcome counts and
    remaining free space without private content.
 
 ## Expansion
