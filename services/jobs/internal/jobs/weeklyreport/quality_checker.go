@@ -410,6 +410,10 @@ func validCodeSet(data *ReportData) map[string]bool {
 			codes[ind.TopStockCode] = true
 		}
 	}
+	// A withheld stock is real; the narrative may say it was withheld.
+	for _, code := range data.WithheldCodes {
+		codes[code] = true
+	}
 	// Any code we fetched context for is legitimately in the data too
 	for code := range data.CompanyContext {
 		codes[code] = true
