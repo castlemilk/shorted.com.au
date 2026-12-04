@@ -58,6 +58,15 @@ describe("the connections page (spec 14.3)", () => {
     expect(bailOnEmptyRender).toHaveBeenCalled();
   });
 
+  it("opts only a populated public document into edge caching", async () => {
+    const empty = render(await OwnershipConnectionsPage());
+    expect(empty.container.querySelector("[data-public-document]")).toBeNull();
+    empty.unmount();
+    loadOwnershipFlows.mockResolvedValue({ ...FLOWS_OK, positions: [{ kind: "super" }] });
+    const populated = render(await OwnershipConnectionsPage());
+    expect(populated.container.querySelector('[data-public-document="ownership-connections-v1"]')).toBeInTheDocument();
+  });
+
   it("has a canonical URL of its own", () => {
     expect(metadata.alternates).toEqual({ canonical: "https://shorted.com.au/ownership/connections" });
   });

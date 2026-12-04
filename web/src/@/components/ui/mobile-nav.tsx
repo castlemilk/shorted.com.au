@@ -56,6 +56,7 @@ export function MobileNav({ items }: MobileNavProps) {
       <SheetContent side="left" className="pr-0">
         <Link
           href="/"
+          prefetch={false}
           className="flex items-center space-x-2"
           onClick={() => setOpen(false)}
         >
