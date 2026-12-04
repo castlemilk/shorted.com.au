@@ -352,11 +352,11 @@ git commit -m "fix(housing): prune expired jobs before enqueue"
 - Modify: `docs/feature/housing/operations.md`
 - Modify: `docs/feature/housing/pipeline.md`
 
-- [ ] **Step 1: Document the new invariant**
+- [x] **Step 1: Document the new invariant**
 
 State that every real server enqueue takes the shared lock, prunes only expired open IDs that remain pending, and then enqueues selected work. Document that dry-run/auth-check never prune, empty delta still cleans, active claims use the existing terminal `dispatch_expired` fallback, and accepted dispatch batches keep their existing commits.
 
-- [ ] **Step 2: Run final verification**
+- [x] **Step 2: Run final verification**
 
 Shorted:
 
@@ -374,7 +374,7 @@ python3 ../scripts/ci/test_changes.py -v
 
 Run the `PG_AUTHZ_TESTS` JSON/require-passes path against throwaway PostgreSQL and confirm `TestPurgeCrawlJobsByIDs_SimpleProtocol` is a recorded PASS. Also run both repositories' normal format/lint hooks through their commit path. Review `git diff origin/main...HEAD` in Shorted and the equivalent base diff in BrandBrain for unrelated changes.
 
-- [ ] **Step 3: Commit documentation**
+- [x] **Step 3: Commit documentation**
 
 ```bash
 git add docs/feature/housing/operations.md docs/feature/housing/pipeline.md docs/superpowers/plans/2026-12-04-housing-expired-dispatch-prune.md
