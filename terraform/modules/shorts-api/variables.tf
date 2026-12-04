@@ -44,6 +44,18 @@ variable "postgres_database" {
   default     = "postgres"
 }
 
+variable "postgres_password_secret" {
+  type        = string
+  default     = "APP_STORE_POSTGRES_PASSWORD"
+  description = "Secret containing the login password for the Shorts API."
+}
+
+variable "postgres_root_ca_pem" {
+  type        = string
+  default     = null
+  description = "Public database trust anchor. When set, pgx verifies the peer hostname and certificate."
+}
+
 variable "postgres_username" {
   description = "PostgreSQL username"
   type        = string

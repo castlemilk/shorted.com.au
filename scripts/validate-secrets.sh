@@ -141,7 +141,7 @@ case "$ENVIRONMENT" in
         echo "📋 GCP Secrets (rosy-clover-477102-t5)"
         echo "-------------------------------------------"
         check_gcp_secret "OPENAI_API_KEY" "rosy-clover-477102-t5" true
-        check_gcp_secret "postgres-password" "rosy-clover-477102-t5" true
+        check_gcp_secret "shorts-api-db-password" "rosy-clover-477102-t5" true
         check_gcp_secret "INTERNAL_SERVICE_SECRET" "rosy-clover-477102-t5" true
         
         echo ""
