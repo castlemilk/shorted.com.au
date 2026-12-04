@@ -15,17 +15,23 @@ const documentHeaders = new Set([
   "cdn-loop", "cf-connecting-ip", "cf-ipcountry", "cf-ray", "cf-visitor", "x-forwarded-proto", "x-forwarded-for", "x-real-ip",
 ]);
 
-function eligible(request, url, filters) {
-  if (request.method !== "GET" || url.origin !== "https://shorted.com.au") return false;
+// Cloudflare evaluates its own bot-management and challenge cookies before
+// invoking the Worker. Neither the public fill nor the cache key forwards them.
+function onlyEdgeCookies(value) {
+  return value.split(";").every(pair => /^(?:__cf_bm|cf_clearance)=[A-Za-z0-9._~+/=-]+$/.test(pair.trim()));
+}
+
+function bypassReason(request, url, filters) {
+  if (request.method !== "GET" || url.origin !== "https://shorted.com.au") return "method-or-origin";
   const headers = request.headers;
-  // Cloudflare supplies both on production navigations. Neither is forwarded
-  // on a canonical fill. A conflicting IP hint stays with the original request.
-  if (headers.has("x-real-ip") && headers.get("x-real-ip") !== headers.get("cf-connecting-ip")) return false;
-  if (!headers.get("accept")?.split(",").some(type => type.trim().toLowerCase() === "text/html")) return false;
-  if (headers.has("sec-fetch-dest") && headers.get("sec-fetch-dest") !== "document") return false;
-  for (const name of headers.keys()) if (!documentHeaders.has(name)) return false;
-  for (const name of url.searchParams.keys()) if (!filters.has(name)) return false;
-  return true;
+  if (headers.has("authorization") || (headers.has("cookie") && !onlyEdgeCookies(headers.get("cookie")))) return "credentials";
+  if (headers.has("x-real-ip") && headers.get("x-real-ip") !== headers.get("cf-connecting-ip")) return "forwarding";
+  if (headers.has("rsc") || headers.has("next-action") || url.searchParams.has("_rsc")) return "next-navigation";
+  if (!headers.get("accept")?.split(",").some(type => type.trim().toLowerCase() === "text/html")) return "representation";
+  if (headers.has("sec-fetch-dest") && headers.get("sec-fetch-dest") !== "document") return "representation";
+  for (const name of headers.keys()) if (name !== "cookie" && !documentHeaders.has(name)) return "other-header";
+  for (const name of url.searchParams.keys()) if (!filters.has(name)) return "other-query";
+  return null;
 }
 
 function publishedTTL(response, isHousing) {
@@ -127,8 +133,9 @@ export default {
         // A telemetry failure must not fail the navigation.
       }
     }
-    if (!eligible(request, url, isHousing ? housingFilters : ownershipFilters)) {
-      record("bypass");
+    const bypass = bypassReason(request, url, isHousing ? housingFilters : ownershipFilters);
+    if (bypass) {
+      record("bypass", bypass);
       return fetch(request);
     }
     let cache;

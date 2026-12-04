@@ -67,6 +67,22 @@ test("production forwarding metadata allows anonymous fills without forwarding v
   assert.deepEqual([...h.calls[0].headers.keys()], ["accept", "user-agent"]);
 });
 
+test("Cloudflare-only cookies share an anonymous fill and mixed cookies keep their original request", async t => {
+  const h = harness(t, () => new Response(body("housing-state-v1"), { headers: publicHeaders }));
+  for (const [cookie, outcome] of [["__cf_bm=one", "MISS"], ["cf_clearance=two; __cf_bm=three", "HIT"]]) {
+    assert.equal((await h.run(page("/housing/vic?sal=1", { headers: { cookie } })))
+      .headers.get("x-shorted-document-cache"), outcome);
+  }
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0].headers.has("cookie"), false);
+  for (const cookie of ["cf_clearance=a; session=private", "__cf_bm=a, session=private", "cf_clearance=", "CF_CLEARANCE=a"]) {
+    const input = page("/housing/vic", { headers: { cookie } });
+    assert.equal((await h.run(input)).headers.get("x-shorted-document-cache"), null);
+    assert.equal(h.calls.at(-1), input);
+    assert.equal(h.reasons.at(-1), "credentials");
+  }
+});
+
 test("private, routing, cache-control and unknown variants reach origin even with a warm cache", async t => {
   const h = harness(t, () => new Response(body("housing-state-v1"), { headers: publicHeaders }));
   await h.run(page("/housing/vic"));
