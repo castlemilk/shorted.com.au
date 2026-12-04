@@ -543,7 +543,7 @@ locals {
     ((http.request.uri.path strict wildcard "/shorts/*/opengraph-image" and not http.request.uri.path strict wildcard "/shorts/*/*/opengraph-image") or
      (http.request.uri.path strict wildcard "/housing/*/*/opengraph-image" and not http.request.uri.path strict wildcard "/housing/*/*/*/opengraph-image")) and
     not http.request.uri.path contains "." and not http.request.uri.path contains "%" and not http.request.uri.path contains "//" and
-    not any(http.request.headers.names[*] in {"cookie" "authorization" "rsc" "next-action" "next-router-state-tree" "next-router-prefetch" "next-router-segment-prefetch" "x-nextjs-data" "x-vercel-protection-bypass" "x-prerender-revalidate"})
+    http.cookie eq "" and len(http.request.headers.names) le 32 and not any(lower(http.request.headers.names[*])[*] in {"cookie" "authorization" "rsc" "next-action" "next-router-state-tree" "next-router-prefetch" "next-router-segment-prefetch" "x-nextjs-data" "x-vercel-protection-bypass" "x-prerender-revalidate"})
   EXPR
   )
   # Vercel publishes these PNGs with a year-long immutable browser lifetime.
@@ -552,7 +552,7 @@ locals {
     http.response.code eq 200 and any(http.response.headers["content-type"][*] eq "image/png") and
     any(http.response.headers["cache-control"][*] eq "public, immutable, no-transform, max-age=31536000") and
     all(http.response.headers["cache-control"][*] eq "public, immutable, no-transform, max-age=31536000") and
-    not any(http.response.headers.names[*] in {"set-cookie" "content-range" "cf-mitigated" "cdn-cache-control" "cloudflare-cdn-cache-control" "vercel-cdn-cache-control"}) and
+    not any(lower(http.response.headers.names[*])[*] in {"set-cookie" "content-range" "cf-mitigated" "cdn-cache-control" "cloudflare-cdn-cache-control" "vercel-cdn-cache-control"}) and
     all(http.response.headers["vary"][*] in {"rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch" "Accept-Encoding"})
   EXPR
   )
