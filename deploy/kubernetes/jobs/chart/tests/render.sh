@@ -160,7 +160,8 @@ owner=shorted-ownership
 [[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.activeDeadlineSeconds')" == "14400" ]] || fail "ownership needs four hours per attempt"
 [[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.nodeSelector."vke.vultr.com/node-pool"')" == "core-large" ]] || fail "ownership needs an 8 GB worker"
 [[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.requests.cpu')" == "150m" ]] || fail "ownership must reserve 150m CPU"
-[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.requests.memory')" == "1280Mi" ]] || fail "ownership must reserve 1280Mi"
+[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.limits.cpu')" == "650m" ]] || fail "ownership must be capped at 650m CPU"
+[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.requests.memory')" == "896Mi" ]] || fail "ownership must reserve 896Mi"
 [[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.limits.memory')" == "2304Mi" ]] || fail "ownership must allow a large PDF child and the parent"
 pass "ownership: one notice at a time during a four-hour attempt on core-large"
 
