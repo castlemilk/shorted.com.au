@@ -14,11 +14,8 @@ interface BreadcrumbsProps {
   items: BreadcrumbItem[];
   className?: string;
   /**
-   * Forwarded to every link of the trail. Left out, Next's own default applies
-   * (a link is prefetched as it scrolls into view), so no page that uses this
-   * component changes; a page opts out for itself. The stock tabs pass `false`:
-   * their trail links to the stock's Overview, an ISR route, and a viewport
-   * prefetch would fetch (and on a cold cache generate) it on every tab view.
+   * Forwarded to every link when set. By default the ubiquitous Home link loads
+   * on navigation and the other crumbs retain Next's viewport prefetch.
    */
   prefetch?: boolean;
 }
@@ -35,7 +32,7 @@ export function Breadcrumbs({
     >
       <Link
         href="/"
-        prefetch={prefetch}
+        prefetch={prefetch ?? false}
         className="flex items-center hover:text-foreground transition-colors"
         aria-label="Home"
       >
