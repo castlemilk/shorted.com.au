@@ -14,6 +14,7 @@ function harness(t, origin, bindings = {}) {
   const objects = new Map();
   const calls = [];
   const events = [];
+  const reasons = [];
   const pending = [];
   const cache = { match: async key => objects.get(key.url)?.clone(),
     put: async (key, response) => objects.set(key.url, response) };
@@ -21,8 +22,11 @@ function harness(t, origin, bindings = {}) {
   Object.defineProperty(globalThis, "caches", { configurable: true, value: { open: async () => cache } });
   t.after(() => previous ? Object.defineProperty(globalThis, "caches", previous) : delete globalThis.caches);
   t.mock.method(globalThis, "fetch", async request => { calls.push(request); return origin(request); });
-  return { calls, events, objects, async run(request) {
-    const result = await worker.fetch(request, { ...bindings, DOCUMENT_CACHE: { writeDataPoint: x => events.push(x.blobs[0]) } },
+  return { calls, events, reasons, objects, async run(request) {
+    const result = await worker.fetch(request, { ...bindings, DOCUMENT_CACHE: { writeDataPoint: x => {
+      events.push(x.blobs[0]);
+      reasons.push(x.blobs[1]);
+    } } },
       { waitUntil: work => pending.push(work) });
     await Promise.all(pending);
     return result;
@@ -51,11 +55,25 @@ test("two client views share one anonymous origin GET per public document", asyn
   assert.equal(h.objects.get(base + "/ownership/connections").headers.get("cache-control"), "public, max-age=500");
 });
 
+test("production forwarding metadata allows anonymous fills without forwarding visitor identity", async t => {
+  const h = harness(t, () => new Response(body("housing-state-v1"), { headers: publicHeaders }));
+  for (const [ip, expected] of [["192.0.2.4", "MISS"], ["2001:db8::2", "HIT"]]) {
+    const response = await h.run(page("/housing/nsw?overlays=schools", {
+      headers: { "cf-connecting-ip": ip, "x-real-ip": ip, "cf-ipcountry": "AU", "x-forwarded-proto": "https" },
+    }));
+    assert.equal(response.headers.get("x-shorted-document-cache"), expected);
+  }
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual([...h.calls[0].headers.keys()], ["accept", "user-agent"]);
+});
+
 test("private, routing, cache-control and unknown variants reach origin even with a warm cache", async t => {
   const h = harness(t, () => new Response(body("housing-state-v1"), { headers: publicHeaders }));
   await h.run(page("/housing/vic"));
   const options = [
     { headers: { cookie: "session=fixture" } }, { headers: { authorization: "Bearer test" } },
+    { headers: { "x-real-ip": "192.0.2.1" } },
+    { headers: { "x-real-ip": "192.0.2.1", "cf-connecting-ip": "192.0.2.2" } },
     { headers: { rsc: "1" } }, { headers: { "next-action": "fixture" } },
     { headers: { "x-vercel-protection-bypass": "fixture" } }, { headers: { range: "bytes=0-9" } },
     { headers: { "if-none-match": '"x"' } }, { headers: { "cache-control": "no-cache" } },
@@ -94,6 +112,7 @@ test("declined publication returns the original request and suppresses repeat fi
     assert.equal(h.calls.length, 3);
     assert.equal(h.objects.get(base + "/housing/nsw").status, 204);
     assert.deepEqual(h.events, ["unpublished", "unpublished"]);
+    assert.deepEqual(h.reasons, [options.html ? "document" : "headers", "cooldown"]);
   });
 });
 
