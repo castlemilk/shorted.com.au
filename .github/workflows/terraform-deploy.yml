@@ -298,6 +298,11 @@ jobs:
           # One access token for the registry lookups and re-tags, in place of
           # a gcloud start per call (publish-images.py, "A registry token").
           PUBLISH_REGISTRY_TOKEN: "1"
+          # Lookups and re-tags are asked of the registry's API directly with
+          # that token; anything that is not a plain answer goes through
+          # imagetools as before (publish-images.py, "over the registry's own
+          # API"). Remove this line to use imagetools for every call.
+          PUBLISH_REGISTRY_HTTP: "1"
           STEALTH_PAT: ${{ secrets.STEALTH_PAT }}
         run: python3 scripts/ci/publish-images.py go-core go-browser enrichment-processor python node-images
 

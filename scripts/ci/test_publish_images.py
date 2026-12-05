@@ -672,6 +672,207 @@ class RegistryTokenTests(unittest.TestCase):
             m.subprocess.run = real
 
 
+class FakeResponse:
+    def __init__(self, status, headers, body):
+        self.status, self.headers, self.body = status, headers, body
+
+    def getheader(self, name):
+        return self.headers.get(name)
+
+    def read(self, amount):
+        return self.body[:amount]
+
+
+class FakeRegistryAPI:
+    """An in-memory registry speaking the manifest API, one object per connection factory."""
+
+    def __init__(self):
+        self.manifests, self.tags, self.requests = {}, {}, []
+        self.fail_next = 0
+        self.status_for = {}
+        self.connections = 0
+
+    def add(self, path, body, tag=None, media='application/vnd.oci.image.manifest.v1+json'):
+        import hashlib
+        digest = 'sha256:' + hashlib.sha256(body).hexdigest()
+        self.manifests[(path, digest)] = (media, body)
+        if tag:
+            self.tags[(path, tag)] = digest
+        return digest
+
+    def connect(self):
+        api = self
+        api.connections += 1
+
+        class Connection:
+            def request(self, method, url, body=None, headers=None):
+                if api.fail_next:
+                    api.fail_next -= 1
+                    raise ConnectionResetError('closed')
+                api.requests.append((method, url, dict(headers or {})))
+                self.answer = api.answer(method, url, body, headers or {})
+
+            def getresponse(self):
+                return self.answer
+
+            def close(self):
+                pass
+        return Connection()
+
+    def answer(self, method, url, body, headers):
+        import hashlib
+        if method in self.status_for:
+            return FakeResponse(self.status_for[method], {}, b'')
+        _, _, rest = url.partition('/v2/')
+        path, _, reference = rest.partition('/manifests/')
+        digest = reference if reference.startswith('sha256:') else self.tags.get((path, reference))
+        if method == 'PUT':
+            digest = 'sha256:' + hashlib.sha256(body).hexdigest()
+            self.manifests[(path, digest)] = (headers['Content-Type'], body)
+            self.tags[(path, reference)] = digest
+            return FakeResponse(201, {'Docker-Content-Digest': digest}, b'')
+        if (path, digest) not in self.manifests:
+            return FakeResponse(404, {}, b'{"errors":[{"code":"MANIFEST_UNKNOWN"}]}')
+        media, data = self.manifests[(path, digest)]
+        return FakeResponse(200, {'Docker-Content-Digest': digest, 'Content-Type': media + '; charset=utf-8'},
+                            b'' if method == 'HEAD' else data)
+
+
+class RegistryHTTPTests(unittest.TestCase):
+    HOST = 'registry.test'
+    REPO = 'project/shorted/shorts'
+    TOKEN = 'ya29.' + 'a' * 40
+
+    def setUp(self):
+        self.api = FakeRegistryAPI()
+        self.http = m.RegistryHTTP(self.HOST, lambda: self.TOKEN, self.api.connect)
+        self.digest = self.api.add(self.REPO, b'{"schemaVersion":2}', tag='src-' + 'a' * 32)
+
+    def ref(self, tag):
+        return f'{self.HOST}/{self.REPO}:{tag}'
+
+    def test_a_lookup_is_one_head_request_with_the_token_and_every_manifest_type(self):
+        self.assertEqual(self.http.digest(self.ref('src-' + 'a' * 32)), self.digest)
+        (method, url, headers), = self.api.requests
+        self.assertEqual((method, url), ('HEAD', f'/v2/{self.REPO}/manifests/src-' + 'a' * 32))
+        self.assertEqual(headers['Authorization'], 'Bearer ' + self.TOKEN)
+        for media in m.MANIFEST_TYPES:
+            self.assertIn(media, headers['Accept'])
+
+    def test_a_missing_tag_is_an_answer(self):
+        self.assertIsNone(self.http.digest(self.ref('main-abc')))
+
+    def test_any_other_status_is_not_an_answer(self):
+        for status in (401, 403, 429, 500, 503):
+            self.api.status_for = {'HEAD': status}
+            with self.assertRaises(m.RegistryUnavailable) as raised:
+                self.http.digest(self.ref('main-abc'))
+            self.assertEqual(str(raised.exception), f'status-{status}')
+
+    def test_a_reply_without_a_valid_digest_is_not_an_answer(self):
+        self.api.answer = lambda *a: FakeResponse(200, {'Docker-Content-Digest': 'sha256:short'}, b'')
+        with self.assertRaises(m.RegistryUnavailable):
+            self.http.digest(self.ref('main-abc'))
+
+    def test_a_retag_writes_the_same_bytes_and_type_under_each_tag(self):
+        self.http.retag(f'{self.HOST}/{self.REPO}@{self.digest}', [self.ref('main-abc'), self.ref('main-abc-extra')])
+        self.assertEqual(self.api.tags[(self.REPO, 'main-abc')], self.digest)
+        self.assertEqual(self.api.tags[(self.REPO, 'main-abc-extra')], self.digest)
+        self.assertEqual([r[0] for r in self.api.requests], ['GET', 'PUT', 'PUT'])
+        self.assertEqual(self.api.requests[1][2]['Content-Type'], 'application/vnd.oci.image.manifest.v1+json')
+
+    def test_a_manifest_whose_bytes_do_not_match_its_digest_is_never_written(self):
+        media, _ = self.api.manifests[(self.REPO, self.digest)]
+        self.api.manifests[(self.REPO, self.digest)] = (media, b'{"schemaVersion":2,"tampered":true}')
+        with self.assertRaises(m.RegistryUnavailable) as raised:
+            self.http.retag(f'{self.HOST}/{self.REPO}@{self.digest}', [self.ref('main-abc')])
+        self.assertEqual(str(raised.exception), 'manifest-does-not-match-digest')
+        self.assertEqual([r[0] for r in self.api.requests], ['GET'])
+        self.assertNotIn((self.REPO, 'main-abc'), self.api.tags)
+
+    def test_a_tag_the_registry_reports_on_another_digest_is_not_a_success(self):
+        real = self.api.answer
+
+        def answer(method, url, body, headers):
+            if method == 'PUT':
+                return FakeResponse(201, {'Docker-Content-Digest': 'sha256:' + 'e' * 64}, b'')
+            return real(method, url, body, headers)
+        self.api.answer = answer
+        with self.assertRaises(m.RegistryUnavailable) as raised:
+            self.http.retag(f'{self.HOST}/{self.REPO}@{self.digest}', [self.ref('main-abc')])
+        self.assertEqual(str(raised.exception), 'tag-written-on-another-digest')
+
+    def test_references_outside_this_registry_or_repository_are_left_to_imagetools(self):
+        for ref in ('other.test/project/shorted/shorts:main-abc', f'{self.HOST}/{self.REPO}:bad tag',
+                    f'{self.HOST}/../etc:main', f'{self.HOST}/{self.REPO}@sha256:short', f'{self.HOST}/{self.REPO}'):
+            with self.assertRaises(m.RegistryUnavailable, msg=ref):
+                self.http.digest(ref)
+        self.assertEqual(self.api.requests, [])
+        with self.assertRaises(m.RegistryUnavailable):
+            self.http.retag(f'{self.HOST}/{self.REPO}@{self.digest}', [f'{self.HOST}/project/shorted/other:main-abc'])
+        with self.assertRaises(m.RegistryUnavailable):
+            self.http.retag(self.ref('main-abc'), [self.ref('main-def')])
+        self.assertEqual(self.api.requests, [])
+
+    def test_a_closed_connection_is_reopened_once_and_then_given_up(self):
+        self.http.digest(self.ref('main-abc'))
+        self.api.fail_next = 1
+        self.assertEqual(self.http.digest(self.ref('src-' + 'a' * 32)), self.digest)
+        self.assertEqual(self.api.connections, 2)
+        self.api.fail_next = 2
+        with self.assertRaises(m.RegistryUnavailable) as raised:
+            self.http.digest(self.ref('main-abc'))
+        self.assertEqual(str(raised.exception), 'network')
+
+    def test_without_a_token_nothing_is_sent(self):
+        http = m.RegistryHTTP(self.HOST, lambda: None, self.api.connect)
+        with self.assertRaises(m.RegistryUnavailable):
+            http.digest(self.ref('main-abc'))
+        self.assertEqual(self.api.requests, [])
+
+    def test_an_unusable_answer_falls_back_to_imagetools_and_never_prints_the_token(self):
+        self.api.status_for = {'HEAD': 503, 'GET': 503}
+        r = Registry({'go-core': ('shorts',)})
+        ref = 'registry.test/shorts:main-abc'
+        r.tags[ref] = D
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(m.inspect_tag(ref, r, http=self.http), D)
+            self.assertTrue(m.retag('registry.test/shorts@' + D, ['registry.test/shorts:main-def'], r, http=self.http))
+        self.assertEqual(r.tags['registry.test/shorts:main-def'], D)
+        self.assertEqual(out.getvalue().splitlines(), [
+            'publication registry-http fallback=1 reason=status-503',
+            'publication registry-http fallback=2 reason=status-503'])
+        self.assertNotIn(self.TOKEN, out.getvalue())
+
+    def test_after_three_unusable_answers_the_run_stops_asking_over_http(self):
+        self.assertTrue(self.http.usable)
+        with redirect_stdout(io.StringIO()):
+            for _ in range(m.HTTP_GIVE_UP_AFTER):
+                self.http.fell_back('network')
+        self.assertFalse(self.http.usable)
+        saved, m.REGISTRY_HTTP = m.REGISTRY_HTTP, self.http
+        try:
+            self.assertIsNone(m.registry_http(m.command))
+        finally:
+            m.REGISTRY_HTTP = saved
+
+    def test_a_caller_with_its_own_runner_never_reaches_the_registry_api(self):
+        saved, m.REGISTRY_HTTP = m.REGISTRY_HTTP, self.http
+        try:
+            self.assertIs(m.registry_http(m.command), self.http)
+            self.assertIsNone(m.registry_http(lambda *a, **k: (0, '')))
+        finally:
+            m.REGISTRY_HTTP = saved
+
+    def test_reuse_over_http_points_the_release_tag_at_the_published_image(self):
+        # inspect_tag and retag with the HTTP path, end to end against the fake API.
+        release = self.ref('main-abc')
+        self.assertIsNone(m.inspect_tag(release, None, http=self.http))
+        found = m.inspect_tag(self.ref('src-' + 'a' * 32), None, http=self.http)
+        self.assertTrue(m.retag(f'{self.HOST}/{self.REPO}@{found}', [release], None, http=self.http))
+        self.assertEqual(m.inspect_tag(release, None, http=self.http), self.digest)
+
+
 class ReuseTimingTests(unittest.TestCase):
     def test_each_target_reports_where_its_reuse_time_went(self):
         batches = {'python': ('report-extractor',)}

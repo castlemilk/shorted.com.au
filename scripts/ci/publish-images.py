@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 import atexit
 import base64
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -86,6 +87,7 @@ class RegistryToken:
         self.lock = threading.Lock()
         self.directory: str | None = None
         self.written = 0.0
+        self.value: str | None = None
 
     def _write(self) -> bool:
         token = self.fetch()
@@ -105,6 +107,7 @@ class RegistryToken:
             json.dump({'auths': {self.host: {'auth': auth}}}, handle)
         os.replace(path + '.new', path)
         self.written = self.clock()
+        self.value = token
         return True
 
     def environment(self) -> dict[str, str] | None:
@@ -119,6 +122,10 @@ class RegistryToken:
                     return None  # no token, or only one too old to rely on
             return {**os.environ, 'DOCKER_CONFIG': self.directory}
 
+    def bearer(self) -> str | None:
+        """The current token, renewed when old, or None. Never printed."""
+        return self.value if self.environment() is not None else None
+
 
 def gcloud_access_token() -> str | None:
     """An access token for the job's identity. Never printed."""
@@ -131,6 +138,154 @@ def gcloud_access_token() -> str | None:
 
 
 REGISTRY_TOKEN: RegistryToken | None = None
+
+
+# --- Lookups and re-tags over the registry's own API -------------------------
+#
+# With the token in use, every image reused and nothing built, the 2026-12-05
+# 08:55 deploy still spent 197 s on registry questions: about ten seconds for
+# each `docker buildx imagetools` call, 25 to 50 s a batch whatever its size.
+# A lookup is one HEAD request and a re-tag is one GET and one PUT per tag of
+# a manifest a few kilobytes long, so with PUBLISH_REGISTRY_HTTP=1 they are
+# asked of the registry directly, over one kept-open connection per worker,
+# with the same access token (the Artifact Registry cleanup already reads
+# manifests this way: scripts/prune-artifact-registry.py).
+#
+# The answers mean what the imagetools answers meant: a digest, or "missing"
+# (404). Anything else (another status, a digest that does not match the
+# bytes, a reference this code does not recognise, a network error) is not
+# an answer: the call is asked again through imagetools, which decides as
+# before. After HTTP_GIVE_UP_AFTER such calls the rest of the run uses
+# imagetools only. The build and the push never come through here.
+MANIFEST_TYPES = (
+    'application/vnd.oci.image.index.v1+json',
+    'application/vnd.docker.distribution.manifest.list.v2+json',
+    'application/vnd.oci.image.manifest.v1+json',
+    'application/vnd.docker.distribution.manifest.v2+json',
+)
+MAX_MANIFEST_BYTES = 4 * 1024 * 1024
+HTTP_TIMEOUT_SECONDS = 30
+HTTP_GIVE_UP_AFTER = 3
+REPOSITORY_PATH = re.compile(r'^[a-z0-9]+(?:[._-]+[a-z0-9]+)*(?:/[a-z0-9]+(?:[._-]+[a-z0-9]+)*)*$')
+TAG = re.compile(r'^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$')
+
+
+class RegistryUnavailable(Exception):
+    """The registry's API gave no usable answer. Carries a short reason, never
+    a header or a body."""
+
+
+class RegistryHTTP:
+    def __init__(self, host: str, bearer, connect=None):
+        self.host, self.bearer = host, bearer
+        self.connect = connect or (lambda: http.client.HTTPSConnection(host, timeout=HTTP_TIMEOUT_SECONDS))
+        self.local = threading.local()
+        self.lock = threading.Lock()
+        self.calls = self.fallbacks = 0
+
+    @property
+    def usable(self) -> bool:
+        return self.fallbacks < HTTP_GIVE_UP_AFTER
+
+    def fell_back(self, reason: str) -> None:
+        with self.lock:
+            self.fallbacks += 1
+            count = self.fallbacks
+        print(f'publication registry-http fallback={count} reason={reason}', flush=True)
+
+    def split(self, ref: str) -> tuple[str, str]:
+        """(repository path, tag or digest) of a reference in this registry."""
+        prefix = self.host + '/'
+        if not ref.startswith(prefix):
+            raise RegistryUnavailable('other-registry')
+        rest = ref[len(prefix):]
+        if '@' in rest:
+            path, reference = rest.split('@', 1)
+            known = bool(DIGEST.fullmatch(reference))
+        else:
+            path, _, reference = rest.rpartition(':')
+            known = bool(TAG.fullmatch(reference))
+        if not known or not REPOSITORY_PATH.fullmatch(path):
+            raise RegistryUnavailable('reference-not-recognised')
+        return path, reference
+
+    def request(self, method: str, path: str, reference: str, body: bytes | None = None, content_type: str | None = None):
+        """(status, Docker-Content-Digest, Content-Type, body)."""
+        token = self.bearer()
+        if not token:
+            raise RegistryUnavailable('no-token')
+        headers = {'Authorization': f'Bearer {token}', 'Accept': ', '.join(MANIFEST_TYPES)}
+        if content_type:
+            headers['Content-Type'] = content_type
+        with self.lock:
+            self.calls += 1
+        # A kept-open connection the registry has closed fails on its next
+        # use. Every request here is safe to send twice: a read, or a PUT of
+        # the same bytes under the same tag.
+        for attempt in (1, 2):
+            connection = getattr(self.local, 'connection', None)
+            if connection is None:
+                connection = self.local.connection = self.connect()
+            try:
+                connection.request(method, f'/v2/{path}/manifests/{reference}', body=body, headers=headers)
+                response = connection.getresponse()
+                data = response.read(MAX_MANIFEST_BYTES + 1)
+                if len(data) > MAX_MANIFEST_BYTES:
+                    raise http.client.HTTPException('oversized')
+                media = (response.getheader('Content-Type') or '').split(';')[0].strip()
+                return response.status, response.getheader('Docker-Content-Digest') or '', media, data
+            except (OSError, http.client.HTTPException):
+                try:
+                    connection.close()
+                except OSError:
+                    pass
+                self.local.connection = None
+                if attempt == 2:
+                    raise RegistryUnavailable('network') from None
+        raise AssertionError('unreachable')
+
+    def digest(self, ref: str) -> str | None:
+        """The digest a tag points at, or None when the registry has no such tag."""
+        path, reference = self.split(ref)
+        status, digest, _, _ = self.request('HEAD', path, reference)
+        if status == 404:
+            return None
+        if status != 200:
+            raise RegistryUnavailable(f'status-{status}')
+        if not DIGEST.fullmatch(digest):
+            raise RegistryUnavailable('no-digest-header')
+        return digest
+
+    def retag(self, source: str, tags: list[str]) -> None:
+        """Point tags at source (repository@digest), in the same repository."""
+        path, digest = self.split(source)
+        if not DIGEST.fullmatch(digest):
+            raise RegistryUnavailable('source-not-a-digest')
+        targets = [self.split(tag) for tag in tags]
+        if not targets or any(other != path or not TAG.fullmatch(name) for other, name in targets):
+            raise RegistryUnavailable('tag-in-another-repository')
+        status, _, media, body = self.request('GET', path, digest)
+        if status != 200:
+            raise RegistryUnavailable(f'status-{status}')
+        if media not in MANIFEST_TYPES or 'sha256:' + hashlib.sha256(body).hexdigest() != digest:
+            raise RegistryUnavailable('manifest-does-not-match-digest')
+        for _, name in targets:
+            status, written, _, _ = self.request('PUT', path, name, body=body, content_type=media)
+            if status not in (200, 201):
+                raise RegistryUnavailable(f'status-{status}')
+            if written != digest:
+                raise RegistryUnavailable('tag-written-on-another-digest')
+
+
+REGISTRY_HTTP: RegistryHTTP | None = None
+
+
+def registry_http(run) -> RegistryHTTP | None:
+    """The HTTP path, for real registry calls only: a caller that supplies its
+    own runner (a test, a dry run) gets exactly the commands it expects."""
+    return REGISTRY_HTTP if run is command and REGISTRY_HTTP is not None and REGISTRY_HTTP.usable else None
+
+
 
 
 def command(args: list[str], timeout: int, stream: bool = False) -> tuple[int, str]:
@@ -209,7 +364,13 @@ def targets_from_plan(plan: dict, registry: str, image_tag: str) -> dict[str, st
         result[name] = expected
     return result
 
-def inspect_tag(ref: str, run=command) -> str | None:
+def inspect_tag(ref: str, run=command, http: RegistryHTTP | None = None) -> str | None:
+    http = http or registry_http(run)
+    if http is not None:
+        try:
+            return http.digest(ref)
+        except RegistryUnavailable as exc:
+            http.fell_back(str(exc))  # not an answer: imagetools decides below
     code, output = run(['docker', 'buildx', 'imagetools', 'inspect', ref,
                         '--format', '{{json .Manifest}}'], timeout=45)
     if code:
@@ -542,8 +703,16 @@ def fingerprint(target: dict, week: str, run=command) -> str | None:
     return 'src-' + hashlib.sha256(material.encode()).hexdigest()[:32]
 
 
-def retag(source: str, tags: list[str], run=command) -> bool:
+def retag(source: str, tags: list[str], run=command, http: RegistryHTTP | None = None) -> bool:
     """Point tags at an existing image in the registry. No layer is uploaded."""
+    http = http or registry_http(run)
+    if http is not None:
+        try:
+            http.retag(source, tags)
+            return True
+        except RegistryUnavailable as exc:
+            # Some tags may be written; imagetools writes them all again.
+            http.fell_back(str(exc))
     args = ['docker', 'buildx', 'imagetools', 'create']
     for tag in tags:
         args += ['--tag', tag]
@@ -677,6 +846,10 @@ if __name__ == '__main__':
         if os.environ.get('PUBLISH_REGISTRY_TOKEN') == '1' and os.environ.get('REGISTRY'):
             REGISTRY_TOKEN = RegistryToken(os.environ['REGISTRY'].split('/')[0], gcloud_access_token)
             print(f'publication registry-lookups={"token" if REGISTRY_TOKEN.environment() else "credential-helper"}', flush=True)
+            if os.environ.get('PUBLISH_REGISTRY_HTTP') == '1' and REGISTRY_TOKEN.bearer():
+                REGISTRY_HTTP = RegistryHTTP(REGISTRY_TOKEN.host, REGISTRY_TOKEN.bearer)
+                atexit.register(lambda: print(
+                    f'publication registry-http calls={REGISTRY_HTTP.calls} fallbacks={REGISTRY_HTTP.fallbacks}', flush=True))
         publish(os.environ.get('REGISTRY', ''), os.environ.get('IMAGE_TAG', ''), sys.argv[1:],
                 reuse=os.environ.get('PUBLISH_REUSE') == '1', week=time.strftime('%G-W%V', time.gmtime()))
     except PublishError as exc:
