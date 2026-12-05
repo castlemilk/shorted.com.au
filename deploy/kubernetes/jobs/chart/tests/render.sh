@@ -183,9 +183,38 @@ render --set suspendAll=true --set 'enabled[0]=shorts-data-sync' >"${tmp}/guarde
 [[ -z "$(yq -N 'select(.kind == "CronJob" and .spec.suspend == false) | .metadata.name' "${tmp}/guarded.yaml")" ]] \
   && pass "suspendAll=true overrides enabled[]" || fail "suspendAll=true did not hold"
 
-# --- 3. Secrets: one Secret, and per-workload Gemini key isolation. ----------
-bad_refs="$(yq -N 'select(.kind == "CronJob") | .spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.valueFrom.secretKeyRef) | select(.valueFrom.secretKeyRef.name != "shorted-jobs-env") | .name' "${tmp}/default.yaml")"
-[[ -z "${bad_refs}" ]] && pass "every secretKeyRef targets shorted-jobs-env" || fail "secretKeyRefs outside shorted-jobs-env: ${bad_refs}"
+# --- 3. Database credentials, CA mounts and per-workload Gemini isolation. ---
+yq -N -o=json -I=0 'select(.kind == "CronJob")' "${tmp}/default.yaml" > "${tmp}/cronjobs.jsonl"
+yq -N '.scopedDatabaseJobs[]' "${chart}/values.yaml" > "${tmp}/scoped-jobs"
+python3 - "${tmp}/cronjobs.jsonl" "${tmp}/scoped-jobs" <<'PYTHON'
+import json, pathlib, sys
+expected = set(pathlib.Path(sys.argv[2]).read_text().splitlines())
+seen = set()
+for line in pathlib.Path(sys.argv[1]).read_text().splitlines():
+    job = json.loads(line)
+    name = job["metadata"]["name"]
+    pod = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+    container = pod["containers"][0]
+    creds = [e for e in container["env"] if "secretKeyRef" in e.get("valueFrom", {})]
+    for env in creds:
+        ref = env["valueFrom"]["secretKeyRef"]
+        dedicated = env["name"] == "DATABASE_URL" and name in expected
+        assert ref["name"] == (name + "-database" if dedicated else "shorted-jobs-env"), (name, env["name"])
+        if dedicated:
+            assert ref["key"] == "DATABASE_URL"
+            seen.add(name)
+    mounts = [v for v in container.get("volumeMounts", []) if v["name"] == "postgres-ca"]
+    if name in expected:
+        assert len([e for e in container["env"] if e["name"] == "DATABASE_URL"]) == 1
+        assert len(mounts) == 1 and mounts[0]["readOnly"] and mounts[0]["mountPath"] == "/var/run/shorted-postgres"
+        vol = next(v["secret"] for v in pod["volumes"] if v["name"] == "postgres-ca")
+        assert vol["secretName"] == name + "-database" and vol["items"] == [{"key":"ca.crt", "path":"ca.crt"}]
+        assert {e["name"]: e.get("value") for e in container["env"]}.get("PGSSLMODE") == "verify-full"
+    else:
+        assert not mounts
+assert seen == expected, (seen, expected)
+PYTHON
+pass "each scoped job receives its own database login and CA"
 
 for job in shorted-news shorted-news-backfill-images shorted-news-resolve-googlenews shorted-news-cluster shorted-news-digest; do
   [[ "$(secret_key "${tmp}/default.yaml" "${job}" GEMINI_API_KEY)" == "GEMINI_API_KEY_NEWS" ]] || fail "${job}: GEMINI_API_KEY must come from GEMINI_API_KEY_NEWS"

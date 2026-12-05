@@ -82,7 +82,7 @@ resource "google_service_account" "job" {
 
 # Secret Manager access for every secret-backed env var.
 resource "google_secret_manager_secret_iam_member" "secrets" {
-  for_each = toset(values(var.secret_env))
+  for_each = toset(compact(concat(values(var.secret_env), [var.database_ca_secret])))
 
   secret_id = each.value
   role      = "roles/secretmanager.secretAccessor"
@@ -112,9 +112,31 @@ resource "google_cloud_run_v2_job" "job" {
       max_retries     = var.max_retries
       timeout         = "${var.timeout_seconds}s"
 
+      dynamic "volumes" {
+        for_each = var.database_ca_secret == null ? [] : [var.database_ca_secret]
+        content {
+          name = "postgres-ca"
+          secret {
+            secret = volumes.value
+            items {
+              version = "latest"
+              path    = "ca.crt"
+            }
+          }
+        }
+      }
+
       containers {
         image = var.image_url
         args  = var.args
+
+        dynamic "volume_mounts" {
+          for_each = var.database_ca_secret == null ? [] : [var.database_ca_secret]
+          content {
+            name       = "postgres-ca"
+            mount_path = "/var/run/shorted-postgres"
+          }
+        }
 
         dynamic "env" {
           for_each = var.env

@@ -173,7 +173,7 @@ test("preflight computes the existing event outputs and validates repository sec
   try {
     for (const [event, tag, commit] of cases) {
       const output = join(directory, event);
-      const result = spawnSync("bash", ["-e", "-c", determine.run], {
+      const result = spawnSync("bash", ["--norc", "-e", "-c", determine.run], {
         encoding: "utf8",
         env: {
           PATH: process.env.PATH, GITHUB_OUTPUT: output, GITHUB_SHA: sha,
@@ -188,7 +188,7 @@ test("preflight computes the existing event outputs and validates repository sec
       for (const missing of [null, ...required]) {
         const env = { PATH: process.env.PATH, ENVIRONMENT: outputs.environment, ...secretValues };
         if (missing) delete env[missing];
-        const validation = spawnSync("bash", ["-e", "-c", validate.run], { encoding: "utf8", env });
+        const validation = spawnSync("bash", ["--norc", "-e", "-c", validate.run], { encoding: "utf8", env });
         assert.equal(validation.status, missing ? 1 : 0, validation.stdout + validation.stderr);
         if (missing) assert.ok(validation.stdout.includes("- " + missing + "\n"));
         assert.doesNotMatch(validation.stdout + validation.stderr, /fixture-value:/);
@@ -664,7 +664,7 @@ function runSyncStep(jobName, stepName, verdict) {
     env[key] = String(value).replace(/\$\{\{[^}]*\}\}/g, `fake-${key.toLowerCase()}`);
   }
   try {
-    const result = spawnSync("bash", ["-e", "-c", stepDef.run], { env, encoding: "utf8", cwd: dir });
+    const result = spawnSync("bash", ["--norc", "-e", "-c", stepDef.run], { env, encoding: "utf8", cwd: dir });
     const written = existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
     const validated = existsSync(validatorLog) ? readFileSync(validatorLog, "utf8").split("\n").filter(Boolean) : [];
     return { status: result.status, output: (result.stdout ?? "") + (result.stderr ?? ""), written, validated };

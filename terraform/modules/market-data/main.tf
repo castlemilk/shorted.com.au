@@ -24,9 +24,25 @@ resource "google_service_account" "market_data" {
   project      = var.project_id
 }
 
-# Grant Secret Manager access to service account
+# Keep the serving revision able to cold-start during the credential rollout.
+# Retire this grant after the new revision has taken traffic and passed a stock read.
 resource "google_secret_manager_secret_iam_member" "database_url" {
   secret_id = "DATABASE_URL"
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.market_data.email}"
+  project   = var.project_id
+}
+
+# Read-only market prices login for the next revision.
+resource "google_secret_manager_secret_iam_member" "market_prices" {
+  secret_id = "market-data-db-url"
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.market_data.email}"
+  project   = var.project_id
+}
+
+resource "google_secret_manager_secret_iam_member" "database_ca" {
+  secret_id = "shorted-database-root-ca"
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.market_data.email}"
   project   = var.project_id
@@ -59,7 +75,23 @@ resource "google_cloud_run_v2_service" "market_data" {
   template {
     service_account = google_service_account.market_data.email
 
+    volumes {
+      name = "postgres-ca"
+      secret {
+        secret = google_secret_manager_secret_iam_member.database_ca.secret_id
+        items {
+          version = "latest"
+          path    = "ca.crt"
+        }
+      }
+    }
+
     containers {
+      volume_mounts {
+        name       = "postgres-ca"
+        mount_path = "/var/run/shorted-postgres"
+      }
+
       image = var.image_url
 
       ports {
@@ -81,7 +113,7 @@ resource "google_cloud_run_v2_service" "market_data" {
         name = "DATABASE_URL"
         value_source {
           secret_key_ref {
-            secret  = "DATABASE_URL"
+            secret  = "market-data-db-url"
             version = "latest"
           }
         }
@@ -189,7 +221,7 @@ resource "google_cloud_run_v2_service" "market_data" {
   }
 
   depends_on = [
-    google_secret_manager_secret_iam_member.database_url,
+    google_secret_manager_secret_iam_member.market_prices,
     google_secret_manager_secret_iam_member.otel_headers,
     google_secret_manager_secret_iam_member.otel_metrics_headers
   ]

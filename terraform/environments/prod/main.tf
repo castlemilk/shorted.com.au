@@ -615,8 +615,9 @@ module "shorted_job_index_sync" {
     OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
   }
 
+  database_ca_secret = "shorted-database-root-ca"
   secret_env = {
-    DATABASE_URL               = "DATABASE_URL"
+    DATABASE_URL               = "shorted-index-sync-db-url"
     OTEL_EXPORTER_OTLP_HEADERS = "OTEL_EXPORTER_OTLP_HEADERS"
   }
 
@@ -754,8 +755,9 @@ module "shorted_job_economy" {
   #
   #   printf %s "$KEY" | gcloud secrets create FRED_API_KEY \
   #     --project rosy-clover-477102-t5 --replication-policy=automatic --data-file=-
+  database_ca_secret = "shorted-database-root-ca"
   secret_env = {
-    DATABASE_URL = "DATABASE_URL"
+    DATABASE_URL = "shorted-economy-db-url"
     FRED_API_KEY = "FRED_API_KEY"
   }
 
@@ -805,8 +807,9 @@ module "shorted_job_economy_freshness" {
     GCP_PROJECT = var.project_id
   }
 
+  database_ca_secret = "shorted-database-root-ca"
   secret_env = {
-    DATABASE_URL = "DATABASE_URL"
+    DATABASE_URL = "shorted-economy-freshness-db-url"
   }
 
   # Two aggregate queries and a printed report; the ingest's 30-minute ceiling
@@ -977,8 +980,10 @@ module "shorted_job_alerts_replay" {
     ALERTS_REPLY_TO = "support@shorted.com.au"
   }
 
+  database_ca_secret = "shorted-database-root-ca"
+
   secret_env = {
-    DATABASE_URL            = "DATABASE_URL"
+    DATABASE_URL            = "shorted-alerts-replay-db-url"
     RESEND_API_KEY          = "RESEND_API_KEY"
     INTERNAL_SERVICE_SECRET = "INTERNAL_SERVICE_SECRET"
     UNSUBSCRIBE_SECRET      = "UNSUBSCRIBE_SECRET"
@@ -1032,8 +1037,10 @@ module "shorted_job_ownership" {
     REVALIDATION_URL  = "https://shorted.com.au/api/revalidate"
   }
 
+  database_ca_secret = "shorted-database-root-ca"
+
   secret_env = {
-    DATABASE_URL        = "DATABASE_URL"
+    DATABASE_URL        = "shorted-ownership-db-url"
     REVALIDATION_SECRET = "REVALIDATION_SECRET"
   }
 
