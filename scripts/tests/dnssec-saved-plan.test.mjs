@@ -102,6 +102,32 @@ test('negative control removing gate allows forbidden update to apply',()=>{
  const r=execute('bad-plan',x=>x.replace('python3 "$GITHUB_WORKSPACE/scripts/ci/check-dnssec-plan.py"','cat >/dev/null'));
  assert.equal(r.status,0);assert.ok(r.calls.some(x=>x[0]=='apply'));
 });
+// Deploy by digest: build-images reports each image's digest, and the apply
+// passes a variable file after its tag lines so the digests override the tags.
+const images14=['stock-price-ingestion','shorts','chat-service','asx-discovery','market-data-sync','market-data','enrichment-processor','weekly-report-generator','house-price-collector','shorted-jobs','shorted-jobs-browser','signals-collector','report-extractor','take-writer'];
+const digests=Object.fromEntries(images14.map((name,i)=>[name,'sha256:'+String(i+1).padStart(64,'0')]));
+const withDigests=(value)=>(script)=>`export REGISTRY='registry.test/p/shorted' IMAGE_DIGESTS='${value}'\n`+script;
+test('with digests the plan gets one variable file after every tag line, and the file is private and removed',()=>{
+ const r=execute('ok',withDigests(JSON.stringify(digests)));assert.equal(r.status,0,r.stderr);
+ assert.deepEqual(r.calls.map(x=>x[0]),['plan','show','apply']);
+ const plan=r.calls[0];const files=plan.filter(x=>x.startsWith('-var-file='));
+ assert.equal(files.length,1);assert.match(files[0],/\/image-digests\.tfvars\.json$/);
+ const lastVar=plan.map((x,i)=>x.startsWith('-var=')?i:-1).reduce((a,b)=>Math.max(a,b));
+ assert.ok(plan.indexOf(files[0])>lastVar,'the digest file must come after the tag lines to override them');
+ assert.equal(plan.filter(x=>x.startsWith('-var=')).length,15,'the tag lines stay as the fallback');
+ assert.equal(spawnSync('test',['-e',files[0].slice(10)]).status,1,'the digest file is removed with the plan directory');
+ assert.match(r.stdout,/13 images pinned by digest; shorts stays on its tag/);
+ assert.ok(!(r.stdout+r.stderr).includes('sha256:'));
+});
+test('without digests the apply warns and deploys by tag, as before',()=>{
+ const r=execute();assert.equal(r.status,0,r.stderr);
+ assert.ok(!r.calls[0].some(x=>x.startsWith('-var-file=')));
+ assert.match(r.stdout,/::warning::build-images reported no image digests; deploying by tag\./);
+});
+for(const [label,value] of [['malformed','{"shorts":"latest"}'],['not JSON','nope'],['one image missing',JSON.stringify(Object.fromEntries(Object.entries(digests).filter(([k])=>k!=='take-writer')))]])
+ test(`${label} digests block the plan and the apply`,()=>{
+  const r=execute('ok',withDigests(value));assert.notEqual(r.status,0);assert.deepEqual(r.calls,[]);
+ });
 test('image values retain registry/project/image-tag provenance',()=>{
  const vars=[...run.matchAll(/-var="([^=]+)=([^"\n]+)"/g)].map(x=>[x[1],x[2]]);
  const images=['stock-price-ingestion','shorts','chat-service','asx-discovery','market-data-sync','market-data','enrichment-processor','weekly-report-generator','house-price-collector','shorted-jobs','shorted-jobs-browser','signals-collector','report-extractor','take-writer'];

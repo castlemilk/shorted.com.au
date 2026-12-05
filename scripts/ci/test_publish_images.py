@@ -1045,6 +1045,36 @@ class ReuseTimingTests(unittest.TestCase):
         self.assertRegex(timing[0], r'timing fingerprint=\d+\.\ds lookup=\d+\.\ds retag=\d+\.\ds confirm=\d+\.\ds$')
 
 
+class PublishedDigestTests(unittest.TestCase):
+    BATCHES = ReuseTests.BATCHES
+
+    def test_every_published_image_is_reported_with_the_digest_under_its_release_tag(self):
+        first = Registry(self.BATCHES)
+        with redirect_stdout(io.StringIO()):
+            built = m.publish('registry.test', 'main-abc', list(self.BATCHES), first, lambda _: None, reuse=True, week='2026-W49')
+        self.assertEqual(set(built), {'shorts', 'chat-service', 'report-extractor', 'take-writer'})
+        for name, digest in built.items():
+            self.assertEqual(first.tags[f'registry.test/{name}:main-abc'], digest)
+        # A later deploy that changes one context reports the reused digests
+        # and the rebuilt one alike.
+        later = Registry(self.BATCHES, tags={k: v for k, v in first.tags.items() if ':main-abc' not in k},
+                         trees={**first.trees, 'services/report-extractor': '9' * 40})
+        with redirect_stdout(io.StringIO()):
+            again = m.publish('registry.test', 'main-abc', list(self.BATCHES), later, lambda _: None, reuse=True, week='2026-W49')
+        self.assertEqual(set(again), set(built))
+        for name in ('shorts', 'chat-service', 'take-writer'):
+            self.assertEqual(again[name], built[name])
+        self.assertNotEqual(again['report-extractor'], built['report-extractor'])
+        for name, digest in again.items():
+            self.assertEqual(later.tags[f'registry.test/{name}:main-abc'], digest)
+
+    def test_digests_are_reported_without_reuse_too(self):
+        r = Registry(self.BATCHES)
+        with redirect_stdout(io.StringIO()):
+            built = m.publish('registry.test', 'main-abc', ['python'], r, lambda _: None)
+        self.assertEqual(built, {'report-extractor': r.tags['registry.test/report-extractor:main-abc']})
+
+
 class ParallelRegistryTests(unittest.TestCase):
     def test_targets_are_asked_together_and_reported_in_order(self):
         import threading
