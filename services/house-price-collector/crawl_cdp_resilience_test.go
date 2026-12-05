@@ -223,6 +223,108 @@ func TestCDPScreenshot_WatchdogReleasesFetcherLock(t *testing.T) {
 	waitForCDPPageBlock(t, block.finished, "abandoned screenshot completion")
 }
 
+func TestCDPWorkPageFetchWatchdogHasNoPostAbandonmentMinimization(t *testing.T) {
+	enableWorkPageMinimization(t)
+	boundary := newCDPPageBlock()
+	t.Cleanup(boundary.unblock)
+	firstSession := &fakeCDPSession{}
+	secondSession := &notifyingCDPSession{fakeCDPSession: &fakeCDPSession{}, detached: make(chan struct{})}
+	baseCtx := &fakeWorkContext{sessions: []cdpSession{firstSession, secondSession}}
+	bctx := &notifyingWorkContext{fakeWorkContext: baseCtx, newSessions: make(chan int, 2)}
+	page := &fakeCrawlPage{html: "<html>stalled result</html>", finalURL: "https://example.com/"}
+	f := &cdpFetcher{
+		ctx:                    bctx,
+		workPage:               page,
+		afterWorkPageOperation: boundary.wait,
+		cfg:                    crawlConfig{cdpURL: "http://localhost:9222", fetchTimeout: time.Millisecond},
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := f.fetchGuarded(context.Background(), "https://example.com/")
+		done <- err
+	}()
+	waitForCDPPageBlock(t, boundary.started, "fetch post-operation abandonment boundary")
+	if call := <-bctx.newSessions; call != 1 {
+		t.Fatalf("pre-operation NewCDPSession call = %d, want 1", call)
+	}
+	select {
+	case err := <-done:
+		if err != errCDPStalled {
+			t.Fatalf("fetch watchdog error = %v, want errCDPStalled", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("fetch watchdog did not return while the post-operation boundary was blocked")
+	}
+	if f.workPage != nil || !f.avoidExistingPages || !f.needsReconnect {
+		t.Fatalf("fetch watchdog state = page %p quarantine %v reconnect %v", f.workPage, f.avoidExistingPages, f.needsReconnect)
+	}
+
+	boundary.unblock()
+	waitForCDPPageBlock(t, boundary.finished, "fetch abandonment boundary release")
+	select {
+	case call := <-bctx.newSessions:
+		waitForCDPPageBlock(t, secondSession.detached, "post-abandonment fetch minimizer detach")
+		t.Fatalf("NewCDPSession call %d started after fetch watchdog abandonment", call)
+	case <-time.After(100 * time.Millisecond):
+		// No late session or window command is permitted after abandonment.
+	}
+	if firstSession.detachCalls != 1 || page.closeCalls != 0 {
+		t.Errorf("pre-operation detach/page closes = %d/%d, want 1/0", firstSession.detachCalls, page.closeCalls)
+	}
+}
+
+func TestCDPWorkPageScreenshotWatchdogHasNoPostAbandonmentMinimization(t *testing.T) {
+	enableWorkPageMinimization(t)
+	boundary := newCDPPageBlock()
+	t.Cleanup(boundary.unblock)
+	firstSession := &fakeCDPSession{}
+	secondSession := &notifyingCDPSession{fakeCDPSession: &fakeCDPSession{}, detached: make(chan struct{})}
+	baseCtx := &fakeWorkContext{sessions: []cdpSession{firstSession, secondSession}}
+	bctx := &notifyingWorkContext{fakeWorkContext: baseCtx, newSessions: make(chan int, 2)}
+	page := &fakeCrawlPage{screenshotPNG: []byte("late png"), finalURL: "https://example.com/"}
+	f := &cdpFetcher{
+		ctx:                    bctx,
+		workPage:               page,
+		afterWorkPageOperation: boundary.wait,
+		cfg:                    crawlConfig{cdpURL: "http://localhost:9222", fetchTimeout: time.Millisecond},
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.screenshot(context.Background(), "https://example.com/")
+		done <- err
+	}()
+	waitForCDPPageBlock(t, boundary.started, "screenshot post-operation abandonment boundary")
+	if call := <-bctx.newSessions; call != 1 {
+		t.Fatalf("pre-operation NewCDPSession call = %d, want 1", call)
+	}
+	select {
+	case err := <-done:
+		if err != errCDPScreenshotStalled {
+			t.Fatalf("screenshot watchdog error = %v, want errCDPScreenshotStalled", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("screenshot watchdog did not return while the post-operation boundary was blocked")
+	}
+	if f.workPage != nil || !f.avoidExistingPages || !f.needsReconnect {
+		t.Fatalf("screenshot watchdog state = page %p quarantine %v reconnect %v", f.workPage, f.avoidExistingPages, f.needsReconnect)
+	}
+
+	boundary.unblock()
+	waitForCDPPageBlock(t, boundary.finished, "screenshot abandonment boundary release")
+	select {
+	case call := <-bctx.newSessions:
+		waitForCDPPageBlock(t, secondSession.detached, "post-abandonment screenshot minimizer detach")
+		t.Fatalf("NewCDPSession call %d started after screenshot watchdog abandonment", call)
+	case <-time.After(100 * time.Millisecond):
+		// No late session or window command is permitted after abandonment.
+	}
+	if firstSession.detachCalls != 1 || page.closeCalls != 0 {
+		t.Errorf("pre-operation detach/page closes = %d/%d, want 1/0", firstSession.detachCalls, page.closeCalls)
+	}
+}
+
 // fakeWorkContext implements the small workPageContext seam. Its pages still
 // satisfy playwright.Page through fakeCrawlPage's embedded generated interface.
 type fakeWorkContext struct {
@@ -231,6 +333,7 @@ type fakeWorkContext struct {
 	newPageErr         error
 	newPageCalls       int
 	session            cdpSession
+	sessions           []cdpSession
 	newCDPSessionErr   error
 	newCDPSessionCalls int
 	closeCalls         int
@@ -265,6 +368,12 @@ func (c *fakeWorkContext) NewCDPSession(page playwright.Page) (cdpSession, error
 	if c.newCDPSessionErr != nil {
 		return nil, c.newCDPSessionErr
 	}
+	if len(c.sessions) > 0 {
+		if c.newCDPSessionCalls > len(c.sessions) {
+			return nil, errors.New("unexpected extra NewCDPSession call")
+		}
+		return c.sessions[c.newCDPSessionCalls-1], nil
+	}
 	if c.session == nil {
 		return nil, errors.New("unexpected NewCDPSession call")
 	}
@@ -272,24 +381,39 @@ func (c *fakeWorkContext) NewCDPSession(page playwright.Page) (cdpSession, error
 }
 
 type fakeCDPSession struct {
-	failMethod  string
-	detachErr   error
-	commands    []string
-	params      []map[string]any
-	detachCalls int
+	failMethod     string
+	failMethodCall int
+	detachErr      error
+	windowStates   []string
+	commands       []string
+	params         []map[string]any
+	methodCalls    map[string]int
+	detachCalls    int
 }
 
 func (s *fakeCDPSession) Send(method string, params map[string]any) (any, error) {
 	s.commands = append(s.commands, method)
 	s.params = append(s.params, params)
-	if method == s.failMethod {
+	if s.methodCalls == nil {
+		s.methodCalls = make(map[string]int)
+	}
+	s.methodCalls[method]++
+	if method == s.failMethod && (s.failMethodCall == 0 || s.failMethodCall == s.methodCalls[method]) {
 		return nil, errors.New(method + " failed")
 	}
 	switch method {
 	case "Target.getTargetInfo":
 		return map[string]any{"targetInfo": map[string]any{"targetId": "target-1"}}, nil
 	case "Browser.getWindowForTarget":
-		return map[string]any{"windowId": float64(17)}, nil
+		result := map[string]any{"windowId": float64(17)}
+		if readBack := s.methodCalls[method] - 1; readBack > 0 {
+			state := "minimized"
+			if len(s.windowStates) > 0 {
+				state = s.windowStates[min(readBack-1, len(s.windowStates)-1)]
+			}
+			result["bounds"] = map[string]any{"windowState": state}
+		}
+		return result, nil
 	case "Browser.setWindowBounds":
 		return map[string]any{}, nil
 	default:
@@ -300,6 +424,79 @@ func (s *fakeCDPSession) Send(method string, params map[string]any) (any, error)
 func (s *fakeCDPSession) Detach() error {
 	s.detachCalls++
 	return s.detachErr
+}
+
+type observedCDPSession struct {
+	*fakeCDPSession
+	label  string
+	events *[]string
+}
+
+func (s *observedCDPSession) Send(method string, params map[string]any) (any, error) {
+	*s.events = append(*s.events, s.label+" "+method)
+	return s.fakeCDPSession.Send(method, params)
+}
+
+type notifyingWorkContext struct {
+	*fakeWorkContext
+	newSessions chan int
+}
+
+func (c *notifyingWorkContext) NewCDPSession(page playwright.Page) (cdpSession, error) {
+	session, err := c.fakeWorkContext.NewCDPSession(page)
+	c.newSessions <- c.newCDPSessionCalls
+	return session, err
+}
+
+type notifyingCDPSession struct {
+	*fakeCDPSession
+	detached chan struct{}
+}
+
+func (s *notifyingCDPSession) Detach() error {
+	err := s.fakeCDPSession.Detach()
+	close(s.detached)
+	return err
+}
+
+type observedCDPPage struct {
+	*fakeCrawlPage
+	events *[]string
+}
+
+func (p *observedCDPPage) Goto(url string, options ...playwright.PageGotoOptions) (playwright.Response, error) {
+	*p.events = append(*p.events, "goto "+url)
+	return p.fakeCrawlPage.Goto(url, options...)
+}
+
+func (p *observedCDPPage) Content() (string, error) {
+	*p.events = append(*p.events, "content")
+	return p.fakeCrawlPage.Content()
+}
+
+func (p *observedCDPPage) Screenshot(options ...playwright.PageScreenshotOptions) ([]byte, error) {
+	*p.events = append(*p.events, "screenshot")
+	return p.fakeCrawlPage.Screenshot(options...)
+}
+
+func assertCDPEventsInOrder(t *testing.T, events, want []string) {
+	t.Helper()
+	at := 0
+	for _, expected := range want {
+		for at < len(events) && events[at] != expected {
+			at++
+		}
+		if at == len(events) {
+			t.Fatalf("event %q missing or out of order; events = %v, wanted subsequence = %v", expected, events, want)
+		}
+		at++
+	}
+}
+
+func enableWorkPageMinimization(t *testing.T) {
+	t.Helper()
+	t.Setenv("CRAWL_AUTO_WARM", "true")
+	t.Setenv("HOUSING_CRAWL_CHROME_ONSCREEN", "")
 }
 
 func disableWorkPageMinimization(t *testing.T) {
@@ -407,11 +604,12 @@ func TestCDPWorkPageClosedPageIsReplaced(t *testing.T) {
 
 func TestCDPWorkPageMinimizationFailuresAreTolerated(t *testing.T) {
 	tests := []struct {
-		name         string
-		failMethod   string
-		detachErr    error
-		wantCommands []string
-		wantLog      bool
+		name           string
+		failMethod     string
+		failMethodCall int
+		detachErr      error
+		wantCommands   []string
+		wantLog        bool
 	}{
 		{
 			name: "success",
@@ -419,6 +617,7 @@ func TestCDPWorkPageMinimizationFailuresAreTolerated(t *testing.T) {
 				"Target.getTargetInfo",
 				"Browser.getWindowForTarget",
 				"Browser.setWindowBounds",
+				"Browser.getWindowForTarget",
 			},
 		},
 		{
@@ -444,6 +643,18 @@ func TestCDPWorkPageMinimizationFailuresAreTolerated(t *testing.T) {
 			wantLog: true,
 		},
 		{
+			name:           "read back failure",
+			failMethod:     "Browser.getWindowForTarget",
+			failMethodCall: 2,
+			wantCommands: []string{
+				"Target.getTargetInfo",
+				"Browser.getWindowForTarget",
+				"Browser.setWindowBounds",
+				"Browser.getWindowForTarget",
+			},
+			wantLog: true,
+		},
+		{
 			name:      "detach failure",
 			detachErr: errors.New("detach failed"),
 			wantLog:   true,
@@ -451,17 +662,26 @@ func TestCDPWorkPageMinimizationFailuresAreTolerated(t *testing.T) {
 				"Target.getTargetInfo",
 				"Browser.getWindowForTarget",
 				"Browser.setWindowBounds",
+				"Browser.getWindowForTarget",
 			},
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("CRAWL_AUTO_WARM", "true")
-			t.Setenv("HOUSING_CRAWL_CHROME_ONSCREEN", "")
+			enableWorkPageMinimization(t)
 			page := &fakeCrawlPage{html: "<html>still fetched</html>", finalURL: "https://example.com/final"}
-			session := &fakeCDPSession{failMethod: tc.failMethod, detachErr: tc.detachErr}
-			bctx := &fakeWorkContext{pages: []playwright.Page{page}, session: session}
+			sessions := []*fakeCDPSession{
+				{failMethod: tc.failMethod, failMethodCall: tc.failMethodCall, detachErr: tc.detachErr},
+				{failMethod: tc.failMethod, failMethodCall: tc.failMethodCall, detachErr: tc.detachErr},
+			}
+			bctx := &fakeWorkContext{
+				pages: []playwright.Page{page},
+				sessions: []cdpSession{
+					sessions[0],
+					sessions[1],
+				},
+			}
 			f := &cdpFetcher{
 				ctx: bctx,
 				cfg: crawlConfig{cdpURL: "http://localhost:9222", fetchTimeout: time.Second},
@@ -479,14 +699,16 @@ func TestCDPWorkPageMinimizationFailuresAreTolerated(t *testing.T) {
 			if string(html) != page.html || finalURL != page.finalURL {
 				t.Errorf("window-control failure changed the fetch result")
 			}
-			if bctx.newCDPSessionCalls != 1 {
-				t.Errorf("NewCDPSession calls = %d, want 1", bctx.newCDPSessionCalls)
+			if bctx.newCDPSessionCalls != 2 {
+				t.Errorf("NewCDPSession calls = %d, want one before and one after the fetch", bctx.newCDPSessionCalls)
 			}
-			if !reflect.DeepEqual(session.commands, tc.wantCommands) {
-				t.Errorf("CDP commands = %v, want %v", session.commands, tc.wantCommands)
-			}
-			if session.detachCalls != 1 {
-				t.Errorf("Detach calls = %d, want exactly 1", session.detachCalls)
+			for i, session := range sessions {
+				if !reflect.DeepEqual(session.commands, tc.wantCommands) {
+					t.Errorf("session %d CDP commands = %v, want %v", i+1, session.commands, tc.wantCommands)
+				}
+				if session.detachCalls != 1 {
+					t.Errorf("session %d Detach calls = %d, want exactly 1", i+1, session.detachCalls)
+				}
 			}
 			if tc.wantLog && logs.Len() == 0 {
 				t.Errorf("tolerated window-control failure was not logged")
@@ -495,12 +717,19 @@ func TestCDPWorkPageMinimizationFailuresAreTolerated(t *testing.T) {
 	}
 }
 
-func TestCDPWorkPageMinimizesWithExpectedCommands(t *testing.T) {
-	t.Setenv("CRAWL_AUTO_WARM", "true")
-	t.Setenv("HOUSING_CRAWL_CHROME_ONSCREEN", "")
+func TestCDPWorkPageMinimizesOnAcquisitionAndReuse(t *testing.T) {
+	enableWorkPageMinimization(t)
 	page := &fakeCrawlPage{html: "<html>minimized</html>", finalURL: "https://example.com/"}
-	session := &fakeCDPSession{}
-	bctx := &fakeWorkContext{pages: []playwright.Page{page}, session: session}
+	sessions := []*fakeCDPSession{{}, {}, {}, {}}
+	bctx := &fakeWorkContext{
+		pages: []playwright.Page{page},
+		sessions: []cdpSession{
+			sessions[0],
+			sessions[1],
+			sessions[2],
+			sessions[3],
+		},
+	}
 	f := &cdpFetcher{
 		ctx: bctx,
 		cfg: crawlConfig{cdpURL: "http://127.0.0.1:9222", fetchTimeout: time.Second},
@@ -511,19 +740,186 @@ func TestCDPWorkPageMinimizesWithExpectedCommands(t *testing.T) {
 			t.Fatalf("fetch %d returned an error: %v", i+1, err)
 		}
 	}
-	if bctx.newCDPSessionCalls != 1 {
-		t.Fatalf("NewCDPSession calls = %d, want once per acquired page", bctx.newCDPSessionCalls)
+	if bctx.newCDPSessionCalls != 4 {
+		t.Fatalf("NewCDPSession calls = %d, want before and after each of two fetches", bctx.newCDPSessionCalls)
 	}
 	wantParams := []map[string]any{
 		{},
 		{"targetId": "target-1"},
 		{"windowId": float64(17), "bounds": map[string]any{"windowState": "minimized"}},
+		{"targetId": "target-1"},
 	}
-	if !reflect.DeepEqual(session.params, wantParams) {
-		t.Errorf("CDP params = %#v, want %#v", session.params, wantParams)
+	for i, session := range sessions {
+		if !reflect.DeepEqual(session.params, wantParams) {
+			t.Errorf("session %d CDP params = %#v, want %#v", i+1, session.params, wantParams)
+		}
+		if session.detachCalls != 1 {
+			t.Errorf("session %d Detach calls = %d, want exactly 1", i+1, session.detachCalls)
+		}
 	}
-	if session.detachCalls != 1 {
-		t.Errorf("Detach calls = %d, want 1", session.detachCalls)
+}
+
+func TestCDPWorkPageMinimizesCachedPageBeforeAndAfterEachFetch(t *testing.T) {
+	enableWorkPageMinimization(t)
+	events := []string{}
+	page := &observedCDPPage{
+		fakeCrawlPage: &fakeCrawlPage{html: "<html>cached</html>", finalURL: "https://example.com/final"},
+		events:        &events,
+	}
+	newSession := func(label string) *observedCDPSession {
+		return &observedCDPSession{fakeCDPSession: &fakeCDPSession{}, label: label, events: &events}
+	}
+	sessions := []*observedCDPSession{
+		newSession("fetch-1-before"),
+		newSession("fetch-1-after"),
+		newSession("fetch-2-before"),
+		newSession("fetch-2-after"),
+	}
+	bctx := &fakeWorkContext{sessions: []cdpSession{sessions[0], sessions[1], sessions[2], sessions[3]}}
+	f := &cdpFetcher{
+		ctx:      bctx,
+		workPage: page,
+		cfg:      crawlConfig{cdpURL: "http://localhost:9222", fetchTimeout: time.Second},
+	}
+
+	for _, url := range []string{"https://example.com/one", "https://example.com/two"} {
+		if _, _, err := f.fetch(context.Background(), url); err != nil {
+			t.Fatalf("cached-page fetch %s returned an error: %v", url, err)
+		}
+	}
+	assertCDPEventsInOrder(t, events, []string{
+		"fetch-1-before Target.getTargetInfo",
+		"fetch-1-before Browser.setWindowBounds",
+		"goto https://example.com/one",
+		"content",
+		"fetch-1-after Target.getTargetInfo",
+		"fetch-2-before Target.getTargetInfo",
+		"goto https://example.com/two",
+		"content",
+		"fetch-2-after Target.getTargetInfo",
+	})
+	if bctx.newPageCalls != 0 || bctx.newCDPSessionCalls != 4 {
+		t.Errorf("cached-page fetches NewPage/NewCDPSession = %d/%d, want 0/4", bctx.newPageCalls, bctx.newCDPSessionCalls)
+	}
+	for i, session := range sessions {
+		if session.detachCalls != 1 {
+			t.Errorf("session %d Detach calls = %d, want exactly 1", i+1, session.detachCalls)
+		}
+	}
+	if page.closeCalls != 0 || f.workPage != playwright.Page(page) {
+		t.Errorf("successful cached-page fetches closed/replaced the work page: closes=%d replaced=%v", page.closeCalls, f.workPage != playwright.Page(page))
+	}
+}
+
+func TestCDPWorkPageMinimizesCachedPageBeforeAndAfterEachScreenshot(t *testing.T) {
+	enableWorkPageMinimization(t)
+	events := []string{}
+	page := &observedCDPPage{
+		fakeCrawlPage: &fakeCrawlPage{screenshotPNG: []byte("png"), finalURL: "https://example.com/"},
+		events:        &events,
+	}
+	newSession := func(label string) *observedCDPSession {
+		return &observedCDPSession{fakeCDPSession: &fakeCDPSession{}, label: label, events: &events}
+	}
+	sessions := []*observedCDPSession{
+		newSession("screenshot-1-before"),
+		newSession("screenshot-1-after"),
+		newSession("screenshot-2-before"),
+		newSession("screenshot-2-after"),
+	}
+	bctx := &fakeWorkContext{sessions: []cdpSession{sessions[0], sessions[1], sessions[2], sessions[3]}}
+	f := &cdpFetcher{
+		ctx:      bctx,
+		workPage: page,
+		cfg:      crawlConfig{cdpURL: "http://localhost:9222", fetchTimeout: time.Second},
+	}
+
+	for _, url := range []string{"https://example.com/one", "https://example.com/two"} {
+		png, err := f.screenshot(context.Background(), url)
+		if err != nil || string(png) != "png" {
+			t.Fatalf("cached-page screenshot %s = (%q, %v), want png", url, png, err)
+		}
+	}
+	assertCDPEventsInOrder(t, events, []string{
+		"screenshot-1-before Target.getTargetInfo",
+		"screenshot-1-before Browser.setWindowBounds",
+		"goto https://example.com/one",
+		"screenshot",
+		"screenshot-1-after Target.getTargetInfo",
+		"screenshot-2-before Target.getTargetInfo",
+		"goto https://example.com/two",
+		"screenshot",
+		"screenshot-2-after Target.getTargetInfo",
+	})
+	if bctx.newPageCalls != 0 || bctx.newCDPSessionCalls != 4 {
+		t.Errorf("cached-page screenshots NewPage/NewCDPSession = %d/%d, want 0/4", bctx.newPageCalls, bctx.newCDPSessionCalls)
+	}
+	for i, session := range sessions {
+		if session.detachCalls != 1 {
+			t.Errorf("session %d Detach calls = %d, want exactly 1", i+1, session.detachCalls)
+		}
+	}
+	if page.closeCalls != 0 || f.workPage != playwright.Page(page) {
+		t.Errorf("successful cached-page screenshots closed/replaced the work page: closes=%d replaced=%v", page.closeCalls, f.workPage != playwright.Page(page))
+	}
+}
+
+func TestCDPWorkPageMinimizationReadBackRetriesOnceWithoutFailingFetch(t *testing.T) {
+	tests := []struct {
+		name         string
+		windowStates []string
+	}{
+		{name: "acknowledged normal becomes minimized", windowStates: []string{"normal", "minimized"}},
+		{name: "persistent normal stays bounded", windowStates: []string{"normal"}},
+	}
+	wantCommands := []string{
+		"Target.getTargetInfo",
+		"Browser.getWindowForTarget",
+		"Browser.setWindowBounds",
+		"Browser.getWindowForTarget",
+		"Browser.setWindowBounds",
+		"Browser.getWindowForTarget",
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			enableWorkPageMinimization(t)
+			page := &fakeCrawlPage{html: "<html>fetch survived</html>", finalURL: "https://example.com/final"}
+			sessions := []*fakeCDPSession{
+				{windowStates: tc.windowStates},
+				{windowStates: tc.windowStates},
+			}
+			bctx := &fakeWorkContext{
+				pages:    []playwright.Page{page},
+				sessions: []cdpSession{sessions[0], sessions[1]},
+			}
+			f := &cdpFetcher{
+				ctx: bctx,
+				cfg: crawlConfig{cdpURL: "http://localhost:9222", fetchTimeout: time.Second},
+			}
+			var logs bytes.Buffer
+			previousLogWriter := log.Writer()
+			log.SetOutput(&logs)
+			defer log.SetOutput(previousLogWriter)
+
+			html, finalURL, err := f.fetch(context.Background(), "https://example.com/start")
+			if err != nil || string(html) != page.html || finalURL != page.finalURL {
+				t.Fatalf("persistent window state must not fail the real fetch: html=%q final=%q err=%v", html, finalURL, err)
+			}
+			if bctx.newCDPSessionCalls != 2 {
+				t.Errorf("NewCDPSession calls = %d, want before and after fetch", bctx.newCDPSessionCalls)
+			}
+			for i, session := range sessions {
+				if !reflect.DeepEqual(session.commands, wantCommands) {
+					t.Errorf("session %d commands = %v, want exactly one retry %v", i+1, session.commands, wantCommands)
+				}
+				if session.detachCalls != 1 {
+					t.Errorf("session %d Detach calls = %d, want exactly 1", i+1, session.detachCalls)
+				}
+			}
+			if logs.Len() == 0 {
+				t.Error("non-minimized read-back and bounded retry were not logged")
+			}
+		})
 	}
 }
 
@@ -551,6 +947,9 @@ func TestCDPWorkPageMinimizeGate(t *testing.T) {
 
 			if _, _, err := f.fetch(context.Background(), "https://example.com/"); err != nil {
 				t.Fatalf("fetch returned an error: %v", err)
+			}
+			if _, err := f.screenshot(context.Background(), "https://example.com/"); err != nil {
+				t.Fatalf("screenshot returned an error: %v", err)
 			}
 			if bctx.newCDPSessionCalls != 0 {
 				t.Errorf("NewCDPSession calls = %d, want 0 outside the managed minimization gate", bctx.newCDPSessionCalls)

@@ -78,17 +78,18 @@ type cdpDriver interface {
 // playwrightFetcher it is NOT safe for concurrent fetches (one shared context);
 // the crawl loop is serial by design, and the mutex is belt-and-braces.
 type cdpFetcher struct {
-	pw                 cdpDriver
-	browser            playwright.Browser
-	ctx                cdpBrowserContext
-	workPage           playwright.Page
-	avoidExistingPages bool // sticky after any abandoned watchdog operation
-	needsReconnect     bool
-	ownedCtx           bool // true if we created the context; false if we reused the host's default context
-	cfg                crawlConfig
-	connect            func(crawlConfig) (*cdpFetcher, error)
-	mu                 sync.Mutex
-	closeMu            sync.Once
+	pw                     cdpDriver
+	browser                playwright.Browser
+	ctx                    cdpBrowserContext
+	workPage               playwright.Page
+	avoidExistingPages     bool // sticky after any abandoned watchdog operation
+	needsReconnect         bool
+	ownedCtx               bool // true if we created the context; false if we reused the host's default context
+	cfg                    crawlConfig
+	connect                func(crawlConfig) (*cdpFetcher, error)
+	afterWorkPageOperation func() // optional boundary hook for deterministic watchdog tests
+	mu                     sync.Mutex
+	closeMu                sync.Once
 }
 
 // newCDPFetcher starts the Playwright driver (the CDP client needs only the
@@ -212,6 +213,7 @@ func (f *cdpFetcher) fetchGuarded(ctx context.Context, url string) ([]byte, stri
 	cachedPage := f.workPage
 	avoidExistingPages := f.avoidExistingPages
 	cfg := f.cfg
+	afterWorkPageOperation := f.afterWorkPageOperation
 	type result struct {
 		html  []byte
 		final string
@@ -236,25 +238,34 @@ func (f *cdpFetcher) fetchGuarded(ctx context.Context, url string) ([]byte, stri
 			done <- r
 		}()
 
-		page, acquired, err := acquireWorkPage(bctx, cachedPage, avoidExistingPages)
+		page, _, err := acquireWorkPage(bctx, cachedPage, avoidExistingPages)
 		if err != nil {
 			r.err = fmt.Errorf("cdp work page: %w", err)
 			return
 		}
 		r.page = page
-		if acquired {
-			minimizeCDPWorkPage(cfg, bctx, page)
-		}
+		minimizeCDPWorkPage(cfg, bctx, page)
 		r.html, r.final, r.err = fetchInPage(ctx, page, cfg, url)
+		if afterWorkPageOperation != nil {
+			afterWorkPageOperation()
+		}
 	}()
 
 	timer := time.NewTimer(f.watchdog())
 	defer timer.Stop()
 	select {
 	case r := <-done:
-		// Only the mutex-held caller adopts a page, and only after a non-timeout
-		// result. A late worker can therefore never overwrite a newer work page.
+		// Receiving the non-timeout result is the linearization point that
+		// authorizes post-operation minimization. A timed-out worker can only send
+		// its buffered result; it never starts a post-operation CDP session.
 		if r.page != nil {
+			if !minimizeCDPWorkPageAfterOperation(cfg, bctx, r.page, timer) {
+				f.workPage = nil
+				f.avoidExistingPages = true
+				f.needsReconnect = true
+				log.Printf("[cdp] fetch exceeded the %s watchdog (%s) — abandoning the call and reconnecting", f.watchdog(), url)
+				return nil, "", errCDPStalled
+			}
 			f.workPage = r.page
 		}
 		return r.html, r.final, r.err
@@ -267,6 +278,30 @@ func (f *cdpFetcher) fetchGuarded(ctx context.Context, url string) ([]byte, stri
 		f.needsReconnect = true
 		log.Printf("[cdp] fetch exceeded the %s watchdog (%s) — abandoning the call and reconnecting", f.watchdog(), url)
 		return nil, "", errCDPStalled
+	}
+}
+
+// minimizeCDPWorkPageAfterOperation runs only after the mutex-held caller has
+// received a non-timeout operation result. It shares the operation's timer, so a
+// stuck window call preserves the existing watchdog return and recovery policy.
+// The buffered completion and recovered panic keep the caller bounded without
+// holding a coordination lock across a blocking CDP call.
+func minimizeCDPWorkPageAfterOperation(cfg crawlConfig, bctx workPageContext, page playwright.Page, timer *time.Timer) bool {
+	done := make(chan struct{}, 1)
+	go func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				log.Printf("[cdp] minimize work page after operation: %v", recovered)
+			}
+			done <- struct{}{}
+		}()
+		minimizeCDPWorkPage(cfg, bctx, page)
+	}()
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
 	}
 }
 
@@ -292,9 +327,10 @@ func acquireWorkPage(bctx workPageContext, cached playwright.Page, avoidExisting
 	return page, true, nil
 }
 
-// minimizeCDPWorkPage best-effort minimizes a newly acquired page only for a
+// minimizeCDPWorkPage best-effort minimizes a work page only for a
 // collector-managed loopback Chrome. Window usability failures never fail a
 // fetch, and every successfully created session gets exactly one detach attempt.
+// A non-minimized read-back gets one retry, never an unbounded retry loop.
 func minimizeCDPWorkPage(cfg crawlConfig, bctx workPageContext, page playwright.Page) {
 	if !loadChromeConfig(cfg.cdpURL).autoWarm || !loopbackCDP(cfg.cdpURL) || truthyEnv("HOUSING_CRAWL_CHROME_ONSCREEN") {
 		return
@@ -348,12 +384,44 @@ func minimizeCDPWorkPage(cfg crawlConfig, bctx workPageContext, page playwright.
 		return
 	}
 
-	_, err = session.Send("Browser.setWindowBounds", map[string]any{
-		"windowId": windowID,
-		"bounds":   map[string]any{"windowState": "minimized"},
-	})
-	if err != nil {
-		log.Printf("[cdp] minimize work page: Browser.setWindowBounds: %v", err)
+	for attempt := 1; attempt <= 2; attempt++ {
+		_, err = session.Send("Browser.setWindowBounds", map[string]any{
+			"windowId": windowID,
+			"bounds":   map[string]any{"windowState": "minimized"},
+		})
+		if err != nil {
+			log.Printf("[cdp] minimize work page: Browser.setWindowBounds: %v", err)
+			return
+		}
+
+		readBack, err := session.Send("Browser.getWindowForTarget", map[string]any{"targetId": targetID})
+		if err != nil {
+			log.Printf("[cdp] minimize work page: read back Browser.getWindowForTarget: %v", err)
+			return
+		}
+		readBackEnvelope, ok := readBack.(map[string]any)
+		if !ok {
+			log.Printf("[cdp] minimize work page: read back Browser.getWindowForTarget returned %T", readBack)
+			return
+		}
+		bounds, ok := readBackEnvelope["bounds"].(map[string]any)
+		if !ok {
+			log.Printf("[cdp] minimize work page: read back has no bounds")
+			return
+		}
+		state, ok := bounds["windowState"].(string)
+		if !ok || state == "" {
+			log.Printf("[cdp] minimize work page: read back has no windowState")
+			return
+		}
+		if state == "minimized" {
+			return
+		}
+		if attempt == 1 {
+			log.Printf("[cdp] minimize work page: window state is %q after minimize; retrying once", state)
+			continue
+		}
+		log.Printf("[cdp] minimize work page: window state is still %q after one retry", state)
 	}
 }
 
@@ -474,6 +542,7 @@ func (f *cdpFetcher) screenshot(ctx context.Context, url string) ([]byte, error)
 	cachedPage := f.workPage
 	avoidExistingPages := f.avoidExistingPages
 	cfg := f.cfg
+	afterWorkPageOperation := f.afterWorkPageOperation
 	if bctx == nil {
 		return nil, fmt.Errorf("trace screenshot: %w", errNoBrowserContext)
 	}
@@ -494,15 +563,18 @@ func (f *cdpFetcher) screenshot(ctx context.Context, url string) ([]byte, error)
 			done <- r
 		}()
 
-		page, acquired, err := acquireWorkPage(bctx, cachedPage, avoidExistingPages)
+		page, _, err := acquireWorkPage(bctx, cachedPage, avoidExistingPages)
 		if err != nil {
 			r.err = fmt.Errorf("trace screenshot work page: %w", err)
 			return
 		}
 		r.page = page
-		if acquired {
-			minimizeCDPWorkPage(cfg, bctx, page)
-		}
+		minimizeCDPWorkPage(cfg, bctx, page)
+		defer func() {
+			if afterWorkPageOperation != nil {
+				afterWorkPageOperation()
+			}
+		}()
 
 		gotoTimeout := float64(cfg.fetchTimeout / time.Millisecond)
 		if gotoTimeout < 45000 {
@@ -525,7 +597,16 @@ func (f *cdpFetcher) screenshot(ctx context.Context, url string) ([]byte, error)
 	defer timer.Stop()
 	select {
 	case r := <-done:
+		// As in fetchGuarded, only this non-timeout caller result authorizes
+		// post-operation window work; an abandoned screenshot worker has none.
 		if r.page != nil {
+			if !minimizeCDPWorkPageAfterOperation(cfg, bctx, r.page, timer) {
+				f.workPage = nil
+				f.avoidExistingPages = true
+				f.needsReconnect = true
+				log.Printf("[cdp] screenshot exceeded the %s watchdog (%s) — abandoning the call", f.watchdog(), url)
+				return nil, errCDPScreenshotStalled
+			}
 			f.workPage = r.page
 		}
 		return r.png, r.err
