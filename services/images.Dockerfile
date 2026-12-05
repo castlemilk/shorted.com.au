@@ -128,7 +128,12 @@ FROM playwright-base AS shorted-jobs-browser
 RUN PLAYWRIGHT_BROWSERS_PATH=/ms-playwright npx --yes playwright@1.61.1 install chromium \
     && { PLAYWRIGHT_BROWSERS_PATH=/ms-playwright npx --yes playwright@1.61.1 install-deps chromium || true; } \
     && rm -rf /root/.npm /root/.cache
-COPY --from=builder /out/shorted /shorted
+# --link: the binary is a layer of its own that does not depend on the layers
+# under it, so BuildKit does not have to download the 342 MB Chromium layer
+# from the registry cache to add it. Without it, every deploy that changed any
+# Go file spent about 3m50s of this batch on that download (the deploy line is
+# slow in both directions), to place one file at a path Chromium never touches.
+COPY --link --from=builder /out/shorted /shorted
 ENTRYPOINT ["/shorted"]
 
 # shorts — the API (Connect-RPC + MCP). No Python: key metrics are refreshed by
@@ -180,7 +185,9 @@ RUN --mount=type=bind,from=legacy-playwright-node,source=/usr/local/bin/node,tar
     && npx --yes playwright@1.57.0 install chromium \
     && { npx --yes playwright@1.57.0 install-deps chromium || true; } \
     && rm -rf /root/.npm /root/.cache
-COPY --from=builder /out/asx-discovery .
+# --link, for the same reason as shorted-jobs-browser. /app is the base's own
+# WORKDIR, a real directory, which is what --link requires of the destination.
+COPY --link --from=builder /out/asx-discovery /app/asx-discovery
 CMD ["./asx-discovery"]
 
 # enrichment-processor — Go binary over a Python/ML runtime (rembg, easyocr).
