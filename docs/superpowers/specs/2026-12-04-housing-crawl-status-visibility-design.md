@@ -231,9 +231,13 @@ becomes honest, while Shorted/Paprika provide the canonical catalog view.
 ## Rollout
 
 No database migration or public protobuf change is required. Deploy Shorted API
-and web before pointing Paprika at the new endpoint. Deploy BrandBrain's backend
-DTO change before its macOS app release. Deploy Paprika's connector, then apply
-the dashboard document through the authenticated ETag-gated procedure and
-verify it live. Existing crawl writers and schedules remain unchanged. If the
+and web before pointing Paprika at the new endpoint. Release the
+compatibility-tolerant BrandBrain macOS app before deploying the backend change
+that omits `last_progress_at`; older apps require that key and otherwise reject
+the whole status response. The app treats started/completed/progress timestamps
+as optional and remains compatible with the older backend. Deploy Paprika's
+connector, then apply the dashboard document through the authenticated
+ETag-gated procedure and verify it live. Existing crawl writers and schedules
+remain unchanged. If the
 BrandBrain fleet credential is absent, rig/queue state is unconfigured while
 Shorted-owned coverage and ingest evidence remain available.
