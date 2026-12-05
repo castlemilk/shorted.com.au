@@ -1156,10 +1156,10 @@ jobs:
             # strictly worse than a deploy that ships with yesterday's records.
             #
             # So the ingest is best-effort and its failure is surfaced as a
-            # warning in the job summary rather than an exit code. It stays here
-            # (instead of moving to a schedule) only because the empty-table
-            # bootstrap case wants to run right after the migrations that create
-            # those tables.
+            # warning in the job summary rather than an exit code. It runs here
+            # only for the empty-table bootstrap, which wants to run right after
+            # the migrations that create those tables. Refreshing tables that
+            # already hold data is the scheduled collector's work.
             run_influence_ingest() {
               local mode="$1" why="$2"
               echo "$why"
@@ -1182,7 +1182,12 @@ jobs:
             if [ "${TAX_ROWS:-0}" = "0" ]; then
               run_influence_ingest all "corporate_tax is empty; bootstrapping ATO corporate-tax data."
             else
-              run_influence_ingest public-records "corporate_tax already has ${TAX_ROWS} rows; refreshing public industry intelligence records."
+              # Not refreshed here. Until 2026-12-05 every deploy re-read
+              # AusTender, the AEC returns, the ATO records and the rest
+              # (`-mode public-records`): 73 of this step's 94 seconds, in the
+              # middle of terraform-apply, for records the monthly
+              # influence-collector job (`influence -mode all`, the 5th) keeps.
+              echo "corporate_tax already has ${TAX_ROWS} rows; the monthly influence-collector job refreshes the public records, not the deploy."
             fi
             exit 0
           fi

@@ -225,7 +225,7 @@ test("production database migration step avoids golang-migrate and repairs schem
   assert.doesNotMatch(prodBlock, /migrate\/migrate/);
 });
 
-test("production tax bootstrap imports all sources when empty and refreshes public records otherwise", () => {
+test("production tax bootstrap imports all sources when empty and leaves the refresh to the scheduled collector otherwise", () => {
   const run = step("terraform-apply", "Run database migrations").run;
 
   assert.match(run, /SELECT COUNT\(\*\) FROM corporate_tax/);
@@ -234,8 +234,12 @@ test("production tax bootstrap imports all sources when empty and refreshes publ
   // The two branches select the mode; the collector invocation is shared and
   // parameterised, so assert the dispatch rather than two literal commands.
   assert.match(run, /run_influence_ingest all\b/);
-  assert.match(run, /corporate_tax already has \$\{TAX_ROWS\} rows; refreshing public industry intelligence records/);
-  assert.match(run, /run_influence_ingest public-records\b/);
+  // A deploy does not re-read the public datasets when the tables hold data:
+  // that took 73 seconds of every terraform-apply. The monthly
+  // influence-collector job (`influence -mode all`) refreshes them.
+  assert.match(run, /corporate_tax already has \$\{TAX_ROWS\} rows; the monthly influence-collector job refreshes/);
+  assert.doesNotMatch(run, /run_influence_ingest public-records\b/);
+  assert.equal(run.match(/^\s*run_influence_ingest \w/gm).length, 1, "the bootstrap is the only ingest a deploy runs");
   assert.match(run, /go run \.\/influence-collector -mode '"\$mode"/);
 
   assert.match(run, /GOWORK=off/);
