@@ -22,7 +22,6 @@ import {
   Zap,
 } from "lucide-react";
 import { FinanceGridBackground } from "~/@/components/marketing/finance-grid-background";
-import { AnimatedChartDisplay } from "~/@/components/marketing/animated-chart-display";
 import { type AboutPageStatistics } from "~/lib/statistics";
 import { cn } from "~/@/lib/utils";
 import { siteConfig } from "~/@/config/site";
@@ -31,9 +30,10 @@ interface AboutClientProps {
   initialStatistics: AboutPageStatistics;
   /** Server-rendered company & founder section (see company-section.tsx). */
   companySection?: React.ReactNode;
+  rankingsPreview?: React.ReactNode;
 }
 
-const AboutClient = ({ initialStatistics, companySection }: AboutClientProps) => {
+const AboutClient = ({ initialStatistics, companySection, rankingsPreview }: AboutClientProps) => {
   const statistics = initialStatistics;
 
   return (
@@ -126,10 +126,9 @@ const AboutClient = ({ initialStatistics, companySection }: AboutClientProps) =>
               </div>
             </div>
 
-            {/* Right content - Chart Display */}
-            <div className="relative lg:pl-8">
-              <AnimatedChartDisplay />
-            </div>
+            {rankingsPreview && (
+              <div className="relative lg:pl-8">{rankingsPreview}</div>
+            )}
           </div>
         </div>
       </section>
