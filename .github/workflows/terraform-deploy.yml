@@ -267,6 +267,17 @@ jobs:
           (cd services && ./build-binaries.sh ../.go-prebuilt/out)
           ls -l .go-prebuilt/out
 
+      - name: Time one request to the registry
+        run: |
+          # How long one unauthenticated request to the registry takes from
+          # this runner, over each address family. No credential is sent; the
+          # answer is a 401. A slow or failing family shows here.
+          for family in 4 6; do
+            curl -sS -o /dev/null --max-time 20 -"$family" \
+              -w "publication registry-probe family=$family dns=%{time_namelookup}s connect=%{time_connect}s tls=%{time_appconnect}s total=%{time_total}s status=%{http_code}\n" \
+              "https://${ARTIFACT_REGISTRY}/v2/" 2>/dev/null || echo "publication registry-probe family=$family failed"
+          done
+
       - name: Build and push all images
         env:
           GO_PREBUILT: .go-prebuilt

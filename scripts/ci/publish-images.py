@@ -557,29 +557,43 @@ def reuse_published(plan: dict, targets: dict[str, str], registry: str, week: st
     def one(name):
         """(lines, (reuse tag, reused))."""
         release, target = targets[name], plan['target'][name]
+        # Where a reused target's time goes, phase by phase: with every image
+        # reused the 2026-12-05 08:55 deploy still spent 197 s here.
+        spent: dict[str, float] = {}
+
+        def timed(phase, work):
+            started = time.monotonic()
+            try:
+                return work()
+            finally:
+                spent[phase] = spent.get(phase, 0.0) + time.monotonic() - started
+
+        def done(outcome, value):
+            timing = ' '.join(f'{phase}={seconds:.1f}s' for phase, seconds in spent.items())
+            return [f'publication target={name} {outcome}', f'publication target={name} timing {timing}'], value
         try:
-            tag = fingerprint(target, week, run)
+            tag = timed('fingerprint', lambda: fingerprint(target, week, run))
         except PublishError:
             tag = None
         if tag is None:
-            return [f'publication target={name} reuse=no reason=inputs-not-pinned'], (None, False)
+            return done('reuse=no reason=inputs-not-pinned', (None, False))
         try:
-            digest = inspect_tag_again(f'{registry}/{name}:{tag}', run)
+            digest = timed('lookup', lambda: inspect_tag_again(f'{registry}/{name}:{tag}', run))
         except PublishError:
-            return [f'publication target={name} reuse=no reason=registry-inconclusive'], (tag, False)
+            return done('reuse=no reason=registry-inconclusive', (tag, False))
         if digest is None:
-            return [f'publication target={name} reuse=no reason=inputs-changed'], (tag, False)
+            return done('reuse=no reason=inputs-changed', (tag, False))
         wanted = [t for t in target.get('tags', []) if isinstance(t, str)]
         try:
-            ok = (release in wanted and retag(f'{registry}/{name}@{digest}', wanted, run)
-                  and all(inspect_tag_again(t, run) == digest for t in wanted))
+            ok = (release in wanted and timed('retag', lambda: retag(f'{registry}/{name}@{digest}', wanted, run))
+                  and timed('confirm', lambda: all(inspect_tag_again(t, run) == digest for t in wanted)))
         except PublishError:
             ok = False
         if not ok:
             # The release tag may now point at the reused digest or not exist;
             # the build below publishes it either way.
-            return [f'publication target={name} reuse=no reason=retag-unverified'], (tag, False)
-        return [f'publication target={name} reuse=yes verified=true'], (tag, True)
+            return done('reuse=no reason=retag-unverified', (tag, False))
+        return done('reuse=yes verified=true', (tag, True))
 
     results = for_each_target(targets, one)
     return {name: tag for name, (tag, reused) in results.items() if not reused}

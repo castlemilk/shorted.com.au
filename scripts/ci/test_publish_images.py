@@ -672,6 +672,22 @@ class RegistryTokenTests(unittest.TestCase):
             m.subprocess.run = real
 
 
+class ReuseTimingTests(unittest.TestCase):
+    def test_each_target_reports_where_its_reuse_time_went(self):
+        batches = {'python': ('report-extractor',)}
+        first = Registry(batches)
+        with redirect_stdout(io.StringIO()):
+            m.publish('registry.test', 'main-abc', ['python'], first, lambda _: None, reuse=True, week='2026-W49')
+        later = Registry(batches, tags={k: v for k, v in first.tags.items() if ':main-abc' not in k}, trees=first.trees)
+        with redirect_stdout(io.StringIO()) as out:
+            m.publish('registry.test', 'main-abc', ['python'], later, lambda _: None, reuse=True, week='2026-W49')
+        lines = out.getvalue().splitlines()
+        self.assertIn('publication target=report-extractor reuse=yes verified=true', lines)
+        timing = [line for line in lines if line.startswith('publication target=report-extractor timing ')]
+        self.assertEqual(len(timing), 1)
+        self.assertRegex(timing[0], r'timing fingerprint=\d+\.\ds lookup=\d+\.\ds retag=\d+\.\ds confirm=\d+\.\ds$')
+
+
 class ParallelRegistryTests(unittest.TestCase):
     def test_targets_are_asked_together_and_reported_in_order(self):
         import threading
