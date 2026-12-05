@@ -16,8 +16,9 @@ deleted, and neither are its children.
 Usage: prune-artifact-registry.py REGISTRY IN_USE_FILE
 Env: KEEP_COUNT (default 20), DRY_RUN ("true" lists without deleting),
      MAX_CONSECUTIVE_FAILURES (default 5).
-Each gcloud call has a 60-second timeout. An ambiguous delete gets one
-read-only reconciliation and stops the run for operator review.
+Each gcloud call has a 60-second timeout. A delete gcloud reports as denied
+counts as done only when the registry no longer lists the digest; one still
+listed, or a delete that timed out, stops the run for operator review.
 """
 
 import concurrent.futures
@@ -25,10 +26,13 @@ import json
 import os
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
 GCLOUD_TIMEOUT_SECONDS = 60
+# Waits before asking the listing again after a denied delete, in seconds.
+DENIED_RECHECK_WAITS = (5, 15)
 
 
 class CleanupStopped(RuntimeError):
@@ -81,21 +85,42 @@ class Pruner:
     def __init__(self, keep, dry_run, max_failures, in_use):
         self.keep, self.dry_run, self.max_failures = keep, dry_run, max_failures
         self.in_use = in_use
-        self.deleted = self.failed = self.consecutive = 0
+        self.deleted = self.failed = self.consecutive = self.denied_confirmed = 0
 
     def protected(self, pkg, digest, tags):
         return f"{pkg}@{digest}" in self.in_use or any(f"{pkg}:{t}" in self.in_use for t in tags)
 
+    def listed(self, pkg, digest):
+        """True/False: whether the registry still lists the digest. None: unknown."""
+        try:
+            versions = json.loads(gcloud("artifacts", "docker", "images", "list", pkg, "--format=json"))
+            return any(v["version"] == digest for v in versions)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError, KeyError):
+            return None
+
     def reconcile_delete(self, pkg, digest, reason):
         self.failed += 1
         image = f"{pkg}@{digest}"
-        try:
-            versions = json.loads(gcloud("artifacts", "docker", "images", "list", pkg, "--format=json"))
-            absent = all(v["version"] != digest for v in versions)
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError, KeyError):
-            absent = False
-        outcome = "digest is no longer listed" if absent else "outcome remains unconfirmed"
+        outcome = {False: "digest is no longer listed", True: "digest is still listed"}.get(
+            self.listed(pkg, digest), "outcome remains unconfirmed")
         raise CleanupStopped(f"{reason} for {image}; {outcome}. Review before rerunning cleanup.")
+
+    def denied_but_gone(self, pkg, digest):
+        """A denied delete whose digest the registry no longer lists did delete.
+
+        gcloud starts the delete, then waits on its operation. The cleanup
+        identity may start the delete yet be refused the wait, so gcloud
+        exits with PERMISSION_DENIED after the registry has removed the
+        image. On 2026-12-04 that stopped the run at its 27th delete, in the
+        second of 20 packages, and the rest of the repository was not pruned.
+        Read-only: the listing is asked up to three times, because the
+        operation may still be finishing."""
+        for wait in (0, *DENIED_RECHECK_WAITS):
+            if wait:
+                time.sleep(wait)
+            if self.listed(pkg, digest) is False:
+                return True
+        return False
 
     def delete(self, pkg, digest):
         if self.dry_run:
@@ -107,6 +132,14 @@ class Pruner:
             self.reconcile_delete(pkg, digest, f"gcloud delete exceeded {GCLOUD_TIMEOUT_SECONDS:g}s")
         except subprocess.CalledProcessError as e:
             if "PERMISSION_DENIED" in (e.stderr or "").upper():
+                if self.denied_but_gone(pkg, digest):
+                    self.deleted += 1
+                    self.denied_confirmed += 1
+                    self.consecutive = 0
+                    print(f"  deleted {digest} (gcloud was refused the wait; the registry no longer lists it)")
+                    return True
+                # Still listed, or the listing failed: a real refusal or an
+                # unknown outcome. Stop for review, as before.
                 self.reconcile_delete(pkg, digest, "gcloud delete returned PERMISSION_DENIED")
             self.failed += 1
             self.consecutive += 1
@@ -175,6 +208,8 @@ def run_cleanup():
     if pruner.failed:
         print(f"::error::Cleanup incomplete: deleted {pruner.deleted} manifests, {pruner.failed} failed")
         return 1
+    if pruner.denied_confirmed:
+        print(f"::notice::{pruner.denied_confirmed} deletes were confirmed from the listing after gcloud was refused the wait on its operation.")
     print(f"\n=== Cleanup complete: deleted {pruner.deleted} manifests, 0 failed ===")
     return 0
 
