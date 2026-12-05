@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/castlemilk/shorted.com.au/services/pkg/housingcrawl"
 	"github.com/castlemilk/shorted.com.au/services/pkg/testpostgres"
 )
 
@@ -85,6 +86,91 @@ func TestCrawlOpsCountsOpenAndExpiringDispatches(t *testing.T) {
 	// job-a and job-ab are open (job-ab expires in five days). job-b is closed, job-c expired.
 	assert.Equal(t, int64(2), open)
 	assert.Equal(t, int64(1), soon, "only job-a expires within 24 hours")
+}
+
+func TestCrawlDispatchStatusCountsOpenExpiringAndExpired(t *testing.T) {
+	s := crawlOpsTestStore(t)
+	ctx := context.Background()
+	_, err := s.db.Exec(ctx, `
+		INSERT INTO crawl_dispatch (job_id, suburb, state, postcode, source, expires_at, closed_at) VALUES
+		  ('status-open',     'Bondi', 'NSW', '2026', 'rea',    now() + interval '72 hours', NULL),
+		  ('status-expiring', 'Manly', 'NSW', '2095', 'domain', now() + interval '12 hours', NULL),
+		  ('status-expired',  'Bondi', 'NSW', '2026', 'domain', now() - interval '1 hour',  NULL),
+		  ('status-closed',   'Manly', 'NSW', '2095', 'rea',    now() + interval '2 hours', now())`)
+	require.NoError(t, err)
+
+	open, expiring, expired, err := s.CrawlDispatchStatus(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), open, "only unclosed, unexpired dispatches are open")
+	assert.Equal(t, int64(1), expiring, "only the open dispatch due within 24 hours is expiring")
+	assert.Equal(t, int64(1), expired, "the expired unclosed dispatch is not open")
+
+	// The existing two-count read keeps its contract as a compatibility wrapper.
+	legacyOpen, legacyExpiring, err := s.CrawlDispatchOpen(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, open, legacyOpen)
+	assert.Equal(t, expiring, legacyExpiring)
+}
+
+func TestCrawlLatestAcceptedReceipt(t *testing.T) {
+	s := crawlOpsTestStore(t)
+	ctx := context.Background()
+
+	latest, ok, err := s.CrawlLatestAcceptedReceipt(ctx)
+	require.NoError(t, err)
+	assert.False(t, ok, "an empty receipt table has no accepted-ingest timestamp")
+	assert.True(t, latest.IsZero(), "no receipt is represented by no timestamp, not epoch")
+
+	older := time.Date(2026, 12, 1, 10, 15, 0, 0, time.UTC)
+	newer := older.Add(47 * time.Minute)
+	_, err = s.db.Exec(ctx, `
+		INSERT INTO crawl_ingest_receipts (key, rig_subject, body_sha256, response, created_at) VALUES
+		  ('latest:1:rea', 'rig:rig-1', '\x00', '{"appliedStatus":"SWEEP_STATUS_COMPLETE"}', $1),
+		  ('older:1:rea',  'rig:rig-1', '\x00', '{"appliedStatus":"SWEEP_STATUS_COMPLETE"}', $2)`, newer, older)
+	require.NoError(t, err)
+
+	latest, ok, err = s.CrawlLatestAcceptedReceipt(ctx)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.True(t, latest.Equal(newer), "latest receipt = %s, want maximum persisted created_at %s", latest, newer)
+}
+
+func TestCrawlCatalogFreshnessUsesSharedCatalogInBoundedRead(t *testing.T) {
+	s := crawlOpsTestStore(t)
+	ctx := context.Background()
+	observedAt := time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
+
+	// The view's guard runs as part of the shared aggregate SELECT. It succeeds only
+	// inside the existing read-only transaction with its 5s statement timeout.
+	_, err := s.db.Exec(ctx, `
+		DROP TABLE property_listings;
+		DROP TABLE property_price_events;
+		CREATE FUNCTION crawl_status_test_guard() RETURNS timestamptz LANGUAGE plpgsql AS $$
+		BEGIN
+		  IF current_setting('transaction_read_only') <> 'on' OR current_setting('statement_timeout') <> '5s' THEN
+		    RAISE EXCEPTION 'catalog read escaped crawlOpsRead';
+		  END IF;
+		  RETURN '2026-12-01 09:30:00+00'::timestamptz;
+		END
+		$$;
+		CREATE VIEW property_listings AS
+		  SELECT 'bondi' AS suburb, 'NSW' AS state_code, '2026' AS postcode,
+		         crawl_status_test_guard() AS last_seen_at, true AS is_active;`)
+	require.NoError(t, err)
+
+	rows, err := s.CrawlCatalogFreshness(ctx)
+	require.NoError(t, err)
+	require.Len(t, rows, len(housingcrawl.CatalogTargets))
+	for i, target := range housingcrawl.CatalogTargets {
+		assert.Equal(t, target, rows[i].Target, "the store must read the shared catalog unchanged")
+	}
+	require.NotNil(t, rows[0].LastCrawled)
+	assert.True(t, rows[0].LastCrawled.Equal(observedAt))
+	assert.Equal(t, 1, rows[0].Active)
+	assert.Zero(t, rows[0].Churn7d, "coverage-only reads do not request churn")
+	assert.Nil(t, rows[1].LastCrawled, "targets without persisted listings remain unobserved")
+	// property_price_events was deliberately dropped: success proves churnDays=0
+	// does not issue the optional price-event query.
 }
 
 func TestCrawlOpsGroupsReceiptsByPortalStatusAndSuburb(t *testing.T) {

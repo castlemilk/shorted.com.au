@@ -16,7 +16,7 @@ import (
 // the caller, as before.
 func (lc *listingsCrawler) diffSuburb(ctx context.Context, pool *pgxpool.Pool, t CrawlTarget, source string, sweep suburbSweep, runTs time.Time) (int, error) {
 	res, err := housingcrawl.ApplySweep(ctx, pool, housingcrawl.Sweep{
-		Target:   t.lib(),
+		Target:   t,
 		Source:   source,
 		Status:   sweep.status.lib(),
 		Pages:    sweep.pages,
@@ -48,11 +48,6 @@ func (s sweepStatus) lib() housingcrawl.SweepStatus {
 	default:
 		return housingcrawl.Blocked
 	}
-}
-
-// lib returns the store's view of the target.
-func (t CrawlTarget) lib() housingcrawl.Target {
-	return housingcrawl.Target{Suburb: t.Suburb, Display: t.Display, Postcode: t.Postcode, State: t.State}
 }
 
 // rules returns the store's diff thresholds for this config.

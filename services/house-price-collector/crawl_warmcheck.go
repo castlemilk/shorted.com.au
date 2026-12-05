@@ -45,11 +45,11 @@ const reaWarmMinBytes = 5000
 func reaWarmCheckURL() string {
 	for _, t := range crawlTargets {
 		if t.Display == "Bondi" {
-			return t.reaSearchURL(1)
+			return reaSearchURL(t, 1)
 		}
 	}
 	if len(crawlTargets) > 0 {
-		return crawlTargets[0].reaSearchURL(1)
+		return reaSearchURL(crawlTargets[0], 1)
 	}
 	return "https://www.realestate.com.au/buy/in-bondi,+nsw+2026/list-1"
 }
