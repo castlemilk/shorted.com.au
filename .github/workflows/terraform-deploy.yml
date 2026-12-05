@@ -328,13 +328,13 @@ jobs:
           esac
 
   terraform-plan:
-    needs: [determine-environment, build-images]
-    # Run even when production image builds are skipped for a pull request
-    if: |
-      always() &&
-      needs.determine-environment.result == 'success' &&
-      (needs.build-images.result == 'success' ||
-      (github.event_name == 'pull_request' && needs.build-images.result == 'skipped'))
+    # Not after build-images: a plan reads the image tag, never the images, so
+    # it runs beside the build. In series it added its whole length (2 to 5
+    # minutes) to every deploy, between the build and the apply, to gate an
+    # apply that makes and checks its own fresh plan anyway. terraform-apply
+    # still needs both this job and build-images to succeed.
+    needs: determine-environment
+    if: needs.determine-environment.result == 'success'
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 150
     # dedupes runs of the same ref, so two PRs (or a PR + a push to main)
