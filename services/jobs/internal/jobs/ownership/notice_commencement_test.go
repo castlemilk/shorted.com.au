@@ -113,12 +113,26 @@ func TestCommencementBelt(t *testing.T) {
 			}},
 		{name: "legacy 603 well before", text: legacy603, headline: "Becoming a substantial holder",
 			announced: "2026-10-16", outcome: "parsed", stored: true},
-		// From 4 December every Australian notice is held, even one in the legacy
-		// layout that the legacy reader reads without complaint.
-		{name: "legacy layout on commencement day", text: legacy603, headline: "Becoming a substantial holder",
+		// From 4 December an Australian notice is held unless it is a transitional
+		// form its reader read or a legacy notice still in transit: on a legacy form,
+		// about an event before the commencement and no more than legacyTransitDays
+		// before the announcement. The fixture's own event is 14 October 2026.
+		{name: "legacy notice in transit on commencement day", text: strings.Replace(legacy603, "14/10/2026", "02/12/2026", 1),
+			headline: "Becoming a substantial holder", announced: "2026-12-04", outcome: "parsed", stored: true,
+			check: func(t *testing.T, r noticeRow) {
+				if r.Form != Form603 || r.PresentPct == nil || r.Ceased || r.AnnouncedOn != "2026-12-04" || r.EventDate != "2026-12-02" {
+					t.Errorf("row %+v", r)
+				}
+			}},
+		{name: "legacy notice in transit the day after", text: strings.Replace(legacy603, "14/10/2026", "03/12/2026", 1),
+			headline: "Becoming a substantial holder", announced: "2026-12-05", outcome: "parsed", stored: true},
+		{name: "legacy layout about an event weeks before its announcement", text: legacy603, headline: "Becoming a substantial holder",
 			announced: "2026-12-04", outcome: "unsupported_format", detail: "legacy reader's outcome (parsed) is withheld"},
-		{name: "legacy layout the day after", text: legacy603, headline: "Becoming a substantial holder",
-			announced: "2026-12-05", outcome: "unsupported_format", detail: "#971"},
+		{name: "legacy layout about an event on commencement day", text: strings.Replace(legacy603, "14/10/2026", "04/12/2026", 1),
+			headline: "Becoming a substantial holder", announced: "2026-12-04", outcome: "unsupported_format",
+			detail: "legacy reader's outcome (parsed) is withheld"},
+		{name: "legacy layout long after the commencement", text: legacy603, headline: "Becoming a substantial holder",
+			announced: "2027-01-15", outcome: "unsupported_format", detail: "#971"},
 		{name: "legacy layout after the transitional period", text: legacy603, headline: "Becoming a substantial holder",
 			announced: "2027-06-04", outcome: "unsupported_format", detail: "2026-12-04"},
 		{name: "a date that cannot be read is not assumed legacy", text: legacy603, headline: "Becoming a substantial holder",
@@ -224,25 +238,30 @@ func TestCommencementBelt(t *testing.T) {
 	}
 }
 
-// A held notice is never selected again by a run at the current parser version,
-// and the belt adds no re-read of its own: the reader for the new regime reopens
-// the backlog by listing unsupported_format under its own version.
-func TestHeldNoticesAreNotRereadUntilAVersionReopensThem(t *testing.T) {
+// A held notice is read again only by a parser version that lists
+// unsupported_format in staleRereads. Version 5 (the transitional reader and the
+// notices in transit) is the one version that does: it reopens the notices held
+// before it once, and a notice it holds again is recorded at 5 and not selected
+// after that. The retry rules never select a held notice.
+func TestHeldNoticesAreRereadOnlyByTheVersionThatReopensThem(t *testing.T) {
 	for version, outcomes := range staleRereads {
 		for _, o := range outcomes {
-			if o == string(outcomeUnsupportedFormat) && version <= noticeParserVersion {
-				t.Errorf("staleRereads[%d] re-reads unsupported_format: the hold would be re-downloaded every run", version)
+			if o == string(outcomeUnsupportedFormat) && version != 5 {
+				t.Errorf("staleRereads[%d] re-reads unsupported_format: only version 5 reopened the hold", version)
 			}
 		}
 	}
-	for _, o := range staleOutcomes(noticeParserVersion) {
-		if o == string(outcomeUnsupportedFormat) {
-			t.Error("the current parser version re-reads unsupported_format")
-		}
+	if noticeParserVersion != 5 {
+		t.Errorf("noticeParserVersion = %d: a later version re-reads held notices only if its reader changes what is held; "+
+			"list unsupported_format under it on purpose and update this test", noticeParserVersion)
 	}
-	if noticeParserVersion != 4 {
-		t.Errorf("noticeParserVersion = %d: the belt must not bump it (a bump re-reads the stale refusals); "+
-			"if this is the new regime's reader, list unsupported_format under its version and update this test", noticeParserVersion)
+	if got := staleOutcomes(5); len(got) != 1 || got[0] != string(outcomeUnsupportedFormat) {
+		t.Errorf("version 5 re-reads %v, want only unsupported_format", got)
+	}
+	// pendingNoticesSQL selects a stale outcome only when its attempt is older than
+	// the current version, so a notice held at 5 is not selected at 5.
+	if !strings.Contains(pendingNoticesSQL, "t.outcome = ANY($4::text[]) AND t.parser_version < $3") {
+		t.Error("pendingNoticesSQL's version rule changed: check that a notice held at the current version is not re-read")
 	}
 	if !strings.Contains(pendingNoticesSQL, "t.outcome IN ('no_text', 'fetch_error')") || strings.Contains(pendingNoticesSQL, "unsupported_format") {
 		t.Error("pendingNoticesSQL's retry list changed: check that a held notice is still not retried")

@@ -70,7 +70,7 @@ log = logging.getLogger("notice_direct")
 # the same, so the Go pass's refusal rule treats a model-read row as current. test_notice_direct
 # reads the Go constant and fails when the two drift. Version 4 is the subject rule (resolve_target,
 # notices.go subjectTarget): a notice is filed under the company its document names.
-NOTICE_PARSER_VERSION = 4
+NOTICE_PARSER_VERSION = 5
 
 # A scan is sent as page images, so its two readers must accept images. The text primary
 # (dx.PRIMARY_MODEL) is text-only on OpenRouter (input_modalities: text), so a scan never goes to
