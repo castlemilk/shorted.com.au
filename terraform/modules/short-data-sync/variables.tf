@@ -126,3 +126,9 @@ variable "poll_schedules" {
     late    = "15 12-15 * * 1-5"
   }
 }
+
+variable "poll_schedule_paused" {
+  description = "Per-window cutover override. Unspecified windows retain the module scheduler_paused setting."
+  type        = map(bool)
+  default     = {}
+}

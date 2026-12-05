@@ -40,13 +40,22 @@ Every **scheduled** Cloud Run job has a CronJob. One Cloud Run job with several
 Cloud Scheduler triggers becomes several CronJobs. `shorted-news` has five
 triggers, so it has five CronJobs, and each gets its own Telesis monitor.
 
-These stay on Cloud Run, because something other than a clock starts them:
+Two other production clocks invoke Cloud Run from GitHub Actions. The chart stages suspended equivalents for both.
+
+| Kubernetes job | Current clock (UTC) | Existing workflow |
+|---|---|---|
+| `shorted-economy-freshness` | 21:23 on the 8th of the month | `economy-freshness.yml` |
+| `influence-register-freshness` | 21:47 on Mondays | `register-freshness.yml` |
+
+Before switching either, provision its dedicated read-only database Secret and register its Telesis monitor. Compare a cluster canary's per-source report and exit status with the workflow. Verify that operators receive an actionable failure with the report, including the issue notification or its agreed replacement. Remove only the workflow's scheduled trigger in the same change that enables its CronJob. The workflow keeps `workflow_dispatch` for recovery. Check for an in-flight workflow before the first cluster tick. The ownership test rejects two clocks or a missing clock.
+
+The following invocation paths still use Cloud Run:
 
 | Job | Started by |
 |---|---|
 | `shorted-news-publish` | `POST /api/admin/news/publish` (shorts API, argv override) |
-| `shorted-economy-freshness` | `.github/workflows/economy-freshness.yml` |
-| `influence-collector` register modes | `.github/workflows/register-freshness.yml`, operators |
+| `shorted-economy-freshness` manual recovery | workflow dispatch |
+| `influence-collector` register modes | workflow dispatch and operator runs |
 | `shorts-data-sync` validation runs | `GET /api/admin/jobs/validate-sync` |
 | `shorted-price-sync` catch-ups / re-fetches | `.github/workflows/price-sync.yml` |
 | `shorted-picks` other modes | admin MCP `run_picks_job` |
@@ -107,7 +116,7 @@ Do these in order. Each step is idempotent and prints a plan unless
 `CONFIRM=prod` is set.
 
 ```bash
-export KUBECONFIG=~/projects/paprika/terraform/omega.kubeconfig
+export KUBECONFIG=~/projects/paprika/terraform/omega-ha.kubeconfig
 export CLOUDSDK_CORE_ACCOUNT=ben@shorted.com.au
 
 # 1. Namespace, pull secret, WIF (pool vke-omega / provider omega in rosy-clover)
@@ -156,6 +165,12 @@ Start with something cheap and frequent, like `shorted-news-cluster` (every
 2h) or `shorted-index-sync`. Leave the paid LLM jobs and the 6h
 `influence-collector-monthly` until a few have run cleanly.
 
+The two ASIC polls have independent cutover switches. Preserve the Sydney publication burst and late-file window, their 900-second attempt deadlines and their distinct `SHORTED_POLL_WINDOW` reporter values. Exercise bucket access with the `shorts-data-sync` workload identity before promoting either poll or the daily job.
+
+The six additional housing schedules retain their local time zones and their distinct command arguments. To pause a migrated housing mode, remove it from both cutover lists and set the corresponding Terraform emergency pause in the same change. Terraform rejects a conflicting cutover. Verify that the live CronJob is suspended before the next tick. For each enqueue mode, use the collector's `-auth-check` before sending production work. It must authenticate as the intended Google identity to BrandBrain. For freshness, install `scripts/database/workloads/housing-freshness.sql` in one transaction and provision the matching namespace credential as described in [workload database access](../../../docs/operations/workload-database-access.md). Confirm a canary reads the same 500-suburb catalog and preserves any real staleness alarm. Register the corresponding Telesis check-in and confirm the reporter can see it before its first tick.
+
+The legacy stock-price HTTP triggers remain separately controllable. Their weekday call starts two hours before the Go sweep. Their Sunday request asks for seven days but the deployed handler has no request-body parameter and checks the previous weekday. Verify provider coverage, the availability time of new ASX closes, the stored run report and intended weekend repair in the replacement. Only then set `retire_legacy_stock_price_schedules`. Both triggers remain available for rollback. Verify the enabled scheduler, latest Kubernetes Job and resulting data after each handoff.
+
 **Rollback:** remove the name from both lists and merge. The Cloud Scheduler
 trigger resumes and the CronJob suspends.
 
@@ -202,7 +217,7 @@ run fails with it too. So when the PR adds a `secretEnv` key, run the sync from 
 PR branch **before** merge:
 
 ```bash
-export KUBECONFIG=~/projects/paprika/terraform/omega.kubeconfig
+export KUBECONFIG=~/projects/paprika/terraform/omega-ha.kubeconfig
 deploy/kubernetes/jobs/scripts/sync-secrets.sh               # plan: the new keys listed, none MISSING
 CONFIRM=prod deploy/kubernetes/jobs/scripts/sync-secrets.sh  # writes the Secret (other jobs unaffected)
 ```

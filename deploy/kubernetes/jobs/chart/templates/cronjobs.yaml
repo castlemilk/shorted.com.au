@@ -26,7 +26,7 @@ metadata:
     shorted.com.au/suspend-reason: {{ ternary "live" (ternary "suspendAll=true" "not in values.enabled" $root.Values.suspendAll) $live | quote }}
 spec:
   schedule: {{ $job.schedule | required (printf "jobs.%s.schedule is required" $name) | quote }}
-  timeZone: {{ $d.timeZone }}
+  timeZone: {{ $job.timeZone | default $d.timeZone | quote }}
   suspend: {{ not $live }}
   concurrencyPolicy: {{ $d.concurrencyPolicy }}
   startingDeadlineSeconds: {{ $d.startingDeadlineSeconds }}

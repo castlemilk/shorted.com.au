@@ -44,6 +44,9 @@ secretEnv:
 # Each listed job reads DATABASE_URL and the public database CA from its own
 # <CronJob name>-database Secret. Provision its login before opting in.
 scopedDatabaseJobs:
+  - influence-register-freshness
+  - shorted-economy-freshness
+  - house-price-collector-freshness
   - shorted-alerts
   - shorted-economy
   - shorted-index-sync
@@ -63,6 +66,7 @@ suspendAll: false
 # CronJob names that are live on the cluster. Cutover is one line here plus the
 # matching Terraform flag — never one without the other.
 enabled:
+  - house-price-collector-freshness
   - shorted-news-cluster
   - shorted-index-sync
   - shorted-news
@@ -102,7 +106,7 @@ workloadIdentity:
 
 # CronJob defaults.
 defaults:
-  timeZone: Etc/UTC # every Cloud Scheduler trigger was time_zone = "UTC"
+  timeZone: Etc/UTC # Individual jobs may use the scheduler’s local IANA zone.
   concurrencyPolicy: Forbid # Cloud Run never overlapped a job with itself either
   # A run the controller could not start within this window is skipped — and
   # then surfaces as a MISSED run in Telesis, because the monitor's grace is
@@ -223,7 +227,7 @@ schedulerMonitors:
 # The jobs. Key = CronJob name = Telesis monitor name = check-in secret key.
 #   image          key into `images`
 #   command/args   container command/args (command omitted => image ENTRYPOINT)
-#   schedule       five-field cron, UTC
+#   schedule       five-field cron, interpreted in timeZone (default UTC)
 #   timeoutSeconds per-ATTEMPT limit (pod activeDeadlineSeconds), = Cloud Run
 #                  task timeout; the Job-level deadline is timeout × attempts
 #   maxRetries     backoffLimit, = Cloud Run max_retries
@@ -246,6 +250,44 @@ jobs:
     env:
       SHORTS_DATA_BUCKET: shorted-short-selling-data-prod
       SYNC_DAYS_SHORTS: "7"
+    # The daily pass and both polls upload their execution report to the same bucket.
+    gcpServiceAccount: shorts-data-sync@rosy-clover-477102-t5.iam.gserviceaccount.com
+
+  shorts-data-sync-poll:
+    cloudRun:
+      job: shorts-data-sync
+      env: {SHORTED_POLL_WINDOW: publish}
+    image: jobs
+    command: ["/shorted"]
+    args: ["short-data-sync", "-poll"]
+    schedule: "32,37,47 11 * * 1-5"
+    timeZone: Australia/Sydney
+    timeoutSeconds: 900
+    maxRetries: 1
+    profiles: [db, gcpProject, revalidate]
+    env:
+      SHORTS_DATA_BUCKET: shorted-short-selling-data-prod
+      SYNC_DAYS_SHORTS: "7"
+      SHORTED_POLL_WINDOW: publish
+    gcpServiceAccount: shorts-data-sync@rosy-clover-477102-t5.iam.gserviceaccount.com
+
+  shorts-data-sync-poll-late:
+    cloudRun:
+      job: shorts-data-sync
+      env: {SHORTED_POLL_WINDOW: late}
+    image: jobs
+    command: ["/shorted"]
+    args: ["short-data-sync", "-poll"]
+    schedule: "15 12-15 * * 1-5"
+    timeZone: Australia/Sydney
+    timeoutSeconds: 900
+    maxRetries: 1
+    profiles: [db, gcpProject, revalidate]
+    env:
+      SHORTS_DATA_BUCKET: shorted-short-selling-data-prod
+      SYNC_DAYS_SHORTS: "7"
+      SHORTED_POLL_WINDOW: late
+    gcpServiceAccount: shorts-data-sync@rosy-clover-477102-t5.iam.gserviceaccount.com
 
   # modules/house-price-collector — monthly ABS/RBA/VG official ingest.
   # No args: the image ENTRYPOINT defaults to -mode all.
@@ -260,7 +302,7 @@ jobs:
     maxRetries: 2
     profiles: [db, gcpProject, revalidate]
     env:
-      HOUSING_OFFICIAL_MAX_FAILURES: "15"
+      HOUSING_OFFICIAL_MAX_FAILURES: "0"
 
   # modules/house-price-collector — daily drop-index (scheduler override:
   # args ["-mode","drop-index"], timeoutSeconds 14400).
@@ -276,11 +318,114 @@ jobs:
     maxRetries: 2
     profiles: [db, gcpProject, revalidate]
     env:
-      HOUSING_OFFICIAL_MAX_FAILURES: "15"
+      HOUSING_OFFICIAL_MAX_FAILURES: "0"
+
+  house-price-collector-council-regional-backup:
+    cloudRun:
+      job: house-price-collector
+    image: housePriceCollector
+    args: ["-mode", "council-regional-backup"]
+    schedule: "15 13 * * *"
+    timeZone: Australia/Melbourne
+    timeoutSeconds: 1800
+    maxRetries: 2
+    profiles: [db, gcpProject, revalidate]
+
+  house-price-collector-enqueue-delta:
+    cloudRun:
+      job: house-price-collector
+    image: housePriceCollector
+    args: ["-mode", "server-enqueue", "-selection", "delta"]
+    schedule: "0 10 * * *"
+    timeZone: Australia/Sydney
+    timeoutSeconds: 1800
+    maxRetries: 2
+    profiles: [db, gcpProject, revalidate]
+    gcpServiceAccount: house-price-collector@rosy-clover-477102-t5.iam.gserviceaccount.com
+    env:
+      BRANDBRAIN_AGENT_URL: https://api.brandbrain.dev
+      BRANDBRAIN_IDTOKEN_AUDIENCE: https://api.brandbrain.dev
+      HOUSING_INGEST_DISPATCH_TTL: 72h
+
+  house-price-collector-enqueue-full:
+    cloudRun:
+      job: house-price-collector
+    image: housePriceCollector
+    args: ["-mode", "server-enqueue", "-selection", "full"]
+    schedule: "0 8 1,15 * *"
+    timeZone: Australia/Sydney
+    timeoutSeconds: 1800
+    maxRetries: 2
+    profiles: [db, gcpProject, revalidate]
+    gcpServiceAccount: house-price-collector@rosy-clover-477102-t5.iam.gserviceaccount.com
+    env:
+      BRANDBRAIN_AGENT_URL: https://api.brandbrain.dev
+      BRANDBRAIN_IDTOKEN_AUDIENCE: https://api.brandbrain.dev
+      HOUSING_INGEST_DISPATCH_TTL: 72h
+
+  house-price-collector-crawl-finalize:
+    cloudRun:
+      job: house-price-collector
+    image: housePriceCollector
+    args: ["-mode", "crawl-finalize"]
+    schedule: "*/30 * * * *"
+    timeZone: Australia/Sydney
+    timeoutSeconds: 1800
+    maxRetries: 2
+    profiles: [db, gcpProject, revalidate]
+
+  house-price-collector-freshness:
+    cloudRun:
+      job: house-price-collector
+    image: housePriceCollector
+    args: ["-mode", "freshness"]
+    schedule: "0 18 * * *"
+    timeZone: Australia/Sydney
+    timeoutSeconds: 1800
+    maxRetries: 2
+    profiles: [db]
+
+  house-price-collector-property-resolve:
+    cloudRun:
+      job: house-price-collector
+    image: housePriceCollector
+    args: ["-mode", "server-property-resolve"]
+    schedule: "20 21 * * *"
+    timeZone: Australia/Sydney
+    timeoutSeconds: 1800
+    maxRetries: 2
+    profiles: [db, gcpProject, revalidate]
+    env:
+      CRAWL_DRY_RUN: "false"
+      CRAWL_PROPERTY_RESOLVE_MAX: "700"
 
   # modules/influence-collector — monthly ATO/CER/AusTender/AEC/lobbyists/trade.
   # REGISTER_* are carried for parity; `-mode all` excludes the APH register
   # crawl, which stays operator-run on Cloud Run.
+  # These clocks currently live in GitHub Actions. Remove their schedule
+  # triggers when enabling them here. Keep workflow_dispatch for incident use.
+  influence-register-freshness:
+    cloudRun:
+      job: influence-collector
+    image: jobs
+    args: ["influence", "-mode", "register-freshness"]
+    schedule: "47 21 * * 1"
+    timeoutSeconds: 600
+    maxRetries: 0
+    profiles: [db]
+    resources: { cpuRequest: 50m, memoryRequest: 64Mi, memory: 256Mi }
+
+  shorted-economy-freshness:
+    cloudRun:
+      job: shorted-economy-freshness
+    image: jobs
+    args: ["economy", "-mode", "freshness"]
+    schedule: "23 21 8 * *"
+    timeoutSeconds: 600
+    maxRetries: 0
+    profiles: [db]
+    resources: { cpuRequest: 50m, memoryRequest: 64Mi, memory: 256Mi }
+
   influence-collector-monthly:
     # The Cloud Run job whose executions report to this monitor while
     # the CronJob is not live (reporter -cloudrun-config).

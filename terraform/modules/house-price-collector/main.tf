@@ -391,7 +391,14 @@ resource "google_cloud_scheduler_job" "server_crawl" {
   attempt_deadline = "1800s" # Cloud Scheduler's platform maximum for an HTTP target
   region           = var.scheduler_region
   project          = var.project_id
-  paused           = var.server_schedules_paused || (var.residential_crawl_schedules_paused && contains(local.residential_crawl_schedules, each.key))
+  paused           = var.server_schedules_paused || (var.residential_crawl_schedules_paused && contains(local.residential_crawl_schedules, each.key)) || lookup(var.server_schedule_on_kubernetes, each.key, false)
+
+  lifecycle {
+    precondition {
+      condition     = !lookup(var.server_schedule_on_kubernetes, each.key, false) || !(var.server_schedules_paused || (var.residential_crawl_schedules_paused && contains(local.residential_crawl_schedules, each.key)))
+      error_message = "Remove ${each.key} from both Kubernetes cutover lists before applying its emergency pause."
+    }
+  }
 
   retry_config {
     retry_count          = 2

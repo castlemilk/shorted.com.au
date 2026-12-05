@@ -299,6 +299,8 @@ resource "google_artifact_registry_repository" "shorted" {
 module "stock_price_ingestion" {
   source = "../../modules/stock-price-ingestion"
 
+  schedules_paused = var.retire_legacy_stock_price_schedules && local.price_sync_on_vke
+
   project_id       = var.project_id
   region           = "us-central1"          # Tier 1 pricing — batch job, latency irrelevant
   scheduler_region = "australia-southeast1" # Cloud Scheduler only available in southeast1
@@ -341,7 +343,10 @@ locals {
 # deploy/kubernetes/jobs/README.md "Cutting a job over".
 # ---------------------------------------------------------------------------
 locals {
+  price_sync_on_vke = contains(local.jobs_on_vke, "shorted-price-sync")
+
   jobs_on_vke = [
+    "house-price-collector-freshness",
     "shorted-news-cluster",
     "shorted-index-sync",
     "shorted-news",
@@ -379,6 +384,7 @@ locals {
     "shorted-picks"              = var.region
     "shorted-ownership"          = var.region
     "shorted-economy"            = var.region
+    "shorted-economy-freshness"  = var.region
     "shorted-weekly-report"      = var.region
     "shorted-news"               = var.region
     "shorted-signals"            = var.region
@@ -439,6 +445,10 @@ module "short_data_sync" {
   bucket_name      = local.short_selling_bucket_name
 
   scheduler_paused = contains(local.jobs_on_vke, "shorts-data-sync")
+  poll_schedule_paused = {
+    publish = contains(local.jobs_on_vke, "shorts-data-sync-poll")
+    late    = contains(local.jobs_on_vke, "shorts-data-sync-poll-late")
+  }
 
   # The shorts API reads this bucket to serve
   # GET /api/admin/jobs/validate-sync. Granted from the OWNING module — bucket
@@ -473,7 +483,7 @@ module "house_price_collector" {
   image_url             = var.house_price_collector_image
   official_max_failures = var.house_price_collector_official_max_failures
 
-  council_backup_scheduler_paused = false
+  council_backup_scheduler_paused = contains(local.jobs_on_vke, "house-price-collector-council-regional-backup")
   monthly_scheduler_paused        = contains(local.jobs_on_vke, "house-price-collector-monthly")
   drop_index_scheduler_paused     = contains(local.jobs_on_vke, "house-price-collector-drop-index")
   # REVALIDATION_SECRET exists in prod Secret Manager (shared with short-data-sync)
@@ -485,6 +495,13 @@ module "house_price_collector" {
   # Continue view finalization independently of the residential schedules.
   server_schedules_paused            = false
   residential_crawl_schedules_paused = false
+  server_schedule_on_kubernetes = {
+    enqueue-delta    = contains(local.jobs_on_vke, "house-price-collector-enqueue-delta")
+    enqueue-full     = contains(local.jobs_on_vke, "house-price-collector-enqueue-full")
+    crawl-finalize   = contains(local.jobs_on_vke, "house-price-collector-crawl-finalize")
+    freshness        = contains(local.jobs_on_vke, "house-price-collector-freshness")
+    property-resolve = contains(local.jobs_on_vke, "house-price-collector-property-resolve")
+  }
 
   depends_on = [
     google_project_service.required_apis,
@@ -661,7 +678,7 @@ module "shorted_job_price_sync" {
   environment      = "production"
   image_url        = var.shorted_jobs_image
 
-  paused = contains(local.jobs_on_vke, "shorted-price-sync")
+  paused = local.price_sync_on_vke
 
   args = [
     "market-data",

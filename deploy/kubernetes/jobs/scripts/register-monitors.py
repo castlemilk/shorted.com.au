@@ -146,7 +146,7 @@ def desired_monitors(values: dict) -> dict[str, dict]:
         # Mirrors templates/cronjobs.yaml: Job deadline = timeout x attempts + 300.
         job_deadline = timeout * (retries + 1) + 300
         out[name] = {
-            "schedule": {"cronExpression": job["schedule"], "timezone": "UTC"},
+            "schedule": {"cronExpression": job["schedule"], "timezone": job.get("timeZone", "UTC")},
             "gracePeriodSeconds": int(mon["graceSeconds"]),
             "maxRuntimeSeconds": job_deadline + int(mon["maxRuntimeSlackSeconds"]),
             "affectsServiceStatus": True,
