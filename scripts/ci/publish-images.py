@@ -206,21 +206,216 @@ def git_tree(path: str, run=command) -> str | None:
     return tree
 
 
+# --- Narrow inputs for an image built from prebuilt binaries ----------------
+#
+# The Go images share one build context (`services`), so its git tree changes
+# with any file under it and all ten would rebuild together. When the deploy
+# compiles the binaries on the runner (GO_PREBUILT, the `prebuilt` named
+# context), an image's real inputs are fewer: its Dockerfile, the binaries its
+# stage copies and the context files its stage copies. Those are read out of
+# the Dockerfile here. The reading is refusal-first: any instruction it does not
+# fully understand (ADD, a wildcard, a variable in a path, a bind mount of the
+# context, a heredoc, `COPY . .`) returns None and the caller falls back to the
+# whole context tree plus every binary, which is always correct.
+PREBUILT_CONTEXT = 'prebuilt'
+_ARG = re.compile(r'\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?')
+_SAFE_PATH = re.compile(r'^[A-Za-z0-9._/-]+$')
+_BINARY = re.compile(r'^/out/([A-Za-z0-9._-]+)$')
+
+
+def dockerfile_stages(text: str) -> tuple[dict[str, dict], dict[str, str]] | None:
+    """Stages by name, in order, and the ARG defaults declared before the first
+    FROM. None when the file uses something this reader does not handle."""
+    lines, current = [], ''
+    for raw in text.splitlines():
+        stripped = raw.strip()
+        if not current and (not stripped or stripped.startswith('#')):
+            continue
+        if stripped.startswith('#'):
+            continue  # a comment inside a continued instruction
+        if stripped.endswith('\\'):
+            current += stripped[:-1] + ' '
+            continue
+        lines.append((current + stripped).strip())
+        current = ''
+    if current:
+        return None
+    stages: dict[str, dict] = {}
+    defaults: dict[str, str] = {}
+    stage = None
+    for line in lines:
+        op, _, rest = line.partition(' ')
+        op, rest = op.upper(), rest.strip()
+        if '<<' in rest and op in ('RUN', 'COPY', 'ADD'):
+            return None
+        if op == 'ARG' and stage is None:
+            name, _, value = rest.partition('=')
+            defaults[name.strip()] = value.strip().strip('"\'')
+            continue
+        if op == 'FROM':
+            words = [w for w in rest.split() if not w.startswith('--')]
+            if not words or (len(words) not in (1, 3)) or (len(words) == 3 and words[1].upper() != 'AS'):
+                return None
+            name = words[2] if len(words) == 3 else f'#{len(stages)}'
+            if name in stages:
+                return None
+            stage = stages[name] = {'base': words[0], 'instructions': []}
+            continue
+        if stage is None:
+            return None
+        stage['instructions'].append((op, rest))
+    return stages, defaults
+
+
+def stage_inputs(stages: dict[str, dict], name: str, args: dict[str, str], seen: frozenset = frozenset()):
+    """(binaries, context paths) a stage's image is made from, following its
+    base and every stage it copies or mounts from. None: cannot be narrowed."""
+    if name in seen or name not in stages:
+        return None
+    seen = seen | {name}
+    binaries: set[str] = set()
+    paths: set[str] = set()
+
+    def resolve(ref: str) -> str | None:
+        missing = [m for m in _ARG.findall(ref) if m not in args]
+        return None if missing else _ARG.sub(lambda m: args[m.group(1)], ref)
+
+    def include(ref: str, sources: list[str] | None) -> bool:
+        """Fold in what `ref` (a stage, the prebuilt context, or an image) gives."""
+        ref = resolve(ref)
+        if ref is None:
+            return False
+        if ref == PREBUILT_CONTEXT:
+            if sources is None:
+                return False  # the whole prebuilt context as a base or a mount
+            for source in sources:
+                match = _BINARY.fullmatch(source)
+                if not match:
+                    return False
+                binaries.add(match.group(1))
+            return True
+        if ref in stages:
+            stage = stages[ref]
+            if not stage['instructions'] and resolve(stage['base']) == PREBUILT_CONTEXT:
+                return include(PREBUILT_CONTEXT, sources)  # an alias of the prebuilt context
+            inner = stage_inputs(stages, ref, args, seen)
+            if inner is None:
+                return False
+            binaries.update(inner[0]); paths.update(inner[1])
+            return True
+        return True  # an image reference: pinned by the Dockerfile's own text
+
+    stage = stages[name]
+    if not include(stage['base'], None):
+        return None
+    for op, rest in stage['instructions']:
+        if op in ('ADD', 'ONBUILD'):
+            return None
+        if op == 'COPY':
+            words = rest.split()
+            flags = [w for w in words if w.startswith('--')]
+            operands = [w for w in words if not w.startswith('--')]
+            if len(operands) < 2 or rest.lstrip().startswith('['):
+                return None
+            sources = operands[:-1]
+            source_ref = next((f.split('=', 1)[1] for f in flags if f.startswith('--from=')), None)
+            if source_ref is not None:
+                if not include(source_ref, sources):
+                    return None
+                continue
+            for source in sources:
+                clean = os.path.normpath(source)
+                if (not _SAFE_PATH.fullmatch(source) or clean in ('.', '..') or clean.startswith(('/', '../'))):
+                    return None
+                paths.add(clean)
+        if op == 'RUN':
+            for mount in re.findall(r'--mount=(\S+)', rest):
+                options = dict(part.partition('=')[::2] for part in mount.split(','))
+                if options.get('type', 'bind') != 'bind':
+                    continue
+                if 'from' not in options or not include(options['from'], None):
+                    return None  # a bind mount of the build context, or of the prebuilt one
+    return binaries, paths
+
+
+def file_sha256(path: Path) -> str | None:
+    try:
+        digest = hashlib.sha256()
+        with path.open('rb') as handle:
+            for block in iter(lambda: handle.read(1 << 20), b''):
+                digest.update(block)
+        return digest.hexdigest()
+    except OSError:
+        return None
+
+
+def git_object(path: str, run=command) -> str | None:
+    """git_tree for a path that may be a file: its object id at HEAD when the
+    working copy holds exactly that."""
+    return git_tree(path, run)
+
+
+def prebuilt_inputs(target: dict, context: str, prebuilt: str, run=command) -> dict | None:
+    """What a target built from prebuilt binaries is made of, or None when even
+    the fallback cannot pin it."""
+    out = Path(prebuilt) / 'out'
+    dockerfile = os.path.normpath(os.path.join(context, target.get('dockerfile') or 'Dockerfile'))
+    narrow = None
+    try:
+        parsed = dockerfile_stages(Path(dockerfile).read_text())
+    except OSError:
+        parsed = None
+    if parsed is not None:
+        stages, defaults = parsed
+        args = {**defaults, **{k: str(v) for k, v in (target.get('args') or {}).items()}}
+        name = target.get('target') or (list(stages)[-1] if stages else '')
+        narrow = stage_inputs(stages, name, args)
+    if narrow is not None:
+        binaries, paths = narrow
+        blob = git_object(dockerfile, run)
+        # .dockerignore decides which of those files the build can see.
+        ignore = os.path.join(context, '.dockerignore')
+        if os.path.exists(ignore):
+            paths = paths | {'.dockerignore'}
+        files = {path: git_object(os.path.normpath(os.path.join(context, path)), run) for path in sorted(paths)}
+        hashes = {binary: file_sha256(out / binary) for binary in sorted(binaries)}
+        if blob is not None and all(files.values()) and all(hashes.values()):
+            return {'scope': 'narrow', 'dockerfile': blob, 'files': files, 'binaries': hashes}
+    # Fallback: everything the context holds, and every binary.
+    tree = git_tree(context, run)
+    try:
+        hashes = {entry.name: file_sha256(entry) for entry in sorted(out.iterdir()) if entry.is_file()}
+    except OSError:
+        return None
+    if tree is None or not hashes or not all(hashes.values()):
+        return None
+    return {'scope': 'context', 'tree': tree, 'binaries': hashes}
+
+
 def fingerprint(target: dict, week: str, run=command) -> str | None:
     """The reuse tag for one bake target, or None when its inputs cannot all be
     pinned to tracked content."""
     # Tags name the release; the cache settings name where layers are kept.
     # Neither changes what is built.
     definition = {key: value for key, value in target.items() if key not in ('tags', 'cache-from', 'cache-to')}
-    contexts = [target.get('context') or '.', *(target.get('contexts') or {}).values()]
-    trees = []
-    for context in contexts:
-        if not isinstance(context, str) or '://' in context or context.startswith('target:'):
+    context = target.get('context') or '.'
+    named = dict(target.get('contexts') or {})
+    prebuilt = named.pop(PREBUILT_CONTEXT, None)
+    trees: list = []
+    for path in ([] if prebuilt is not None else [context]) + list(named.values()):
+        if not isinstance(path, str) or '://' in path or path.startswith('target:'):
             return None
-        tree = git_tree(os.path.normpath(context), run)
+        tree = git_tree(os.path.normpath(path), run)
         if tree is None:
             return None
         trees.append(tree)
+    if prebuilt is not None:
+        if not isinstance(prebuilt, str) or not isinstance(context, str) or '://' in context:
+            return None
+        inputs = prebuilt_inputs(target, os.path.normpath(context), prebuilt, run)
+        if inputs is None:
+            return None
+        trees.append(inputs)
     material = json.dumps({'definition': definition, 'trees': trees, 'week': week}, sort_keys=True)
     return 'src-' + hashlib.sha256(material.encode()).hexdigest()[:32]
 
