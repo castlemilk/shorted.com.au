@@ -1,8 +1,13 @@
 {{- $root := . -}}
 {{- $d := .Values.defaults -}}
+{{- range $name := .Values.scopedDatabaseJobs }}
+{{- if not (hasKey $root.Values.jobs $name) }}{{ fail (printf "unknown scoped database job %q" $name) }}{{ end }}
+{{- end }}
 {{- range $name, $job := .Values.jobs }}
+{{- $scopedDB := has $name $root.Values.scopedDatabaseJobs }}
 {{- if gt (len $name) 52 }}{{ fail (printf "CronJob name %q exceeds 52 characters" $name) }}{{ end }}
 {{- $merged := include "shorted-jobs.mergedEnv" (dict "root" $root "job" $job "name" $name) | fromYaml -}}
+{{- if and $scopedDB (not (hasKey $merged.secretEnv "DATABASE_URL")) }}{{ fail (printf "job %q has no database credential to replace" $name) }}{{ end }}
 {{- $timeout := int ($job.timeoutSeconds | default $d.timeoutSeconds) -}}
 {{- $retries := int (ternary $job.maxRetries $d.maxRetries (hasKey $job "maxRetries")) -}}
 {{- $res := mergeOverwrite (deepCopy $d.resources) ($job.resources | default dict) -}}
@@ -122,6 +127,12 @@ spec:
                       resource: limits.memory
                       divisor: "1"
                 {{- end }}
+                {{- if $scopedDB }}
+                - name: PGSSLMODE
+                  value: verify-full
+                - name: PGSSLROOTCERT
+                  value: /var/run/shorted-postgres/ca.crt
+                {{- end }}
                 {{- range $k, $v := $merged.env }}
                 - name: {{ $k }}
                   value: {{ $v | toString | quote }}
@@ -130,8 +141,8 @@ spec:
                 - name: {{ $k }}
                   valueFrom:
                     secretKeyRef:
-                      name: {{ $root.Values.secretEnv.secretName }}
-                      key: {{ $key }}
+                      name: {{ ternary (printf "%s-database" $name) $root.Values.secretEnv.secretName (and $scopedDB (eq $k "DATABASE_URL")) }}
+                      key: {{ ternary "DATABASE_URL" $key (and $scopedDB (eq $k "DATABASE_URL")) }}
                 {{- end }}
                 {{- if $wif }}
                 - name: GOOGLE_APPLICATION_CREDENTIALS
@@ -152,8 +163,13 @@ spec:
                 allowPrivilegeEscalation: false
                 capabilities:
                   drop: ["ALL"]
-              {{- if or $wif $job.shmSize }}
+              {{- if or $wif $job.shmSize $scopedDB }}
               volumeMounts:
+                {{- if $scopedDB }}
+                - name: postgres-ca
+                  mountPath: /var/run/shorted-postgres
+                  readOnly: true
+                {{- end }}
                 {{- if $wif }}
                 - name: gcp-token
                   mountPath: {{ $root.Values.workloadIdentity.tokenMountPath }}
@@ -167,8 +183,16 @@ spec:
                   mountPath: /dev/shm
                 {{- end }}
               {{- end }}
-          {{- if or $wif $job.shmSize }}
+          {{- if or $wif $job.shmSize $scopedDB }}
           volumes:
+            {{- if $scopedDB }}
+            - name: postgres-ca
+              secret:
+                secretName: {{ printf "%s-database" $name }}
+                items:
+                  - key: ca.crt
+                    path: ca.crt
+            {{- end }}
             {{- if $wif }}
             - name: gcp-token
               projected:

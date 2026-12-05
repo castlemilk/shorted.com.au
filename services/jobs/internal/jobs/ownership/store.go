@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -447,19 +448,24 @@ func (s *pgStore) SaveSnapshot(ctx context.Context, snap snapshot) (int, error) 
 	if _, err := tx.Exec(ctx, `DELETE FROM fund_holdings WHERE snapshot_id = $1`, id); err != nil {
 		return 0, err
 	}
-	rows := make([][]any, 0, len(snap.Holdings))
-	for _, h := range snap.Holdings {
-		rows = append(rows, []any{id, h.Code, nullIfEmpty(h.Name), h.Units, h.Value, h.Weight, h.Match})
-	}
-	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"fund_holdings"},
-		[]string{"snapshot_id", "stock_code", "security_name", "units", "value_aud", "weight_pct", "match_method"},
-		pgx.CopyFromRows(rows)); err != nil {
-		return 0, fmt.Errorf("insert holdings: %w", err)
+	// INSERT observes the table's row policies. COPY FROM cannot write to an
+	// RLS-protected table under the scheduled job's non-owner login.
+	const insertHolding = `INSERT INTO fund_holdings
+		(snapshot_id, stock_code, security_name, units, value_aud, weight_pct, match_method)
+		VALUES ($1,$2,$3,$4,$5,$6,$7)`
+	for chunk := range slices.Chunk(snap.Holdings, 256) {
+		batch := &pgx.Batch{}
+		for _, h := range chunk {
+			batch.Queue(insertHolding, id, h.Code, nullIfEmpty(h.Name), h.Units, h.Value, h.Weight, h.Match)
+		}
+		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+			return 0, fmt.Errorf("insert holdings: %w", err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return 0, err
 	}
-	return len(rows), nil
+	return len(snap.Holdings), nil
 }
 
 // SaveIdentifiers records ISIN/SEDOL to code pairs. A pair seen again only

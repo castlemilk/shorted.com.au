@@ -37,13 +37,25 @@ imagePullPolicy: IfNotPresent
 imagePullSecrets:
   - name: shorted-gar
 
-# Every secret env var is a secretKeyRef into ONE Secret whose keys are the
-# GCP Secret Manager secret ids verbatim (scripts/sync-secrets.sh copies them).
-# Jobs still name their key explicitly, so per-workload isolation survives the
-# move: shorted-news reads GEMINI_API_KEY from the GEMINI_API_KEY_NEWS key, the
-# extractors from GEMINI_API_KEY_REPORT_EXTRACTOR, never each other's.
+# Regular environment keys come from the Kubernetes copy of the GCP secrets.
 secretEnv:
   secretName: shorted-jobs-env
+
+# Each listed job reads DATABASE_URL and the public database CA from its own
+# <CronJob name>-database Secret. Provision its login before opting in.
+scopedDatabaseJobs:
+  - shorted-alerts
+  - shorted-economy
+  - shorted-index-sync
+  - shorted-key-metrics
+  - shorted-news
+  - shorted-news-backfill-images
+  - shorted-news-cluster
+  - shorted-news-digest
+  - shorted-news-resolve-googlenews
+  - shorted-ownership
+  - shorted-strategies-backtest
+  - shorted-strategies-daily
 
 # Global kill switch. Individual jobs run only when this is false AND the job
 # is in `enabled` (below). Default: nothing runs.
