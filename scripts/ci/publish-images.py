@@ -154,6 +154,28 @@ def inspect_tag(ref: str, run=command) -> str | None:
         raise PublishError('Registry returned an invalid manifest digest.')
     return digest
 
+# Waits before asking again after an inconclusive answer, in seconds.
+INCONCLUSIVE_WAITS = (3, 8)
+
+
+def inspect_tag_again(ref: str, run=command, sleep=time.sleep) -> str | None:
+    """inspect_tag, asked again when the answer is inconclusive.
+
+    Registry calls for a batch's targets run at once, each through the
+    registry's credential helper. A helper that fails under that load, or a
+    connection that times out, is not an answer about the image: after a
+    successful push it must not turn a published batch into a failed build.
+    "Present" and "missing" are answers and are returned the first time."""
+    for wait in (*INCONCLUSIVE_WAITS, None):
+        try:
+            return inspect_tag(ref, run)
+        except PublishError:
+            if wait is None:
+                raise
+            sleep(wait)
+    raise AssertionError('unreachable')
+
+
 def reconcile(targets: dict[str, str], run=command) -> dict[str, str | None]:
     found = {}
     for name, ref in targets.items():
@@ -167,7 +189,7 @@ def reconcile(targets: dict[str, str], run=command) -> dict[str, str | None]:
 # time they took five of the thirteen minutes of the 2026-12-05 04:00 deploy
 # (2m53s to re-tag four unchanged images). They are asked together, and each
 # target's lines are printed in target order once all have answered.
-REGISTRY_WORKERS = 8
+REGISTRY_WORKERS = 4
 
 
 def for_each_target(names, work):
@@ -191,7 +213,7 @@ def verify(targets: dict[str, str], metadata: dict, run=command) -> None:
         expected = metadata.get(name, {}).get('containerimage.digest')
         if not isinstance(expected, str) or not DIGEST.fullmatch(expected):
             raise PublishError(f'{name}: successful bake lacks a verified output digest.')
-        if inspect_tag(targets[name], run) != expected:
+        if inspect_tag_again(targets[name], run) != expected:
             raise PublishError(f'{name}: remote tag does not match this bake output.')
         return [f'publication target={name} verified=true'], None
     for_each_target(targets, one)
@@ -467,7 +489,7 @@ def reuse_published(plan: dict, targets: dict[str, str], registry: str, week: st
         if tag is None:
             return [f'publication target={name} reuse=no reason=inputs-not-pinned'], (None, False)
         try:
-            digest = inspect_tag(f'{registry}/{name}:{tag}', run)
+            digest = inspect_tag_again(f'{registry}/{name}:{tag}', run)
         except PublishError:
             return [f'publication target={name} reuse=no reason=registry-inconclusive'], (tag, False)
         if digest is None:
@@ -475,7 +497,7 @@ def reuse_published(plan: dict, targets: dict[str, str], registry: str, week: st
         wanted = [t for t in target.get('tags', []) if isinstance(t, str)]
         try:
             ok = (release in wanted and retag(f'{registry}/{name}@{digest}', wanted, run)
-                  and all(inspect_tag(t, run) == digest for t in wanted))
+                  and all(inspect_tag_again(t, run) == digest for t in wanted))
         except PublishError:
             ok = False
         if not ok:
