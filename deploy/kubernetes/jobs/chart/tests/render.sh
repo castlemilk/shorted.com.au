@@ -46,6 +46,8 @@ declare -A want_schedule=(
   [house-price-collector-property-resolve]="20 21 * * *"
   [house-price-collector-monthly]="0 16 5 * *"
   [house-price-collector-drop-index]="0 18 * * *"
+  [shorted-economy-freshness]="23 21 8 * *"
+  [influence-register-freshness]="47 21 * * 1"
   [influence-collector-monthly]="0 18 5 * *"
   [shorted-announcements]="0 11 * * *"
   [shorted-index-sync]="30 11 * * *"
@@ -86,7 +88,8 @@ for name in "${!want_schedule[@]}"; do
   want="${want_schedule[${name}]}"
   got="$(field "${tmp}/default.yaml" "${name}" '.spec.schedule')"
   [[ "${got}" == "${want}" ]] || fail "${name}: schedule '${got}' != '${want}'"
-  if ! grep -qxF "${name}" <<<"${native}"; then
+  # Workflow-triggered clocks have their own ownership and cadence contract.
+  if [[ "${name}" != influence-register-freshness && "${name}" != shorted-economy-freshness ]] && ! grep -qxF "${name}" <<<"${native}"; then
     grep -qF "\"${want}\"" <<<"${tf_sources}" || fail "${name}: '${want}' no longer appears in Terraform — was the Cloud Scheduler trigger changed without the CronJob?"
   fi
   zone=Etc/UTC

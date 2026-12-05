@@ -384,6 +384,7 @@ locals {
     "shorted-picks"              = var.region
     "shorted-ownership"          = var.region
     "shorted-economy"            = var.region
+    "shorted-economy-freshness"  = var.region
     "shorted-weekly-report"      = var.region
     "shorted-news"               = var.region
     "shorted-signals"            = var.region

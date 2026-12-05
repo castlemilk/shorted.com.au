@@ -44,6 +44,8 @@ secretEnv:
 # Each listed job reads DATABASE_URL and the public database CA from its own
 # <CronJob name>-database Secret. Provision its login before opting in.
 scopedDatabaseJobs:
+  - influence-register-freshness
+  - shorted-economy-freshness
   - house-price-collector-freshness
   - shorted-alerts
   - shorted-economy
@@ -400,6 +402,30 @@ jobs:
   # modules/influence-collector — monthly ATO/CER/AusTender/AEC/lobbyists/trade.
   # REGISTER_* are carried for parity; `-mode all` excludes the APH register
   # crawl, which stays operator-run on Cloud Run.
+  # These clocks currently live in GitHub Actions. Remove their schedule
+  # triggers when enabling them here. Keep workflow_dispatch for incident use.
+  influence-register-freshness:
+    cloudRun:
+      job: influence-collector
+    image: jobs
+    args: ["influence", "-mode", "register-freshness"]
+    schedule: "47 21 * * 1"
+    timeoutSeconds: 600
+    maxRetries: 0
+    profiles: [db]
+    resources: { cpuRequest: 50m, memoryRequest: 64Mi, memory: 256Mi }
+
+  shorted-economy-freshness:
+    cloudRun:
+      job: shorted-economy-freshness
+    image: jobs
+    args: ["economy", "-mode", "freshness"]
+    schedule: "23 21 8 * *"
+    timeoutSeconds: 600
+    maxRetries: 0
+    profiles: [db]
+    resources: { cpuRequest: 50m, memoryRequest: 64Mi, memory: 256Mi }
+
   influence-collector-monthly:
     # The Cloud Run job whose executions report to this monitor while
     # the CronJob is not live (reporter -cloudrun-config).

@@ -40,13 +40,22 @@ Every **scheduled** Cloud Run job has a CronJob. One Cloud Run job with several
 Cloud Scheduler triggers becomes several CronJobs. `shorted-news` has five
 triggers, so it has five CronJobs, and each gets its own Telesis monitor.
 
-These stay on Cloud Run, because something other than a clock starts them:
+Two other production clocks invoke Cloud Run from GitHub Actions. The chart stages suspended equivalents for both.
+
+| Kubernetes job | Current clock (UTC) | Existing workflow |
+|---|---|---|
+| `shorted-economy-freshness` | 21:23 on the 8th of the month | `economy-freshness.yml` |
+| `influence-register-freshness` | 21:47 on Mondays | `register-freshness.yml` |
+
+Before switching either, provision its dedicated read-only database Secret and register its Telesis monitor. Compare a cluster canary's per-source report and exit status with the workflow. Verify that operators receive an actionable failure with the report, including the issue notification or its agreed replacement. Remove only the workflow's scheduled trigger in the same change that enables its CronJob. The workflow keeps `workflow_dispatch` for recovery. Check for an in-flight workflow before the first cluster tick. The ownership test rejects two clocks or a missing clock.
+
+The following invocation paths still use Cloud Run:
 
 | Job | Started by |
 |---|---|
 | `shorted-news-publish` | `POST /api/admin/news/publish` (shorts API, argv override) |
-| `shorted-economy-freshness` | `.github/workflows/economy-freshness.yml` |
-| `influence-collector` register modes | `.github/workflows/register-freshness.yml`, operators |
+| `shorted-economy-freshness` manual recovery | workflow dispatch |
+| `influence-collector` register modes | workflow dispatch and operator runs |
 | `shorts-data-sync` validation runs | `GET /api/admin/jobs/validate-sync` |
 | `shorted-price-sync` catch-ups / re-fetches | `.github/workflows/price-sync.yml` |
 | `shorted-picks` other modes | admin MCP `run_picks_job` |
