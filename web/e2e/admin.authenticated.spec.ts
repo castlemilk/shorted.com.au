@@ -23,43 +23,41 @@ test.describe("Admin Dashboard - Authenticated Admin", () => {
     });
   });
 
-  test("displays system status card", async ({ page }) => {
+  test("displays jobs, housing and market-data status cards", async ({ page }) => {
     await page.goto("/admin", { timeout: 15000 });
     await page.waitForLoadState("domcontentloaded", { timeout: 5000 });
 
-    // Should show status card with "Last Sync" heading
-    await expect(page.getByRole("heading", { name: /last sync/i })).toBeVisible(
-      { timeout: 5000 },
-    );
-
-    // Should show success rate card
     await expect(
-      page.getByRole("heading", { name: /success rate/i }),
-    ).toBeVisible({ timeout: 3000 });
-
-    // Should show records updated card
+      page.getByRole("heading", { name: "All Async Jobs" }),
+    ).toBeVisible({ timeout: 5000 });
     await expect(
-      page.getByRole("heading", { name: /records updated/i }),
-    ).toBeVisible({ timeout: 3000 });
+      page.getByRole("heading", { name: "Housing crawl", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Market Data Sync — record detail" }),
+    ).toBeVisible();
   });
 
   test("displays sync history table", async ({ page }) => {
     await page.goto("/admin", { timeout: 15000 });
     await page.waitForLoadState("domcontentloaded", { timeout: 5000 });
 
-    // Table should be present
-    const table = page.locator("table");
+    // Scope to the market-data table; the jobs and housing cards have their
+    // own tables on the same page.
+    const table = page.locator("table").filter({
+      has: page.locator("th").filter({ hasText: /^Shorts$/ }),
+    });
     await expect(table).toBeVisible({ timeout: 5000 });
 
     // Table should have expected headers (case-insensitive text matching)
     await expect(
-      page.locator("th").filter({ hasText: /Status/i }),
+      table.locator("th").filter({ hasText: /Status/i }),
     ).toBeVisible();
     await expect(
-      page.locator("th").filter({ hasText: /Started/i }),
+      table.locator("th").filter({ hasText: /Started/i }),
     ).toBeVisible();
     await expect(
-      page.locator("th").filter({ hasText: /Duration/i }),
+      table.locator("th").filter({ hasText: /Duration/i }),
     ).toBeVisible();
   });
 
