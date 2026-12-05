@@ -551,24 +551,26 @@ def retag(source: str, tags: list[str], run=command) -> bool:
     return code == 0
 
 
-def reuse_published(plan: dict, targets: dict[str, str], registry: str, week: str, run=command) -> dict[str, str | None]:
+def reuse_published(plan: dict, targets: dict[str, str], registry: str, week: str, run=command,
+                    published: dict[str, str] | None = None) -> dict[str, str | None]:
     """Reuse every target whose fingerprint is already published. Returns each
-    target's reuse tag (None: no fingerprint) for the targets still to build."""
+    target's reuse tag (None: no fingerprint) for the targets still to build,
+    and adds each reused target's digest to `published`."""
     def one(name):
-        """(lines, (reuse tag, reused))."""
+        """(lines, (reuse tag, the reused digest or None))."""
         release, target = targets[name], plan['target'][name]
         try:
             tag = fingerprint(target, week, run)
         except PublishError:
             tag = None
         if tag is None:
-            return [f'publication target={name} reuse=no reason=inputs-not-pinned'], (None, False)
+            return [f'publication target={name} reuse=no reason=inputs-not-pinned'], (None, None)
         try:
             digest = inspect_tag_again(f'{registry}/{name}:{tag}', run)
         except PublishError:
-            return [f'publication target={name} reuse=no reason=registry-inconclusive'], (tag, False)
+            return [f'publication target={name} reuse=no reason=registry-inconclusive'], (tag, None)
         if digest is None:
-            return [f'publication target={name} reuse=no reason=inputs-changed'], (tag, False)
+            return [f'publication target={name} reuse=no reason=inputs-changed'], (tag, None)
         wanted = [t for t in target.get('tags', []) if isinstance(t, str)]
         try:
             ok = (release in wanted and retag(f'{registry}/{name}@{digest}', wanted, run)
@@ -578,11 +580,13 @@ def reuse_published(plan: dict, targets: dict[str, str], registry: str, week: st
         if not ok:
             # The release tag may now point at the reused digest or not exist;
             # the build below publishes it either way.
-            return [f'publication target={name} reuse=no reason=retag-unverified'], (tag, False)
-        return [f'publication target={name} reuse=yes verified=true'], (tag, True)
+            return [f'publication target={name} reuse=no reason=retag-unverified'], (tag, None)
+        return [f'publication target={name} reuse=yes verified=true'], (tag, digest)
 
     results = for_each_target(targets, one)
-    return {name: tag for name, (tag, reused) in results.items() if not reused}
+    if published is not None:
+        published.update({name: digest for name, (_, digest) in results.items() if digest})
+    return {name: tag for name, (tag, digest) in results.items() if not digest}
 
 
 def record_reuse_tags(to_build: dict[str, str | None], metadata: dict, registry: str, run=command) -> None:
@@ -601,7 +605,10 @@ def record_reuse_tags(to_build: dict[str, str | None], metadata: dict, registry:
     for_each_target(to_build, one)
 
 
-def publish_batch(batch: str, registry: str, image_tag: str, run, sleep, reuse: bool = False, week: str = '') -> None:
+def publish_batch(batch: str, registry: str, image_tag: str, run, sleep, reuse: bool = False, week: str = '',
+                  published: dict[str, str] | None = None) -> None:
+    """Publish one batch. `published` collects the verified digest of every
+    target the batch leaves under its release tag, built or reused."""
     bake = ['docker', 'buildx', 'bake', '--file', BAKE_FILE, '--builder', BUILDER]
     # Quiet progress keeps Buildx diagnostics out of the JSON response.
     code, raw = run([*bake, '--progress', 'quiet', '--print', batch], timeout=60)
@@ -617,7 +624,7 @@ def publish_batch(batch: str, registry: str, image_tag: str, run, sleep, reuse: 
     # named target by target.
     selection = [batch]
     if reuse:
-        to_build = reuse_published(plan, targets, registry, week, run)
+        to_build = reuse_published(plan, targets, registry, week, run, published)
         if not to_build:
             print(f'publication batch={batch} reused={len(targets)} built=0', flush=True)
             return
@@ -637,6 +644,9 @@ def publish_batch(batch: str, registry: str, image_tag: str, run, sleep, reuse: 
                 except (OSError, ValueError) as exc:
                     raise PublishError(f'{batch}: bake succeeded without readable publication metadata.') from exc
                 verify(targets, metadata, run)
+                if published is not None:
+                    # verify() has just held each release tag to this digest.
+                    published.update({name: metadata[name]['containerimage.digest'] for name in targets})
                 record_reuse_tags(to_build, metadata, registry, run)
                 return
             if attempt == 2 or not retryable(log):
@@ -647,15 +657,19 @@ def publish_batch(batch: str, registry: str, image_tag: str, run, sleep, reuse: 
 
 
 def publish(registry: str, image_tag: str, batches: list[str], run=command, sleep=time.sleep,
-            reuse: bool = False, week: str = '') -> None:
+            reuse: bool = False, week: str = '') -> dict[str, str]:
+    """Publish every batch. Returns {target: digest} for every image now under
+    the release tag; the deploy pins Terraform to these."""
     if not registry or not image_tag or image_tag == 'latest' or any(c.isspace() for c in registry + image_tag):
         raise PublishError('REGISTRY and an exact non-latest IMAGE_TAG are required.')
     if not batches or any(not re.fullmatch(r'[a-z][a-z0-9-]*', batch) for batch in batches):
         raise PublishError('At least one named bake batch is required.')
     if reuse and not re.fullmatch(r'\d{4}-W\d{2}', week):
         raise PublishError('Image reuse needs the ISO week of this publication.')
+    published: dict[str, str] = {}
     for batch in batches:
-        publish_batch(batch, registry, image_tag, run, sleep, reuse, week)
+        publish_batch(batch, registry, image_tag, run, sleep, reuse, week, published)
+    return published
 
 
 if __name__ == '__main__':
@@ -663,8 +677,12 @@ if __name__ == '__main__':
         if os.environ.get('PUBLISH_REGISTRY_TOKEN') == '1' and os.environ.get('REGISTRY'):
             REGISTRY_TOKEN = RegistryToken(os.environ['REGISTRY'].split('/')[0], gcloud_access_token)
             print(f'publication registry-lookups={"token" if REGISTRY_TOKEN.environment() else "credential-helper"}', flush=True)
-        publish(os.environ.get('REGISTRY', ''), os.environ.get('IMAGE_TAG', ''), sys.argv[1:],
-                reuse=os.environ.get('PUBLISH_REUSE') == '1', week=time.strftime('%G-W%V', time.gmtime()))
+        digests = publish(os.environ.get('REGISTRY', ''), os.environ.get('IMAGE_TAG', ''), sys.argv[1:],
+                          reuse=os.environ.get('PUBLISH_REUSE') == '1', week=time.strftime('%G-W%V', time.gmtime()))
+        # Digests are not secret: they are the public names of the images.
+        if os.environ.get('PUBLISH_DIGESTS_FILE'):
+            Path(os.environ['PUBLISH_DIGESTS_FILE']).write_text(json.dumps(digests, sort_keys=True))
+            print(f'publication digests={len(digests)} recorded', flush=True)
     except PublishError as exc:
         print(f'::error::{exc}', file=sys.stderr)
         sys.exit(1)
