@@ -2009,12 +2009,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
 
-      - name: Setup Go
-        # v6.5.0, not v6: see go-quality.yml.
-        uses: actions/setup-go@v6.5.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
+      # The shared runner tool cache can hold an incomplete Go (on 2026-12-05
+      # this job failed with "open .../hostedtoolcache/go/1.27.4/arm64/src/
+      # io/ioutil/ioutil.go: no such file or directory"). The verified
+      # official archive is installed for this job alone.
+      - name: Install verified Go in this job
+        shell: bash
+        run: bash scripts/ci/install-release-go.sh
 
       # `node --test` below runs on the runner itself, and the runner image is
       # not a contract — these are hand-built containers on one Mac. This step
