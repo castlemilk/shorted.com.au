@@ -42,6 +42,7 @@
 // readers of other tables not held up while one table waits; and the deadlock
 // a single RLS transaction allowed gone.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
@@ -969,7 +970,22 @@ test("no SQL file grants anything to anon, authenticated or PUBLIC, or makes one
   assert.deepEqual(literalOwners("EXECUTE format('ALTER %s %I.%I OWNER TO %I', kind, a, b, owner);"), []);
 });
 
-test("a GRANT whose grantee is computed appears only in the reviewed carries of an object's own grants", () => {
+// These one-time scripts grant dedicated backend identities access to RLS tables.
+// Pin the reviewed contents, including dynamic SQL and its inputs. A new role,
+// predicate or statement needs explicit review even in an already approved file.
+const reviewedWorkloadPolicies = new Map([
+  ["scripts/database/workloads/collectors.sql", "95e7351a191398f6d2ab255aed77a4722075de860d02da596b33e6d55470cdbe"],
+  ["scripts/database/workloads/scheduled.sql", "fc4d107560b58f6b2803c01c613726759e6b2e93ddbdc9b6f4a80465570d2e87"],
+  ["scripts/database/workloads/services-and-replay.sql", "ceb53b68fda5162aeec9ab886cfadaaae78d9710f0523507522595f23d1ba6ed"],
+]);
+
+test("the dedicated workload grants and policies match their reviewed definitions", () => {
+  for (const [path, expected] of reviewedWorkloadPolicies) {
+    assert.equal(createHash("sha256").update(readRepo(path)).digest("hex"), expected, path);
+  }
+});
+
+test("computed grantees appear only in reviewed grant carries and the pinned collector role script", () => {
   // 000131 and 000132 rebuild a view and re-grant exactly what the old one
   // held, reading its ACL (format('GRANT %s ... TO %s%s', ...)). After 000138
   // nothing of anon's is left to carry, and 000138 replays after both. Any
@@ -977,6 +993,7 @@ test("a GRANT whose grantee is computed appears only in the reviewed carries of 
   // the literal scan above cannot see it: review it, then list it here.
   const found = Object.fromEntries(sqlFiles.map((path) => [path, computedGrants(readRepo(path))]).filter(([, n]) => n > 0));
   assert.deepEqual(found, {
+    "scripts/database/workloads/collectors.sql": 2,
     "services/migrations/000131_widen_stock_price_precision.down.sql": 1,
     "services/migrations/000131_widen_stock_price_precision.up.sql": 1,
     "services/migrations/000132_extend_fundamentals.down.sql": 1,
@@ -989,18 +1006,18 @@ test("a GRANT whose grantee is computed appears only in the reviewed carries of 
   assert.equal(computedGrants("-- EXECUTE format('GRANT SELECT ON t TO %I', r);"), 0);
 });
 
-test("no SQL file creates a policy, or forces or disables row level security", () => {
+test("only reviewed backend scripts create policies and no script forces or disables row level security", () => {
   const offenders = [];
   for (const path of sqlFiles.filter((p) => !READ_ONLY_PROBES.has(p))) {
     const sql = code(readRepo(path));
-    if (/\bCREATE\s+POLICY\b/i.test(sql)) offenders.push(`${path}: CREATE POLICY`);
+    if (!reviewedWorkloadPolicies.has(path) && /\bCREATE\s+POLICY\b/i.test(sql)) offenders.push(`${path}: CREATE POLICY`);
     if (/(?<!\bNO\s)\bFORCE\s+ROW\s+LEVEL\s+SECURITY\b/i.test(sql)) offenders.push(`${path}: FORCE ROW LEVEL SECURITY`);
     if (/\bDISABLE\s+ROW\s+LEVEL\s+SECURITY\b/i.test(sql)) offenders.push(`${path}: DISABLE ROW LEVEL SECURITY`);
   }
   assert.deepEqual(
     offenders,
     [],
-    "Every table in public has row level security on and no policy, which denies every role that is neither the owner nor BYPASSRLS. A policy is the only way that opens a row to the Data API; FORCE would subject an owner to it. Every .sql file is scanned, the legacy supabase/ and web/supabase/ SQL included.",
+    "Keep RLS enabled. Only reviewed workload scripts may create policies for backend identities. PUBLIC, anon and authenticated must have no policy. Every .sql file is scanned, the legacy supabase/ and web/supabase/ SQL included.",
   );
   // the read-only probes left out above are the check (whose rls_forced class
   // names FORCE in its message) and the two pre-checks, and nothing else
