@@ -50,6 +50,29 @@ func (root *Root) Close() error {
 	return root.dir.file.Close()
 }
 
+// Duplicate returns an independently owned, close-on-exec descriptor for the
+// pinned archive directory. It exposes no filesystem path and remains bound to
+// the original directory if its name is renamed or replaced.
+func (root *Root) Duplicate() (*os.File, error) {
+	if root == nil || root.dir == nil || root.dir.file == nil {
+		return nil, errInvalidRoot
+	}
+	fd, err := unix.FcntlInt(root.dir.file.Fd(), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return nil, fmt.Errorf("duplicate private archive root: %w", err)
+	}
+	file := os.NewFile(uintptr(fd), "private-archive-root")
+	if file == nil {
+		_ = unix.Close(fd)
+		return nil, fmt.Errorf("wrap private archive root descriptor")
+	}
+	if err := requirePrivateDirectoryFD(file, fstatFile); err != nil {
+		_ = file.Close()
+		return nil, errInvalidRoot
+	}
+	return file, nil
+}
+
 type rootDeps struct {
 	syncDir func(*directory) error
 	fstat   func(*os.File, *unix.Stat_t) error

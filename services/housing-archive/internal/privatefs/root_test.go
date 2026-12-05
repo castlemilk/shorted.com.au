@@ -457,6 +457,60 @@ func TestRootReopenRetriesRootAndParentSyncAfterCreationParentFailure(t *testing
 	}
 }
 
+func TestDuplicateRootDescriptorUsesCloseOnExecAndStaysPinned(t *testing.T) {
+	root, rootPath := newTestRoot(t)
+	duplicate, err := root.Duplicate()
+	if err != nil {
+		t.Fatalf("Duplicate: %v", err)
+	}
+	defer func() { _ = duplicate.Close() }()
+	assertCloseOnExec(t, duplicate)
+	if duplicate.Fd() == root.dir.file.Fd() {
+		t.Fatal("Duplicate returned the original descriptor instead of an independent descriptor")
+	}
+
+	movedPath := rootPath + "-moved"
+	if err := os.Rename(rootPath, movedPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(rootPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fd, err := unix.Openat(int(duplicate.Fd()), "pinned-marker", unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	if err != nil {
+		t.Fatalf("write through duplicated descriptor: %v", err)
+	}
+	if err := unix.Close(fd); err != nil {
+		t.Fatal(err)
+	}
+	assertPrivateFile(t, filepath.Join(movedPath, "pinned-marker"))
+	if _, err := os.Lstat(filepath.Join(rootPath, "pinned-marker")); !os.IsNotExist(err) {
+		t.Fatalf("duplicated descriptor escaped into replacement root: %v", err)
+	}
+}
+
+func TestDuplicateRootDescriptorHasIndependentLifetime(t *testing.T) {
+	root, _ := newTestRoot(t)
+	duplicate, err := root.Duplicate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Close(); err != nil {
+		t.Fatal(err)
+	}
+	fd, err := unix.Openat(int(duplicate.Fd()), "after-root-close", unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	if err != nil {
+		t.Fatalf("duplicate did not survive original close: %v", err)
+	}
+	_ = unix.Close(fd)
+	if err := duplicate.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := root.Duplicate(); err == nil {
+		t.Fatal("Duplicate succeeded from a closed root")
+	}
+}
+
 const testObjectPath = "objects/sha256/aa/bb/aabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg.zst"
 
 func resolvedTempDir(t *testing.T) string {

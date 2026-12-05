@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS targets (
     identity_warning TEXT NOT NULL DEFAULT '',
     expect_photos INTEGER NOT NULL CHECK (expect_photos IN (0, 1)),
     expect_floorplan INTEGER NOT NULL CHECK (expect_floorplan IN (0, 1)),
-    UNIQUE (source, listing_id)
+    UNIQUE (source, listing_id),
+    UNIQUE (target_id, source, listing_id)
 );
 
 CREATE TABLE IF NOT EXISTS explorations (
@@ -135,6 +136,7 @@ CREATE TABLE IF NOT EXISTS fetch_observations (
     ),
     error_class TEXT NOT NULL DEFAULT '',
     UNIQUE (observation_id, target_id),
+    UNIQUE (observation_id, target_id, decoded_sha256),
     CHECK (finished_at_unix_ms >= started_at_unix_ms),
     FOREIGN KEY (run_id, target_id) REFERENCES runs(run_id, target_id) ON DELETE CASCADE
 );
@@ -156,8 +158,25 @@ CREATE TABLE IF NOT EXISTS artifacts (
     relative_path TEXT NOT NULL UNIQUE
 );
 
+CREATE TABLE IF NOT EXISTS detail_observation_artifacts (
+    detail_observation_id TEXT NOT NULL PRIMARY KEY,
+    target_id TEXT NOT NULL,
+    raw_body_artifact_sha256 TEXT NOT NULL CHECK (
+        length(raw_body_artifact_sha256) = 64 AND raw_body_artifact_sha256 NOT GLOB '*[^0-9a-f]*'
+    ),
+    metadata_artifact_sha256 TEXT NOT NULL CHECK (
+        length(metadata_artifact_sha256) = 64 AND metadata_artifact_sha256 NOT GLOB '*[^0-9a-f]*'
+    ),
+    UNIQUE (detail_observation_id, target_id, raw_body_artifact_sha256, metadata_artifact_sha256),
+    FOREIGN KEY (detail_observation_id, target_id, raw_body_artifact_sha256)
+        REFERENCES fetch_observations(observation_id, target_id, decoded_sha256) ON DELETE CASCADE,
+    FOREIGN KEY (raw_body_artifact_sha256) REFERENCES artifacts(sha256) ON DELETE RESTRICT,
+    FOREIGN KEY (metadata_artifact_sha256) REFERENCES artifacts(sha256) ON DELETE RESTRICT
+);
+
 CREATE TABLE IF NOT EXISTS listing_snapshots (
     snapshot_id TEXT NOT NULL PRIMARY KEY CHECK (length(snapshot_id) > 0),
+    target_id TEXT NOT NULL,
     source TEXT NOT NULL CHECK (source IN ('rea', 'domain')),
     listing_id TEXT NOT NULL,
     listing_pk INTEGER,
@@ -183,7 +202,15 @@ CREATE TABLE IF NOT EXISTS listing_snapshots (
     ),
     media_discovery TEXT NOT NULL CHECK (media_discovery IN ('complete', 'uncertain')),
     observed_at_unix_ms INTEGER NOT NULL,
-    FOREIGN KEY (detail_observation_id) REFERENCES fetch_observations(observation_id) ON DELETE CASCADE,
+    UNIQUE (snapshot_id, source, listing_id),
+    FOREIGN KEY (detail_observation_id, target_id)
+        REFERENCES fetch_observations(observation_id, target_id) ON DELETE CASCADE,
+    FOREIGN KEY (target_id, source, listing_id)
+        REFERENCES targets(target_id, source, listing_id) ON DELETE CASCADE,
+    FOREIGN KEY (detail_observation_id, target_id, raw_body_artifact_sha256, metadata_artifact_sha256)
+        REFERENCES detail_observation_artifacts(
+            detail_observation_id, target_id, raw_body_artifact_sha256, metadata_artifact_sha256
+        ) ON DELETE CASCADE,
     FOREIGN KEY (raw_body_artifact_sha256) REFERENCES artifacts(sha256) ON DELETE RESTRICT,
     FOREIGN KEY (metadata_artifact_sha256) REFERENCES artifacts(sha256) ON DELETE RESTRICT
 );
@@ -259,7 +286,8 @@ CREATE TABLE IF NOT EXISTS property_relations (
     exact INTEGER NOT NULL CHECK (exact IN (0, 1)),
     building INTEGER NOT NULL CHECK (building IN (0, 1)),
     PRIMARY KEY (snapshot_id, address_key, profile_url),
-    FOREIGN KEY (snapshot_id) REFERENCES listing_snapshots(snapshot_id) ON DELETE CASCADE
+    FOREIGN KEY (snapshot_id, source, listing_id)
+        REFERENCES listing_snapshots(snapshot_id, source, listing_id) ON DELETE CASCADE
 );
 
 CREATE TRIGGER IF NOT EXISTS property_relations_immutable
@@ -285,7 +313,8 @@ CREATE TABLE IF NOT EXISTS target_media_state (
     PRIMARY KEY (target_id, media_key),
     FOREIGN KEY (target_id) REFERENCES targets(target_id) ON DELETE CASCADE,
     FOREIGN KEY (artifact_sha256) REFERENCES artifacts(sha256) ON DELETE RESTRICT,
-    FOREIGN KEY (latest_observation_id) REFERENCES fetch_observations(observation_id) ON DELETE SET NULL
+    FOREIGN KEY (latest_observation_id, target_id)
+        REFERENCES fetch_observations(observation_id, target_id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS exploration_artifacts (

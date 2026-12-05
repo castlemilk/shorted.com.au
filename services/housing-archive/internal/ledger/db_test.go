@@ -74,8 +74,7 @@ func TestOpenConfiguresPrivateOneWriterSQLite(t *testing.T) {
 }
 
 func TestOpenSecondWriterHasBoundedBusyError(t *testing.T) {
-	first, _, _ := newTestLedger(t)
-	rootPath := ledgerRootPath(t, first)
+	first, _, rootPath := newTestLedger(t)
 	root, err := openTestRoot(rootPath, rootPath)
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +118,7 @@ func TestSchemaCreatesAllArchiveTables(t *testing.T) {
 	want := []string{
 		"targets", "explorations", "exploration_targets", "runs",
 		"fetch_observations", "listing_snapshots", "asking_price_observations",
-		"artifacts", "media_links", "property_relations", "target_media_state",
+		"artifacts", "detail_observation_artifacts", "media_links", "property_relations", "target_media_state",
 		"exploration_artifacts", "byte_reservations", "run_finalizations",
 	}
 	for _, table := range want {
@@ -259,6 +258,96 @@ func TestSchemaByteReservationsAndExplorationArtifactMembership(t *testing.T) {
 	) VALUES ('reservation-other-owner', 'exploration-1', 'run-1', 'other-owner', 1, 4096, 1501)`)
 }
 
+func TestObservationArtifactProvenanceRejectsArbitraryOrMismatchedArtifacts(t *testing.T) {
+	db, _, _ := newTestLedger(t)
+	seedObservationGraph(t, db, "target-1", "run-1", "observation-1")
+	for _, hash := range []string{hashA, hashB, hashC} {
+		seedArtifact(t, db, hash)
+	}
+
+	// observation-1 decoded hashA. Raw hashB is arbitrary even though both
+	// artifacts exist in CAS.
+	expectExecError(t, db, `INSERT INTO detail_observation_artifacts (
+		detail_observation_id, target_id, raw_body_artifact_sha256, metadata_artifact_sha256
+	) VALUES ('observation-1', 'target-1', ?, ?)`, hashB, hashB)
+	mustExec(t, db, `INSERT INTO detail_observation_artifacts (
+		detail_observation_id, target_id, raw_body_artifact_sha256, metadata_artifact_sha256
+	) VALUES ('observation-1', 'target-1', ?, ?)`, hashA, hashB)
+
+	insertSnapshot := func(snapshotID, observationID, targetID, rawHash, metadataHash string) error {
+		_, err := db.Exec(`INSERT INTO listing_snapshots (
+			snapshot_id, target_id, source, listing_id, parser_version, detail_observation_id,
+			raw_body_artifact_sha256, metadata_artifact_sha256, media_discovery, observed_at_unix_ms
+		) VALUES (?, ?, 'rea', 'listing-target-1', 'parser-v1', ?, ?, ?, 'complete', 2000)`,
+			snapshotID, targetID, observationID, rawHash, metadataHash)
+		return err
+	}
+	if err := insertSnapshot("snapshot-wrong-metadata", "observation-1", "target-1", hashA, hashC); err == nil {
+		t.Fatal("snapshot paired observation-1 with arbitrary metadata artifact")
+	}
+
+	// Metadata hashC is valid for a different observation, but that must not make
+	// it valid for observation-1.
+	seedRun(t, db, "run-2", "exploration-1", "target-1", 2, "succeeded")
+	seedFetchObservation(t, db, "observation-2", "run-2", "target-1")
+	mustExec(t, db, `INSERT INTO detail_observation_artifacts (
+		detail_observation_id, target_id, raw_body_artifact_sha256, metadata_artifact_sha256
+	) VALUES ('observation-2', 'target-1', ?, ?)`, hashA, hashC)
+	if err := insertSnapshot("snapshot-other-observation-metadata", "observation-1", "target-1", hashA, hashC); err == nil {
+		t.Fatal("snapshot reused metadata linked only to another detail observation")
+	}
+}
+
+func TestSchemaSnapshotAndPropertyIdentityMatchesObservationTarget(t *testing.T) {
+	db, _, _ := newTestLedger(t)
+	seedObservationGraph(t, db, "target-1", "run-1", "observation-1")
+	seedTarget(t, db, "target-2", "domain")
+	seedArtifact(t, db, hashA)
+	seedArtifact(t, db, hashB)
+	mustExec(t, db, `INSERT INTO detail_observation_artifacts (
+		detail_observation_id, target_id, raw_body_artifact_sha256, metadata_artifact_sha256
+	) VALUES ('observation-1', 'target-1', ?, ?)`, hashA, hashB)
+
+	insertSnapshot := func(snapshotID, targetID, source, listingID string) error {
+		_, err := db.Exec(`INSERT INTO listing_snapshots (
+			snapshot_id, target_id, source, listing_id, parser_version, detail_observation_id,
+			raw_body_artifact_sha256, metadata_artifact_sha256, media_discovery, observed_at_unix_ms
+		) VALUES (?, ?, ?, ?, 'parser-v1', 'observation-1', ?, ?, 'complete', 2000)`,
+			snapshotID, targetID, source, listingID, hashA, hashB)
+		return err
+	}
+	if err := insertSnapshot("snapshot-1", "target-1", "rea", "listing-target-1"); err != nil {
+		t.Fatalf("valid target/source/listing snapshot: %v", err)
+	}
+	if err := insertSnapshot("snapshot-wrong-source", "target-1", "domain", "listing-target-1"); err == nil {
+		t.Fatal("snapshot source disagreed with the detail observation's target")
+	}
+	if err := insertSnapshot("snapshot-wrong-listing", "target-1", "rea", "other-listing"); err == nil {
+		t.Fatal("snapshot listing disagreed with the detail observation's target")
+	}
+	if err := insertSnapshot("snapshot-wrong-target", "target-2", "domain", "listing-target-2"); err == nil {
+		t.Fatal("snapshot used a different target from its detail observation")
+	}
+
+	for _, relation := range []struct{ source, listing string }{{"domain", "listing-target-1"}, {"rea", "other-listing"}} {
+		expectExecError(t, db, `INSERT INTO property_relations (
+			snapshot_id, source, listing_id, address_key, profile_url, ambiguous, exact, building
+		) VALUES ('snapshot-1', ?, ?, 'address-key', 'private-profile', 0, 1, 0)`, relation.source, relation.listing)
+	}
+}
+
+func TestObservationMediaStateRejectsCrossTargetLatestObservation(t *testing.T) {
+	db, _, _ := newTestLedger(t)
+	seedObservationGraph(t, db, "target-1", "run-1", "observation-1")
+	seedObservationGraph(t, db, "target-2", "run-2", "observation-2")
+	expectExecError(t, db, `INSERT INTO target_media_state (
+		target_id, media_key, download_outcome, latest_observation_id, updated_at_unix_ms
+	) VALUES ('target-1', 'stable-media', 'pending', 'observation-2', 3000)`)
+	mustExec(t, db, `INSERT INTO target_media_state (
+		target_id, media_key, download_outcome, latest_observation_id, updated_at_unix_ms
+	) VALUES ('target-1', 'stable-media', 'pending', 'observation-1', 3000)`)
+}
+
 func TestObservationPreservesAbsentVersusZeroAndHashesShareOneDetail(t *testing.T) {
 	db, _, _ := newTestLedger(t)
 	seedObservationGraph(t, db, "target-1", "run-1", "observation-1")
@@ -266,10 +355,10 @@ func TestObservationPreservesAbsentVersusZeroAndHashesShareOneDetail(t *testing.
 	seedArtifact(t, db, hashB)
 	seedSnapshot(t, db, "snapshot-1", "observation-1", hashA, hashB)
 	mustExec(t, db, `INSERT INTO listing_snapshots (
-		snapshot_id, source, listing_id, listing_pk, parser_version, detail_observation_id,
+		snapshot_id, target_id, source, listing_id, listing_pk, parser_version, detail_observation_id,
 		bedrooms, bathrooms, car_spaces, land_size_sqm, building_size_sqm, latitude, longitude,
 		raw_body_artifact_sha256, metadata_artifact_sha256, media_discovery, observed_at_unix_ms
-	) VALUES ('snapshot-zero', 'rea', 'listing-target-1', NULL, 'parser-v1', 'observation-1',
+	) VALUES ('snapshot-zero', 'target-1', 'rea', 'listing-target-1', NULL, 'parser-v1', 'observation-1',
 		0, 0, 0, 0, 0, 0, 0, ?, ?, 'complete', 2001)`, hashA, hashB)
 
 	var bedrooms sql.NullInt64
@@ -287,16 +376,22 @@ func TestObservationPreservesAbsentVersusZeroAndHashesShareOneDetail(t *testing.
 		t.Fatalf("present zero optional numerics were erased: bedrooms=%v land=%v", bedrooms, landSize)
 	}
 
-	var rawObservation, metadataObservation string
-	if err := db.QueryRow(`SELECT s.detail_observation_id, s.detail_observation_id
+	var observationID, decodedHash, rawHash, metadataHash string
+	if err := db.QueryRow(`SELECT f.observation_id, f.decoded_sha256,
+		link.raw_body_artifact_sha256, link.metadata_artifact_sha256
 		FROM listing_snapshots s
-		JOIN artifacts raw ON raw.sha256 = s.raw_body_artifact_sha256
-		JOIN artifacts metadata ON metadata.sha256 = s.metadata_artifact_sha256
-		WHERE s.snapshot_id = 'snapshot-1'`).Scan(&rawObservation, &metadataObservation); err != nil {
+		JOIN detail_observation_artifacts link
+			ON link.detail_observation_id = s.detail_observation_id
+			AND link.raw_body_artifact_sha256 = s.raw_body_artifact_sha256
+			AND link.metadata_artifact_sha256 = s.metadata_artifact_sha256
+		JOIN fetch_observations f ON f.observation_id = link.detail_observation_id
+		JOIN artifacts raw ON raw.sha256 = link.raw_body_artifact_sha256
+		JOIN artifacts metadata ON metadata.sha256 = link.metadata_artifact_sha256
+		WHERE s.snapshot_id = 'snapshot-1'`).Scan(&observationID, &decodedHash, &rawHash, &metadataHash); err != nil {
 		t.Fatal(err)
 	}
-	if rawObservation != "observation-1" || metadataObservation != rawObservation {
-		t.Fatalf("raw/metadata hashes do not link one detail observation: %q and %q", rawObservation, metadataObservation)
+	if observationID != "observation-1" || rawHash != decodedHash || rawHash != hashA || metadataHash != hashB {
+		t.Fatalf("wrong observation/artifact provenance: observation=%q decoded=%q raw=%q metadata=%q", observationID, decodedHash, rawHash, metadataHash)
 	}
 }
 
@@ -371,11 +466,11 @@ func TestArtifactTargetDeletionCascadesWithoutAutomaticSharedArtifactDelete(t *t
 		VALUES ('exploration-1', ?, 100, 50)`, hashA)
 
 	mustExec(t, db, `DELETE FROM targets WHERE target_id = 'target-1'`)
-	for _, table := range []string{"targets", "exploration_targets", "runs", "fetch_observations", "listing_snapshots", "media_links", "target_media_state"} {
+	for _, table := range []string{"targets", "exploration_targets", "runs", "fetch_observations", "detail_observation_artifacts", "listing_snapshots", "media_links", "target_media_state"} {
 		var count int
 		query := fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s = 'target-1'`, table, map[string]string{
 			"targets": "target_id", "exploration_targets": "target_id", "runs": "target_id",
-			"fetch_observations": "target_id", "listing_snapshots": "source",
+			"fetch_observations": "target_id", "detail_observation_artifacts": "target_id", "listing_snapshots": "source",
 			"media_links": "target_id", "target_media_state": "target_id",
 		}[table])
 		if table == "listing_snapshots" {
@@ -424,6 +519,117 @@ func TestObservationMediaStateIsStableAcrossImmutableObservationLinks(t *testing
 	}
 	if links != 2 || states != 1 {
 		t.Fatalf("stable resume identity lost: links=%d states=%d, want 2 and 1", links, states)
+	}
+}
+
+func TestOpenRootReplacementNeverCreatesOutsideLedger(t *testing.T) {
+	rootPath := newPrivateRootPath(t)
+	root, err := openTestRoot(rootPath, rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	movedPath := replaceLedgerRoot(t, rootPath)
+
+	db, err := Open(root)
+	if err != nil {
+		t.Fatalf("Open with renamed root: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+	if err := db.WriteTx(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO targets (
+			target_id, source, listing_id, requested_url, canonical_url, active, expect_photos, expect_floorplan
+		) VALUES ('pinned-open', 'rea', 'pinned-open', 'private', 'private', 1, 1, 0)`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Checkpoint(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	assertReplacementRootEmpty(t, rootPath)
+	assertPrivateRegularFile(t, filepath.Join(movedPath, "ledger.sqlite"))
+}
+
+func TestLedgerRootReplacementDuringActiveWriteAndCheckpointStaysPinned(t *testing.T) {
+	db, _, rootPath := newTestLedger(t)
+	if err := db.WriteTx(context.Background(), func(tx *sql.Tx) error {
+		movedPath := replaceLedgerRoot(t, rootPath)
+		if _, err := tx.Exec(`INSERT INTO targets (
+			target_id, source, listing_id, requested_url, canonical_url, active, expect_photos, expect_floorplan
+		) VALUES ('pinned-active', 'rea', 'pinned-active', 'private', 'private', 1, 1, 0)`); err != nil {
+			return err
+		}
+		assertReplacementRootEmpty(t, rootPath)
+		assertPrivateRegularFile(t, filepath.Join(movedPath, "ledger.sqlite-wal"))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Checkpoint(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	assertReplacementRootEmpty(t, rootPath)
+}
+
+func TestLedgerRootReplacementBeforeReopenAndCheckpointStaysPinned(t *testing.T) {
+	db, _, rootPath := newTestLedger(t)
+	seedTarget(t, db, "target-before-replacement", "rea")
+
+	// Force the next operation to construct a new SQLite connection. Otherwise
+	// an already-open descriptor could hide a path/root split in this test.
+	db.SetMaxIdleConns(0)
+	if _, err := db.Exec(`SELECT 1`); err != nil {
+		t.Fatal(err)
+	}
+	movedPath := replaceLedgerRoot(t, rootPath)
+	db.SetMaxIdleConns(1)
+	if err := db.WriteTx(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO targets (
+			target_id, source, listing_id, requested_url, canonical_url, active, expect_photos, expect_floorplan
+		) VALUES ('target-after-replacement', 'domain', 'target-after-replacement', 'private', 'private', 1, 1, 0)`)
+		return err
+	}); err != nil {
+		t.Fatalf("reopened SQLite connection escaped the pinned root: %v", err)
+	}
+	if err := db.Checkpoint(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	assertReplacementRootEmpty(t, rootPath)
+	var count int
+	if err := db.QueryRow(`SELECT count(*) FROM targets`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("pinned ledger target count = %d, want 2", count)
+	}
+	assertPrivateRegularFile(t, filepath.Join(movedPath, "ledger.sqlite"))
+}
+
+func replaceLedgerRoot(t *testing.T, rootPath string) string {
+	t.Helper()
+	movedPath := rootPath + "-original"
+	if err := os.Rename(rootPath, movedPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(rootPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return movedPath
+}
+
+func assertReplacementRootEmpty(t *testing.T, rootPath string) {
+	t.Helper()
+	entries, err := os.ReadDir(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		names := make([]string, 0, len(entries))
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		t.Fatalf("replacement root was read or modified: %v", names)
 	}
 }
 
@@ -554,14 +760,6 @@ func newPrivateRootPath(t *testing.T) string {
 	return path
 }
 
-func ledgerRootPath(t *testing.T, db *DB) string {
-	t.Helper()
-	if db.rootPath == "" {
-		t.Fatal("ledger did not retain its descriptor-verified private root path for the second-writer test")
-	}
-	return db.rootPath
-}
-
 func assertPrivateRegularFile(t *testing.T, path string) {
 	t.Helper()
 	info, err := os.Lstat(path)
@@ -672,15 +870,24 @@ func seedArtifact(t *testing.T, db *DB, hash string) {
 
 func seedSnapshot(t *testing.T, db *DB, snapshotID, observationID, rawHash, metadataHash string) {
 	t.Helper()
+	var targetID, source, listingID string
+	if err := db.QueryRow(`SELECT f.target_id, target.source, target.listing_id
+		FROM fetch_observations f JOIN targets target ON target.target_id = f.target_id
+		WHERE f.observation_id = ?`, observationID).Scan(&targetID, &source, &listingID); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `INSERT INTO detail_observation_artifacts (
+		detail_observation_id, target_id, raw_body_artifact_sha256, metadata_artifact_sha256
+	) VALUES (?, ?, ?, ?)`, observationID, targetID, rawHash, metadataHash)
 	mustExec(t, db, `INSERT INTO listing_snapshots (
-		snapshot_id, source, listing_id, listing_pk, parser_version, detail_observation_id,
+		snapshot_id, target_id, source, listing_id, listing_pk, parser_version, detail_observation_id,
 		display_address, suburb, state, postcode, property_type,
 		bedrooms, bathrooms, car_spaces, land_size_sqm, building_size_sqm, latitude, longitude,
 		raw_body_artifact_sha256, metadata_artifact_sha256, media_discovery, observed_at_unix_ms
-	) VALUES (?, 'rea', 'listing-target-1', NULL, 'parser-v1', ?,
+	) VALUES (?, ?, ?, ?, NULL, 'parser-v1', ?,
 		'private-address', 'private-suburb', 'VIC', '3000', 'house',
 		NULL, NULL, NULL, NULL, NULL, NULL, NULL, ?, ?, 'complete', 2000)`,
-		snapshotID, observationID, rawHash, metadataHash)
+		snapshotID, targetID, source, listingID, observationID, rawHash, metadataHash)
 }
 
 func seedFinalizationPair(t *testing.T, db *DB) {

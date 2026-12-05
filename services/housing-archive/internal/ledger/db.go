@@ -9,8 +9,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"path/filepath"
-	"unsafe"
 
 	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/privatefs"
 	_ "github.com/mattn/go-sqlite3"
@@ -29,22 +27,32 @@ var errUnsafeLedger = errors.New("unsafe private ledger file")
 // leaving the privatefs.Root open.
 type DB struct {
 	*sql.DB
-	rootFD   int
-	rootPath string
+	rootDir *os.File
+	vfs     *privateVFS
 }
 
 // Open creates or opens ledger.sqlite without following ledger or sidecar
-// symlinks. The private root remains pinned for the handle's lifetime, and every
-// safety check is relative to that descriptor.
+// symlinks. SQLite uses only virtual ledger names resolved by a VFS relative to
+// this duplicated root descriptor; diagnostic root paths never reach SQLite.
 func Open(root *privatefs.Root) (_ *DB, resultErr error) {
-	rootFD, rootPath, err := privateRootDescriptor(root)
+	rootDir, err := root.Duplicate()
 	if err != nil {
 		return nil, err
 	}
+	rootFD := int(rootDir.Fd())
+	var sqlDB *sql.DB
+	var vfs *privateVFS
 	defer func() {
-		if resultErr != nil {
-			_ = unix.Close(rootFD)
+		if resultErr == nil {
+			return
 		}
+		if sqlDB != nil {
+			_ = sqlDB.Close()
+		}
+		if vfs != nil {
+			_ = vfs.close()
+		}
+		_ = rootDir.Close()
 	}()
 
 	if err := prepareLedger(rootFD); err != nil {
@@ -53,25 +61,27 @@ func Open(root *privatefs.Root) (_ *DB, resultErr error) {
 	if err := checkLedgerFiles(rootFD); err != nil {
 		return nil, err
 	}
+	vfs, err = registerPrivateVFS(rootFD)
+	if err != nil {
+		return nil, err
+	}
 
-	ledgerURI := &url.URL{Scheme: "file", Path: filepath.Join(rootPath, ledgerName)}
+	ledgerURI := &url.URL{Scheme: "file", Path: "/" + ledgerName}
 	query := ledgerURI.Query()
 	query.Set("_txlock", "immediate")
 	query.Set("_foreign_keys", "on")
 	query.Set("_busy_timeout", "5000")
 	query.Set("_secure_delete", "on")
 	query.Set("_journal_mode", "wal")
+	query.Set("vfs", vfs.name)
 	ledgerURI.RawQuery = query.Encode()
-	sqlDB, err := sql.Open("sqlite3", ledgerURI.String())
+	sqlDB, err = sql.Open("sqlite3", ledgerURI.String())
 	if err != nil {
 		return nil, fmt.Errorf("open private SQLite ledger: %w", err)
 	}
 	sqlDB.SetMaxOpenConns(1)
 	sqlDB.SetMaxIdleConns(1)
-	closeOnError := func(err error) (*DB, error) {
-		_ = sqlDB.Close()
-		return nil, err
-	}
+	closeOnError := func(err error) (*DB, error) { return nil, err }
 
 	ctx := context.Background()
 	if err := sqlDB.PingContext(ctx); err != nil {
@@ -114,7 +124,7 @@ func Open(root *privatefs.Root) (_ *DB, resultErr error) {
 		return closeOnError(err)
 	}
 
-	return &DB{DB: sqlDB, rootFD: rootFD, rootPath: rootPath}, nil
+	return &DB{DB: sqlDB, rootDir: rootDir, vfs: vfs}, nil
 }
 
 // WriteTx runs one BEGIN IMMEDIATE transaction. The mattn driver's _txlock
@@ -128,6 +138,11 @@ func (db *DB) WriteTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	if err := db.checkLedgerFiles(); err != nil {
 		return err
 	}
+	rootFD := int(db.rootDir.Fd())
+	if err := unix.Flock(rootFD, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		return fmt.Errorf("private ledger writer busy: %w", err)
+	}
+	defer func() { _ = unix.Flock(rootFD, unix.LOCK_UN) }()
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin immediate ledger write: %w", err)
@@ -168,7 +183,8 @@ func (db *DB) Checkpoint(ctx context.Context) error {
 	return db.checkLedgerFiles()
 }
 
-// Close closes SQLite before releasing the duplicated root descriptor.
+// Close closes SQLite before unregistering its VFS and releasing the
+// duplicated root descriptor.
 func (db *DB) Close() error {
 	if db == nil {
 		return nil
@@ -177,11 +193,17 @@ func (db *DB) Close() error {
 	if db.DB != nil {
 		err = db.DB.Close()
 	}
-	if db.rootFD >= 0 {
-		if closeErr := unix.Close(db.rootFD); err == nil && closeErr != nil {
+	if db.vfs != nil {
+		if closeErr := db.vfs.close(); err == nil && closeErr != nil {
 			err = closeErr
 		}
-		db.rootFD = -1
+		db.vfs = nil
+	}
+	if db.rootDir != nil {
+		if closeErr := db.rootDir.Close(); err == nil && closeErr != nil {
+			err = closeErr
+		}
+		db.rootDir = nil
 	}
 	return err
 }
@@ -252,10 +274,10 @@ func prepareLedger(rootFD int) error {
 }
 
 func (db *DB) checkLedgerFiles() error {
-	if db == nil || db.rootFD < 0 {
+	if db == nil || db.rootDir == nil {
 		return errors.New("private ledger is closed")
 	}
-	return checkLedgerFiles(db.rootFD)
+	return checkLedgerFiles(int(db.rootDir.Fd()))
 }
 
 func checkLedgerFiles(rootFD int) error {
@@ -308,32 +330,4 @@ func requirePrivateLedgerStat(stat *unix.Stat_t) error {
 		return errUnsafeLedger
 	}
 	return nil
-}
-
-// These layouts mirror privatefs.Root and its descriptor holder. Root
-// intentionally exports no configurable path or raw descriptor API; the ledger
-// needs the pinned descriptor for relative file checks and its canonical name
-// for SQLite. Both packages are internal and change together.
-type rootDescriptorLayout struct {
-	directory *directoryDescriptorLayout
-}
-
-type directoryDescriptorLayout struct {
-	file *os.File
-	name string
-}
-
-func privateRootDescriptor(root *privatefs.Root) (int, string, error) {
-	if root == nil {
-		return -1, "", errors.New("nil private archive root")
-	}
-	pinned := (*rootDescriptorLayout)(unsafe.Pointer(root)).directory
-	if pinned == nil || pinned.file == nil || pinned.name == "" {
-		return -1, "", errors.New("invalid private archive root descriptor")
-	}
-	duplicated, err := unix.FcntlInt(pinned.file.Fd(), unix.F_DUPFD_CLOEXEC, 0)
-	if err != nil {
-		return -1, "", fmt.Errorf("duplicate private archive root descriptor: %w", err)
-	}
-	return duplicated, pinned.name, nil
 }
