@@ -6,6 +6,7 @@ A failed push can leave valid remote manifests. Inspect every immutable tag
 before a single retry; unknown registry state must remain a failure.
 """
 from __future__ import annotations
+import hashlib
 import json
 import os
 import re
@@ -170,22 +171,147 @@ def verify(targets: dict[str, str], metadata: dict, run=command) -> None:
             raise PublishError(f'{name}: remote tag does not match this bake output.')
         print(f'publication target={name} verified=true', flush=True)
 
-def publish_batch(batch: str, registry: str, image_tag: str, run, sleep) -> None:
+# --- Reuse of an image whose inputs have not changed -------------------------
+#
+# Every image was rebuilt and uploaded on every deploy, whatever the commit
+# touched: the three Python images and take-writer on 34 of 37 merges that
+# changed none of their files (2026-11-21 to 12-05), over a 25 Mbps line.
+#
+# With PUBLISH_REUSE=1 a target's inputs are fingerprinted and the published
+# image is tagged `src-<fingerprint>` beside its release tag. A later deploy
+# with the same fingerprint points its release tag at that digest in the
+# registry and builds nothing. The fingerprint covers:
+#   - the target's bake definition (Dockerfile path, target, args, platforms,
+#     contexts), without its tags;
+#   - the git tree of every build context at HEAD, so every tracked file the
+#     build can read, the Dockerfile included;
+#   - the ISO week, so a base image tag that moved (alpine:3.19, an apt-get
+#     update) is picked up within a week at the latest.
+# Anything not provable falls back to building: a context that is not a clean
+# tracked directory, a registry answer that is not a plain "present", a
+# registry-side tag whose digest differs from the image it was made from.
+REUSE_TAG = re.compile(r'^src-[0-9a-f]{32}$')
+
+
+def git_tree(path: str, run=command) -> str | None:
+    """The git tree id of a tracked directory at HEAD, or None when the build
+    could read something HEAD does not hold (untracked or modified files)."""
+    code, status = run(['git', 'status', '--porcelain', '--ignored=no', '--', path], timeout=60)
+    if code or status.strip():
+        return None
+    code, tree = run(['git', 'rev-parse', '--verify', '--quiet', f'HEAD:{path}'], timeout=30)
+    tree = tree.strip()
+    if code or not re.fullmatch(r'[0-9a-f]{40,64}', tree):
+        return None
+    return tree
+
+
+def fingerprint(target: dict, week: str, run=command) -> str | None:
+    """The reuse tag for one bake target, or None when its inputs cannot all be
+    pinned to tracked content."""
+    # Tags name the release; the cache settings name where layers are kept.
+    # Neither changes what is built.
+    definition = {key: value for key, value in target.items() if key not in ('tags', 'cache-from', 'cache-to')}
+    contexts = [target.get('context') or '.', *(target.get('contexts') or {}).values()]
+    trees = []
+    for context in contexts:
+        if not isinstance(context, str) or '://' in context or context.startswith('target:'):
+            return None
+        tree = git_tree(os.path.normpath(context), run)
+        if tree is None:
+            return None
+        trees.append(tree)
+    material = json.dumps({'definition': definition, 'trees': trees, 'week': week}, sort_keys=True)
+    return 'src-' + hashlib.sha256(material.encode()).hexdigest()[:32]
+
+
+def retag(source: str, tags: list[str], run=command) -> bool:
+    """Point tags at an existing image in the registry. No layer is uploaded."""
+    args = ['docker', 'buildx', 'imagetools', 'create']
+    for tag in tags:
+        args += ['--tag', tag]
+    code, _ = run([*args, source], timeout=120)
+    return code == 0
+
+
+def reuse_published(plan: dict, targets: dict[str, str], registry: str, week: str, run=command) -> dict[str, str | None]:
+    """Reuse every target whose fingerprint is already published. Returns each
+    target's reuse tag (None: no fingerprint) for the targets still to build."""
+    to_build: dict[str, str | None] = {}
+    for name, release in targets.items():
+        target = plan['target'][name]
+        try:
+            tag = fingerprint(target, week, run)
+        except PublishError:
+            tag = None
+        to_build[name] = tag
+        if tag is None:
+            print(f'publication target={name} reuse=no reason=inputs-not-pinned', flush=True)
+            continue
+        try:
+            digest = inspect_tag(f'{registry}/{name}:{tag}', run)
+        except PublishError:
+            print(f'publication target={name} reuse=no reason=registry-inconclusive', flush=True)
+            continue
+        if digest is None:
+            print(f'publication target={name} reuse=no reason=inputs-changed', flush=True)
+            continue
+        wanted = [t for t in target.get('tags', []) if isinstance(t, str)]
+        try:
+            ok = (release in wanted and retag(f'{registry}/{name}@{digest}', wanted, run)
+                  and all(inspect_tag(t, run) == digest for t in wanted))
+        except PublishError:
+            ok = False
+        if not ok:
+            # The release tag may now point at the reused digest or not exist;
+            # the build below publishes it either way.
+            print(f'publication target={name} reuse=no reason=retag-unverified', flush=True)
+            continue
+        del to_build[name]
+        print(f'publication target={name} reuse=yes verified=true', flush=True)
+    return to_build
+
+
+def record_reuse_tags(to_build: dict[str, str | None], metadata: dict, registry: str, run=command) -> None:
+    """Tag what was just built with its fingerprint. Best effort: a tag that is
+    not written costs the next deploy a rebuild, never a wrong image."""
+    for name, tag in to_build.items():
+        digest = metadata.get(name, {}).get('containerimage.digest')
+        if tag is None or not REUSE_TAG.fullmatch(tag) or not isinstance(digest, str) or not DIGEST.fullmatch(digest):
+            continue
+        if not retag(f'{registry}/{name}@{digest}', [f'{registry}/{name}:{tag}'], run):
+            print(f'publication target={name} reuse-tag=not-written', flush=True)
+
+
+def publish_batch(batch: str, registry: str, image_tag: str, run, sleep, reuse: bool = False, week: str = '') -> None:
     bake = ['docker', 'buildx', 'bake', '--file', BAKE_FILE, '--builder', BUILDER]
     # Quiet progress keeps Buildx diagnostics out of the JSON response.
     code, raw = run([*bake, '--progress', 'quiet', '--print', batch], timeout=60)
     if code:
         raise PublishError(f'{batch}: unable to inspect the bake graph.')
     try:
-        targets = targets_from_plan(json.loads(raw), registry, image_tag)
+        plan = json.loads(raw)
+        targets = targets_from_plan(plan, registry, image_tag)
     except ValueError as exc:
         raise PublishError(f'{batch}: bake configuration was not valid JSON.') from exc
+    to_build: dict[str, str | None] = {}
+    # The batch name is built when nothing is reused, as before. A subset is
+    # named target by target.
+    selection = [batch]
+    if reuse:
+        to_build = reuse_published(plan, targets, registry, week, run)
+        if not to_build:
+            print(f'publication batch={batch} reused={len(targets)} built=0', flush=True)
+            return
+        if len(to_build) < len(targets):
+            selection = sorted(to_build)
+            targets = {name: targets[name] for name in selection}
     with tempfile.TemporaryDirectory(prefix='shorted-publish-') as directory:
         for attempt in (1, 2):
             metadata_path = Path(directory) / f'metadata-{attempt}.json'
             print(f'publication batch={batch} attempt={attempt}/2 targets={len(targets)} builder={BUILDER}', flush=True)
             code, log = run([*bake, '--push', '--progress', 'plain',
-                             '--metadata-file', str(metadata_path), batch],
+                             '--metadata-file', str(metadata_path), *selection],
                             timeout=batch_timeout(os.environ.get('PUBLISH_BATCH_TIMEOUT_SECONDS')), stream=True)
             if code == 0:
                 try:
@@ -193,6 +319,7 @@ def publish_batch(batch: str, registry: str, image_tag: str, run, sleep) -> None
                 except (OSError, ValueError) as exc:
                     raise PublishError(f'{batch}: bake succeeded without readable publication metadata.') from exc
                 verify(targets, metadata, run)
+                record_reuse_tags(to_build, metadata, registry, run)
                 return
             if attempt == 2 or not retryable(log):
                 raise PublishError(f'{batch}: image publication failed; no further automatic attempt is allowed.')
@@ -201,18 +328,22 @@ def publish_batch(batch: str, registry: str, image_tag: str, run, sleep) -> None
             sleep(10)
 
 
-def publish(registry: str, image_tag: str, batches: list[str], run=command, sleep=time.sleep) -> None:
+def publish(registry: str, image_tag: str, batches: list[str], run=command, sleep=time.sleep,
+            reuse: bool = False, week: str = '') -> None:
     if not registry or not image_tag or image_tag == 'latest' or any(c.isspace() for c in registry + image_tag):
         raise PublishError('REGISTRY and an exact non-latest IMAGE_TAG are required.')
     if not batches or any(not re.fullmatch(r'[a-z][a-z0-9-]*', batch) for batch in batches):
         raise PublishError('At least one named bake batch is required.')
+    if reuse and not re.fullmatch(r'\d{4}-W\d{2}', week):
+        raise PublishError('Image reuse needs the ISO week of this publication.')
     for batch in batches:
-        publish_batch(batch, registry, image_tag, run, sleep)
+        publish_batch(batch, registry, image_tag, run, sleep, reuse, week)
 
 
 if __name__ == '__main__':
     try:
-        publish(os.environ.get('REGISTRY', ''), os.environ.get('IMAGE_TAG', ''), sys.argv[1:])
+        publish(os.environ.get('REGISTRY', ''), os.environ.get('IMAGE_TAG', ''), sys.argv[1:],
+                reuse=os.environ.get('PUBLISH_REUSE') == '1', week=time.strftime('%G-W%V', time.gmtime()))
     except PublishError as exc:
         print(f'::error::{exc}', file=sys.stderr)
         sys.exit(1)
