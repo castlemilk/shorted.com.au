@@ -64,8 +64,9 @@ test("the override grant is run.developer on THIS job only, and the job is not i
   assert.doesNotMatch(runnableMap, /shorted_job_alerts_replay/);
 });
 
-test("the secrets are the ones the evaluator reads, and the database comes the usual way", () => {
-  assert.match(job, /DATABASE_URL\s+=\s+"DATABASE_URL"/);
+test("the evaluator uses its dedicated database login, trusted CA and delivery secrets", () => {
+  assert.match(job, /DATABASE_URL\s+=\s+"shorted-alerts-replay-db-url"/);
+  assert.match(job, /database_ca_secret\s+=\s+"shorted-database-root-ca"/);
   for (const name of ["RESEND_API_KEY", "INTERNAL_SERVICE_SECRET", "UNSUBSCRIBE_SECRET"]) {
     assert.match(job, new RegExp(`${name}\\s+=\\s+"${name}"`));
   }
