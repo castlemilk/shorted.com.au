@@ -100,7 +100,7 @@ fi
         self.assertEqual(1, code)
         self.assertEqual(["old"], deletes)
         self.assertIn("gcloud delete returned PERMISSION_DENIED", output)
-        self.assertIn("digest is still listed", output)
+        self.assertIn("outcome remains unconfirmed", output)
         self.assertNotIn("Cleanup complete", output)
 
     def test_stalled_delete_stops_with_outcome_unconfirmed(self):

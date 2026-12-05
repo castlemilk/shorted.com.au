@@ -101,8 +101,8 @@ class Pruner:
     def reconcile_delete(self, pkg, digest, reason):
         self.failed += 1
         image = f"{pkg}@{digest}"
-        outcome = {False: "digest is no longer listed", True: "digest is still listed"}.get(
-            self.listed(pkg, digest), "outcome remains unconfirmed")
+        # Still listed is not an answer either: the delete may be in progress.
+        outcome = "digest is no longer listed" if self.listed(pkg, digest) is False else "outcome remains unconfirmed"
         raise CleanupStopped(f"{reason} for {image}; {outcome}. Review before rerunning cleanup.")
 
     def denied_but_gone(self, pkg, digest):
