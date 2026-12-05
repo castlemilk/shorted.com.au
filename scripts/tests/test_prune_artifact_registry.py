@@ -33,7 +33,8 @@ if [ "$1" = auth ]; then
     echo fixture-token
 elif [ "$4" = delete ]; then
     case "$SCENARIO" in
-        blocked) echo "ERROR: PERMISSION_DENIED: waiting for operations/123" >&2; exit 1 ;;
+        blocked) echo "ERROR: PERMISSION_DENIED: waiting for operations/123" >&2; : > "$CALLS.gone.${5##*@}"; exit 1 ;;
+        refused) echo "ERROR: PERMISSION_DENIED: artifactregistry.versions.delete" >&2; exit 1 ;;
         stalled) exec sleep 10 ;;
         failed) echo "request failed" >&2; exit 1 ;;
     esac
@@ -41,13 +42,15 @@ elif [ "$5" = "registry.example/project/repo/package" ]; then
     printf '[{"version":"protected","updateTime":"5"},
         {"version":"protected-child","tags":["unused-tag"]},
         {"version":"tagged-parent","updateTime":"4"},
-        {"version":"tagged-child","tags":["live-child"]},
-        {"version":"old-child"},
-        {"version":"older","updateTime":"2"}'
-    if [ "$SCENARIO" != blocked ] || [ ! -f "$CALLS.listed" ]; then
-        printf ',{"version":"old","updateTime":"3"}'
-    fi
-    : > "$CALLS.listed"
+        {"version":"tagged-child","tags":["live-child"]}'
+    for version in old-child older old; do
+        [ -f "$CALLS.gone.$version" ] && continue
+        case "$version" in
+            old) printf ',{"version":"old","updateTime":"3"}' ;;
+            older) printf ',{"version":"older","updateTime":"2"}' ;;
+            *) printf ',{"version":"%s"}' "$version" ;;
+        esac
+    done
     printf ']\\n'
 else
     printf '[{"package":"%s/package"}]\\n' "$5"
@@ -71,6 +74,7 @@ fi
                 }),
                 patch.object(sys, "argv", [str(SCRIPT), REGISTRY, str(in_use)]),
                 patch.object(pruner, "GCLOUD_TIMEOUT_SECONDS", 0.5),
+                patch.object(pruner, "DENIED_RECHECK_WAITS", (0.01, 0.01)),
                 patch.object(pruner, "manifest", side_effect=lambda _, digest, __: ("", children.get(digest, []))),
                 contextlib.redirect_stdout(output),
             ):
@@ -83,11 +87,20 @@ fi
             deletes = [cmd.split()[4].rsplit("@", 1)[1] for cmd in commands if "images delete " in cmd]
             return exit_code, output.getvalue(), deletes
 
-    def test_permission_denial_reconciles_absence_then_stops(self):
+    def test_a_denied_delete_the_registry_no_longer_lists_is_a_delete(self):
         code, output, deletes = self.run_cleanup("blocked")
+        self.assertEqual(0, code)
+        self.assertEqual(["old", "old-child", "older"], deletes, "the run goes on to the rest")
+        self.assertEqual(3, output.count("the registry no longer lists it"))
+        self.assertIn("Cleanup complete: deleted 3 manifests, 0 failed", output)
+        self.assertIn("::notice::3 deletes were confirmed from the listing", output)
+
+    def test_a_denied_delete_that_is_still_listed_stops_the_run(self):
+        code, output, deletes = self.run_cleanup("refused")
         self.assertEqual(1, code)
         self.assertEqual(["old"], deletes)
-        self.assertIn("no longer listed", output)
+        self.assertIn("gcloud delete returned PERMISSION_DENIED", output)
+        self.assertIn("outcome remains unconfirmed", output)
         self.assertNotIn("Cleanup complete", output)
 
     def test_stalled_delete_stops_with_outcome_unconfirmed(self):
