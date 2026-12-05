@@ -176,7 +176,7 @@ test("preflight computes the existing event outputs and validates repository sec
       const result = spawnSync("bash", ["-e", "-c", determine.run], {
         encoding: "utf8",
         env: {
-          PATH: process.env.PATH, GITHUB_OUTPUT: output, GITHUB_SHA: sha,
+          HOME: directory, PATH: process.env.PATH, GITHUB_OUTPUT: output, GITHUB_SHA: sha,
           EVENT_NAME: event, PR_NUMBER: "1015", PR_HEAD_SHA: head, RELEASE_TAG: "v2.7.12",
         },
       });
@@ -186,7 +186,7 @@ test("preflight computes the existing event outputs and validates repository sec
         environment: "prod", "image-tag": tag, "commit-sha": commit,
       });
       for (const missing of [null, ...required]) {
-        const env = { PATH: process.env.PATH, ENVIRONMENT: outputs.environment, ...secretValues };
+        const env = { HOME: directory, PATH: process.env.PATH, ENVIRONMENT: outputs.environment, ...secretValues };
         if (missing) delete env[missing];
         const validation = spawnSync("bash", ["-e", "-c", validate.run], { encoding: "utf8", env });
         assert.equal(validation.status, missing ? 1 : 0, validation.stdout + validation.stderr);
@@ -660,7 +660,7 @@ function runSyncStep(jobName, stepName, verdict) {
     `#!/usr/bin/env bash\necho "$*|$(cat)" >> "${validatorLog}"\necho "gemini key stub: ${verdict.label}"\nexit ${verdict.rc}\n`,
   );
   const stepDef = step(jobName, stepName);
-  const env = { PATH: process.env.PATH, GITHUB_WORKSPACE: dir };
+  const env = { HOME: dir, PATH: process.env.PATH, GITHUB_WORKSPACE: dir };
   for (const [key, value] of Object.entries({
       ...workflow.env, ...workflow.jobs[jobName].env, ...stepDef.env,
     })) {

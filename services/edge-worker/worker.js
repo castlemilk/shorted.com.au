@@ -365,6 +365,17 @@ const HOUSING_OVERVIEW_PATH = "/shorts.v1alpha1.HousingService/GetHousingOvervie
 const worker = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // The WAF has consumed this private navigation proof. Keep the public
+    // stock URL canonical for the origin and for normal cache accounting.
+    if (url.hostname === FRONTEND_HOST && url.pathname === "/shorts/BHP" &&
+        /^\?__shorted_browser=[a-f0-9]{64}$/.test(url.search)) {
+      url.search = "";
+      request = new Request(url, request);
+    }
+    if (request.headers.has("x-shorted-browser-proof")) {
+      request = new Request(request);
+      request.headers.delete("x-shorted-browser-proof");
+    }
     const path = url.pathname;
     const hostname = url.hostname;
     const started = Date.now();

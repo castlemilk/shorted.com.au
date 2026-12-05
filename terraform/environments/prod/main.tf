@@ -1921,6 +1921,11 @@ module "edge" {
   api_rate_limit_requests    = 60
   search_rate_limit_requests = 20
 
+  browser_smoke_verifier = {
+    sha256     = "4b4ddb7c264ccb501d023b673c6edc0c20bd924c22313bbb64a50686481335e2"
+    expires_at = 1804216860
+  }
+
   rate_limit_testing_bypass_secret      = var.rate_limit_testing_bypass_secret
   rate_limit_testing_bypass_header_name = var.rate_limit_testing_bypass_header_name
   rate_limit_testing_bypass_user_agent  = var.rate_limit_testing_bypass_user_agent

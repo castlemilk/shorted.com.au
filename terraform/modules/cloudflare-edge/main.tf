@@ -532,7 +532,7 @@ resource "cloudflare_workers_cron_trigger" "prewarm" {
 
 # Only the published stock and state/suburb social cards have this origin
 # contract. Stock metadata also publishes a short p= data version. It stays
-  # in the default cache key. Next navigation and session-bearing requests keep the
+# in the default cache key. Next navigation and session-bearing requests keep the
 # HTML bypass. Cloudflare wildcards can span slashes, so bound path depth.
 locals {
   social_card_request = trimspace(<<-EXPR
@@ -893,8 +893,57 @@ resource "cloudflare_ruleset" "response_header_transforms" {
 # rewrites see it. These paths are app-owned API surfaces; keep managed WAF
 # intact, and let only trusted E2E/load-test probes skip rate limiting.
 
+locals {
+  browser_smoke_request = <<-EOT
+    ssl and http.host eq "shorted.com.au" and http.request.method eq "GET"
+    and raw.http.request.uri.path eq "/shorts/BHP" and http.request.uri.path eq "/shorts/BHP"
+    and raw.http.request.uri.query eq ""
+    and len(http.request.headers["x-shorted-browser-proof"]) eq 1
+    and len(http.request.headers["x-shorted-browser-proof"][0]) eq 64
+  EOT
+}
+
+# sha256 is available in rewrite expressions. The firewall compares the
+# resulting fingerprint and also requires the original query to be empty.
+resource "cloudflare_ruleset" "browser_smoke_verifier" {
+  count   = var.waf_enabled && var.browser_smoke_verifier != null ? 1 : 0
+  zone_id = var.cloudflare_zone_id
+  name    = "shorted-browser-identity"
+  kind    = "zone"
+  phase   = "http_request_transform"
+  rules = [{
+    ref         = "derive_shorted_browser_fingerprint"
+    description = "Compute the verifier for Shorted's saved BHP browser check"
+    action      = "rewrite"
+    enabled     = true
+    expression  = local.browser_smoke_request
+    action_parameters = {
+      uri = { query = { expression = "concat(\"__shorted_browser=\", encode_hex(sha256(http.request.headers[\"x-shorted-browser-proof\"][0])))" } }
+    }
+  }]
+}
+
+resource "cloudflare_ruleset" "browser_smoke_header" {
+  count   = var.waf_enabled && var.browser_smoke_verifier != null ? 1 : 0
+  zone_id = var.cloudflare_zone_id
+  name    = "shorted-strip-browser-proof"
+  kind    = "zone"
+  phase   = "http_request_late_transform"
+  rules = [{
+    ref         = "strip_shorted_browser_proof"
+    description = "Remove the browser credential before sending requests upstream"
+    action      = "rewrite"
+    enabled     = true
+    expression  = "any(http.request.headers.names[*] eq \"x-shorted-browser-proof\")"
+    action_parameters = {
+      headers = { "x-shorted-browser-proof" = { operation = "remove" } }
+    }
+  }]
+}
+
 resource "cloudflare_ruleset" "app_api_security_skip" {
-  count = var.waf_enabled ? 1 : 0
+  count      = var.waf_enabled ? 1 : 0
+  depends_on = [cloudflare_ruleset.browser_smoke_verifier, cloudflare_ruleset.browser_smoke_header]
 
   zone_id     = var.cloudflare_zone_id
   name        = "shorted-app-api-security-skip"
@@ -902,7 +951,7 @@ resource "cloudflare_ruleset" "app_api_security_skip" {
   kind        = "zone"
   phase       = "http_request_firewall_custom"
 
-  rules = [
+  rules = concat([
     {
       # /api/discord/ is the Discord bot's interactions endpoint: Discord's
       # servers POST every interaction there as an automated client that SBFM
@@ -1113,7 +1162,17 @@ resource "cloudflare_ruleset" "app_api_security_skip" {
         enabled = false
       }
     }
-  ]
+    ], var.browser_smoke_verifier == null ? [] : [{
+      ref         = "shorted_bhp_browser_identity"
+      description = "Recognize Shorted's authenticated BHP browser check in Super Bot Fight Mode"
+      action      = "skip"
+      enabled     = true
+      expression  = "(${trimspace(local.browser_smoke_request)}) and http.request.uri.query eq \"__shorted_browser=${var.browser_smoke_verifier.sha256}\" and http.request.timestamp.sec lt ${var.browser_smoke_verifier.expires_at}"
+      action_parameters = {
+        phases = ["http_request_sbfm"]
+      }
+      logging = { enabled = true }
+  }])
 }
 
 # =============================================================================
