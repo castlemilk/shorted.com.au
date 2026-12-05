@@ -21,15 +21,25 @@ X-Shorted-Build so a deploy can check what is serving.
 
 Inputs, from the environment:
   REGISTRY        <host>/<project>/shorted
-  IMAGE_TAG       this deploy's release tag (check only)
-  IMAGE_DIGESTS   JSON {"<image>": "sha256:..."} from build-images. Empty or
-                  unset means "no digests": tfvars refuses, check expects tags.
+  IMAGE_TAG       this deploy's release tag
+  IMAGE_DIGESTS   JSON {"<image>": "sha256:..."}, the build-images job output.
+
+Where the digests come from. The job output is the first source. The runner
+drops a job output that contains a masked value (any secret of three or more
+characters that happens to occur in it), and an output that silently went
+missing must not turn a pinned deploy into an unpinned one. So when
+IMAGE_DIGESTS is empty, each image's digest is read from the registry instead:
+the digest its release tag <image>:<IMAGE_TAG> names, which build-images has
+just verified. If neither source gives all fourteen, the command fails and the
+deploy stops before Terraform runs. There is no deploy by tag.
 """
 from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 DIGEST = re.compile(r'^sha256:[0-9a-f]{64}$')
 IMAGE = re.compile(r'^[a-z][a-z0-9-]*$')
@@ -80,6 +90,55 @@ def read_digests(raw: str | None) -> dict[str, str]:
     return digests
 
 
+def complete(digests: dict[str, str]) -> dict[str, str]:
+    """All or nothing: a map that lacks one image is refused, so a deploy is
+    never half pinned and never half checked."""
+    missing = sorted(image for image in IMAGE_VARIABLES.values() if image not in digests)
+    if missing:
+        raise Refused('No digest for: ' + ', '.join(missing))
+    return digests
+
+
+def gcloud(args: list[str]) -> tuple[int, str]:
+    try:
+        done = subprocess.run(['gcloud', *args], capture_output=True, text=True, timeout=90)
+    except (OSError, subprocess.TimeoutExpired):
+        return 1, ''
+    return done.returncode, done.stdout
+
+
+def resolve(registry: str, tag: str, run=gcloud) -> dict[str, str]:
+    """Each image's digest as the registry reports it for the release tag."""
+    if not tag or any(c.isspace() for c in tag) or tag == 'latest':
+        raise Refused('IMAGE_TAG is required to read digests from the registry.')
+
+    def one(image: str) -> str:
+        for _ in range(3):
+            code, output = run(['artifacts', 'docker', 'images', 'describe', f'{registry}/{image}:{tag}', '--format=json'])
+            if code:
+                continue
+            try:
+                digest = json.loads(output)['image_summary']['digest']
+            except (ValueError, KeyError, TypeError):
+                continue
+            if isinstance(digest, str) and DIGEST.fullmatch(digest):
+                return digest
+        raise Refused(f'{image}: the registry gave no digest for its release tag.')
+
+    images = list(IMAGE_VARIABLES.values())
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return dict(zip(images, pool.map(one, images)))
+
+
+def digests_from(env, registry: str, run=gcloud, note=print) -> dict[str, str]:
+    """The job output when it arrived, the registry otherwise. Always complete."""
+    digests = read_digests(env.get('IMAGE_DIGESTS'))
+    if digests:
+        return complete(digests)
+    note("::warning::build-images' digest output did not arrive; reading each release tag's digest from the registry.")
+    return complete(resolve(registry, env.get('IMAGE_TAG', ''), run))
+
+
 def registry_from(env) -> str:
     registry = env.get('REGISTRY', '')
     if not registry or any(c.isspace() for c in registry) or '@' in registry:
@@ -88,13 +147,8 @@ def registry_from(env) -> str:
 
 
 def tfvars(registry: str, digests: dict[str, str]) -> dict[str, str]:
-    """Every image variable that is deployed by digest. All or nothing: a map
-    that lacks one image is refused, so a deploy is never half pinned."""
-    if not digests:
-        raise Refused('No image digests were provided.')
-    missing = sorted(image for image in IMAGE_VARIABLES.values() if image not in digests)
-    if missing:
-        raise Refused('No digest for: ' + ', '.join(missing))
+    """Every image variable that is deployed by digest."""
+    complete(digests)
     values = {variable: f'{registry}/{image}@{digests[image]}'
               for variable, image in IMAGE_VARIABLES.items() if image not in BY_TAG}
     values['image_tag'] = digests[IMAGE_TAG_FOLLOWS].removeprefix('sha256:')[:12]
@@ -102,7 +156,9 @@ def tfvars(registry: str, digests: dict[str, str]) -> dict[str, str]:
 
 
 def expected_reference(registry: str, image: str, tag: str, digests: dict[str, str]) -> str:
-    if digests and image not in BY_TAG and image in digests:
+    """What this deploy applied for an image. An image the deploy does not
+    publish (no digest) can only have been deployed by tag."""
+    if image not in BY_TAG and image in digests:
         return f'{registry}/{image}@{digests[image]}'
     return f'{registry}/{image}:{tag}'
 
@@ -111,7 +167,8 @@ def check(rows: str, registry: str, tag: str, digests: dict[str, str], out=print
     """0 when every repository-built service runs what this deploy applied."""
     if not tag or any(c.isspace() for c in tag):
         raise Refused('IMAGE_TAG is required.')
-    out(f'expecting image tag: {tag}' + (f' (and {len(digests)} image digests)' if digests else ''))
+    complete(digests)
+    out(f'expecting {len(digests) - len(BY_TAG)} image digests, and tag {tag} for {", ".join(sorted(BY_TAG))}')
     prefix = registry + '/'
     checked = drift = 0
     for row in rows.splitlines():
@@ -146,10 +203,12 @@ def check(rows: str, registry: str, tag: str, digests: dict[str, str], out=print
     return 0
 
 
-def main(argv: list[str], env=os.environ) -> int:
+def main(argv: list[str], env=os.environ, run=gcloud) -> int:
     try:
         registry = registry_from(env)
-        digests = read_digests(env.get('IMAGE_DIGESTS'))
+        if argv not in (['check'],) and not (argv[:1] == ['tfvars'] and len(argv) == 2):
+            raise Refused('usage: release-image-digests.py tfvars <out.json> | check')
+        digests = digests_from(env, registry, run)
         if argv[:1] == ['tfvars'] and len(argv) == 2:
             values = tfvars(registry, digests)
             # 0600: the file sits beside the saved plan, which is private.
@@ -158,9 +217,7 @@ def main(argv: list[str], env=os.environ) -> int:
                 json.dump(values, handle, indent=1, sort_keys=True)
             print(f'{len(values) - 1} images pinned by digest; {", ".join(sorted(BY_TAG))} stays on its tag')
             return 0
-        if argv == ['check']:
-            return check(sys.stdin.read(), registry, env.get('IMAGE_TAG', ''), digests)
-        raise Refused('usage: release-image-digests.py tfvars <out.json> | check')
+        return check(sys.stdin.read(), registry, env.get('IMAGE_TAG', ''), digests)
     except Refused as exc:
         print(f'::error::{exc}', file=sys.stderr)
         return 1

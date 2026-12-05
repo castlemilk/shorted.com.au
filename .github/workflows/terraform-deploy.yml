@@ -1285,6 +1285,7 @@ jobs:
           TF_VAR_rate_limit_testing_bypass_secret: ${{ secrets.CLOUDFLARE_TESTING_BYPASS_SECRET }}
           TF_VAR_rate_limit_ssr_bypass_secret: ${{ secrets.CLOUDFLARE_SSR_BYPASS_SECRET }}
           REGISTRY: ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted
+          IMAGE_TAG: ${{ needs.determine-environment.outputs.image-tag }}
           IMAGE_DIGESTS: ${{ needs.build-images.outputs.digests }}
         run: |
           { set +x; } 2>/dev/null
@@ -1298,15 +1299,10 @@ jobs:
           # <image>@<digest>, and because it is passed after the tag `-var`
           # lines below it overrides them. An image that did not change keeps
           # its digest, so Terraform changes nothing for it and Cloud Run rolls
-          # no revision. Without digests (an empty build-images output) the
-          # tag lines stand, as they did before.
-          digest_vars=()
-          if [ -n "${IMAGE_DIGESTS:-}" ]; then
-            python3 "$GITHUB_WORKSPACE/scripts/ci/release-image-digests.py" tfvars "$plan_dir/image-digests.tfvars.json"
-            digest_vars=(-var-file="$plan_dir/image-digests.tfvars.json")
-          else
-            echo "::warning::build-images reported no image digests; deploying by tag."
-          fi
+          # no revision. If the job output did not arrive, the script reads the
+          # digests from the registry; if it cannot get all of them it fails
+          # here, before any plan. There is no deploy by tag.
+          python3 "$GITHUB_WORKSPACE/scripts/ci/release-image-digests.py" tfvars "$plan_dir/image-digests.tfvars.json"
           # Save a fresh, refreshed plan using the same release inputs. Neither
           # the plan nor its JSON/logs may be uploaded or printed.
           if ! terraform plan -input=false -out="$plan_dir/release.tfplan" \
@@ -1325,7 +1321,7 @@ jobs:
             -var="report_extractor_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/report-extractor:${{ needs.determine-environment.outputs.image-tag }}" \
             -var="take_writer_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/take-writer:${{ needs.determine-environment.outputs.image-tag }}" \
             -var="image_tag=${{ needs.determine-environment.outputs.image-tag }}" \
-            ${digest_vars[@]+"${digest_vars[@]}"} \
+            -var-file="$plan_dir/image-digests.tfvars.json" \
             >"$plan_dir/plan.log" 2>&1; then
             echo "::error::Release planning failed; apply blocked. Reproduce privately for diagnostics."
             exit 1
@@ -1394,10 +1390,10 @@ jobs:
           set -uo pipefail
           # Every service built from this repository must be running exactly
           # what this deploy applied: the digest build-images published for
-          # its image, or, for the API (and for every image when no digests
-          # were reported), this deploy's tag. The comparison, and the rule
-          # that a query returning no services is a failure, live in
-          # scripts/ci/release-image-digests.py.
+          # its image, or, for the API, this deploy's tag. The comparison, and
+          # the rule that a query returning no services is a failure, live in
+          # scripts/ci/release-image-digests.py, which gets the digests the
+          # same way the apply did.
           gcloud run services list \
             --project "$GCP_PROJECT_ID" --region "$GCP_REGION" \
             --format='value(metadata.name,spec.template.spec.containers[0].image)' 2>/dev/null |
