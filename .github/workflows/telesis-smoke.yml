@@ -21,9 +21,6 @@ jobs:
           package-manager-cache: false
       - name: Prepare verified Telesis client and suite
         shell: bash
-        env:
-          STOCK_API_CHECK: ${{ vars.TELESIS_STOCK_API_CHECK }}
-          STOCK_PAGE_CHECK: ${{ vars.TELESIS_STOCK_PAGE_CHECK }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" != refs/heads/main ]]; then
@@ -39,8 +36,8 @@ jobs:
           node --input-type=module - <<'JS'
           import { writeFileSync } from "node:fs";
           const checks = [
-            { name: "Shorted stock API returns BHP data", id: process.env.STOCK_API_CHECK },
-            { name: "Shorted stock page renders BHP data", id: process.env.STOCK_PAGE_CHECK }
+            { name: "Shorted stock API returns BHP data", id: "ca8922ca-d93d-4f21-a983-2a0078b45fd0" },
+            { name: "Shorted stock page renders BHP data", id: "49e97f65-849b-4d7e-8a9f-cd911c798c68" }
           ];
           writeFileSync("suite.json", JSON.stringify({ checks }));
           JS
