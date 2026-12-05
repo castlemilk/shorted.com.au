@@ -576,6 +576,102 @@ class InconclusiveAnswerTests(unittest.TestCase):
         self.assertEqual(len(calls), 1, 'a tag on another digest is a mismatch, not a reason to ask again')
 
 
+class RegistryTokenTests(unittest.TestCase):
+    def setUp(self):
+        import os
+        self.os = os
+        self.home = tempfile.TemporaryDirectory()
+        self.saved = os.environ.get('DOCKER_CONFIG')
+        os.environ['DOCKER_CONFIG'] = self.home.name
+        os.mkdir(os.path.join(self.home.name, 'cli-plugins'))
+        self.now = 0.0
+        self.tokens = ['ya29.' + 'a' * 40, 'ya29.' + 'b' * 40]
+
+    def tearDown(self):
+        if self.saved is None:
+            self.os.environ.pop('DOCKER_CONFIG', None)
+        else:
+            self.os.environ['DOCKER_CONFIG'] = self.saved
+        self.home.cleanup()
+
+    def token(self, fetch=None):
+        return m.RegistryToken('registry.test', fetch or (lambda: self.tokens.pop(0) if self.tokens else None), lambda: self.now)
+
+    def auth(self, env):
+        import base64
+        config = json.loads(Path(env['DOCKER_CONFIG'], 'config.json').read_text())
+        self.assertEqual(list(config), ['auths'], 'no credential helper in the lookup config')
+        return base64.b64decode(config['auths']['registry.test']['auth']).decode()
+
+    def test_lookups_get_a_private_config_with_the_token_and_the_buildx_plugin(self):
+        import stat
+        t = self.token()
+        with redirect_stdout(io.StringIO()) as out:
+            env = t.environment()
+        self.assertNotEqual(env['DOCKER_CONFIG'], self.home.name)
+        self.assertEqual(self.auth(env), 'oauth2accesstoken:ya29.' + 'a' * 40)
+        self.assertEqual(stat.S_IMODE(self.os.stat(env['DOCKER_CONFIG']).st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(self.os.stat(Path(env['DOCKER_CONFIG'], 'config.json')).st_mode), 0o600)
+        self.assertEqual(self.os.path.realpath(Path(env['DOCKER_CONFIG'], 'cli-plugins')),
+                         self.os.path.realpath(Path(self.home.name, 'cli-plugins')))
+        self.assertEqual(out.getvalue(), '', 'the token is never printed')
+
+    def test_the_token_is_reused_until_it_is_old_then_renewed(self):
+        t = self.token()
+        first = t.environment()
+        self.now = m.TOKEN_RENEW_AFTER - 1
+        self.assertEqual(self.auth(t.environment()), self.auth(first))
+        self.assertEqual(len(self.tokens), 1)
+        self.now = m.TOKEN_RENEW_AFTER + 1
+        self.assertEqual(self.auth(t.environment()), 'oauth2accesstoken:ya29.' + 'b' * 40)
+
+    def test_without_a_token_lookups_use_the_credential_helper(self):
+        self.assertIsNone(self.token(lambda: None).environment())
+        # A token that could not be renewed is not used past its time.
+        t = self.token()
+        self.assertIsNotNone(t.environment())
+        self.tokens.clear()
+        self.now = m.TOKEN_RENEW_AFTER + 1
+        self.assertIsNone(t.environment())
+
+    def test_only_the_lookup_commands_use_the_token(self):
+        seen = []
+        real_popen = m.subprocess.Popen
+
+        class Recorder:
+            def __init__(self, args, **kwargs):
+                seen.append((args, kwargs.get('env')))
+                self.inner = real_popen([sys.executable, '-c', 'pass'], stdout=kwargs['stdout'], stderr=kwargs['stderr'])
+                self.pid = self.inner.pid
+
+            def wait(self, timeout=None):
+                return self.inner.wait(timeout)
+
+        m.subprocess.Popen = Recorder
+        m.REGISTRY_TOKEN = self.token()
+        try:
+            m.command(['docker', 'buildx', 'imagetools', 'inspect', 'registry.test/x:y'], timeout=20)
+            m.command(['docker', 'buildx', 'bake', '--push', 'go-core'], timeout=20)
+            m.command(['git', 'status'], timeout=20)
+        finally:
+            m.subprocess.Popen = real_popen
+            m.REGISTRY_TOKEN = None
+        self.assertIsNotNone(seen[0][1])
+        self.assertNotEqual(seen[0][1]['DOCKER_CONFIG'], self.home.name)
+        self.assertIsNone(seen[1][1], 'the build and push keep the credential helper')
+        self.assertIsNone(seen[2][1])
+
+    def test_only_a_well_formed_token_is_accepted(self):
+        real = m.subprocess.run
+        try:
+            for stdout, code, want in (('ya29.' + 'a' * 40 + '\n', 0, True), ('', 0, False), ('ERROR: not logged in', 0, False),
+                                       ('ya29.' + 'a' * 40, 1, False), ('short', 0, False)):
+                m.subprocess.run = lambda *a, **k: type('Done', (), {'stdout': stdout, 'returncode': code})()
+                self.assertEqual(m.gcloud_access_token() is not None, want, repr(stdout))
+        finally:
+            m.subprocess.run = real
+
+
 class ParallelRegistryTests(unittest.TestCase):
     def test_targets_are_asked_together_and_reported_in_order(self):
         import threading

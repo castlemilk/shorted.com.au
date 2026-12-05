@@ -284,6 +284,9 @@ jobs:
           # built again: its release tag is pointed at that image in the
           # registry (scripts/ci/publish-images.py, "Reuse").
           PUBLISH_REUSE: "1"
+          # One access token for the registry lookups and re-tags, in place of
+          # a gcloud start per call (publish-images.py, "A registry token").
+          PUBLISH_REGISTRY_TOKEN: "1"
           STEALTH_PAT: ${{ secrets.STEALTH_PAT }}
         run: python3 scripts/ci/publish-images.py go-core go-browser enrichment-processor python node-images
 
