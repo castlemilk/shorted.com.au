@@ -1060,9 +1060,11 @@ Obtain explicit approval for the production target. Review a Terraform plan show
 
 Do not run a crawl, enqueue, drain, cache purge, migration, or scheduler change as verification.
 
-- [ ] **Step 3: Deploy BrandBrain backend before releasing the macOS app**
+- [ ] **Step 3: Release the compatibility-tolerant macOS app before deploying the BrandBrain backend**
 
-Use BrandBrain's normal reviewed CI/VKE deployment process, not a local/manual production shortcut. Verify the agent queue read now carries started/completed timestamps and existing fleet/public DTOs are otherwise unchanged. Before any app release, verify Task 12A through the deployed fleet output and run-history/alarm reads: new live runs emit `dry_run:false`, dry runs emit `true`, legacy heartbeat records omit it, absent/zero progress remains unknown, and legacy nil retains its established non-dry server run-history/alarm behavior without any nil SQL boolean write. Only then build/release the macOS app through `docs/deployment/releasing.md`; confirm the app still works against older runtimes/backends with omitted optional fields. No Shorted credential is added to the agent.
+Task 12A review proved that older macOS builds require `last_progress_at` and reject a payload that omits it. Therefore the original backend-first order is unsafe. Build/release the reviewed macOS app first through `docs/deployment/releasing.md` and confirm against the older backend that omitted `started_at`, `completed_at`, and `last_progress_at` decode as unknown without failing the whole status read. The app treats all three as optional and does not require them for execution or health decisions.
+
+Then use BrandBrain's normal reviewed CI/VKE deployment process for the backend, not a local/manual production shortcut. Verify the agent queue read carries started/completed timestamps and existing fleet/public DTOs are otherwise unchanged. Verify Task 12A through the deployed fleet output and run-history/alarm reads: new live runs emit `dry_run:false`, dry runs emit `true`, legacy heartbeat records omit it, absent/zero progress remains unknown, and legacy nil retains its established non-dry server run-history/alarm behavior without any nil SQL boolean write. No Shorted credential is added to the agent.
 
 - [ ] **Step 4: Deploy Paprika connector, then author the dashboard through exact-ETag flow**
 
