@@ -245,8 +245,31 @@ jobs:
       # enrichment images separate from the other builds: running everything at
       # once approached the runner's 16 GiB VM limit and lost the job result twice.
       # Image names, tags and all release gates remain unchanged.
+      # The Go binaries are compiled here, on the runner, where the Go build
+      # cache is warm, and handed to Docker as the `prebuilt` build context
+      # (docker-bake.hcl GO_PREBUILT). Inside Docker the same compile started
+      # from an empty cache on every deploy. Same script as the Dockerfile's
+      # own builder stage: services/build-binaries.sh.
+      - name: Install verified Go in this job
+        run: bash scripts/ci/install-release-go.sh
+
+      - name: Compile the Go binaries
+        env:
+          STEALTH_PAT: ${{ secrets.STEALTH_PAT }}
+          GOTOOLCHAIN: local
+        run: |
+          set -euo pipefail
+          # The private module's token is in git's configuration only for the
+          # length of this step.
+          trap 'git config --global --unset-all url."https://x-access-token:${STEALTH_PAT}@github.com/skunkworq/".insteadOf || true' EXIT
+          git config --global url."https://x-access-token:${STEALTH_PAT}@github.com/skunkworq/".insteadOf "https://github.com/skunkworq/"
+          rm -rf .go-prebuilt
+          (cd services && ./build-binaries.sh ../.go-prebuilt/out)
+          ls -l .go-prebuilt/out
+
       - name: Build and push all images
         env:
+          GO_PREBUILT: .go-prebuilt
           REGISTRY: ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted
           IMAGE_TAG: ${{ needs.determine-environment.outputs.image-tag }}
           PLATFORM: linux/amd64

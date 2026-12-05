@@ -2,6 +2,7 @@ from contextlib import redirect_stdout
 import io
 import importlib.util
 import json
+import re
 from pathlib import Path
 import tempfile
 import sys
@@ -330,6 +331,195 @@ class ReuseTests(unittest.TestCase):
         self.assertNotEqual(m.fingerprint(base, '2026-W49', r), m.fingerprint({**base, 'target': 'chat-service'}, '2026-W49', r))
         self.assertIsNone(m.fingerprint({'context': 'https://github.com/x/y.git'}, '2026-W49', r))
         self.assertIsNone(m.fingerprint({'context': 'services', 'contexts': {'base': 'docker-image://alpine'}}, '2026-W49', r))
+
+
+
+DOCKERFILE = """# syntax=docker/dockerfile:1.7
+ARG BINARIES=builder
+FROM golang:1 AS builder
+COPY . .
+RUN ./build-binaries.sh /out
+FROM ${BINARIES} AS binaries
+FROM node:1 AS tools
+FROM node:1 AS browser-base
+RUN apt-get install -y \\
+    # a comment inside a continued instruction
+    chromium
+FROM scratch AS api
+COPY --from=binaries /out/api /api
+FROM browser-base AS crawler
+RUN --mount=type=bind,from=tools,source=/usr/bin/node,target=/n npx install
+COPY --link --from=binaries /out/crawler /app/crawler
+FROM python:3 AS ml
+COPY ml/requirements.txt ./
+RUN --mount=type=cache,target=/root/.cache pip install -r requirements.txt
+COPY --from=binaries /out/ml ./ml
+COPY ml/model.py .
+"""
+
+
+class NarrowInputTests(unittest.TestCase):
+    def inputs(self, target, text=DOCKERFILE, binaries='prebuilt'):
+        stages, defaults = m.dockerfile_stages(text)
+        return m.stage_inputs(stages, target, {**defaults, 'BINARIES': binaries})
+
+    def test_each_image_depends_on_its_own_binary_and_copied_files(self):
+        self.assertEqual(self.inputs('api'), ({'api'}, set()))
+        self.assertEqual(self.inputs('crawler'), ({'crawler'}, set()))
+        self.assertEqual(self.inputs('ml'), ({'ml'}, {'ml/requirements.txt', 'ml/model.py'}))
+
+    def test_without_prebuilt_binaries_nothing_is_narrowed(self):
+        # The binaries then come from the builder stage, which copies the whole context.
+        for target in ('api', 'crawler', 'ml', 'builder'):
+            self.assertIsNone(self.inputs(target, binaries='builder'))
+
+    def test_anything_not_fully_understood_is_refused(self):
+        base = DOCKERFILE
+        for label, text in {
+            'ADD': base + 'FROM scratch AS x\nADD file /file\n',
+            'wildcard': base + 'FROM scratch AS x\nCOPY conf/*.json /conf/\n',
+            'whole context': base + 'FROM scratch AS x\nCOPY . /src\n',
+            'variable in a path': base + 'FROM scratch AS x\nCOPY $NAME /x\n',
+            'absolute source': base + 'FROM scratch AS x\nCOPY /etc/passwd /x\n',
+            'parent directory': base + 'FROM scratch AS x\nCOPY ../secret /x\n',
+            'context bind mount': base + 'FROM scratch AS x\nRUN --mount=type=bind,target=/src make\n',
+            'bind mount with no type': base + 'FROM scratch AS x\nRUN --mount=target=/src make\n',
+            'prebuilt bind mount': base + 'FROM scratch AS x\nRUN --mount=type=bind,from=binaries,target=/b ls\n',
+            'binary outside /out': base + 'FROM scratch AS x\nCOPY --from=binaries /etc/x /x\n',
+            'directory of binaries': base + 'FROM scratch AS x\nCOPY --from=binaries /out/ /bin/\n',
+            'copy from the builder': base + 'FROM scratch AS x\nCOPY --from=builder /out/api /api\n',
+            'based on the builder': base + 'FROM builder AS x\nCOPY --from=binaries /out/api /api\n',
+            'based on the prebuilt context': base + 'FROM binaries AS x\n',
+            'unknown build argument': base + 'FROM ${OTHER} AS x\nCOPY --from=binaries /out/api /api\n',
+            'exec form': base + 'FROM scratch AS x\nCOPY ["a b", "/x"]\n',
+            'ONBUILD': base + 'FROM scratch AS x\nONBUILD COPY a /a\n',
+        }.items():
+            parsed = m.dockerfile_stages(text)
+            self.assertIsNotNone(parsed, label)
+            self.assertIsNone(m.stage_inputs(parsed[0], 'x', {**parsed[1], 'BINARIES': 'prebuilt'}), label)
+        self.assertIsNone(m.dockerfile_stages(base + 'FROM scratch AS x\nRUN <<EOT\necho\nEOT\n'), 'heredoc')
+        self.assertIsNone(m.dockerfile_stages('COPY a /a\n'), 'instruction before FROM')
+        self.assertIsNone(m.dockerfile_stages('FROM a AS x\nFROM b AS x\n'), 'duplicate stage')
+        self.assertIsNone(self.inputs('missing'))
+
+    def test_the_real_dockerfile_narrows_every_go_image(self):
+        root = Path(__file__).resolve().parents[2]
+        stages, defaults = m.dockerfile_stages((root / 'services' / 'images.Dockerfile').read_text())
+        args = {**defaults, 'BINARIES': 'prebuilt'}
+        want = {'shorted-jobs': 'shorted', 'shorted-jobs-browser': 'shorted', 'shorts': 'shorts-service',
+                'chat-service': 'chat-service', 'house-price-collector': 'house-price-collector',
+                'market-data': 'market-data', 'weekly-report-generator': 'weekly-report-generator',
+                'market-data-sync': 'market-data-sync', 'asx-discovery': 'asx-discovery'}
+        for target, binary in want.items():
+            self.assertEqual(m.stage_inputs(stages, target, args), ({binary}, set()), target)
+        self.assertEqual(m.stage_inputs(stages, 'enrichment-processor', args),
+                         ({'enrichment-processor'},
+                          {'enrichment-processor/requirements.txt', 'enrichment-processor/logo_processor.py'}))
+        # Every binary the images copy is one build-binaries.sh writes.
+        script = (root / 'services' / 'build-binaries.sh').read_text()
+        for binary in set(want.values()) | {'enrichment-processor'}:
+            self.assertRegex(script, r'-o "\$out/' + re.escape(binary) + r'"|for module in [a-z -]*\b' + re.escape(binary) + r'\b', binary)
+
+
+class PrebuiltReuseTests(unittest.TestCase):
+    """Fingerprints of images built from prebuilt binaries, against real files."""
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        (self.root / 'services' / 'ml').mkdir(parents=True)
+        (self.root / 'services' / 'images.Dockerfile').write_text(DOCKERFILE)
+        (self.root / '.go-prebuilt' / 'out').mkdir(parents=True)
+        for name in ('api', 'crawler', 'ml'):
+            (self.root / '.go-prebuilt' / 'out' / name).write_bytes(name.encode())
+        self.cwd = Path.cwd()
+        import os
+        os.chdir(self.root)
+        self.objects = {'services': 't1', 'services/images.Dockerfile': 'd1',
+                        'services/ml/requirements.txt': 'r1', 'services/ml/model.py': 'm1'}
+        self.dirty = set()
+
+    def tearDown(self):
+        import os
+        os.chdir(self.cwd)
+        self.dir.cleanup()
+
+    def run_git(self, args, **kwargs):
+        if args[:2] == ['git', 'status']:
+            return 0, ' M x\n' if args[-1] in self.dirty else ''
+        if args[:2] == ['git', 'rev-parse']:
+            value = self.objects.get(args[-1].removeprefix('HEAD:'))
+            return (0, (value * 40)[:40].replace('t', 'a').replace('d', 'b').replace('r', 'c').replace('m', 'e') + '\n') if value else (1, '')
+        raise AssertionError(args)
+
+    def tag(self, target, prebuilt=True):
+        definition = {'context': 'services', 'dockerfile': 'images.Dockerfile', 'target': target,
+                      'args': {'BINARIES': 'prebuilt' if prebuilt else 'builder'}, 'platforms': ['linux/amd64'],
+                      'tags': ['x']}
+        if prebuilt:
+            definition['contexts'] = {'prebuilt': '.go-prebuilt'}
+        return m.fingerprint(definition, '2026-W49', self.run_git)
+
+    def all(self):
+        return {t: self.tag(t) for t in ('api', 'crawler', 'ml')}
+
+    def changed(self, before):
+        after = self.all()
+        self.assertTrue(all(after.values()))
+        return {t for t in after if after[t] != before[t]}
+
+    def test_a_changed_binary_changes_only_the_images_that_copy_it(self):
+        before = self.all()
+        self.assertTrue(all(before.values()))
+        (self.root / '.go-prebuilt' / 'out' / 'crawler').write_bytes(b'new')
+        self.assertEqual(self.changed(before), {'crawler'})
+
+    def test_a_go_source_change_that_alters_no_binary_changes_nothing(self):
+        before = self.all()
+        self.objects['services'] = 't2'  # the context tree moved; no binary and no copied file did
+        self.assertEqual(self.changed(before), set())
+
+    def test_a_copied_file_changes_only_its_image(self):
+        before = self.all()
+        self.objects['services/ml/model.py'] = 'm2'
+        self.assertEqual(self.changed(before), {'ml'})
+
+    def test_the_dockerfile_changes_every_image(self):
+        before = self.all()
+        self.objects['services/images.Dockerfile'] = 'd2'
+        self.assertEqual(self.changed(before), {'api', 'crawler', 'ml'})
+
+    def test_dockerignore_is_an_input_when_present(self):
+        before = self.all()
+        (self.root / 'services' / '.dockerignore').write_text('x')
+        self.objects['services/.dockerignore'] = 'r9'
+        self.assertEqual(self.changed(before), {'api', 'crawler', 'ml'})
+
+    def test_a_modified_copied_file_or_dockerfile_falls_back_and_a_dirty_context_is_not_pinned(self):
+        self.dirty = {'services/ml/model.py'}
+        self.assertIsNotNone(self.tag('ml'))   # falls back to the whole context tree
+        self.assertIsNotNone(self.tag('api'))  # does not copy that file
+        self.dirty = {'services/ml/model.py', 'services'}
+        self.assertIsNone(self.tag('ml'))
+        self.dirty = {'services/images.Dockerfile', 'services'}
+        self.assertIsNone(self.tag('api'))
+
+    def test_a_missing_binary_is_not_pinned(self):
+        (self.root / '.go-prebuilt' / 'out' / 'api').unlink()
+        self.objects['services'] = None
+        self.assertIsNone(self.tag('api'))
+
+    def test_an_unreadable_stage_falls_back_to_the_context_tree_and_every_binary(self):
+        (self.root / 'services' / 'images.Dockerfile').write_text(DOCKERFILE + 'FROM scratch AS odd\nADD x /x\n')
+        before = self.tag('odd')
+        self.assertIsNotNone(before)
+        (self.root / '.go-prebuilt' / 'out' / 'crawler').write_bytes(b'new')
+        self.assertNotEqual(self.tag('odd'), before)
+        again = self.tag('odd')
+        self.objects['services'] = 't2'
+        self.assertNotEqual(self.tag('odd'), again)
+
+    def test_prebuilt_and_in_docker_builds_never_share_a_fingerprint(self):
+        self.assertNotEqual(self.tag('api'), self.tag('api', prebuilt=False))
 
 
 if __name__ == '__main__':unittest.main()
