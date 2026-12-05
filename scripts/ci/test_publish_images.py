@@ -522,4 +522,44 @@ class PrebuiltReuseTests(unittest.TestCase):
         self.assertNotEqual(self.tag('api'), self.tag('api', prebuilt=False))
 
 
+
+class ParallelRegistryTests(unittest.TestCase):
+    def test_targets_are_asked_together_and_reported_in_order(self):
+        import threading
+        names = ['a', 'b', 'c', 'd']
+        together = threading.Barrier(len(names), timeout=5)
+
+        def work(name):
+            together.wait()  # passes only if all four are in flight at once
+            return [f'line {name}'], name.upper()
+
+        with redirect_stdout(io.StringIO()) as out:
+            results = m.for_each_target(names, work)
+        self.assertEqual(results, {'a': 'A', 'b': 'B', 'c': 'C', 'd': 'D'})
+        self.assertEqual(out.getvalue().split('\n')[:-1], ['line a', 'line b', 'line c', 'line d'])
+
+    def test_one_targets_failure_is_raised_after_the_lines_before_it(self):
+        def work(name):
+            if name == 'b':
+                raise m.PublishError('b: remote tag does not match this bake output.')
+            return [f'line {name}'], None
+
+        with redirect_stdout(io.StringIO()) as out, self.assertRaises(m.PublishError):
+            m.for_each_target(['a', 'b', 'c'], work)
+        self.assertEqual(out.getvalue(), 'line a\n')
+
+    def test_a_mismatched_digest_on_any_target_still_fails_the_batch(self):
+        batches = {'go-core': ('shorts', 'chat-service', 'market-data')}
+        r = Registry(batches)
+        original = r.__call__
+
+        def tampered(args, **kwargs):
+            if 'inspect' in args and 'chat-service:main-abc' in args[args.index('inspect') + 1]:
+                return 0, json.dumps({'digest': E})
+            return Registry.__call__(r, args, **kwargs)
+
+        with redirect_stdout(io.StringIO()), self.assertRaises(m.PublishError):
+            m.publish('registry.test', 'main-abc', ['go-core'], tampered, lambda _: None)
+
+
 if __name__ == '__main__':unittest.main()

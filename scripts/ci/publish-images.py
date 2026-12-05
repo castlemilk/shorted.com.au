@@ -6,6 +6,7 @@ A failed push can leave valid remote manifests. Inspect every immutable tag
 before a single retry; unknown registry state must remain a failure.
 """
 from __future__ import annotations
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -161,15 +162,39 @@ def reconcile(targets: dict[str, str], run=command) -> dict[str, str | None]:
         print(f'publication target={name} state={"present" if found[name] else "missing"}', flush=True)
     return found
 
+# Registry questions for different targets are independent, and each one costs
+# about nine seconds through the registry's credential helper: asked one at a
+# time they took five of the thirteen minutes of the 2026-12-05 04:00 deploy
+# (2m53s to re-tag four unchanged images). They are asked together, and each
+# target's lines are printed in target order once all have answered.
+REGISTRY_WORKERS = 8
+
+
+def for_each_target(names, work):
+    """Run work(name) -> (lines, value) for every name at once. Prints every
+    name's lines in the order given, then returns {name: value}. An exception
+    from any name is raised after the lines of the names before it."""
+    names = list(names)
+    with ThreadPoolExecutor(max_workers=REGISTRY_WORKERS) as pool:
+        futures = [pool.submit(work, name) for name in names]
+    results = {}
+    for name, future in zip(names, futures):
+        lines, value = future.result()
+        for line in lines:
+            print(line, flush=True)
+        results[name] = value
+    return results
+
+
 def verify(targets: dict[str, str], metadata: dict, run=command) -> None:
-    for name, ref in targets.items():
+    def one(name):
         expected = metadata.get(name, {}).get('containerimage.digest')
         if not isinstance(expected, str) or not DIGEST.fullmatch(expected):
             raise PublishError(f'{name}: successful bake lacks a verified output digest.')
-        actual = inspect_tag(ref, run)
-        if actual != expected:
+        if inspect_tag(targets[name], run) != expected:
             raise PublishError(f'{name}: remote tag does not match this bake output.')
-        print(f'publication target={name} verified=true', flush=True)
+        return [f'publication target={name} verified=true'], None
+    for_each_target(targets, one)
 
 # --- Reuse of an image whose inputs have not changed -------------------------
 #
@@ -432,25 +457,21 @@ def retag(source: str, tags: list[str], run=command) -> bool:
 def reuse_published(plan: dict, targets: dict[str, str], registry: str, week: str, run=command) -> dict[str, str | None]:
     """Reuse every target whose fingerprint is already published. Returns each
     target's reuse tag (None: no fingerprint) for the targets still to build."""
-    to_build: dict[str, str | None] = {}
-    for name, release in targets.items():
-        target = plan['target'][name]
+    def one(name):
+        """(lines, (reuse tag, reused))."""
+        release, target = targets[name], plan['target'][name]
         try:
             tag = fingerprint(target, week, run)
         except PublishError:
             tag = None
-        to_build[name] = tag
         if tag is None:
-            print(f'publication target={name} reuse=no reason=inputs-not-pinned', flush=True)
-            continue
+            return [f'publication target={name} reuse=no reason=inputs-not-pinned'], (None, False)
         try:
             digest = inspect_tag(f'{registry}/{name}:{tag}', run)
         except PublishError:
-            print(f'publication target={name} reuse=no reason=registry-inconclusive', flush=True)
-            continue
+            return [f'publication target={name} reuse=no reason=registry-inconclusive'], (tag, False)
         if digest is None:
-            print(f'publication target={name} reuse=no reason=inputs-changed', flush=True)
-            continue
+            return [f'publication target={name} reuse=no reason=inputs-changed'], (tag, False)
         wanted = [t for t in target.get('tags', []) if isinstance(t, str)]
         try:
             ok = (release in wanted and retag(f'{registry}/{name}@{digest}', wanted, run)
@@ -460,22 +481,27 @@ def reuse_published(plan: dict, targets: dict[str, str], registry: str, week: st
         if not ok:
             # The release tag may now point at the reused digest or not exist;
             # the build below publishes it either way.
-            print(f'publication target={name} reuse=no reason=retag-unverified', flush=True)
-            continue
-        del to_build[name]
-        print(f'publication target={name} reuse=yes verified=true', flush=True)
-    return to_build
+            return [f'publication target={name} reuse=no reason=retag-unverified'], (tag, False)
+        return [f'publication target={name} reuse=yes verified=true'], (tag, True)
+
+    results = for_each_target(targets, one)
+    return {name: tag for name, (tag, reused) in results.items() if not reused}
 
 
 def record_reuse_tags(to_build: dict[str, str | None], metadata: dict, registry: str, run=command) -> None:
     """Tag what was just built with its fingerprint. Best effort: a tag that is
     not written costs the next deploy a rebuild, never a wrong image."""
-    for name, tag in to_build.items():
+    def one(name):
+        tag = to_build[name]
         digest = metadata.get(name, {}).get('containerimage.digest')
         if tag is None or not REUSE_TAG.fullmatch(tag) or not isinstance(digest, str) or not DIGEST.fullmatch(digest):
-            continue
-        if not retag(f'{registry}/{name}@{digest}', [f'{registry}/{name}:{tag}'], run):
-            print(f'publication target={name} reuse-tag=not-written', flush=True)
+            return [], None
+        try:
+            written = retag(f'{registry}/{name}@{digest}', [f'{registry}/{name}:{tag}'], run)
+        except PublishError:
+            written = False
+        return ([] if written else [f'publication target={name} reuse-tag=not-written']), None
+    for_each_target(to_build, one)
 
 
 def publish_batch(batch: str, registry: str, image_tag: str, run, sleep, reuse: bool = False, week: str = '') -> None:
