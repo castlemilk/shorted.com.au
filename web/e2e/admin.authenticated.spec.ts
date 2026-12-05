@@ -61,19 +61,32 @@ test.describe("Admin Dashboard - Authenticated Admin", () => {
     ).toBeVisible();
   });
 
-  test("shows no data message when no sync history", async ({ page }) => {
+  test("shows market-data rows or its explicit empty state", async ({ page }) => {
     await page.goto("/admin", { timeout: 15000 });
     await page.waitForLoadState("domcontentloaded", { timeout: 5000 });
 
-    // Either shows sync history rows OR "No sync history available" message
-    const noDataMessage = page.getByText(/no sync history available/i);
-    const tableRows = page.locator("table tbody tr");
+    const table = page.locator("table").filter({
+      has: page.locator("th").filter({ hasText: /^Shorts$/ }),
+    });
+    await expect(table).toBeVisible({ timeout: 5000 });
+    const rows = table.locator("tbody tr");
+    await expect(rows.first()).toBeVisible();
+    const emptyState = table.getByText("No market-data sync runs recorded.", {
+      exact: true,
+    });
 
-    // One of these conditions should be true
-    const hasData = (await tableRows.count()) > 0;
-    const hasNoDataMessage = await noDataMessage.isVisible().catch(() => false);
+    if ((await emptyState.count()) > 0) {
+      await expect(emptyState).toBeVisible();
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first().locator("td")).toHaveAttribute("colspan", "8");
+      return;
+    }
 
-    expect(hasData || hasNoDataMessage).toBeTruthy();
+    // A real market-data row has all eight columns. Other cards' rows and an
+    // unrecognised one-cell empty row cannot make this assertion pass.
+    for (const row of await rows.all()) {
+      await expect(row.locator("td")).toHaveCount(8);
+    }
   });
 
   test("does not show error state", async ({ page }) => {
