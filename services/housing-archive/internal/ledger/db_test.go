@@ -1,11 +1,15 @@
 package ledger
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -13,6 +17,7 @@ import (
 	"time"
 
 	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/privatefs"
+	"golang.org/x/sys/unix"
 	_ "unsafe"
 )
 
@@ -110,6 +115,168 @@ func TestOpenSecondWriterHasBoundedBusyError(t *testing.T) {
 	defer cancel()
 	if err := second.WriteTx(ctx, func(_ *sql.Tx) error { return nil }); err != nil {
 		t.Fatalf("second writer did not recover after lock release: %v", err)
+	}
+}
+
+func TestOpenSharedRootReaderWriterAndCloseOneWhileOtherActive(t *testing.T) {
+	rootPath := newPrivateRootPath(t)
+	root, err := openTestRoot(rootPath, rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	first, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := Open(root)
+	if err != nil {
+		_ = first.Close()
+		t.Fatal(err)
+	}
+	seedTarget(t, first, "target-reader-1", "rea")
+
+	tx, err := first.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`INSERT INTO targets (
+		target_id, source, listing_id, requested_url, canonical_url, active, expect_photos, expect_floorplan
+	) VALUES ('target-reader-2', 'domain', 'target-reader-2', 'private', 'private', 1, 1, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	var visible int
+	if err := second.QueryRow(`SELECT count(*) FROM targets`).Scan(&visible); err != nil {
+		t.Fatalf("same-process reader during writer: %v", err)
+	}
+	if visible != 1 {
+		t.Fatalf("reader saw %d committed rows during writer, want 1", visible)
+	}
+	if err := second.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Checkpoint(context.Background()); err != nil {
+		t.Fatalf("checkpoint after closing sibling handle: %v", err)
+	}
+
+	// Force a fresh native connection after the sibling close. A premature cwd
+	// restore would make this relative open escape or fail.
+	first.SetMaxIdleConns(0)
+	if _, err := first.Exec(`SELECT 1`); err != nil {
+		t.Fatal(err)
+	}
+	first.SetMaxIdleConns(1)
+	if err := first.QueryRow(`SELECT count(*) FROM targets`).Scan(&visible); err != nil {
+		t.Fatal(err)
+	}
+	if visible != 2 {
+		t.Fatalf("surviving handle count = %d, want 2", visible)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOpenRejectsConcurrentDifferentRootsAndRestoresCWD(t *testing.T) {
+	originalCWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstRootPath := newPrivateRootPath(t)
+	secondRootPath := newPrivateRootPath(t)
+	firstRoot, err := openTestRoot(firstRootPath, firstRootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = firstRoot.Close() }()
+	secondRoot, err := openTestRoot(secondRootPath, secondRootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = secondRoot.Close() }()
+	first, err := Open(firstRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := Open(secondRoot)
+	if err == nil {
+		_ = second.Close()
+		t.Error("opened concurrent ledgers on different roots")
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if cwd, err := os.Getwd(); err != nil || cwd != originalCWD {
+		t.Fatalf("cwd after last close = %q, %v; want %q", cwd, err, originalCWD)
+	}
+	second, err = Open(secondRoot)
+	if err != nil {
+		t.Fatalf("root remained locked after close: %v", err)
+	}
+	if err := second.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if cwd, err := os.Getwd(); err != nil || cwd != originalCWD {
+		t.Fatalf("cwd after replacement root close = %q, %v; want %q", cwd, err, originalCWD)
+	}
+}
+
+func TestOpenErrorRestoresCWDAndReleasesRoot(t *testing.T) {
+	originalCWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	badPath := newPrivateRootPath(t)
+	badRoot, err := openTestRoot(badPath, badPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = badRoot.Close() }()
+	sentinel := filepath.Join(badPath, "sentinel")
+	if err := os.WriteFile(sentinel, []byte("unchanged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(sentinel, filepath.Join(badPath, "ledger.sqlite")); err != nil {
+		t.Fatal(err)
+	}
+	if db, err := Open(badRoot); err == nil {
+		_ = db.Close()
+		t.Fatal("unsafe open succeeded")
+	}
+	if cwd, err := os.Getwd(); err != nil || cwd != originalCWD {
+		t.Fatalf("cwd after open error = %q, %v; want %q", cwd, err, originalCWD)
+	}
+
+	goodPath := newPrivateRootPath(t)
+	goodRoot, err := openTestRoot(goodPath, goodPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = goodRoot.Close() }()
+	db, err := Open(goodRoot)
+	if err != nil {
+		t.Fatalf("open after error retained root/cwd ownership: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCloseReleasesOwnedRootDescriptor(t *testing.T) {
+	db, _, _ := newTestLedger(t)
+	fd := int(db.rootDir.Fd())
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if db.rootDir != nil || db.cwdOwned {
+		t.Fatalf("close retained root/cwd ownership: root=%v cwd=%v", db.rootDir, db.cwdOwned)
+	}
+	var stat unix.Stat_t
+	if err := unix.Fstat(fd, &stat); !errors.Is(err, unix.EBADF) {
+		t.Fatalf("root descriptor after close = %v, want EBADF", err)
 	}
 }
 
@@ -522,6 +689,191 @@ func TestObservationMediaStateIsStableAcrossImmutableObservationLinks(t *testing
 	}
 }
 
+func TestLedgerNativeMultiRegionWALReadsEarlierRegions(t *testing.T) {
+	db, _, rootPath := newTestLedger(t)
+	if _, err := db.Exec(`PRAGMA wal_autocheckpoint = 0`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.WriteTx(context.Background(), func(tx *sql.Tx) error {
+		for index := 0; index < 48; index++ {
+			id := fmt.Sprintf("wal-target-%02d", index)
+			if _, err := tx.Exec(`INSERT INTO targets (
+				target_id, source, listing_id, requested_url, canonical_url,
+				active, licence_warning, expect_photos, expect_floorplan
+			) VALUES (?, 'rea', ?, ?, 'private', 1, '', 1, 0)`,
+				id, id, strings.Repeat(fmt.Sprintf("payload-%02d-", index), 700)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for round := 1; round <= 6; round++ {
+		round := round
+		if err := db.WriteTx(context.Background(), func(tx *sql.Tx) error {
+			_, err := tx.Exec(`UPDATE targets SET licence_warning = ? WHERE target_id = 'wal-target-00'`, strings.Repeat(fmt.Sprintf("round-%d-", round), 1000))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var firstURL, lastURL, warningLength int
+		if err := db.QueryRow(`SELECT length(requested_url), length(licence_warning) FROM targets WHERE target_id = 'wal-target-00'`).Scan(&firstURL, &warningLength); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.QueryRow(`SELECT length(requested_url) FROM targets WHERE target_id = 'wal-target-47'`).Scan(&lastURL); err != nil {
+			t.Fatal(err)
+		}
+		if firstURL <= 4096 || lastURL <= 4096 || warningLength != 1000*len(fmt.Sprintf("round-%d-", round)) {
+			t.Fatalf("round %d read lengths: first=%d last=%d warning=%d", round, firstURL, lastURL, warningLength)
+		}
+	}
+	walInfo, err := os.Stat(filepath.Join(rootPath, "ledger.sqlite-wal"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if walInfo.Size() <= 32*1024 {
+		t.Fatalf("WAL size = %d, want multi-region >32KiB", walInfo.Size())
+	}
+
+	root, err := openTestRoot(rootPath, rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, err := Open(root)
+	if err != nil {
+		_ = root.Close()
+		t.Fatal(err)
+	}
+	var count, firstWarning int
+	if err := reader.QueryRow(`SELECT count(*) FROM targets`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.QueryRow(`SELECT length(licence_warning) FROM targets WHERE target_id = 'wal-target-00'`).Scan(&firstWarning); err != nil {
+		t.Fatal(err)
+	}
+	if count != 48 || firstWarning != 1000*len("round-6-") {
+		t.Fatalf("sibling WAL read count=%d warning=%d", count, firstWarning)
+	}
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_ = root.Close()
+	if err := db.Checkpoint(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT length(licence_warning) FROM targets WHERE target_id = 'wal-target-00'`).Scan(&firstWarning); err != nil {
+		t.Fatal(err)
+	}
+	if firstWarning != 1000*len("round-6-") {
+		t.Fatalf("post-checkpoint early-region length = %d", firstWarning)
+	}
+}
+
+func TestLedgerSafetyChecksPreserveCrossProcessBeginImmediate(t *testing.T) {
+	db, _, rootPath := newTestLedger(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestLedgerNativeLockHelperProcess$")
+	cmd.Env = append(os.Environ(), "SHORTARCHIVE_LEDGER_HELPER=1", "SHORTARCHIVE_LEDGER_ROOT="+rootPath)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = stdin.Close()
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+		_ = cmd.Wait()
+	}()
+	reader := bufio.NewReader(stdout)
+	line, err := reader.ReadString('\n')
+	if err != nil || strings.TrimSpace(line) != "ready" {
+		t.Fatalf("helper ready = %q, %v; stderr=%s", line, err, stderr.String())
+	}
+	probe := func(want string) {
+		t.Helper()
+		if _, err := io.WriteString(stdin, "begin\n"); err != nil {
+			t.Fatal(err)
+		}
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			t.Fatalf("helper probe: %v; stderr=%s", err, stderr.String())
+		}
+		if got := strings.TrimSpace(line); got != want {
+			t.Errorf("helper BEGIN IMMEDIATE = %q, want %q; stderr=%s", got, want, stderr.String())
+		}
+	}
+
+	tx, err := db.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for check := 0; check < 4; check++ {
+		if err := db.checkLedgerFiles(); err != nil {
+			t.Fatalf("active safety check %d: %v", check, err)
+		}
+		probe("busy")
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	probe("acquired")
+	_ = stdin.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("helper exit: %v; stderr=%s", err, stderr.String())
+	}
+}
+
+func TestLedgerNativeLockHelperProcess(t *testing.T) {
+	if os.Getenv("SHORTARCHIVE_LEDGER_HELPER") != "1" {
+		return
+	}
+	rootPath := os.Getenv("SHORTARCHIVE_LEDGER_ROOT")
+	root, err := openTestRoot(rootPath, rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	db, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.Exec(`PRAGMA busy_timeout = 100`); err != nil {
+		t.Fatal(err)
+	}
+	writer := bufio.NewWriter(os.Stdout)
+	_, _ = fmt.Fprintln(writer, "ready")
+	_ = writer.Flush()
+	scanner := bufio.NewScanner(os.Stdin)
+	for scanner.Scan() {
+		if scanner.Text() != "begin" {
+			continue
+		}
+		tx, err := db.BeginTx(context.Background(), nil)
+		if err == nil {
+			_ = tx.Rollback()
+			_, _ = fmt.Fprintln(writer, "acquired")
+		} else if strings.Contains(strings.ToLower(err.Error()), "locked") || strings.Contains(strings.ToLower(err.Error()), "busy") {
+			_, _ = fmt.Fprintln(writer, "busy")
+		} else {
+			_, _ = fmt.Fprintln(writer, "error")
+		}
+		_ = writer.Flush()
+	}
+}
+
 func TestOpenRootReplacementNeverCreatesOutsideLedger(t *testing.T) {
 	rootPath := newPrivateRootPath(t)
 	root, err := openTestRoot(rootPath, rootPath)
@@ -773,11 +1125,6 @@ func assertPrivateRegularFile(t *testing.T, path string) {
 	if !ok || stat.Uid != uint32(os.Getuid()) {
 		t.Fatalf("%s is not owned by current UID %d", path, os.Getuid())
 	}
-	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		t.Fatalf("no-follow open %s: %v", path, err)
-	}
-	_ = syscall.Close(fd)
 }
 
 func assertSymlinkTargetUnchanged(t *testing.T, path, target string) {

@@ -22,26 +22,43 @@ var schemaSQL string
 
 var errUnsafeLedger = errors.New("unsafe private ledger file")
 
-// DB is a SQLite handle pinned to a private archive root descriptor. The root
-// descriptor is duplicated by Open, so its lifetime does not depend on a caller
-// leaving the privatefs.Root open.
+// DB is a native SQLite handle using the relative ledgerName. While open, the
+// guarded process cwd is the pinned private root. rootDir remains a duplicated
+// descriptor owned by this handle; it is never used for flock exclusion.
 type DB struct {
 	*sql.DB
-	rootDir *os.File
-	vfs     *privateVFS
+	rootDir  *os.File
+	identity fileIdentity
+	cwdOwned bool
 }
 
-// Open creates or opens ledger.sqlite without following ledger or sidecar
-// symlinks. SQLite uses only virtual ledger names resolved by a VFS relative to
-// this duplicated root descriptor; diagnostic root paths never reach SQLite.
+// Open creates or opens ledger.sqlite through native SQLite. Entry is
+// serialized with other ledger opens/closes, and the pinned root becomes process
+// cwd before SQLite starts. Relative native opens therefore remain in that
+// directory through root rename/replacement, including WAL and SHM operations.
 func Open(root *privatefs.Root) (_ *DB, resultErr error) {
 	rootDir, err := root.Duplicate()
 	if err != nil {
 		return nil, err
 	}
 	rootFD := int(rootDir.Fd())
+	if err := prepareLedger(rootFD); err != nil {
+		_ = rootDir.Close()
+		return nil, err
+	}
+	if err := checkLedgerFiles(rootFD); err != nil {
+		_ = rootDir.Close()
+		return nil, err
+	}
+
+	ledgerCWD.mu.Lock()
+	defer ledgerCWD.mu.Unlock()
+	identity, err := ledgerCWD.enterLocked(rootDir)
+	if err != nil {
+		_ = rootDir.Close()
+		return nil, err
+	}
 	var sqlDB *sql.DB
-	var vfs *privateVFS
 	defer func() {
 		if resultErr == nil {
 			return
@@ -49,33 +66,17 @@ func Open(root *privatefs.Root) (_ *DB, resultErr error) {
 		if sqlDB != nil {
 			_ = sqlDB.Close()
 		}
-		if vfs != nil {
-			_ = vfs.close()
-		}
+		_ = ledgerCWD.leaveLocked(identity)
 		_ = rootDir.Close()
 	}()
 
-	if err := prepareLedger(rootFD); err != nil {
-		return nil, err
-	}
-	if err := checkLedgerFiles(rootFD); err != nil {
-		return nil, err
-	}
-	vfs, err = registerPrivateVFS(rootFD)
-	if err != nil {
-		return nil, err
-	}
-
-	ledgerURI := &url.URL{Scheme: "file", Path: "/" + ledgerName}
-	query := ledgerURI.Query()
+	query := make(url.Values)
 	query.Set("_txlock", "immediate")
 	query.Set("_foreign_keys", "on")
 	query.Set("_busy_timeout", "5000")
 	query.Set("_secure_delete", "on")
 	query.Set("_journal_mode", "wal")
-	query.Set("vfs", vfs.name)
-	ledgerURI.RawQuery = query.Encode()
-	sqlDB, err = sql.Open("sqlite3", ledgerURI.String())
+	sqlDB, err = sql.Open("sqlite3", ledgerName+"?"+query.Encode())
 	if err != nil {
 		return nil, fmt.Errorf("open private SQLite ledger: %w", err)
 	}
@@ -88,7 +89,7 @@ func Open(root *privatefs.Root) (_ *DB, resultErr error) {
 		return closeOnError(fmt.Errorf("open private SQLite connection: %w", err))
 	}
 	// Ping is the first point at which the driver can create its journal/WAL
-	// files. Recheck every present path before issuing schema statements.
+	// files. Recheck entries without opening or closing files SQLite may lock.
 	if err := checkLedgerFiles(rootFD); err != nil {
 		return closeOnError(err)
 	}
@@ -124,13 +125,12 @@ func Open(root *privatefs.Root) (_ *DB, resultErr error) {
 		return closeOnError(err)
 	}
 
-	return &DB{DB: sqlDB, rootDir: rootDir, vfs: vfs}, nil
+	return &DB{DB: sqlDB, rootDir: rootDir, identity: identity, cwdOwned: true}, nil
 }
 
-// WriteTx runs one BEGIN IMMEDIATE transaction. The mattn driver's _txlock
-// setting makes BeginTx immediate; no deferred transaction can be upgraded into
-// an unbounded writer wait. Files are checked while the write transaction is
-// active as well as before and after it.
+// WriteTx runs one BEGIN IMMEDIATE transaction. Native SQLite owns all database,
+// WAL and SHM locking. Files are checked with fstatat while the transaction is
+// active, never by opening and closing a main database or SHM file.
 func (db *DB) WriteTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	if db == nil || db.DB == nil || fn == nil {
 		return errors.New("invalid ledger write transaction")
@@ -138,11 +138,6 @@ func (db *DB) WriteTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	if err := db.checkLedgerFiles(); err != nil {
 		return err
 	}
-	rootFD := int(db.rootDir.Fd())
-	if err := unix.Flock(rootFD, unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		return fmt.Errorf("private ledger writer busy: %w", err)
-	}
-	defer func() { _ = unix.Flock(rootFD, unix.LOCK_UN) }()
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin immediate ledger write: %w", err)
@@ -163,9 +158,8 @@ func (db *DB) WriteTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	return db.checkLedgerFiles()
 }
 
-// Checkpoint checkpoints and truncates the WAL. An absent post-checkpoint WAL
-// or SHM is valid; any present file must still pass the same private-file
-// checks. No unsafe path is removed or repaired.
+// Checkpoint checkpoints and truncates the WAL using native SQLite. An absent
+// post-checkpoint WAL/SHM is valid; any present file must pass fstatat checks.
 func (db *DB) Checkpoint(ctx context.Context) error {
 	if db == nil || db.DB == nil {
 		return errors.New("invalid ledger checkpoint")
@@ -183,21 +177,27 @@ func (db *DB) Checkpoint(ctx context.Context) error {
 	return db.checkLedgerFiles()
 }
 
-// Close closes SQLite before unregistering its VFS and releasing the
-// duplicated root descriptor.
+// Close serializes with entry/other closes. Closing a shared-Root sibling does
+// not restore cwd; only the last handle restores the saved prior directory.
 func (db *DB) Close() error {
 	if db == nil {
 		return nil
 	}
+	ledgerCWD.mu.Lock()
+	defer ledgerCWD.mu.Unlock()
 	var err error
 	if db.DB != nil {
 		err = db.DB.Close()
+		db.DB = nil
 	}
-	if db.vfs != nil {
-		if closeErr := db.vfs.close(); err == nil && closeErr != nil {
-			err = closeErr
+	if db.cwdOwned {
+		if closeErr := ledgerCWD.leaveLocked(db.identity); closeErr != nil {
+			if err == nil {
+				err = closeErr
+			}
+			return err
 		}
-		db.vfs = nil
+		db.cwdOwned = false
 	}
 	if db.rootDir != nil {
 		if closeErr := db.rootDir.Close(); err == nil && closeErr != nil {
@@ -295,32 +295,16 @@ func checkLedgerFilesAt(rootFD int, ledgerRequired bool) error {
 }
 
 func checkLedgerFile(rootFD int, name string, required bool) error {
-	var pathStat unix.Stat_t
-	err := unix.Fstatat(rootFD, name, &pathStat, unix.AT_SYMLINK_NOFOLLOW)
+	var stat unix.Stat_t
+	err := unix.Fstatat(rootFD, name, &stat, unix.AT_SYMLINK_NOFOLLOW)
 	if os.IsNotExist(err) && !required {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("inspect private ledger file %s: %w", name, err)
 	}
-	if err := requirePrivateLedgerStat(&pathStat); err != nil {
+	if err := requirePrivateLedgerStat(&stat); err != nil {
 		return fmt.Errorf("%w: %s", errUnsafeLedger, name)
-	}
-
-	fd, err := unix.Openat(rootFD, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return fmt.Errorf("open private ledger file %s without following links: %w", name, err)
-	}
-	defer func() { _ = unix.Close(fd) }()
-	var descriptorStat unix.Stat_t
-	if err := unix.Fstat(fd, &descriptorStat); err != nil {
-		return fmt.Errorf("inspect private ledger descriptor %s: %w", name, err)
-	}
-	if err := requirePrivateLedgerStat(&descriptorStat); err != nil {
-		return fmt.Errorf("%w: %s", errUnsafeLedger, name)
-	}
-	if descriptorStat.Dev != pathStat.Dev || descriptorStat.Ino != pathStat.Ino {
-		return fmt.Errorf("%w: %s changed during inspection", errUnsafeLedger, name)
 	}
 	return nil
 }
