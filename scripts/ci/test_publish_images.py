@@ -856,6 +856,72 @@ class RegistryHTTPTests(unittest.TestCase):
         finally:
             m.REGISTRY_HTTP = saved
 
+    def test_real_calls_go_over_http_when_it_is_enabled(self):
+        # The production wiring: no runner given, so the default one.
+        saved, m.REGISTRY_HTTP = m.REGISTRY_HTTP, self.http
+        try:
+            release = self.ref('main-abc')
+            self.assertIsNone(m.inspect_tag(release))
+            self.assertTrue(m.retag(f'{self.HOST}/{self.REPO}@{self.digest}', [release]))
+            self.assertEqual(m.inspect_tag_again(release), self.digest)
+        finally:
+            m.REGISTRY_HTTP = saved
+        self.assertEqual([r[0] for r in self.api.requests], ['HEAD', 'GET', 'PUT', 'HEAD'])
+
+    def test_a_refused_read_or_write_in_a_retag_is_not_a_success(self):
+        source = f'{self.HOST}/{self.REPO}@{self.digest}'
+        for method in ('GET', 'PUT'):
+            for status in (401, 403, 404, 500):
+                self.api.status_for = {method: status}
+                with self.assertRaises(m.RegistryUnavailable) as raised:
+                    self.http.retag(source, [self.ref('main-abc')])
+                self.assertEqual(str(raised.exception), f'status-{status}')
+        self.assertNotIn((self.REPO, 'main-abc'), self.api.tags)
+
+    def test_a_write_the_registry_does_not_confirm_with_a_digest_is_not_a_success(self):
+        real = self.api.answer
+        self.api.answer = lambda method, *rest: FakeResponse(201, {}, b'') if method == 'PUT' else real(method, *rest)
+        with self.assertRaises(m.RegistryUnavailable):
+            self.http.retag(f'{self.HOST}/{self.REPO}@{self.digest}', [self.ref('main-abc')])
+
+    def test_a_manifest_of_an_unknown_type_is_never_written(self):
+        digest = self.api.add(self.REPO, b'{"other":1}', media='application/json')
+        with self.assertRaises(m.RegistryUnavailable):
+            self.http.retag(f'{self.HOST}/{self.REPO}@{digest}', [self.ref('main-abc')])
+        self.assertEqual([r[0] for r in self.api.requests], ['GET'])
+
+    def test_a_retag_that_fails_after_its_first_tag_is_written_again_by_imagetools(self):
+        real, puts = self.api.answer, []
+
+        def answer(method, url, body, headers):
+            if method == 'PUT':
+                puts.append(url)
+                if len(puts) == 2:
+                    return FakeResponse(503, {}, b'')
+            return real(method, url, body, headers)
+        self.api.answer = answer
+        r = Registry({'go-core': ('shorts',)})
+        tags = ['registry.test/shorts:main-abc', 'registry.test/shorts:main-abc-extra']
+        http = m.RegistryHTTP('registry.test', lambda: self.TOKEN, self.api.connect)
+        digest = self.api.add('shorts', b'{"schemaVersion":2}')
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(m.retag('registry.test/shorts@' + digest, tags, r, http=http))
+        self.assertEqual(len(puts), 2)
+        self.assertEqual(out.getvalue().strip(), 'publication registry-http fallback=1 reason=status-503')
+        for tag in tags:
+            self.assertEqual(r.tags[tag], digest, 'imagetools wrote every tag, the first one included')
+
+    def test_connections_are_kept_between_calls_and_shared_by_later_workers(self):
+        import threading
+        for _ in range(3):
+            workers = [threading.Thread(target=self.http.digest, args=(self.ref('main-abc'),)) for _ in range(4)]
+            for worker in workers:
+                worker.start()
+            for worker in workers:
+                worker.join()
+        self.assertLessEqual(self.api.connections, 4, 'three rounds of four workers open at most four connections')
+        self.assertEqual(self.http.calls, 12)
+
     def test_a_caller_with_its_own_runner_never_reaches_the_registry_api(self):
         saved, m.REGISTRY_HTTP = m.REGISTRY_HTTP, self.http
         try:
@@ -871,6 +937,96 @@ class RegistryHTTPTests(unittest.TestCase):
         found = m.inspect_tag(self.ref('src-' + 'a' * 32), None, http=self.http)
         self.assertTrue(m.retag(f'{self.HOST}/{self.REPO}@{found}', [release], None, http=self.http))
         self.assertEqual(m.inspect_tag(release, None, http=self.http), self.digest)
+
+
+class RegistryHTTPOverRealSocketsTests(unittest.TestCase):
+    """RegistryHTTP with the real http.client against a local HTTP/1.1 server."""
+    REPO = 'project/shorted/shorts'
+
+    def setUp(self):
+        import hashlib
+        import http.client
+        import http.server
+        import threading
+        body = b'{"schemaVersion":2}'
+        self.digest = 'sha256:' + hashlib.sha256(body).hexdigest()
+        store = self.store = {'manifests': {self.digest: body}, 'tags': {'src-' + 'a' * 32: self.digest},
+                              'connections': 0, 'big': b' ' * (m.MAX_MANIFEST_BYTES + 10)}
+        media = 'application/vnd.oci.image.manifest.v1+json'
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.1'
+
+            def setup(self):
+                store['connections'] += 1
+                super().setup()
+
+            def log_message(self, *args):
+                pass
+
+            def reply(self, status, digest=None, body=b'', head=False):
+                self.send_response(status)
+                if digest:
+                    self.send_header('Docker-Content-Digest', digest)
+                self.send_header('Content-Type', media + '; charset=utf-8')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                if not head:
+                    self.wfile.write(body)
+
+            def find(self):
+                reference = self.path.rsplit('/manifests/', 1)[1]
+                if reference == 'sha256:' + 'f' * 64:
+                    return 'sha256:' + 'f' * 64, store['big']
+                digest = reference if reference.startswith('sha256:') else store['tags'].get(reference)
+                return digest, store['manifests'].get(digest)
+
+            def do_HEAD(self):
+                digest, body = self.find()
+                self.reply(404, head=True) if body is None else self.reply(200, digest, body, head=True)
+
+            def do_GET(self):
+                digest, body = self.find()
+                self.reply(404, body=b'{"errors":[]}') if body is None else self.reply(200, digest, body)
+
+            def do_PUT(self):
+                data = self.rfile.read(int(self.headers['Content-Length']))
+                digest = 'sha256:' + hashlib.sha256(data).hexdigest()
+                store['manifests'][digest] = data
+                store['tags'][self.path.rsplit('/manifests/', 1)[1]] = digest
+                self.reply(201, digest)
+
+        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.host = f'127.0.0.1:{self.server.server_address[1]}'
+        self.http = m.RegistryHTTP(self.host, lambda: 'ya29.' + 'a' * 40,
+                                   lambda: http.client.HTTPConnection(self.host, timeout=5))
+
+    def tearDown(self):
+        for connection in self.http.idle:
+            connection.close()
+        self.server.shutdown()
+        self.server.server_close()
+
+    def ref(self, tag):
+        return f'{self.host}/{self.REPO}:{tag}'
+
+    def test_lookup_missing_and_retag_share_one_connection(self):
+        self.assertIsNone(self.http.digest(self.ref('main-abc')))
+        self.assertEqual(self.http.digest(self.ref('src-' + 'a' * 32)), self.digest)
+        self.http.retag(f'{self.host}/{self.REPO}@{self.digest}', [self.ref('main-abc'), self.ref('main-abc-extra')])
+        self.assertEqual(self.http.digest(self.ref('main-abc')), self.digest)
+        self.assertEqual(self.http.digest(self.ref('main-abc-extra')), self.digest)
+        self.assertEqual(self.store['connections'], 1)
+
+    def test_an_oversized_manifest_is_asked_for_once_and_the_next_call_still_works(self):
+        with self.assertRaises(m.RegistryUnavailable) as raised:
+            self.http.retag(f'{self.host}/{self.REPO}@sha256:' + 'f' * 64, [self.ref('main-abc')])
+        self.assertEqual(str(raised.exception), 'oversized-manifest')
+        self.assertEqual(self.http.calls, 1)
+        self.assertNotIn('main-abc', self.store['tags'])
+        self.assertEqual(self.http.digest(self.ref('src-' + 'a' * 32)), self.digest)
 
 
 class ReuseTimingTests(unittest.TestCase):

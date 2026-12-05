@@ -147,7 +147,7 @@ REGISTRY_TOKEN: RegistryToken | None = None
 # each `docker buildx imagetools` call, 25 to 50 s a batch whatever its size.
 # A lookup is one HEAD request and a re-tag is one GET and one PUT per tag of
 # a manifest a few kilobytes long, so with PUBLISH_REGISTRY_HTTP=1 they are
-# asked of the registry directly, over one kept-open connection per worker,
+# asked of the registry directly, over a few kept-open connections,
 # with the same access token (the Artifact Registry cleanup already reads
 # manifests this way: scripts/prune-artifact-registry.py).
 #
@@ -179,7 +179,9 @@ class RegistryHTTP:
     def __init__(self, host: str, bearer, connect=None):
         self.host, self.bearer = host, bearer
         self.connect = connect or (lambda: http.client.HTTPSConnection(host, timeout=HTTP_TIMEOUT_SECONDS))
-        self.local = threading.local()
+        # Open connections not in use. Workers come and go with each batch and
+        # phase; the connections outlive them.
+        self.idle: list = []
         self.lock = threading.Lock()
         self.calls = self.fallbacks = 0
 
@@ -192,6 +194,13 @@ class RegistryHTTP:
             self.fallbacks += 1
             count = self.fallbacks
         print(f'publication registry-http fallback={count} reason={reason}', flush=True)
+
+    @staticmethod
+    def discard(connection) -> None:
+        try:
+            connection.close()
+        except OSError:
+            pass
 
     def split(self, ref: str) -> tuple[str, str]:
         """(repository path, tag or digest) of a reference in this registry."""
@@ -223,25 +232,26 @@ class RegistryHTTP:
         # use. Every request here is safe to send twice: a read, or a PUT of
         # the same bytes under the same tag.
         for attempt in (1, 2):
-            connection = getattr(self.local, 'connection', None)
+            with self.lock:
+                connection = self.idle.pop() if self.idle else None
             if connection is None:
-                connection = self.local.connection = self.connect()
+                connection = self.connect()
             try:
                 connection.request(method, f'/v2/{path}/manifests/{reference}', body=body, headers=headers)
                 response = connection.getresponse()
                 data = response.read(MAX_MANIFEST_BYTES + 1)
-                if len(data) > MAX_MANIFEST_BYTES:
-                    raise http.client.HTTPException('oversized')
-                media = (response.getheader('Content-Type') or '').split(';')[0].strip()
-                return response.status, response.getheader('Docker-Content-Digest') or '', media, data
             except (OSError, http.client.HTTPException):
-                try:
-                    connection.close()
-                except OSError:
-                    pass
-                self.local.connection = None
+                self.discard(connection)
                 if attempt == 2:
                     raise RegistryUnavailable('network') from None
+                continue
+            if len(data) > MAX_MANIFEST_BYTES:
+                self.discard(connection)  # the rest of the body is unread
+                raise RegistryUnavailable('oversized-manifest')
+            with self.lock:
+                self.idle.append(connection)
+            media = (response.getheader('Content-Type') or '').split(';')[0].strip()
+            return response.status, response.getheader('Docker-Content-Digest') or '', media, data
         raise AssertionError('unreachable')
 
     def digest(self, ref: str) -> str | None:
@@ -846,7 +856,12 @@ if __name__ == '__main__':
         if os.environ.get('PUBLISH_REGISTRY_TOKEN') == '1' and os.environ.get('REGISTRY'):
             REGISTRY_TOKEN = RegistryToken(os.environ['REGISTRY'].split('/')[0], gcloud_access_token)
             print(f'publication registry-lookups={"token" if REGISTRY_TOKEN.environment() else "credential-helper"}', flush=True)
-            if os.environ.get('PUBLISH_REGISTRY_HTTP') == '1' and REGISTRY_TOKEN.bearer():
+            # http.client does not read the proxy variables Docker honours.
+            proxied = any(os.environ.get(name) for name in ('HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy'))
+            if os.environ.get('PUBLISH_REGISTRY_HTTP') == '1' and proxied:
+                print('publication registry-calls=imagetools reason=proxy-configured', flush=True)
+            elif os.environ.get('PUBLISH_REGISTRY_HTTP') == '1' and REGISTRY_TOKEN.bearer():
+                print('publication registry-calls=http', flush=True)
                 REGISTRY_HTTP = RegistryHTTP(REGISTRY_TOKEN.host, REGISTRY_TOKEN.bearer)
                 atexit.register(lambda: print(
                     f'publication registry-http calls={REGISTRY_HTTP.calls} fallbacks={REGISTRY_HTTP.fallbacks}', flush=True))
