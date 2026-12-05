@@ -256,6 +256,11 @@ jobs:
           # One batch's bake may take two hours: the browser batch's upload
           # alone passed the script's default hour on 2026-12-02.
           PUBLISH_BATCH_TIMEOUT_SECONDS: "7200"
+          # An image whose inputs (its bake definition and the git tree of its
+          # build contexts) match one already published this ISO week is not
+          # built again: its release tag is pointed at that image in the
+          # registry (scripts/ci/publish-images.py, "Reuse").
+          PUBLISH_REUSE: "1"
           STEALTH_PAT: ${{ secrets.STEALTH_PAT }}
         run: python3 scripts/ci/publish-images.py go-core go-browser enrichment-processor python node-images
 

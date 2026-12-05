@@ -142,4 +142,194 @@ class Tests(unittest.TestCase):
         self.assertEqual(m.batch_timeout(None),3600);self.assertEqual(m.batch_timeout('7200'),7200)
         for value in ['', 'abc', '0', '60', '-1', '10801', '999999']:self.assertEqual(m.batch_timeout(value),3600)
 
+
+class Registry:
+    """A registry, a git checkout and a builder, as publish-images.py sees them."""
+    def __init__(self, batches, trees=None, dirty=(), tags=None, carbon_copy=True, inspect_error=None, retag_fails=False):
+        self.batches = batches
+        self.trees = trees if trees is not None else {'services': '1' * 40, 'services/report-extractor': '2' * 40,
+                                                       'scripts/take-writer': '3' * 40, 'content/news': '4' * 40}
+        self.dirty = set(dirty)
+        self.tags = dict(tags or {})          # ref -> digest
+        self.carbon_copy = carbon_copy
+        self.inspect_error = inspect_error    # (ref substring, (code, output))
+        self.retag_fails = retag_fails
+        self.calls = []
+        self.built = []
+        self.count = 0
+
+    def plan(self, names):
+        contexts = {'report-extractor': {'context': 'services/report-extractor', 'dockerfile': 'Dockerfile'},
+                    'take-writer': {'context': 'scripts/take-writer', 'contexts': {'content': 'content/news'}}}
+        return {'target': {name: {**contexts.get(name, {'context': 'services', 'dockerfile': 'images.Dockerfile', 'target': name}),
+                                  'platforms': ['linux/amd64'],
+                                  'tags': [f'registry.test/{name}:main-abc', f'registry.test/{name}:latest']}
+                           for name in names}}
+
+    def __call__(self, args, **kwargs):
+        self.calls.append(args)
+        if args[:2] == ['git', 'status']:
+            return 0, ' M file\n' if args[-1] in self.dirty else ''
+        if args[:2] == ['git', 'rev-parse']:
+            tree = self.trees.get(args[-1].removeprefix('HEAD:'))
+            return (0, tree + '\n') if tree else (1, '')
+        if 'inspect' in args:
+            ref = args[args.index('inspect') + 1]
+            if self.inspect_error and self.inspect_error[0] in ref:
+                return self.inspect_error[1]
+            digest = self.tags.get(ref)
+            return (0, json.dumps({'digest': digest})) if digest else (1, f'ERROR: {ref}: not found')
+        if 'create' in args:
+            if self.retag_fails:
+                return 1, 'ERROR: denied'
+            source = args[-1]
+            digest = source.split('@')[1] if self.carbon_copy else 'sha256:' + 'f' * 64
+            for i, a in enumerate(args):
+                if a == '--tag':
+                    self.tags[args[i + 1]] = digest
+            return 0, ''
+        selection = [a for a in args[args.index('--metadata-file') + 2:]] if '--push' in args else [args[-1]]
+        names = [n for s in selection for n in self.batches.get(s, (s,))]
+        if '--print' in args:
+            return 0, json.dumps(self.plan(names))
+        self.built.append(selection)
+        metadata = {}
+        for name in names:
+            self.count += 1
+            digest = 'sha256:' + f'{self.count:064x}'
+            metadata[name] = {'containerimage.digest': digest}
+            self.tags[f'registry.test/{name}:main-abc'] = digest
+            self.tags[f'registry.test/{name}:latest'] = digest
+        Path(args[args.index('--metadata-file') + 1]).write_text(json.dumps(metadata))
+        return 0, 'build done'
+
+    def src_tags(self, name):
+        return sorted(ref.split(':')[-1] for ref in self.tags if ref.startswith(f'registry.test/{name}:src-'))
+
+
+class ReuseTests(unittest.TestCase):
+    BATCHES = {'go-core': ('shorts', 'chat-service'), 'python': ('report-extractor',), 'node-images': ('take-writer',)}
+
+    def publish(self, registry, tag='main-abc', week='2026-W49'):
+        with redirect_stdout(io.StringIO()) as out:
+            m.publish('registry.test', tag, list(self.BATCHES), registry, lambda _: None, reuse=True, week=week)
+        return out.getvalue()
+
+    def second(self, first, **changes):
+        """A later deploy against the registry the first one left behind."""
+        later = Registry(self.BATCHES, tags={k: v for k, v in first.tags.items() if ':main-abc' not in k}, **changes)
+        return later
+
+    def test_reuse_is_off_unless_asked_for(self):
+        r = Registry(self.BATCHES)
+        m.publish('registry.test', 'main-abc', ['python'], r, lambda _: None)
+        self.assertEqual(r.built, [['python']])
+        self.assertFalse(any(a[0] == 'git' or 'create' in a for a in r.calls))
+        self.assertEqual(r.src_tags('report-extractor'), [])
+
+    def test_first_publication_builds_everything_and_records_each_fingerprint(self):
+        r = Registry(self.BATCHES)
+        out = self.publish(r)
+        self.assertEqual(r.built, [['go-core'], ['python'], ['node-images']])
+        for name in ('shorts', 'chat-service', 'report-extractor', 'take-writer'):
+            (tag,) = r.src_tags(name)
+            self.assertRegex(tag, r'^src-[0-9a-f]{32}$')
+            self.assertEqual(r.tags[f'registry.test/{name}:{tag}'], r.tags[f'registry.test/{name}:main-abc'])
+        self.assertIn('reuse=no reason=inputs-changed', out)
+
+    def test_unchanged_inputs_build_nothing_and_point_the_release_tags_at_the_same_images(self):
+        first = Registry(self.BATCHES); self.publish(first)
+        later = self.second(first)
+        out = self.publish(later, tag='main-abc')
+        self.assertEqual(later.built, [])
+        for name in ('shorts', 'chat-service', 'report-extractor', 'take-writer'):
+            self.assertEqual(later.tags[f'registry.test/{name}:main-abc'], first.tags[f'registry.test/{name}:main-abc'])
+            self.assertEqual(later.tags[f'registry.test/{name}:latest'], first.tags[f'registry.test/{name}:main-abc'])
+        self.assertEqual(out.count('reuse=yes verified=true'), 4)
+        self.assertIn('publication batch=python reused=1 built=0', out)
+
+    def test_only_the_targets_whose_context_changed_are_built(self):
+        first = Registry(self.BATCHES); self.publish(first)
+        trees = {**first.trees, 'services/report-extractor': '9' * 40}
+        later = self.second(first, trees=trees); self.publish(later)
+        self.assertEqual(later.built, [['python']])
+        self.assertEqual(len(later.src_tags('report-extractor')), 2)
+
+    def test_a_named_context_is_an_input(self):
+        first = Registry(self.BATCHES); self.publish(first)
+        later = self.second(first, trees={**first.trees, 'content/news': '9' * 40}); self.publish(later)
+        self.assertEqual(later.built, [['node-images']])
+
+    def test_part_of_a_batch_is_built_by_target_name(self):
+        first = Registry(self.BATCHES); self.publish(first)
+        tags = {k: v for k, v in first.tags.items() if ':main-abc' not in k and 'chat-service:src-' not in k}
+        later = Registry(self.BATCHES, tags=tags); self.publish(later)
+        self.assertEqual(later.built, [['chat-service']])
+        self.assertEqual(later.tags['registry.test/shorts:main-abc'], first.tags['registry.test/shorts:main-abc'])
+
+    def test_a_new_week_rebuilds(self):
+        first = Registry(self.BATCHES); self.publish(first)
+        later = self.second(first); self.publish(later, week='2026-W50')
+        self.assertEqual(later.built, [['go-core'], ['python'], ['node-images']])
+
+    def test_a_changed_definition_rebuilds(self):
+        first = Registry(self.BATCHES); self.publish(first)
+        later = self.second(first)
+        plan = later.plan
+        later.plan = lambda names: {'target': {n: {**t, 'platforms': ['linux/arm64']} for n, t in plan(names)['target'].items()}}
+        self.publish(later)
+        self.assertEqual(later.built, [['go-core'], ['python'], ['node-images']])
+
+    def test_a_context_with_untracked_or_modified_files_is_built(self):
+        first = Registry(self.BATCHES); self.publish(first)
+        later = self.second(first, dirty={'services'}); out = self.publish(later)
+        self.assertEqual(later.built, [['go-core']])
+        self.assertIn('target=shorts reuse=no reason=inputs-not-pinned', out)
+        # Nothing is recorded for an image whose inputs were not pinned.
+        self.assertEqual(later.src_tags('shorts'), first.src_tags('shorts'))
+
+    def test_a_context_git_does_not_track_is_built(self):
+        r = Registry(self.BATCHES, trees={'services': '1' * 40, 'scripts/take-writer': '3' * 40, 'content/news': '4' * 40})
+        out = self.publish(r)
+        self.assertIn('target=report-extractor reuse=no reason=inputs-not-pinned', out)
+        self.assertEqual(r.src_tags('report-extractor'), [])
+
+    def test_an_inconclusive_registry_answer_is_built_not_trusted(self):
+        first = Registry(self.BATCHES); self.publish(first)
+        later = self.second(first, inspect_error=('report-extractor:src-', (1, 'ERROR: DeadlineExceeded: context deadline exceeded')))
+        out = self.publish(later)
+        self.assertEqual(later.built, [['python']])
+        self.assertIn('target=report-extractor reuse=no reason=registry-inconclusive', out)
+
+    def test_a_retag_that_does_not_keep_the_digest_is_built(self):
+        first = Registry(self.BATCHES); self.publish(first)
+        later = self.second(first, carbon_copy=False); out = self.publish(later)
+        self.assertEqual(later.built, [['go-core'], ['python'], ['node-images']])
+        self.assertIn('reuse=no reason=retag-unverified', out)
+        # The build's own verification then holds each release tag to its output.
+        self.assertNotEqual(later.tags['registry.test/shorts:main-abc'], 'sha256:' + 'f' * 64)
+
+    def test_a_refused_retag_is_built_and_an_unwritten_fingerprint_is_not_a_failure(self):
+        first = Registry(self.BATCHES); self.publish(first)
+        later = self.second(first)
+        later.retag_fails = True
+        out = self.publish(later)
+        self.assertEqual(later.built, [['go-core'], ['python'], ['node-images']])
+        self.assertIn('reuse=no reason=retag-unverified', out)
+        self.assertIn('target=shorts reuse-tag=not-written', out)
+
+    def test_reuse_needs_the_week(self):
+        with self.assertRaises(m.PublishError):
+            m.publish('registry.test', 'main-abc', ['python'], Registry(self.BATCHES), lambda _: None, reuse=True, week='')
+
+    def test_fingerprint_ignores_tags_and_cache_settings(self):
+        r = Registry(self.BATCHES)
+        base = {'context': 'services', 'target': 'shorts', 'tags': ['a'], 'cache-from': [{'ref': 'x'}]}
+        other = {'context': 'services', 'target': 'shorts', 'tags': ['b'], 'cache-to': [{'ref': 'y'}]}
+        self.assertEqual(m.fingerprint(base, '2026-W49', r), m.fingerprint(other, '2026-W49', r))
+        self.assertNotEqual(m.fingerprint(base, '2026-W49', r), m.fingerprint({**base, 'target': 'chat-service'}, '2026-W49', r))
+        self.assertIsNone(m.fingerprint({'context': 'https://github.com/x/y.git'}, '2026-W49', r))
+        self.assertIsNone(m.fingerprint({'context': 'services', 'contexts': {'base': 'docker-image://alpine'}}, '2026-W49', r))
+
+
 if __name__ == '__main__':unittest.main()
