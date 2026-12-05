@@ -42,6 +42,12 @@ class DesiredMonitors(unittest.TestCase):
         m = self.want["shorted-news-cluster"]
         self.assertEqual(m["schedule"], {"cronExpression": "30 */2 * * *", "timezone": "UTC"})
 
+    def test_local_time_schedules_follow_daylight_saving(self):
+        self.assertEqual(self.want["shorts-data-sync-poll"]["schedule"],
+                         {"cronExpression": "32,37,47 11 * * 1-5", "timezone": "Australia/Sydney"})
+        self.assertEqual(self.want["house-price-collector-council-regional-backup"]["schedule"],
+                         {"cronExpression": "15 13 * * *", "timezone": "Australia/Melbourne"})
+
     def test_heartbeat_tolerates_one_dropped_ping(self):
         hb = self.want[rm.HEARTBEAT_KEY]
         hb_seconds = rm.parse_duration(VALUES["reporter"]["heartbeatInterval"])

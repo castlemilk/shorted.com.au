@@ -68,7 +68,7 @@ test("poll posts the -poll override to the v2 run API and honours the pause", ()
   assert.match(poll, /args\s*=\s*\["short-data-sync",\s*"-poll"\]/);
   assert.match(poll, /body\s*=\s*base64encode\(jsonencode\(/);
   assert.match(poll, /"Content-Type"\s*=\s*"application\/json"/);
-  assert.match(poll, /paused\s*=\s*var\.scheduler_paused/);
+  assert.match(poll, /paused\s*=\s*lookup\(var\.poll_schedule_paused, each\.key, var\.scheduler_paused\)/);
   assert.match(poll, /google_cloud_run_v2_job_iam_member\.scheduler_poll_overrides/);
 });
 

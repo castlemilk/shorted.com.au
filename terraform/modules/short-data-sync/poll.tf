@@ -35,7 +35,8 @@ resource "google_cloud_run_v2_job_iam_member" "scheduler_poll_overrides" {
   member   = "serviceAccount:${google_service_account.scheduler_invoker.email}"
 }
 
-# Cloud Scheduler Jobs - intraday poll, one per entry of var.poll_schedules
+# Cloud Scheduler Jobs - intraday poll, one per entry of var.poll_schedules.
+# SHORTED_POLL_WINDOW lets the reporter attribute otherwise identical executions.
 # (weekdays; a burst just after ASIC's 11:30:11 publication, then an hourly
 # tail for a late file). Targets the v2 Admin API, which accepts the overrides
 # body; the daily trigger keeps its v1 URL.
@@ -58,7 +59,7 @@ resource "google_cloud_scheduler_job" "poll_sync" {
   attempt_deadline = "600s"
   region           = var.scheduler_region
   project          = var.project_id
-  paused           = var.scheduler_paused
+  paused           = lookup(var.poll_schedule_paused, each.key, var.scheduler_paused)
 
   # One retry: another poll follows within minutes (publish) or an hour (late)
   # and the daily run is the backstop, so a failed trigger is cheap to drop.
@@ -76,8 +77,11 @@ resource "google_cloud_scheduler_job" "poll_sync" {
     # most; 900s caps a wedged poll well under the daily run's 3600s.
     body = base64encode(jsonencode({
       overrides = {
-        containerOverrides = [{ args = ["short-data-sync", "-poll"] }]
-        timeout            = "900s"
+        containerOverrides = [{
+          args = ["short-data-sync", "-poll"]
+          env  = [{ name = "SHORTED_POLL_WINDOW", value = each.key }]
+        }]
+        timeout = "900s"
       }
     }))
 

@@ -129,3 +129,9 @@ variable "ingest_dispatch_ttl" {
     error_message = "ingest_dispatch_ttl must be a Go duration in whole hours, minutes or seconds, such as 72h."
   }
 }
+
+variable "server_schedule_on_kubernetes" {
+  description = "Per-mode ownership of the server schedules. Existing emergency pause switches still take precedence."
+  type        = map(bool)
+  default     = {}
+}

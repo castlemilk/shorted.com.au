@@ -36,6 +36,14 @@ secret_key() { # secret_key <file> <cronjob> <ENV>
 # Cloud Run trigger, so a schedule changed on one side only fails here.
 declare -A want_schedule=(
   [shorts-data-sync]="0 10 * * *"
+  [shorts-data-sync-poll]="32,37,47 11 * * 1-5"
+  [shorts-data-sync-poll-late]="15 12-15 * * 1-5"
+  [house-price-collector-council-regional-backup]="15 13 * * *"
+  [house-price-collector-enqueue-delta]="0 10 * * *"
+  [house-price-collector-enqueue-full]="0 8 1,15 * *"
+  [house-price-collector-crawl-finalize]="*/30 * * * *"
+  [house-price-collector-freshness]="0 18 * * *"
+  [house-price-collector-property-resolve]="20 21 * * *"
   [house-price-collector-monthly]="0 16 5 * *"
   [house-price-collector-drop-index]="0 18 * * *"
   [influence-collector-monthly]="0 18 5 * *"
@@ -81,9 +89,30 @@ for name in "${!want_schedule[@]}"; do
   if ! grep -qxF "${name}" <<<"${native}"; then
     grep -qF "\"${want}\"" <<<"${tf_sources}" || fail "${name}: '${want}' no longer appears in Terraform — was the Cloud Scheduler trigger changed without the CronJob?"
   fi
-  [[ "$(field "${tmp}/default.yaml" "${name}" '.spec.timeZone')" == "Etc/UTC" ]] || fail "${name}: timeZone must be Etc/UTC"
+  zone=Etc/UTC
+  case "${name}" in
+    house-price-collector-council-regional-backup) zone=Australia/Melbourne ;;
+    shorts-data-sync-poll*|house-price-collector-enqueue-*|house-price-collector-freshness|house-price-collector-property-resolve|house-price-collector-crawl-finalize) zone=Australia/Sydney ;;
+  esac
+  [[ "$(field "${tmp}/default.yaml" "${name}" '.spec.timeZone')" == "${zone}" ]] || fail "${name}: expected ${zone}"
 done
-pass "schedules match the Cloud Scheduler triggers (UTC)"
+pass "schedules match the Cloud Scheduler triggers and time zones"
+
+# A matching clock alone can still launch the wrong mode. Compare commands
+# and the environment the reporter uses to distinguish the two ASIC windows.
+for window in publish late; do
+  name=shorts-data-sync-poll
+  [[ "${window}" == late ]] && name=shorts-data-sync-poll-late
+  [[ "$(field "${tmp}/default.yaml" "${name}" '.spec.jobTemplate.spec.template.spec.containers[0].args | join(" ")')" == "short-data-sync -poll" ]] || fail "${name}: poll arguments"
+  [[ "$(field "${tmp}/default.yaml" "${name}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "SHORTED_POLL_WINDOW") | .value')" == "${window}" ]] || fail "${name}: poll monitor identity"
+done
+for kind in delta full; do
+  job="house-price-collector-enqueue-${kind}"
+  [[ "$(field "${tmp}/default.yaml" "${job}" '.spec.jobTemplate.spec.template.spec.containers[0].args | join(" ")')" == "-mode server-enqueue -selection ${kind}" ]] || fail "${job}: dispatch arguments"
+done
+job=house-price-collector-property-resolve
+[[ "$(field "${tmp}/default.yaml" "${job}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "CRAWL_PROPERTY_RESOLVE_MAX") | .value')" == "700" ]] || fail "${job}: address lookup cap"
+[[ "$(field "${tmp}/default.yaml" "${job}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "CRAWL_DRY_RUN") | .value')" == "false" ]] || fail "${job}: write mode"
 
 # --- 1b. VKE-native jobs: a CronJob with no Cloud Run twin. ----------------
 # Nothing else in this file reads them as twins, so pin what they must be here.
@@ -233,7 +262,7 @@ pass "Gemini keys stay isolated per workload; the financial extractor runs on Op
 
 # --- 4. Keyless GCP auth only where a job writes to GCS. ----------------------
 wif_jobs="$(yq -N 'select(.kind == "CronJob") | select(.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "GOOGLE_APPLICATION_CREDENTIALS")) | .metadata.name' "${tmp}/default.yaml" | sort | tr '\n' ' ')"
-[[ "${wif_jobs}" == "asx-discovery financial-report-extractor shorted-price-sync " ]] && pass "WIF only on the GCS-writing jobs" || fail "WIF job set = '${wif_jobs}'"
+[[ "${wif_jobs}" == "asx-discovery financial-report-extractor house-price-collector-enqueue-delta house-price-collector-enqueue-full shorted-price-sync shorts-data-sync shorts-data-sync-poll shorts-data-sync-poll-late " ]] && pass "WIF only on jobs accessing GCS or authenticating dispatch" || fail "WIF job set = '${wif_jobs}'"
 grep -q '//iam.googleapis.com/projects/334313144667/locations/global/workloadIdentityPools/vke-omega/providers/omega' "${tmp}/default.yaml" \
   && pass "WIF audience targets rosy-clover's vke-omega/omega provider" || fail "WIF audience missing"
 grep -Eq 'google-application-credentials\.json|gcpCredentials|private_key' "${tmp}/default.yaml" && fail "JSON-key credential wiring rendered" || pass "no JSON-key credentials"
