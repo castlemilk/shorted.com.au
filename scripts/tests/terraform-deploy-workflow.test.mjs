@@ -290,7 +290,11 @@ test("every image is published by the shared bake job, and the deploy gates on i
   assert.equal(bake.env.IMAGE_TAG, "${{ needs.determine-environment.outputs.image-tag }}");
   assert.equal(bake.env.PLATFORM, "linux/amd64");
   assert.equal(bake.env.STEALTH_PAT, "${{ secrets.STEALTH_PAT }}", "the private Go module needs the token as a bake secret");
-  assert.deepEqual(workflow.jobs["terraform-plan"].needs, ["determine-environment", "build-images"]);
+  // The plan reads the image tag, not the images: it runs beside the build, and
+  // the apply joins the two.
+  assert.equal(workflow.jobs["terraform-plan"].needs, "determine-environment");
+  assert.ok(workflow.jobs["terraform-apply"].needs.includes("build-images"));
+  assert.ok(workflow.jobs["terraform-apply"].needs.includes("terraform-plan"));
   assert.equal(workflow.jobs["run-tests"].needs, "determine-environment");
   assert.equal(workflow.jobs["run-tests"].if, "github.event_name != 'pull_request'");
   assert.equal(workflow.jobs["build-images"].needs, "determine-environment");
@@ -351,7 +355,7 @@ test("the release joins publication, source tests and housing contracts before a
   const shouldRun = (job, github, needs) => {
     const expression = job.if.replace(/\bneeds\.([\w-]+)/g, 'needs["$1"]')
       .replace(/\.((?:services-tested|commit)-sha)\b/g, '["$1"]');
-    assert.deepEqual([...job.needs].sort(), Object.keys(needs).sort());
+    assert.deepEqual([job.needs].flat().sort(), Object.keys(needs).sort());
     return new Function("github", "needs", "always", "return (" + expression + ");")(github, needs, () => true);
   };
   const sha = "a".repeat(40);
@@ -365,7 +369,6 @@ test("the release joins publication, source tests and housing contracts before a
     const github = { event_name: eventName, event: { inputs: { plan_only: String(planOnly) } } };
     const planned = shouldRun(plan, github, {
       "determine-environment": results["determine-environment"],
-      "build-images": results["build-images"],
     });
     const applied = shouldRun(apply, github, {
       ...results,
@@ -384,7 +387,7 @@ test("the release joins publication, source tests and housing contracts before a
   for (const dependency of Object.keys(passing)) {
     for (const result of ["failure", "cancelled", "skipped"]) {
       assert.deepEqual(release("push", { ...passing, [dependency]: { ...passing[dependency], result } }), {
-        planned: !["determine-environment", "build-images"].includes(dependency),
+        planned: dependency !== "determine-environment",
         applied: false,
         promoted: false,
       }, dependency + " " + result);
