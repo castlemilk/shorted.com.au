@@ -11,6 +11,7 @@ import unittest
 spec = importlib.util.spec_from_file_location('publish_images', Path(__file__).with_name('publish-images.py'))
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
+m.INCONCLUSIVE_WAITS = (0, 0)  # the retries themselves are under test, not their waits
 D = 'sha256:' + 'a' * 64
 E = 'sha256:' + 'b' * 64
 TRANSIENT = '#158 ERROR: failed to push registry.test/shorts:main-abc: failed to authorize: DeadlineExceeded: context deadline exceeded\nERROR: target shorts: failed to solve: DeadlineExceeded: context deadline exceeded'
@@ -521,6 +522,58 @@ class PrebuiltReuseTests(unittest.TestCase):
     def test_prebuilt_and_in_docker_builds_never_share_a_fingerprint(self):
         self.assertNotEqual(self.tag('api'), self.tag('api', prebuilt=False))
 
+
+
+class InconclusiveAnswerTests(unittest.TestCase):
+    TIMEOUT = (1, 'ERROR: DeadlineExceeded: context deadline exceeded')
+
+    def flaky(self, failures):
+        """A registry whose first `failures` inspections of each release tag time out."""
+        r = Registry({'go-core': ('shorts', 'chat-service')})
+        seen = {}
+
+        def run(args, **kwargs):
+            if 'inspect' in args:
+                ref = args[args.index('inspect') + 1]
+                seen[ref] = seen.get(ref, 0) + 1
+                if ':main-abc' in ref and seen[ref] <= failures:
+                    return self.TIMEOUT
+            return Registry.__call__(r, args, **kwargs)
+        return r, run, seen
+
+    def test_a_published_batch_survives_two_inconclusive_verifications_per_target(self):
+        r, run, seen = self.flaky(2)
+        with redirect_stdout(io.StringIO()) as out:
+            m.publish('registry.test', 'main-abc', ['go-core'], run, lambda _: None)
+        self.assertEqual(out.getvalue().count('verified=true'), 2)
+        self.assertEqual(seen['registry.test/shorts:main-abc'], 3)
+        self.assertEqual(r.built, [['go-core']], 'nothing is rebuilt or pushed again')
+
+    def test_a_registry_that_never_answers_still_fails_the_batch(self):
+        r, run, seen = self.flaky(99)
+        with redirect_stdout(io.StringIO()), self.assertRaises(m.PublishError):
+            m.publish('registry.test', 'main-abc', ['go-core'], run, lambda _: None)
+        self.assertEqual(seen['registry.test/shorts:main-abc'], 3, 'asked three times, then stops')
+
+    def test_missing_and_mismatched_are_answers_and_are_not_asked_again(self):
+        calls = []
+
+        def missing(args, **kwargs):
+            calls.append(args)
+            return 1, 'ERROR: registry.test/x:t: not found'
+        self.assertIsNone(m.inspect_tag_again('registry.test/x:t', missing, lambda _: None))
+        self.assertEqual(len(calls), 1)
+        r = Registry({'go-core': ('shorts',)})
+
+        def wrong(args, **kwargs):
+            if 'inspect' in args:
+                calls.append(args)
+                return 0, json.dumps({'digest': E})
+            return Registry.__call__(r, args, **kwargs)
+        del calls[:]
+        with redirect_stdout(io.StringIO()), self.assertRaises(m.PublishError):
+            m.publish('registry.test', 'main-abc', ['go-core'], wrong, lambda _: None)
+        self.assertEqual(len(calls), 1, 'a tag on another digest is a mismatch, not a reason to ask again')
 
 
 class ParallelRegistryTests(unittest.TestCase):
