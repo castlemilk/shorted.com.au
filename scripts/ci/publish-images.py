@@ -7,14 +7,18 @@ before a single retry; unknown registry state must remain a failure.
 """
 from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
+import atexit
+import base64
 import hashlib
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -59,12 +63,83 @@ def retryable(log: str) -> bool:
                     and TRANSPORT.search(line))
     return bool(errors) and all(known_error(line) for line in errors)
 
+# --- A registry token for the lookups ---------------------------------------
+#
+# `gcloud auth configure-docker` makes Docker ask gcloud for a credential on
+# every registry call. Each ask starts gcloud and exchanges a token: about eight
+# seconds, one at a time however many are asked at once. On the 2026-12-05
+# 05:08 deploy all fourteen images were reused, nothing was built, and the step
+# still took seven minutes: 56 lookups and re-tags at that price.
+#
+# With PUBLISH_REGISTRY_TOKEN=1 one access token is fetched and written to a
+# private Docker config that only the `docker buildx imagetools` calls use. The
+# build and push keep the credential helper, which renews itself over a long
+# upload. The token is renewed here after TOKEN_RENEW_AFTER seconds. If it
+# cannot be fetched, the lookups use the helper as before.
+TOKEN_RENEW_AFTER = 40 * 60
+IMAGETOOLS = ['docker', 'buildx', 'imagetools']
+
+
+class RegistryToken:
+    def __init__(self, host: str, fetch, clock=time.monotonic):
+        self.host, self.fetch, self.clock = host, fetch, clock
+        self.lock = threading.Lock()
+        self.directory: str | None = None
+        self.written = 0.0
+
+    def _write(self) -> bool:
+        token = self.fetch()
+        if not token:
+            return False
+        if self.directory is None:
+            self.directory = tempfile.mkdtemp(prefix='shorted-registry-')  # 0700
+            atexit.register(shutil.rmtree, self.directory, True)
+            # `docker buildx` is a CLI plugin, looked up under the config directory.
+            plugins = os.path.join(os.environ.get('DOCKER_CONFIG') or os.path.expanduser('~/.docker'), 'cli-plugins')
+            if os.path.isdir(plugins):
+                os.symlink(plugins, os.path.join(self.directory, 'cli-plugins'))
+        auth = base64.b64encode(f'oauth2accesstoken:{token}'.encode()).decode()
+        path = os.path.join(self.directory, 'config.json')
+        fd = os.open(path + '.new', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as handle:
+            json.dump({'auths': {self.host: {'auth': auth}}}, handle)
+        os.replace(path + '.new', path)
+        self.written = self.clock()
+        return True
+
+    def environment(self) -> dict[str, str] | None:
+        """The environment for a lookup, or None to use the credential helper."""
+        with self.lock:
+            if self.directory is None or self.clock() - self.written > TOKEN_RENEW_AFTER:
+                try:
+                    fresh = self._write()
+                except OSError:
+                    fresh = False
+                if not fresh and (self.directory is None or self.clock() - self.written > TOKEN_RENEW_AFTER):
+                    return None  # no token, or only one too old to rely on
+            return {**os.environ, 'DOCKER_CONFIG': self.directory}
+
+
+def gcloud_access_token() -> str | None:
+    """An access token for the job's identity. Never printed."""
+    try:
+        done = subprocess.run(['gcloud', 'auth', 'print-access-token'], capture_output=True, text=True, timeout=90)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    token = done.stdout.strip()
+    return token if done.returncode == 0 and re.fullmatch(r'[A-Za-z0-9._~+/=-]{20,4096}', token) else None
+
+
+REGISTRY_TOKEN: RegistryToken | None = None
+
+
 def command(args: list[str], timeout: int, stream: bool = False) -> tuple[int, str]:
+    env = REGISTRY_TOKEN.environment() if REGISTRY_TOKEN is not None and args[:3] == IMAGETOOLS else None
     # File-backed output bounds memory even for a very verbose build.
     with tempfile.TemporaryFile(mode='w+b') as output:
         started = time.monotonic()
         process = subprocess.Popen(args, stdout=output, stderr=subprocess.STDOUT,
-                                   start_new_session=True)
+                                   start_new_session=True, env=env)
         try:
             while True:
                 remaining = timeout - (time.monotonic() - started)
@@ -585,6 +660,9 @@ def publish(registry: str, image_tag: str, batches: list[str], run=command, slee
 
 if __name__ == '__main__':
     try:
+        if os.environ.get('PUBLISH_REGISTRY_TOKEN') == '1' and os.environ.get('REGISTRY'):
+            REGISTRY_TOKEN = RegistryToken(os.environ['REGISTRY'].split('/')[0], gcloud_access_token)
+            print(f'publication registry-lookups={"token" if REGISTRY_TOKEN.environment() else "credential-helper"}', flush=True)
         publish(os.environ.get('REGISTRY', ''), os.environ.get('IMAGE_TAG', ''), sys.argv[1:],
                 reuse=os.environ.get('PUBLISH_REUSE') == '1', week=time.strftime('%G-W%V', time.gmtime()))
     except PublishError as exc:
