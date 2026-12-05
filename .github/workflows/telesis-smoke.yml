@@ -15,6 +15,10 @@ jobs:
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 4
     steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26.13.1"
+          package-manager-cache: false
       - name: Prepare verified Telesis client and suite
         shell: bash
         env:
