@@ -237,8 +237,14 @@ RUN python -c "from rembg import remove; import numpy as np; from PIL import Ima
     && rm -rf /tmp/* /var/tmp/* /root/.cache/*
 RUN python -c "import easyocr; reader = easyocr.Reader(['en'])" \
     && rm -rf /tmp/* /var/tmp/* /root/.cache/*
-COPY --from=binaries /out/enrichment-processor ./enrichment-processor
-COPY enrichment-processor/logo_processor.py .
+# --link on both: each file is a layer of its own that does not depend on the
+# layers under it, so BuildKit does not download the PyTorch, rembg and easyocr
+# layers from the registry cache to add them. Without it this image took 6m13s
+# of the 2026-12-05 04:00 deploy, nearly all of it that download. /app is this
+# stage's WORKDIR, written out because --link wants a destination that is not
+# resolved through the layers below.
+COPY --link --from=binaries /out/enrichment-processor /app/enrichment-processor
+COPY --link enrichment-processor/logo_processor.py /app/logo_processor.py
 ENV PYTHONUNBUFFERED=1
 ENV MOBILE_SAM_CHECKPOINT=/app/mobile_sam.pt
 ENV CHROME_PATH=/usr/bin/chromium
