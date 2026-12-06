@@ -1,6 +1,8 @@
 import { type Metadata } from "next";
 import { getStatisticsWithCache } from "~/lib/statistics";
 import AboutClient from "./about-client";
+import { getTopPageData } from "../actions/top/getTopPageData";
+import { selectRankingsPreview, ShortRankingsPreview } from "./short-rankings-preview";
 import { CompanySection } from "./company-section";
 import { type AboutPageStatistics } from "~/lib/statistics";
 import { siteConfig } from "~/@/config/site";
@@ -113,9 +115,27 @@ async function getStatisticsWithTimeout(): Promise<AboutPageStatistics> {
   });
 }
 
+async function getRankingsPreview() {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      getTopPageData().then(({ timeSeries }) => selectRankingsPreview(timeSeries)),
+      new Promise<null>((resolve) => {
+        timeout = setTimeout(() => resolve(null), STATISTICS_TIMEOUT_MS);
+      }),
+    ]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export default async function Page() {
-  // Use timeout-protected fetch to ensure page always renders quickly
-  const statistics = await getStatisticsWithTimeout();
+  const [statistics, rankings] = await Promise.all([
+    getStatisticsWithTimeout(),
+    getRankingsPreview(),
+  ]);
 
   return (
     <>
@@ -124,6 +144,7 @@ export default async function Page() {
       <AboutClient
         initialStatistics={statistics}
         companySection={<CompanySection />}
+        rankingsPreview={<ShortRankingsPreview snapshot={rankings} />}
       />
     </>
   );
