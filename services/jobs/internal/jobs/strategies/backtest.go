@@ -238,7 +238,7 @@ func runBacktest(ctx context.Context, pool *pgxpool.Pool, opts backtestOptions) 
 	if n > 0 {
 		opts.Logf("strategies backtest: %d request(s) left running by an earlier execution are marked failed (the day's request retries them)", n)
 	}
-	batch, err := st.claimBatch(ctx, opts.Batch)
+	batch, err := st.queuedBatch(ctx, opts.Batch)
 	if err != nil {
 		return backtestResult{}, err
 	}
@@ -246,17 +246,7 @@ func runBacktest(ctx context.Context, pool *pgxpool.Pool, opts backtestOptions) 
 		opts.Logf("strategies backtest: nothing queued; idle")
 		return backtestResult{Idle: true}, nil
 	}
-	res, err := processBatch(ctx, pool, st, opts, batch)
-	if err != nil {
-		// A batch that errored before it finished puts its open requests back in the
-		// queue, the one that was running included: a SIGTERM (a drain, or the deadline)
-		// cancels the run and lands here. requeue touches only rows still running, so a
-		// finished request stays. Only a SIGKILL leaves a running row for failAbandoned.
-		if rerr := st.requeue(context.Background(), batch); rerr != nil {
-			opts.Logf("strategies backtest: requeueing after the error failed: %v", rerr)
-		}
-	}
-	return res, err
+	return processBatch(ctx, pool, st, opts, batch)
 }
 
 // queueHoldMessage is the log line of a held execution.
@@ -264,8 +254,17 @@ const queueHoldMessage = "strategies backtest: %d weekend-dated index row(s) on 
 
 // processBatch runs a batch of requests over one REPEATABLE READ, READ ONLY
 // transaction. Requests run in the order claimed: publish before variant, then FIFO.
-func processBatch(ctx context.Context, pool *pgxpool.Pool, st backtestStore, opts backtestOptions, batch []backtestRequest) (backtestResult, error) {
-	var res backtestResult
+func processBatch(ctx context.Context, pool *pgxpool.Pool, st backtestStore, opts backtestOptions, batch []backtestRequest) (res backtestResult, runErr error) {
+	var active int64
+	defer func() {
+		if runErr != nil && active != 0 {
+			cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if err := st.requeue(cleanup, active); err != nil {
+				opts.Logf("strategies backtest: requeue request %d after interruption: %v", active, err)
+			}
+		}
+	}()
 	started := time.Now()
 	windowEnd, ok, err := pgsource.BacktestWindowEnd(ctx, pool)
 	if err != nil {
@@ -273,9 +272,6 @@ func processBatch(ctx context.Context, pool *pgxpool.Pool, st backtestStore, opt
 	}
 	if !ok {
 		opts.Logf("strategies backtest: no features session has completed; %d request(s) stay queued", len(batch))
-		if err := st.requeue(ctx, batch); err != nil {
-			return res, err
-		}
 		return res, nil
 	}
 
@@ -294,7 +290,7 @@ func processBatch(ctx context.Context, pool *pgxpool.Pool, st backtestStore, opt
 	if held > 0 {
 		opts.Logf(queueHoldMessage, held, windowEnd)
 		res.Held = true
-		return res, st.requeue(ctx, batch)
+		return res, nil
 	}
 
 	inputs, err := pgsource.LoadBacktestInputs(ctx, tx, windowEnd)
@@ -318,11 +314,17 @@ func processBatch(ctx context.Context, pool *pgxpool.Pool, st backtestStore, opt
 	for i, req := range batch {
 		if time.Since(started) > opts.Budget {
 			opts.Logf("strategies backtest: work budget %s spent; %d request(s) stay queued", opts.Budget, len(batch)-i)
-			if err := st.requeue(ctx, batch[i:]); err != nil {
-				return res, err
-			}
 			break
 		}
+		active = 0
+		claimed, err := st.claimRequest(ctx, req.ID)
+		if err != nil {
+			return res, err
+		}
+		if !claimed {
+			continue
+		}
+		active = req.ID
 		t, ok := findTarget(opts.Targets, req)
 		if !ok {
 			res.Failed++
@@ -344,7 +346,7 @@ func processBatch(ctx context.Context, pool *pgxpool.Pool, st backtestStore, opt
 		case errors.Is(err, errNotReady):
 			res.NotReady++
 			opts.Logf("strategies backtest: %s %s waits: %v", t.Reg.Label, t.Recipe.ID, err)
-			if rerr := st.requeue(ctx, []backtestRequest{req}); rerr != nil {
+			if rerr := st.requeue(ctx, req.ID); rerr != nil {
 				return res, rerr
 			}
 		case errors.Is(err, errDeterminism):
@@ -386,6 +388,8 @@ func processBatch(ctx context.Context, pool *pgxpool.Pool, st backtestStore, opt
 			return res, fmt.Errorf("%w: %v", errBatchInputsLost, err)
 		}
 	}
+
+	active = 0
 
 	// The batch's reads are finished: close the snapshot before the revalidation
 	// wait, which holds no transaction and no pooled connection.

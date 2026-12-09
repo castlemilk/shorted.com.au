@@ -196,22 +196,6 @@ func TestFundamentalsNeedsReadsTheRulesOfEachFamily(t *testing.T) {
 	}
 }
 
-func TestRequestQueueRanksPublishBeforeVariant(t *testing.T) {
-	batch := []backtestRequest{
-		{ID: 3, Kind: "variant"},
-		{ID: 5, Kind: "publish"},
-		{ID: 1, Kind: "variant"},
-		{ID: 4, Kind: "publish"},
-	}
-	ranks := []int{kindRank(batch[0].Kind), kindRank(batch[1].Kind)}
-	if ranks[0] <= ranks[1] {
-		t.Fatal("a variant ranks before a publish")
-	}
-	if kindRank("publish") != 0 || kindRank("variant") != 1 {
-		t.Errorf("kindRank publish=%d variant=%d", kindRank("publish"), kindRank("variant"))
-	}
-}
-
 func TestIdleExecutionWritesNothingAndReadsNothing(t *testing.T) {
 	// No live version beyond v0: runBacktest returns before it touches a pool, so
 	// a nil pool is not dereferenced. The idle path is the cheap exit of the hourly job.

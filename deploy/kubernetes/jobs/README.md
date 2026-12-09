@@ -86,7 +86,7 @@ That is loud, but it is a false alarm.
 | Non-zero exit, crash | reporter → `fail` (exit code + reason + log tail) |
 | OOMKilled | reporter → `fail` (`container exited 137 (OOMKilled)`) |
 | Per-attempt timeout (`activeDeadlineSeconds`) | reporter → `fail` (`pod DeadlineExceeded`) |
-| Image pull failure, pod never scheduled | reporter → `fail` at the Job-level deadline (timeout × attempts + 5 min); Telesis **timed out** is the backstop |
+| Image pull failure, pod never scheduled | reporter → `fail` at the Job-level deadline (timeout × attempts + scheduling grace, which defaults to 5 min); Telesis **timed out** is the backstop |
 | CronJob suspended by mistake, controller down, cluster down | Telesis **missed** after schedule + 30 min grace |
 | Reporter dead or unable to list Jobs | Telesis **missed** on the next job, plus the `cronjob-reporter heartbeat` monitor (10 min) |
 | Manual `kubectl create job --from=cronjob/x` | reported like a scheduled run |
