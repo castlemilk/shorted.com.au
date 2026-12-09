@@ -212,6 +212,10 @@ jobs:
     # 300: uploads leave from a 25 Mbps line, and a run that has to upload every
     # heavy layer (an empty layer cache) needs more than the old 150.
     timeout-minutes: 300
+    outputs:
+      # {"<image>": "sha256:..."} for every image now under the release tag,
+      # built or reused. terraform-apply deploys by these digests.
+      digests: ${{ steps.digests.outputs.digests }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -303,8 +307,18 @@ jobs:
           # imagetools as before (publish-images.py, "over the registry's own
           # API"). Remove this line to use imagetools for every call.
           PUBLISH_REGISTRY_HTTP: "1"
+          PUBLISH_DIGESTS_FILE: ${{ runner.temp }}/image-digests.json
           STEALTH_PAT: ${{ secrets.STEALTH_PAT }}
         run: python3 scripts/ci/publish-images.py go-core go-browser enrichment-processor python node-images
+
+      - name: Record the published image digests
+        id: digests
+        env:
+          PUBLISH_DIGESTS_FILE: ${{ runner.temp }}/image-digests.json
+        run: |
+          set -euo pipefail
+          test -s "$PUBLISH_DIGESTS_FILE"
+          printf 'digests=%s\n' "$(tr -d '\n' < "$PUBLISH_DIGESTS_FILE")" >> "$GITHUB_OUTPUT"
 
   # Same images, second home: rigs pull task images from the Cuttlefish
   # registry with their control-plane token, so nothing on a rig needs a cloud
@@ -1270,6 +1284,9 @@ jobs:
           TF_VAR_alert_recipient_email: ${{ secrets.ALERT_RECIPIENT_EMAIL }}
           TF_VAR_rate_limit_testing_bypass_secret: ${{ secrets.CLOUDFLARE_TESTING_BYPASS_SECRET }}
           TF_VAR_rate_limit_ssr_bypass_secret: ${{ secrets.CLOUDFLARE_SSR_BYPASS_SECRET }}
+          REGISTRY: ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted
+          IMAGE_TAG: ${{ needs.determine-environment.outputs.image-tag }}
+          IMAGE_DIGESTS: ${{ needs.build-images.outputs.digests }}
         run: |
           { set +x; } 2>/dev/null
           set -euo pipefail
@@ -1277,6 +1294,15 @@ jobs:
           umask 077
           plan_dir=$(mktemp -d)
           trap 'rm -rf -- "$plan_dir"' EXIT
+          # Deploy by digest. build-images reports the digest of every image
+          # it published; this file sets each image variable to
+          # <image>@<digest>, and because it is passed after the tag `-var`
+          # lines below it overrides them. An image that did not change keeps
+          # its digest, so Terraform changes nothing for it and Cloud Run rolls
+          # no revision. If the job output did not arrive, the script reads the
+          # digests from the registry; if it cannot get all of them it fails
+          # here, before any plan. There is no deploy by tag.
+          python3 "$GITHUB_WORKSPACE/scripts/ci/release-image-digests.py" tfvars "$plan_dir/image-digests.tfvars.json"
           # Save a fresh, refreshed plan using the same release inputs. Neither
           # the plan nor its JSON/logs may be uploaded or printed.
           if ! terraform plan -input=false -out="$plan_dir/release.tfplan" \
@@ -1295,6 +1321,7 @@ jobs:
             -var="report_extractor_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/report-extractor:${{ needs.determine-environment.outputs.image-tag }}" \
             -var="take_writer_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/take-writer:${{ needs.determine-environment.outputs.image-tag }}" \
             -var="image_tag=${{ needs.determine-environment.outputs.image-tag }}" \
+            -var-file="$plan_dir/image-digests.tfvars.json" \
             >"$plan_dir/plan.log" 2>&1; then
             echo "::error::Release planning failed; apply blocked. Reproduce privately for diagnostics."
             exit 1
@@ -1358,48 +1385,20 @@ jobs:
         env:
           GCP_REGION: ${{ env.GCP_REGION }}
           EXPECTED_TAG: ${{ needs.determine-environment.outputs.image-tag }}
+          IMAGE_DIGESTS: ${{ needs.build-images.outputs.digests }}
         run: |
           set -uo pipefail
-          # Use the same tag as the image builds and Terraform for every event.
-          want="$EXPECTED_TAG"
-          echo "expecting image tag: $want"
-
-          registry="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/shorted/"
-          drift=0
-          checked=0
-          while read -r name image; do
-            [ -n "$name" ] || continue
-            checked=$((checked + 1))
-            case "$image" in
-              "$registry"*) ;;
-              *) echo "  skip $name (image not from this repo: ${image%%:*})"; continue ;;
-            esac
-            tag="${image##*:}"
-            if [ "$tag" = "$want" ]; then
-              echo "  ok   $name -> $tag"
-            else
-              echo "::error::$name is serving image tag '$tag' but this deploy is '$want' — the rollout did not take effect"
-              drift=1
-            fi
-          done < <(gcloud run services list \
-                     --project "$GCP_PROJECT_ID" --region "$GCP_REGION" \
-                     --format='value(metadata.name,spec.template.spec.containers[0].image)' 2>/dev/null)
-
-          # A loop that inspected nothing reports success, which is how a broken
-          # gcloud invocation (wrong field path, expired credentials, a renamed
-          # flag) turns into a green tick that checked zero services. Caught
-          # exactly that while developing this step: an auth failure printed
-          # nothing, the loop ran zero times, and it passed.
-          if [ "$checked" -eq 0 ]; then
-            echo "::error::inspected 0 services — the gcloud query returned nothing, so this assertion proved nothing. Treating as a failure rather than a pass."
-            exit 1
-          fi
-
-          if [ "$drift" -ne 0 ]; then
-            echo "::error::at least one service is not running this commit's image. A green deploy that rolled nothing is the failure mode this check exists for."
-            exit 1
-          fi
-          echo "all $checked repo-built services are running $want"
+          # Every service built from this repository must be running exactly
+          # what this deploy applied: the digest build-images published for
+          # its image, or, for the API, this deploy's tag. The comparison, and
+          # the rule that a query returning no services is a failure, live in
+          # scripts/ci/release-image-digests.py, which gets the digests the
+          # same way the apply did.
+          gcloud run services list \
+            --project "$GCP_PROJECT_ID" --region "$GCP_REGION" \
+            --format='value(metadata.name,spec.template.spec.containers[0].image)' 2>/dev/null |
+            REGISTRY="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/shorted" IMAGE_TAG="$EXPECTED_TAG" \
+              python3 "${GITHUB_WORKSPACE:-.}/scripts/ci/release-image-digests.py" check
 
       - name: Enforce minScale=0 on all services
         env:
