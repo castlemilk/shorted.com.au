@@ -278,7 +278,10 @@ test("Cloudflare strips immutable browser caching from missing Next.js assets", 
 
 test("only anonymous stock HTML navigations override the general bypass", () => {
   const request = mainTf.split("stock_document_request = trimspace(<<-EXPR")[1].split("EXPR")[0];
-  for (const fragment of ['http.request.method eq "GET"', 'http.request.uri.query eq ""',
+  const responsePath = mainTf.split("stock_document_path = trimspace(<<-EXPR")[1].split("EXPR")[0];
+  assert.doesNotMatch(responsePath, /\bssl\b|raw\.http/);
+  assert.ok(responsePath.includes('http.host eq "shorted.com.au"'));
+  for (const fragment of ["ssl and", 'raw.http.request.uri.path', 'http.request.method eq "GET"', 'http.request.uri.query eq ""',
     'http.cookie eq ""', 'not http.request.headers.truncated', 'contains "text/html"',
     'all(lower(http.request.headers.names[*])[*] in']) assert.ok(request.includes(fragment), fragment);
   for (const header of ["cookie", "authorization", "rsc", "next-action", "next-router-prefetch",

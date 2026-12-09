@@ -537,10 +537,10 @@ resource "cloudflare_workers_cron_trigger" "prewarm" {
 locals {
   # The request rule also runs on cache hits. Only ordinary cookie-free HTML
   # navigation may reuse a document. Unknown headers, reloads and RSC read origin.
+  # Both cache phases can read the normalized host and path. The request phase
+  # additionally checks HTTPS and the raw path before it can allow a cache hit.
   stock_document_path = trimspace(<<-EXPR
-    ssl and http.host eq "shorted.com.au" and
-    starts_with(raw.http.request.uri.path, "/shorts/") and not raw.http.request.uri.path contains "%" and
-    not raw.http.request.uri.path contains "." and not raw.http.request.uri.path contains "//" and
+    http.host eq "shorted.com.au" and
     starts_with(http.request.uri.path, "/shorts/") and not http.request.uri.path contains "." and
     not http.request.uri.path contains "%" and not http.request.uri.path contains "//" and
     (not http.request.uri.path strict wildcard "/shorts/*/*" or
@@ -550,6 +550,9 @@ locals {
   EXPR
   )
   stock_document_request = trimspace(<<-EXPR
+    ssl and
+    starts_with(raw.http.request.uri.path, "/shorts/") and not raw.http.request.uri.path contains "%" and
+    not raw.http.request.uri.path contains "." and not raw.http.request.uri.path contains "//" and
     (${local.stock_document_path}) and http.request.method eq "GET" and
     http.request.uri.query eq "" and raw.http.request.uri.query eq "" and
     http.cookie eq "" and not http.request.headers.truncated and
