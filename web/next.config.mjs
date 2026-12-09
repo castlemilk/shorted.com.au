@@ -104,6 +104,14 @@ const config = {
   // Client-side code uses relative URLs; Next.js rewrites proxy them to the backend.
   async headers() {
     return [
+      // Only published ISR documents on these stock routes are eligible at Cloudflare.
+      ...[
+        "/shorts/:code([A-Z0-9]{1,4})",
+        "/shorts/:code([A-Z0-9]{1,4})/:tab(company|news|financials|short-interest)",
+      ].map((source) => ({
+        source,
+        headers: [{ key: "X-Shorted-Document", value: "public-stock-isr-v1" }],
+      })),
       {
         // RFC 8288 Link headers for agent discovery (api-catalog per RFC 9727)
         source: "/",
