@@ -12,6 +12,8 @@ const documentHeaders = new Set([
   "accept", "accept-encoding", "accept-language", "connection", "host", "priority", "referer", "user-agent",
   "upgrade-insecure-requests", "sec-fetch-dest", "sec-fetch-mode", "sec-fetch-site", "sec-fetch-user",
   "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform",
+  // The map fill explicitly requests HTML and never forwards image capability hints.
+  "cf-int-accept-image",
   "cdn-loop", "cf-connecting-ip", "cf-ipcountry", "cf-ray", "cf-visitor", "x-forwarded-proto", "x-forwarded-for", "x-real-ip",
 ]);
 
@@ -29,6 +31,7 @@ function bypassReason(request, url, filters) {
   if (headers.has("rsc") || headers.has("next-action") || url.searchParams.has("_rsc")) return "next-navigation";
   if (!headers.get("accept")?.split(",").some(type => type.trim().toLowerCase() === "text/html")) return "representation";
   if (headers.has("sec-fetch-dest") && headers.get("sec-fetch-dest") !== "document") return "representation";
+  if (headers.has("cache-control") || headers.has("pragma")) return "cache-directive";
   for (const name of headers.keys()) if (name !== "cookie" && !documentHeaders.has(name)) return "other-header";
   for (const name of url.searchParams.keys()) if (!filters.has(name)) return "other-query";
   return null;

@@ -59,12 +59,24 @@ test("production forwarding metadata allows anonymous fills without forwarding v
   const h = harness(t, () => new Response(body("housing-state-v1"), { headers: publicHeaders }));
   for (const [ip, expected] of [["192.0.2.4", "MISS"], ["2001:db8::2", "HIT"]]) {
     const response = await h.run(page("/housing/nsw?overlays=schools", {
-      headers: { "cf-connecting-ip": ip, "x-real-ip": ip, "cf-ipcountry": "AU", "x-forwarded-proto": "https" },
+      headers: { "cf-connecting-ip": ip, "x-real-ip": ip, "cf-ipcountry": "AU", "x-forwarded-proto": "https", "cf-int-accept-image": "avif,webp" },
     }));
     assert.equal(response.headers.get("x-shorted-document-cache"), expected);
   }
   assert.equal(h.calls.length, 1);
   assert.deepEqual([...h.calls[0].headers.keys()], ["accept", "user-agent"]);
+});
+
+test("a client reload reaches origin even with Cloudflare's image hint and a warm map", async t => {
+  const h = harness(t, () => new Response(body("housing-state-v1"), { headers: publicHeaders }));
+  await h.run(page("/housing/nsw"));
+  for (const directive of [{ pragma: "no-cache" }, { "cache-control": "max-age=0" }]) {
+    const request = page("/housing/nsw", { headers: { "cf-int-accept-image": "webp", ...directive } });
+    const response = await h.run(request);
+    assert.equal(response.headers.get("x-shorted-document-cache"), null);
+    assert.equal(h.calls.at(-1), request);
+    assert.equal(h.reasons.at(-1), "cache-directive");
+  }
 });
 
 test("Cloudflare-only cookies share an anonymous fill and mixed cookies keep their original request", async t => {

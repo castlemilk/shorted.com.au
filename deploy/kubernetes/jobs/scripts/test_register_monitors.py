@@ -29,6 +29,7 @@ class DesiredMonitors(unittest.TestCase):
         # drop-index: 14400s x 3 attempts + 300 = the Job's activeDeadlineSeconds.
         m = self.want["house-price-collector-drop-index"]
         self.assertEqual(m["maxRuntimeSeconds"], 14400 * 3 + 300 + VALUES["monitoring"]["maxRuntimeSlackSeconds"])
+        self.assertEqual(self.want["shorted-strategies-backtest"]["maxRuntimeSeconds"], 5400 + 3900 + VALUES["monitoring"]["maxRuntimeSlackSeconds"])
         # extractors never retry: one attempt.
         self.assertEqual(self.want["director-trade-extractor"]["maxRuntimeSeconds"], 3600 + 300 + 900)
 

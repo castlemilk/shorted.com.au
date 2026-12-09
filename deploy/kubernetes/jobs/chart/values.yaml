@@ -707,7 +707,8 @@ jobs:
     schedule: "0,20,40 13-16 * * 1-5"
     timeoutSeconds: 3600
     maxRetries: 0
-    resources: { cpuRequest: 500m, memoryRequest: 768Mi, memory: 1536Mi }
+    # Allow this short daily writer onto a core worker while retaining its memory reservation.
+    resources: { cpuRequest: 100m, memoryRequest: 768Mi, memory: 1536Mi }
     profiles: [db, revalidate]
     env:
       # Writes only when this is "false"; the dry run is the default everywhere else.
@@ -731,8 +732,9 @@ jobs:
     image: jobs
     args: ["strategies", "-mode", "backtest"]
     schedule: "20 * * * *"
-    # Forbid prevents overlap with the next hourly trigger. The maximum job
-    # lifetime, including scheduling grace, stays below the two-hour lease.
+    # A worker can spend an hour waiting for capacity. The database lease starts
+    # after scheduling and still covers the full 90-minute pod runtime.
+    schedulingGraceSeconds: 3900
     timeoutSeconds: 5400
     maxRetries: 0
     # Both full-history recipes run sequentially with this CPU budget.
