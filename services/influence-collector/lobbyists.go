@@ -5,13 +5,14 @@
 //     The register UI's own "Download the register" export (POST
 //     https://api.lobbyists.ag.gov.au/search/download) returns an XLSX whose
 //     "Clients" sheet lists every client of every registered lobbying firm,
-//     including the client's ABN where disclosed.
+//     including the client's ABN where disclosed. When the workbook service returns
+//     a server error, the public client directory supplies the same relationships.
 //   - agd-fits-register: the Foreign Influence Transparency Scheme public
 //     register. The register UI's "Registrants and their activities" export
 //     (GET https://foreigninfluence.ag.gov.au/api/advancedSearch/exportExcelWithActivities)
 //     returns an XLSX with one row per registrant x foreign principal x activity.
 //
-// Both are official, published, unauthenticated endpoints (the same calls the
+// These are official, published, unauthenticated endpoints (the same calls the
 // public register web apps make). If either endpoint refuses the request or
 // serves a non-workbook payload, the collector records a failed collection run
 // via errSourceUnavailable — it NEVER retries around a block and never
@@ -39,6 +40,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/castlemilk/shorted.com.au/services/pkg/lobbyistregister"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/xuri/excelize/v2"
 )
@@ -59,8 +62,9 @@ const (
 // non-workbook payload). Run functions record it as a failed collection run
 // and move on — hard rule: never bypass a 403/CAPTCHA/WAF, never invent rows.
 type errSourceUnavailable struct {
-	SourceKey string
-	Reason    string
+	SourceKey  string
+	Reason     string
+	HTTPStatus int
 }
 
 func (e *errSourceUnavailable) Error() string {
@@ -71,12 +75,7 @@ func (e *errSourceUnavailable) Error() string {
 // a client listed by a registered lobbying organisation. ABNs are normalized
 // to 11 digits or "" (the register mixes "92268817994", "70 673 193 596",
 // leading whitespace, and blanks).
-type LobbyistClientRow struct {
-	ClientName     string
-	ClientABN      string
-	RegistrantName string
-	RegistrantABN  string
-}
+type LobbyistClientRow = lobbyistregister.ClientRow
 
 // FITSArrangementRow is one unique (registrant, foreign principal) pair from
 // the FITS "registrants and their activities" export. The raw export has one
@@ -266,7 +265,7 @@ func downloadRegisterExport(ctx context.Context, sourceKey, method, exportURL st
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, &errSourceUnavailable{SourceKey: sourceKey, Reason: fmt.Sprintf("%s returned HTTP %d", exportURL, resp.StatusCode)}
+		return nil, &errSourceUnavailable{SourceKey: sourceKey, HTTPStatus: resp.StatusCode, Reason: fmt.Sprintf("%s returned HTTP %d", exportURL, resp.StatusCode)}
 	}
 	return io.ReadAll(resp.Body)
 }
@@ -290,7 +289,7 @@ func downloadDateUTC() time.Time {
 // ingestLobbyistRegister downloads the register's own XLSX export and returns
 // the parsed client rows plus the download date (used as as_of — the register
 // is a point-in-time snapshot).
-func ingestLobbyistRegister(ctx context.Context) ([]LobbyistClientRow, time.Time, error) {
+func ingestLobbyistRegister(ctx context.Context) ([]LobbyistClientRow, time.Time, string, error) {
 	// This is the exact request the register UI's "Download the register"
 	// button sends; a bare POST is rejected by the API.
 	payload := map[string]any{
@@ -310,17 +309,24 @@ func ingestLobbyistRegister(ctx context.Context) ([]LobbyistClientRow, time.Time
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return nil, time.Time{}, fmt.Errorf("marshal lobbyist download request: %w", err)
+		return nil, time.Time{}, lobbyistRegisterExportURL, fmt.Errorf("marshal lobbyist download request: %w", err)
 	}
 	data, err := downloadRegisterExport(ctx, lobbyistsSource, http.MethodPost, lobbyistRegisterExportURL, body)
+	if unavailable, ok := errors.AsType[*errSourceUnavailable](err); ok && unavailable.HTTPStatus >= 500 && unavailable.HTTPStatus < 600 {
+		rows, directoryErr := lobbyistregister.Clients(ctx)
+		if directoryErr != nil {
+			return nil, time.Time{}, lobbyistregister.ClientsURL, &errSourceUnavailable{SourceKey: lobbyistsSource, Reason: fmt.Sprintf("workbook HTTP %d; public client directory: %v", unavailable.HTTPStatus, directoryErr)}
+		}
+		return rows, downloadDateUTC(), lobbyistregister.ClientsURL, nil
+	}
 	if err != nil {
-		return nil, time.Time{}, err
+		return nil, time.Time{}, lobbyistRegisterExportURL, err
 	}
 	rows, err := parseLobbyistRegisterXLSX(data)
 	if err != nil {
-		return nil, time.Time{}, err
+		return nil, time.Time{}, lobbyistRegisterExportURL, err
 	}
-	return rows, downloadDateUTC(), nil
+	return rows, downloadDateUTC(), lobbyistRegisterExportURL, nil
 }
 
 // parseLobbyistRegisterXLSX finds the "Clients" worksheet (by its headers, not
@@ -772,11 +778,11 @@ func runLobbyistRegisterSource(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return fmt.Errorf("start collection run: %w", err)
 	}
-	rows, asOf, err := ingestLobbyistRegister(ctx)
+	rows, asOf, sourceURL, err := ingestLobbyistRegister(ctx)
 	if err != nil {
 		finishRegisterRunAfterFailure(ctx, pool, runID, "[lobbyists]", err, map[string]any{
 			"register_url": lobbyistRegisterURL,
-			"export_url":   lobbyistRegisterExportURL,
+			"export_url":   sourceURL,
 		})
 		return err
 	}
@@ -784,7 +790,7 @@ func runLobbyistRegisterSource(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		finishRegisterRunAfterFailure(ctx, pool, runID, "[lobbyists]", err, map[string]any{
 			"register_url": lobbyistRegisterURL,
-			"export_url":   lobbyistRegisterExportURL,
+			"export_url":   sourceURL,
 		})
 		return err
 	}
@@ -794,7 +800,7 @@ func runLobbyistRegisterSource(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if err := finishIndustryCollectionRun(ctx, pool, runID, status, len(rows), imported, 0, "", map[string]any{
 		"register_url":      lobbyistRegisterURL,
-		"export_url":        lobbyistRegisterExportURL,
+		"export_url":        sourceURL,
 		"as_of":             asOf.Format("2006-01-02"),
 		"skipped_unmatched": skipped,
 	}); err != nil {
