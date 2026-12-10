@@ -93,9 +93,9 @@ variable "static_cache_ttl" {
 }
 
 variable "stock_page_cache_ttl" {
-  description = "Seconds Cloudflare may reuse published anonymous stock HTML after an origin fill"
+  description = "Seconds Cloudflare may reuse published anonymous public ISR HTML after an origin fill"
   type        = number
-  default     = 300
+  default     = 3600
 }
 
 variable "cache_rules_enabled" {
