@@ -93,9 +93,9 @@ variable "static_cache_ttl" {
 }
 
 variable "stock_page_cache_ttl" {
-  description = "Cloudflare edge cache TTL for public stock detail HTML pages"
+  description = "Seconds Cloudflare may reuse published anonymous stock HTML after an origin fill"
   type        = number
-  default     = 86400
+  default     = 300
 }
 
 variable "cache_rules_enabled" {
