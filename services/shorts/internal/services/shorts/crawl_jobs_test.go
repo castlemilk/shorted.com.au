@@ -174,7 +174,7 @@ func TestCrawlScheduleCutover(t *testing.T) {
 			t.Errorf("%s retired = %v", job.Name, job.Retired)
 		}
 	}
-	if jobs[0].LastRunStatus != "failed" || jobs[4].Health != jobmonitor.HealthCritical || jobs[4].Type != "scheduler" {
+	if jobs[0].LastRunStatus != "failed" || jobs[0].Health != jobmonitor.HealthOK || jobs[4].Health != jobmonitor.HealthCritical || jobs[4].Type != "scheduler" {
 		t.Errorf("legacy and replacement outcomes: %+v / %+v", jobs[0], jobs[4])
 	}
 }

@@ -826,6 +826,48 @@ module "shorted_job_economy_freshness" {
   ]
 }
 
+# `shorted influence -mode register-freshness` — the read-only APH register
+# staleness sentinel, on its OWN Cloud Run Job.
+#
+# Mirrors module.shorted_job_economy_freshness: .github/workflows/
+# register-freshness.yml previously executed module.influence_collector with
+# overridden args, so an expected aph-staleness verdict (issue #1012) surfaced
+# in Cloud Run and jobmonitor as "the monthly influence ingest failed". Keeping
+# the sentinel on its own job separates the weekly staleness check from the
+# monthly ATO/CER/AusTender/AEC ingest.
+module "shorted_job_register_freshness" {
+  source = "../../modules/shorted-job"
+
+  name        = "shorted-register-freshness"
+  description = "APH parliamentary register freshness sentinel (read-only; invoked by register-freshness.yml)"
+  project_id  = var.project_id
+  region      = var.region
+  environment = "production"
+  image_url   = var.shorted_jobs_image
+
+  args     = ["influence", "-mode", "register-freshness"]
+  schedule = "" # no Cloud Scheduler trigger — GitHub Actions executes it
+
+  env = {
+    ENVIRONMENT = "production"
+    GCP_PROJECT = var.project_id
+  }
+
+  secret_env = {
+    DATABASE_URL = "DATABASE_URL"
+  }
+
+  timeout_seconds = 600
+  max_retries     = 0
+  cpu             = "1"
+  memory          = "512Mi"
+
+  depends_on = [
+    google_project_service.required_apis,
+    google_artifact_registry_repository.shorted
+  ]
+}
+
 # `shorted picks` — the stock picker's data layer (docs/plans/stock-picker.md
 # §2.6, extended by docs/plans/fundamentals-coverage.md §3). ONE job, two
 # schedules:
@@ -1502,6 +1544,8 @@ locals {
     (module.influence_collector.job_name)                 = var.region
     (module.shorted_job_announcements.job_name)           = var.region
     (module.shorted_job_economy.job_name)                 = var.region
+    (module.shorted_job_index_sync.job_name)              = var.region
+    (module.shorted_job_price_sync.job_name)              = var.region
     (module.shorted_job_weekly_report.job_name)           = var.region
     (module.shorted_job_news.job_name)                    = var.region
     (module.shorted_job_picks.job_name)                   = var.region
@@ -1874,13 +1918,16 @@ module "job_monitoring" {
   project_id            = var.project_id
   alert_recipient_email = var.alert_recipient_email
 
-  # The freshness sentinel's exit code IS its verdict, and
-  # .github/workflows/economy-freshness.yml already turns a non-zero run into a
-  # tracking issue with the per-source report attached. A parallel email saying
-  # only "a Cloud Run Job failed" adds no information and reads as an ingest
-  # outage. Any other failure of that job (crash, OOM, timeout) also fails the
-  # workflow, so nothing loses coverage by being excluded here.
-  excluded_job_names = [module.shorted_job_economy_freshness.job_name]
+  # The freshness sentinels' exit codes ARE their verdicts, and
+  # .github/workflows/{economy,register}-freshness.yml already turn a non-zero
+  # run into a tracking issue with the per-source report attached. A parallel
+  # email saying only "a Cloud Run Job failed" adds no information and reads as
+  # an ingest outage. Any other failure of those jobs (crash, OOM, timeout) also
+  # fails the workflow, so nothing loses coverage by being excluded here.
+  excluded_job_names = [
+    module.shorted_job_economy_freshness.job_name,
+    module.shorted_job_register_freshness.job_name,
+  ]
 
   depends_on = [google_project_service.required_apis]
 }
