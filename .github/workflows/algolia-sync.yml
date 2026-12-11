@@ -56,6 +56,9 @@ jobs:
         working-directory: web
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # The database provider's CA certificate (PEM). Production's chain is
+          # not in Node's system store, so without it the TLS check fails.
+          DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
           ALGOLIA_APP_ID: ${{ secrets.ALGOLIA_APP_ID }}
           ALGOLIA_ADMIN_KEY: ${{ secrets.ALGOLIA_ADMIN_KEY }}
           ALGOLIA_INDEX: stocks
