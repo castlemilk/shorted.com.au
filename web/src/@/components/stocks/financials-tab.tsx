@@ -91,6 +91,8 @@ export interface FinancialsTabProps {
   fundamentals: StockFundamentals | null;
   /** The company's filings (FinancialReports), rendered after the statements. */
   reports?: ReactNode;
+  /** Optional interactive valuation & runway models, rendered between statements and filings. */
+  models?: ReactNode;
   /** The ATO tax card, rendered last. */
   taxCard?: ReactNode;
   /**
@@ -103,6 +105,7 @@ export interface FinancialsTabProps {
 export function FinancialsTab({
   stockCode,
   fundamentals,
+  models,
   reports,
   taxCard,
   filingsNote,
@@ -135,6 +138,7 @@ export function FinancialsTab({
         <KeyRatiosCard quality={fundamentals.quality} basisPeriod={basisPeriod} />
       ) : null}
       {statements ? <FinancialStatements {...statements} /> : null}
+      {models}
       {reports}
       {taxCard}
     </div>

@@ -17,6 +17,9 @@ jest.mock("~/app/actions/getStock", () => ({
   // The real metadata builder reads the stock through getStock.
   getStock: (...a: unknown[]) => mockGetStock(...a),
 }));
+jest.mock("~/app/actions/getDailyShortSeries", () => ({
+  getDailyShortSeries: jest.fn().mockResolvedValue([]),
+}));
 jest.mock("~/@/lib/seo/stock-tab-metadata", () => ({ stockTabMetadata: (...a: unknown[]) => mockMetadata(...a) }));
 jest.mock("../../short-interest-history", () => ({
   ShortInterestHistory: ({ stockCode, companyName }: { stockCode: string; companyName: string }) => (

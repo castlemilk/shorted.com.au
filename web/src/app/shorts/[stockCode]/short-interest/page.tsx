@@ -19,6 +19,10 @@ import { StockChartPanelLazy } from "~/@/components/charts/stock-chart-panel-laz
 import { PeerComparisonTable } from "~/@/components/company/peer-comparison-table-loader";
 import { StockSignals } from "~/@/components/company/stock-signals-loader";
 import { StockVerdict } from "~/@/components/company/stock-verdict-loader";
+import { ShortSqueezeSimulatorCard } from "~/@/components/shorts/squeeze-simulator-card";
+import { ShortRegimeDistributionCard } from "~/@/components/shorts/regime-distribution-card";
+import { computeShortRegimeDistribution } from "~/@/lib/shorts/regime-distribution";
+import { getDailyShortSeries } from "~/app/actions/getDailyShortSeries";
 import { loadStockOrFail } from "../stock-page-data";
 import { STOCK_CODE_PATTERN } from "../stock-page-shared";
 
@@ -64,6 +68,12 @@ export default async function ShortInterestPage({ params }: PageProps) {
   // position in, which would leave an empty card here: say so in a sentence
   // instead (the Overview block this tab replaces was gated the same way).
   const hasShortInterest = stock.percentageShorted > 0;
+  // Reuses the React-cached + unstable_cached daily series already read by
+  // layout.tsx / ShortInterestHistory (zero extra backend call).
+  const dailySeries = hasShortInterest
+    ? await getDailyShortSeries(code).catch(() => [])
+    : [];
+  const regimeDistribution = computeShortRegimeDistribution(dailySeries);
 
   return (
     <>
@@ -92,11 +102,29 @@ export default async function ShortInterestPage({ params }: PageProps) {
         {/* The history and the peer table render their own titles, so their
             sections are named with an aria-label, not a second visible heading. */}
         {hasShortInterest ? (
-          <section aria-label="Short interest history and FAQ" className="rounded-lg border bg-card px-4 py-3">
-            <Suspense fallback={null}>
-              <ShortInterestHistory stockCode={code} companyName={companyName} />
-            </Suspense>
-          </section>
+          <>
+            <section aria-label="Short interest history and FAQ" className="rounded-lg border bg-card px-4 py-3">
+              <Suspense fallback={null}>
+                <ShortInterestHistory stockCode={code} companyName={companyName} />
+              </Suspense>
+            </section>
+            {stock.reportedShortPositions > 0 ? (
+              <ShortSqueezeSimulatorCard
+                stockCode={code}
+                reportedShortPositions={stock.reportedShortPositions}
+                averageDailyVolume20d={stock.averageDailyVolume20d ?? 0}
+                sharePriceAud={stock.finalClose ?? 0}
+                shortInterestPct={stock.percentageShorted}
+                liquidityBand={stock.liquidityBand || undefined}
+              />
+            ) : null}
+            {regimeDistribution ? (
+              <ShortRegimeDistributionCard
+                stockCode={code}
+                distribution={regimeDistribution}
+              />
+            ) : null}
+          </>
         ) : (
           <>
             <p className="text-sm text-muted-foreground">

@@ -1,0 +1,115 @@
+import { Suspense } from "react";
+import { type Metadata } from "next";
+import { siteConfig } from "~/@/config/site";
+import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
+import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
+import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
+import { LLMMeta } from "~/@/components/seo/llm-meta";
+import { JsonLd } from "~/@/components/seo/json-ld";
+import { getLatestRbaCashRate } from "~/app/actions/getLatestRbaCashRate";
+import { DEFAULT_RBA_CASH_RATE_PCT } from "~/@/lib/valuation/reverse-dcf";
+import { pageTitle, eyebrow } from "~/@/lib/typography";
+import { cn } from "~/@/lib/utils";
+import { CalculatorsClient } from "./calculators-client";
+
+export const metadata: Metadata = {
+  title: "ASX Short Squeeze, Days-to-Cover & Reverse-DCF Calculators",
+  description:
+    "Free interactive ASX investing calculators: stress-test short squeeze days-to-cover unwind pressure and run a 10-year Reverse-DCF valuation anchored to the RBA cash rate.",
+  keywords: [
+    "ASX short squeeze calculator",
+    "days to cover calculator",
+    "ASX reverse DCF calculator",
+    "Australian stock valuation calculator",
+    "short interest cover days",
+  ],
+  openGraph: {
+    title: "ASX Short Squeeze & Reverse-DCF Calculators | Shorted",
+    description:
+      "Interactive ASX financial modelling tools: Days-to-Cover Short Squeeze Simulator and Reverse-DCF Valuation Calculator.",
+    url: `${siteConfig.url}/calculators`,
+    siteName: siteConfig.name,
+    type: "website",
+    locale: "en_AU",
+  },
+  alternates: {
+    canonical: `${siteConfig.url}/calculators`,
+    languages: {
+      "en-AU": `${siteConfig.url}/calculators`,
+      "x-default": `${siteConfig.url}/calculators`,
+    },
+  },
+};
+
+export const revalidate = 3600;
+
+const breadcrumbs = [
+  { name: "Home", url: siteConfig.url },
+  { name: "Calculators", url: `${siteConfig.url}/calculators` },
+];
+
+export default async function CalculatorsPage() {
+  const rba = await getLatestRbaCashRate().catch(() => null);
+  const rbaRatePct = rba?.ratePct ?? DEFAULT_RBA_CASH_RATE_PCT;
+  const rbaAsOf = rba?.asOf ?? null;
+
+  const webAppSchema = {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: "Shorted ASX Short Squeeze & Reverse-DCF Calculators",
+    url: `${siteConfig.url}/calculators`,
+    applicationCategory: "FinanceApplication",
+    operatingSystem: "Any",
+    description:
+      "Interactive Australian stock market modelling calculators: Short Squeeze Days-to-Cover Simulator and 10-year Reverse-DCF Scenario Modeller.",
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "AUD",
+    },
+  };
+
+  return (
+    <DashboardLayout>
+      <BreadcrumbListSchema items={breadcrumbs} />
+      <JsonLd data={webAppSchema} />
+      <LLMMeta
+        title="ASX Short Squeeze & Reverse-DCF Calculators"
+        description="Interactive days-to-cover squeeze simulator and 10-year Reverse-DCF calculator for Australian Securities Exchange equities."
+        keywords={[
+          "ASX short squeeze calculator",
+          "days to cover calculator",
+          "ASX reverse DCF calculator",
+        ]}
+        dataSource="ASIC & RBA"
+        dataFrequency="daily"
+      />
+
+      <div className="space-y-8">
+        <Breadcrumbs items={[{ label: "Calculators", href: "/calculators" }]} />
+
+        <section className="border-b border-border/40 pb-6">
+          <p className={cn(eyebrow, "mb-2 font-medium")}>Financial Modelling</p>
+          <h1 className={pageTitle}>
+            ASX Short Squeeze &amp; Valuation Calculators
+          </h1>
+          <p className="mt-2 max-w-3xl text-sm text-muted-foreground leading-relaxed">
+            Run quick institutional-style stress tests on any ASX stock. Model
+            realistic short-covering unwind days under volume-participation
+            limits, or solve the cash-flow growth rate implied by a company&apos;s
+            current valuation using the RBA cash rate ({rbaRatePct.toFixed(2)}%
+            {rbaAsOf ? ` as of ${rbaAsOf}` : ""}).
+          </p>
+        </section>
+
+        <Suspense
+          fallback={
+            <div className="h-64 rounded-lg border bg-muted/30 animate-pulse" />
+          }
+        >
+          <CalculatorsClient rbaRatePct={rbaRatePct} rbaAsOf={rbaAsOf} />
+        </Suspense>
+      </div>
+    </DashboardLayout>
+  );
+}
