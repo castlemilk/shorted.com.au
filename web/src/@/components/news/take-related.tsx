@@ -83,10 +83,7 @@ export async function TakeRelated({ stockCode, excludeSlug }: TakeRelatedProps) 
           </Link>
         ) : (
           <div className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-            Stock info unavailable.{" "}
-            <Link href={`/shorts/${stockCode}`} className="text-primary hover:text-primary/80">
-              View ${stockCode}
-            </Link>
+            Short-interest profile for <span className="font-mono font-semibold text-foreground">${stockCode}</span> is currently unavailable.
           </div>
         )}
       </section>
@@ -135,17 +132,19 @@ export async function TakeRelated({ stockCode, excludeSlug }: TakeRelatedProps) 
             No recent articles indexed for ${stockCode}.
           </p>
         )}
-        <div className="mt-3 text-right text-xs">
-          {/* The News tab is an ISR route that generates on a cold cache: no
-              viewport prefetch from every take page that carries this rail. */}
-          <Link
-            href={stockTabHref(stockCode, "news")}
-            prefetch={false}
-            className="text-primary hover:text-primary/80"
-          >
-            All ${stockCode} news →
-          </Link>
-        </div>
+        {stock ? (
+          <div className="mt-3 text-right text-xs">
+            {/* The News tab is an ISR route that generates on a cold cache: no
+                viewport prefetch from every take page that carries this rail. */}
+            <Link
+              href={stockTabHref(stockCode, "news")}
+              prefetch={false}
+              className="text-primary hover:text-primary/80"
+            >
+              All ${stockCode} news →
+            </Link>
+          </div>
+        ) : null}
       </section>
 
       {/* Other Takes about same stock */}

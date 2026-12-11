@@ -4,6 +4,7 @@ import { cn } from "~/@/lib/utils";
 import { Button } from "~/@/components/ui/button";
 import { ScrollArea } from "~/@/components/ui/scroll-area";
 import {
+  Activity,
   TrendingUp,
   Briefcase,
   LayoutDashboard,
@@ -55,8 +56,11 @@ const sidebarItems: SidebarItem[] = [
     href: "/portfolio",
     icon: Briefcase,
   },
-  // Pulse is not listed: /pulse is a placeholder for a feature that is not
-  // built. A locked entry here sold it as a Premium feature.
+  {
+    title: "Pulse",
+    href: "/pulse",
+    icon: Activity,
+  },
   {
     title: "Alerts",
     href: "/alerts",

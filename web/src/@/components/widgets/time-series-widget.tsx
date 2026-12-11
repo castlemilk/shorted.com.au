@@ -7,6 +7,10 @@ import {
   type HandleBrushClearAndReset,
 } from "~/@/components/charts";
 import {
+  useDashboardCursor,
+  useDashboardCursorPublisher,
+} from "~/@/components/dashboard/dashboard-cursor-context";
+import {
   fromMultiSeries,
   type MultiSeriesInput,
   type MultiSeriesSeries,
@@ -44,6 +48,18 @@ const DEFAULT_PERIOD = "3m";
 
 export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
   const chartRef = useRef<HandleBrushClearAndReset>(null);
+  const cursorPublisher = useDashboardCursorPublisher();
+  const sharedCursor = useDashboardCursor();
+  const handleHoverTimeChange = useCallback(
+    (t: number | null) => {
+      if (t == null) {
+        cursorPublisher.clear(config.id);
+      } else {
+        cursorPublisher.publish(config.id, t);
+      }
+    },
+    [config.id, cursorPublisher],
+  );
 
   // Get settings from config
   const stocks = useMemo(() => {
@@ -462,6 +478,12 @@ export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
             // cursor rather than taking a row of the 250px it has.
             readout="tooltip"
             height={250}
+            syncedTime={
+              sharedCursor && sharedCursor.source !== config.id
+                ? sharedCursor.timestamp
+                : null
+            }
+            onHoverTimeChange={handleHoverTimeChange}
           />
         )}
       </div>

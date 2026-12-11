@@ -12,6 +12,11 @@ import { stockTabMetadata } from "~/@/lib/seo/stock-tab-metadata";
 import { stockTabTitle } from "~/@/lib/seo/stock-tab-title";
 import { stockTabHref, stockTabLabel } from "~/@/lib/stocks/stock-tabs";
 import { getStockFundamentals } from "~/app/actions/getStockFundamentals";
+import { getLatestRbaCashRate } from "~/app/actions/getLatestRbaCashRate";
+import { extractReverseDcfSeed } from "~/@/lib/valuation/reverse-dcf";
+import { computeCashRunway } from "~/@/lib/valuation/cash-runway";
+import { ReverseDcfCard } from "~/@/components/valuation/reverse-dcf-card";
+import { CashRunwayCard } from "~/@/components/valuation/cash-runway-card";
 import { loadStockOrFail } from "../stock-page-data";
 import { STOCK_CODE_PATTERN } from "../stock-page-shared";
 
@@ -56,12 +61,26 @@ export default async function FinancialsPage({ params }: PageProps) {
   const fundamentalsPromise = getStockFundamentals(code).catch(
     (): Awaited<ReturnType<typeof getStockFundamentals>> => null,
   );
+  const rbaPromise = getLatestRbaCashRate().catch(() => null);
   // 404s an unknown code and FAILS the render on a transient read, so a
   // degraded page is never baked into the ISR cache (see stock-page-data.ts).
   const stock = await loadStockOrFail(code);
-  const fundamentals = await fundamentalsPromise;
+  const [fundamentals, rba] = await Promise.all([
+    fundamentalsPromise,
+    rbaPromise,
+  ]);
   const sourceDocument = latestResultSourceDocument(fundamentals);
   const companyName = cleanCompanyName(stock.name || code, code);
+  const dcfSeed = fundamentals
+    ? extractReverseDcfSeed({
+        stockCode: code,
+        fundamentals,
+        stock,
+        rbaCashRatePct: rba?.ratePct ?? null,
+        rbaAsOf: rba?.asOf ?? null,
+      })
+    : null;
+  const cashRunway = computeCashRunway(fundamentals);
 
   return (
     <>
@@ -83,6 +102,16 @@ export default async function FinancialsPage({ params }: PageProps) {
       <FinancialsTab
         stockCode={code}
         fundamentals={fundamentals}
+        models={
+          dcfSeed !== null || cashRunway !== null ? (
+            <>
+              {dcfSeed ? <ReverseDcfCard seed={dcfSeed} /> : null}
+              {cashRunway ? (
+                <CashRunwayCard stockCode={code} summary={cashRunway} />
+              ) : null}
+            </>
+          ) : null
+        }
         filingsNote={<FilingsListedNote stockCode={code} />}
         reports={
           <FinancialReportsSection

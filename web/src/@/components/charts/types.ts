@@ -184,6 +184,17 @@ export interface StockChartProps {
    * an average above the last close is on screen. Absolute view only.
    */
   indicatorsInDomain?: boolean;
+  /**
+   * Optional synchronized timestamp (epoch ms) driven by a sibling chart in the
+   * same dashboard (Paprika-style cross-widget cursor sync). Ignored while this
+   * chart has its own active hover or pin.
+   */
+  syncedTime?: number | null;
+  /**
+   * Called when this chart's active hover/pin timestamp changes, so a parent
+   * dashboard cursor store can synchronize sibling charts.
+   */
+  onHoverTimeChange?: (t: number | null) => void;
 }
 
 /** A horizontal reference line on one axis, optionally bounded to a time span. */

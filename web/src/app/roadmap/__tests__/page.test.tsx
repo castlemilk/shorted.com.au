@@ -51,6 +51,10 @@ describe("/roadmap server markup", () => {
     for (const status of ROADMAP_STATUSES) {
       const group = doc.querySelector(`section[aria-labelledby="roadmap-status-${status}"]`);
       const expected = roadmapFeatures().filter((feature) => feature.status === status);
+      if (expected.length === 0) {
+        expect(group).toBeNull();
+        continue;
+      }
       expect(group).not.toBeNull();
       expect(group?.querySelector("h3")?.textContent).toBe(
         `${ROADMAP_STATUS_LABEL[status]} (${expected.length})`,

@@ -136,26 +136,70 @@ function AlertsPreview({ industry }: { industry: string }) {
   );
 }
 
+const VALID_ALERT_CONDITIONS: readonly AlertCondition[] = [
+  "short-interest-above",
+  "short-interest-rises",
+  "new-top-ten-entry",
+];
+
+function parseInitialCondition(
+  raw: string | undefined,
+  scope: AlertScope,
+): AlertCondition {
+  if (raw && (VALID_ALERT_CONDITIONS as readonly string[]).includes(raw)) {
+    return raw as AlertCondition;
+  }
+  return scope === "industry" ? "new-top-ten-entry" : "short-interest-above";
+}
+
+function parseInitialCadence(raw: string | undefined): AlertCadence {
+  if (raw && raw.toLowerCase() === "weekly") return "Weekly";
+  return "Daily";
+}
+
 export function AlertsWorkspace({
   initialIndustry,
+  initialStock,
+  initialThreshold,
+  initialCondition,
+  initialCadence,
   industryNames = [],
 }: {
   initialIndustry?: string;
+  initialStock?: string;
+  initialThreshold?: string;
+  initialCondition?: string;
+  initialCadence?: string;
   /** Industry names for the datalist. The server validates the choice anyway. */
   industryNames?: string[];
 }) {
   const queryClient = useQueryClient();
+  const normalizedStock = (initialStock ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 4);
   const defaultIndustry = industryLabelFromSlug(initialIndustry);
-  const [scope, setScope] = useState<AlertScope>(
-    initialIndustry ? "industry" : "stock",
-  );
+  const initialScope: AlertScope = normalizedStock
+    ? "stock"
+    : initialIndustry
+      ? "industry"
+      : "stock";
+  const [scope, setScope] = useState<AlertScope>(initialScope);
   const [industry, setIndustry] = useState(defaultIndustry);
-  const [stockCode, setStockCode] = useState("");
-  const [condition, setCondition] = useState<AlertCondition>(
-    initialIndustry ? "new-top-ten-entry" : "short-interest-above",
+  const [stockCode, setStockCode] = useState(normalizedStock);
+  const [condition, setCondition] = useState<AlertCondition>(() =>
+    parseInitialCondition(initialCondition, initialScope),
   );
-  const [threshold, setThreshold] = useState("5");
-  const [cadence, setCadence] = useState<AlertCadence>("Daily");
+  const [threshold, setThreshold] = useState(() => {
+    const parsed = Number(initialThreshold);
+    return Number.isFinite(parsed) && parsed > 0 && parsed <= 100
+      ? String(Number(parsed.toFixed(1)))
+      : "5";
+  });
+  const [cadence, setCadence] = useState<AlertCadence>(() =>
+    parseInitialCadence(initialCadence),
+  );
   const [draft, setDraft] = useState<AlertDraft | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -530,9 +574,17 @@ function ScopeButton({
 
 export function AlertsContent({
   initialIndustry,
+  initialStock,
+  initialThreshold,
+  initialCondition,
+  initialCadence,
   industryNames = [],
 }: {
   initialIndustry?: string;
+  initialStock?: string;
+  initialThreshold?: string;
+  initialCondition?: string;
+  initialCadence?: string;
   industryNames?: string[];
 }) {
   const industry = industryLabelFromSlug(initialIndustry);
@@ -573,12 +625,20 @@ export function AlertsContent({
         fallback={
           <AlertsWorkspace
             initialIndustry={initialIndustry}
+            initialStock={initialStock}
+            initialThreshold={initialThreshold}
+            initialCondition={initialCondition}
+            initialCadence={initialCadence}
             industryNames={industryNames}
           />
         }
       >
         <AlertsWorkspace
           initialIndustry={initialIndustry}
+          initialStock={initialStock}
+          initialThreshold={initialThreshold}
+          initialCondition={initialCondition}
+          initialCadence={initialCadence}
           industryNames={industryNames}
         />
       </PremiumGate>

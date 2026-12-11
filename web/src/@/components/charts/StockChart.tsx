@@ -202,6 +202,8 @@ export function StockChartInner({
   keepVolumeOnNarrow = false,
   indicatorLegend = false,
   indicatorsInDomain = false,
+  syncedTime = null,
+  onHoverTimeChange,
   handleRef,
 }: StockChartProps & {
   width: number;
@@ -569,6 +571,8 @@ export function StockChartInner({
     xScale: dateScale,
     series: renderSeries,
     marginLeft: margin.left,
+    syncedTime,
+    onHoverTimeChange,
   });
   const coarsePointer = useCoarsePointer();
   const containerRef = useRef<HTMLDivElement | null>(null);

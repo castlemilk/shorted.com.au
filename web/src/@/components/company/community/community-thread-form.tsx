@@ -2,18 +2,31 @@
 
 import { startTransition, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Sparkles } from "lucide-react";
 import { Button } from "~/@/components/ui/button";
 import { Input } from "~/@/components/ui/input";
 import { Textarea } from "~/@/components/ui/textarea";
 import { type PublicCommunityThread } from "~/@/types/community";
+import { type CommunityPromptSeed } from "~/@/lib/community/prompt-seeds";
+
+type PositionDisclosure = "undisclosed" | "none" | "long" | "short";
+
+const DISCLOSURE_LABELS: Record<PositionDisclosure, string> = {
+  undisclosed: "Not disclosed",
+  none: "No position (watching)",
+  long: "Long position",
+  short: "Short position",
+};
 
 interface CommunityThreadFormProps {
   stockCode: string;
+  promptSeeds?: CommunityPromptSeed[];
   onCreated: (thread: PublicCommunityThread) => void;
 }
 
 export function CommunityThreadForm({
   stockCode,
+  promptSeeds,
   onCreated,
 }: CommunityThreadFormProps) {
   const router = useRouter();
@@ -21,11 +34,32 @@ export function CommunityThreadForm({
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [type, setType] = useState<PublicCommunityThread["type"]>("bull");
+  const [disclosure, setDisclosure] = useState<PositionDisclosure>("undisclosed");
+  const [sourceUrl, setSourceUrl] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  function applySeed(seed: CommunityPromptSeed) {
+    setType(seed.type);
+    setTitle(seed.title);
+    setBody(seed.body);
+    setIsOpen(true);
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsSubmitting(true);
+
+    const trimmedBody = body.trim();
+    const finalBody =
+      disclosure === "undisclosed"
+        ? trimmedBody
+        : `[Position disclosure: ${DISCLOSURE_LABELS[disclosure]}]\n\n${trimmedBody}`;
+
+    const trimmedSource = sourceUrl.trim();
+    const sources =
+      trimmedSource && /^https?:\/\//i.test(trimmedSource)
+        ? [{ label: "Cited source", url: trimmedSource }]
+        : undefined;
 
     try {
       const response = await fetch(`/api/community/${stockCode}/threads`, {
@@ -36,7 +70,8 @@ export function CommunityThreadForm({
         body: JSON.stringify({
           type,
           title,
-          body,
+          body: finalBody,
+          ...(sources ? { sources } : {}),
         }),
       });
 
@@ -49,6 +84,8 @@ export function CommunityThreadForm({
       setTitle("");
       setBody("");
       setType("bull");
+      setDisclosure("undisclosed");
+      setSourceUrl("");
       setIsOpen(false);
       startTransition(() => router.refresh());
     } finally {
@@ -58,35 +95,76 @@ export function CommunityThreadForm({
 
   if (!isOpen) {
     return (
-      <Button variant="outline" onClick={() => setIsOpen(true)}>
-        Start a thread
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" onClick={() => setIsOpen(true)}>
+          Start a thread
+        </Button>
+        {promptSeeds && promptSeeds.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {promptSeeds.map((seed) => (
+              <button
+                key={seed.id}
+                type="button"
+                onClick={() => applySeed(seed)}
+                className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/40 px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+              >
+                <Sparkles className="h-3 w-3 text-primary" aria-hidden />
+                {seed.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
     );
   }
 
   return (
     <form
       onSubmit={handleSubmit}
-      className="grid gap-3 rounded-xl border border-border/70 bg-card/90 p-4 shadow-sm"
+      className="grid w-full gap-3 rounded-xl border border-border/70 bg-card/90 p-4 shadow-sm"
     >
-      <div className="grid gap-1.5">
-        <label htmlFor="community-thread-type" className="text-sm font-medium">
-          Thread type
-        </label>
-        <select
-          id="community-thread-type"
-          value={type}
-          onChange={(event) =>
-            setType(event.target.value as PublicCommunityThread["type"])
-          }
-          className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-        >
-          <option value="bull">Bull</option>
-          <option value="bear">Bear</option>
-          <option value="catalyst">Catalyst</option>
-          <option value="question">Question</option>
-          <option value="news_reaction">News reaction</option>
-        </select>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid gap-1.5">
+          <label htmlFor="community-thread-type" className="text-sm font-medium">
+            Thread type
+          </label>
+          <select
+            id="community-thread-type"
+            value={type}
+            onChange={(event) =>
+              setType(event.target.value as PublicCommunityThread["type"])
+            }
+            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+          >
+            <option value="bull">Bull</option>
+            <option value="bear">Bear</option>
+            <option value="catalyst">Catalyst</option>
+            <option value="question">Question</option>
+            <option value="news_reaction">News reaction</option>
+          </select>
+        </div>
+
+        <div className="grid gap-1.5">
+          <label
+            htmlFor="community-thread-disclosure"
+            className="text-sm font-medium"
+          >
+            Position disclosure (optional)
+          </label>
+          <select
+            id="community-thread-disclosure"
+            value={disclosure}
+            onChange={(event) =>
+              setDisclosure(event.target.value as PositionDisclosure)
+            }
+            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+          >
+            <option value="undisclosed">Not disclosed</option>
+            <option value="none">No position (watching)</option>
+            <option value="long">Long {stockCode}</option>
+            <option value="short">Short {stockCode}</option>
+          </select>
+        </div>
       </div>
 
       <div className="grid gap-1.5">
@@ -111,6 +189,28 @@ export function CommunityThreadForm({
           rows={4}
         />
       </div>
+
+      <div className="grid gap-1.5">
+        <label
+          htmlFor="community-thread-source"
+          className="text-sm font-medium"
+        >
+          Source filing or article URL (optional)
+        </label>
+        <Input
+          id="community-thread-source"
+          type="url"
+          placeholder="https://..."
+          value={sourceUrl}
+          onChange={(event) => setSourceUrl(event.target.value)}
+        />
+      </div>
+
+      <p className="text-xs text-muted-foreground">
+        Share dated evidence, filings, or questions. Community posts are general
+        discussion only — not personal financial advice. ASIC short position
+        data reflects a T+4 trading-day lag.
+      </p>
 
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={isSubmitting}>

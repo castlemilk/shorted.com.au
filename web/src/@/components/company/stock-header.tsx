@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { Suspense } from "react";
-import { Sparkles } from "lucide-react";
+import { Bell, Sparkles } from "lucide-react";
 import { type DailyShortPoint } from "~/app/actions/getDailyShortSeries";
 import { getStockDetails } from "~/app/actions/getStockDetails";
 import { Badge } from "~/@/components/ui/badge";
@@ -111,18 +112,35 @@ export function StockHeader({
         </div>
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 font-mono text-sm font-semibold leading-4">
-              {stockCode}
-            </span>
-            {industry ? (
-              <Badge
-                variant="outline"
-                title={industry}
-                className="min-w-0 py-0 text-[10px] leading-4"
-              >
-                <span className="truncate">{industry}</span>
-              </Badge>
-            ) : null}
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 font-mono text-sm font-semibold leading-4">
+                {stockCode}
+              </span>
+              {industry ? (
+                <Badge
+                  variant="outline"
+                  title={industry}
+                  className="min-w-0 py-0 text-[10px] leading-4"
+                >
+                  <span className="truncate">{industry}</span>
+                </Badge>
+              ) : null}
+            </div>
+            <Link
+              href={`/alerts?stock=${encodeURIComponent(stockCode)}&threshold=${encodeURIComponent(
+                String(
+                  pct !== undefined && pct > 0
+                    ? Math.min(95, Math.ceil(pct + 1))
+                    : 5,
+                ),
+              )}`}
+              prefetch={false}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/70 bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary"
+              title={`Set a short-interest alert for ${stockCode}`}
+            >
+              <Bell className="h-2.5 w-2.5" aria-hidden="true" />
+              Alert
+            </Link>
           </div>
           {/* h2: the page's h1 is the sr-only crawler summary in page.tsx */}
           <h2

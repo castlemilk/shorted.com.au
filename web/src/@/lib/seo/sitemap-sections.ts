@@ -212,6 +212,8 @@ const learnArticles = [
   "how-to-view-asic-short-positions",
   "covered-short-selling-australia",
   "how-to-short-the-asx",
+  "shorting-australian-banking-stocks",
+  "asx-short-interest-trackers-compared",
 ];
 
 // Mirrors Object.keys(CLIENT_GUIDES) in
@@ -385,6 +387,9 @@ export async function buildCoreSitemap(): Promise<SitemapEntry[]> {
     // Aggregate market statistics, the citable "$X.XB shorted" page.
     { url: `${baseUrl}/statistics`, lastModified: latestDataDate },
     { url: `${baseUrl}/top`, lastModified: latestDataDate },
+    { url: `${baseUrl}/pulse`, lastModified: latestDataDate },
+    { url: `${baseUrl}/calculators` },
+    { url: `${baseUrl}/templates` },
     // Screener (query-param presets excluded, not indexable).
     { url: `${baseUrl}/screener`, lastModified: latestDataDate },
     // Fixed short-interest scans (slugs come from the registry, single source

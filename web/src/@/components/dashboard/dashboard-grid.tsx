@@ -2,8 +2,14 @@
 
 import { useCallback, useState, Suspense, useMemo } from "react";
 import { Responsive, WidthProvider, type Layout } from "react-grid-layout";
-import { type WidgetConfig, type WidgetProps } from "~/@/types/dashboard";
+import {
+  type DashboardVariables,
+  type WidgetConfig,
+  type WidgetProps,
+} from "~/@/types/dashboard";
 import { widgetRegistry } from "@/lib/widget-registry";
+import { resolveWidgetConfig } from "~/@/lib/dashboard-variables";
+import { DashboardCursorProvider } from "./dashboard-cursor-context";
 import { WidgetWrapper } from "./widget-wrapper";
 import { Skeleton } from "~/@/components/ui/skeleton";
 import { Button } from "~/@/components/ui/button";
@@ -29,6 +35,7 @@ const SNAP_SIZES = {
 
 interface DashboardGridProps {
   widgets: WidgetConfig[];
+  variables?: DashboardVariables;
   isEditMode: boolean;
   onLayoutChange: (widgets: WidgetConfig[]) => void;
   onRemoveWidget: (widgetId: string) => void;
@@ -41,6 +48,7 @@ interface DashboardGridProps {
 
 export function DashboardGrid({
   widgets,
+  variables,
   isEditMode,
   onLayoutChange,
   onRemoveWidget,
@@ -333,7 +341,8 @@ export function DashboardGrid({
         </div>
       )}
 
-      {/* Enhanced Grid Layout */}
+      {/* Enhanced Grid Layout wrapped in synchronized chart cursor store */}
+      <DashboardCursorProvider>
       <div
         className={`relative ${showGridLines && isEditMode ? "grid-overlay" : ""} ${isEditMode ? "edit-mode" : ""}`}
       >
@@ -384,7 +393,7 @@ export function DashboardGrid({
               aria-label={isEditMode ? `Select ${widget.type} widget` : undefined}
             >
               <WidgetRenderer
-                widget={widget}
+                widget={resolveWidgetConfig(widget, variables)}
                 isEditMode={isEditMode}
                 isSelected={selectedWidgetId === widget.id}
                 onRemove={() => onRemoveWidget(widget.id)}
@@ -413,6 +422,7 @@ export function DashboardGrid({
           </div>
         )}
       </div>
+      </DashboardCursorProvider>
 
       <style jsx global>{`
         .grid-overlay .react-grid-item.react-grid-placeholder {

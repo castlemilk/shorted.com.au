@@ -2196,4 +2196,217 @@ export const articlesData: Record<
       </article>
     ),
   },
+
+  "shorting-australian-banking-stocks": {
+    title: "Shorting Australian Banking Stocks — ASX Bank Short Data",
+    description:
+      "How investors analyse and short Australian bank stocks (CBA, NAB, WBC, ANZ, regionals): mortgage-cycle drivers, franking-dividend carry costs, and live ASIC bank basket short interest.",
+    readTime: "9 min read",
+    level: "Intermediate",
+    datePublished: "2026-12-11",
+    dateModified: "2026-12-11",
+    topics: ["Australian Banks", "Big Four Short Basket", "Dividend Carry", "ASIC Data"],
+    relatedArticles: [
+      "how-to-short-the-asx",
+      "covered-short-selling-australia",
+      "sector-analysis-short-selling",
+    ],
+    faqs: [
+      {
+        question: "Why do institutional investors short Australian bank stocks?",
+        answer:
+          "Short theses on ASX banks typically focus on residential mortgage arrears, net interest margin compression from deposit and loan competition, credit-loss provision cycles, or valuation spreads where major Australian banks trade at elevated price-to-book and price-to-earnings multiples relative to global peers.",
+      },
+      {
+        question: "What makes shorting ASX banks expensive to hold?",
+        answer:
+          "A short seller must reimburse the share lender for cash dividends paid while the position is open. Because CBA, NAB, Westpac and ANZ pay high dividend yields twice a year and enjoy steady domestic retail demand for franking credits, carry cost through ex-dividend dates is a major hurdle alongside borrow fees.",
+      },
+      {
+        question: "Why is percentage short interest lower in CBA or NAB than in small-cap stocks?",
+        answer:
+          "Because the major banks have very large market capitalisations, even a 1% to 2% short position represents billions of dollars of bearish exposure. Measuring dollar value shorted (the bank short basket) alongside percentage of shares on issue gives a clearer picture of institutional positioning.",
+      },
+    ],
+    content: (
+      <article className="prose prose-slate dark:prose-invert max-w-none">
+        <h2>Why Australian banks are a distinct short-selling trade</h2>
+        <p>
+          Australia&apos;s major banks — <a href="/shorts/CBA">CBA</a>,{" "}
+          <a href="/shorts/NAB">NAB</a>, <a href="/shorts/WBC">Westpac</a>, and{" "}
+          <a href="/shorts/ANZ">ANZ</a> — represent one of the largest index weights on the
+          ASX and one of the deepest pools of stock borrow in the Asia-Pacific region.
+          Unlike small-cap mining or biotech shorts, percentage short interest on the big
+          four rarely reaches double digits. Instead, the trade shows up in{" "}
+          <a href="/statistics#bank-basket">aggregate dollar value shorted</a> and in
+          relative-value positioning across the{" "}
+          <a href="/themes/banks">ASX bank stocks basket</a>.
+        </p>
+
+        <h2>Core drivers behind bank short theses</h2>
+        <ul>
+          <li>
+            <strong>Housing and mortgage cycle sensitivity:</strong> Residential mortgages
+            account for the bulk of domestic bank lending. Rising RBA cash rates,
+            refinancing cliffs, or falling dwelling prices directly affect arrears and
+            credit-loss provisions.
+          </li>
+          <li>
+            <strong>Net interest margin (NIM) pressure:</strong> Intense competition for
+            home loans and term deposits can compress net interest margins even when loan
+            books grow.
+          </li>
+          <li>
+            <strong>Valuation dispersion:</strong> Institutional funds frequently run
+            long/short pair trades — shorting a richly valued major bank against a
+            cheaper peer or regional lender rather than betting on an outright sector
+            collapse.
+          </li>
+        </ul>
+
+        <h2>Hidden costs: dividends, franking demand, and index flows</h2>
+        <p>
+          Anyone evaluating a short position in an Australian bank must account for carry
+          costs beyond the headline stock-borrow fee:
+        </p>
+        <ul>
+          <li>
+            <strong>Dividend reimbursement:</strong> Short sellers owe the cash dividend
+            to the lender on the ex-dividend date. High payout ratios make multi-quarter
+            shorts costly if the thesis takes time to play out.
+          </li>
+          <li>
+            <strong>Domestic franking bid:</strong> Superannuation funds and retail income
+            investors provide persistent buying support into ex-dividend dates.
+          </li>
+          <li>
+            <strong>Passive index flows:</strong> Because the big four dominate the
+            S&amp;P/ASX 200, ongoing superannuation contributions create mechanical inflows
+            that can sustain premium valuations longer than fundamentals alone suggest.
+          </li>
+        </ul>
+
+        <h2>How to monitor ASX bank short interest</h2>
+        <p>
+          Track daily ASIC short position updates (reported on a T+4 trading-day lag) across
+          all major and regional lenders on the{" "}
+          <a href="/themes/banks">ASX Bank Stocks theme page</a>, check total dollars
+          shorted on the <a href="/statistics">ASX Short Selling Statistics page</a>, or
+          test liquidity and cover-pressure assumptions in the{" "}
+          <a href="/calculators">ASX Short Squeeze &amp; Days-to-Cover Calculator</a>.
+        </p>
+      </article>
+    ),
+  },
+
+  "asx-short-interest-trackers-compared": {
+    title: "ASX Short Interest Trackers: ASIC, Shorted & Shortman",
+    description:
+      "A factual comparison of how Australian investors inspect ASIC T+4 short position data — raw ASIC CSV reports, Shortman, and Shorted.com.au.",
+    readTime: "7 min read",
+    level: "Beginner",
+    datePublished: "2026-12-11",
+    dateModified: "2026-12-11",
+    topics: ["ASIC Data", "Shortman", "Shorted", "ASX Tools"],
+    relatedArticles: [
+      "how-to-view-asic-short-positions",
+      "understanding-t4-delay",
+      "how-to-read-short-interest",
+    ],
+    faqs: [
+      {
+        question: "Do Shorted and Shortman use the same underlying short-selling data?",
+        answer:
+          "Yes. Every public ASX short-interest tracker in Australia sources aggregate daily net short positions from the Australian Securities and Investments Commission (ASIC), which publishes the official CSV report four trading days after each trade date (T+4).",
+      },
+      {
+        question: "Can any public website show real-time ASX short interest without the T+4 delay?",
+        answer:
+          "No. ASIC publishes aggregate net short positions on a T+4 trading-day lag. The ASX also publishes a separate daily gross short sales report (T+1), which shows daily short turnover rather than open net positions. Institutional securities-lending feeds estimate live borrow utilisation privately, but official net short interest is always T+4.",
+      },
+      {
+        question: "What extra context does Shorted add on top of raw ASIC files?",
+        answer:
+          "Shorted combines the full ASIC history back to 2010 with daily ASX share prices, 20-day liquidity and days-to-cover calculations, financial statements, interactive valuation and squeeze calculators, director trades, curated sector themes, email alerts, custom dashboards, a REST API, and an MCP server for AI assistants.",
+      },
+    ],
+    content: (
+      <article className="prose prose-slate dark:prose-invert max-w-none">
+        <h2>One official source, different research workflows</h2>
+        <p>
+          In Australia, all public net short-position reporting originates from the same
+          primary dataset: ASIC&apos;s daily aggregate short position reports, published
+          four trading days after trade date (T+4) under the Corporations Act 2001. The
+          difference between tools is how cleanly they pair that ASIC series with price
+          history, liquidity, fundamentals, alerts, and programmatic access.
+        </p>
+
+        <h2>Comparing the three main ways to read ASX short data</h2>
+        <div className="not-prose overflow-x-auto my-6">
+          <table className="w-full text-sm border border-border rounded-lg overflow-hidden">
+            <thead className="bg-muted/50 text-left">
+              <tr>
+                <th className="p-3 font-semibold">Capability</th>
+                <th className="p-3 font-semibold">Raw ASIC CSVs</th>
+                <th className="p-3 font-semibold">Shortman</th>
+                <th className="p-3 font-semibold">Shorted.com.au</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              <tr>
+                <td className="p-3 font-medium">Primary data source</td>
+                <td className="p-3">Official ASIC (T+4)</td>
+                <td className="p-3">Official ASIC (T+4)</td>
+                <td className="p-3">Official ASIC (T+4)</td>
+              </tr>
+              <tr>
+                <td className="p-3 font-medium">Interactive price &amp; short overlays</td>
+                <td className="p-3">None (manual spreadsheet)</td>
+                <td className="p-3">Short % &amp; price charts</td>
+                <td className="p-3">OHLC candlesticks, indicators, dual-axis overlays &amp; shareable dated snapshots</td>
+              </tr>
+              <tr>
+                <td className="p-3 font-medium">Days-to-cover &amp; squeeze modelling</td>
+                <td className="p-3">Not included</td>
+                <td className="p-3">Basic ranking views</td>
+                <td className="p-3">20d ADV days-to-cover, regime percentiles &amp; interactive squeeze simulator</td>
+              </tr>
+              <tr>
+                <td className="p-3 font-medium">Fundamentals &amp; valuation</td>
+                <td className="p-3">Not included</td>
+                <td className="p-3">Not included</td>
+                <td className="p-3">Financial statements, ratios, Reverse-DCF &amp; cash runway models</td>
+              </tr>
+              <tr>
+                <td className="p-3 font-medium">Alerts, API &amp; AI integration</td>
+                <td className="p-3">Manual CSV download</td>
+                <td className="p-3">Web interface</td>
+                <td className="p-3">Stock/industry alerts, custom dashboards, REST API &amp; MCP server</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>When each option makes sense</h2>
+        <ul>
+          <li>
+            <strong>Raw ASIC files:</strong> Best when you need to audit a single historical
+            filing directly against the regulator&apos;s published CSV or PDF.
+          </li>
+          <li>
+            <strong>Shortman:</strong> A long-standing quick lookup table for checking top
+            shorted ASX stocks and basic charts.
+          </li>
+          <li>
+            <strong>Shorted.com.au:</strong> Built for investors, analysts, and developers
+            who want short interest in full context — pairing ASIC history since 2010 with{" "}
+            <a href="/top">Top 100 rankings</a>, <a href="/themes">sector themes</a>,{" "}
+            <a href="/pulse">Market Pulse</a>, <a href="/calculators">valuation and squeeze calculators</a>,{" "}
+            <a href="/screener">multi-factor screening</a>, and{" "}
+            <a href="/docs/api">developer API / MCP tooling</a>.
+          </li>
+        </ul>
+      </article>
+    ),
+  },
 };

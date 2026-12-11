@@ -86,8 +86,10 @@ export function useChartPointer(opts: {
   xScale: ChartScales["dateScale"];
   series: ChartSeriesSpec[];
   marginLeft: number;
+  syncedTime?: number | null;
+  onHoverTimeChange?: (t: number | null) => void;
 }) {
-  const { xScale, series, marginLeft } = opts;
+  const { xScale, series, marginLeft, syncedTime = null, onHoverTimeChange } = opts;
   const [hover, setHoverState] = useState<HoverState | null>(null);
   // Mirror for handlers that must read the latest hover synchronously (a
   // touchend pins whatever the preceding touchmove set in the same tick).
@@ -216,7 +218,34 @@ export function useChartPointer(opts: {
     [hoverAt, pinned, key],
   );
 
-  const active = hover ?? pinned;
+  const localActive = hover ?? pinned;
+
+  // Emit local pointer timestamp changes to a dashboard cursor store (if wired).
+  const localTime = localActive?.entries[0]?.point.t ?? null;
+  const onHoverTimeChangeRef = useRef(onHoverTimeChange);
+  onHoverTimeChangeRef.current = onHoverTimeChange;
+  useEffect(() => {
+    onHoverTimeChangeRef.current?.(localTime);
+  }, [localTime]);
+
+  // Synchronized ghost crosshair driven by a sibling chart when this chart is idle.
+  const synced = useMemo<HoverState | null>(() => {
+    if (localActive !== null || syncedTime == null || !Number.isFinite(syncedTime)) {
+      return null;
+    }
+    const entries = entriesAt(syncedTime);
+    const first = entries[0];
+    if (!first) return null;
+    const cx = xScale(new Date(first.point.t));
+    if (cx == null || !Number.isFinite(cx)) return null;
+    const [d0, d1] = xScale.range();
+    const minX = Math.min(d0 ?? 0, d1 ?? 0);
+    const maxX = Math.max(d0 ?? 0, d1 ?? 0);
+    if (cx < minX || cx > maxX) return null;
+    return { cx, cy: 0, t: first.point.t, entries, source: "mouse" };
+  }, [localActive, syncedTime, entriesAt, xScale]);
+
+  const active = localActive ?? synced;
 
   return {
     hover,
@@ -224,6 +253,8 @@ export function useChartPointer(opts: {
     active,
     /** True when what is rendered comes from the pin, not a live pointer. */
     isPinnedView: !hover && !!pinned,
+    /** True when the crosshair is driven by a sibling chart's cursor. */
+    isSyncedView: !localActive && !!synced,
     onMove,
     onLeave,
     hoverAtX,

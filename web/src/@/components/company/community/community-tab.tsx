@@ -8,6 +8,7 @@ import {
   type PublicCommunityThread,
 } from "~/@/types/community";
 import { stockTabHref } from "~/@/lib/stocks/stock-tabs";
+import { type CommunityPromptSeed } from "~/@/lib/community/prompt-seeds";
 import { CommunityPulseForm } from "./community-pulse-form";
 import { CommunityPulseRail } from "./community-pulse-rail";
 import { CommunityThreadForm } from "./community-thread-form";
@@ -17,6 +18,7 @@ interface CommunityTabProps {
   stockCode: string;
   threads?: PublicCommunityThread[];
   pulse?: PublicCommunityPulseItem[];
+  promptSeeds?: CommunityPromptSeed[];
 }
 
 function parseCommunityDate(
@@ -61,7 +63,12 @@ async function fetchCommunityJson<T>(
   return response.json() as Promise<T>;
 }
 
-export function CommunityTab({ stockCode, threads, pulse }: CommunityTabProps) {
+export function CommunityTab({
+  stockCode,
+  threads,
+  pulse,
+  promptSeeds,
+}: CommunityTabProps) {
   const { data: session } = useSession();
   const shouldFetchThreads = threads === undefined;
   const shouldFetchPulse = pulse === undefined;
@@ -140,6 +147,7 @@ export function CommunityTab({ stockCode, threads, pulse }: CommunityTabProps) {
         <div className="flex flex-wrap gap-3">
           <CommunityThreadForm
             stockCode={stockCode}
+            promptSeeds={promptSeeds}
             onCreated={(thread) =>
               setThreadItems((current) => [thread, ...current])
             }

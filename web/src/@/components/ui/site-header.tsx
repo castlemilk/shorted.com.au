@@ -27,6 +27,9 @@ const items: NavItemWithGroup[] = [
   { title: "politicians", href: "/politicians" },
     { title: "industry intel", href: "/industry-intelligence", requiresAuth: true, primary: true },
   // Secondary — grouped under "More" dropdown
+  { title: "pulse", href: "/pulse" },
+  { title: "calculators", href: "/calculators" },
+  { title: "templates", href: "/templates" },
   { title: "dashboard", href: "/dashboards", requiresAuth: true },
   { title: "AI chat", href: "/chat", requiresAuth: true },
   { title: "reports", href: "/reports" },

@@ -32,8 +32,12 @@ import { Plus, Pen, Save, Undo2, Redo2 } from "lucide-react";
 import {
   type WidgetConfig,
   type DashboardConfig,
+  type DashboardVariables,
   WidgetType,
 } from "~/@/types/dashboard";
+import { DashboardVariablesBar } from "~/@/components/dashboard/dashboard-variables-bar";
+import { getDashboardTemplate } from "~/@/lib/dashboard-templates";
+import { normalizeDashboardVariables } from "~/@/lib/dashboard-variables";
 import { widgetRegistry } from "~/@/lib/widget-registry";
 import { v4 as uuidv4 } from "uuid";
 import { dashboardService } from "~/@/lib/dashboard-service";
@@ -102,6 +106,11 @@ export default function Dashboards() {
   const [editingWidget, setEditingWidget] = useState<WidgetConfig | null>(null);
   const [configDialogOpen, setConfigDialogOpen] = useState(false);
   const [widgetPickerOpen, setWidgetPickerOpen] = useState(false);
+  const [variables, setVariables] = useState<DashboardVariables>({
+    ticker: "",
+    sector: "",
+    period: "",
+  });
 
   // Track last saved state to prevent save loops
   const lastSavedWidgetsRef = useRef<string>("");
@@ -173,6 +182,7 @@ export default function Dashboards() {
       if (dashboard) {
         lastSyncedDashboardIdRef.current = currentDashboardId;
         resetWidgets(dashboard.widgets);
+        setVariables(normalizeDashboardVariables(dashboard.variables));
         lastSavedWidgetsRef.current = JSON.stringify(dashboard.widgets);
       }
     }
@@ -211,8 +221,38 @@ export default function Dashboards() {
       setLoading(true);
       try {
         const userDashboards = await dashboardService.getUserDashboards();
+        const templateParam =
+          typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search).get("template")
+            : null;
+        const requestedTemplate = getDashboardTemplate(templateParam);
 
-        if (userDashboards.length > 0) {
+        if (requestedTemplate) {
+          const cloned: DashboardConfig = {
+            id: `dashboard-${uuidv4()}`,
+            name: requestedTemplate.name,
+            description: requestedTemplate.description,
+            widgets: requestedTemplate.widgets.map((w, idx) => ({
+              ...w,
+              id: `widget-${uuidv4().slice(0, 8)}-${idx}`,
+            })),
+            variables: requestedTemplate.defaultVariables,
+            isDefault: userDashboards.length === 0,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          };
+          await dashboardService.saveDashboard(cloned);
+          setDashboards([...userDashboards, cloned]);
+          setCurrentDashboardId(cloned.id);
+          lastSyncedDashboardIdRef.current = cloned.id;
+          resetWidgets(cloned.widgets);
+          setVariables(normalizeDashboardVariables(cloned.variables));
+          lastSavedWidgetsRef.current = JSON.stringify(cloned.widgets);
+          if (typeof window !== "undefined") {
+            window.history.replaceState({}, "", "/dashboards");
+          }
+          toast({ title: `Cloned "${requestedTemplate.name}" template` });
+        } else if (userDashboards.length > 0) {
           setDashboards(userDashboards);
           const defaultDashboard =
             userDashboards.find((d) => d.isDefault) ?? userDashboards[0];
@@ -220,6 +260,7 @@ export default function Dashboards() {
             setCurrentDashboardId(defaultDashboard.id);
             lastSyncedDashboardIdRef.current = defaultDashboard.id;
             resetWidgets(defaultDashboard.widgets);
+            setVariables(normalizeDashboardVariables(defaultDashboard.variables));
             lastSavedWidgetsRef.current = JSON.stringify(defaultDashboard.widgets);
           }
         } else {
@@ -466,21 +507,31 @@ export default function Dashboards() {
     }
   }, [toast]);
 
-  const handleImportDashboard = useCallback(async (json: string) => {
+  const handleImportDashboard = useCallback(async (raw: string) => {
     try {
-      const newId = await dashboardService.importDashboard(json);
-      const imported = JSON.parse(json) as { name: string; widgets: WidgetConfig[] };
+      const { parsePortableDashboard, serializeDashboardJson } = await import(
+        "~/@/lib/dashboard-portability"
+      );
+      const parsed = await parsePortableDashboard(raw);
+      const normalizedJson = serializeDashboardJson(parsed);
+      const newId = await dashboardService.importDashboard(normalizedJson);
       const newDashboard: DashboardConfig = {
         id: newId,
-        name: imported.name ?? "Imported Dashboard",
-        widgets: imported.widgets ?? [],
+        name: parsed.name,
+        description: parsed.description,
+        widgets: parsed.widgets,
+        variables: parsed.variables,
         isDefault: false,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
+      if (parsed.variables) {
+        await dashboardService.saveDashboard(newDashboard);
+      }
       setDashboards((prev) => [...prev, newDashboard]);
       setCurrentDashboardId(newId);
       resetWidgets(newDashboard.widgets);
+      setVariables(normalizeDashboardVariables(parsed.variables));
       toast({ title: "Dashboard imported" });
     } catch (error) {
       toast({
@@ -490,6 +541,27 @@ export default function Dashboards() {
       });
     }
   }, [toast, resetWidgets]);
+
+  const handleVariablesChange = useCallback(
+    (next: DashboardVariables) => {
+      setVariables(next);
+      const dashboard = dashboardsRef.current.find(
+        (d) => d.id === currentDashboardId,
+      );
+      if (!dashboard) return;
+      const updated: DashboardConfig = {
+        ...dashboard,
+        variables: next,
+        widgets,
+        updatedAt: new Date(),
+      };
+      setDashboards((prev) =>
+        prev.map((d) => (d.id === updated.id ? updated : d)),
+      );
+      markPending(updated);
+    },
+    [currentDashboardId, widgets, markPending],
+  );
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -684,9 +756,26 @@ export default function Dashboards() {
             </div>
           </div>
 
+          {/* Paprika-style Global Dashboard Variables + YAML Export */}
+          <DashboardVariablesBar
+            variables={variables}
+            onChange={handleVariablesChange}
+            exportableDashboard={
+              currentDashboard
+                ? {
+                    name: currentDashboard.name,
+                    description: currentDashboard.description,
+                    variables,
+                    widgets,
+                  }
+                : null
+            }
+          />
+
           {/* Dashboard Grid */}
           <DashboardGrid
             widgets={widgets}
+            variables={variables}
             isEditMode={isEditMode}
             onLayoutChange={handleLayoutChange}
             onRemoveWidget={handleRemoveWidget}
