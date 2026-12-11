@@ -828,7 +828,8 @@ func runAgentRound(ctx context.Context, pool *pgxpool.Pool, acfg agentConfig, lo
 	host := crawlHost()
 
 	// A dry run never reads or writes the per-source cooldown state.
-	cb := newPersistentCircuitBreaker(cfg.circuitTrip, cfg.circuitBase, cfg.circuitMax, circuitPathForRun(cfg.dryRun), time.Now().UTC())
+	cb := newPersistentCircuitBreaker(cfg.circuitTrip, cfg.circuitBase, cfg.circuitMax, circuitPathForRun(cfg.dryRun), time.Now().UTC()).
+		withCloseProbes(envInt("CRAWL_CIRCUIT_CLOSE_PROBES", 1))
 	circuitSources := []string{"rea", "domain"}
 	cb.events = events
 	cb.announceAll(circuitSources, time.Now().UTC())
@@ -1061,11 +1062,16 @@ func (r roundIO) run(ctx context.Context) roundResult {
 		startPPID = ppid()
 	}
 
-	for i := 0; i < r.maxJobs; i++ {
+	attempted := 0
+	consecDeferred := 0
+	lastDeferred := false
+	maxConsecDeferred := max(r.maxJobs, 20)
+	for attempted < r.maxJobs {
 		// Pause between suburbs BEFORE claiming, so the lease is not held through
 		// the jitter, and a stop that lands during the pause is seen below before
-		// another job is taken.
-		if res.processed > 0 {
+		// another job is taken. A deferred job never touched a portal, so skip the
+		// full browser inter-suburb jitter after a defer to reach healthy work fast.
+		if res.processed > 0 && !lastDeferred {
 			r.pause(ctx, stop.Done())
 		}
 		if reason := stopReason(stop, ppid, startPPID, r.events); reason != "" {
@@ -1077,10 +1083,12 @@ func (r roundIO) run(ctx context.Context) roundResult {
 		// If EVERY source is circuit-open, the whole session is blocked: stop
 		// claiming (leaving those suburbs pending for the next warm run) rather
 		// than burn the queue on jobs that would crawl nothing.
-		if allOpen, rem := r.allOpen(); allOpen {
-			log.Printf("[agent] all sources circuit-open (session blocked) — stopping to protect the queue; longest backoff %s", rem.Round(time.Second))
-			res.anyRewarm = true
-			break
+		if r.allOpen != nil {
+			if allOpen, rem := r.allOpen(); allOpen {
+				log.Printf("[agent] all sources circuit-open (session blocked) — stopping to protect the queue; earliest backoff %s", rem.Round(time.Second))
+				res.anyRewarm = true
+				break
+			}
 		}
 		job, err := r.claim(ctx)
 		if err != nil {
@@ -1111,7 +1119,14 @@ func (r roundIO) run(ctx context.Context) roundResult {
 		default:
 			res.failed++
 		}
-		if summary.NeedsRewarm {
+		singleSource := isSingleSource(job.Source)
+		otherSourceHealthy := singleSource && r.allOpen != nil
+		if otherSourceHealthy {
+			if allOpen, _ := r.allOpen(); allOpen {
+				otherSourceHealthy = false
+			}
+		}
+		if summary.NeedsRewarm && !otherSourceHealthy {
 			res.anyRewarm = true
 		}
 		// A DRY run must NOT submit: submit is terminal in the queue, so a dry run
@@ -1134,6 +1149,24 @@ func (r roundIO) run(ctx context.Context) roundResult {
 				log.Printf("[agent] ingest ended the round with exit %d — not claiming another job", code)
 				break
 			}
+		}
+		if status == "deferred" {
+			consecDeferred++
+			lastDeferred = true
+			if consecDeferred >= maxConsecDeferred {
+				log.Printf("[agent] %d consecutive deferred jobs (portal circuit open) — ending round so cycle can cool down", consecDeferred)
+				break
+			}
+			continue
+		}
+		attempted++
+		consecDeferred = 0
+		lastDeferred = false
+		// When a single-source job blocks while the sibling portal's circuit is
+		// still closed, let the per-source circuit breaker isolate the blocked
+		// portal and keep draining the healthy portal instead of halting the round.
+		if otherSourceHealthy {
+			continue
 		}
 		// A job that wrote no events off a blocked/poisoned sweep means the browser
 		// session has gone cold — Kasada/Akamai serving stubs or poison, or an IP
@@ -1279,10 +1312,16 @@ func crawlAgentJob(ctx context.Context, pool *pgxpool.Pool, fetcher htmlFetcher,
 		cooldownRea = rem
 		log.Printf("[agent] %s rea: SKIPPED — circuit open (portal blocking), backing off %s", t.Display, rem.Round(time.Second))
 	} else {
+		wasHalfOpen := cb.state("rea", runTs) == circuitHalfOpen
+		if wasHalfOpen {
+			log.Printf("[agent] %s rea: HALF-OPEN recovery probe (backoff %s)", t.Display, cb.circuit("rea").backoff.Round(time.Second))
+		}
 		ev.page(job.ID, "rea")
 		reaEvents, reaErr = lc.crawlSuburbSource(ctx, pool, t, "rea", t.reaSearchURL, &lc.reaBlocks, runTs)
 		if opened, cd := cb.record("rea", lc.reaBlocks > 0, runTs); opened {
 			log.Printf("[agent] rea circuit OPEN after %d consecutive blocked sweep(s) — backing off %s before probing again", cb.circuit("rea").consec, cd.Round(time.Second))
+		} else if wasHalfOpen && cb.state("rea", runTs) == circuitClosed {
+			log.Printf("[agent] %s rea: circuit CLOSED — recovery probe succeeded", t.Display)
 		}
 	}
 	if !wantSource("domain", job.Source) {
@@ -1295,6 +1334,10 @@ func crawlAgentJob(ctx context.Context, pool *pgxpool.Pool, fetcher htmlFetcher,
 		cooldownDomain = rem
 		log.Printf("[agent] %s domain: SKIPPED — circuit open (portal blocking), backing off %s", t.Display, rem.Round(time.Second))
 	} else {
+		wasHalfOpen := cb.state("domain", runTs) == circuitHalfOpen
+		if wasHalfOpen {
+			log.Printf("[agent] %s domain: HALF-OPEN recovery probe (backoff %s)", t.Display, cb.circuit("domain").backoff.Round(time.Second))
+		}
 		ev.page(job.ID, "domain")
 		domEvents, domErr = lc.crawlSuburbSource(ctx, pool, t, "domain", t.domainSearchURL, &lc.domBlocks, runTs)
 		if opened, cd := cb.record("domain", lc.domBlocks > 0, runTs); opened {
@@ -1302,6 +1345,8 @@ func crawlAgentJob(ctx context.Context, pool *pgxpool.Pool, fetcher htmlFetcher,
 			if !cfg.dryRun {
 				resetDomainSessionOnTrip(fetcher, cfg.cdpURL)
 			}
+		} else if wasHalfOpen && cb.state("domain", runTs) == circuitClosed {
+			log.Printf("[agent] %s domain: circuit CLOSED — recovery probe succeeded", t.Display)
 		}
 	}
 
@@ -1381,6 +1426,12 @@ func crawlAgentJob(ctx context.Context, pool *pgxpool.Pool, fetcher htmlFetcher,
 		return summary, "failed", errMsg, !cfg.dryRun && summary.Events > 0, 0
 	}
 	return summary, "succeeded", "", !cfg.dryRun && s.seen > 0, 0
+}
+
+// isSingleSource reports whether a job targets a single portal ("rea" or "domain")
+// rather than a combined ("both" / "") legacy job.
+func isSingleSource(source string) bool {
+	return strings.EqualFold(source, "rea") || strings.EqualFold(source, "domain")
 }
 
 // maxDuration returns the larger of two durations.

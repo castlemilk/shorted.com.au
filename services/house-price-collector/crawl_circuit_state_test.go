@@ -325,6 +325,33 @@ func TestDryRunNeverTouchesTheCircuitFile(t *testing.T) {
 	}
 }
 
+func TestCircuitState_ExpiredOpenLoadsHalfOpenAndReopensOnFirstBlock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "circuit-state.json")
+	cb1 := newPersistentCircuitBreaker(3, 5*time.Minute, 60*time.Minute, path, circuitT0)
+	cb1.record("domain", true, circuitT0)
+	cb1.record("domain", true, circuitT0)
+	opened, cd := cb1.record("domain", true, circuitT0)
+	if !opened {
+		t.Fatal("expected circuit to open on 3rd block")
+	}
+
+	// Reload in a fresh process AFTER openUntil expired (within max=60m so entry is retained).
+	afterExpiry := circuitT0.Add(cd + time.Minute)
+	cb2 := newPersistentCircuitBreaker(3, 5*time.Minute, 60*time.Minute, path, afterExpiry)
+	if st := cb2.state("domain", afterExpiry); st != circuitHalfOpen {
+		t.Fatalf("reloaded expired-open state = %q, want %q", st, circuitHalfOpen)
+	}
+	// Even if consec were reset, half-open guarantees immediate re-open + doubled backoff on failure.
+	cb2.circuit("domain").consec = 0
+	reopened, cd2 := cb2.record("domain", true, afterExpiry)
+	if !reopened {
+		t.Fatal("failed probe after reload must re-open immediately")
+	}
+	if cd2 <= 7*time.Minute {
+		t.Fatalf("expected doubled backoff (~10m), got %s", cd2)
+	}
+}
+
 // isolateCircuitState gives one test its own circuit file, so no round it drives shares state with
 // another test. The package-wide scratch path in TestMain is only the fallback.
 func isolateCircuitState(t *testing.T) {
