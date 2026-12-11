@@ -2,6 +2,12 @@ import Link from "next/link";
 import { TrendingUp, TrendingDown, ArrowRight } from "lucide-react";
 import { getTopShortsData } from "~/app/actions/getTopShorts";
 import { cn } from "~/@/lib/utils";
+import {
+  homepageShortMovers,
+  weeklyComparisonNote,
+  type HomepageShortMover,
+  type UncomparedHomepageStock,
+} from "~/@/lib/homepage-short-movers";
 
 /**
  * Server-rendered "Trending This Week" section for the homepage.
@@ -9,39 +15,22 @@ import { cn } from "~/@/lib/utils";
  * Provides additional internal links for SEO and fresh content.
  */
 export async function TrendingThisWeek() {
-  let movers: Array<{
-    code: string;
-    name: string;
-    percent: number;
-    change: number;
-  }> = [];
+  let movers: HomepageShortMover[] = [];
+  let uncompared: UncomparedHomepageStock[] = [];
 
   try {
     const data = await getTopShortsData("1w", 50, 0);
-    movers = (data?.timeSeries ?? [])
-      .filter((ts) => ts.latestShortPosition > 0 && ts.points.length >= 2)
-      .map((ts) => {
-        // Calculate change from first to last point in the period
-        const firstPoint = ts.points[0];
-        const lastPoint = ts.points[ts.points.length - 1];
-        const change = firstPoint && lastPoint
-          ? lastPoint.shortPosition - firstPoint.shortPosition
-          : 0;
-        return {
-          code: ts.productCode,
-          name: ts.name || ts.productCode,
-          percent: ts.latestShortPosition,
-          change,
-        };
-      })
-      .filter((s) => Math.abs(s.change) > 0.01)
+    const comparisons = homepageShortMovers(data?.timeSeries);
+    uncompared = comparisons.uncompared;
+    movers = comparisons.comparable
+      .filter((stock) => Math.abs(stock.change) > 0.01)
       .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
       .slice(0, 10);
   } catch {
     return null;
   }
 
-  if (movers.length === 0) return null;
+  if (movers.length === 0 && uncompared.length === 0) return null;
 
   const increasing = movers.filter((m) => m.change > 0).slice(0, 5);
   const decreasing = movers.filter((m) => m.change < 0).slice(0, 5);
@@ -65,6 +54,28 @@ export async function TrendingThisWeek() {
         </Link>
       </div>
 
+      {uncompared.length > 0 && (
+        <ul className="mb-4 divide-y overflow-hidden rounded-lg border">
+          {uncompared.map((stock) => (
+            <li key={stock.code} className="px-4 py-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <Link
+                  href={`/shorts/${stock.code}`}
+                  className="min-w-0 text-sm font-semibold hover:underline"
+                >
+                  {stock.code}
+                </Link>
+                <span className="shrink-0 text-sm font-medium tabular-nums">
+                  {stock.percent.toFixed(2)}%
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {weeklyComparisonNote(stock)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Rising Short Interest */}
         {increasing.length > 0 && (
