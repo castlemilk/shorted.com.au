@@ -3,6 +3,7 @@ import { ExternalLink } from "lucide-react";
 import { cn } from "~/@/lib/utils";
 import { stockTabHref } from "~/@/lib/stocks/stock-tabs";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
+import { isLinkableStockCode } from "~/@/lib/stock-code";
 import type { MarketMoveView } from "~/@/lib/market-moves/view";
 import {
   DIRECTION_WORD,
@@ -51,7 +52,7 @@ function StockCodeLink({
   code: string;
   currentStockCode?: string;
 }) {
-  if (code === currentStockCode) {
+  if (code === currentStockCode || !isLinkableStockCode(code)) {
     return <span className="font-mono font-semibold">{code}</span>;
   }
   return (

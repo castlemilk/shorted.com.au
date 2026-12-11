@@ -140,14 +140,28 @@ export default async function ComparePage({ params }: PageProps) {
   const industryA = industryLabel(stockA.industry);
   const industryB = industryLabel(stockB.industry);
 
-  const asOfIso = new Date().toISOString().slice(0, 10);
-  const asOfDisplay = new Date().toLocaleDateString("en-AU", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  const rawDates = [stockA.lastReportedDate, stockB.lastReportedDate]
+    .filter((d): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d))
+    .map((d) => d.slice(0, 10))
+    .sort();
+  const asOfIso = rawDates.length > 0 ? rawDates[rawDates.length - 1] : undefined;
+  const asOfDisplay = asOfIso
+    ? new Date(`${asOfIso}T00:00:00Z`).toLocaleDateString("en-AU", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : null;
   const fmtInt = (n: number) =>
     n > 0 ? new Intl.NumberFormat("en-AU").format(Math.round(n)) : "—";
+  const fmtCap = (n: number | undefined) => {
+    if (!n || n <= 0) return "—";
+    if (n >= 1e9) return `A$${(n / 1e9).toFixed(2)}B`;
+    if (n >= 1e6) return `A$${(n / 1e6).toFixed(0)}M`;
+    return `A$${Math.round(n).toLocaleString("en-AU")}`;
+  };
+  const sameIndustry = Boolean(industryA && industryB && industryA === industryB);
 
   const moreShorted =
     pctA > pctB ? lo : pctB > pctA ? hi : null;
@@ -164,7 +178,7 @@ export default async function ComparePage({ params }: PageProps) {
     name: `${lo} vs ${hi} — ASX Short Interest Comparison`,
     url: `${siteConfig.url}/compare/${canonical}`,
     description: `Side-by-side ASIC short interest comparison between ${nameA} (ASX:${lo}) and ${nameB} (ASX:${hi}).`,
-    dateModified: asOfIso,
+    ...(asOfIso ? { dateModified: asOfIso } : {}),
     inLanguage: "en-AU",
     isPartOf: {
       "@type": "WebSite",
@@ -241,8 +255,8 @@ export default async function ComparePage({ params }: PageProps) {
             >
               {nameB} (ASX:{hi})
             </Link>
-            , based on official ASIC short position reports as of{" "}
-            {asOfDisplay}.
+            , based on official ASIC daily short position reports
+            {asOfDisplay ? ` (as of ${asOfDisplay}, T+4 reporting delay)` : " (T+4 reporting delay)"}.
           </p>
 
           <p className="mt-3 text-base leading-relaxed">
@@ -253,12 +267,18 @@ export default async function ComparePage({ params }: PageProps) {
                 of shares reported as short positions against{" "}
                 <strong>{(moreShorted === lo ? pctB : pctA).toFixed(2)}%</strong>{" "}
                 for <strong>{moreShorted === lo ? hi : lo}</strong> — a gap of{" "}
-                <strong>{diffPct.toFixed(2)} percentage points</strong>.
+                <strong>{diffPct.toFixed(2)} percentage points</strong>.{" "}
+                {sameIndustry
+                  ? `Both companies sit in the ${industryA} sector, making the spread a direct peer-positioning comparison.`
+                  : industryA && industryB
+                    ? `${lo} operates in ${industryA} while ${hi} operates in ${industryB}, so sector-level positioning differs.`
+                    : null}
               </>
             ) : (
               <>
                 Both {lo} and {hi} have the same reported short interest of{" "}
-                <strong>{pctA.toFixed(2)}%</strong> as of {asOfDisplay}.
+                <strong>{pctA.toFixed(2)}%</strong>
+                {asOfDisplay ? ` as of ${asOfDisplay}` : ""}.
               </>
             )}
           </p>
@@ -274,6 +294,9 @@ export default async function ComparePage({ params }: PageProps) {
                 pct: pctA,
                 positions: posA,
                 industry: industryA,
+                daysToCover: stockA.daysToCover,
+                marketCap: stockA.marketCap,
+                finalClose: stockA.finalClose,
               },
               {
                 code: hi,
@@ -281,6 +304,9 @@ export default async function ComparePage({ params }: PageProps) {
                 pct: pctB,
                 positions: posB,
                 industry: industryB,
+                daysToCover: stockB.daysToCover,
+                marketCap: stockB.marketCap,
+                finalClose: stockB.finalClose,
               },
             ].map((s) => (
               <div
@@ -306,16 +332,40 @@ export default async function ComparePage({ params }: PageProps) {
                 <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
                   <div>
                     <dt className="text-muted-foreground">Short interest</dt>
-                    <dd className="font-semibold text-base">
+                    <dd className="font-semibold text-base tabular-nums">
                       {s.pct > 0 ? `${s.pct.toFixed(2)}%` : "—"}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Reported positions</dt>
-                    <dd className="font-semibold text-base">
+                    <dd className="font-semibold text-base tabular-nums">
                       {fmtInt(s.positions)}
                     </dd>
                   </div>
+                  {s.daysToCover && s.daysToCover > 0 ? (
+                    <div>
+                      <dt className="text-muted-foreground">Days to cover</dt>
+                      <dd className="font-semibold text-base tabular-nums">
+                        {s.daysToCover.toFixed(1)}d
+                      </dd>
+                    </div>
+                  ) : null}
+                  {s.marketCap && s.marketCap > 0 ? (
+                    <div>
+                      <dt className="text-muted-foreground">Market cap</dt>
+                      <dd className="font-semibold text-base tabular-nums">
+                        {fmtCap(s.marketCap)}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {s.finalClose && s.finalClose > 0 ? (
+                    <div>
+                      <dt className="text-muted-foreground">Last close</dt>
+                      <dd className="font-semibold text-base tabular-nums">
+                        A${s.finalClose.toFixed(2)}
+                      </dd>
+                    </div>
+                  ) : null}
                   <div className="col-span-2">
                     <dt className="text-muted-foreground">Industry</dt>
                     <dd className="font-semibold text-base">

@@ -18,9 +18,9 @@ import {
 } from "~/app/actions/getShortStatistics";
 
 export const metadata: Metadata = {
-  title: "ASX Short Selling Statistics — Total Dollars Shorted Today",
+  title: "ASX Short Selling Statistics — Total Dollars Shorted",
   description:
-    "How much money is short-selling the ASX right now? Live aggregate short interest statistics: total dollars shorted, the big-four bank basket, sector totals, and 4-week movers — from official ASIC data, updated daily.",
+    "Aggregate ASX short selling statistics from official ASIC daily reports (T+4): total dollars shorted, big-four bank basket, sector totals, and 4-week movers.",
   keywords: [
     "ASX short selling statistics",
     "total short positions ASX",
@@ -33,7 +33,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "ASX Short Selling Statistics — Total Dollars Shorted | Shorted",
     description:
-      "Live aggregate ASX short interest: total dollars shorted, bank basket, sector totals. Official ASIC data.",
+      "Aggregate ASX short interest statistics from official ASIC daily reports (T+4): total dollars shorted, bank basket, and sector totals.",
     url: `${siteConfig.url}/statistics`,
     siteName: siteConfig.name,
     type: "website",
@@ -47,7 +47,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "ASX Short Selling Statistics — Total Dollars Shorted",
     description:
-      "Live aggregate ASX short interest from official ASIC data, updated daily.",
+      "Aggregate ASX short interest from official ASIC reports (T+4), updated each trading day.",
   },
   alternates: {
     canonical: `${siteConfig.url}/statistics`,
@@ -220,7 +220,7 @@ export default async function StatisticsPage() {
       />
       <LLMMeta
         title="ASX Short Selling Statistics — Aggregate Short Interest"
-        description="Total dollars short-sold on the ASX, big-four bank short basket, sector totals, and short interest movers, computed daily from official ASIC data."
+        description="Total dollars short-sold on the ASX, big-four bank short basket, sector totals, and short interest movers, computed daily from official ASIC data (T+4)."
         keywords={[
           "ASX short selling statistics",
           "total short positions ASX",
@@ -229,6 +229,7 @@ export default async function StatisticsPage() {
         ]}
         dataSource="ASIC"
         dataFrequency="daily"
+        lastUpdated={stats?.asOfDate}
       />
 
       <div className="space-y-10">
@@ -414,7 +415,7 @@ export default async function StatisticsPage() {
                 <span className="font-mono text-xs">
                   https://shorted.com.au/statistics
                 </span>
-                . For historical series, bulk downloads and API access see the{" "}
+                . For historical series, methodology, and API access see the{" "}
                 <Link href="/data" className="text-primary hover:underline">
                   open data hub
                 </Link>
