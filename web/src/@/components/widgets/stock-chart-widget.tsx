@@ -7,6 +7,12 @@ import {
   type HandleBrushClearAndReset,
 } from "~/@/components/charts";
 import {
+  useDashboardCursor,
+  useDashboardCursorPublisher,
+} from "~/@/components/dashboard/dashboard-cursor-context";
+import { EmbedDialog } from "~/@/components/ui/embed-dialog";
+import { type ChartPeriod, type ChartViewId } from "~/@/components/charts/chart-views";
+import {
   fromMultiSeries,
   type MultiSeriesInput,
   type MultiSeriesSeries,
@@ -143,6 +149,31 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
       | undefined;
     return visibility ?? {};
   }, [config.settings?.stockShortsVisibility]);
+
+  const cursorPublisher = useDashboardCursorPublisher();
+  const sharedCursor = useDashboardCursor();
+  const handleHoverTimeChange = useCallback(
+    (t: number | null) => {
+      if (t == null) {
+        cursorPublisher.clear(config.id);
+      } else {
+        cursorPublisher.publish(config.id, t);
+      }
+    },
+    [config.id, cursorPublisher],
+  );
+
+  const shareView: ChartViewId =
+    dataTypes.includes("shorts") && dataTypes.includes("market")
+      ? "combined"
+      : dataTypes.includes("shorts")
+        ? "short"
+        : "price";
+  const sharePeriod: ChartPeriod = (
+    ["1m", "3m", "6m", "1y", "2y", "5y", "max"] as const
+  ).includes(period as ChartPeriod)
+    ? (period as ChartPeriod)
+    : "1y";
 
   // State
   const [stocksData, setStocksData] = useState<Map<string, TimeSeriesData>>(
@@ -721,7 +752,17 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
           </ToggleGroup>
         </div>
 
-        <div className="flex gap-1">
+        <div className="flex items-center gap-1">
+          {stocks.length === 1 && stocks[0] && (
+            <EmbedDialog
+              target={{
+                kind: "chart",
+                code: stocks[0],
+                view: shareView,
+                period: sharePeriod,
+              }}
+            />
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -784,6 +825,12 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
             // cursor rather than taking a row of the 300px it has.
             readout="tooltip"
             height={300}
+            syncedTime={
+              sharedCursor && sharedCursor.source !== config.id
+                ? sharedCursor.timestamp
+                : null
+            }
+            onHoverTimeChange={handleHoverTimeChange}
           />
         )}
       </div>

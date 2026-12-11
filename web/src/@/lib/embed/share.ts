@@ -1,6 +1,9 @@
 import { siteConfig } from "~/@/config/site";
 import {
-  CHART_PERIOD_PHRASE,
+  chartPeriodPhrase,
+  type ChartAnchor,
+} from "~/@/components/charts/chart-anchor";
+import {
   type ChartPeriod,
   type ChartViewId,
 } from "~/@/components/charts/chart-views";
@@ -98,16 +101,18 @@ function chartSubjectFor(
   code: string,
   view: ChartViewId,
   period: ChartPeriod,
+  anchor?: ChartAnchor | null,
 ): ShareSubject {
   const subject = chartSubject(view);
-  const when = CHART_PERIOD_PHRASE[period];
+  const when = chartPeriodPhrase(period, anchor);
+  const suffix = anchor ? `-${anchor.day}` : "";
   return {
-    url: chartShareUrl(code, view, period),
+    url: chartShareUrl(code, view, period, anchor),
     headline: `${code} ${subject}, ${when}`,
     socialHeadline: `ASX:${code} ${subject}, ${when}`,
-    source: buildEmbedSnippet({ kind: "chart", code, view, period }).source,
-    imageUrl: chartImageUrl(code, view, period),
-    imageFileName: `${code}-${view}-${period}.png`,
+    source: buildEmbedSnippet({ kind: "chart", code, view, period, anchor }).source,
+    imageUrl: chartImageUrl(code, view, period, anchor),
+    imageFileName: `${code}-${view}-${period}${suffix}.png`,
     imageAlt: `${code} ${subject} chart`,
   };
 }
@@ -118,6 +123,7 @@ function subjectFor(target: EmbedTarget): ShareSubject {
       target.code.trim().toUpperCase(),
       target.view ?? DEFAULT_CHART_VIEW,
       target.period ?? DEFAULT_CHART_PERIOD,
+      target.anchor,
     );
   }
   // The other widgets share the page they were built from: each already has a

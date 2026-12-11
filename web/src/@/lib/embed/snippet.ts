@@ -37,6 +37,8 @@ export type EmbedTarget =
       view?: ChartViewId;
       /** Initial period. Default "1y". */
       period?: ChartPeriod;
+      /** Optional dated snapshot anchor (freezes the chart as of a Sydney day). */
+      anchor?: ChartAnchor | null;
     }
   | { kind: "top-shorts"; limit?: number }
   | { kind: "treemap"; period?: string }
@@ -146,7 +148,7 @@ function specFor(target: EmbedTarget): TargetSpec {
         // Defaults are OMITTED so every snippet copied before views existed
         // (`/embed/chart?code=BHP`, short interest, 1y) is byte-identical to
         // what the short view builds today.
-        path: `/embed/chart${qs({ code, ...chartParams(view, period) })}`,
+        path: `/embed/chart${qs({ code, ...chartParams(view, period), ...anchorQuery(target.anchor) })}`,
         height: view === "combined" ? 520 : 480,
         title: `${code} ${subject} — Shorted.com.au`,
         deepLinkPath: `/shorts/${encodeURIComponent(code)}`,
