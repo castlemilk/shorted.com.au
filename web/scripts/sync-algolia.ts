@@ -23,6 +23,17 @@ const ALGOLIA_ADMIN_KEY = process.env.ALGOLIA_ADMIN_KEY;
 const ALGOLIA_INDEX = process.env.ALGOLIA_INDEX || 'stocks';
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://admin:password@localhost:5438/shorts';
 
+/**
+ * The production database only accepts TLS connections (since 2026-12-04 it
+ * rejects plain ones with ESSLREQUIRED), while the local docker database has
+ * no TLS. Use TLS for every non-local host. An sslmode in DATABASE_URL still
+ * takes precedence, because node-postgres applies URL parameters last.
+ */
+function useTls(connectionString: string): boolean {
+  const host = new URL(connectionString).hostname.replace(/^\[|\]$/g, '');
+  return !['localhost', '127.0.0.1', '::1'].includes(host);
+}
+
 interface StockRecord {
   objectID: string;
   stock_code: string;
@@ -71,6 +82,7 @@ async function fetchStocksFromDatabase(): Promise<StockRecord[]> {
   
   const pool = new Pool({
     connectionString: DATABASE_URL,
+    ssl: useTls(DATABASE_URL),
   });
 
   try {
