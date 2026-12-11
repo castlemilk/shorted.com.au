@@ -98,6 +98,8 @@ const (
 	defaultNoProgressRounds = 3
 	defaultRewarmCooldown   = 900 * time.Second
 	defaultRewarmBudget     = 2
+	portalProbeMargin       = 5 * time.Second
+	maxCircuitCooldown      = 2 * time.Hour
 	defaultHungGrace        = 60 * time.Second
 	defaultMaxDuration      = 10 * time.Hour
 	defaultInstallTimeout   = 6 * time.Minute
@@ -429,24 +431,25 @@ type cycleRunner struct {
 	// parent has died (checkParent).
 	startPPID int
 
-	mu           sync.Mutex
-	child        *roundProc
-	lockOwned    bool
-	preLock      string
-	preDriver    string
-	preChrome    string
-	preProbe     string
-	repairSpent  bool
-	rewarms      int
-	noProgress   int
-	rounds       int
-	counts       cycleCounts
-	lastOK       time.Time
-	started      time.Time
-	decided      bool
-	finalOutcome string
-	finalCode    int
-	finalized    chan struct{} // closed once the first finalize has printed the summary
+	mu              sync.Mutex
+	child           *roundProc
+	lockOwned       bool
+	preLock         string
+	preDriver       string
+	preChrome       string
+	preProbe        string
+	repairSpent     bool
+	rewarms         int
+	noProgress      int
+	rounds          int
+	counts          cycleCounts
+	portalOpenUntil map[string]time.Time
+	lastOK          time.Time
+	started         time.Time
+	decided         bool
+	finalOutcome    string
+	finalCode       int
+	finalized       chan struct{} // closed once the first finalize has printed the summary
 }
 
 // newCycleRunner builds a runner. Nothing starts until execute.
@@ -462,17 +465,18 @@ func newCycleRunner(cfg cycleConfig, deps cycleDeps) *cycleRunner {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &cycleRunner{
-		cfg:       cfg,
-		deps:      deps,
-		ctx:       ctx,
-		cancel:    cancel,
-		stop:      newStopSignal(),
-		finalized: make(chan struct{}),
-		startPPID: os.Getppid(),
-		preLock:   lockUnknown,
-		preDriver: lockUnknown,
-		preChrome: lockUnknown,
-		preProbe:  "not_run",
+		cfg:             cfg,
+		deps:            deps,
+		ctx:             ctx,
+		cancel:          cancel,
+		stop:            newStopSignal(),
+		finalized:       make(chan struct{}),
+		startPPID:       os.Getppid(),
+		preLock:         lockUnknown,
+		preDriver:       lockUnknown,
+		preChrome:       lockUnknown,
+		preProbe:        "not_run",
+		portalOpenUntil: map[string]time.Time{},
 	}
 	c.pump = newEventPump(deps.events, func(r any) {
 		log.Printf("[cycle] internal error (event writer panic): %v", r)
@@ -1220,11 +1224,30 @@ func (c *cycleRunner) decide(res cycleRound) (string, int, bool) {
 		if res.claimed == 0 && res.processed == 0 {
 			return outQueueEmpty, 0, false
 		}
+		if res.succeeded == 0 && res.failed == 0 && res.deferred > 0 {
+			if wait := c.earliestPortalCooldown(c.deps.now()); wait > 0 {
+				c.mu.Lock()
+				c.noProgress = 0
+				last := c.rounds >= c.cfg.maxRounds
+				c.mu.Unlock()
+				log.Printf("[cycle] round saw only circuit-open deferrals (%d) — cooling down %s until earliest portal half-opens", res.deferred, wait.Round(time.Second))
+				if !last {
+					c.cooldown(wait)
+				}
+				return "", 0, true
+			}
+		}
 		c.mu.Lock()
 		if res.succeeded == 0 {
 			c.noProgress++
 		} else {
 			c.noProgress = 0
+			// A genuinely productive, unblocked round proves the session recovered:
+			// heal the re-warm retry budget so scattered blips hours apart do not
+			// abort a long drain.
+			if res.blocked == 0 {
+				c.rewarms = 0
+			}
 		}
 		streak := c.noProgress
 		c.mu.Unlock()
@@ -1255,10 +1278,11 @@ func (c *cycleRunner) decide(res cycleRound) (string, int, bool) {
 			log.Printf("[cycle] re-warm signalled (rc=%d) and the retry budget is spent after %d retry(ies) — stopping", code, c.cfg.rewarmBudget)
 			return outStopped, code, false
 		}
-		log.Printf("[cycle] re-warm signalled (rc=%d) — cooling down %s then retrying (%d/%d)", code, c.cfg.rewarmCooldown, retry, c.cfg.rewarmBudget)
+		wait := c.rewarmCooldownFor(c.deps.now())
+		log.Printf("[cycle] re-warm signalled (rc=%d) — cooling down %s then retrying (%d/%d)", code, wait.Round(time.Second), retry, c.cfg.rewarmBudget)
 		// No cooldown after the last round the cycle may run: the loop ends there anyway.
 		if !last {
-			c.cooldown(c.cfg.rewarmCooldown)
+			c.cooldown(wait)
 		}
 		return "", 0, true
 	case exitCrawlEnvBroken:
@@ -1850,7 +1874,9 @@ func (c *cycleRunner) absorb(p *roundProc, round int, line []byte, res *cycleRou
 		if !probe {
 			res.pushFailed++
 		}
-	case "page", "fetch", "submit", "finalize_started", "shadow", "shadow_circuit", "startup", "portal":
+	case "portal":
+		c.absorbPortal(m)
+	case "page", "fetch", "submit", "finalize_started", "shadow", "shadow_circuit", "startup":
 	default:
 		return
 	}
@@ -1858,6 +1884,71 @@ func (c *cycleRunner) absorb(p *roundProc, round int, line []byte, res *cycleRou
 	m["cycle_id"] = c.cfg.cycleID
 	m["round"] = round
 	c.pump.offer(func() any { return m })
+}
+
+// absorbPortal tracks each source's latest announced open_until timestamp so
+// the cycle can align its cooldown to when the earliest blocked portal half-opens.
+func (c *cycleRunner) absorbPortal(m map[string]any) {
+	source, _ := m["source"].(string)
+	state, _ := m["state"].(string)
+	if source == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.portalOpenUntil == nil {
+		c.portalOpenUntil = map[string]time.Time{}
+	}
+	if state != "open" {
+		delete(c.portalOpenUntil, source)
+		return
+	}
+	raw, _ := m["open_until"].(string)
+	if raw == "" {
+		return
+	}
+	t, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return
+	}
+	c.portalOpenUntil[source] = t
+}
+
+// earliestPortalCooldown returns how long until the earliest open portal's
+// cooldown expires (plus a small margin so the next round wakes up half-open),
+// or 0 when no portal has a future open_until.
+func (c *cycleRunner) earliestPortalCooldown(now time.Time) time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var minRem time.Duration
+	for src, until := range c.portalOpenUntil {
+		rem := until.Sub(now)
+		if rem <= 0 {
+			delete(c.portalOpenUntil, src)
+			continue
+		}
+		if minRem == 0 || rem < minRem {
+			minRem = rem
+		}
+	}
+	if minRem <= 0 {
+		return 0
+	}
+	wait := minRem + portalProbeMargin
+	if wait > maxCircuitCooldown {
+		wait = maxCircuitCooldown
+	}
+	return wait
+}
+
+// rewarmCooldownFor chooses the cooldown after a re-warm signal: align to the
+// earliest open portal's half-open time when known, else fall back to the
+// configured fixed rewarmCooldown.
+func (c *cycleRunner) rewarmCooldownFor(now time.Time) time.Duration {
+	if wait := c.earliestPortalCooldown(now); wait > 0 {
+		return wait
+	}
+	return c.cfg.rewarmCooldown
 }
 
 // childReady is the child's "my handler is installed". A stop that was asked for before it was

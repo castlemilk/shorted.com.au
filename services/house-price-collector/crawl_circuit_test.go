@@ -116,4 +116,85 @@ func TestCircuitBreaker_HalfOpenProbeAfterCooldown(t *testing.T) {
 	if open, _ := cb.skip("domain", base.Add(cd+time.Second)); open {
 		t.Fatal("after the cooldown the source should be probeable (half-open)")
 	}
+	if st := cb.state("domain", base.Add(cd+time.Second)); st != circuitHalfOpen {
+		t.Fatalf("state after cooldown = %q, want %q", st, circuitHalfOpen)
+	}
+}
+
+func TestCircuitBreaker_AllOpenReturnsShortestCooldown(t *testing.T) {
+	base := time.Unix(1_700_000_000, 0).UTC()
+	cb := newCircuitBreaker(1, 5*time.Minute, 60*time.Minute)
+
+	// Widen domain twice (5m -> 10m -> 20m), open rea once (5m).
+	cb.record("domain", true, base)
+	cb.record("domain", true, base.Add(10*time.Minute))
+	_, domCD := cb.record("domain", true, base.Add(30*time.Minute)) // ~20m (±20%: 16-24m)
+	_, reaCD := cb.record("rea", true, base.Add(30*time.Minute))    // ~5m (±20%: 4-6m)
+
+	now := base.Add(30 * time.Minute)
+	allOpen, rem := cb.allOpen([]string{"domain", "rea"}, now)
+	if !allOpen {
+		t.Fatal("expected both sources open")
+	}
+	if rem != reaCD {
+		t.Fatalf("allOpen returned %s, want shortest remaining cooldown %s (domain has %s)", rem, reaCD, domCD)
+	}
+}
+
+func TestCircuitBreaker_HalfOpenFailedProbeImmediatelyReopensEvenWithTripGT1(t *testing.T) {
+	base := time.Unix(1_700_000_000, 0).UTC()
+	cb := newCircuitBreaker(3, 5*time.Minute, 60*time.Minute)
+
+	// Open after 3 blocks.
+	cb.record("domain", true, base)
+	cb.record("domain", true, base)
+	opened, cd := cb.record("domain", true, base)
+	if !opened {
+		t.Fatal("3rd block should open circuit")
+	}
+
+	// Simulate warm check ending cooldown early (reopenProbe) + reset consec lower than trip.
+	cb.reopenProbe("domain")
+	cb.circuit("domain").consec = 0
+	if st := cb.state("domain", base.Add(time.Minute)); st != circuitHalfOpen {
+		t.Fatalf("state after reopenProbe = %q, want %q", st, circuitHalfOpen)
+	}
+
+	// A SINGLE failed probe in half-open MUST re-open immediately and double backoff.
+	reopened, cd2 := cb.record("domain", true, base.Add(time.Minute))
+	if !reopened {
+		t.Fatal("failed half-open probe must re-open immediately even when trip=3")
+	}
+	if cd2 <= 7*time.Minute { // doubled 5m -> 10m ±20% = [8m, 12m]
+		t.Fatalf("expected widened backoff after failed half-open probe, got %s (first was %s)", cd2, cd)
+	}
+}
+
+func TestCircuitBreaker_CloseProbesGradualRecovery(t *testing.T) {
+	base := time.Unix(1_700_000_000, 0).UTC()
+	cb := newCircuitBreaker(1, 5*time.Minute, 60*time.Minute).withCloseProbes(2)
+
+	// Open and widen once (5m -> 10m).
+	cb.record("domain", true, base)
+	_, cd1 := cb.record("domain", true, base.Add(10*time.Minute))
+	probeTime := base.Add(10*time.Minute + cd1 + time.Second)
+
+	// First clean probe: allows traffic, stays half-open until 2nd clean probe confirms.
+	cb.record("domain", false, probeTime)
+	if st := cb.state("domain", probeTime); st != circuitHalfOpen {
+		t.Fatalf("state after 1/2 clean probes = %q, want %q", st, circuitHalfOpen)
+	}
+	if open, _ := cb.skip("domain", probeTime); open {
+		t.Fatal("source must remain probeable between confirmation probes")
+	}
+
+	// Second clean probe: fully closes and resets backoff.
+	cb.record("domain", false, probeTime.Add(time.Minute))
+	if st := cb.state("domain", probeTime.Add(time.Minute)); st != circuitClosed {
+		t.Fatalf("state after 2/2 clean probes = %q, want %q", st, circuitClosed)
+	}
+	_, cdReset := cb.record("domain", true, probeTime.Add(2*time.Minute))
+	if cdReset > 6*time.Minute {
+		t.Fatalf("expected backoff reset to base (~5m) after confirmed close, got %s", cdReset)
+	}
 }
