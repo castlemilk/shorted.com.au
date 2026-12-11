@@ -87,7 +87,7 @@ class MetricsRoutingTest(unittest.TestCase):
                 if not original["spec"]["suspend"]:
                     active.append(name)
             self.assertEqual(actual, original, name + ": traces, scheduling, images and other configuration must remain unchanged")
-        self.assertEqual(set(active), {"shorted-news-cluster", "shorted-index-sync", "shorted-news", "shorted-news-backfill-images", "shorted-news-resolve-googlenews", "shorted-news-digest"})
+        self.assertEqual(set(active), {"shorted-news-cluster", "shorted-index-sync", "shorted-news", "shorted-news-backfill-images", "shorted-news-resolve-googlenews", "shorted-news-digest", "shorted-announcements", "shorted-price-sync"})
 
     def test_enabled_requires_https_exact_path_and_dedicated_secret_key(self):
         for override in [{"endpoint": ""}, {"endpoint": "http://metrics.test/v1/metrics"}, {"endpoint": "https://user:secret@metrics.test/v1/metrics"}, {"endpoint": "https://metrics.test/v1/traces"}, {"headersSecretKey": ""}, {"headersSecretKey": "OTEL_EXPORTER_OTLP_HEADERS"}]:
