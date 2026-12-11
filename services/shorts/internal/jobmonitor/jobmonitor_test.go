@@ -154,7 +154,7 @@ func TestMergeSchedulers(t *testing.T) {
 		t.Errorf("market-data-sync-daily status = %q, want succeeded", mds.LastRunStatus)
 	}
 	// The catalog decorates the service row with its real display name.
-	if mds.DisplayName != "Market Data Sync" {
+	if mds.DisplayName != "Market Data Sync (legacy)" {
 		t.Errorf("market-data-sync-daily displayName = %q, want catalog name", mds.DisplayName)
 	}
 }
@@ -181,23 +181,24 @@ func TestCatalogCoversTheRealFleet(t *testing.T) {
 	// title-cased resource name in the console.
 	fleet := []string{
 		"director-trade-extractor", "financial-report-extractor", "house-price-collector",
-		"influence-collector", "shorted-announcements", "shorted-economy", "shorted-news",
+		"influence-collector", "shorted-announcements", "shorted-economy", "shorted-economy-freshness",
+		"shorted-index-sync", "shorted-news", "shorted-price-sync", "shorted-register-freshness",
 		"shorted-signals", "shorted-weekly-report", "shorts-data-sync", "signals-collector",
-		"weekly-report-generator", "asx-discovery", "shorted-ownership",
+		"weekly-report-generator", "asx-discovery", "shorted-ownership", "market-data-sync-daily",
 	}
 	for _, name := range fleet {
 		if _, ok := catalog[name]; !ok {
 			t.Errorf("catalog is missing prod job %q", name)
 		}
 	}
-	// The two superseded jobs must be marked retired or they alarm forever.
-	for _, name := range []string{"signals-collector", "weekly-report-generator"} {
+	// The superseded jobs must be marked retired or they alarm forever.
+	for _, name := range []string{"signals-collector", "weekly-report-generator", "market-data-sync-daily"} {
 		if !catalog[name].Retired {
 			t.Errorf("%q should be marked Retired (terraform pauses its schedulers)", name)
 		}
 	}
 	// And their replacements must NOT be.
-	for _, name := range []string{"shorted-signals", "shorted-weekly-report"} {
+	for _, name := range []string{"shorted-signals", "shorted-weekly-report", "shorted-price-sync"} {
 		if catalog[name].Retired {
 			t.Errorf("%q is the live replacement and must not be Retired", name)
 		}
@@ -275,6 +276,17 @@ func TestRetiredJobsDoNotAlarm(t *testing.T) {
 		t.Errorf("retired job health = %v, want ok", retired.Health)
 	}
 
+	// Retired + paused + never recently attempted = designed steady state.
+	retiredNever := &JobStatus{
+		Name: "market-data-sync-daily", Retired: true,
+		LastRunStatus: "never", Schedule: "0 10 * * 1-5",
+		SchedulerState: "PAUSED",
+	}
+	finalizeHealth(retiredNever)
+	if retiredNever.Health != HealthOK {
+		t.Errorf("retired never-run job health = %v, want ok", retiredNever.Health)
+	}
+
 	// A failed last run on a retired job is demoted, never paged.
 	retiredFailed := &JobStatus{Name: "signals-collector", Retired: true, LastRunStatus: "failed"}
 	finalizeHealth(retiredFailed)
@@ -287,6 +299,44 @@ func TestRetiredJobsDoNotAlarm(t *testing.T) {
 	finalizeHealth(live)
 	if live.Health != HealthCritical {
 		t.Errorf("live failed health = %v, want critical", live.Health)
+	}
+}
+
+func TestApplyExecutionsIgnoresRegisterFreshnessOverride(t *testing.T) {
+	st := &JobStatus{Name: "influence-collector"}
+	execs := []*run.GoogleCloudRunV2Execution{
+		{
+			Name:           "p/influence-collector-sentinel",
+			StartTime:      "2026-12-07T21:48:17Z",
+			CompletionTime: "2026-12-07T21:48:40Z",
+			FailedCount:    1,
+			Template: &run.GoogleCloudRunV2TaskTemplate{
+				Containers: []*run.GoogleCloudRunV2Container{
+					{Args: []string{"influence", "-mode", "register-freshness"}},
+				},
+			},
+		},
+		{
+			Name:           "p/influence-collector-monthly",
+			StartTime:      "2026-12-05T18:00:04Z",
+			CompletionTime: "2026-12-05T18:02:58Z",
+			SucceededCount: 1,
+			Template: &run.GoogleCloudRunV2TaskTemplate{
+				Containers: []*run.GoogleCloudRunV2Container{
+					{Args: []string{"influence", "-mode", "all"}},
+				},
+			},
+		},
+	}
+	applyExecutions(st, execs)
+	if st.ExecutionName != "influence-collector-monthly" {
+		t.Errorf("ExecutionName = %q, want influence-collector-monthly", st.ExecutionName)
+	}
+	if st.LastRunStatus != "succeeded" {
+		t.Errorf("LastRunStatus = %q, want succeeded", st.LastRunStatus)
+	}
+	if st.LastSuccessAt != "2026-12-05T18:02:58Z" {
+		t.Errorf("LastSuccessAt = %q, want 2026-12-05T18:02:58Z", st.LastSuccessAt)
 	}
 }
 

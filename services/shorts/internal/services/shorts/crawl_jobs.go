@@ -217,6 +217,9 @@ func crawlRunStatusesToJobs(recs []*shortsstore.CrawlRunStatus, now time.Time) [
 		} else if serverObserved[r.RunType] && r.FinishedAt != nil && r.FinishedAt.Before(cutover) {
 			job.Retired = true
 			job.Note = "Local schedule superseded by server enqueue."
+			if job.Health != jobmonitor.HealthRunning {
+				job.Health = jobmonitor.HealthOK
+			}
 		}
 		out = append(out, job)
 	}

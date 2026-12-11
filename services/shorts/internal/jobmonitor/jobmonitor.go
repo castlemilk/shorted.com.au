@@ -436,6 +436,10 @@ func collectWith(ctx context.Context, cfg Config, cron CronSource, authOpts ...o
 // applyExecutions picks the newest execution for last-run status and scans for
 // the most recent successful one for the "last success" timestamp.
 func applyExecutions(st *JobStatus, execs []*run.GoogleCloudRunV2Execution) {
+	execs = scheduledExecutions(st.Name, execs)
+	if len(execs) == 0 {
+		return
+	}
 	sort.SliceStable(execs, func(i, j int) bool {
 		return execStart(execs[i]) > execStart(execs[j]) // newest first
 	})
@@ -475,7 +479,41 @@ func applyExecutions(st *JobStatus, execs []*run.GoogleCloudRunV2Execution) {
 			}
 		}
 	}
+}
 
+// scheduledExecutions drops read-only sentinel override runs that previously
+// shared a scheduled ingest job (e.g. `influence-collector` invoked with
+// `-mode register-freshness` before `shorted-register-freshness` was split out),
+// so a sentinel alarm does not mask the scheduled ingest's own run status.
+func scheduledExecutions(jobName string, execs []*run.GoogleCloudRunV2Execution) []*run.GoogleCloudRunV2Execution {
+	if jobName != "influence-collector" || len(execs) == 0 {
+		return execs
+	}
+	filtered := make([]*run.GoogleCloudRunV2Execution, 0, len(execs))
+	for _, e := range execs {
+		if isSentinelOverride(e, "register-freshness") {
+			continue
+		}
+		filtered = append(filtered, e)
+	}
+	if len(filtered) == 0 {
+		return execs
+	}
+	return filtered
+}
+
+func isSentinelOverride(e *run.GoogleCloudRunV2Execution, mode string) bool {
+	if e == nil || e.Template == nil {
+		return false
+	}
+	for _, c := range e.Template.Containers {
+		for _, arg := range c.Args {
+			if arg == mode || arg == "-mode="+mode || arg == "--mode="+mode {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // mergeSchedulers attaches schedule/state to matching Cloud Run jobs and adds a
@@ -758,7 +796,7 @@ func finalizeHealth(st *JobStatus) {
 	// warning rather than paging: nothing depends on it any more.
 	if st.Retired {
 		switch st.Health {
-		case HealthOverdue, HealthWarning:
+		case HealthOverdue, HealthWarning, HealthUnknown:
 			st.Health = HealthOK
 			st.Message = ""
 		case HealthCritical:
