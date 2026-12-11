@@ -60,6 +60,10 @@ enabled:
   - shorted-economy
   - shorted-alerts
   - shorted-ownership
+  - shorted-price-sync
+  - shorted-announcements
+  - shorted-picks
+  - shorted-picks-fundamentals
   - shorted-strategies-daily
   - shorted-strategies-backtest
   - shorted-key-metrics
