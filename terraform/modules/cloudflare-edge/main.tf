@@ -546,7 +546,7 @@ locals {
     not starts_with(http.request.uri.path, "/api/") and
     not starts_with(http.request.uri.path, "/_next/") and
     not starts_with(http.request.uri.path, "/admin") and
-    not starts_with(http.request.uri.path, "/auth") and
+    not (http.request.uri.path eq "/auth" or starts_with(http.request.uri.path, "/auth/")) and
     not starts_with(http.request.uri.path, "/signin") and
     not starts_with(http.request.uri.path, "/signup") and
     not starts_with(http.request.uri.path, "/dashboards") and
@@ -590,10 +590,9 @@ locals {
     })
   EXPR
   )
-  published_stock_document = trimspace(<<-EXPR
+  published_stock_document_contract = trimspace(<<-EXPR
     http.response.code eq 200 and
     http.response.headers["x-shorted-document"][0] in {"public-stock-isr-v1" "public-isr-v1"} and
-    http.response.headers["x-vercel-cache"][0] in {"HIT" "REVALIDATED"} and
     http.response.headers["content-type"][0] eq "text/html; charset=utf-8" and
     http.response.headers["cache-control"][0] eq "public, max-age=0, must-revalidate" and
     all(http.response.headers["cache-control"][*] eq "public, max-age=0, must-revalidate") and
@@ -603,6 +602,21 @@ locals {
       "accept-encoding"
     }) and not any(http.response.headers["content-security-policy"][*] contains "nonce-") and
     not any(lower(http.response.headers.names[*])[*] in {"set-cookie" "content-range" "cf-mitigated" "cdn-cache-control" "cloudflare-cdn-cache-control" "vercel-cdn-cache-control"})
+  EXPR
+  )
+  published_stock_document = trimspace(<<-EXPR
+    (${local.published_stock_document_contract}) and
+    http.response.headers["x-vercel-cache"][0] in {"HIT" "REVALIDATED" "PRERENDER"}
+  EXPR
+  )
+  published_stock_document_stale = trimspace(<<-EXPR
+    (${local.published_stock_document_contract}) and
+    http.response.headers["x-vercel-cache"][0] eq "STALE"
+  EXPR
+  )
+  published_stock_document_any = trimspace(<<-EXPR
+    (${local.published_stock_document_contract}) and
+    http.response.headers["x-vercel-cache"][0] in {"HIT" "REVALIDATED" "PRERENDER" "STALE"}
   EXPR
   )
   social_card_request = trimspace(<<-EXPR
@@ -648,9 +662,19 @@ resource "cloudflare_ruleset" "social_card_responses" {
       }
     },
     {
+      ref         = "published_stock_document_stale_ttl"
+      action      = "set_cache_control"
+      expression  = "(${local.public_document_path}) and http.request.method eq \"GET\" and http.request.uri.query eq \"\" and http.cookie eq \"\" and (${local.published_stock_document_stale})"
+      description = "Briefly share stale public ISR HTML while Vercel revalidates"
+      enabled     = true
+      action_parameters = {
+        s_maxage = { operation = "set", value = 60, cloudflare_only = true }
+      }
+    },
+    {
       ref         = "unpublished_stock_document_no_store"
       action      = "set_cache_control"
-      expression  = "(${local.public_document_path}) and not (${local.published_stock_document})"
+      expression  = "(${local.public_document_path}) and not (${local.published_stock_document_any})"
       description = "Keep unverified public HTML responses out of the shared cache"
       enabled     = true
       action_parameters = {

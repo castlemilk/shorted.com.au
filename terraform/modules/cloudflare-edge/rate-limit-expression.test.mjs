@@ -303,14 +303,32 @@ test("only anonymous public HTML navigations override the general bypass", () =>
 });
 
 test("public HTML needs a published, public Vercel response before Cloudflare stores it", () => {
+  const responsePath = mainTf.split("public_document_path = trimspace(<<-EXPR")[1].split("EXPR")[0];
+  assert.ok(responsePath.includes('http.request.uri.path eq "/auth" or starts_with(http.request.uri.path, "/auth/")'));
+  assert.doesNotMatch(responsePath, /starts_with\(http\.request\.uri\.path, "\/auth"\)/);
+
+  const contract = mainTf.split("published_stock_document_contract = trimspace(<<-EXPR")[1].split("EXPR")[0];
   const published = mainTf.split("published_stock_document = trimspace(<<-EXPR")[1].split("EXPR")[0];
-  for (const guard of ["http.response.code eq 200", "public-stock-isr-v1", "public-isr-v1", '"HIT" "REVALIDATED"',
+  const stale = mainTf.split("published_stock_document_stale = trimspace(<<-EXPR")[1].split("EXPR")[0];
+  const anyPublished = mainTf.split("published_stock_document_any = trimspace(<<-EXPR")[1].split("EXPR")[0];
+
+  for (const guard of ["http.response.code eq 200", "public-stock-isr-v1", "public-isr-v1",
     '"text/html; charset=utf-8"', 'all(http.response.headers["cache-control"]',
     '"public, max-age=0, must-revalidate"', '"set-cookie"', '"cf-mitigated"', '"content-range"',
-    'lower(http.response.headers["vary"]', 'contains "nonce-"']) assert.ok(published.includes(guard), guard);
-  assert.ok(mainTf.includes('(${local.public_document_path}) and not (${local.published_stock_document})'));
+    'lower(http.response.headers["vary"]', 'contains "nonce-"']) assert.ok(contract.includes(guard), guard);
+
+  assert.ok(published.includes('"HIT" "REVALIDATED" "PRERENDER"'));
+  assert.ok(stale.includes('eq "STALE"'));
+  assert.ok(anyPublished.includes('"HIT" "REVALIDATED" "PRERENDER" "STALE"'));
+  assert.ok(mainTf.includes('(${local.public_document_path}) and not (${local.published_stock_document_any})'));
   assert.ok(mainTf.includes('value = var.stock_page_cache_ttl, cloudflare_only = true'));
+  assert.ok(mainTf.includes('ref         = "published_stock_document_stale_ttl"'));
+  assert.ok(mainTf.includes('value = 60, cloudflare_only = true'));
   assert.match(variablesTf, /variable "stock_page_cache_ttl"[^}]*default\s+= 3600/);
+
+  // Keep expanded Cloudflare ruleset expressions safely within the 4096-char limit.
+  const expandedNoStoreLength = responsePath.length + contract.length + anyPublished.length + 32;
+  assert.ok(expandedNoStoreLength < 3500, `unpublished_stock_document_no_store expression too long: ${expandedNoStoreLength}`);
 });
 
 test("Next.js optimized AVIF images and public feeds override the HTML bypass safely", () => {
