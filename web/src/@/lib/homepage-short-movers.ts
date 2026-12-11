@@ -57,7 +57,8 @@ export function homepageShortMovers(series: readonly Series[] = []) {
   for (const item of series) {
     if (!Number.isFinite(item.latestShortPosition) || item.latestShortPosition <= 0) continue;
     const code = item.productCode;
-    const stock = { code, name: item.name || code, percent: item.latestShortPosition };
+    const name = item.name && item.name.length > 0 ? item.name : code;
+    const stock = { code, name, percent: item.latestShortPosition };
     const first = item.points[0];
     const last = item.points.at(-1);
     const reason = zipComparisonReason(
