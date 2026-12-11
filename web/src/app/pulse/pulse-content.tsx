@@ -1,34 +1,474 @@
 import Link from "next/link";
-import { pageTitle } from "~/@/lib/typography";
+import {
+  Activity,
+  ArrowDownRight,
+  ArrowUpRight,
+  Bell,
+  Calculator,
+  Flame,
+  Layers,
+  LayoutTemplate,
+} from "lucide-react";
+import { Badge } from "~/@/components/ui/badge";
+import { Button } from "~/@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "~/@/components/ui/card";
+import { cn } from "~/@/lib/utils";
+import { eyebrow, pageTitle } from "~/@/lib/typography";
+import { type TopPageData } from "~/app/actions/top/getTopPageData";
+import { type IndustryStats } from "~/app/actions/industry/getIndustryData";
+import { type MarketMoveView } from "~/@/lib/market-moves/view";
 
-/**
- * Market Pulse is not built. This page says so and shows nothing else.
- *
- * It once drew a "preview" of three tiles ("Bearish", "$2.4B", "47") that came
- * from no data, blurred behind the Premium gate for a free account and shown
- * plainly, over "Coming soon", to a Premium one. Pulse was also listed as a
- * Premium feature. Until the page reads real data it draws no figure, sits
- * behind no gate (there is nothing to unlock) and is in no plan's list.
- */
-export function PulseContent() {
+export interface PulseBattlegroundItem {
+  code: string;
+  name: string;
+  shortPct: number;
+  shortPctChange4w: number;
+  daysToCover: number;
+}
+
+export interface PulseContentProps {
+  topData: TopPageData | null;
+  battlegrounds: PulseBattlegroundItem[];
+  industries: IndustryStats[];
+  marketMoves: MarketMoveView[];
+}
+
+function formatAsOf(iso?: string): string | null {
+  if (!iso) return null;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toLocaleDateString("en-AU", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Australia/Sydney",
+  });
+}
+
+export function PulseContent({
+  topData,
+  battlegrounds,
+  industries,
+  marketMoves,
+}: PulseContentProps) {
+  const asOf = formatAsOf(topData?.lastUpdated);
+  const gainers = topData?.movers.biggestGainers ?? [];
+  const losers = topData?.movers.biggestLosers ?? [];
+  const volatile = topData?.movers.mostVolatile ?? [];
+  const topIndustries = [...industries]
+    .filter((i) => i.stockCount > 0 && i.avgShortPercent > 0)
+    .sort((a, b) => b.avgShortPercent - a.avgShortPercent)
+    .slice(0, 6);
+  const notableMoves = marketMoves.slice(0, 5);
+
+  const hasAnyLiveData =
+    gainers.length > 0 ||
+    losers.length > 0 ||
+    battlegrounds.length > 0 ||
+    topIndustries.length > 0 ||
+    notableMoves.length > 0;
+
   return (
-    <div className="container max-w-2xl py-8">
-      <h1 className={pageTitle}>Market Pulse</h1>
-      <p className="mt-3 text-muted-foreground">
-        Market Pulse is in development. There is nothing to see here yet, and it
-        is not part of any plan.
-      </p>
-      <p className="mt-3 text-muted-foreground">
-        For what is live today, see the{" "}
-        <Link href="/shorts" prefetch={false} className="text-primary underline underline-offset-4">
-          most shorted ASX stocks
-        </Link>{" "}
-        or set up{" "}
-        <Link href="/alerts" prefetch={false} className="text-primary underline underline-offset-4">
-          short-interest alerts
-        </Link>
-        .
-      </p>
+    <div className="space-y-8">
+      <section className="border-b border-border/40 pb-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-3xl">
+            <p className={cn(eyebrow, "mb-2 font-medium")}>
+              ASX Short Flow Monitor
+            </p>
+            <h1 className={pageTitle}>Market Pulse</h1>
+            <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+              Live overview of unusual ASX short-interest moves, crowded
+              battleground trades, sector concentration, and observed market
+              catalysts — built from official ASIC daily short position reports
+              (T+4){asOf ? ` as of ${asOf}` : ""}.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link href="/alerts" prefetch={false}>
+                <Bell className="h-3.5 w-3.5 mr-1.5" aria-hidden />
+                Set alerts
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/calculators" prefetch={false}>
+                <Calculator className="h-3.5 w-3.5 mr-1.5" aria-hidden />
+                Calculators
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/templates" prefetch={false}>
+                <LayoutTemplate className="h-3.5 w-3.5 mr-1.5" aria-hidden />
+                Templates
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      {!hasAnyLiveData ? (
+        <Card>
+          <CardContent className="py-8 text-sm text-muted-foreground">
+            Market Pulse data is temporarily unavailable. Check the{" "}
+            <Link href="/top" className="text-primary underline underline-offset-4">
+              top 100 most shorted ASX stocks
+            </Link>{" "}
+            or{" "}
+            <Link href="/battlegrounds" className="text-primary underline underline-offset-4">
+              squeeze battlegrounds
+            </Link>{" "}
+            directly.
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {/* 1. Short Flow Movers */}
+          {(gainers.length > 0 || losers.length > 0 || volatile.length > 0) && (
+            <section aria-labelledby="pulse-movers-heading" className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2
+                  id="pulse-movers-heading"
+                  className="text-lg font-semibold tracking-tight"
+                >
+                  Short Flow Movers (3-Month Window)
+                </h2>
+                <Link
+                  href="/top"
+                  prefetch={false}
+                  className="text-xs text-primary hover:underline"
+                >
+                  Full Top 100 rankings →
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <ArrowUpRight className="h-4 w-4 text-red-500" aria-hidden />
+                      Shorts Building
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Largest percentage-point increases in short interest
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="divide-y">
+                    {gainers.map((m) => (
+                      <Link
+                        key={m.productCode}
+                        href={`/shorts/${m.productCode}`}
+                        prefetch={false}
+                        className="flex items-center justify-between py-2 text-sm hover:text-primary transition-colors"
+                      >
+                        <div className="min-w-0 pr-2">
+                          <span className="font-mono font-semibold">{m.productCode}</span>
+                          <span className="ml-2 text-xs text-muted-foreground truncate">
+                            {m.name}
+                          </span>
+                        </div>
+                        <div className="shrink-0 text-right font-mono tabular-nums text-xs">
+                          <div className="font-semibold text-red-600 dark:text-red-400">
+                            +{m.change.toFixed(2)} pp
+                          </div>
+                          <div className="text-muted-foreground">
+                            {m.latestShortPosition.toFixed(2)}%
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <ArrowDownRight
+                        className="h-4 w-4 text-emerald-500"
+                        aria-hidden
+                      />
+                      Shorts Covering
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Largest percentage-point reductions (unwinds)
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="divide-y">
+                    {losers.map((m) => (
+                      <Link
+                        key={m.productCode}
+                        href={`/shorts/${m.productCode}`}
+                        prefetch={false}
+                        className="flex items-center justify-between py-2 text-sm hover:text-primary transition-colors"
+                      >
+                        <div className="min-w-0 pr-2">
+                          <span className="font-mono font-semibold">{m.productCode}</span>
+                          <span className="ml-2 text-xs text-muted-foreground truncate">
+                            {m.name}
+                          </span>
+                        </div>
+                        <div className="shrink-0 text-right font-mono tabular-nums text-xs">
+                          <div className="font-semibold text-emerald-600 dark:text-emerald-400">
+                            {m.change.toFixed(2)} pp
+                          </div>
+                          <div className="text-muted-foreground">
+                            {m.latestShortPosition.toFixed(2)}%
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <Activity className="h-4 w-4 text-amber-500" aria-hidden />
+                      Most Volatile Positioning
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Widest short-interest swings over the period
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="divide-y">
+                    {volatile.map((m) => (
+                      <Link
+                        key={m.productCode}
+                        href={`/shorts/${m.productCode}`}
+                        prefetch={false}
+                        className="flex items-center justify-between py-2 text-sm hover:text-primary transition-colors"
+                      >
+                        <div className="min-w-0 pr-2">
+                          <span className="font-mono font-semibold">{m.productCode}</span>
+                          <span className="ml-2 text-xs text-muted-foreground truncate">
+                            {m.name}
+                          </span>
+                        </div>
+                        <div className="shrink-0 text-right font-mono tabular-nums text-xs">
+                          <div className="font-semibold">
+                            {m.latestShortPosition.toFixed(2)}%
+                          </div>
+                          <div className="text-muted-foreground">
+                            σ {m.volatility.toFixed(2)}
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </CardContent>
+                </Card>
+              </div>
+            </section>
+          )}
+
+          {/* 2. Crowded Battlegrounds + Sector Concentration */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            {battlegrounds.length > 0 && (
+              <Card>
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <CardTitle className="flex items-center gap-2 text-base">
+                        <Flame className="h-4 w-4 text-orange-500" aria-hidden />
+                        Crowded Trades &amp; Squeeze Watch
+                      </CardTitle>
+                      <CardDescription className="text-xs">
+                        Elevated short interest combined with days-to-cover pressure
+                      </CardDescription>
+                    </div>
+                    <Link
+                      href="/battlegrounds"
+                      prefetch={false}
+                      className="text-xs text-primary hover:underline shrink-0"
+                    >
+                      All battlegrounds →
+                    </Link>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-y bg-muted/40 text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                          <th className="px-4 py-2 font-medium">Stock</th>
+                          <th className="px-3 py-2 text-right font-medium">Short %</th>
+                          <th className="px-3 py-2 text-right font-medium">4W Δ</th>
+                          <th className="px-4 py-2 text-right font-medium">DTC</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {battlegrounds.map((row) => (
+                          <tr key={row.code} className="hover:bg-muted/30">
+                            <td className="px-4 py-2">
+                              <Link
+                                href={`/shorts/${row.code}/short-interest`}
+                                prefetch={false}
+                                className="font-mono font-semibold text-primary hover:underline"
+                              >
+                                {row.code}
+                              </Link>
+                              <span className="ml-2 text-muted-foreground truncate">
+                                {row.name}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums font-medium">
+                              {row.shortPct.toFixed(2)}%
+                            </td>
+                            <td
+                              className={cn(
+                                "px-3 py-2 text-right font-mono tabular-nums",
+                                row.shortPctChange4w > 0
+                                  ? "text-red-600 dark:text-red-400"
+                                  : row.shortPctChange4w < 0
+                                    ? "text-emerald-600 dark:text-emerald-400"
+                                    : "text-muted-foreground",
+                              )}
+                            >
+                              {row.shortPctChange4w >= 0 ? "+" : ""}
+                              {row.shortPctChange4w.toFixed(2)}
+                            </td>
+                            <td className="px-4 py-2 text-right font-mono tabular-nums text-muted-foreground">
+                              {row.daysToCover > 0
+                                ? `${row.daysToCover.toFixed(1)}d`
+                                : "—"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {topIndustries.length > 0 && (
+              <Card>
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <CardTitle className="flex items-center gap-2 text-base">
+                        <Layers className="h-4 w-4 text-primary" aria-hidden />
+                        Most Shorted ASX Sectors
+                      </CardTitle>
+                      <CardDescription className="text-xs">
+                        Industries ranked by average short interest
+                      </CardDescription>
+                    </div>
+                    <Link
+                      href="/themes"
+                      prefetch={false}
+                      className="text-xs text-primary hover:underline shrink-0"
+                    >
+                      Curated themes →
+                    </Link>
+                  </div>
+                </CardHeader>
+                <CardContent className="divide-y">
+                  {topIndustries.map((ind) => (
+                    <div
+                      key={ind.slug}
+                      className="flex items-center justify-between py-2.5 text-xs gap-3"
+                    >
+                      <div className="min-w-0">
+                        <Link
+                          href={`/industry/${ind.slug}`}
+                          prefetch={false}
+                          className="font-medium text-foreground hover:text-primary hover:underline"
+                        >
+                          {ind.name}
+                        </Link>
+                        <p className="text-muted-foreground mt-0.5">
+                          {ind.stockCount} shorted stocks
+                          {ind.topStock
+                            ? ` · Top: ${ind.topStock.code} (${ind.topStock.shortPercent.toFixed(1)}%)`
+                            : ""}
+                        </p>
+                      </div>
+                      <Badge variant="secondary" className="font-mono tabular-nums shrink-0">
+                        {ind.avgShortPercent.toFixed(2)}% avg
+                      </Badge>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+          </div>
+
+          {/* 3. Recent Observed Market Moves */}
+          {notableMoves.length > 0 && (
+            <section aria-labelledby="pulse-moves-feed-heading" className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2
+                  id="pulse-moves-feed-heading"
+                  className="text-lg font-semibold tracking-tight"
+                >
+                  Recent Observed ASX Moves
+                </h2>
+                <Link
+                  href="/market-moves"
+                  prefetch={false}
+                  className="text-xs text-primary hover:underline"
+                >
+                  Full moves feed →
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {notableMoves.map((move) => (
+                  <Card key={move.moveKey}>
+                    <CardContent className="p-4 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {move.stockCode ? (
+                            <Link
+                              href={`/shorts/${move.stockCode}`}
+                              prefetch={false}
+                              className="font-mono font-semibold text-primary hover:underline"
+                            >
+                              {move.stockCode}
+                            </Link>
+                          ) : (
+                            <Badge variant="outline" className="text-[10px] uppercase">
+                              {move.kind}
+                            </Badge>
+                          )}
+                          <span className="text-muted-foreground truncate">
+                            {move.companyName}
+                          </span>
+                        </div>
+                        {typeof move.changePct === "number" && (
+                          <span
+                            className={cn(
+                              "font-mono font-semibold tabular-nums shrink-0",
+                              move.changePct >= 0
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-red-600 dark:text-red-400",
+                            )}
+                          >
+                            {move.changePct >= 0 ? "+" : ""}
+                            {move.changePct.toFixed(1)}%
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-sm font-medium leading-snug">
+                        {move.headline}
+                      </h3>
+                      {move.summary && (
+                        <p className="text-xs text-muted-foreground line-clamp-2">
+                          {move.summary}
+                        </p>
+                      )}
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      )}
     </div>
   );
 }

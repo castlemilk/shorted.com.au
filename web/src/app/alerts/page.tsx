@@ -40,15 +40,31 @@ async function loadIndustryNames(): Promise<string[]> {
 export default async function AlertsPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ industry?: string | string[] }>;
+  searchParams?: Promise<{
+    industry?: string | string[];
+    stock?: string | string[];
+    threshold?: string | string[];
+    condition?: string | string[];
+    cadence?: string | string[];
+  }>;
 }) {
   const query = await searchParams;
-  const industry = Array.isArray(query?.industry)
-    ? query.industry[0]
-    : query?.industry;
+  const pick = (v?: string | string[]) => (Array.isArray(v) ? v[0] : v);
+  const industry = pick(query?.industry);
+  const stock = pick(query?.stock);
+  const threshold = pick(query?.threshold);
+  const condition = pick(query?.condition);
+  const cadence = pick(query?.cadence);
   const industryNames = await loadIndustryNames();
 
   return (
-    <AlertsContent initialIndustry={industry} industryNames={industryNames} />
+    <AlertsContent
+      initialIndustry={industry}
+      initialStock={stock}
+      initialThreshold={threshold}
+      initialCondition={condition}
+      initialCadence={cadence}
+      industryNames={industryNames}
+    />
   );
 }
