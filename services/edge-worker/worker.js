@@ -2842,10 +2842,10 @@ export function resolveShortsTtl(path, defaults) {
   if (/GetTopShorts|GetIndustryTreeMap|GetIndustryIntelligence|GetWeeklyReport|GetMarketByDate|GetAvailableDates/.test(path)) {
     return defaults.cacheTtlTopShorts; // 300s (5min) — safe for ASIC data
   }
-  if (/\/(GetOwnershipOverview|ListInstitutions|GetInstitution|GetStockOwnership|ListSubstantialNotices|ListStockRegisters|GetOwnershipMap|GetOwnershipFlows|GetOwnershipActivity|ListFundPositionChanges|GetStockFundSeries|ListFunds|GetFundPortfolio|CompareFundSnapshots)$/.test(path)) {
-    return defaults.cacheTtlTopShorts; // 300s: the ownership record changes once a day, and the API's own universe lasts ten minutes
+  if (/\/(GetOwnershipOverview|ListInstitutions|GetInstitution|GetStockOwnership|ListSubstantialNotices|ListStockRegisters|GetOwnershipMap|GetOwnershipFlows|GetOwnershipActivity|ListFundPositionChanges|GetStockFundSeries|ListFunds|GetFundPortfolio|CompareFundSnapshots|ListStockPoliticians|ListPoliticianStocks)$/.test(path)) {
+    return defaults.cacheTtlTopShorts; // 300s: ownership & parliamentary register records change daily at most
   }
-  if (/GetNews|GetAnnouncement|GetMarketNews/.test(path)) {
+  if (/GetNews|GetAnnouncement|GetMarketNews|ListMarketMoves|ListEditorialTakes/.test(path)) {
     return defaults.cacheTtlNews; // 300s (5min)
   }
   if (/GetStock|GetStockDetails|GetStockData|GetStockNews|GetDirectorTrades|GetPeerComparison|GetDividendHistory|GetStockFinancialHighlights/.test(path)) {
@@ -3303,15 +3303,16 @@ const PUBLIC_READ_RPCS = {
     "GetTopShorts", "GetIndustryTreeMap", "GetIndustryIntelligence",
     "GetWeeklyReport", "GetMarketByDate", "GetAvailableDates",
     "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices", "GetStockNews",
-    "GetStockFinancialHighlights", "GetNews", "GetAnnouncement", "GetMarketNews",
+    "GetStockFinancialHighlights", "GetStockVerdict", "GetStockSignals", "GetStockGraph",
+    "GetNews", "GetAnnouncement", "GetMarketNews", "ListEditorialTakes", "ListMarketMoves",
     "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
-    // The ownership reads (the register, the desk, the funds), mirrored from
-    // OwnershipService: every one assembles its answer from one universe the API
-    // caches for ten minutes, and none reads a caller. A feed page's cursor is in
-    // the body, so each page is its own entry.
+    // The ownership & parliamentary register reads, mirrored from OwnershipService and
+    // PoliticiansService: every one assembles its answer from public data and none reads
+    // a caller. A feed page's cursor is in the body, so each page is its own entry.
     "GetOwnershipOverview", "ListInstitutions", "GetInstitution", "GetStockOwnership", "ListSubstantialNotices",
     "ListStockRegisters", "GetOwnershipMap", "GetOwnershipFlows", "GetOwnershipActivity", "ListFundPositionChanges",
     "GetStockFundSeries", "ListFunds", "GetFundPortfolio", "CompareFundSnapshots",
+    "ListStockPoliticians", "ListPoliticianStocks",
     // The public strategy reads (PR-18 added the rules-version, evidence and backtest reads
     // to the edge cache), mirrored from StrategyService: caller-invariant, canonical only.
     "ListStrategies", "GetStrategyPicks", "GetStockStrategyFit", "GetStrategyVersion",
@@ -3323,9 +3324,13 @@ const PUBLIC_READ_RPCS = {
     "ListStockRegisters", "GetOwnershipMap", "GetOwnershipFlows", "GetOwnershipActivity", "ListFundPositionChanges",
     "GetStockFundSeries", "ListFunds", "GetFundPortfolio", "CompareFundSnapshots",
   ],
+  "shorts.v1alpha1.PoliticiansService": [
+    "ListStockPoliticians", "ListPoliticianStocks",
+  ],
   "shorts.v1alpha1.StockService": [
     "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices",
-    "GetStockFinancialHighlights", "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
+    "GetStockFinancialHighlights", "GetStockVerdict", "GetStockSignals", "GetStockGraph",
+    "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
   ],
   // The public strategy reads (2.6 item 3). GetViewerStrategyPicks, ListBacktestTrades,
   // CompareStrategies and the other private reads are never listed: they answer for a
@@ -3334,8 +3339,8 @@ const PUBLIC_READ_RPCS = {
     "ListStrategies", "GetStrategyPicks", "GetStockStrategyFit", "GetStrategyVersion",
     "ListStrategyVersions", "ListStrategyEvidence", "GetBacktestRun", "GetStrategyDataStatus",
   ],
-  "shorts.v1alpha1.NewsService": ["GetStockNews", "GetMarketNews"],
-  "shorts.v1alpha1.MarketService": ["GetTopShorts", "GetIndustryTreeMap", "GetMarketByDate", "GetAvailableDates"],
+  "shorts.v1alpha1.NewsService": ["GetStockNews", "GetMarketNews", "ListEditorialTakes"],
+  "shorts.v1alpha1.MarketService": ["GetTopShorts", "GetIndustryTreeMap", "GetMarketByDate", "GetAvailableDates", "ListMarketMoves"],
   "shorts.v1alpha1.ReportsService": ["GetWeeklyReport"],
   "shorts.v1alpha1.IndustryIntelligenceService": ["GetIndustryIntelligence"],
   "marketdata.v1.MarketDataService": [
