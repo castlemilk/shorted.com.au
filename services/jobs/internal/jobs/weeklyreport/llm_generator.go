@@ -314,7 +314,7 @@ func buildUserPrompt(data *ReportData, feedback string) string {
 
 	sb.WriteString("TOP 10 MOST SHORTED STOCKS:\n")
 	for _, s := range data.TopShorted {
-		fmt.Fprintf(&sb, "%d. %s (%s): %.2f%% short (WoW change: %+.2f%%)",
+		fmt.Fprintf(&sb, "%d. %s (%s): %.2f%% short (WoW change: %+.2fpp)",
 			s.Rank, s.Name, s.Code, s.ShortPct, s.WoWChange)
 		if s.Industry != "" {
 			fmt.Fprintf(&sb, " | industry: %s", s.Industry)
@@ -341,7 +341,7 @@ func buildUserPrompt(data *ReportData, feedback string) string {
 		writeMoverLine(&sb, m)
 	}
 
-	fmt.Fprintf(&sb, "\nMARKET STATISTICS:\n- Total stocks shorted: %d\n- Average short %%: %.2f%%\n- Median short %%: %.2f%%\n- Max short %%: %.2f%% (%s)\n- WoW average change: %+.2f%%\n- Stocks above 10%% short: %d\n- Stocks above 5%% short: %d\n- Market breadth: %d risers vs %d fallers (moves >0.01pp)\n",
+	fmt.Fprintf(&sb, "\nMARKET STATISTICS:\n- Total stocks shorted: %d\n- Average short %%: %.2f%%\n- Median short %%: %.2f%%\n- Max short %%: %.2f%% (%s)\n- WoW average change: %+.2fpp\n- Stocks above 10%% short: %d\n- Stocks above 5%% short: %d\n- Market breadth: %d risers vs %d fallers (moves >0.01pp)\n",
 		data.MarketStats.TotalStocksShorted, data.MarketStats.AvgShortPct,
 		data.MarketStats.MedianShortPct,
 		data.MarketStats.MaxShortPct, data.MarketStats.MaxShortCode, data.MarketStats.WoWAvgChange,
@@ -352,7 +352,7 @@ func buildUserPrompt(data *ReportData, feedback string) string {
 	if len(data.IndustryBreakdown) > 0 {
 		sb.WriteString("\nINDUSTRY BREAKDOWN (aggregate short interest by industry — the ONLY valid basis for industry_analysis):\n")
 		for _, ind := range data.IndustryBreakdown {
-			fmt.Fprintf(&sb, "- %s: avg %.2f%% short (WoW %+.2f%%), %d stocks, most shorted: %s at %.2f%%\n",
+			fmt.Fprintf(&sb, "- %s: avg %.2f%% short (WoW %+.2fpp), %d stocks, most shorted: %s at %.2f%%\n",
 				ind.Industry, ind.AvgShortPct, ind.WoWChange, ind.StockCount, ind.TopStockCode, ind.TopStockPct)
 		}
 	}
@@ -476,7 +476,7 @@ func buildUserPrompt(data *ReportData, feedback string) string {
 	if len(data.TrendInsights) > 0 {
 		sb.WriteString("\nTREND INSIGHTS (use these structured signals to explain WHY short interest changed — cite the pattern, announcements, and financial data in your analysis):\n")
 		for code, ti := range data.TrendInsights {
-			fmt.Fprintf(&sb, "\n%s [%s] — short change: %+.2f%%\n", code, ti.Direction, ti.ShortChange)
+			fmt.Fprintf(&sb, "\n%s [%s] — short change: %+.2fpp\n", code, ti.Direction, ti.ShortChange)
 			if ti.PriceCorrelation != nil {
 				fmt.Fprintf(&sb, "  Pattern: %s (weekly price: %+.1f%%, monthly: %+.1f%%)\n",
 					ti.PriceCorrelation.Pattern, ti.PriceCorrelation.WeeklyPriceChange, ti.PriceCorrelation.MonthlyPriceChange)
@@ -541,7 +541,7 @@ func buildUserPrompt(data *ReportData, feedback string) string {
 
 // writeMoverLine renders a riser/faller with its full signal set.
 func writeMoverLine(sb *strings.Builder, m Mover) {
-	fmt.Fprintf(sb, "- %s (%s): %.2f%% → %.2f%% (change: %+.2f%%)",
+	fmt.Fprintf(sb, "- %s (%s): %.2f%% → %.2f%% (change: %+.2fpp)",
 		m.Name, m.Code, m.PreviousPct, m.CurrentPct, m.Change)
 	if m.Industry != "" {
 		fmt.Fprintf(sb, " | industry: %s", m.Industry)

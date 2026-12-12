@@ -142,7 +142,7 @@ export function MoversTable({ movers, type }: MoversTableProps) {
                 >
                   <Icon className="h-3 w-3" />
                   {mover.change > 0 ? "+" : ""}
-                  {mover.change.toFixed(2)}%
+                  {mover.change.toFixed(2)} pp
                 </span>
               </div>
               <div className="hidden justify-end md:flex">

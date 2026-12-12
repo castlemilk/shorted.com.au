@@ -1,3 +1,4 @@
+import { ASIC_REPORTS_URL } from "~/@/lib/seo/asic-source";
 import { type Metadata } from "next";
 import { cn } from "~/@/lib/utils";
 import { pageTitle, sectionTitle, eyebrow } from "~/@/lib/typography";
@@ -14,6 +15,7 @@ import {
   ArrowLeft,
   Calendar,
 } from "lucide-react";
+import { UNIT_CORRECTION_WEEK } from "~/@/lib/reports/weekly-corrections";
 import { siteConfig } from "~/@/config/site";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { Badge } from "~/@/components/ui/badge";
@@ -370,7 +372,14 @@ export default async function WeeklyReportPage({ params }: PageProps) {
           <p className="mt-4 text-xs text-muted-foreground">
             By <span className="font-medium text-foreground">Shorted AI Research</span>
             {" · "}
-            Sourced from official ASIC short position reports (T+4 delay).
+            Source{" "}
+            <a href={ASIC_REPORTS_URL} className="underline">
+              ASIC short position reports
+            </a>{" "}(T+4 delay).
+            {" "}
+            <a href={`mailto:${siteConfig.contact.email}?subject=Correction%20${encodeURIComponent(slug)}`} className="underline">
+              Report an error
+            </a>
             {" "}
             <a href="/methodology" className="underline hover:no-underline">
               Methodology
@@ -381,6 +390,13 @@ export default async function WeeklyReportPage({ params }: PageProps) {
             </a>
             .
           </p>
+          {hasNarrative && slug === UNIT_CORRECTION_WEEK && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Correction, <time dateTime="2026-12-12">12 December 2026</time>. The fall in
+              PLS short interest from 19.41% to 11.38% was 8.03 percentage points (pp).
+              Share price returns remain in percent.
+            </p>
+          )}
         </section>
 
         {/* Stats */}
@@ -406,7 +422,7 @@ export default async function WeeklyReportPage({ params }: PageProps) {
                 label="Avg Short %"
                 value={`${marketStats.avgShortPct.toFixed(2)}%`}
                 delta={marketStats.wowAvgChange}
-                deltaSuffix="%"
+                deltaSuffix=" pp"
                 sub={
                   marketStats.riserCount > 0 || marketStats.fallerCount > 0
                     ? `${marketStats.riserCount} up · ${marketStats.fallerCount} down`

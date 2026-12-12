@@ -250,7 +250,7 @@ export default async function YearlyReportPage({ params }: PageProps) {
               label="Avg Short %"
               value={`${marketStats.avgShortPct.toFixed(2)}%`}
               delta={marketStats.wowAvgChange}
-              deltaSuffix="%"
+              deltaSuffix=" pp"
               sub={
                 marketStats.riserCount > 0 || marketStats.fallerCount > 0
                   ? `${marketStats.riserCount} up · ${marketStats.fallerCount} down`

@@ -60,8 +60,8 @@ func TestBuildUserPromptRendersNewSections(t *testing.T) {
 
 	wantFragments := []string{
 		// 2dp formatting discipline
-		"15.23% short (WoW change: +0.45%)",
-		"12.50% short (WoW change: +2.10%)",
+		"15.23% short (WoW change: +0.45pp)",
+		"12.50% short (WoW change: +2.10pp)",
 		// Per-stock signal lines
 		"days-to-cover: 8.3",
 		"NEW TO TOP 10",
@@ -72,8 +72,8 @@ func TestBuildUserPromptRendersNewSections(t *testing.T) {
 		"streak: 3 wks",
 		"z-score: -1.10",
 		"streak: 1 wk",
-		"- Syrah Resources (SYR): 8.00% → 9.10% (change: +1.10%)",
-		"- Domino's Pizza (DMP): 6.40% → 5.00% (change: -1.40%)",
+		"- Syrah Resources (SYR): 8.00% → 9.10% (change: +1.10pp)",
+		"- Domino's Pizza (DMP): 6.40% → 5.00% (change: -1.40pp)",
 	}
 	wantFragments = append(wantFragments,
 		// Market stats extras
@@ -83,8 +83,8 @@ func TestBuildUserPromptRendersNewSections(t *testing.T) {
 		"Market breadth: 231 risers vs 204 fallers",
 		// Industry breakdown section
 		"INDUSTRY BREAKDOWN (aggregate short interest by industry — the ONLY valid basis for industry_analysis):",
-		"- Metals & Mining: avg 4.12% short (WoW +0.15%), 42 stocks, most shorted: PLS at 15.23%",
-		"- Energy: avg 3.05% short (WoW -0.22%), 18 stocks, most shorted: BOE at 12.50%",
+		"- Metals & Mining: avg 4.12% short (WoW +0.15pp), 42 stocks, most shorted: PLS at 15.23%",
+		"- Energy: avg 3.05% short (WoW -0.22pp), 18 stocks, most shorted: BOE at 12.50%",
 	)
 
 	for _, want := range wantFragments {
