@@ -3,6 +3,7 @@
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -264,7 +265,11 @@ export function StockTabNav({
       </nav>
       {Skeleton && <Skeleton />}
       {/* Keep the current route mounted in case the switch is cancelled. */}
-      <div hidden={!!Skeleton}>{children}</div>
+      <div hidden={!!Skeleton}>
+        {/* As in the root layout, let React retry suspended children without
+            reclaiming the parent div during hydration. */}
+        <Fragment key="tab-content">{children}</Fragment>
+      </div>
     </>
   );
 }
