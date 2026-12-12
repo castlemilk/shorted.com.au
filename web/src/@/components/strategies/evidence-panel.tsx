@@ -9,7 +9,7 @@ import {
 } from "~/@/lib/strategies/evidence";
 import type { SignalRule } from "~/@/lib/strategies/signals";
 import type { PickRow } from "~/@/lib/strategies/types";
-import { StatusPill } from "~/@/components/picks/picks-table";
+import { StatusPill } from "~/@/components/picks/status-pill";
 import { RuleStateMark, ruleState, ruleStateWord } from "./rule-cell";
 
 /**

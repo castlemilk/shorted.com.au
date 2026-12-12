@@ -256,12 +256,20 @@ export default async function BattlegroundsPage() {
             momentum, and short-position crowding — while the battlegrounds
             view surfaces live divergences where the price is rising even as
             shorts keep building. Sourced from official ASIC short position
-            reports, updated daily with a T+4 trading day delay.{" "}
+            reports{asicDate ? ` (positions as of ${asicDate})` : ""}, updated
+            daily with a T+4 trading day delay.{" "}
             <a
               href="#methodology"
               className="underline underline-offset-2 hover:text-foreground"
             >
               Read the methodology
+            </a>
+            {" · "}
+            <a
+              href="/disclaimer#report-corrections"
+              className="underline underline-offset-2 hover:text-foreground"
+            >
+              Corrections &amp; disclaimer
             </a>
             .
           </p>
