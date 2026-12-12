@@ -1,3 +1,4 @@
+import { ASIC_DELAY } from "~/@/lib/stocks/short-explanations";
 import { type Metadata } from "next";
 import Link from "next/link";
 import { FileText, ChevronRight } from "lucide-react";
@@ -7,6 +8,8 @@ import { pageTitle, sectionTitle, eyebrow } from "~/@/lib/typography";
 import { weeklyReportPath } from "~/@/lib/reports/weekly-slug";
 import { Suspense } from "react";
 import { HomeContent } from "./home-content";
+import { bailOnEmptyRender } from "./actions/config";
+import { homeRankings } from "./actions/homeRankings";
 import { TopShortsFallback } from "./top-shorts-fallback";
 import { BreakingNewsBanner } from "~/@/components/ui/breaking-news-banner-loader";
 import {
@@ -152,7 +155,7 @@ export default async function Page() {
   // the IndustryTreeMap make on mount: "3m", 10 rows / 8 tiles, CURRENT_CHANGE)
   // and hand them to HomeContent as protobuf JSON (RSC-safe, no bigint across
   // the boundary). This removes the render->hydrate->fetch waterfall for both
-  // lead widgets. Both actions are cached, so the TopShortsFallback call is free.
+  // lead widgets. The table reuses the same dated observations.
   const [topShorts, initialTreeMap] = await Promise.all([
     getTopShortsData("3m", 10, 0).catch(() => undefined),
     getIndustryTreeMap("3m", 8, 0 as ViewMode)
@@ -176,6 +179,9 @@ export default async function Page() {
   // above the charts — no extra RPC and, unlike a Suspense boundary, nothing
   // that can stream in late and push the charts down.
   const asicAsOf = latestAsicDataDate(topShorts?.timeSeries);
+  const rankings = await homeRankings(topShorts?.timeSeries, asicAsOf);
+  // A retry or a saved table must not hold the normal day-long ISR window.
+  if (!rankings || rankings.lastGood) await bailOnEmptyRender();
 
   return (
     <main className="min-h-screen flex flex-col bg-transparent">
@@ -235,6 +241,7 @@ export default async function Page() {
           date={asicAsOf}
           className="mt-0.5 text-xs text-muted-foreground sm:text-sm"
         />
+        <TopShortsFallback rankings={rankings} />
       </div>
 
       {/* Interactive dashboard content */}
@@ -375,17 +382,12 @@ export default async function Page() {
           <Disclosure
             title={
               <h3 className="text-sm font-semibold text-foreground">
-                Why the data is 4 trading days old
+                What the ASIC position date means
               </h3>
             }
             hint="T+4 reporting delay"
           >
-            <p>
-              ASIC publishes short position data with a 4 trading day delay to
-              balance market transparency with preventing potential manipulation.
-              Data shown reflects positions from 4 trading days ago, not
-              real-time figures.
-            </p>
+            <p>{ASIC_DELAY}</p>
           </Disclosure>
           <Disclosure
             title={
@@ -469,13 +471,6 @@ export default async function Page() {
           .
         </p>
       </section>
-
-      {/* Server-rendered crawlable table of the top 100 short positions.
-          Screen-reader-only and position-independent for crawlers, so it sits
-          at the foot of the page rather than above the charts. */}
-      <Suspense fallback={null}>
-        <TopShortsFallback />
-      </Suspense>
 
       {/* Homepage FAQ — question-form headings + FAQPage JSON-LD */}
       <HomepageFaq />
