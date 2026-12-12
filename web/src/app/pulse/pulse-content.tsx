@@ -8,6 +8,8 @@ import {
   Flame,
   Layers,
   LayoutTemplate,
+  Rss,
+  ShieldAlert,
 } from "lucide-react";
 import { Badge } from "~/@/components/ui/badge";
 import { Button } from "~/@/components/ui/button";
@@ -138,6 +140,12 @@ export function PulseContent({
               </Link>
             </Button>
             <Button asChild variant="outline" size="sm">
+              <Link href="/calculators?tab=portfolio" prefetch={false}>
+                <ShieldAlert className="h-3.5 w-3.5 mr-1.5" aria-hidden />
+                Portfolio risk
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
               <Link href="/calculators" prefetch={false}>
                 <Calculator className="h-3.5 w-3.5 mr-1.5" aria-hidden />
                 Calculators
@@ -148,6 +156,12 @@ export function PulseContent({
                 <LayoutTemplate className="h-3.5 w-3.5 mr-1.5" aria-hidden />
                 Templates
               </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <a href="/pulse/rss.xml" title="Subscribe to Market Pulse RSS feed">
+                <Rss className="h-3.5 w-3.5 mr-1.5" aria-hidden />
+                RSS
+              </a>
             </Button>
           </div>
         </div>

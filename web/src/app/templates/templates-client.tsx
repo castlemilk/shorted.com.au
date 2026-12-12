@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { CopyPlus, Layers, Share2, X } from "lucide-react";
+import { Check, CopyPlus, Layers, Share2, ShieldAlert, X } from "lucide-react";
 import { type DashboardTemplate } from "~/@/lib/dashboard-templates";
 import { type DashboardVariables } from "~/@/types/dashboard";
 import {
   decodeShareableDashboard,
+  encodeShareableDashboard,
   type ImportedDashboardPayload,
 } from "~/@/lib/dashboard-portability";
 import { normalizeDashboardVariables } from "~/@/lib/dashboard-variables";
@@ -55,6 +56,20 @@ export function TemplatesClient({
   const [sharedDashboard, setSharedDashboard] =
     useState<ImportedDashboardPayload | null>(null);
   const [sharedToken, setSharedToken] = useState<string | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<string>("All");
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
+
+  const categories = useMemo(
+    () => ["All", ...Array.from(new Set(templates.map((t) => t.category)))],
+    [templates],
+  );
+  const filteredTemplates = useMemo(
+    () =>
+      categoryFilter === "All"
+        ? templates
+        : templates.filter((t) => t.category === categoryFilter),
+    [templates, categoryFilter],
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -116,11 +131,62 @@ export function TemplatesClient({
     ? `/dashboards?share=${encodeURIComponent(sharedToken)}`
     : `/dashboards?template=${encodeURIComponent(selected.id)}`;
 
+  const handleCopyDeskShareLink = async () => {
+    if (typeof window === "undefined") return;
+    const token = encodeShareableDashboard({
+      name: activeName,
+      description: activeDescription,
+      variables,
+      widgets: activeWidgets,
+    });
+    if (!token) return;
+    const url = `${window.location.origin}/templates?share=${encodeURIComponent(token)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedShareLink(true);
+      window.setTimeout(() => setCopiedShareLink(false), 2000);
+    } catch {
+      window.history.replaceState({}, "", `/templates?share=${encodeURIComponent(token)}`);
+    }
+  };
+
   return (
     <div className="space-y-6">
+      {/* Category filter bar + quick portfolio stress link */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter dashboard templates by category">
+          {categories.map((cat) => {
+            const active = categoryFilter === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategoryFilter(cat)}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                  active
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "bg-card text-muted-foreground hover:text-foreground hover:border-primary/50",
+                )}
+              >
+                {cat}
+              </button>
+            );
+          })}
+        </div>
+        <Link
+          href="/calculators?tab=portfolio"
+          prefetch={false}
+          className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:border-primary/50 transition-colors"
+        >
+          <ShieldAlert className="h-3.5 w-3.5 text-primary" aria-hidden />
+          Stress-test your ASX portfolio
+        </Link>
+      </div>
+
       {/* Template gallery selector */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {templates.map((tpl) => {
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {filteredTemplates.map((tpl) => {
           const active = tpl.id === selected.id;
           return (
             <button
@@ -185,6 +251,19 @@ export function TemplatesClient({
               Clear shared
             </Button>
           )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleCopyDeskShareLink}
+          >
+            {copiedShareLink ? (
+              <Check className="h-3.5 w-3.5 mr-1.5 text-emerald-500" aria-hidden />
+            ) : (
+              <Share2 className="h-3.5 w-3.5 mr-1.5" aria-hidden />
+            )}
+            {copiedShareLink ? "Link copied" : "Share desk"}
+          </Button>
           <Button asChild size="sm">
             <Link href={cloneHref}>
               <CopyPlus className="h-4 w-4 mr-1.5" />

@@ -6,22 +6,35 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/@/components/ui/tabs
 import { Card, CardContent, CardHeader, CardTitle } from "~/@/components/ui/card";
 import { ShortSqueezeSimulatorCard } from "~/@/components/shorts/squeeze-simulator-card";
 import { ReverseDcfCard } from "~/@/components/valuation/reverse-dcf-card";
+import { PortfolioStressCard } from "~/@/components/valuation/portfolio-stress-card";
 import {
   DEFAULT_EQUITY_RISK_PREMIUM_PCT,
   DEFAULT_TERMINAL_GROWTH_PCT,
   solveImpliedGrowthRate,
   type ReverseDcfSeed,
 } from "~/@/lib/valuation/reverse-dcf";
+import { type PortfolioStockReference } from "~/@/lib/valuation/portfolio-stress";
 
 export function CalculatorsClient({
   rbaRatePct,
   rbaAsOf,
+  portfolioReferences = [],
+  portfolioAsOf = null,
 }: {
   rbaRatePct: number;
   rbaAsOf: string | null;
+  portfolioReferences?: readonly PortfolioStockReference[];
+  portfolioAsOf?: string | null;
 }) {
   const searchParams = useSearchParams();
-  const initialTab = searchParams.get("tab") === "dcf" ? "dcf" : "squeeze";
+  const rawTab = searchParams.get("tab");
+  const initialTab =
+    rawTab === "dcf"
+      ? "dcf"
+      : rawTab === "portfolio"
+        ? "portfolio"
+        : "squeeze";
+  const initialHoldingsQuery = searchParams.get("h");
   const initialCode = (searchParams.get("code") ?? "ASX")
     .trim()
     .toUpperCase()
@@ -98,11 +111,12 @@ export function CalculatorsClient({
 
   return (
     <Tabs defaultValue={initialTab} className="space-y-6">
-      <TabsList>
+      <TabsList className="flex-wrap h-auto">
         <TabsTrigger value="squeeze">
           Short Squeeze &amp; Days-to-Cover
         </TabsTrigger>
         <TabsTrigger value="dcf">Reverse-DCF Valuation</TabsTrigger>
+        <TabsTrigger value="portfolio">Portfolio Short Risk</TabsTrigger>
       </TabsList>
 
       <TabsContent value="squeeze" className="space-y-4">
@@ -240,6 +254,14 @@ export function CalculatorsClient({
         </Card>
 
         <ReverseDcfCard seed={dcfSeed} hideCalculatorLink />
+      </TabsContent>
+
+      <TabsContent value="portfolio" className="space-y-4">
+        <PortfolioStressCard
+          references={portfolioReferences}
+          asOf={portfolioAsOf}
+          initialQueryHoldings={initialHoldingsQuery}
+        />
       </TabsContent>
     </Tabs>
   );

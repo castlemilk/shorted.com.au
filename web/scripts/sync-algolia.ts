@@ -18,8 +18,8 @@ import { algoliasearch } from 'algoliasearch';
 import pg from 'pg';
 import {
   diffRecords,
+  diffSettingsKeys,
   isIndexNotFoundError,
-  settingsDiffer,
   synonymsDiffer,
   type ManagedSynonym,
 } from './algolia-diff';
@@ -414,12 +414,15 @@ async function syncToAlgolia(records: StockRecord[]): Promise<SyncSummary> {
     }
   }
 
-  const needsSettingsUpdate = FORCE_FULL_SYNC || settingsDiffer(currentSettings, DESIRED_INDEX_SETTINGS);
+  const changedSettings = FORCE_FULL_SYNC
+    ? Object.keys(DESIRED_INDEX_SETTINGS)
+    : diffSettingsKeys(currentSettings, DESIRED_INDEX_SETTINGS);
+  const needsSettingsUpdate = changedSettings.length > 0;
   if (needsSettingsUpdate) {
     if (DRY_RUN) {
-      console.log('   [dry-run] Would update index settings');
+      console.log(`   [dry-run] Would update index settings (${changedSettings.join(', ')})`);
     } else {
-      console.log('⚙️  Updating index settings...');
+      console.log(`⚙️  Updating index settings (${changedSettings.join(', ')})...`);
       await client.setSettings({
         indexName: ALGOLIA_INDEX,
         indexSettings: DESIRED_INDEX_SETTINGS,

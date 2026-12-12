@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Flame, RotateCcw } from "lucide-react";
+import { Check, ExternalLink, Flame, RotateCcw, Share2 } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -68,9 +68,22 @@ export function ShortSqueezeSimulatorCard({
   const [participationRatePct, setParticipationRatePct] = useState(20);
   const [volumeMultiplier, setVolumeMultiplier] = useState(1.0);
   const [forcedCoverPct, setForcedCoverPct] = useState(50);
+  const [copiedScenario, setCopiedScenario] = useState(false);
   const [customAdv, setCustomAdv] = useState<number>(
     averageDailyVolume20d > 0 ? Math.round(averageDailyVolume20d) : 500_000,
   );
+
+  const handleShareScenario = async () => {
+    if (typeof window === "undefined") return;
+    const url = `${window.location.origin}/calculators?tab=squeeze&code=${encodeURIComponent(stockCode)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedScenario(true);
+      window.setTimeout(() => setCopiedScenario(false), 2000);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts
+    }
+  };
 
   const effectiveAdv = averageDailyVolume20d > 0 ? averageDailyVolume20d : customAdv;
 
@@ -133,6 +146,18 @@ export function ShortSqueezeSimulatorCard({
                 {riskMeta.label}
               </Badge>
             )}
+            <button
+              type="button"
+              onClick={handleShareScenario}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-2.5 text-xs font-medium hover:bg-accent transition-colors"
+            >
+              {copiedScenario ? (
+                <Check className="h-3.5 w-3.5 text-emerald-500" aria-hidden />
+              ) : (
+                <Share2 className="h-3.5 w-3.5" aria-hidden />
+              )}
+              {copiedScenario ? "Copied" : "Share"}
+            </button>
             {!hideCalculatorLink && (
               <Button asChild variant="outline" size="sm" className="h-8 text-xs">
                 <Link href={`/calculators?tab=squeeze&code=${encodeURIComponent(stockCode)}`}>

@@ -145,18 +145,82 @@ export function diffRecords<T extends HashableRecord>(
   };
 }
 
+/**
+ * Algolia's `getSettings` omits keys whose values equal the engine defaults.
+ * Comparing against these defaults prevents false-positive `setSettings` calls.
+ */
+const ALGOLIA_SETTING_DEFAULTS: Record<string, unknown> = {
+  typoTolerance: true,
+  minWordSizefor1Typo: 4,
+  minWordSizefor2Typos: 8,
+  removeStopWords: false,
+  enableRules: true,
+  advancedSyntax: false,
+  exactOnSingleWordQuery: 'attribute',
+  alternativesAsExact: ['ignorePlurals', 'singleWordSynonym'],
+  ranking: [
+    'typo',
+    'geo',
+    'words',
+    'filters',
+    'proximity',
+    'attribute',
+    'exact',
+    'custom',
+  ],
+};
+
+function normalizeSettingValue(key: string, value: unknown): unknown {
+  if (value === undefined && key in ALGOLIA_SETTING_DEFAULTS) {
+    return ALGOLIA_SETTING_DEFAULTS[key];
+  }
+  if (key === 'searchableAttributes' && Array.isArray(value)) {
+    // Algolia canonicalizes `unordered(a, b)` -> `unordered(a),unordered(b)` or strips spaces
+    return value.map((entry) => {
+      if (typeof entry !== 'string') return entry;
+      const trimmed = entry.trim();
+      const unorderedMatch = trimmed.match(/^unordered\(([^()]+)\)$/);
+      if (unorderedMatch) {
+        const attrs = unorderedMatch[1]!
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        return attrs.map((a) => `unordered(${a})`).join(',');
+      }
+      return trimmed.replace(/\s*,\s*/g, ',');
+    });
+  }
+  if (key === 'attributesForFaceting' && Array.isArray(value)) {
+    return value.map((entry) =>
+      typeof entry === 'string' ? entry.trim().replace(/\s+/g, '') : entry,
+    );
+  }
+  return value;
+}
+
+/** Returns the list of managed setting keys that differ between `current` and `desired`. */
+export function diffSettingsKeys(
+  current: Record<string, unknown> | null | undefined,
+  desired: Record<string, unknown>,
+): string[] {
+  if (!current) return Object.keys(desired);
+  const changed: string[] = [];
+  for (const key of Object.keys(desired)) {
+    const curNorm = normalizeSettingValue(key, current[key]);
+    const desNorm = normalizeSettingValue(key, desired[key]);
+    if (canonicalJson(curNorm) !== canonicalJson(desNorm)) {
+      changed.push(key);
+    }
+  }
+  return changed;
+}
+
 /** True when any key defined in `desired` differs from `current` (or `current` is absent). */
 export function settingsDiffer(
   current: Record<string, unknown> | null | undefined,
   desired: Record<string, unknown>,
 ): boolean {
-  if (!current) return true;
-  for (const key of Object.keys(desired)) {
-    if (canonicalJson(current[key]) !== canonicalJson(desired[key])) {
-      return true;
-    }
-  }
-  return false;
+  return diffSettingsKeys(current, desired).length > 0;
 }
 
 function normalizeSynonym(syn: ManagedSynonym): Record<string, unknown> {
