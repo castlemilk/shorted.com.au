@@ -19,7 +19,7 @@
  * web/scripts/stock-chart-chunks.mjs checks the build's manifests, and
  * e2e/stock-tabs.spec.ts what each tab downloads.
  *
- * Its placeholder is the panel's own skeleton, the one loading.tsx shows too,
+ * Its placeholder is the panel's own skeleton, also used while switching tabs,
  * so the box is the size the panel lands on and nothing below it moves.
  */
 

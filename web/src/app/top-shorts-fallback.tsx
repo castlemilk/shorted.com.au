@@ -1,88 +1,116 @@
 import Link from "next/link";
-import {
-  getTopShortsData,
-  getTopShortsSummary,
-} from "~/app/actions/getTopShorts";
+import { Suspense } from "react";
+import { AsicDataFreshness } from "~/@/components/home/asic-data-freshness";
 import { formatCompanyName } from "~/@/lib/company-name";
+import { shortPercentFigure } from "~/@/lib/stocks/short-percent";
 import { filterEligibleTopShorts } from "~/@/lib/top-shorts-filter";
+import { getTopShortsSummary } from "./actions/getTopShorts";
+import { validRankings, type HomeRankings, type RankingRow } from "./actions/homeRankings";
 
-/**
- * Server-rendered HTML table of top shorted stocks.
- * Provides crawlable content for search engines while client-side charts
- * hydrate on top via the HomeContent component.
- *
- * The table lists the top 100 (not just the visible top 10): each row is an
- * internal link + entity mention per crawl, which is how rivals that SSR
- * hundreds of rows win entity coverage. The rows come from the summary-only
- * RPC (~102KB, no sparkline points) so the extra 90 rows cost almost nothing.
- *
- * It is sr-only and renders at the FOOT of the homepage: position in the DOM
- * doesn't change what a crawler extracts, but it does change how far down the
- * first chart pixel lands on a phone. The visible heading and the ASIC "as at"
- * stamp live in `page.tsx`, directly above the charts they label.
- */
-export async function TopShortsFallback() {
-  let stocks: Array<{
-    code: string;
-    name: string;
-    percent: number;
-  }> = [];
-
-  try {
-    const [top10, summary] = await Promise.all([
-      getTopShortsData("3m", 10, 0),
-      getTopShortsSummary("3m", 120).catch(() => null),
-    ]);
-    // Prefer the 100-row summary; fall back to the top-10 series if the
-    // summary RPC is unavailable. summaryOnly bypasses the action-layer
-    // eligibility filter, so apply it here (drops ETFs/bonds).
-    const rows = summary?.timeSeries?.length
-      ? filterEligibleTopShorts(summary.timeSeries).slice(0, 100)
-      : (top10?.timeSeries ?? []).slice(0, 10);
-    stocks = rows.map((ts) => ({
-      code: ts.productCode,
-      name: formatCompanyName(ts.name, ts.productCode) || ts.productCode,
-      percent: ts.latestShortPosition,
-    }));
-  } catch {
-    // If fetch fails, render nothing - the client-side component will load
-    return null;
-  }
-
-  if (stocks.length === 0) return null;
-
+function Rows({ rows, offset = 0 }: { rows: RankingRow[]; offset?: number }) {
   return (
-    <div className="sr-only">
-      <table>
-        <caption>
-          The {stocks.length} most shorted stocks on the Australian Securities
-          Exchange, ranked by short interest, sourced from official ASIC short
-          position data with T+4 trading day delay.
+    <tbody>
+      {rows.map(({ productCode, name, latestShortPosition }, index) => (
+        <tr key={productCode} className="border-t">
+          <td className="py-2 tabular-nums">{offset + index + 1}</td>
+          <th scope="row" className="text-left">
+            <Link
+              href={`/shorts/${productCode}`}
+              prefetch={false}
+              className="inline-block py-2 underline underline-offset-4 focus-visible:outline-2"
+            >
+              {productCode}
+            </Link>
+          </th>
+          <td className="break-words py-2 pr-2">
+            {formatCompanyName(name, productCode) || productCode}
+          </td>
+          <td className="text-right tabular-nums">{shortPercentFigure(latestShortPosition)}</td>
+        </tr>
+      ))}
+    </tbody>
+  );
+}
+
+// The summary has no report dates. Never splice it into a different ranking
+// or make the dated first ten wait for an optional, streamed request.
+export async function MoreRankings({ first }: { first: RankingRow[] }) {
+  const summary = await getTopShortsSummary("3m", 120).catch(() => null);
+  const rows = filterEligibleTopShorts(summary?.timeSeries?.filter(Boolean)).slice(0, 100);
+  if (
+    rows.length <= first.length ||
+    !validRankings(rows) ||
+    !first.every(
+      (row, i) =>
+        row.productCode === rows[i]?.productCode &&
+        row.latestShortPosition === rows[i]?.latestShortPosition,
+    )
+  )
+    return null;
+  return <Rows rows={rows.slice(first.length)} offset={first.length} />;
+}
+
+// A retry needs a full request even when the current page is in the router cache.
+function RetryLink() {
+  // eslint-disable-next-line @next/next/no-html-link-for-pages
+  return <a href="/" className="underline">Try again</a>;
+}
+
+export function TopShortsFallback({ rankings }: { rankings: HomeRankings | null }) {
+  if (!rankings) {
+    return (
+      <p className="my-2 text-sm">
+        Dated rankings are temporarily unavailable.{" "}
+        <RetryLink />{" "}
+        or{" "}
+        <Link href="/top" className="underline">
+          visit the top 100
+        </Link>
+        .
+      </p>
+    );
+  }
+  const { rows, lastGood, positionDate } = rankings;
+  return (
+    <details className="my-1 text-sm">
+      <summary className="w-fit cursor-pointer rounded py-2 font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2">
+        View rankings as a table{lastGood ? " (last available report)" : ""}
+      </summary>
+      <table className="w-full table-fixed text-left">
+        <caption className="pb-2 text-left text-muted-foreground">
+          {lastGood && (
+            <>
+              Showing saved figures.{" "}
+              <RetryLink />
+              .{" "}
+            </>
+          )}
+          <AsicDataFreshness date={new Date(positionDate)} />
         </caption>
         <thead>
           <tr>
-            <th scope="col">Rank</th>
-            <th scope="col">Code</th>
+            <th scope="col" className="w-11">
+              Rank
+            </th>
+            <th scope="col" className="w-14">
+              Code
+            </th>
             <th scope="col">Company</th>
-            <th scope="col">Short Interest %</th>
+            <th scope="col" className="w-20 text-right sm:w-32">
+              Short interest
+            </th>
           </tr>
         </thead>
-        <tbody>
-          {stocks.map((stock, index) => (
-            <tr key={stock.code}>
-              <td>{index + 1}</td>
-              <td>
-                <Link href={`/shorts/${stock.code}`}>{stock.code}</Link>
-              </td>
-              <td>{stock.name}</td>
-              <td>{stock.percent.toFixed(2)}%</td>
-            </tr>
-          ))}
-        </tbody>
+        <Rows rows={rows} />
+        {!lastGood && rows.length === 10 && (
+          <Suspense fallback={null}>
+            <MoreRankings first={rows} />
+          </Suspense>
+        )}
       </table>
-      <p>
-        <Link href="/top">View all top 100 most shorted ASX stocks</Link>
-      </p>
-    </div>
+      <Link href="/top" className="inline-block py-3 underline">
+        View the top 100 most shorted ASX stocks
+      </Link>
+    </details>
   );
 }

@@ -90,7 +90,7 @@ export async function ShortFlowNarrative() {
   return (
     <section className="container mx-auto px-4 py-6">
       <h2 className="text-lg font-semibold tracking-tight">
-        Where Short Sellers Are Building and Covering
+        Weekly changes in reported short interest
       </h2>
       <div className="mt-2 max-w-3xl space-y-3 text-sm text-muted-foreground">
         {uncompared.map((stock) => (

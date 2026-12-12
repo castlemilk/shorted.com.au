@@ -106,7 +106,7 @@ export async function TrendingThisWeek() {
                       {stock.percent.toFixed(2)}%
                     </span>
                     <span className="text-xs font-medium text-red-700 dark:text-red-400 tabular-nums">
-                      +{stock.change.toFixed(2)}%
+                      +{stock.change.toFixed(2)} pp
                     </span>
                   </div>
                 </Link>
@@ -147,7 +147,7 @@ export async function TrendingThisWeek() {
                       "text-xs font-medium tabular-nums",
                       "text-green-700 dark:text-green-400"
                     )}>
-                      {stock.change.toFixed(2)}%
+                      {stock.change.toFixed(2)} pp
                     </span>
                   </div>
                 </Link>

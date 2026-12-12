@@ -26,8 +26,8 @@ export const CHART_BOX_HEIGHT_CLASS = "h-[360px] sm:h-[420px]";
  * The hint needs about 610px beside the title (228px, a 24px gap, 360px). From
  * `sm` the content has less than that between 640px and about 740px (576px at
  * 640px, 512px with the signed-in sidebar), so the heading wrapped onto a
- * second line there, 20px taller than the one `h-7` line the routes'
- * `loading.tsx` holds for it. From `xl` the content is at least 960px (1280px
+ * second line there, 20px taller than the one `h-7` line the tab
+ * skeleton holds for it. From `xl` the content is at least 960px (1280px
  * less the signed-in sidebar and the container's padding), so the row is one
  * 28px line at every width.
  */
@@ -63,8 +63,8 @@ const BONE = "animate-pulse rounded-md bg-muted/40";
  * box from `xl`; the box is 360px, 420px from `sm`). Change one side and change
  * the other.
  *
- * Hidden from assistive technology: it is a placeholder, and the route's
- * `loading.tsx` owns the `role="status"` that says something is loading.
+ * Hidden from assistive technology: it is a placeholder, and the tab
+ * skeleton owns the `role="status"` that says something is loading.
  */
 export function StockChartPanelSkeleton() {
   return (

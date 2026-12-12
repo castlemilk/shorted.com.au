@@ -35,7 +35,7 @@ function DeltaArrow({ change }: { change: number }) {
         {rising ? "▲" : falling ? "▼" : "–"}
       </span>
       {change > 0 ? "+" : ""}
-      {change.toFixed(2)}
+      {change.toFixed(2)} pp
     </span>
   );
 }

@@ -18,6 +18,7 @@ const styleCore = `CRITICAL ACCURACY RULES:
 - NEVER round, estimate, or approximate. Use exact figures from the source data.
 - 15.23% means write "15.23%", not "about 15%" or "over 15%".
 - Every percentage and stock code you mention MUST appear in the source data provided.
+- Keep short interest levels and price returns in %. Report differences between short interest levels in percentage points (pp). Use either a signed change or a direction with the absolute magnitude, never both.
 - Never mention a ticker that is not in the source data. Never invent a URL — only link URLs that appear verbatim in the source data.
 - If unsure of a number, omit it rather than guess.
 

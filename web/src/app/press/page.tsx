@@ -1,3 +1,4 @@
+import { ASIC_COPYRIGHT_URL } from "~/@/lib/seo/asic-source";
 import { type Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
@@ -195,21 +196,19 @@ export default async function PressPage() {
           </li>
           <li>
             <strong className="text-foreground">The underlying ASIC data</strong>{" "}
-            is public. Our compiled datasets are offered under{" "}
-            <a
-              href="https://creativecommons.org/licenses/by/4.0/"
-              className="underline underline-offset-4 hover:text-foreground"
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              CC BY 4.0
-            </a>{" "}
-            — attribute both Shorted.com.au and ASIC. See the{" "}
+            can be reproduced verbatim under{" "}
+            <a href={ASIC_COPYRIGHT_URL} className="underline underline-offset-4">
+              ASIC’s copyright notice (item 10)
+            </a>
+            , subject to attribution, exclusions and specific notices. For
+            Shorted’s compilations and other providers, see the{" "}
+            <Link href="/docs/data-licence" className="underline">data licence guide</Link>
+            {" "}and{" "}
             <Link
               href="/data"
               className="underline underline-offset-4 hover:text-foreground"
             >
-              open data hub
+              dataset sources
             </Link>
             .
           </li>
@@ -323,7 +322,7 @@ export default async function PressPage() {
             ["Data source", "ASIC daily short position reports"],
             ["Coverage", "4,500+ ASX-listed securities, 2010 to present"],
             ["Update cadence", "Daily, with ASIC's T+4 trading day delay"],
-            ["Licence", "CC BY 4.0 for our compiled datasets"],
+            ["Licence", "Check terms for each data source"],
             [
               "Total short-sold",
               stats ? formatAudLong(stats.totalDollarsShorted) : "See /statistics",

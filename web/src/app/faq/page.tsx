@@ -1,3 +1,4 @@
+import { ASIC_DELAY, REPORTING_THRESHOLD, SHORT_INTEREST_CONTEXT } from "~/@/lib/stocks/short-explanations";
 import { type Metadata } from "next";
 import { pageTitle } from "~/@/lib/typography";
 import Link from "next/link";
@@ -120,19 +121,19 @@ const faqCategories = [
           "ASIC (Australian Securities and Investments Commission) collects and publishes aggregated short position data for ASX-listed securities. Market participants must report their short positions to ASIC, which then publishes the total short positions daily. This data helps investors understand market sentiment and identify heavily shorted stocks.",
       },
       {
-        question: "What is the T+4 delay and why does it exist?",
+        question: "What does the T+4 delay mean?",
         answer:
-          "The T+4 delay means ASIC publishes short position data 4 trading days after the positions are reported. For example, Friday's publication shows Monday's positions. This delay exists to: (1) Protect reporters' trading strategies from front-running, (2) Allow time for accurate data compilation, (3) Prevent potential market manipulation, and (4) Maintain fair markets where no party has immediate access to position changes.",
+          ASIC_DELAY,
       },
       {
         question: "How often is short position data updated?",
         answer:
-          "ASIC publishes short position data every trading day, typically in the late afternoon Australian Eastern time. The data reflects positions from 4 trading days prior (T+4). On Shorted.com.au, we update our database as soon as ASIC releases new data, typically within minutes of publication.",
+          "Check the ASIC position date beside a figure to see which trading day it covers. Site updates can follow publication, and corrections can revise earlier observations.",
       },
       {
         question: "What is the reporting threshold for short positions?",
         answer:
-          "Market participants must report short positions to ASIC when they exceed $100,000 AUD or 0.01% of the company's total issued capital, whichever threshold is reached first. This ensures significant positions are captured while avoiding administrative burden for small positions.",
+          REPORTING_THRESHOLD,
       },
       {
         question: "Why might short position data be incomplete?",
@@ -142,7 +143,7 @@ const faqCategories = [
       {
         question: "What is ASIC Regulatory Guide 196?",
         answer:
-          "ASIC Regulatory Guide 196 (RG 196) is the primary guidance document for short selling disclosure and reporting in Australia. It outlines the requirements for reporting net short positions to ASIC, including the 0.01% of issued capital or $100,000 reporting threshold (whichever is less), the T+4 publication delay, daily reporting obligations, and the distinction between covered and naked short selling. RG 196 implements the short selling transparency framework established under the Corporations Act 2001.",
+          "ASIC Regulatory Guide 196 explains short selling rules, reporting obligations and exemptions. Table 2 sets out the small-position exemption.",
       },
       {
         question:
@@ -182,7 +183,7 @@ const faqCategories = [
       {
         question: "What is considered 'high' short interest?",
         answer:
-          "On the ASX, short interest levels are typically interpreted as: Below 5% = Low (normal levels), 5-10% = Moderate (some bearish sentiment), 10-15% = Elevated (significant bearish interest), 15-20% = High (heavily shorted), Above 20% = Very High (extreme bearish sentiment, potential squeeze candidate). Context matters—some sectors like mining naturally have higher short interest.",
+          SHORT_INTEREST_CONTEXT,
       },
       {
         question: "How should I use short interest in my investment decisions?",

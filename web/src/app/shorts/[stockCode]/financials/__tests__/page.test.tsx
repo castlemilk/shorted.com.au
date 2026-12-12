@@ -83,11 +83,40 @@ describe("/shorts/[stockCode]/financials", () => {
     const input = mockMetadata.mock.calls[0]![0] as { code: string; tab: string; title: (c: string) => string };
     expect(input.code).toBe("BHP");
     expect(input.tab).toBe("financials");
+    expect(mockGetStockFundamentals).not.toHaveBeenCalled();
     expect(input.title("BHP Group")).toBe("BHP Financials: Results, Ratios & Statements | BHP Group");
     // stockTabTitle's 60-character budget: a name that does not fit, or the
     // code standing in for one, is left to the description.
     expect(input.title("Commonwealth Bank of Australia")).toBe("BHP Financials: Results, Ratios & Statements");
     expect(input.title("BHP")).toBe("BHP Financials: Results, Ratios & Statements");
+  });
+
+  it("uses one filing-backed heading for enabled metadata and the visible answer", async () => {
+    const previous = process.env.SHORTED_FINANCIALS_PILOT_CODES;
+    try {
+      process.env.SHORTED_FINANCIALS_PILOT_CODES = "BHP";
+      mockGetStockFundamentals.mockResolvedValue({
+        ...wesLike(),
+        stockCode: "BHP",
+        periods: [period({
+          periodType: "half", periodEnd: "2025-12-31", fiscalYear: 2026,
+          revenue: 1234, netIncome: -45, source: "asx-filing-extraction",
+          sourceDocumentUrl: "https://example.test/report.pdf",
+        })],
+      });
+      const params = Promise.resolve({ stockCode: "bhp" });
+      await generateMetadata({ params });
+      const input = mockMetadata.mock.calls[0]![0] as { title: (name: string) => string };
+      const title = input.title("BHP Group");
+      expect(title).toBe("BHP Group (BHP) HY26 results – revenue and loss");
+      render(await Page({ params }));
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(title);
+      expect(screen.getByRole("heading", { level: 1 })).not.toHaveClass("sr-only");
+      expect(mockGetStockFundamentals).toHaveBeenCalledWith("BHP");
+    } finally {
+      if (previous === undefined) delete process.env.SHORTED_FINANCIALS_PILOT_CODES;
+      else process.env.SHORTED_FINANCIALS_PILOT_CODES = previous;
+    }
   });
 
   it("renders the filings and the tax card even without fundamentals, dividends before tax", async () => {

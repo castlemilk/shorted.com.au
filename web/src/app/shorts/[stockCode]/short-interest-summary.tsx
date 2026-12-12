@@ -1,3 +1,4 @@
+import { comparisonNote, describeShortMove, trailingComparison, type ComparisonReason } from "~/@/lib/stocks/short-comparison";
 import { shortPercentFigure } from "~/@/lib/stocks/short-percent";
 import {
   getDailyShortSeries,
@@ -19,20 +20,6 @@ import {
  * may ever render "undefined%" or "as of null".
  */
 
-interface Point {
-  date: Date;
-  pct: number;
-}
-
-/** Latest value at or before `target`; null when the series doesn't reach back. */
-function valueAtOrBefore(points: Point[], target: Date): number | null {
-  for (let i = points.length - 1; i >= 0; i--) {
-    const p = points[i]!;
-    if (p.date <= target) return p.pct;
-  }
-  return null;
-}
-
 export interface ShortInterestDeltas {
   change7d: number | null;
   change30d: number | null;
@@ -40,6 +27,7 @@ export interface ShortInterestDeltas {
   peakPct: number | null;
   peakDate: Date | null;
   latestPoint?: DailyShortPoint;
+  withheld30d?: ComparisonReason;
 }
 
 /**
@@ -71,44 +59,19 @@ export async function getShortInterestDeltas(
 
   const latestPoint = series.at(-1);
   if (!latestPoint) return empty;
-  const points: Point[] = series.map((p) => ({ date: reportDate(p), pct: p.pct }));
-  const latest = { date: reportDate(latestPoint), pct: latestPoint.pct };
-
-  const delta = (days: number): number | null => {
-    const prev = valueAtOrBefore(
-      points,
-      new Date(latest.date.getTime() - days * 86400000),
-    );
-    // A window that resolves to the latest point itself has no history behind
-    // it — reporting "0.00 pp" there would be a fabricated fact.
-    if (prev === null) return null;
-    return latest.pct - prev;
-  };
-
-  let peak = latest;
-  for (const p of points) if (p.pct > peak.pct) peak = p;
+  const thirty = trailingComparison(stockCode, series, 30);
+  let peak = latestPoint;
+  for (const p of series) if (p.pct > peak.pct) peak = p;
 
   return {
-    change7d: delta(7),
-    change30d: delta(30),
-    change90d: delta(90),
+    change7d: trailingComparison(stockCode, series, 7).change,
+    change30d: thirty.change,
+    change90d: trailingComparison(stockCode, series, 90).change,
+    ...(thirty.reason ? { withheld30d: thirty.reason } : {}),
     peakPct: peak.pct,
-    peakDate: peak.date,
+    peakDate: reportDate(peak),
     latestPoint,
   };
-}
-
-/** "+0.42 percentage points" / "0.42 percentage points" (unsigned magnitude). */
-function pp(value: number): string {
-  const abs = Math.abs(value);
-  return `${abs.toFixed(2)} percentage point${abs === 1 ? "" : "s"}`;
-}
-
-/** Directional phrase for a delta; null when the move is inside the noise band. */
-function movePhrase(value: number): string {
-  if (value > 0.05) return `risen ${pp(value)}`;
-  if (value < -0.05) return `fallen ${pp(value)}`;
-  return "been broadly flat";
 }
 
 function fmtMonthYear(date: Date): string {
@@ -185,8 +148,8 @@ export function ShortInterestSummary({
         : null;
 
   const trendSentence = primary
-    ? `Over the past ${primary.days} days that figure has ${movePhrase(primary.value)}${
-        secondary ? `, and over ${secondary.days} days it has ${movePhrase(secondary.value)}` : ""
+    ? `Over the past ${primary.days} days that figure has ${describeShortMove(primary.value)}${
+        secondary ? `, and over ${secondary.days} days it has ${describeShortMove(secondary.value)}` : ""
       }.`
     : null;
 
@@ -212,6 +175,7 @@ export function ShortInterestSummary({
       <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
         <span className="text-foreground">{lead}</span>
         {trendSentence ? ` ${trendSentence}` : ""}
+        {deltas.withheld30d ? ` ${comparisonNote(deltas.withheld30d, "30-day")}` : ""}
         {peakSentence ? ` ${peakSentence}` : ""}
         {` ${closing}`}
       </p>

@@ -30,10 +30,10 @@ test.describe('Homepage', () => {
 
   test('should show top shorted stocks table', async ({ page }) => {
     // Check table container exists
-    await expect(page.locator('[data-testid="stocks-table"]').or(page.locator('table'))).toBeVisible();
+    await expect(page.locator('[data-testid="stocks-table"]').or(page.locator('table:visible'))).toBeVisible();
     
     // Wait for data to load
-    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('table:visible tbody tr').first()).toBeVisible({ timeout: 15000 });
     
     // Check table headers are present and visible
     await expect(page.getByRole('columnheader', { name: /product code|code|symbol/i })).toBeVisible();
@@ -41,10 +41,10 @@ test.describe('Homepage', () => {
     await expect(page.getByRole('columnheader', { name: /short position|short %/i })).toBeVisible();
     
     // Verify we have multiple rows of data
-    await expect(page.locator('table tbody tr')).toHaveCount(10, { timeout: 10000 });
+    await expect(page.locator('table:visible tbody tr')).toHaveCount(10, { timeout: 10000 });
     
     // Check that first row contains actual data
-    const firstRow = page.locator('table tbody tr').first();
+    const firstRow = page.locator('table:visible tbody tr').first();
     await expect(firstRow.locator('td')).toHaveCount(4, { timeout: 5000 }); // Assuming 4 columns
     
     // Verify stock codes are properly formatted (e.g., 3-4 letters)
@@ -54,7 +54,7 @@ test.describe('Homepage', () => {
 
   test('should allow filtering stocks by period', async ({ page }) => {
     // Wait for initial data to load
-    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('table:visible tbody tr').first()).toBeVisible({ timeout: 15000 });
     
     // Find period selector (could be select, combobox, or button group)
     const periodSelectors = [
@@ -82,7 +82,7 @@ test.describe('Homepage', () => {
             await option.selector.click();
             
             // Verify table updates with new data
-            await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+            await expect(page.locator('table:visible tbody tr').first()).toBeVisible({ timeout: 15000 });
             
             // Wait for any loading states to complete
             await page.waitForTimeout(1000);
@@ -101,10 +101,10 @@ test.describe('Homepage', () => {
 
   test('should navigate to stock detail page when clicking stock row', async ({ page }) => {
     // Wait for table to load completely
-    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('table:visible tbody tr').first()).toBeVisible({ timeout: 15000 });
     
     // Get the stock code from the first row for validation
-    const firstRow = page.locator('table tbody tr').first();
+    const firstRow = page.locator('table:visible tbody tr').first();
     const stockCode = await firstRow.locator('td').first().textContent();
     
     // Click first stock row
@@ -136,7 +136,7 @@ test.describe('Homepage', () => {
     // Loading should either be present initially or table should be visible
     await Promise.race([
       expect(loadingIndicator).toBeVisible(),
-      expect(page.locator('table tbody tr').first()).toBeVisible()
+      expect(page.locator('table:visible tbody tr').first()).toBeVisible()
     ]);
   });
 
@@ -152,7 +152,7 @@ test.describe('Homepage', () => {
     // Table should be visible or have mobile-specific layout
     await expect(
       page.locator('[data-testid="stocks-table"]')
-        .or(page.locator('table'))
+        .or(page.locator('table:visible'))
         .or(page.locator('[data-testid="mobile-stocks-list"]'))
     ).toBeVisible();
     
@@ -182,7 +182,7 @@ test.describe('Homepage', () => {
     }
     
     // Verify content adapts to mobile layout
-    const table = page.locator('table');
+    const table = page.locator('table:visible');
     if (await table.isVisible()) {
       // Table should be scrollable horizontally on mobile if needed
       const tableContainer = table.locator('..');
@@ -252,17 +252,17 @@ test.describe('Homepage', () => {
     await page.reload();
     
     // Verify data loads for different periods
-    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('table:visible tbody tr').first()).toBeVisible({ timeout: 15000 });
     
     // Test 1 month period
     await apiMock.mockTopShorts('1m');
     await page.reload();
-    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('table:visible tbody tr').first()).toBeVisible({ timeout: 15000 });
     
     // Test 6 month period
     await apiMock.mockTopShorts('6m');
     await page.reload();
-    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('table:visible tbody tr').first()).toBeVisible({ timeout: 15000 });
   });
 
   test('should show loading states correctly', async ({ page }) => {
@@ -279,7 +279,7 @@ test.describe('Homepage', () => {
     ).toBeVisible({ timeout: 2000 });
     
     // Eventually should show content
-    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('table:visible tbody tr').first()).toBeVisible({ timeout: 10000 });
   });
 
   test('should handle API errors gracefully', async ({ page }) => {
@@ -302,7 +302,7 @@ test.describe('Homepage', () => {
   });
 
   test('should display data last updated timestamp', async ({ page }) => {
-    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('table:visible tbody tr').first()).toBeVisible({ timeout: 15000 });
     
     // Look for timestamp information
     const timestampSelectors = [
@@ -328,7 +328,7 @@ test.describe('Homepage', () => {
   });
 
   test('should support keyboard navigation', async ({ page }) => {
-    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('table:visible tbody tr').first()).toBeVisible({ timeout: 15000 });
     
     // Test tab navigation
     await page.keyboard.press('Tab');
@@ -338,7 +338,7 @@ test.describe('Homepage', () => {
     await expect(focusedElement).toBeVisible();
     
     // Test navigation through table rows
-    const firstRow = page.locator('table tbody tr').first();
+    const firstRow = page.locator('table:visible tbody tr').first();
     await firstRow.focus();
     
     // Press Enter to navigate to stock detail
@@ -349,7 +349,7 @@ test.describe('Homepage', () => {
   });
 
   test('should show percentage changes with proper formatting', async ({ page }) => {
-    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('table:visible tbody tr').first()).toBeVisible({ timeout: 15000 });
     
     // Look for percentage columns
     const percentageCells = page.locator('td').filter({ hasText: /%/ });
@@ -377,7 +377,7 @@ test.describe('Homepage', () => {
     
     // Verify layout adapts to tablet
     await expect(page.locator('nav')).toBeVisible();
-    await expect(page.locator('table')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('table:visible')).toBeVisible({ timeout: 15000 });
     
     // Both treemap and table should be visible on tablet
     await expect(
@@ -385,7 +385,7 @@ test.describe('Homepage', () => {
     ).toBeVisible({ timeout: 15000 });
     
     // Table should be readable without horizontal scroll on tablet
-    const table = page.locator('table');
+    const table = page.locator('table:visible');
     const tableContainer = table.locator('..');
     
     if (await table.isVisible()) {
