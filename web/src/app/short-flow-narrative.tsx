@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { getTopShortsData } from "~/app/actions/getTopShorts";
 import { formatCompanyName } from "~/@/lib/company-name";
+import {
+  homepageShortMovers,
+  weeklyComparisonNote,
+  type HomepageShortMover,
+  type UncomparedHomepageStock,
+} from "~/@/lib/homepage-short-movers";
 import { latestAsicDataDate } from "~/@/components/home/asic-data-freshness";
 
 /**
@@ -15,20 +21,13 @@ import { latestAsicDataDate } from "~/@/components/home/asic-data-freshness";
  * Server component, no client JS. Renders nothing if the data is unusable.
  */
 
-type Mover = {
-  code: string;
-  name: string;
-  percent: number;
-  change: number;
-};
-
 const DATE_FORMAT = new Intl.DateTimeFormat("en-AU", {
   day: "numeric",
   month: "long",
   timeZone: "Australia/Sydney",
 });
 
-function StockPhrase({ stock, verbose }: { stock: Mover; verbose: boolean }) {
+function StockPhrase({ stock, verbose }: { stock: HomepageShortMover; verbose: boolean }) {
   const direction = stock.change > 0 ? "up" : "down";
   const magnitude = Math.abs(stock.change).toFixed(2);
   return (
@@ -48,7 +47,7 @@ function StockPhrase({ stock, verbose }: { stock: Mover; verbose: boolean }) {
   );
 }
 
-function joinPhrases(stocks: Mover[], verbose: boolean) {
+function joinPhrases(stocks: HomepageShortMover[], verbose: boolean) {
   return stocks.map((stock, i) => (
     <span key={stock.code}>
       {i > 0 && (i === stocks.length - 1 ? " and " : ", ")}
@@ -58,28 +57,22 @@ function joinPhrases(stocks: Mover[], verbose: boolean) {
 }
 
 export async function ShortFlowNarrative() {
-  let building: Mover[] = [];
-  let covering: Mover[] = [];
+  let building: HomepageShortMover[] = [];
+  let covering: HomepageShortMover[] = [];
+  let uncompared: UncomparedHomepageStock[] = [];
   let asOf: Date | null = null;
 
   try {
     const data = await getTopShortsData("1w", 50, 0);
     asOf = latestAsicDataDate(data?.timeSeries);
-    const movers: Mover[] = (data?.timeSeries ?? [])
-      .filter((ts) => ts.latestShortPosition > 0 && ts.points.length >= 2)
-      .map((ts) => {
-        const first = ts.points[0];
-        const last = ts.points[ts.points.length - 1];
-        return {
-          code: ts.productCode,
-          name:
-            formatCompanyName(ts.name, ts.productCode) || ts.productCode,
-          percent: ts.latestShortPosition,
-          change:
-            first && last ? last.shortPosition - first.shortPosition : 0,
-        };
-      })
-      .filter((s) => Math.abs(s.change) > 0.05)
+    const comparisons = homepageShortMovers(data?.timeSeries);
+    uncompared = comparisons.uncompared;
+    const movers = comparisons.comparable
+      .filter((stock) => Math.abs(stock.change) > 0.05)
+      .map((stock) => ({
+        ...stock,
+        name: formatCompanyName(stock.name, stock.code) || stock.code,
+      }))
       .sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
 
     building = movers.filter((m) => m.change > 0).slice(0, 3);
@@ -88,8 +81,9 @@ export async function ShortFlowNarrative() {
     return null;
   }
 
-  // Prose with only one side reads like a data glitch; require both.
-  if (building.length === 0 || covering.length === 0) return null;
+  // Keep the existing two-sided mover narrative, or show only the comparison note.
+  const hasMovers = building.length > 0 && covering.length > 0;
+  if (!hasMovers && uncompared.length === 0) return null;
 
   const dateline = asOf ? ` to ${DATE_FORMAT.format(asOf)}` : "";
 
@@ -99,18 +93,29 @@ export async function ShortFlowNarrative() {
         Where Short Sellers Are Building and Covering
       </h2>
       <div className="mt-2 max-w-3xl space-y-3 text-sm text-muted-foreground">
-        <p>
-          Over the past week of ASIC short position data{dateline}, short
-          sellers built their largest new positions in {joinPhrases(building, true)}
-          . Rising short interest signals growing bearish conviction against a
-          stock among hedge funds and institutional investors.
-        </p>
-        <p>
-          On the other side of the ledger, shorts covered most heavily in{" "}
-          {joinPhrases(covering, true)}. Falling short interest can mean the
-          bear case has played out — or that short sellers are locking in
-          profits and reducing exposure.
-        </p>
+        {uncompared.map((stock) => (
+          <p key={stock.code}>
+            <Link
+              href={`/shorts/${stock.code}`}
+              className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
+            >
+              {formatCompanyName(stock.name, stock.code) || stock.code}
+            </Link>{" "}
+            ({stock.code}) last reported {stock.percent.toFixed(2)}% short interest.{" "}
+            {weeklyComparisonNote(stock)}
+          </p>
+        ))}
+        {hasMovers && (
+          <>
+            <p>
+              Over the past week of ASIC short position data{dateline}, reported
+              short interest rose most in {joinPhrases(building, true)}.
+            </p>
+            <p>
+              Reported short interest fell most in {joinPhrases(covering, true)}.
+            </p>
+          </>
+        )}
         <p>
           Track every position change in the{" "}
           <Link
