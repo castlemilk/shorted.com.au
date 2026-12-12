@@ -90,6 +90,10 @@ export const MIN_API_REQUESTS = 200;
 
 export const WINDOW_HOURS = 24;
 
+// How many failing path/status rows to fetch, and how many to print.
+export const PATH_ROWS = 100;
+export const PATH_REPORT_ROWS = 10;
+
 // ---------------------------------------------------------------------------
 
 /** ISO-8601 seconds, which is what the Cloudflare `Time` scalar accepts. */
@@ -105,6 +109,11 @@ export function buildQuery() {
     // Frontend 5xx, broken down by user-agent so probes can be subtracted.
     `frontend5xx:httpRequestsAdaptiveGroups(limit:200,filter:{${base},clientRequestHTTPHost_in:${feHosts},edgeResponseStatus_geq:500,edgeResponseStatus_leq:599},orderBy:[count_DESC])` +
     "{count dimensions{userAgent}}" +
+    // Where the frontend 5xx land, so an alert names the failing pages
+    // instead of only a rate. Reporting only: the alarm still uses the
+    // user-agent rows above, which is where probes are subtracted.
+    `frontend5xxPaths:httpRequestsAdaptiveGroups(limit:${PATH_ROWS},filter:{${base},clientRequestHTTPHost_in:${feHosts},edgeResponseStatus_geq:500,edgeResponseStatus_leq:599},orderBy:[count_DESC])` +
+    "{count dimensions{clientRequestPath edgeResponseStatus}}" +
     // Frontend denominator.
     `frontendAll:httpRequestsAdaptiveGroups(limit:1,filter:{${base},clientRequestHTTPHost_in:${feHosts}})` +
     "{count}" +
@@ -206,6 +215,7 @@ export function summarize(zone) {
     .reduce((n, r) => n + r.count, 0);
 
   return {
+    ...failingPages(zone),
     frontendRequests: zone.frontendAll?.[0]?.count ?? 0,
     frontend5xxTotal,
     frontend5xxProbes,
@@ -215,6 +225,36 @@ export function summarize(zone) {
     apiPost5xx,
     mcpStreamTimeouts,
     probeRequests,
+  };
+}
+
+/**
+ * Group the frontend 5xx by page and by site section (the first path
+ * segment, so /shorts/BHP and /shorts/CBA both count toward /shorts), and
+ * list the user-agents behind the genuine ones. Probe rows are included in
+ * the path rows: Cloudflare cannot subtract them per path.
+ */
+export function failingPages(zone) {
+  const pathRows = zone.frontend5xxPaths || [];
+  const sections = new Map();
+  for (const r of pathRows) {
+    const path = r.dimensions?.clientRequestPath || "(unknown)";
+    const section = path.startsWith("/") ? "/" + (path.split("/")[1] || "") : path;
+    sections.set(section, (sections.get(section) || 0) + r.count);
+  }
+  const userAgents = (zone.frontend5xx || [])
+    .filter((r) => !isProbeUA(r.dimensions?.userAgent))
+    .map((r) => ({ userAgent: r.dimensions?.userAgent || "(none)", count: r.count }));
+  return {
+    failingPaths: pathRows.map((r) => ({
+      path: r.dimensions?.clientRequestPath || "(unknown)",
+      status: Number(r.dimensions?.edgeResponseStatus),
+      count: r.count,
+    })),
+    failingSections: [...sections]
+      .map(([section, count]) => ({ section, count }))
+      .sort((a, b) => b.count - a.count),
+    failingUserAgents: userAgents,
   };
 }
 
@@ -310,6 +350,19 @@ export async function run({
 
   for (const v of violations) {
     out.log([v.check, v.source, v.detail].join("\t"));
+  }
+
+  if (summary.frontend5xxTotal > 0) {
+    const top = (rows) => rows.slice(0, PATH_REPORT_ROWS);
+    const shown = summary.failingPaths.reduce((n, r) => n + r.count, 0);
+    out.log(`frontend 5xx by section (top ${PATH_ROWS} paths, ${shown} of ${summary.frontend5xxTotal} 5xx, probes included):`);
+    for (const r of top(summary.failingSections)) {
+      out.log(`  ${r.section}\t${r.count} (${fmt(pct(r.count, summary.frontend5xxTotal))})`);
+    }
+    out.log("frontend 5xx by page:");
+    for (const r of top(summary.failingPaths)) out.log(`  ${r.status}\t${r.path}\t${r.count}`);
+    out.log("genuine frontend 5xx by user-agent:");
+    for (const r of top(summary.failingUserAgents)) out.log(`  ${r.count}\t${r.userAgent}`);
   }
   return violations.length > 0 ? 1 : 0;
 }

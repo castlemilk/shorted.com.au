@@ -295,3 +295,52 @@ test("the probe check queries a shorter window than the error rates", () => {
   assert.ok(PROBE_WINDOW_HOURS < 24, "a 24h probe window guarantees a day-one false alarm");
   assert.match(buildQuery(), /probes:httpRequestsAdaptiveGroups\(limit:50,filter:\{datetime_geq:\$probeSince/);
 });
+
+// ---------------------------------------------------------------------------
+// failing pages — the alert names where the 5xx land, not only the rate
+// ---------------------------------------------------------------------------
+
+test("the query asks for frontend 5xx by path and status", () => {
+  assert.match(
+    buildQuery(),
+    /frontend5xxPaths:httpRequestsAdaptiveGroups\(limit:\d+,filter:\{[^}]*edgeResponseStatus_geq:500,edgeResponseStatus_leq:599\}[^{]*\{count dimensions\{clientRequestPath edgeResponseStatus\}\}/,
+  );
+});
+
+test("failing pages roll up by site section and keep probes out of the user-agent list", () => {
+  const zone = structuredClone(healthyZone());
+  zone.frontend5xx = [
+    { count: 900, dimensions: { userAgent: "Mozilla/5.0" } },
+    { count: 40, dimensions: { userAgent: "nginx-ssl early hints" } },
+  ];
+  zone.frontend5xxPaths = [
+    { count: 500, dimensions: { clientRequestPath: "/shorts/BHP", edgeResponseStatus: 500 } },
+    { count: 300, dimensions: { clientRequestPath: "/housing/nsw", edgeResponseStatus: 502 } },
+    { count: 140, dimensions: { clientRequestPath: "/shorts/CBA", edgeResponseStatus: 500 } },
+  ];
+  const s = summarize(zone);
+  assert.deepEqual(s.failingSections, [
+    { section: "/shorts", count: 640 },
+    { section: "/housing", count: 300 },
+  ]);
+  assert.deepEqual(s.failingPaths[1], { path: "/housing/nsw", status: 502, count: 300 });
+  assert.deepEqual(s.failingUserAgents, [{ userAgent: "Mozilla/5.0", count: 900 }]);
+});
+
+test("run prints the failing pages so the alert issue names them", async () => {
+  const zone = structuredClone(healthyZone());
+  zone.frontend5xx = [{ count: 4500, dimensions: { userAgent: "Mozilla/5.0" } }];
+  zone.frontend5xxPaths = [{ count: 4500, dimensions: { clientRequestPath: "/shorts/BHP", edgeResponseStatus: 500 } }];
+  const logs = [];
+  const fetchImpl = async () => ({ ok: true, json: async () => ({ data: { viewer: { zones: [zone] } } }) });
+  assert.equal(await run({ token: "t", fetchImpl, out: { log: (l) => logs.push(l) } }), 1);
+  const text = logs.join("\n");
+  assert.match(text, /\/shorts\t4500 \(100\.00%\)/);
+  assert.match(text, /500\t\/shorts\/BHP\t4500/);
+});
+
+test("a zone without path rows still evaluates, so the alarm never depends on the breakdown", () => {
+  const s = summarize(healthyZone());
+  assert.deepEqual(s.failingPaths, []);
+  assert.deepEqual(evaluate(s), []);
+});
