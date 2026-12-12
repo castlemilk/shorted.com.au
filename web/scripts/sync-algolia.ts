@@ -7,6 +7,8 @@
  *   
  * Environment variables required:
  *   - DATABASE_URL: PostgreSQL connection string
+ *   - DATABASE_CA_CERT: the database provider's CA certificate (PEM), needed
+ *     for a remote database whose chain Node's system store does not trust
  *   - ALGOLIA_APP_ID: Algolia Application ID
  *   - ALGOLIA_ADMIN_KEY: Algolia Admin API Key (write access)
  *   - ALGOLIA_INDEX: Index name (default: "stocks")
@@ -14,6 +16,7 @@
 
 import { algoliasearch } from 'algoliasearch';
 import pg from 'pg';
+import { pgTlsConfig, tlsFailureHint } from './pg-tls';
 
 const { Pool } = pg;
 
@@ -23,16 +26,7 @@ const ALGOLIA_ADMIN_KEY = process.env.ALGOLIA_ADMIN_KEY;
 const ALGOLIA_INDEX = process.env.ALGOLIA_INDEX || 'stocks';
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://admin:password@localhost:5438/shorts';
 
-/**
- * The production database only accepts TLS connections (since 2026-12-04 it
- * rejects plain ones with ESSLREQUIRED), while the local docker database has
- * no TLS. Use TLS for every non-local host. An sslmode in DATABASE_URL still
- * takes precedence, because node-postgres applies URL parameters last.
- */
-function useTls(connectionString: string): boolean {
-  const host = new URL(connectionString).hostname.replace(/^\[|\]$/g, '');
-  return !['localhost', '127.0.0.1', '::1'].includes(host);
-}
+const DATABASE_CA_CERT = process.env.DATABASE_CA_CERT;
 
 interface StockRecord {
   objectID: string;
@@ -80,10 +74,7 @@ function parseMarketCap(marketCap: string): number | null {
 async function fetchStocksFromDatabase(): Promise<StockRecord[]> {
   console.log('📦 Connecting to PostgreSQL...');
   
-  const pool = new Pool({
-    connectionString: DATABASE_URL,
-    ssl: useTls(DATABASE_URL),
-  });
+  const pool = new Pool(pgTlsConfig(DATABASE_URL, DATABASE_CA_CERT));
 
   try {
     // Join company-metadata with latest shorts data to get percentage_shorted
@@ -373,6 +364,8 @@ async function main(): Promise<void> {
     console.log(`   - Records: ${records.length}`);
   } catch (error) {
     console.error('\n❌ Sync failed:', error);
+    const hint = tlsFailureHint(error, Boolean(DATABASE_CA_CERT?.trim()));
+    if (hint) console.error(`   ${hint}`);
     process.exit(1);
   }
 }
