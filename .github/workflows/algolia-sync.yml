@@ -12,6 +12,11 @@ on:
         options:
           - production
           - preview
+      force_full_sync:
+        description: 'Force a full re-upload of all records, settings, and synonyms'
+        required: false
+        default: false
+        type: boolean
 
   # Trigger after daily sync completes
   workflow_run:
@@ -62,6 +67,7 @@ jobs:
           ALGOLIA_APP_ID: ${{ secrets.ALGOLIA_APP_ID }}
           ALGOLIA_ADMIN_KEY: ${{ secrets.ALGOLIA_ADMIN_KEY }}
           ALGOLIA_INDEX: stocks
+          ALGOLIA_FORCE_FULL_SYNC: ${{ github.event.inputs.force_full_sync || 'false' }}
         run: |
           echo "🔍 Syncing Algolia index..."
           echo "   Environment: ${{ github.event.inputs.environment || 'production' }}"
