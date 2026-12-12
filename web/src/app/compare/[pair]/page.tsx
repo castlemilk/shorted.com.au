@@ -10,6 +10,8 @@ import {
 } from "~/@/components/seo/breadcrumbs";
 import { loadStockOrFail } from "~/app/shorts/[stockCode]/stock-page-data";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { safeExternalHref } from "~/@/lib/safe-external-href";
+import { evaluatePairComparisonCaveats } from "~/@/lib/shorts/corporate-actions";
 
 type PageProps = {
   params: Promise<{ pair: string }>;
@@ -166,6 +168,12 @@ export default async function ComparePage({ params }: PageProps) {
   const moreShorted =
     pctA > pctB ? lo : pctB > pctA ? hi : null;
   const diffPct = Math.abs(pctA - pctB);
+  const pairCaveats = evaluatePairComparisonCaveats({
+    codeA: lo,
+    dateA: stockA.lastReportedDate,
+    codeB: hi,
+    dateB: stockB.lastReportedDate,
+  });
 
   const breadcrumbItems = [
     { label: "Compare", href: "/compare" },
@@ -282,6 +290,39 @@ export default async function ComparePage({ params }: PageProps) {
               </>
             )}
           </p>
+
+          {pairCaveats.length > 0 && (
+            <aside
+              aria-label="Comparison data caveats"
+              className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-muted-foreground space-y-1.5"
+            >
+              <p className="font-medium text-foreground">
+                Data continuity &amp; date alignment notice
+              </p>
+              {pairCaveats.map((caveat, idx) => {
+                const safeHref = safeExternalHref(caveat.sourceUrl);
+                return (
+                  <p key={`${caveat.kind}-${idx}`} className="leading-relaxed">
+                    {caveat.message}
+                    {safeHref && caveat.sourceLabel ? (
+                      <>
+                        {" "}
+                        <a
+                          href={safeHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline underline-offset-2 hover:text-foreground"
+                        >
+                          {caveat.sourceLabel}
+                        </a>
+                        .
+                      </>
+                    ) : null}
+                  </p>
+                );
+              })}
+            </aside>
+          )}
 
           <section
             aria-label="Side-by-side comparison"

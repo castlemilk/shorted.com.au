@@ -17,6 +17,8 @@ import {
   ItemListStructuredData,
 } from "~/@/components/seo/enhanced-structured-data";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
+import { CitationFootnotes } from "~/@/components/reports/citation-renderer";
+import { LinkifiedNarrative } from "~/@/components/reports/linkified-narrative";
 import { MoversTable } from "~/@/components/reports/movers-table";
 import { StatTile } from "~/@/components/reports/stat-tile";
 import { TopStocksTable } from "~/@/components/reports/top-stocks-table";
@@ -184,6 +186,13 @@ export default async function MonthlyReportPage({ params }: PageProps) {
   const faqs = enhanced?.faqs ?? [];
   const marketStats = enhanced?.marketStats;
   const industryBreakdown = enhanced?.industryBreakdown ?? [];
+  const validCodes = Array.from(
+    new Set([
+      ...displayTopStocks.map((s) => s.code),
+      ...risers.map((m) => m.code),
+      ...fallers.map((m) => m.code),
+    ]),
+  );
 
   const breadcrumbItems = [
     { label: "Reports", href: "/reports" },
@@ -291,6 +300,26 @@ export default async function MonthlyReportPage({ params }: PageProps) {
               {enhanced.summary}
             </p>
           )}
+          <p className="mt-4 text-xs text-muted-foreground">
+            By <span className="font-medium text-foreground">Shorted AI Research</span>{" "}
+            (AI-assisted narrative)
+            {" · "}
+            Reporting period: {monthTitle} ({data.dates.length} trading days)
+            {" · "}
+            Sourced from official ASIC short position reports (T+4 delay).{" "}
+            <Link href="/methodology" className="underline hover:no-underline">
+              Methodology
+            </Link>
+            {" · "}
+            <Link href="/disclaimer#report-corrections" className="underline hover:no-underline">
+              Corrections
+            </Link>
+            {" · "}
+            <Link href="/disclaimer" className="underline hover:no-underline">
+              Not financial advice
+            </Link>
+            .
+          </p>
         </section>
 
         {/* Stats */}
@@ -352,11 +381,19 @@ export default async function MonthlyReportPage({ params }: PageProps) {
               This Month&apos;s Analysis
             </h2>
             <p className="max-w-prose text-[15px] leading-7 text-foreground/90">
-              {enhanced.narrative.openingHook}
+              <LinkifiedNarrative
+                text={enhanced.narrative.openingHook}
+                validCodes={validCodes}
+                citations={enhanced.citations ?? []}
+              />
             </p>
             {enhanced.narrative.topAnalysis && (
               <p className="mt-4 max-w-prose text-[15px] leading-7 text-foreground/80">
-                {enhanced.narrative.topAnalysis}
+                <LinkifiedNarrative
+                  text={enhanced.narrative.topAnalysis}
+                  validCodes={validCodes}
+                  citations={enhanced.citations ?? []}
+                />
               </p>
             )}
           </section>
@@ -428,7 +465,11 @@ export default async function MonthlyReportPage({ params }: PageProps) {
               Movers Analysis
             </h2>
             <p className="max-w-prose text-[15px] leading-7 text-foreground/80">
-              {enhanced.narrative.moversAnalysis}
+              <LinkifiedNarrative
+                text={enhanced.narrative.moversAnalysis}
+                validCodes={validCodes}
+                citations={enhanced.citations ?? []}
+              />
             </p>
           </section>
         )}
@@ -443,7 +484,11 @@ export default async function MonthlyReportPage({ params }: PageProps) {
             )}
             {hasNarrative && enhanced.narrative.industryAnalysis && (
               <p className="mt-4 max-w-prose text-[15px] leading-7 text-foreground/80">
-                {enhanced.narrative.industryAnalysis}
+                <LinkifiedNarrative
+                  text={enhanced.narrative.industryAnalysis}
+                  validCodes={validCodes}
+                  citations={enhanced.citations ?? []}
+                />
               </p>
             )}
           </section>
@@ -456,9 +501,18 @@ export default async function MonthlyReportPage({ params }: PageProps) {
               Outlook
             </h2>
             <p className="max-w-prose text-[15px] leading-7 text-foreground/80">
-              {enhanced.narrative.outlook}
+              <LinkifiedNarrative
+                text={enhanced.narrative.outlook}
+                validCodes={validCodes}
+                citations={enhanced.citations ?? []}
+              />
             </p>
           </section>
+        )}
+
+        {/* Sources & Citations */}
+        {hasNarrative && (enhanced.citations?.length ?? 0) > 0 && (
+          <CitationFootnotes citations={enhanced.citations ?? []} />
         )}
 
         {/* FAQs */}
@@ -483,7 +537,15 @@ export default async function MonthlyReportPage({ params }: PageProps) {
           <p>
             Data sourced from ASIC short position reports (T+4 delayed).
             This report is for informational purposes only and does not constitute financial advice.
-            Short selling data may not reflect real-time market conditions.
+            Short selling data may not reflect real-time market conditions.{" "}
+            <Link href="/methodology" className="underline hover:no-underline">
+              Methodology
+            </Link>
+            {" · "}
+            <Link href="/disclaimer#report-corrections" className="underline hover:no-underline">
+              Report a correction
+            </Link>
+            .
           </p>
         </section>
       </div>

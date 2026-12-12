@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Download, LayoutTemplate, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { Check, Download, LayoutTemplate, RotateCcw, Share2, SlidersHorizontal } from "lucide-react";
 import { type DashboardConfig, type DashboardVariables } from "~/@/types/dashboard";
 import {
   DASHBOARD_PERIOD_OPTIONS,
@@ -35,6 +35,7 @@ export function DashboardVariablesBar({
 }: DashboardVariablesBarProps) {
   const [tickerDraft, setTickerDraft] = useState(variables.ticker ?? "");
   const [exporting, setExporting] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
 
   const commitTicker = (raw: string) => {
     const clean = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
@@ -63,6 +64,26 @@ export function DashboardVariablesBar({
       URL.revokeObjectURL(url);
     } finally {
       setExporting(false);
+    }
+  };
+
+  const handleCopyShareLink = async () => {
+    if (!exportableDashboard || typeof window === "undefined") return;
+    const { encodeShareableDashboard } = await import(
+      "~/@/lib/dashboard-portability"
+    );
+    const token = encodeShareableDashboard({
+      ...exportableDashboard,
+      variables,
+    });
+    if (!token) return;
+    const shareUrl = `${window.location.origin}/templates?share=${encodeURIComponent(token)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2000);
+    } catch {
+      window.prompt("Copy shareable dashboard link:", shareUrl);
     }
   };
 
@@ -175,18 +196,40 @@ export function DashboardVariablesBar({
 
       <div className="flex items-center gap-2">
         {exportableDashboard && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 px-2.5 text-xs"
-            disabled={exporting}
-            onClick={() => void handleExportYaml()}
-            title="Export portable YAML dashboard definition"
-          >
-            <Download className="h-3 w-3 mr-1" />
-            {exporting ? "Exporting…" : "Export YAML"}
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 px-2.5 text-xs"
+              onClick={() => void handleCopyShareLink()}
+              title="Copy read-only shareable link to this dashboard"
+            >
+              {shareCopied ? (
+                <>
+                  <Check className="h-3 w-3 mr-1 text-emerald-500" />
+                  Link copied
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3 w-3 mr-1" />
+                  Share link
+                </>
+              )}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 px-2.5 text-xs"
+              disabled={exporting}
+              onClick={() => void handleExportYaml()}
+              title="Export portable YAML dashboard definition"
+            >
+              <Download className="h-3 w-3 mr-1" />
+              {exporting ? "Exporting…" : "Export YAML"}
+            </Button>
+          </>
         )}
         {showTemplatesLink && (
           <Button

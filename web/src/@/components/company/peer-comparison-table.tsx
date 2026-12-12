@@ -145,19 +145,69 @@ export function PeerComparisonTable({
     0,
   );
 
+  const computeMedian = (vals: number[]): number | null => {
+    const clean = vals.filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+    if (clean.length === 0) return null;
+    const mid = Math.floor(clean.length / 2);
+    return clean.length % 2 === 1
+      ? clean[mid]!
+      : (clean[mid - 1]! + clean[mid]!) / 2;
+  };
+
+  const peerMedianShort = computeMedian(data.peers.map((p) => p.shortPositionPercent));
+  const peerMedianPe = computeMedian(data.peers.map((p) => p.peRatio));
+  const peerMedianCap = computeMedian(data.peers.map((p) => p.marketCap));
+  const peerMedianDiv = computeMedian(data.peers.map((p) => p.dividendYield));
+  const subjectShort = data.subject?.shortPositionPercent ?? 0;
+  const subjectPe = data.subject?.peRatio ?? 0;
+  const shortDeltaVsPeers =
+    peerMedianShort !== null && subjectShort > 0
+      ? subjectShort - peerMedianShort
+      : null;
+  const peRatioVsPeers =
+    peerMedianPe !== null && subjectPe > 0 ? (subjectPe / peerMedianPe - 1) * 100 : null;
+  const subjectCodeUpper = (data.subject?.stockCode ?? stockCode).toUpperCase();
+
   return (
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="text-lg flex items-center gap-2">
           <GitCompare className="h-5 w-5" />
-          Peer comparison
+          Peer Valuation &amp; Short Comparison
         </CardTitle>
         <CardDescription>
           {data.peers.length} largest {industry} peer
           {data.peers.length !== 1 ? "s" : ""} by market cap
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-3">
+        {(shortDeltaVsPeers !== null || peRatioVsPeers !== null) && (
+          <div className="flex flex-wrap gap-2 text-xs">
+            {shortDeltaVsPeers !== null && peerMedianShort !== null && (
+              <Badge
+                variant="outline"
+                className={cn(
+                  "font-mono tabular-nums",
+                  shortDeltaVsPeers > 0.5
+                    ? "border-red-500/30 text-red-600 dark:text-red-400"
+                    : shortDeltaVsPeers < -0.5
+                      ? "border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
+                      : "text-muted-foreground",
+                )}
+              >
+                Short %: {shortDeltaVsPeers >= 0 ? "+" : ""}
+                {shortDeltaVsPeers.toFixed(2)}pp vs peer median (
+                {peerMedianShort.toFixed(2)}%)
+              </Badge>
+            )}
+            {peRatioVsPeers !== null && peerMedianPe !== null && (
+              <Badge variant="outline" className="font-mono tabular-nums text-muted-foreground">
+                P/E: {peRatioVsPeers >= 0 ? "+" : ""}
+                {peRatioVsPeers.toFixed(0)}% vs peer median ({peerMedianPe.toFixed(1)}x)
+              </Badge>
+            )}
+          </div>
+        )}
         <Table>
           <TableHeader>
             <TableRow>
@@ -200,13 +250,20 @@ export function PeerComparisonTable({
                         >
                           {stock.stockCode}
                         </Link>
-                        {stock.isSubject && (
+                        {stock.isSubject ? (
                           <Badge
                             variant="outline"
                             className="px-1.5 py-0 text-[10px] font-medium"
                           >
                             This stock
                           </Badge>
+                        ) : (
+                          <Link
+                            href={`/compare/${[subjectCodeUpper, stock.stockCode.toUpperCase()].sort().join("-vs-").toLowerCase()}`}
+                            className="text-[10px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                          >
+                            Compare
+                          </Link>
                         )}
                       </div>
                       <div className="max-w-[110px] truncate text-xs text-muted-foreground sm:max-w-[200px]">
@@ -266,6 +323,34 @@ export function PeerComparisonTable({
                 </TableCell>
               </TableRow>
             ))}
+            {(peerMedianShort !== null ||
+              peerMedianCap !== null ||
+              peerMedianPe !== null) && (
+              <TableRow className="border-t-2 bg-muted/30 text-xs font-medium text-muted-foreground">
+                <TableCell>Peer median ({industry})</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {peerMedianShort !== null
+                    ? `${peerMedianShort.toFixed(2)}%`
+                    : NOT_HELD}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {NOT_HELD}
+                </TableCell>
+                <TableCell className="text-right tabular-nums hidden sm:table-cell">
+                  {peerMedianCap !== null
+                    ? formatMarketCap(peerMedianCap)
+                    : NOT_HELD}
+                </TableCell>
+                <TableCell className="text-right tabular-nums hidden md:table-cell">
+                  {peerMedianPe !== null ? peerMedianPe.toFixed(1) : NOT_HELD}
+                </TableCell>
+                <TableCell className="text-right tabular-nums hidden md:table-cell">
+                  {peerMedianDiv !== null
+                    ? `${peerMedianDiv.toFixed(2)}%`
+                    : NOT_HELD}
+                </TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
       </CardContent>

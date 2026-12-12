@@ -18,6 +18,7 @@ import { extractReverseDcfSeed } from "~/@/lib/valuation/reverse-dcf";
 import { computeCashRunway } from "~/@/lib/valuation/cash-runway";
 import { ReverseDcfCard } from "~/@/components/valuation/reverse-dcf-card";
 import { CashRunwayCard } from "~/@/components/valuation/cash-runway-card";
+import { AnalystTearSheetExport } from "~/@/components/valuation/analyst-tear-sheet-export";
 import { loadStockOrFail } from "../stock-page-data";
 import { STOCK_CODE_PATTERN } from "../stock-page-shared";
 
@@ -118,6 +119,21 @@ export default async function FinancialsPage({ params }: PageProps) {
         models={
           dcfSeed !== null || cashRunway !== null ? (
             <>
+              <AnalystTearSheetExport
+                data={{
+                  stockCode: code,
+                  companyName,
+                  industry: stock.industry || stock.gicsSector || null,
+                  lastReportedDate: stock.lastReportedDate || null,
+                  percentageShorted: stock.percentageShorted ?? null,
+                  reportedShortPositions: stock.reportedShortPositions ?? null,
+                  daysToCover: stock.daysToCover ?? null,
+                  sharePriceAud: dcfSeed?.sharePriceAud ?? stock.finalClose ?? null,
+                  marketCapAud: dcfSeed?.marketCapAud ?? stock.marketCap ?? null,
+                  dcfSeed,
+                  cashRunway,
+                }}
+              />
               {dcfSeed ? <ReverseDcfCard seed={dcfSeed} /> : null}
               {cashRunway ? (
                 <CashRunwayCard stockCode={code} summary={cashRunway} />

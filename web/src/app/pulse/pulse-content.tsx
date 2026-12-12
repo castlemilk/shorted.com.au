@@ -23,6 +23,14 @@ import { eyebrow, pageTitle } from "~/@/lib/typography";
 import { type TopPageData } from "~/app/actions/top/getTopPageData";
 import { type IndustryStats } from "~/app/actions/industry/getIndustryData";
 import { type MarketMoveView } from "~/@/lib/market-moves/view";
+import {
+  findCorporateActionForCode,
+  isDeferredSettlementCode,
+} from "~/@/lib/shorts/corporate-actions";
+import {
+  PulseCommunityStrip,
+  type PulseCommunityCandidate,
+} from "./pulse-community-strip";
 
 export interface PulseBattlegroundItem {
   code: string;
@@ -58,9 +66,41 @@ export function PulseContent({
   marketMoves,
 }: PulseContentProps) {
   const asOf = formatAsOf(topData?.lastUpdated);
-  const gainers = topData?.movers.biggestGainers ?? [];
-  const losers = topData?.movers.biggestLosers ?? [];
-  const volatile = topData?.movers.mostVolatile ?? [];
+  const asOfIso = topData?.lastUpdated?.slice(0, 10) ?? null;
+  const isComparableMover = (code: string) =>
+    !isDeferredSettlementCode(code) &&
+    findCorporateActionForCode(code, asOfIso) === null;
+  const gainers = (topData?.movers.biggestGainers ?? []).filter((m) =>
+    isComparableMover(m.productCode),
+  );
+  const losers = (topData?.movers.biggestLosers ?? []).filter((m) =>
+    isComparableMover(m.productCode),
+  );
+  const volatile = (topData?.movers.mostVolatile ?? []).filter((m) =>
+    isComparableMover(m.productCode),
+  );
+  const communityCandidates: PulseCommunityCandidate[] = [];
+  const seenCommunity = new Set<string>();
+  for (const row of battlegrounds) {
+    if (!seenCommunity.has(row.code)) {
+      seenCommunity.add(row.code);
+      communityCandidates.push({
+        code: row.code,
+        name: row.name,
+        shortPct: row.shortPct,
+      });
+    }
+  }
+  for (const m of [...gainers, ...losers]) {
+    if (!seenCommunity.has(m.productCode)) {
+      seenCommunity.add(m.productCode);
+      communityCandidates.push({
+        code: m.productCode,
+        name: m.name,
+        shortPct: m.latestShortPosition,
+      });
+    }
+  }
   const topIndustries = [...industries]
     .filter((i) => i.stockCount > 0 && i.avgShortPercent > 0)
     .sort((a, b) => b.avgShortPercent - a.avgShortPercent)
@@ -160,27 +200,40 @@ export function PulseContent({
                   </CardHeader>
                   <CardContent className="divide-y">
                     {gainers.map((m) => (
-                      <Link
+                      <div
                         key={m.productCode}
-                        href={`/shorts/${m.productCode}`}
-                        prefetch={false}
-                        className="flex items-center justify-between py-2 text-sm hover:text-primary transition-colors"
+                        className="flex items-center justify-between gap-2 py-2 text-sm"
                       >
-                        <div className="min-w-0 pr-2">
+                        <Link
+                          href={`/shorts/${m.productCode}`}
+                          prefetch={false}
+                          className="min-w-0 flex-1 pr-2 hover:text-primary transition-colors"
+                        >
                           <span className="font-mono font-semibold">{m.productCode}</span>
                           <span className="ml-2 text-xs text-muted-foreground truncate">
                             {m.name}
                           </span>
-                        </div>
-                        <div className="shrink-0 text-right font-mono tabular-nums text-xs">
-                          <div className="font-semibold text-red-600 dark:text-red-400">
-                            +{m.change.toFixed(2)} pp
+                        </Link>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="text-right font-mono tabular-nums text-xs">
+                            <div className="font-semibold text-red-600 dark:text-red-400">
+                              +{m.change.toFixed(2)} pp
+                            </div>
+                            <div className="text-muted-foreground">
+                              {m.latestShortPosition.toFixed(2)}%
+                            </div>
                           </div>
-                          <div className="text-muted-foreground">
-                            {m.latestShortPosition.toFixed(2)}%
-                          </div>
+                          <Link
+                            href={`/alerts?stock=${encodeURIComponent(m.productCode)}&condition=short-interest-rises&threshold=1`}
+                            prefetch={false}
+                            aria-label={`Set alert for ${m.productCode}`}
+                            title={`Alert on ${m.productCode} short-interest rise`}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-primary transition-colors"
+                          >
+                            <Bell className="h-3.5 w-3.5" aria-hidden />
+                          </Link>
                         </div>
-                      </Link>
+                      </div>
                     ))}
                   </CardContent>
                 </Card>
@@ -200,27 +253,40 @@ export function PulseContent({
                   </CardHeader>
                   <CardContent className="divide-y">
                     {losers.map((m) => (
-                      <Link
+                      <div
                         key={m.productCode}
-                        href={`/shorts/${m.productCode}`}
-                        prefetch={false}
-                        className="flex items-center justify-between py-2 text-sm hover:text-primary transition-colors"
+                        className="flex items-center justify-between gap-2 py-2 text-sm"
                       >
-                        <div className="min-w-0 pr-2">
+                        <Link
+                          href={`/shorts/${m.productCode}`}
+                          prefetch={false}
+                          className="min-w-0 flex-1 pr-2 hover:text-primary transition-colors"
+                        >
                           <span className="font-mono font-semibold">{m.productCode}</span>
                           <span className="ml-2 text-xs text-muted-foreground truncate">
                             {m.name}
                           </span>
-                        </div>
-                        <div className="shrink-0 text-right font-mono tabular-nums text-xs">
-                          <div className="font-semibold text-emerald-600 dark:text-emerald-400">
-                            {m.change.toFixed(2)} pp
+                        </Link>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="text-right font-mono tabular-nums text-xs">
+                            <div className="font-semibold text-emerald-600 dark:text-emerald-400">
+                              {m.change.toFixed(2)} pp
+                            </div>
+                            <div className="text-muted-foreground">
+                              {m.latestShortPosition.toFixed(2)}%
+                            </div>
                           </div>
-                          <div className="text-muted-foreground">
-                            {m.latestShortPosition.toFixed(2)}%
-                          </div>
+                          <Link
+                            href={`/alerts?stock=${encodeURIComponent(m.productCode)}&condition=short-interest-above&threshold=${Math.max(1, Math.ceil(m.latestShortPosition + 1))}`}
+                            prefetch={false}
+                            aria-label={`Set alert for ${m.productCode}`}
+                            title={`Alert on ${m.productCode} short interest`}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-primary transition-colors"
+                          >
+                            <Bell className="h-3.5 w-3.5" aria-hidden />
+                          </Link>
                         </div>
-                      </Link>
+                      </div>
                     ))}
                   </CardContent>
                 </Card>
@@ -237,27 +303,40 @@ export function PulseContent({
                   </CardHeader>
                   <CardContent className="divide-y">
                     {volatile.map((m) => (
-                      <Link
+                      <div
                         key={m.productCode}
-                        href={`/shorts/${m.productCode}`}
-                        prefetch={false}
-                        className="flex items-center justify-between py-2 text-sm hover:text-primary transition-colors"
+                        className="flex items-center justify-between gap-2 py-2 text-sm"
                       >
-                        <div className="min-w-0 pr-2">
+                        <Link
+                          href={`/shorts/${m.productCode}`}
+                          prefetch={false}
+                          className="min-w-0 flex-1 pr-2 hover:text-primary transition-colors"
+                        >
                           <span className="font-mono font-semibold">{m.productCode}</span>
                           <span className="ml-2 text-xs text-muted-foreground truncate">
                             {m.name}
                           </span>
-                        </div>
-                        <div className="shrink-0 text-right font-mono tabular-nums text-xs">
-                          <div className="font-semibold">
-                            {m.latestShortPosition.toFixed(2)}%
+                        </Link>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="text-right font-mono tabular-nums text-xs">
+                            <div className="font-semibold">
+                              {m.latestShortPosition.toFixed(2)}%
+                            </div>
+                            <div className="text-muted-foreground">
+                              σ {m.volatility.toFixed(2)}
+                            </div>
                           </div>
-                          <div className="text-muted-foreground">
-                            σ {m.volatility.toFixed(2)}
-                          </div>
+                          <Link
+                            href={`/alerts?stock=${encodeURIComponent(m.productCode)}&condition=short-interest-rises&threshold=1`}
+                            prefetch={false}
+                            aria-label={`Set alert for ${m.productCode}`}
+                            title={`Alert on ${m.productCode} short-interest volatility`}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-primary transition-colors"
+                          >
+                            <Bell className="h-3.5 w-3.5" aria-hidden />
+                          </Link>
                         </div>
-                      </Link>
+                      </div>
                     ))}
                   </CardContent>
                 </Card>
@@ -332,9 +411,22 @@ export function PulseContent({
                               {row.shortPctChange4w.toFixed(2)}
                             </td>
                             <td className="px-4 py-2 text-right font-mono tabular-nums text-muted-foreground">
-                              {row.daysToCover > 0
-                                ? `${row.daysToCover.toFixed(1)}d`
-                                : "—"}
+                              <div className="inline-flex items-center justify-end gap-2">
+                                <span>
+                                  {row.daysToCover > 0
+                                    ? `${row.daysToCover.toFixed(1)}d`
+                                    : "—"}
+                                </span>
+                                <Link
+                                  href={`/alerts?stock=${encodeURIComponent(row.code)}&condition=short-interest-above&threshold=${Math.max(1, Math.ceil(row.shortPct + 1))}`}
+                                  prefetch={false}
+                                  aria-label={`Set alert for ${row.code}`}
+                                  title={`Set short-interest alert for ${row.code}`}
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-primary transition-colors"
+                                >
+                                  <Bell className="h-3.5 w-3.5" aria-hidden />
+                                </Link>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -388,15 +480,29 @@ export function PulseContent({
                             : ""}
                         </p>
                       </div>
-                      <Badge variant="secondary" className="font-mono tabular-nums shrink-0">
-                        {ind.avgShortPercent.toFixed(2)}% avg
-                      </Badge>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Badge variant="secondary" className="font-mono tabular-nums">
+                          {ind.avgShortPercent.toFixed(2)}% avg
+                        </Badge>
+                        <Link
+                          href={`/alerts?industry=${encodeURIComponent(ind.slug)}&condition=new-top-ten-entry`}
+                          prefetch={false}
+                          aria-label={`Set alert for ${ind.name}`}
+                          title={`Alert on new top-10 short entries in ${ind.name}`}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-primary transition-colors"
+                        >
+                          <Bell className="h-3.5 w-3.5" aria-hidden />
+                        </Link>
+                      </div>
                     </div>
                   ))}
                 </CardContent>
               </Card>
             )}
           </div>
+
+          {/* 2b. Most Discussed Shorted Stocks (Community Strip) */}
+          <PulseCommunityStrip candidates={communityCandidates} />
 
           {/* 3. Recent Observed Market Moves */}
           {notableMoves.length > 0 && (
@@ -439,19 +545,32 @@ export function PulseContent({
                             {move.companyName}
                           </span>
                         </div>
-                        {typeof move.changePct === "number" && (
-                          <span
-                            className={cn(
-                              "font-mono font-semibold tabular-nums shrink-0",
-                              move.changePct >= 0
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : "text-red-600 dark:text-red-400",
-                            )}
-                          >
-                            {move.changePct >= 0 ? "+" : ""}
-                            {move.changePct.toFixed(1)}%
-                          </span>
-                        )}
+                        <div className="flex items-center gap-2 shrink-0">
+                          {typeof move.changePct === "number" && (
+                            <span
+                              className={cn(
+                                "font-mono font-semibold tabular-nums",
+                                move.changePct >= 0
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : "text-red-600 dark:text-red-400",
+                              )}
+                            >
+                              {move.changePct >= 0 ? "+" : ""}
+                              {move.changePct.toFixed(1)}%
+                            </span>
+                          )}
+                          {move.stockCode && (
+                            <Link
+                              href={`/alerts?stock=${encodeURIComponent(move.stockCode)}&condition=short-interest-rises&threshold=1`}
+                              prefetch={false}
+                              aria-label={`Set alert for ${move.stockCode}`}
+                              title={`Set alert for ${move.stockCode}`}
+                              className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-primary transition-colors"
+                            >
+                              <Bell className="h-3.5 w-3.5" aria-hidden />
+                            </Link>
+                          )}
+                        </div>
                       </div>
                       <h3 className="text-sm font-medium leading-snug">
                         {move.headline}

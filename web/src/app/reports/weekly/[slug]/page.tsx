@@ -370,7 +370,8 @@ export default async function WeeklyReportPage({ params }: PageProps) {
             </p>
           )}
           <p className="mt-4 text-xs text-muted-foreground">
-            By <span className="font-medium text-foreground">Shorted AI Research</span>
+            By <span className="font-medium text-foreground">Shorted AI Research</span>{" "}
+            (AI-assisted narrative)
             {" · "}
             Source{" "}
             <a href={ASIC_REPORTS_URL} className="underline">
@@ -383,6 +384,10 @@ export default async function WeeklyReportPage({ params }: PageProps) {
             {" "}
             <a href="/methodology" className="underline hover:no-underline">
               Methodology
+            </a>
+            {" · "}
+            <a href="/disclaimer#report-corrections" className="underline hover:no-underline">
+              Corrections
             </a>
             {" · "}
             <a href="/disclaimer" className="underline hover:no-underline">

@@ -1,9 +1,14 @@
 import {
+  buildDcfSensitivityMatrix,
   computeDcfFairValue,
   extractReverseDcfSeed,
   solveImpliedGrowthRate,
 } from "../valuation/reverse-dcf";
 import { computeCashRunway } from "../valuation/cash-runway";
+import {
+  buildAnalystTearSheetCsv,
+  buildAnalystTearSheetMarkdown,
+} from "../valuation/tear-sheet";
 import {
   buildSqueezeScenarioMatrix,
   simulateShortSqueeze,
@@ -222,5 +227,74 @@ describe("short squeeze simulator & regime distribution", () => {
     expect(dist!.currentBucket).toBe("crowded");
     expect(dist!.histogram).toHaveLength(16);
     expect(dist!.histogram.some((b) => b.containsCurrent)).toBe(true);
+  });
+});
+
+describe("DCF sensitivity matrix & analyst tear-sheet exports", () => {
+  it("builds a 5x5 WACC x terminal growth sensitivity matrix centered on active settings", () => {
+    const fundamentals: StockFundamentals = {
+      stockCode: "CSL",
+      periods: [
+        makePeriod({
+          freeCashFlow: 200_000_000,
+          netDebt: 500_000_000,
+          sharesOutstanding: 100_000_000,
+        }),
+      ],
+      growth: null,
+      quality: null,
+      coverage: { status: "covered", lastAttemptAt: "", lastSuccessAt: "", sources: [] },
+      latestFiling: null,
+    };
+    const seed = extractReverseDcfSeed({
+      stockCode: "CSL",
+      fundamentals,
+      stock: { finalClose: 45, marketCap: 4_500_000_000 },
+      rbaCashRatePct: 4.1,
+      rbaAsOf: "2026-11",
+    });
+
+    const matrix = buildDcfSensitivityMatrix({
+      seed,
+      growthRatePct: 10,
+      centerWaccPct: 9.5,
+      centerTerminalGrowthPct: 2.5,
+    });
+    expect(matrix).not.toBeNull();
+    expect(matrix!.waccSteps).toEqual([8, 8.75, 9.5, 10.25, 11]);
+    expect(matrix!.terminalGrowthSteps).toEqual([1.5, 2, 2.5, 3, 3.5]);
+    expect(matrix!.rows[2]![2]!.isActive).toBe(true);
+    // Lower WACC yields strictly higher fair value per share than higher WACC
+    expect(matrix!.rows[0]![2]!.fairValuePerShare!).toBeGreaterThan(
+      matrix!.rows[4]![2]!.fairValuePerShare!,
+    );
+
+    const md = buildAnalystTearSheetMarkdown({
+      stockCode: "CSL",
+      companyName: "CSL Limited",
+      industry: "Health Care",
+      lastReportedDate: "2026-12-07",
+      percentageShorted: 1.25,
+      reportedShortPositions: 6_000_000,
+      daysToCover: 2.3,
+      sharePriceAud: 45,
+      marketCapAud: 4_500_000_000,
+      dcfSeed: seed,
+      cashRunway: computeCashRunway(fundamentals),
+    });
+    expect(md).toContain("# CSL Limited (ASX:CSL)");
+    expect(md).toContain("Reverse-DCF Expectations");
+    expect(md).toContain("| Bear |");
+    expect(md).toContain("ASIC short position reports (T+4");
+
+    const csv = buildAnalystTearSheetCsv({
+      stockCode: "CSL",
+      companyName: "CSL Limited",
+      percentageShorted: 1.25,
+      dcfSeed: seed,
+    });
+    expect(csv.split("\n")[0]).toBe("Metric,Value");
+    expect(csv).toContain("Stock Code,CSL");
+    expect(csv).toContain("Short Interest (%),1.25");
   });
 });

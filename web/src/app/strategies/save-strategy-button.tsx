@@ -3,7 +3,7 @@
 import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
 
-import { Button } from "~/@/components/ui/button";
+import { cn } from "~/@/lib/utils";
 import { strategyCapabilityEnabled } from "~/@/lib/strategies/capabilities";
 import {
   listSavedStrategies,
@@ -99,20 +99,24 @@ function SaveControl({
 
   return (
     <div className="flex flex-col items-start gap-1">
-      <Button
+      <button
         type="button"
-        variant={saved ? "secondary" : "outline"}
-        size="sm"
         aria-pressed={saved}
         disabled={pending}
         onClick={() => void toggle()}
+        className={cn(
+          "inline-flex h-8 items-center justify-center whitespace-nowrap rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+          saved
+            ? "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80"
+            : "border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground",
+        )}
       >
         {/* The accessible name starts with the visible label, so a speech user who says
             the label reaches the control (WCAG 2.5.3). The name is the label and the
             strategy; the pressed state carries the saved state. */}
         {saved ? "Saved" : "Save"}
         <span className="sr-only"> {strategyName}</span>
-      </Button>
+      </button>
       {message === "limit" ? (
         <p role="status" className="text-xs text-muted-foreground">
           {LIMIT_COPY}
