@@ -1,3 +1,4 @@
+import { ASIC_COPYRIGHT_URL } from "~/@/lib/seo/asic-source";
 import { type Metadata } from "next";
 import Link from "next/link";
 
@@ -15,7 +16,7 @@ const PATH = "/docs/data-licence";
 const URL = `${siteConfig.url}${PATH}`;
 const TITLE = "Data licence and bulk access";
 const DESCRIPTION =
-  "How to use Shorted's ASX short position, ownership, housing and economy data at volume: the API, the MCP server, the open data downloads, and the crawl policy that sends scrapers here.";
+  "How to use Shorted's ASX short position, ownership, housing and economy data at volume: the API, the MCP server, dataset sources, and the crawl policy that sends scrapers here.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -36,17 +37,22 @@ const ROUTES_IN = [
   {
     title: "The API",
     href: "/docs/api",
-    body: "Every dataset on the site, as JSON over HTTPS, with a key. Free keys have a monthly quota; paid plans raise it. Rate limits and quotas are published on the docs and enforced as published.",
+    body: "Consult the endpoint documentation for available fields, authentication, rate limits and usage quotas.",
   },
   {
     title: "The MCP server",
     href: "/docs/mcp.md",
-    body: "The same data as tools for Claude, ChatGPT and any Model Context Protocol client. Add the URL and the client does the rest: no key to paste, and signing in raises the limits.",
+    body: "See the MCP guide for supported tools and authentication.",
   },
   {
-    title: "Open data",
+    title: "Short position panel",
+    href: "/docs/api/get--v1-panel",
+    body: "GET /v1/panel provides metered access to short positions. Check the quota cost before requesting a range and check for a terminal error before using a streamed response.",
+  },
+  {
+    title: "Dataset sources",
     href: "/data",
-    body: "Bulk downloads of the ASIC short position series and the other public datasets, with their sources, update cadence and attribution line.",
+    body: "Browse the datasets and find their sources, suggested citations and API documentation.",
   },
   {
     title: "The feed",
@@ -76,9 +82,10 @@ export default function DataLicencePage() {
           <p className={eyebrow}>Documentation</p>
           <h1 className={pageTitle}>{TITLE}</h1>
           <p className={lede}>
-            Shorted publishes official ASIC short position data for every ASX
-            stock, who holds those stocks, Australian house prices and economic
-            series. All of it is available at volume without crawling the site.
+            Choose a documented access method and check the conditions for
+            the dataset you need. Section 13 of the{" "}
+            <Link href="/terms">terms of use</Link> requires a valid API token
+            for programmatic access.
           </p>
 
           <section aria-labelledby="why" className="not-prose mt-8">
@@ -140,24 +147,18 @@ export default function DataLicencePage() {
               Licence
             </h2>
             <p className="mt-3 text-muted-foreground">
-              The underlying figures come from public sources: ASIC short
-              position reports, ASX announcements, ABS and RBA statistics, state
-              valuer-general sales and the federal registers of interests. Each
-              dataset names its source and its update cadence on the open data
-              page. What Shorted adds (the enrichment, the derived series, the
-              reports and the editorial) is published under the{" "}
-              <Link href="/terms" prefetch={false} className="underline underline-offset-4">
-                terms of use
-              </Link>
-              . Reuse of the data needs attribution to Shorted.com.au and the
-              original source; the open data page gives the line to use.
+              <a href={ASIC_COPYRIGHT_URL} className="underline">ASIC’s copyright notice</a>{" "}
+              covers verbatim short selling position reporting data under CC BY 4.0
+              (item 10). Acknowledge ASIC’s ownership and follow its exclusions
+              and any specific notices. Credit Shorted.com.au when citing our work.
             </p>
             <p className="mt-3 text-muted-foreground">
-              AI systems may read and cite the public pages: the robots.txt
-              Content-Signal says so, and the crawl rules name the sections they
-              may read and ask for a five second delay between fetches. Training
-              on the site and bulk extraction go through the API or the open
-              data downloads, not the HTML.
+              The <a href="/openapi.json" className="underline">OpenAPI specification</a>{" "}
+              lists CC BY 4.0 for the specification. Check the relevant
+              provider’s terms for historical prices and
+              ASX Appendix 3Y filings. For Shorted’s derived series, commentary
+              and API, consult the <Link href="/terms" className="underline">terms of use</Link>.
+              Access to an endpoint does not establish redistribution or training rights.
             </p>
           </section>
 

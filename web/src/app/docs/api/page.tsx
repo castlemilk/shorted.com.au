@@ -64,7 +64,7 @@ export default async function ApiDocsIndex() {
             </div>
             <CardTitle>Authentication</CardTitle>
             <CardDescription>
-              Learn how to authenticate your requests using Bearer tokens or Session cookies.
+              Use a Bearer token for programmatic access.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -97,8 +97,9 @@ export default async function ApiDocsIndex() {
               </h3>
               <p className="text-sm text-muted-foreground leading-relaxed">
                 Include your API key in the <code>Authorization</code> header of your requests.
-                It is optional: every endpoint in this reference answers unauthenticated at the
-                anonymous tier. A token identifies you and raises your rate limits.
+                {" "}For programmatic access, use a valid token as required by{" "}
+                <Link href="/terms" className="underline">section 13 of the terms of use</Link>.
+                Anonymous responses are subject to per-IP limits and do not grant reuse rights.
               </p>
               <div className="bg-muted rounded-lg p-4 font-mono text-xs text-foreground border border-border">
                 Authorization: Bearer YOUR_API_KEY
@@ -120,9 +121,8 @@ export default async function ApiDocsIndex() {
               </h3>
               <p className="text-sm text-muted-foreground leading-relaxed">
                 Every one of the <strong>{surface.publicCount}</strong> endpoints in this
-                reference is <strong>public</strong> — callable without a token, at the
-                anonymous rate limit. This list is generated from the API&apos;s protobuf
-                definitions, so it cannot disagree with what the server enforces.
+                reference is <strong>public</strong>. This describes which methods the
+                service exposes. The reference is generated from the protobuf definitions.
               </p>
               <p className="text-sm text-muted-foreground leading-relaxed">
                 <strong>Private</strong> methods — account and billing operations such as

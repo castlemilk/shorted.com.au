@@ -1,3 +1,5 @@
+import { ASIC_COPYRIGHT_URL, ASIC_REPORTS_URL } from "~/@/lib/seo/asic-source";
+import { ASIC_DELAY, REPORTING_THRESHOLD } from "~/@/lib/stocks/short-explanations";
 import { type Metadata } from "next";
 import { cn } from "~/@/lib/utils";
 import { pageTitle, sectionTitle } from "~/@/lib/typography";
@@ -63,7 +65,7 @@ const articleSchema = {
     "Complete reference for how Shorted.com.au ingests, validates, and publishes ASIC short position data for ASX-listed securities.",
   url: `${siteConfig.url}/methodology`,
   datePublished: "2026-04-22",
-  dateModified: "2026-04-22",
+  dateModified: "2026-12-12",
   author: {
     "@type": "Organization",
     name: siteConfig.name,
@@ -83,14 +85,15 @@ const articleSchema = {
     name: "ASIC Short Position Reports",
     description:
       "Daily aggregated net short position reports for ASX-listed securities, published by the Australian Securities and Investments Commission (ASIC) under Regulatory Guide 196. Each record covers reported short positions, total product in issue, and the percentage of issued capital held short. Coverage begins 1 June 2010.",
-    url: "https://asic.gov.au/regulatory-resources/markets/short-selling/short-position-reports/",
+    url: ASIC_REPORTS_URL,
     creator: {
-      "@type": "GovernmentOrganization",
+      "@type": "Organization",
       name: "Australian Securities and Investments Commission",
       alternateName: "ASIC",
       url: "https://asic.gov.au",
     },
     temporalCoverage: "2010-06-01/..",
+    usageInfo: ASIC_COPYRIGHT_URL,
     license: "https://creativecommons.org/licenses/by/4.0/",
   },
   mainEntityOfPage: `${siteConfig.url}/methodology`,
@@ -120,7 +123,7 @@ export default function MethodologyPage() {
             name: "What is the T+4 delay on ASIC short position data?",
             acceptedAnswer: {
               "@type": "Answer",
-              text: "ASIC publishes short position data with a four trading day delay, mandated by Regulatory Guide 196. A position held at close of business on day T appears in ASIC's dataset on T+4. This delay is outside Shorted's control; every Shorted page shows the actual ASIC report date, not the date we received it.",
+              text: ASIC_DELAY,
             },
           },
           {
@@ -136,7 +139,7 @@ export default function MethodologyPage() {
             name: "What is the reporting threshold for ASIC short positions?",
             acceptedAnswer: {
               "@type": "Answer",
-              text: "Short positions are only reportable above 0.01% of a company's total issued capital or A$100,000, whichever is less. Positions below this threshold are not included in ASIC's published dataset and therefore do not appear on Shorted.",
+              text: REPORTING_THRESHOLD,
             },
           },
           {
@@ -168,7 +171,7 @@ export default function MethodologyPage() {
           </h1>
           <p className="mt-2 text-muted-foreground">
             How Shorted ingests, validates, and publishes short position data
-            for ASX-listed securities. Updated 22 April 2026.
+            for ASX-listed securities. Updated 12 December 2026.
           </p>
 
           <h2 className={cn(sectionTitle, "mt-10")}>Data source</h2>
@@ -176,7 +179,7 @@ export default function MethodologyPage() {
             All short position data published on Shorted.com.au is sourced
             directly from the{" "}
             <a
-              href="https://asic.gov.au/regulatory-resources/markets/short-selling/short-position-reports/"
+              href={ASIC_REPORTS_URL}
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -189,7 +192,10 @@ export default function MethodologyPage() {
             broken down by ASX-listed product.
           </p>
           <p>
-            Historical price data is sourced from ASX end-of-day feeds. Company
+            For verbatim short position data, follow{" "}
+            <a href={ASIC_COPYRIGHT_URL}>ASIC’s attribution requirements and exclusions</a>.
+            See the <Link href="/data#stock-prices">historical price dataset</Link>{" "}
+            for the providers of that series. Company
             metadata (name, industry, sector, market capitalisation) is
             maintained in our own database and periodically enriched from
             public sources including ASX company announcements, ASIC company
@@ -197,32 +203,22 @@ export default function MethodologyPage() {
           </p>
 
           <h2 className={cn(sectionTitle, "mt-10")}>The T+4 delay</h2>
+          <p>{ASIC_DELAY}</p>
           <p>
-            ASIC publishes short position data with a four trading day delay.
-            A position held at the close of business on day <strong>T</strong>{" "}
-            appears in ASIC's published dataset on day <strong>T+4</strong>.
-            This delay is mandated by ASIC Regulatory Guide 196 and is not
-            within Shorted's control. Every page on Shorted shows the
-            report date the data corresponds to, not the date we received it.
-          </p>
-          <p>
-            Practical consequence: the "latest" short position figure on any
-            stock page is a snapshot as of four trading days ago. Market-
-            moving events inside the T+4 window are not yet reflected.
+            The date shown refers to the position itself. Publication,
+            ingestion and later corrections can happen on different days.
           </p>
 
           <h2 className={cn(sectionTitle, "mt-10")}>
             Reporting threshold
           </h2>
           <p>
-            Short positions are only reportable above a threshold set out in
-            ASIC Regulatory Guide 196: <strong>0.01%</strong> of a company's
-            total issued capital, or <strong>A$100,000</strong>, whichever is
-            less. Positions below this threshold are not included in ASIC's
-            published dataset and therefore do not appear on Shorted.
-            A stock with "0%" or "—" on our interface means there were no
-            reportable short positions, not necessarily that no short
-            positions exist.
+            {REPORTING_THRESHOLD}
+          </p>
+          <p>
+            On stock pages, a small positive position that would round to
+            zero reads &lt;0.01%. A reported zero and an unavailable comparison
+            are different. A dash means the comparison cannot be made.
           </p>
 
           <h2 className={cn(sectionTitle, "mt-10")}>
@@ -302,8 +298,7 @@ export default function MethodologyPage() {
           <h2 className={cn(sectionTitle, "mt-10")}>Limitations</h2>
           <ul>
             <li>
-              Short positions below the 0.01% / A$100,000 threshold are not
-              reported and cannot be inferred from our data.
+              Exempt positions may be absent from the reported total.
             </li>
             <li>
               The T+4 delay means data is not real-time and should not be
@@ -336,7 +331,7 @@ export default function MethodologyPage() {
             </li>
             <li>
               <a
-                href="https://asic.gov.au/regulatory-resources/markets/short-selling/short-position-reports/"
+                href={ASIC_REPORTS_URL}
                 target="_blank"
                 rel="noopener noreferrer"
               >

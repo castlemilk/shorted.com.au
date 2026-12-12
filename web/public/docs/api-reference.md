@@ -13,7 +13,7 @@ Development: http://localhost:3020
 
 ## Authentication
 
-Currently, most endpoints are publicly accessible. Authenticated endpoints require NextAuth session cookies.
+Use a valid API token for programmatic access under [section 13 of the terms of use](https://shorted.com.au/terms). See the [current API reference](https://shorted.com.au/docs/api) for authentication and quotas.
 
 ## Public Endpoints
 

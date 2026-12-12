@@ -5,7 +5,7 @@ ASIC short positions for ASX-listed securities, Australian house prices
 and suburb metrics, ABS/RBA economic series, and the federal register of
 members' and senators' interests.
 
-Every endpoint is a Connect-RPC method. Call it with an HTTP POST, a JSON
+Most endpoints are Connect-RPC methods. Call them with an HTTP POST, a JSON
 body, and the `Connect-Protocol-Version: 1` header.
 
 Send an identifying `User-Agent`. The edge rejects the default `curl/...`
@@ -15,13 +15,17 @@ first run — which is why every sample here sets it.
 ```bash
 curl -X POST https://api.shorted.com.au/shorts.v1alpha1.StockService/GetStock \
   -A 'my-app/1.0' \
+  -H "Authorization: Bearer $SHORTED_API_TOKEN" \
   -H 'Content-Type: application/json' \
   -H 'Connect-Protocol-Version: 1' \
   -d '{"productCode":"BHP"}'
 ```
 
-Authentication is optional for public endpoints; a bearer token raises
-your rate limits. See https://shorted.com.au/docs/api for tiers.
+Use a valid API token for programmatic access under section 13 of
+https://shorted.com.au/terms. Anonymous rate limits describe service
+behaviour. See https://shorted.com.au/docs/api for tiers.
+The licence listed here covers the API specification. For dataset
+sources and reuse conditions see https://shorted.com.au/docs/data-licence.
 
 Version `1.0.0`.
 

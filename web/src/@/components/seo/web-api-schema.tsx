@@ -4,7 +4,7 @@ import { JsonLd } from "~/@/components/seo/json-ld";
  *
  * Search engines and LLM crawlers use this to recognise /docs/api as an API
  * surface rather than an ordinary article, and to pick up the machine-readable
- * entry points (the markdown twin, the terms, the licence).
+ * entry points (the markdown twin, the terms).
  */
 export function WebApiSchema() {
   const schema = {
@@ -20,8 +20,13 @@ export function WebApiSchema() {
       name: "Shorted",
       url: "https://shorted.com.au",
     },
+    subjectOf: {
+      "@type": "DigitalDocument",
+      name: "Shorted Public API specification",
+      url: "https://shorted.com.au/openapi.json",
+      license: "https://creativecommons.org/licenses/by/4.0/",
+    },
     termsOfService: "https://shorted.com.au/terms",
-    license: "https://creativecommons.org/licenses/by/4.0/",
     potentialAction: {
       "@type": "ConsumeAction",
       target: "https://api.shorted.com.au",
