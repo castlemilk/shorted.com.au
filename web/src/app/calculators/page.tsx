@@ -13,6 +13,8 @@ import { BattlegroundView } from "~/gen/shorts/v1alpha1/market_pb";
 import { toBattlegroundRows } from "~/app/battlegrounds/types";
 import { DEFAULT_RBA_CASH_RATE_PCT } from "~/@/lib/valuation/reverse-dcf";
 import { type PortfolioStockReference } from "~/@/lib/valuation/portfolio-stress";
+import { type DislocationInputStock } from "~/@/lib/valuation/dislocation";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { pageTitle, eyebrow } from "~/@/lib/typography";
 import { cn } from "~/@/lib/utils";
 import { CalculatorsClient } from "./calculators-client";
@@ -54,13 +56,19 @@ const breadcrumbs = [
 ];
 
 export default async function CalculatorsPage() {
-  const [rba, topData, battlegroundsResp] = await Promise.all([
+  const [rba, topData, squeezeResp, divergenceResp] = await Promise.all([
     getLatestRbaCashRate().catch(() => null),
     getTopPageData("3m", 100).catch(() => null),
     getBattlegrounds(BattlegroundView.SQUEEZE, 50, 0).catch(() => null),
+    getBattlegrounds(BattlegroundView.DIVERGENCE, 50, 0).catch(() => null),
   ]);
   const rbaRatePct = rba?.ratePct ?? DEFAULT_RBA_CASH_RATE_PCT;
   const rbaAsOf = rba?.asOf ?? null;
+
+  const squeezeRows = squeezeResp ? toBattlegroundRows(squeezeResp.stocks) : [];
+  const divergenceRows = divergenceResp
+    ? toBattlegroundRows(divergenceResp.stocks)
+    : [];
 
   const refMap = new Map<string, PortfolioStockReference>();
   for (const s of topData?.timeSeries ?? []) {
@@ -71,7 +79,7 @@ export default async function CalculatorsPage() {
       shortPct: s.latestShortPosition,
     });
   }
-  for (const row of battlegroundsResp ? toBattlegroundRows(battlegroundsResp.stocks) : []) {
+  for (const row of [...squeezeRows, ...divergenceRows]) {
     const code = row.stockCode.toUpperCase();
     const prev = refMap.get(code);
     refMap.set(code, {
@@ -84,6 +92,23 @@ export default async function CalculatorsPage() {
   }
   const portfolioReferences = Array.from(refMap.values());
   const portfolioAsOf = topData?.lastUpdated?.slice(0, 10) ?? null;
+
+  const dislocationStocks: DislocationInputStock[] = [
+    ...squeezeRows,
+    ...divergenceRows,
+  ].map((row) => ({
+    stockCode: row.stockCode,
+    companyName: row.companyName || row.stockCode,
+    industry: row.industry,
+    shortPct: row.shortPct,
+    shortPctChange4w: row.shortPctChange4w,
+    latestPrice: row.latestPrice,
+    priceChange1m: row.priceChange1m,
+    daysToCover: row.daysToCover,
+    squeezeScore: row.squeezeScore,
+    divergenceScore: row.divergenceScore,
+    marketCap: row.marketCap,
+  }));
 
   const webAppSchema = {
     "@context": "https://schema.org",
@@ -144,8 +169,11 @@ export default async function CalculatorsPage() {
             rbaAsOf={rbaAsOf}
             portfolioReferences={portfolioReferences}
             portfolioAsOf={portfolioAsOf}
+            dislocationStocks={dislocationStocks}
           />
         </Suspense>
+
+        <DigestSubscribeStrip context="calculators" />
       </div>
     </DashboardLayout>
   );

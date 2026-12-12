@@ -10,6 +10,7 @@ import { STARTER_DASHBOARD_TEMPLATES } from "~/@/lib/dashboard-templates";
 import { pageTitle, eyebrow } from "~/@/lib/typography";
 import { cn } from "~/@/lib/utils";
 import { TemplatesClient } from "./templates-client";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 
 export const metadata: Metadata = {
   title: "ASX Short Interest Dashboard Templates — Interactive Workspaces",
@@ -78,6 +79,8 @@ export default function TemplatesPage() {
         </section>
 
         <TemplatesClient templates={STARTER_DASHBOARD_TEMPLATES} />
+
+        <DigestSubscribeStrip context="templates" />
       </div>
     </DashboardLayout>
   );

@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "~/@/components/ui/card
 import { ShortSqueezeSimulatorCard } from "~/@/components/shorts/squeeze-simulator-card";
 import { ReverseDcfCard } from "~/@/components/valuation/reverse-dcf-card";
 import { PortfolioStressCard } from "~/@/components/valuation/portfolio-stress-card";
+import { DislocationMatrixCard } from "~/@/components/valuation/dislocation-matrix-card";
 import {
   DEFAULT_EQUITY_RISK_PREMIUM_PCT,
   DEFAULT_TERMINAL_GROWTH_PCT,
@@ -14,17 +15,20 @@ import {
   type ReverseDcfSeed,
 } from "~/@/lib/valuation/reverse-dcf";
 import { type PortfolioStockReference } from "~/@/lib/valuation/portfolio-stress";
+import { type DislocationInputStock } from "~/@/lib/valuation/dislocation";
 
 export function CalculatorsClient({
   rbaRatePct,
   rbaAsOf,
   portfolioReferences = [],
   portfolioAsOf = null,
+  dislocationStocks = [],
 }: {
   rbaRatePct: number;
   rbaAsOf: string | null;
   portfolioReferences?: readonly PortfolioStockReference[];
   portfolioAsOf?: string | null;
+  dislocationStocks?: readonly DislocationInputStock[];
 }) {
   const searchParams = useSearchParams();
   const rawTab = searchParams.get("tab");
@@ -33,7 +37,9 @@ export function CalculatorsClient({
       ? "dcf"
       : rawTab === "portfolio"
         ? "portfolio"
-        : "squeeze";
+        : rawTab === "dislocation"
+          ? "dislocation"
+          : "squeeze";
   const initialHoldingsQuery = searchParams.get("h");
   const initialCode = (searchParams.get("code") ?? "ASX")
     .trim()
@@ -117,6 +123,7 @@ export function CalculatorsClient({
         </TabsTrigger>
         <TabsTrigger value="dcf">Reverse-DCF Valuation</TabsTrigger>
         <TabsTrigger value="portfolio">Portfolio Short Risk</TabsTrigger>
+        <TabsTrigger value="dislocation">Dislocation Matrix</TabsTrigger>
       </TabsList>
 
       <TabsContent value="squeeze" className="space-y-4">
@@ -262,6 +269,10 @@ export function CalculatorsClient({
           asOf={portfolioAsOf}
           initialQueryHoldings={initialHoldingsQuery}
         />
+      </TabsContent>
+
+      <TabsContent value="dislocation" className="space-y-4">
+        <DislocationMatrixCard stocks={dislocationStocks} asOf={portfolioAsOf} />
       </TabsContent>
     </Tabs>
   );

@@ -33,6 +33,7 @@ import {
   PulseCommunityStrip,
   type PulseCommunityCandidate,
 } from "./pulse-community-strip";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 
 export interface PulseBattlegroundItem {
   code: string;
@@ -602,6 +603,8 @@ export function PulseContent({
           )}
         </>
       )}
+
+      <DigestSubscribeStrip context="pulse" />
     </div>
   );
 }

@@ -3,8 +3,18 @@
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Check, CopyPlus, Layers, Share2, ShieldAlert, X } from "lucide-react";
+import {
+  Check,
+  CopyPlus,
+  Globe,
+  Layers,
+  Share2,
+  ShieldAlert,
+  ThumbsUp,
+  X,
+} from "lucide-react";
 import { type DashboardTemplate } from "~/@/lib/dashboard-templates";
+import { type PublishedCommunityDashboard } from "~/@/lib/community-dashboards";
 import { type DashboardVariables } from "~/@/types/dashboard";
 import {
   decodeShareableDashboard,
@@ -58,6 +68,58 @@ export function TemplatesClient({
   const [sharedToken, setSharedToken] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
   const [copiedShareLink, setCopiedShareLink] = useState(false);
+  const [communityDesks, setCommunityDesks] = useState<
+    PublishedCommunityDashboard[]
+  >([]);
+  const [upvotedIds, setUpvotedIds] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (typeof fetch !== "function") return;
+    let active = true;
+    void fetch("/api/community-dashboards")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { dashboards?: PublishedCommunityDashboard[] } | null) => {
+        if (active && Array.isArray(data?.dashboards)) {
+          setCommunityDesks(data.dashboards);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleUpvoteCommunityDesk = async (deskId: string) => {
+    if (upvotedIds[deskId]) return;
+    setUpvotedIds((prev) => ({ ...prev, [deskId]: true }));
+    setCommunityDesks((prev) =>
+      prev.map((d) => (d.id === deskId ? { ...d, upvotes: d.upvotes + 1 } : d)),
+    );
+    try {
+      await fetch(`/api/community-dashboards/${encodeURIComponent(deskId)}/interact`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "upvote" }),
+      });
+    } catch {
+      // Optimistic count stays local if network fails
+    }
+  };
+
+  const handlePreviewCommunityDesk = (desk: PublishedCommunityDashboard) => {
+    setSharedDashboard({
+      name: desk.name,
+      description: desk.description,
+      variables: desk.variables,
+      widgets: desk.widgets,
+    });
+    setSharedToken(desk.shareToken);
+    setVariables(
+      normalizeDashboardVariables(
+        desk.variables ?? { ticker: "", sector: "", period: "3m" },
+      ),
+    );
+  };
 
   const categories = useMemo(
     () => ["All", ...Array.from(new Set(templates.map((t) => t.category)))],
@@ -224,7 +286,7 @@ export function TemplatesClient({
       {/* Selected template or shared dashboard header + clone CTA */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {sharedDashboard && (
               <Badge variant="default" className="text-[10px]">
                 <Share2 className="h-3 w-3 mr-1" aria-hidden />
@@ -239,7 +301,7 @@ export function TemplatesClient({
             {activeDescription}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {sharedDashboard && (
             <Button
               type="button"
@@ -295,6 +357,114 @@ export function TemplatesClient({
         onRemoveWidget={() => undefined}
         onEditWidget={() => undefined}
       />
+
+      {/* Community Published Desks */}
+      <section aria-labelledby="community-desks-heading" className="space-y-3 pt-4 border-t border-border/40">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2
+              id="community-desks-heading"
+              className="text-base font-semibold text-foreground flex items-center gap-2"
+            >
+              <Globe className="h-4 w-4 text-primary" aria-hidden />
+              Community Published Desks
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Read-only ASX research boards published by Shorted members. Preview
+              any desk live above or clone it straight into your workspace.
+            </p>
+          </div>
+          <Link
+            href="/dashboards"
+            prefetch={false}
+            className="inline-flex items-center gap-1.5 rounded-md border bg-card px-3 py-1.5 text-xs font-medium hover:border-primary/50 hover:bg-accent transition-colors"
+          >
+            <Globe className="h-3.5 w-3.5 text-primary" aria-hidden />
+            Build &amp; publish your desk
+          </Link>
+        </div>
+
+        {communityDesks.length === 0 ? (
+          <div className="rounded-lg border border-dashed bg-muted/20 p-5 text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-3">
+            <span>
+              No community desks published yet — customize any starter workspace
+              in <strong className="text-foreground">/dashboards</strong> and click{" "}
+              <strong className="text-foreground">Publish to Community</strong>{" "}
+              to feature your ASX setup here.
+            </span>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {communityDesks.map((desk) => (
+              <div
+                key={desk.id}
+                className="rounded-lg border bg-card p-4 flex flex-col justify-between gap-3"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <Badge variant="secondary" className="text-[10px]">
+                      {desk.category}
+                    </Badge>
+                    <span className="text-[11px] text-muted-foreground">
+                      by {desk.authorAlias} · {desk.widgetCount} panels
+                    </span>
+                  </div>
+                  <h3 className="font-semibold text-sm text-foreground">
+                    {desk.name}
+                  </h3>
+                  {desk.description && (
+                    <p className="mt-1 text-xs text-muted-foreground line-clamp-2">
+                      {desk.description}
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/40">
+                  <button
+                    type="button"
+                    onClick={() => void handleUpvoteCommunityDesk(desk.id)}
+                    aria-label={`Upvote ${desk.name}`}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-mono transition-colors",
+                      upvotedIds[desk.id]
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "hover:bg-accent",
+                    )}
+                  >
+                    <ThumbsUp className="h-3 w-3" aria-hidden />
+                    {desk.upvotes}
+                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handlePreviewCommunityDesk(desk)}
+                      className="rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-accent"
+                    >
+                      Preview
+                    </button>
+                    <Link
+                      href={`/dashboards?share=${encodeURIComponent(desk.shareToken)}`}
+                      prefetch={false}
+                      onClick={() => {
+                        void fetch(
+                          `/api/community-dashboards/${encodeURIComponent(desk.id)}/interact`,
+                          {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ action: "clone" }),
+                          },
+                        ).catch(() => undefined);
+                      }}
+                      className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                    >
+                      Clone
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

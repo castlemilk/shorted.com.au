@@ -239,7 +239,7 @@ export function DashboardGrid({
   );
 
   return (
-    <div className="relative">
+    <div className="relative min-w-0 max-w-full overflow-x-hidden">
       {/* Grid Alignment Toolbar */}
       {isEditMode && (
         <div className="mb-4 p-3 bg-muted/50 rounded-lg border border-dashed">

@@ -170,25 +170,29 @@ const ALGOLIA_SETTING_DEFAULTS: Record<string, unknown> = {
   ],
 };
 
+function normalizeSearchableEntry(entry: string): string {
+  const compact = entry.trim().replace(/\s*,\s*/g, ',');
+  // Normalize both `unordered(a,b)` and `unordered(a),unordered(b)` to the same form
+  const parts = compact.split(',');
+  if (parts.length > 1 && parts.every((p) => /^unordered\([^()]+\)$/.test(p))) {
+    const inner = parts.map((p) => p.slice('unordered('.length, -1));
+    return `unordered(${inner.join(',')})`;
+  }
+  return compact;
+}
+
 function normalizeSettingValue(key: string, value: unknown): unknown {
   if (value === undefined && key in ALGOLIA_SETTING_DEFAULTS) {
     return ALGOLIA_SETTING_DEFAULTS[key];
   }
+  if (key === 'typoTolerance') {
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+  }
   if (key === 'searchableAttributes' && Array.isArray(value)) {
-    // Algolia canonicalizes `unordered(a, b)` -> `unordered(a),unordered(b)` or strips spaces
-    return value.map((entry) => {
-      if (typeof entry !== 'string') return entry;
-      const trimmed = entry.trim();
-      const unorderedMatch = trimmed.match(/^unordered\(([^()]+)\)$/);
-      if (unorderedMatch) {
-        const attrs = unorderedMatch[1]!
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean);
-        return attrs.map((a) => `unordered(${a})`).join(',');
-      }
-      return trimmed.replace(/\s*,\s*/g, ',');
-    });
+    return value.map((entry) =>
+      typeof entry === 'string' ? normalizeSearchableEntry(entry) : entry,
+    );
   }
   if (key === 'attributesForFaceting' && Array.isArray(value)) {
     return value.map((entry) =>

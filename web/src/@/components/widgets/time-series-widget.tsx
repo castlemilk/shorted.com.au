@@ -263,8 +263,13 @@ export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
           </div>
           <Popover open={showSettings} onOpenChange={setShowSettings}>
             <PopoverTrigger asChild>
-              <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
-                <Settings2 className="h-4 w-4" />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-0"
+                aria-label="Configure time series widget"
+              >
+                <Settings2 className="h-4 w-4" aria-hidden />
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-72" align="end">
@@ -332,9 +337,10 @@ export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
                 <Button
                   variant="ghost"
                   size="sm"
+                  aria-label="Toggle time series settings"
                   className={cn("h-7 w-7 p-0", showSettings && "text-primary")}
                 >
-                  <Settings2 className="h-4 w-4" />
+                  <Settings2 className="h-4 w-4" aria-hidden />
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-72" align="end">
