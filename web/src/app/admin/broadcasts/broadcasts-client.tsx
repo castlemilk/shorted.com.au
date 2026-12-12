@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { sendBroadcast } from "~/app/actions/sendBroadcast";
 import type { Broadcast } from "~/app/actions/getBroadcasts";
 import {
@@ -181,6 +182,16 @@ export function BroadcastsClient({ initial }: { initial: Broadcast[] }) {
                 <TableCell className="text-sm text-muted-foreground">{fmtDate(b.sentAt)}</TableCell>
                 <TableCell>
                   <div className="flex items-center gap-1.5">
+                    <Button
+                      asChild
+                      size="sm"
+                      variant="ghost"
+                      title="Preview rendered email in /admin/digest before sending"
+                    >
+                      <Link href={`/admin/digest?id=${encodeURIComponent(b.id)}`}>
+                        Preview
+                      </Link>
+                    </Button>
                     <Button
                       size="sm"
                       variant="outline"

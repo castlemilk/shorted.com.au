@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -1055,19 +1056,8 @@ func (s *ShortsServer) Serve(ctx context.Context, logger *log.Logger, address st
 	// validated slug; the caller never supplies content. See news_publish.go.
 	mux.HandleFunc("/api/admin/news/publish", newsPublishAuthMiddleware(adminNewsPublishHandler(logger, s.jobsCollector)))
 
-	// Admin: list broadcasts
-	mux.HandleFunc("/api/admin/broadcasts", adminAuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
-		items, err := s.store.ListBroadcasts(50)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		if items == nil {
-			items = []shortsstore.Broadcast{}
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(items)
-	}))
+	// Admin: list broadcasts (GET) or stage a draft for human review (POST — never auto-sends)
+	mux.HandleFunc("/api/admin/broadcasts", adminAuthMiddleware(adminBroadcastsHandler(s.store)))
 
 	// Admin: send a broadcast — POST /api/admin/broadcasts/send?id=UUID
 	mux.HandleFunc("/api/admin/broadcasts/send", adminAuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
@@ -1109,7 +1099,7 @@ func (s *ShortsServer) Serve(ctx context.Context, logger *log.Logger, address st
 			}
 			var recip *broadcast.Recipient
 			for _, su := range subs {
-				if su.Email == to {
+				if strings.EqualFold(strings.TrimSpace(su.Email), strings.TrimSpace(to)) {
 					recip = &broadcast.Recipient{ID: su.ID, Email: su.Email}
 					break
 				}

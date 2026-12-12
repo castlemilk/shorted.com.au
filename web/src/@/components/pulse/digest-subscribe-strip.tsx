@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Bell, FileText, Rss } from "lucide-react";
+import { DigestOptInForm } from "./digest-opt-in-form";
 
 interface DigestSubscribeStripProps {
-  context?: "pulse" | "calculators" | "templates";
+  context?: "pulse" | "digest" | "calculators" | "templates";
 }
 
 export function DigestSubscribeStrip({
@@ -10,52 +11,61 @@ export function DigestSubscribeStrip({
 }: DigestSubscribeStripProps) {
   const headline =
     context === "calculators"
-      ? "Track these ASX short-squeeze moves automatically"
+      ? "Get the top ASX short-squeeze setups in your inbox every Sunday"
       : context === "templates"
-        ? "Get the weekly ASX Short-Squeeze Digest alongside your desks"
-        : "Stay ahead of ASX short-flow shifts without checking daily";
+        ? "Pair your research desks with the Weekly ASX Short-Squeeze Digest"
+        : context === "digest"
+          ? "Never miss the next Weekly Short-Squeeze Digest"
+          : "Get weekly ASX short-flow shifts delivered every Sunday AEST";
 
   return (
     <section
-      aria-label="Short-Squeeze Digest and Alerts"
-      className="rounded-xl border border-primary/20 bg-primary/5 p-5 flex flex-wrap items-center justify-between gap-4"
+      aria-label="Weekly Short-Squeeze Digest Signup"
+      className="rounded-xl border border-primary/20 bg-primary/5 p-5 space-y-4"
     >
-      <div className="max-w-2xl space-y-1">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">
-          Weekly Short-Squeeze Digest &amp; Real-Time Triggers
-        </p>
-        <h2 className="text-base font-semibold text-foreground">{headline}</h2>
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          Read the condensed ASX Short-Flow Digest, subscribe via RSS 2.0 in your
-          reader or Slack/Discord channel, or configure custom threshold alerts on
-          any ticker.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="max-w-xl space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+            Weekly Short-Squeeze Digest · Free ASX Briefing
+          </p>
+          <h2 className="text-base font-semibold text-foreground">{headline}</h2>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            Top 5 short builders, top 5 short covering moves, highest squeeze-score
+            battlegrounds, and sector concentration — compiled directly from
+            official ASIC T+4 reports.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {context !== "digest" && (
+            <Link
+              href="/pulse/digest"
+              prefetch={false}
+              className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 font-medium text-foreground hover:bg-accent transition-colors"
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden />
+              Preview issue
+            </Link>
+          )}
+          <Link
+            href="/alerts"
+            prefetch={false}
+            className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 font-medium text-foreground hover:bg-accent transition-colors"
+          >
+            <Bell className="h-3.5 w-3.5" aria-hidden />
+            Custom alerts
+          </Link>
+          <a
+            href="/pulse/rss.xml"
+            className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 font-medium text-foreground hover:bg-accent transition-colors"
+          >
+            <Rss className="h-3.5 w-3.5" aria-hidden />
+            RSS
+          </a>
+        </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Link
-          href="/pulse/digest"
-          prefetch={false}
-          className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-        >
-          <FileText className="h-3.5 w-3.5" aria-hidden />
-          Read Weekly Digest
-        </Link>
-        <Link
-          href="/alerts"
-          prefetch={false}
-          className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-accent transition-colors"
-        >
-          <Bell className="h-3.5 w-3.5" aria-hidden />
-          Configure Alerts
-        </Link>
-        <a
-          href="/pulse/rss.xml"
-          className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-accent transition-colors"
-        >
-          <Rss className="h-3.5 w-3.5" aria-hidden />
-          RSS Feed
-        </a>
-      </div>
+
+      <DigestOptInForm source={context} className="max-w-xl" />
     </section>
   );
 }

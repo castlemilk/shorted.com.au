@@ -217,6 +217,7 @@ type ShortsStore interface {
 	GetEventTimeline(stockCode string, daysBack, limit int32) ([]*shortsstore.TimelineEventRow, error)
 
 	// Broadcast methods
+	CreateBroadcastDraft(b shortsstore.Broadcast) (string, error)
 	ListBroadcasts(limit int) ([]shortsstore.Broadcast, error)
 	GetBroadcast(id string) (*shortsstore.Broadcast, error)
 	SetBroadcastStatus(id, status, errMsg string, recipientCount int) error
