@@ -150,6 +150,21 @@ func (mr *MockShortsStoreMockRecorder) CreateAlertMonitor(input any) *gomock.Cal
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateAlertMonitor", reflect.TypeOf((*MockShortsStore)(nil).CreateAlertMonitor), input)
 }
 
+// CreateBroadcastDraft mocks base method.
+func (m *MockShortsStore) CreateBroadcastDraft(b shorts.Broadcast) (string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateBroadcastDraft", b)
+	ret0, _ := ret[0].(string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CreateBroadcastDraft indicates an expected call of CreateBroadcastDraft.
+func (mr *MockShortsStoreMockRecorder) CreateBroadcastDraft(b any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateBroadcastDraft", reflect.TypeOf((*MockShortsStore)(nil).CreateBroadcastDraft), b)
+}
+
 // CreateEnrichmentJob mocks base method.
 func (m *MockShortsStore) CreateEnrichmentJob(stockCode string, force bool) (string, error) {
 	m.ctrl.T.Helper()

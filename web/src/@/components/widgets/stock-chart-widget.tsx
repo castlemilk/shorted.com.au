@@ -774,10 +774,11 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
           <Button
             variant="outline"
             size="sm"
+            aria-label="Reset chart zoom"
             className="h-7 text-xs"
             onClick={() => chartRef.current?.reset()}
           >
-            <RotateCcw className="h-3 w-3" />
+            <RotateCcw className="h-3 w-3" aria-hidden />
           </Button>
         </div>
       </div>

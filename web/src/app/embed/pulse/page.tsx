@@ -1,0 +1,116 @@
+import { getTopPageData } from "~/app/actions/top/getTopPageData";
+import { getBattlegrounds } from "~/app/actions/getBattlegrounds";
+import { BattlegroundView } from "~/gen/shorts/v1alpha1/market_pb";
+import { toBattlegroundRows } from "~/app/battlegrounds/types";
+import { buildPulseDigest } from "~/@/lib/pulse/digest";
+
+export const revalidate = 300;
+
+export default async function EmbedPulsePage() {
+  const [topData, battlegroundsResp] = await Promise.all([
+    getTopPageData("3m", 50).catch(() => null),
+    getBattlegrounds(BattlegroundView.SQUEEZE, 5, 0).catch(() => null),
+  ]);
+
+  const battlegrounds = (
+    battlegroundsResp ? toBattlegroundRows(battlegroundsResp.stocks) : []
+  ).map((row) => ({
+    code: row.stockCode,
+    name: row.companyName || row.stockCode,
+    shortPct: row.shortPct,
+    shortPctChange4w: row.shortPctChange4w,
+    daysToCover: row.daysToCover,
+    squeezeScore: row.squeezeScore,
+  }));
+
+  const digest = buildPulseDigest({
+    asOfIso: topData?.lastUpdated ?? null,
+    gainers: topData?.movers.biggestGainers ?? [],
+    losers: topData?.movers.biggestLosers ?? [],
+    battlegrounds,
+    sectors: [],
+  });
+
+  return (
+    <div className="p-3 bg-background text-foreground space-y-3 text-xs">
+      <div className="flex items-center justify-between gap-2 border-b pb-2">
+        <div>
+          <h1 className="text-sm font-bold tracking-tight">
+            ASX Short Flow Pulse
+          </h1>
+          <p className="text-[11px] text-muted-foreground">
+            ASIC T+4 as of {digest.asOfDate}
+          </p>
+        </div>
+        <a
+          href="https://shorted.com.au/pulse"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-[11px] font-medium text-primary hover:underline"
+        >
+          Full Pulse →
+        </a>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+            Top Short Building
+          </div>
+          <div className="divide-y rounded border">
+            {digest.topBuilders.slice(0, 5).map((m) => (
+              <div
+                key={m.productCode}
+                className="flex items-center justify-between px-2 py-1.5"
+              >
+                <a
+                  href={`https://shorted.com.au/shorts/${encodeURIComponent(m.productCode)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono font-semibold text-foreground hover:text-primary hover:underline"
+                >
+                  {m.productCode}
+                </a>
+                <span className="font-mono tabular-nums">
+                  {m.latestShortPosition.toFixed(2)}%{" "}
+                  <span className="text-rose-600 dark:text-rose-400">
+                    (+{m.change.toFixed(2)}pp)
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-orange-600 dark:text-orange-400">
+            Squeeze Watch
+          </div>
+          <div className="divide-y rounded border">
+            {digest.topSqueeze.slice(0, 5).map((b) => (
+              <div
+                key={b.code}
+                className="flex items-center justify-between px-2 py-1.5"
+              >
+                <a
+                  href={`https://shorted.com.au/shorts/${encodeURIComponent(b.code)}/short-interest`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono font-semibold text-foreground hover:text-primary hover:underline"
+                >
+                  {b.code}
+                </a>
+                <span className="font-mono tabular-nums">
+                  {b.shortPct.toFixed(2)}%{" "}
+                  <span className="text-muted-foreground">
+                    · {b.daysToCover > 0 ? `${b.daysToCover.toFixed(1)}d` : "—"}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

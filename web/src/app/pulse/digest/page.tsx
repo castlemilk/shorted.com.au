@@ -16,6 +16,7 @@ import { buildPulseDigest } from "~/@/lib/pulse/digest";
 import { eyebrow, pageTitle } from "~/@/lib/typography";
 import { cn } from "~/@/lib/utils";
 import { CopyDigestButton } from "./copy-digest-button";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 
 export const metadata: Metadata = {
   title: "Weekly ASX Short-Squeeze & Flow Digest — ASIC T+4 Summary",
@@ -280,6 +281,8 @@ export default async function PulseDigestPage() {
             </CardContent>
           </Card>
         </div>
+
+        <DigestSubscribeStrip context="digest" />
 
         <p className="text-xs text-muted-foreground">
           Built from official ASIC daily aggregate short-position reports (T+4

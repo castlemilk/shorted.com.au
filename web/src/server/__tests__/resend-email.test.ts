@@ -82,4 +82,24 @@ describe("sendResendEmail", () => {
     ).resolves.toBe(false);
     warn.mockRestore();
   });
+
+  it("includes html when provided and omits it for text-only emails", async () => {
+    process.env.RESEND_API_KEY = "re_test";
+    const fetchImpl = jest.fn().mockResolvedValue({ ok: true, status: 200 });
+
+    await sendResendEmail(
+      { ...EMAIL, html: "<p>Digest</p>" },
+      fetchImpl as unknown as typeof fetch,
+    );
+    const withHtml = JSON.parse(
+      (fetchImpl.mock.calls[0][1] as RequestInit).body as string,
+    );
+    expect(withHtml.html).toBe("<p>Digest</p>");
+
+    await sendResendEmail(EMAIL, fetchImpl as unknown as typeof fetch);
+    const textOnly = JSON.parse(
+      (fetchImpl.mock.calls[1][1] as RequestInit).body as string,
+    );
+    expect("html" in textOnly).toBe(false);
+  });
 });
