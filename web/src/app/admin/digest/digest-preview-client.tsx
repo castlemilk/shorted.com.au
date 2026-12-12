@@ -700,8 +700,8 @@ export function DigestPreviewClient({
                 sandbox=""
                 srcDoc={preview.html}
                 className={cn(
-                  "rounded-lg border border-slate-800 bg-[#0b0f16] shadow-lg transition-all",
-                  mode === "mobile" ? "w-[375px] h-[780px]" : "w-[660px] h-[860px]",
+                  "rounded-lg border border-slate-800 bg-[#0b0f16] shadow-lg transition-[width,height]",
+                  mode === "mobile" ? "w-[375px] h-[820px]" : "w-[660px] h-[940px]",
                 )}
               />
             </div>
