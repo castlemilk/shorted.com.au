@@ -1317,7 +1317,7 @@ func crawlAgentJob(ctx context.Context, pool *pgxpool.Pool, fetcher htmlFetcher,
 			log.Printf("[agent] %s rea: HALF-OPEN recovery probe (backoff %s)", t.Display, cb.circuit("rea").backoff.Round(time.Second))
 		}
 		ev.page(job.ID, "rea")
-		reaEvents, reaErr = lc.crawlSuburbSource(ctx, pool, t, "rea", t.reaSearchURL, &lc.reaBlocks, runTs)
+		reaEvents, reaErr = lc.crawlSuburbSource(ctx, pool, t, "rea", func(page int) string { return reaSearchURL(t, page) }, &lc.reaBlocks, runTs)
 		if opened, cd := cb.record("rea", lc.reaBlocks > 0, runTs); opened {
 			log.Printf("[agent] rea circuit OPEN after %d consecutive blocked sweep(s) — backing off %s before probing again", cb.circuit("rea").consec, cd.Round(time.Second))
 		} else if wasHalfOpen && cb.state("rea", runTs) == circuitClosed {
@@ -1339,7 +1339,7 @@ func crawlAgentJob(ctx context.Context, pool *pgxpool.Pool, fetcher htmlFetcher,
 			log.Printf("[agent] %s domain: HALF-OPEN recovery probe (backoff %s)", t.Display, cb.circuit("domain").backoff.Round(time.Second))
 		}
 		ev.page(job.ID, "domain")
-		domEvents, domErr = lc.crawlSuburbSource(ctx, pool, t, "domain", t.domainSearchURL, &lc.domBlocks, runTs)
+		domEvents, domErr = lc.crawlSuburbSource(ctx, pool, t, "domain", func(page int) string { return domainSearchURL(t, page) }, &lc.domBlocks, runTs)
 		if opened, cd := cb.record("domain", lc.domBlocks > 0, runTs); opened {
 			log.Printf("[agent] domain circuit OPEN after %d consecutive blocked sweep(s) — backing off %s before probing again", cb.circuit("domain").consec, cd.Round(time.Second))
 			if !cfg.dryRun {

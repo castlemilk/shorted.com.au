@@ -40,6 +40,17 @@ variable "official_max_failures" {
   }
 }
 
+variable "crawl_delta_ttl_hours" {
+  description = "Catalog freshness and delta-selection TTL in positive whole hours (CRAWL_DELTA_TTL_HOURS). Shared with the shorts API status read."
+  type        = number
+  default     = 24
+
+  validation {
+    condition     = var.crawl_delta_ttl_hours > 0 && floor(var.crawl_delta_ttl_hours) == var.crawl_delta_ttl_hours
+    error_message = "crawl_delta_ttl_hours must be a positive whole number of hours."
+  }
+}
+
 variable "revalidation_url" {
   description = <<-EOT
     Frontend on-demand revalidation endpoint, pinged after a crawl-driven MV

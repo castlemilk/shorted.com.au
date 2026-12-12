@@ -54,7 +54,7 @@ func (rs resumeSet) lastSweptAt(source, regionCode string) time.Time {
 // shouldSkipTarget reports whether (source, t) should be skipped this run,
 // given the loaded resumeSet, the current time, and the configured window.
 func (rs resumeSet) shouldSkipTarget(source string, t CrawlTarget, now time.Time, window time.Duration) bool {
-	return shouldSkip(rs.lastSweptAt(source, t.regionCode()), now, window)
+	return shouldSkip(rs.lastSweptAt(source, regionCode(t)), now, window)
 }
 
 // loadResumeSnapshot is the call-site convenience wrapper runListings/runAgent

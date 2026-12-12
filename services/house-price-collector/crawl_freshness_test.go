@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -114,6 +115,23 @@ func TestClassifyFreshness_ClockSkewFutureLastSeen(t *testing.T) {
 	}
 }
 
+func TestSelectDeltaSuburbs_Exactly24hBoundaryIsStaleAndSelected(t *testing.T) {
+	now := time.Date(2026, 12, 4, 3, 0, 0, 0, time.UTC)
+	cfg := defaultDeltaCfg()
+	rows := []suburbFreshness{
+		{Target: tgt("Boundary", "NSW", "2000"), LastCrawled: ago(now, 24*time.Hour)},
+	}
+
+	report := classifyFreshness(rows, defaultFreshnessCfg(), now)
+	if report.StaleOverTTL != 1 {
+		t.Fatalf("row exactly 24h old has StaleOverTTL=%d, want 1", report.StaleOverTTL)
+	}
+	selection := selectDeltaSuburbs(rows, cfg, now)
+	if selection.Stale != 1 || len(selection.Targets) != 1 || selection.Targets[0].Display != "Boundary" {
+		t.Fatalf("row exactly 24h old must be selected as stale, got %+v", selection)
+	}
+}
+
 // The alarm horizon must be one the configured throughput can actually meet:
 // at CRAWL_DELTA_MAX_SUBURBS=120 the catalog rotates in ~4.2 days (~101h), so
 // 120h alarms only on genuine trouble. The old 72h default alarmed on the
@@ -129,5 +147,53 @@ func TestLoadFreshnessConfig_DefaultHorizonMatchesConfiguredThroughput(t *testin
 	}
 	if cfg.ttl != 24*time.Hour {
 		t.Fatalf("default CRAWL_DELTA_TTL_HOURS changed to %s — the stale-count line must keep meaning 'older than a day'", cfg.ttl)
+	}
+}
+
+func TestLoadConfigs_TTLInvalidValueWarning(t *testing.T) {
+	loaders := []struct {
+		name string
+		load func() time.Duration
+	}{
+		{name: "delta", load: func() time.Duration { return loadDeltaConfig().ttl }},
+		{name: "freshness", load: func() time.Duration { return loadFreshnessConfig().ttl }},
+	}
+	for _, loader := range loaders {
+		for _, tc := range []struct {
+			name string
+			raw  string
+			want time.Duration
+			warn bool
+		}{
+			{name: "invalid warns and defaults", raw: "not-a-number", want: 24 * time.Hour, warn: true},
+			{name: "valid override is silent", raw: "36", want: 36 * time.Hour},
+			{name: "empty default is silent", raw: "", want: 24 * time.Hour},
+		} {
+			t.Run(loader.name+"/"+tc.name, func(t *testing.T) {
+				t.Setenv("CRAWL_DELTA_TTL_HOURS", tc.raw)
+				t.Setenv("CRAWL_DELTA_CHURN_MIN", "")
+				t.Setenv("CRAWL_DELTA_CHURN_DAYS", "")
+				t.Setenv("CRAWL_DELTA_MAX_SUBURBS", "")
+				t.Setenv("CRAWL_FRESHNESS_ALARM_HOURS", "")
+				t.Setenv("CRAWL_FRESHNESS_WEBHOOK", "")
+				logs := captureLog(t)
+
+				if got := loader.load(); got != tc.want {
+					t.Fatalf("TTL = %s, want %s", got, tc.want)
+				}
+				output := logs.String()
+				if !tc.warn {
+					if strings.Contains(output, "not a valid integer") {
+						t.Fatalf("valid/empty TTL produced an invalid-value warning: %q", output)
+					}
+					return
+				}
+				for _, want := range []string{"CRAWL_DELTA_TTL_HOURS", `"not-a-number"`, "not a valid integer", "default 24"} {
+					if !strings.Contains(output, want) {
+						t.Errorf("invalid TTL warning %q does not contain %q", output, want)
+					}
+				}
+			})
+		}
 	}
 }

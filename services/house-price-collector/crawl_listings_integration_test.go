@@ -100,7 +100,7 @@ CREATE TABLE property_price_events (
 	}
 
 	target := CrawlTarget{Suburb: "testville", Display: "Testville", Postcode: "3000", State: "VIC"}
-	region := target.regionCode()
+	region := regionCode(target)
 	if _, err := pool.Exec(ctx,
 		`INSERT INTO house_price_regions (region_code, region_type, region_name, state_code, postcode)
 		 VALUES ($1,'suburb','Testville','VIC','3000')`, region); err != nil {

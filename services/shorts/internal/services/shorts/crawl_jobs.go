@@ -26,11 +26,14 @@ import (
 // warning, then critical once it crosses the dead-rig horizon — no heartbeat job
 // needed, the absence of writes IS the signal.
 
-const crawlCategory = "Housing crawl"
+const (
+	crawlCategory              = "Housing crawl"
+	crawlStatusReadFailureNote = "Housing crawl status could not be read; its job rows are unavailable."
+)
 
 // crawlStaleAfter is the maximum gap between finishes before a run-type's row is
 // considered STALE (→ warning). A DEAD rig crosses 2× this (→ critical). The delta
-// crawl runs daily and the full crawl fortnightly (see the launchd templates), with
+// crawl runs daily and the full crawl fortnightly on the server schedules, with
 // generous margins for a skipped run / a long full pass.
 func crawlStaleAfter(runType string) time.Duration {
 	switch runType {
@@ -47,6 +50,7 @@ func crawlStaleAfter(runType string) time.Duration {
 //   - error / blocked        → critical (a wasted or failed run)
 //   - rewarm / partial       → warning  (degraded but productive), critical if ALSO
 //     past the dead-rig horizon (the rig degraded AND then went silent)
+//   - ok + no finish         → unknown  (no completed run is known)
 //   - ok + fresh             → ok
 //   - ok + stale             → warning  (a run is overdue — likely a stopped rig)
 //   - ok + dead (2× stale)   → critical (the rig has definitively stopped writing)
@@ -63,6 +67,9 @@ func crawlRunHealth(status, runType string, finishedAt *time.Time, now time.Time
 		}
 		return jobmonitor.HealthWarning
 	case "ok":
+		if finishedAt == nil {
+			return jobmonitor.HealthUnknown
+		}
 		if dead {
 			return jobmonitor.HealthCritical
 		}
@@ -97,26 +104,17 @@ func crawlDisplayName(runType string) string {
 	case "full":
 		return "Housing Crawl — Full"
 	case "agent":
-		return "Housing Crawl — Agent"
+		return "Housing Crawl — Agent (rig drain)"
 	default:
 		return "Housing Crawl — " + runType
 	}
 }
 
-// crawlScheduleHuman is the static cadence label shown in the Schedule column. The
-// crawl is scheduled by launchd on the rig (not Cloud Scheduler), so there is no cron
-// to humanize — these are the templates' cadences.
-func crawlScheduleHuman(runType string) string {
-	switch runType {
-	case "delta":
-		return "Daily ~03:00 (launchd)"
-	case "full":
-		return "Fortnightly (launchd)"
-	case "agent":
-		return "On demand (launchd)"
-	default:
-		return "launchd"
-	}
+// crawlScheduleHuman describes the owner of rig scheduling rather than claiming a
+// static launchd cadence. Server enqueue rows retain their actual Cloud Scheduler
+// cadence in crawlRunStatusesToJobs.
+func crawlScheduleHuman(string) string {
+	return "Fleet/server managed"
 }
 
 // crawlLastRunStatus maps the crawl status enum to the GCP run-status vocabulary the
@@ -137,6 +135,10 @@ func crawlLastRunStatus(status string) string {
 func crawlRunToJobStatus(rec *shortsstore.CrawlRunStatus, now time.Time) jobmonitor.JobStatus {
 	finished := rfc3339OrEmpty(rec.FinishedAt)
 	health := crawlRunHealth(rec.Status, rec.RunType, rec.FinishedAt, now)
+	lastRunStatus := crawlLastRunStatus(rec.Status)
+	if rec.Status == "ok" && rec.FinishedAt == nil {
+		lastRunStatus = "unknown"
+	}
 
 	lastSuccess := ""
 	if rec.Status == "ok" || rec.Status == "partial" {
@@ -159,7 +161,7 @@ func crawlRunToJobStatus(rec *shortsstore.CrawlRunStatus, now time.Time) jobmoni
 		Type:            "rig",
 		ScheduleHuman:   crawlScheduleHuman(rec.RunType),
 		LastRunAt:       finished,
-		LastRunStatus:   crawlLastRunStatus(rec.Status),
+		LastRunStatus:   lastRunStatus,
 		LastSuccessAt:   lastSuccess,
 		DurationSeconds: dur,
 		Message:         crawlMessage(rec),
@@ -227,16 +229,16 @@ func crawlRunStatusesToJobs(recs []*shortsstore.CrawlRunStatus, now time.Time) [
 }
 
 // crawlJobStatuses reads the crawl health records via the store and maps them to
-// dashboard JobStatus rows. Best-effort: a query error logs + returns nothing rather
-// than failing the whole /api/admin/jobs response (the GCP jobs still render). The
-// store degrades gracefully when the 000089 table is absent (returns an empty slice).
-func (s *ShortsServer) crawlJobStatuses() []jobmonitor.JobStatus {
+// dashboard JobStatus rows. A query error is logged and returned so the jobs endpoint
+// can keep other rows available while explicitly marking the response incomplete.
+// The store degrades gracefully when the 000089 table is absent (returns an empty slice).
+func (s *ShortsServer) crawlJobStatuses() ([]jobmonitor.JobStatus, error) {
 	recs, err := s.store.GetCrawlRunStatuses()
 	if err != nil {
-		log.Warnf("crawlJobStatuses: failed to read crawl_run_status (residential-crawl jobs omitted): %v", err)
-		return nil
+		log.Warnf("crawlJobStatuses: failed to read crawl_run_status: %v", err)
+		return nil, err
 	}
-	return crawlRunStatusesToJobs(recs, time.Now().UTC())
+	return crawlRunStatusesToJobs(recs, time.Now().UTC()), nil
 }
 
 func rfc3339OrEmpty(t *time.Time) string {

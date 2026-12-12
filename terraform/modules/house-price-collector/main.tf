@@ -78,6 +78,10 @@ resource "google_cloud_run_v2_job" "collector" {
           value = tostring(var.official_max_failures)
         }
         env {
+          name  = "CRAWL_DELTA_TTL_HOURS"
+          value = tostring(var.crawl_delta_ttl_hours)
+        }
+        env {
           name = "DATABASE_URL"
           value_source {
             secret_key_ref {

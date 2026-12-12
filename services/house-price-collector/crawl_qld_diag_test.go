@@ -41,8 +41,8 @@ func TestQLDBrisbaneBlock_Diag(t *testing.T) {
 		name  string
 		urlFn func(int) string
 	}{
-		{"rea", tgt.reaSearchURL},
-		{"domain", tgt.domainSearchURL},
+		{"rea", func(page int) string { return reaSearchURL(tgt, page) }},
+		{"domain", func(page int) string { return domainSearchURL(tgt, page) }},
 	} {
 		t.Logf("========== %s: %s ==========", src.name, tgt.Display)
 		for page := 1; page <= 5; page++ {
@@ -108,8 +108,8 @@ func TestQLDBroadenFix_Live(t *testing.T) {
 		name  string
 		urlFn func(int) string
 	}{
-		{"rea", tgt.reaSearchURL},
-		{"domain", tgt.domainSearchURL},
+		{"rea", func(page int) string { return reaSearchURL(tgt, page) }},
+		{"domain", func(page int) string { return domainSearchURL(tgt, page) }},
 	} {
 		lc := &listingsCrawler{fetcher: fetcher, cfg: loadListingsConfig()}
 		blocks := 0
