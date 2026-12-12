@@ -3,11 +3,38 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2, Mail } from "lucide-react";
-import { registerEmail } from "~/app/actions/register";
 import { cn } from "~/@/lib/utils";
 
 const STORAGE_KEY = "shorted_digest_subscribed";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/**
+ * Lightweight Connect Unary JSON call to RegisterService.RegisterEmail via the
+ * same-origin Next.js rewrite (`/register.v1.RegisterService/:path*`). Avoids
+ * pulling `@connectrpc/*` and `@bufbuild/protobuf` (~27 kB gzipped) into
+ * lightweight public pages like `/pulse`.
+ */
+async function subscribeDigestEmail(email: string): Promise<void> {
+  const res = await fetch("/register.v1.RegisterService/RegisterEmail", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Connect-Protocol-Version": "1",
+    },
+    body: JSON.stringify({ email }),
+  });
+
+  if (res.ok) return;
+
+  let message = "";
+  try {
+    const errJson = (await res.json()) as { message?: string; code?: string };
+    message = `${errJson.code ?? ""} ${errJson.message ?? ""}`.trim();
+  } catch {
+    // Non-JSON error body
+  }
+  throw new Error(message || `HTTP ${res.status}`);
+}
 
 interface DigestOptInFormProps {
   /** Short contextual label for analytics/a11y clarity. */
@@ -48,7 +75,7 @@ export function DigestOptInForm({
     setErrorMessage(null);
 
     try {
-      await registerEmail(cleaned);
+      await subscribeDigestEmail(cleaned);
       setStatus("subscribed");
       setEmail("");
       try {
