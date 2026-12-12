@@ -5,6 +5,7 @@ import {
   attachSyncHash,
   computeRecordHash,
   diffRecords,
+  diffSettingsKeys,
   isIndexNotFoundError,
   settingsDiffer,
   synonymsDiffer,
@@ -145,6 +146,22 @@ describe('settingsDiffer', () => {
     const desired = { searchableAttributes: ['stock_code', 'company_name'] };
     expect(settingsDiffer(null, desired)).toBe(true);
     expect(settingsDiffer({ searchableAttributes: ['stock_code'] }, desired)).toBe(true);
+  });
+
+  it('normalizes Algolia omitted defaults and unordered searchableAttributes syntax', () => {
+    const desired = {
+      searchableAttributes: ['stock_code', 'unordered(industry, tags)'],
+      typoTolerance: true,
+      enableRules: true,
+      alternativesAsExact: ['ignorePlurals', 'singleWordSynonym'],
+      ranking: ['typo', 'geo', 'words', 'filters', 'proximity', 'attribute', 'exact', 'custom'],
+    };
+    const currentFromAlgolia = {
+      searchableAttributes: ['stock_code', 'unordered(industry),unordered(tags)'],
+      // Algolia omits keys equal to engine defaults
+    };
+    expect(diffSettingsKeys(currentFromAlgolia, desired)).toEqual([]);
+    expect(settingsDiffer(currentFromAlgolia, desired)).toBe(false);
   });
 });
 

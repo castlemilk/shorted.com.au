@@ -39,6 +39,9 @@ export const metadata: Metadata = {
       "en-AU": `${siteConfig.url}/pulse`,
       "x-default": `${siteConfig.url}/pulse`,
     },
+    types: {
+      "application/rss+xml": `${siteConfig.url}/pulse/rss.xml`,
+    },
   },
 };
 

@@ -210,6 +210,81 @@ export const STARTER_DASHBOARD_TEMPLATES: readonly DashboardTemplate[] = [
       },
     ],
   },
+  {
+    id: "asx-retail-rba-desk",
+    name: "ASX Retail & RBA Sensitivity Desk",
+    tagline: "Discretionary retail short crowding (JBH, HVN, SUL, DMP, FLT)",
+    description:
+      "Monitor hedge-fund positioning across consumer discretionary names most exposed to RBA rate expectations and household spending data.",
+    category: "Sector",
+    defaultVariables: { period: "6m" },
+    widgets: [
+      {
+        id: "tpl-retail-chart",
+        type: WidgetType.STOCK_CHART,
+        title: "ASX Retail Short Positioning ($period)",
+        dataSource: { endpoint: "/api/shorts/timeseries", refreshInterval: 300 },
+        layout: { x: 0, y: 0, w: 7, h: 11, minW: 5, minH: 6 },
+        settings: {
+          stocks: ["JBH", "HVN", "SUL", "DMP", "FLT"],
+          period: "6m",
+          viewMode: "absolute",
+          dataTypes: ["shorts"],
+          indicators: [],
+          stockShortsVisibility: {},
+        },
+      },
+      {
+        id: "tpl-retail-treemap",
+        type: WidgetType.INDUSTRY_TREEMAP,
+        title: "Consumer & Sector Crowding ($period)",
+        dataSource: {
+          endpoint: "/api/shorts/industry-treemap",
+          refreshInterval: 300,
+        },
+        layout: { x: 7, y: 0, w: 5, h: 11, minW: 4, minH: 6 },
+        settings: {
+          period: "6m",
+          viewMode: "CURRENT_CHANGE",
+          showSectorGrouping: true,
+        },
+      },
+    ],
+  },
+  {
+    id: "asx-uranium-energy-desk",
+    name: "Uranium & Energy Crowding Monitor",
+    tagline: "PDN, BOE, DYL & LOT short-interest buildup and unwind tracking",
+    description:
+      "Follow high-beta ASX uranium producers and developers where elevated short interest frequently collides with spot-price catalysts.",
+    category: "Sector",
+    defaultVariables: { period: "6m" },
+    widgets: [
+      {
+        id: "tpl-uranium-chart",
+        type: WidgetType.STOCK_CHART,
+        title: "ASX Uranium Short Interest ($period)",
+        dataSource: { endpoint: "/api/shorts/timeseries", refreshInterval: 300 },
+        layout: { x: 0, y: 0, w: 7, h: 11, minW: 5, minH: 6 },
+        settings: {
+          stocks: ["PDN", "BOE", "DYL", "LOT"],
+          period: "6m",
+          viewMode: "absolute",
+          dataTypes: ["shorts"],
+          indicators: [],
+          stockShortsVisibility: {},
+        },
+      },
+      {
+        id: "tpl-uranium-top",
+        type: WidgetType.TOP_SHORTS,
+        title: "Top Shorted ASX Names ($period)",
+        dataSource: { endpoint: "/api/shorts/top", refreshInterval: 300 },
+        layout: { x: 7, y: 0, w: 5, h: 11, minW: 4, minH: 6 },
+        settings: { period: "6m", limit: 12 },
+      },
+    ],
+  },
 ];
 
 export function getDashboardTemplate(id: string | null | undefined): DashboardTemplate | undefined {
