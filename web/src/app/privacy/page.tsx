@@ -33,7 +33,7 @@ export default function PrivacyPage() {
       <div className="space-y-4 mb-12">
         <h1 className="text-4xl font-bold tracking-tight">Privacy Policy</h1>
         <p className="text-lg text-muted-foreground">
-          Last updated: November 2026
+          Last updated: December 2026
         </p>
         <Separator className="my-6" />
       </div>
@@ -46,11 +46,12 @@ export default function PrivacyPage() {
             1. Introduction
           </h2>
           <p className="text-base leading-7">
-            Shorted Pty Ltd (&quot;Company&quot;, &quot;we&quot;, &quot;our&quot;,
-            &quot;us&quot;) is committed to protecting your privacy. This Privacy
-            Policy explains how we collect, use, disclose, and safeguard your
-            information when you visit our website at shorted.com.au
-            (&quot;Website&quot;) and use our services.
+            Gamma Systems Pty Ltd, which operates Shorted (&quot;Company&quot;,
+            &quot;we&quot;, &quot;our&quot;, &quot;us&quot;) is committed to
+            protecting your privacy. This Privacy Policy explains how we
+            collect, use, disclose, and safeguard your information when you
+            visit our website at shorted.com.au (&quot;Website&quot;) and use
+            our services.
           </p>
           <p className="text-base leading-7">
             We comply with the Australian Privacy Principles (APPs) contained in
@@ -121,7 +122,9 @@ export default function PrivacyPage() {
           </p>
           <ul className="list-disc list-inside space-y-2 ml-4 text-base leading-7">
             <li>To provide, maintain, and improve our services</li>
-            <li>To personalise your experience and remember your preferences</li>
+            <li>
+              To personalise your experience and remember your preferences
+            </li>
             <li>
               To send you updates, alerts, and communications you have requested
             </li>
@@ -187,8 +190,8 @@ export default function PrivacyPage() {
               preferences (e.g., theme, watchlist)
             </li>
             <li>
-              <strong>Analytics Cookies:</strong> Help us understand how visitors
-              interact with our Website
+              <strong>Analytics Cookies:</strong> Help us understand how
+              visitors interact with our Website
             </li>
           </ul>
           <p className="text-base leading-7">
@@ -262,14 +265,67 @@ export default function PrivacyPage() {
           </ul>
           <p className="text-base leading-7">
             To exercise these rights, please contact us using the details in
-            Section 11 below.
+            Section 12 below.
+          </p>
+        </section>
+
+        {/* YouTube API Services */}
+        <section className="space-y-4">
+          <h2 className="text-2xl font-semibold tracking-tight">
+            9. YouTube API Services
+          </h2>
+          <p className="text-base leading-7">
+            We publish our own videos to the Shorted YouTube channel
+            (@shorted-au) using an internal publishing tool, Planck, which uses
+            YouTube API Services. Our use of YouTube API Services is also
+            subject to the{" "}
+            <a
+              href="https://policies.google.com/privacy"
+              className="text-primary hover:underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Google Privacy Policy
+            </a>
+            .
+          </p>
+          <p className="text-base leading-7">
+            Through YouTube API Services, the tool accesses our own channel
+            only: its profile (name, handle, and subscriber and video counts),
+            the videos on it and their details, and its YouTube Analytics
+            reports (such as views, watch time and subscriber changes). It
+            uploads our videos and sets their titles, descriptions, tags and
+            thumbnails.
+          </p>
+          <p className="text-base leading-7">
+            We store an encrypted authorisation token for our channel, our
+            videos&apos; details and our channel&apos;s daily analytics figures
+            in our own systems, and use them only to manage our channel and
+            review how our videos perform. We do not use YouTube API Services to
+            collect information about viewers or other YouTube users, we do not
+            place cookies or read information on your device through them, and
+            we do not sell or share YouTube API data with anyone.
+          </p>
+          <p className="text-base leading-7">
+            Any Google account that has authorised the tool can revoke that
+            access at any time on the{" "}
+            <a
+              href="https://security.google.com/settings/security/permissions"
+              className="text-primary hover:underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Google security settings page
+            </a>
+            . To ask about or delete data we hold, contact us using the details
+            in Section 12 below.
           </p>
         </section>
 
         {/* Third-Party Links */}
         <section className="space-y-4">
           <h2 className="text-2xl font-semibold tracking-tight">
-            9. Third-Party Links
+            10. Third-Party Links
           </h2>
           <p className="text-base leading-7">
             Our Website may contain links to third-party websites, including
@@ -283,7 +339,7 @@ export default function PrivacyPage() {
         {/* Changes to This Policy */}
         <section className="space-y-4">
           <h2 className="text-2xl font-semibold tracking-tight">
-            10. Changes to This Privacy Policy
+            11. Changes to This Privacy Policy
           </h2>
           <p className="text-base leading-7">
             We may update this Privacy Policy from time to time to reflect
@@ -298,7 +354,7 @@ export default function PrivacyPage() {
         {/* Contact Information */}
         <section className="space-y-4 bg-muted/50 p-6 rounded-lg border border-border">
           <h2 className="text-2xl font-semibold tracking-tight">
-            11. Contact Us
+            12. Contact Us
           </h2>
           <p className="text-base leading-7">
             If you have any questions about this Privacy Policy or wish to
@@ -341,7 +397,9 @@ export default function PrivacyPage() {
 
         {/* Related Links */}
         <section className="space-y-4 mt-8">
-          <h2 className="text-xl font-semibold tracking-tight">Related Pages</h2>
+          <h2 className="text-xl font-semibold tracking-tight">
+            Related Pages
+          </h2>
           <ul className="list-disc list-inside space-y-2 ml-4 text-base leading-7">
             <li>
               <Link href="/terms" className="text-primary hover:underline">
@@ -365,7 +423,8 @@ export default function PrivacyPage() {
       {/* Footer */}
       <div className="mt-16 pt-8 border-t border-border">
         <p className="text-sm text-muted-foreground text-center">
-          © {new Date().getFullYear()} Shorted Pty Ltd. All rights reserved.
+          © {new Date().getFullYear()} Gamma Systems Pty Ltd. All rights
+          reserved.
         </p>
       </div>
     </div>
