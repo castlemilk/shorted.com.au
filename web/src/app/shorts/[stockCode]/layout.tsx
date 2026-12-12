@@ -85,9 +85,7 @@ export default async function StockLayout({ children, params }: LayoutProps) {
         observation={observation}
       />
 
-      <StockTabNav stockCode={stockCode} />
-
-      {children}
+      <StockTabNav stockCode={stockCode}>{children}</StockTabNav>
     </DashboardLayout>
   );
 }

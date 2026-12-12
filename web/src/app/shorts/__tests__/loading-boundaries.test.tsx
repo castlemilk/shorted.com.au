@@ -4,18 +4,10 @@ import * as fs from "fs";
 import * as path from "path";
 import { render, screen } from "@testing-library/react";
 import { STOCK_TABS } from "~/@/lib/stocks/stock-tabs";
+import { tabSkeletons } from "~/@/components/company/stock-tab-skeletons";
 
-/**
- * Every tab segment of /shorts/[stockCode] has a loading.tsx, so a cold tap
- * shows that tab's skeleton inside the chrome while the segment loads (spec
- * section 2, Navigation). A skeleton is a live region: `aria-busy` and
- * `aria-label` on a bare div are not announced, so each one carries
- * `role="status"` as well.
- *
- * The boundaries are found on disk, so one added later is held to the same
- * rule without anyone editing this file.
- */
-
+// The top-level tabs render their skeleton only while switching tabs.
+// Nested pages (e.g. community threads) can have their own boundaries.
 const STOCK_DIR = path.resolve(__dirname, "../[stockCode]");
 
 function loadingFilesUnder(dir: string): string[] {
@@ -29,12 +21,13 @@ function loadingFilesUnder(dir: string): string[] {
 const files = loadingFilesUnder(STOCK_DIR).sort();
 
 describe("the stock segment's loading boundaries", () => {
-  it("has one for the Overview and one for every other tab", () => {
-    const expected = STOCK_TABS.map((tab) =>
-      path.join(STOCK_DIR, tab.segment, "loading.tsx"),
-    );
-    expect(expected).toHaveLength(7);
-    expect(files).toEqual(expect.arrayContaining(expected));
+  it.each(STOCK_TABS)("keeps $label in the initial document and has a pending state", (tab) => {
+    expect(files).not.toContain(path.join(STOCK_DIR, tab.segment, "loading.tsx"));
+    const Skeleton = tabSkeletons[tab.id];
+    render(<Skeleton />);
+    const status = screen.getByRole("status", { name: "Loading" });
+    expect(status).toHaveAttribute("aria-busy", "true");
+    expect(status).toHaveAttribute("aria-label", "Loading");
   });
 
   it.each(files.map((file) => [path.relative(STOCK_DIR, file), file] as const))(

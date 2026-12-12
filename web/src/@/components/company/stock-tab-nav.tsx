@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   useCallback,
@@ -13,13 +13,35 @@ import { useFocusClearance } from "~/@/hooks/use-focus-clearance";
 import { cn, isPlainLeftClick } from "~/@/lib/utils";
 import {
   STOCK_TABS,
+  type StockTabId,
   activeStockTab,
   stockTabHref,
 } from "~/@/lib/stocks/stock-tabs";
+import { tabSkeletons } from "./stock-tab-skeletons";
 
 // The bar is rendered on the server too, where a layout effect only warns.
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+// A route-level loading.tsx can leave the entire tab in a hidden React
+// stream segment until scripts run. Keep the initial HTML readable and use
+// Next's own pending signal only for a client-side switch. It belongs to
+// the Link, so read it in a descendant. Hover and focus only prefetch.
+function TabProgress({
+  tab,
+  setPending,
+}: {
+  tab: StockTabId;
+  setPending: React.Dispatch<React.SetStateAction<StockTabId | null>>;
+}) {
+  const { pending } = useLinkStatus();
+  useIsomorphicLayoutEffect(() => {
+    if (!pending) return;
+    setPending(tab);
+    return () => setPending((current) => (current === tab ? null : current));
+  }, [pending, setPending, tab]);
+  return null;
+}
 
 // The bar's `top-16`, for when its computed top cannot be read as a number.
 const DEFAULT_STICKY_TOP = 64;
@@ -46,10 +68,18 @@ const FADE_BOTH =
  * sit under the two bars) and jumps to the top when it is above. So the links
  * pass `scroll={false}` and this component scrolls, see the layout effect.
  */
-export function StockTabNav({ stockCode }: { stockCode: string }) {
+export function StockTabNav({
+  stockCode,
+  children,
+}: {
+  stockCode: string;
+  children?: React.ReactNode;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const active = activeStockTab(pathname ?? "");
+  const [pendingTab, setPendingTab] = useState<StockTabId | null>(null);
+  const Skeleton = pendingTab && pendingTab !== active ? tabSkeletons[pendingTab] : null;
   const prefetched = useRef<Set<string>>(new Set());
   const listRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -219,6 +249,7 @@ export function StockTabNav({ stockCode }: { stockCode: string }) {
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
+                <TabProgress tab={tab.id} setPending={setPendingTab} />
                 {tab.label}
                 {isActive ? (
                   <span
@@ -231,6 +262,9 @@ export function StockTabNav({ stockCode }: { stockCode: string }) {
           })}
         </div>
       </nav>
+      {Skeleton && <Skeleton />}
+      {/* Keep the current route mounted in case the switch is cancelled. */}
+      <div hidden={!!Skeleton}>{children}</div>
     </>
   );
 }

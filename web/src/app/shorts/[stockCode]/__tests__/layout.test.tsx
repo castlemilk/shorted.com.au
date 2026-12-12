@@ -50,7 +50,9 @@ jest.mock("~/@/components/company/stock-header", () => ({
   ),
 }));
 jest.mock("~/@/components/company/stock-tab-nav", () => ({
-  StockTabNav: ({ stockCode }: { stockCode: string }) => <nav data-testid="tab-nav">{stockCode}</nav>,
+  StockTabNav: ({ stockCode, children }: { stockCode: string; children: React.ReactNode }) => (
+    <><nav data-testid="tab-nav">{stockCode}</nav>{children}</>
+  ),
 }));
 jest.mock("~/@/components/company/stock-breadcrumbs", () => ({
   StockBreadcrumbs: () => <div data-testid="breadcrumbs" />,
