@@ -9,6 +9,7 @@ import { Skeleton } from "~/@/components/ui/skeleton";
 import { cleanCompanyName } from "~/@/lib/company-name";
 import { industryLabel } from "~/@/lib/industry-placeholder";
 import { formatAsOfDate } from "~/@/lib/stocks/as-of-date";
+import { comparisonNote, type ComparisonReason } from "~/@/lib/stocks/short-comparison";
 import { shortPercentFigure } from "~/@/lib/stocks/short-percent";
 import { formatNumber } from "~/@/lib/utils";
 import { type Stock, type StockDetails } from "~/gen/stocks/v1alpha1/stocks_pb";
@@ -51,6 +52,7 @@ export interface StockHeaderProps {
   stock: Stock;
   /** Change in the short percentage over 30 days, in percentage points. Null when unknown. */
   change30d: number | null;
+  withheld30d?: ComparisonReason;
   /** The ASIC report date the figures are as of. Null when unknown. */
   asOf: Date | null;
   observation?: DailyShortPoint;
@@ -72,6 +74,7 @@ export function StockHeader({
   stockCode,
   stock,
   change30d,
+  withheld30d,
   asOf,
   observation,
 }: StockHeaderProps) {
@@ -169,6 +172,10 @@ export function StockHeader({
             >
               {/* The sign says which way it went; the arrow only shows it. */}
               <span aria-hidden="true">{change.arrow}</span> {change.text} 30d
+            </dd>
+          ) : withheld30d ? (
+            <dd className="max-w-40 text-xs text-muted-foreground">
+              {comparisonNote(withheld30d, "30-day")}
             </dd>
           ) : null}
           {asOf ? (

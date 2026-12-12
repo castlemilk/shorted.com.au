@@ -52,7 +52,7 @@ describe("getDailyShortSeries", () => {
     expect(fetchEdgeReadJson).not.toHaveBeenCalled();
     expect(unstableCache).toHaveBeenCalledWith(
       expect.any(Function),
-      ["stock-daily-short-series-v2", "WBT"],
+      ["stock-daily-short-series-v3", "WBT"],
       expect.objectContaining({
         tags: expect.arrayContaining(["shorts-data"]) as unknown,
       }),
@@ -79,6 +79,17 @@ describe("getDailyShortSeries", () => {
     ]);
   });
 
+  it("resolves revised counts before marking any changes in shares on issue", () => {
+    expect(toDailyPoints({ points: [
+      { timestamp: "2026-11-25", shortPosition: 5, totalProductInIssue: 200 },
+      { timestamp: "2026-11-24", shortPosition: 4, totalProductInIssue: 100 },
+      { timestamp: "2026-11-25", shortPosition: 4.1, totalProductInIssue: 100 },
+    ] })).toEqual([
+      { date: "2026-11-24", pct: 4 },
+      { date: "2026-11-25", pct: 4.1, totalProductInIssue: 100 },
+    ]);
+  });
+
   it("keeps exact counts only on the latest dated observation", async () => {
     getStockDataRpc.mockResolvedValue({
       points: [
@@ -88,7 +99,7 @@ describe("getDailyShortSeries", () => {
     });
     await expect(getDailyShortSeries("BHP")).resolves.toEqual([
       { date: "2026-11-24", pct: 1.4 },
-      { date: "2026-11-25", pct: 1.34116659, reportedShortPositions: 68_187_356, totalProductInIssue: 5_084_182_410 },
+      { date: "2026-11-25", pct: 1.34116659, basisChanged: true, reportedShortPositions: 68_187_356, totalProductInIssue: 5_084_182_410 },
     ]);
     expect(getStockDataRpc).toHaveBeenCalledTimes(1);
   });

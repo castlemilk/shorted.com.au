@@ -68,6 +68,7 @@ export default async function StockLayout({ children, params }: LayoutProps) {
   const stock = await loadStockOrFail(stockCode);
 
   const [latestShortDate, deltas] = await seriesReads;
+  const observation = shortObservationOnDate(deltas.latestPoint, latestShortDate);
 
   return (
     <DashboardLayout>
@@ -78,9 +79,10 @@ export default async function StockLayout({ children, params }: LayoutProps) {
       <StockHeader
         stockCode={stockCode}
         stock={stock}
-        change30d={deltas.change30d}
+        change30d={observation ? deltas.change30d : null}
+        withheld30d={observation ? deltas.withheld30d : undefined}
         asOf={latestShortDate}
-        observation={shortObservationOnDate(deltas.latestPoint, latestShortDate)}
+        observation={observation}
       />
 
       <StockTabNav stockCode={stockCode} />

@@ -1,16 +1,21 @@
+import {
+  compareShortPositions,
+  comparisonNote,
+  type ComparisonReason,
+} from "./stocks/short-comparison";
 import { timestampToMs } from "./cache-freshness";
 
 type Series = {
   productCode: string;
   name?: string;
   latestShortPosition: number;
-  points: readonly { timestamp?: unknown; shortPosition: number }[];
+  points: readonly { timestamp?: unknown; shortPosition: number; totalProductInIssue?: number }[];
 };
 
 type Stock = { code: string; name: string; percent: number };
 export type HomepageShortMover = Stock & { change: number };
 export type UncomparedHomepageStock = Stock & {
-  reason: "consolidation" | "missing-dates";
+  reason: ComparisonReason;
 };
 
 const dateInSydney = new Intl.DateTimeFormat("en-CA", {
@@ -20,13 +25,6 @@ const dateInSydney = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Australia/Sydney",
 });
 
-// ASX notice 1334.26.11: consolidated shares traded as ZIPDC from
-// 23 November; normal ZIP trading resumed on 2 December. ASIC reported
-// both codes during the transition. Do not stitch or rescale the rows here.
-// https://asxonline.com/content/asxonline/public/notices/2026/november/1334.26.11.html
-const ZIP_TRANSITION_START = "2026-11-23";
-const ZIP_NORMAL_TRADING_RESUMED = "2026-12-02";
-
 function tradingDate(timestamp: unknown): string | null {
   const ms = timestampToMs(timestamp);
   if (ms === null || !Number.isFinite(new Date(ms).getTime())) return null;
@@ -35,51 +33,51 @@ function tradingDate(timestamp: unknown): string | null {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-function zipComparisonReason(
-  code: string,
-  firstTimestamp: unknown,
-  lastTimestamp: unknown,
-): UncomparedHomepageStock["reason"] | null {
-  if (code !== "ZIP" && code !== "ZIPDC") return null;
-  const first = tradingDate(firstTimestamp);
-  const last = tradingDate(lastTimestamp);
-  if (!first || !last || first >= last) return "missing-dates";
-  if (first < ZIP_NORMAL_TRADING_RESUMED && last >= ZIP_TRANSITION_START) {
-    return "consolidation";
-  }
-  return null;
-}
-
 export function homepageShortMovers(series: readonly Series[] = []) {
   const comparable: HomepageShortMover[] = [];
   const uncompared: UncomparedHomepageStock[] = [];
 
   for (const item of series) {
-    if (!Number.isFinite(item.latestShortPosition) || item.latestShortPosition <= 0) continue;
+    if (!item || !Number.isFinite(item.latestShortPosition) || item.latestShortPosition <= 0)
+      continue;
     const code = item.productCode;
     const name = item.name && item.name.length > 0 ? item.name : code;
     const stock = { code, name, percent: item.latestShortPosition };
-    const first = item.points[0];
-    const last = item.points.at(-1);
-    const reason = zipComparisonReason(
-      code.trim().toUpperCase(),
-      first?.timestamp,
-      last?.timestamp,
+    const points = item.points ?? [];
+    const first = points[0];
+    const last = points.at(-1);
+    const issued = new Set(
+      points
+        .map((point) => point?.totalProductInIssue)
+        .filter((count) => count !== undefined && count > 0),
     );
-    if (reason) {
-      uncompared.push({ ...stock, reason });
-      continue;
+    const result = compareShortPositions(
+      code,
+      {
+        date: tradingDate(first?.timestamp) ?? "",
+        pct: first?.shortPosition ?? NaN,
+        totalProductInIssue: first?.totalProductInIssue,
+      },
+      {
+        date: tradingDate(last?.timestamp) ?? "",
+        pct: last?.shortPosition ?? NaN,
+        totalProductInIssue: last?.totalProductInIssue,
+      },
+      issued.size > 1,
+    );
+    if (result.change === null) {
+      // Keep the explicit transition notice. A feed outage must not generate
+      // fifty "missing dates" warnings in each homepage widget.
+      if (result.reason !== "missing-dates" || /^(ZIP|ZIPDC)$/i.test(code)) {
+        uncompared.push({ ...stock, reason: result.reason });
+      }
+    } else {
+      comparable.push({ ...stock, change: result.change });
     }
-    if (item.points.length < 2 || !first || !last) continue;
-    const change = last.shortPosition - first.shortPosition;
-    if (Number.isFinite(change)) comparable.push({ ...stock, change });
   }
-
   return { comparable, uncompared };
 }
 
 export function weeklyComparisonNote(stock: UncomparedHomepageStock): string {
-  return stock.reason === "consolidation"
-    ? "Weekly comparison unavailable across the share consolidation."
-    : "Weekly comparison unavailable for these report dates.";
+  return comparisonNote(stock.reason, "Weekly");
 }
