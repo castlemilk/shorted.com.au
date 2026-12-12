@@ -56,6 +56,94 @@ export interface DcfScenarioResult {
   terminalSharePct: number;
 }
 
+export interface DcfSensitivityCell {
+  waccPct: number;
+  terminalGrowthPct: number;
+  fairValuePerShare: number | null;
+  upsidePct: number | null;
+  isActive: boolean;
+}
+
+export interface DcfSensitivityMatrix {
+  waccSteps: number[];
+  terminalGrowthSteps: number[];
+  rows: DcfSensitivityCell[][];
+}
+
+const WACC_OFFSETS = [-1.5, -0.75, 0, 0.75, 1.5] as const;
+const TG_OFFSETS = [-1.0, -0.5, 0, 0.5, 1.0] as const;
+
+function clampAndRound(value: number, min: number, max: number): number {
+  const clamped = Math.max(min, Math.min(max, value));
+  return Math.round(clamped * 100) / 100;
+}
+
+/**
+ * Builds a 5x5 WACC x Terminal Growth sensitivity matrix centered on the user's
+ * current slider settings, holding the selected cash-flow growth CAGR fixed.
+ */
+export function buildDcfSensitivityMatrix(params: {
+  seed: ReverseDcfSeed;
+  growthRatePct: number;
+  centerWaccPct: number;
+  centerTerminalGrowthPct: number;
+}): DcfSensitivityMatrix | null {
+  const { seed, growthRatePct, centerWaccPct, centerTerminalGrowthPct } =
+    params;
+  if (
+    Boolean(seed.unavailableReason) ||
+    seed.baseCashFlow === null ||
+    seed.sharesOutstanding === null ||
+    seed.sharesOutstanding <= 0
+  ) {
+    return null;
+  }
+
+  const waccSteps = Array.from(
+    new Set(WACC_OFFSETS.map((d) => clampAndRound(centerWaccPct + d, 6.5, 16))),
+  ).sort((a, b) => a - b);
+
+  const terminalGrowthSteps = Array.from(
+    new Set(
+      TG_OFFSETS.map((d) =>
+        clampAndRound(centerTerminalGrowthPct + d, 0, 4.5),
+      ),
+    ),
+  ).sort((a, b) => a - b);
+
+  const rows: DcfSensitivityCell[][] = waccSteps.map((wacc) =>
+    terminalGrowthSteps.map((tg) => {
+      const scenario = computeDcfFairValue({
+        baseCashFlow: seed.baseCashFlow!,
+        netDebt: seed.netDebt,
+        sharesOutstanding: seed.sharesOutstanding!,
+        growthRatePct,
+        waccPct: wacc,
+        terminalGrowthPct: tg,
+      });
+      const fairValuePerShare = scenario?.fairValuePerShare ?? null;
+      const upsidePct =
+        fairValuePerShare !== null &&
+        seed.sharePriceAud !== null &&
+        seed.sharePriceAud > 0
+          ? ((fairValuePerShare - seed.sharePriceAud) / seed.sharePriceAud) *
+            100
+          : null;
+      return {
+        waccPct: wacc,
+        terminalGrowthPct: tg,
+        fairValuePerShare,
+        upsidePct,
+        isActive:
+          Math.abs(wacc - centerWaccPct) < 0.01 &&
+          Math.abs(tg - centerTerminalGrowthPct) < 0.01,
+      };
+    }),
+  );
+
+  return { waccSteps, terminalGrowthSteps, rows };
+}
+
 /**
  * Standard 2-stage discounted cash flow model (explicit years + Gordon Growth
  * terminal value). Pure arithmetic — returns null if WACC <= terminal growth.

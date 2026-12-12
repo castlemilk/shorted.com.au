@@ -10,9 +10,8 @@ import {
   CardHeader,
   CardTitle,
 } from "~/@/components/ui/card";
-import { Badge } from "~/@/components/ui/badge";
-import { Button } from "~/@/components/ui/button";
 import {
+  buildDcfSensitivityMatrix,
   computeDcfFairValue,
   DEFAULT_TERMINAL_GROWTH_PCT,
   PROJECTION_YEARS,
@@ -86,6 +85,17 @@ export function ReverseDcfCard({
         100
       : null;
 
+  const sensitivityMatrix = useMemo(
+    () =>
+      buildDcfSensitivityMatrix({
+        seed,
+        growthRatePct,
+        centerWaccPct: waccPct,
+        centerTerminalGrowthPct: terminalGrowthPct,
+      }),
+    [seed, growthRatePct, waccPct, terminalGrowthPct],
+  );
+
   const resetDefaults = () => {
     setGrowthRatePct(initialGrowth);
     setWaccPct(seed.defaultWaccPct);
@@ -112,12 +122,13 @@ export function ReverseDcfCard({
             </CardDescription>
           </div>
           {!hideCalculatorLink && (
-            <Button asChild variant="outline" size="sm" className="h-8 text-xs">
-              <Link href={`/calculators?tab=dcf&code=${encodeURIComponent(seed.stockCode)}`}>
-                Full calculator
-                <ExternalLink className="h-3 w-3 ml-1.5" aria-hidden />
-              </Link>
-            </Button>
+            <Link
+              href={`/calculators?tab=dcf&code=${encodeURIComponent(seed.stockCode)}`}
+              className="inline-flex h-8 items-center justify-center rounded-md border border-input bg-background px-3 text-xs font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+            >
+              Full calculator
+              <ExternalLink className="h-3 w-3 ml-1.5" aria-hidden />
+            </Link>
           )}
         </div>
       </CardHeader>
@@ -219,31 +230,27 @@ export function ReverseDcfCard({
                     w: Math.max(7.5, seed.defaultWaccPct - 0.75),
                   },
                 ].map((preset) => (
-                  <Button
+                  <button
                     key={preset.label}
                     type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="h-7 px-2.5 text-xs"
+                    className="inline-flex h-7 items-center justify-center rounded-md bg-secondary px-2.5 text-xs font-medium text-secondary-foreground shadow-sm transition-colors hover:bg-secondary/80"
                     onClick={() => {
                       setGrowthRatePct(Number(preset.g.toFixed(1)));
                       setWaccPct(Number(preset.w.toFixed(2)));
                     }}
                   >
                     {preset.label}
-                  </Button>
+                  </button>
                 ))}
               </div>
-              <Button
+              <button
                 type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs text-muted-foreground"
+                className="inline-flex h-7 items-center justify-center rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
                 onClick={resetDefaults}
               >
                 <RotateCcw className="h-3 w-3 mr-1" aria-hidden />
                 Reset
-              </Button>
+              </button>
             </div>
 
             {/* Interactive sliders */}
@@ -256,10 +263,10 @@ export function ReverseDcfCard({
                   >
                     {PROJECTION_YEARS}Y Cash Flow CAGR
                   </label>
-                  <Badge variant="outline" className="font-mono tabular-nums">
+                  <span className="inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums">
                     {growthRatePct >= 0 ? "+" : ""}
                     {growthRatePct.toFixed(1)}%
-                  </Badge>
+                  </span>
                 </div>
                 <input
                   id="dcf-growth-rate"
@@ -281,9 +288,9 @@ export function ReverseDcfCard({
                   >
                     Discount Rate (WACC)
                   </label>
-                  <Badge variant="outline" className="font-mono tabular-nums">
+                  <span className="inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums">
                     {waccPct.toFixed(2)}%
-                  </Badge>
+                  </span>
                 </div>
                 <input
                   id="dcf-wacc"
@@ -305,9 +312,9 @@ export function ReverseDcfCard({
                   >
                     Terminal Growth
                   </label>
-                  <Badge variant="outline" className="font-mono tabular-nums">
+                  <span className="inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums">
                     {terminalGrowthPct.toFixed(1)}%
-                  </Badge>
+                  </span>
                 </div>
                 <input
                   id="dcf-terminal-growth"
@@ -321,6 +328,95 @@ export function ReverseDcfCard({
                 />
               </div>
             </div>
+
+            {/* WACC x Terminal Growth Sensitivity Heatmap */}
+            {sensitivityMatrix && (
+              <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-foreground">
+                    Sensitivity Matrix (WACC × Terminal Growth)
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Fair value per share at {growthRatePct >= 0 ? "+" : ""}
+                    {growthRatePct.toFixed(1)}% CAGR — click any cell to apply
+                  </p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[11px] tabular-nums border-collapse">
+                    <thead>
+                      <tr className="text-muted-foreground">
+                        <th className="py-1 pr-2 text-left font-medium">
+                          WACC \ TG
+                        </th>
+                        {sensitivityMatrix.terminalGrowthSteps.map((tg) => (
+                          <th
+                            key={tg}
+                            className="px-1.5 py-1 text-center font-mono font-medium"
+                          >
+                            {tg.toFixed(1)}%
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sensitivityMatrix.rows.map((cells, rowIdx) => {
+                        const rowWacc = sensitivityMatrix.waccSteps[rowIdx];
+                        return (
+                          <tr key={rowWacc}>
+                            <th className="py-1 pr-2 text-left font-mono font-medium text-muted-foreground">
+                              {rowWacc !== undefined
+                                ? `${rowWacc.toFixed(2)}%`
+                                : "—"}
+                            </th>
+                            {cells.map((cell) => {
+                              const tone =
+                                cell.upsidePct === null
+                                  ? "bg-muted/30 text-muted-foreground"
+                                  : cell.upsidePct >= 20
+                                    ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                                    : cell.upsidePct >= 0
+                                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                      : cell.upsidePct <= -20
+                                        ? "bg-red-500/20 text-red-700 dark:text-red-300"
+                                        : "bg-red-500/10 text-red-700 dark:text-red-400";
+                              return (
+                                <td key={cell.terminalGrowthPct} className="p-0.5">
+                                  <button
+                                    type="button"
+                                    disabled={cell.fairValuePerShare === null}
+                                    onClick={() => {
+                                      setWaccPct(cell.waccPct);
+                                      setTerminalGrowthPct(
+                                        cell.terminalGrowthPct,
+                                      );
+                                    }}
+                                    title={
+                                      cell.fairValuePerShare !== null
+                                        ? `WACC ${cell.waccPct.toFixed(2)}%, TG ${cell.terminalGrowthPct.toFixed(1)}% → A$${cell.fairValuePerShare.toFixed(2)}${cell.upsidePct !== null ? ` (${cell.upsidePct >= 0 ? "+" : ""}${cell.upsidePct.toFixed(1)}%)` : ""}`
+                                        : "WACC must exceed terminal growth"
+                                    }
+                                    className={cn(
+                                      "w-full rounded px-1.5 py-1 text-center font-mono transition-all hover:ring-1 hover:ring-primary/60 disabled:opacity-40 disabled:cursor-not-allowed",
+                                      tone,
+                                      cell.isActive &&
+                                        "ring-2 ring-primary font-semibold",
+                                    )}
+                                  >
+                                    {cell.fairValuePerShare !== null
+                                      ? `A$${cell.fairValuePerShare.toFixed(2)}`
+                                      : "—"}
+                                  </button>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             <p className="text-[11px] text-muted-foreground leading-relaxed">
               Model note: {PROJECTION_YEARS}-year DCF using{" "}

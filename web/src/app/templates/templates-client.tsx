@@ -1,11 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { CopyPlus, Layers } from "lucide-react";
+import { CopyPlus, Layers, Share2, X } from "lucide-react";
 import { type DashboardTemplate } from "~/@/lib/dashboard-templates";
 import { type DashboardVariables } from "~/@/types/dashboard";
+import {
+  decodeShareableDashboard,
+  type ImportedDashboardPayload,
+} from "~/@/lib/dashboard-portability";
+import { normalizeDashboardVariables } from "~/@/lib/dashboard-variables";
 import { DashboardVariablesBar } from "~/@/components/dashboard/dashboard-variables-bar";
 import { Button } from "~/@/components/ui/button";
 import { Badge } from "~/@/components/ui/badge";
@@ -47,11 +52,69 @@ export function TemplatesClient({
   const [variables, setVariables] = useState<DashboardVariables>(
     () => selected.defaultVariables ?? { ticker: "", sector: "", period: "3m" },
   );
+  const [sharedDashboard, setSharedDashboard] =
+    useState<ImportedDashboardPayload | null>(null);
+  const [sharedToken, setSharedToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const shareParam = params.get("share");
+    const templateParam = params.get("template");
+    const tickerParam = params.get("ticker");
+    const periodParam = params.get("period");
+
+    if (shareParam) {
+      let active = true;
+      void decodeShareableDashboard(shareParam).then((decoded) => {
+        if (!active || !decoded) return;
+        setSharedDashboard(decoded);
+        setSharedToken(shareParam);
+        setVariables(
+          normalizeDashboardVariables(
+            decoded.variables ?? { ticker: "", sector: "", period: "3m" },
+          ),
+        );
+      });
+      return () => {
+        active = false;
+      };
+    }
+
+    if (templateParam) {
+      const match = templates.find((t) => t.id === templateParam);
+      if (match) {
+        setSelectedId(match.id);
+        setVariables(
+          normalizeDashboardVariables({
+            ...match.defaultVariables,
+            ...(tickerParam ? { ticker: tickerParam } : {}),
+            ...(periodParam ? { period: periodParam } : {}),
+          }),
+        );
+      }
+    }
+  }, [templates]);
 
   const handleSelectTemplate = (tpl: DashboardTemplate) => {
+    setSharedDashboard(null);
+    setSharedToken(null);
     setSelectedId(tpl.id);
     setVariables(tpl.defaultVariables ?? { ticker: "", sector: "", period: "" });
+    if (typeof window !== "undefined" && Boolean(window.location.search)) {
+      window.history.replaceState({}, "", "/templates");
+    }
   };
+
+  const activeName = sharedDashboard?.name ?? selected.name;
+  const activeDescription =
+    sharedDashboard?.description && sharedDashboard.description.length > 0
+      ? sharedDashboard.description
+      : selected.description;
+  const activeWidgets = sharedDashboard?.widgets ?? selected.widgets;
+  const cloneHref = sharedToken
+    ? `/dashboards?share=${encodeURIComponent(sharedToken)}`
+    : `/dashboards?template=${encodeURIComponent(selected.id)}`;
 
   return (
     <div className="space-y-6">
@@ -92,40 +155,61 @@ export function TemplatesClient({
         })}
       </div>
 
-      {/* Selected template header + clone CTA */}
+      {/* Selected template or shared dashboard header + clone CTA */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4">
         <div className="min-w-0 flex-1">
-          <h3 className="text-base font-semibold text-foreground">
-            {selected.name}
-          </h3>
+          <div className="flex items-center gap-2">
+            {sharedDashboard && (
+              <Badge variant="default" className="text-[10px]">
+                <Share2 className="h-3 w-3 mr-1" aria-hidden />
+                Shared Dashboard (Read-Only)
+              </Badge>
+            )}
+            <h3 className="text-base font-semibold text-foreground">
+              {activeName}
+            </h3>
+          </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            {selected.description}
+            {activeDescription}
           </p>
         </div>
-        <Button asChild size="sm">
-          <Link href={`/dashboards?template=${encodeURIComponent(selected.id)}`}>
-            <CopyPlus className="h-4 w-4 mr-1.5" />
-            Clone to My Dashboard
-          </Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          {sharedDashboard && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => handleSelectTemplate(selected)}
+            >
+              <X className="h-3.5 w-3.5 mr-1" aria-hidden />
+              Clear shared
+            </Button>
+          )}
+          <Button asChild size="sm">
+            <Link href={cloneHref}>
+              <CopyPlus className="h-4 w-4 mr-1.5" />
+              Clone to My Dashboard
+            </Link>
+          </Button>
+        </div>
       </div>
 
-      {/* Live variable bar & YAML export */}
+      {/* Live variable bar, share link & YAML export */}
       <DashboardVariablesBar
         variables={variables}
         onChange={setVariables}
         showTemplatesLink={false}
         exportableDashboard={{
-          name: selected.name,
-          description: selected.description,
+          name: activeName,
+          description: activeDescription,
           variables,
-          widgets: selected.widgets,
+          widgets: activeWidgets,
         }}
       />
 
       {/* Interactive read-only grid with synchronized crosshairs */}
       <DashboardGrid
-        widgets={selected.widgets}
+        widgets={activeWidgets}
         variables={variables}
         isEditMode={false}
         onLayoutChange={() => undefined}

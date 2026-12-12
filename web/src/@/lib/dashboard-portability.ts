@@ -90,16 +90,20 @@ function clampInt(value: unknown, fallback: number, min: number, max: number): n
   return Math.max(min, Math.min(max, num));
 }
 
-/**
- * Parses and validates either a v2 (JSON/YAML) or legacy v1 (JSON) dashboard
- * export string into a clean widget + variables structure ready for saving.
- */
-export async function parsePortableDashboard(raw: string): Promise<{
+export interface ImportedDashboardPayload {
   name: string;
   description: string;
   variables?: DashboardVariables;
   widgets: WidgetConfig[];
-}> {
+}
+
+/**
+ * Parses and validates either a v2 (JSON/YAML) or legacy v1 (JSON) dashboard
+ * export string into a clean widget + variables structure ready for saving.
+ */
+export async function parsePortableDashboard(
+  raw: string,
+): Promise<ImportedDashboardPayload> {
   if (!raw || raw.length > MAX_IMPORT_BYTES) {
     throw new Error("Dashboard payload is empty or exceeds the 256 KB limit.");
   }
@@ -196,4 +200,85 @@ export async function parsePortableDashboard(raw: string): Promise<{
       : {}),
     widgets,
   };
+}
+
+const MAX_SHARE_PARAM_LENGTH = 8000;
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  const b64 =
+    typeof btoa === "function"
+      ? btoa(binary)
+      : Buffer.from(bytes).toString("base64");
+  return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function base64UrlToBytes(input: string): Uint8Array {
+  const padded =
+    input.replace(/-/g, "+").replace(/_/g, "/") +
+    "=".repeat((4 - (input.length % 4)) % 4);
+  if (typeof atob === "function") {
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  }
+  return new Uint8Array(Buffer.from(padded, "base64"));
+}
+
+/**
+ * Encodes a dashboard definition into a compact URL-safe Base64 token suitable
+ * for read-only sharing on `/templates?share=<token>` and cloning on `/dashboards?share=<token>`.
+ * Returns null if the encoded payload exceeds the safe URL budget.
+ */
+export function encodeShareableDashboard(input: {
+  name: string;
+  description?: string;
+  variables?: DashboardVariables;
+  widgets: readonly WidgetConfig[];
+}): string | null {
+  const doc = toPortableDashboard({
+    name: input.name,
+    description: input.description ?? "",
+    variables: input.variables,
+    widgets: [...input.widgets],
+  });
+  // Omit exportedAt to keep URLs compact and deterministic.
+  const compact = {
+    schemaVersion: doc.schemaVersion,
+    name: doc.name,
+    ...(doc.description ? { description: doc.description } : {}),
+    ...(doc.variables ? { variables: doc.variables } : {}),
+    widgets: doc.widgets,
+  };
+  const bytes = new TextEncoder().encode(JSON.stringify(compact));
+  const encoded = bytesToBase64Url(bytes);
+  if (encoded.length > MAX_SHARE_PARAM_LENGTH) return null;
+  return encoded;
+}
+
+/**
+ * Decodes and validates a shareable URL token through `parsePortableDashboard`
+ * so all widget-type, layout, endpoint, and size constraints apply identically.
+ */
+export function decodeShareableDashboard(
+  encoded: string | null | undefined,
+): Promise<ImportedDashboardPayload | null> {
+  if (!encoded || encoded.length > MAX_SHARE_PARAM_LENGTH) {
+    return Promise.resolve(null);
+  }
+  if (!/^[A-Za-z0-9_-]+$/.test(encoded)) {
+    return Promise.resolve(null);
+  }
+  try {
+    const json = new TextDecoder().decode(base64UrlToBytes(encoded));
+    return parsePortableDashboard(json).catch(() => null);
+  } catch {
+    return Promise.resolve(null);
+  }
 }

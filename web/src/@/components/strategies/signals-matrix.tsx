@@ -4,7 +4,7 @@ import { cn } from "~/@/lib/utils";
 import { formatRuleMeasure } from "~/@/lib/strategies/evidence";
 import type { RankingInput, SignalRule } from "~/@/lib/strategies/signals";
 import type { PickRow } from "~/@/lib/strategies/types";
-import { StatusPill } from "~/@/components/picks/picks-table";
+import { StatusPill } from "~/@/components/picks/status-pill";
 import { SortedByValue } from "~/@/components/picks/pick-fundamentals";
 import { pickSortDef, type PickSortKey } from "~/@/lib/strategies/sort";
 import { RuleCell } from "./rule-cell";

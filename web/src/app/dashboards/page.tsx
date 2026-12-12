@@ -221,13 +221,46 @@ export default function Dashboards() {
       setLoading(true);
       try {
         const userDashboards = await dashboardService.getUserDashboards();
-        const templateParam =
+        const urlParams =
           typeof window !== "undefined"
-            ? new URLSearchParams(window.location.search).get("template")
+            ? new URLSearchParams(window.location.search)
             : null;
+        const templateParam = urlParams?.get("template") ?? null;
+        const shareParam = urlParams?.get("share") ?? null;
         const requestedTemplate = getDashboardTemplate(templateParam);
 
-        if (requestedTemplate) {
+        if (shareParam) {
+          const { decodeShareableDashboard } = await import(
+            "~/@/lib/dashboard-portability"
+          );
+          const shared = await decodeShareableDashboard(shareParam);
+          if (shared) {
+            const cloned: DashboardConfig = {
+              id: `dashboard-${uuidv4()}`,
+              name: shared.name,
+              description: shared.description,
+              widgets: shared.widgets.map((w, idx) => ({
+                ...w,
+                id: `widget-${uuidv4().slice(0, 8)}-${idx}`,
+              })),
+              variables: shared.variables,
+              isDefault: userDashboards.length === 0,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            };
+            await dashboardService.saveDashboard(cloned);
+            setDashboards([...userDashboards, cloned]);
+            setCurrentDashboardId(cloned.id);
+            lastSyncedDashboardIdRef.current = cloned.id;
+            resetWidgets(cloned.widgets);
+            setVariables(normalizeDashboardVariables(cloned.variables));
+            lastSavedWidgetsRef.current = JSON.stringify(cloned.widgets);
+            if (typeof window !== "undefined") {
+              window.history.replaceState({}, "", "/dashboards");
+            }
+            toast({ title: `Cloned shared dashboard "${shared.name}"` });
+          }
+        } else if (requestedTemplate) {
           const cloned: DashboardConfig = {
             id: `dashboard-${uuidv4()}`,
             name: requestedTemplate.name,

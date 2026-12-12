@@ -4,6 +4,8 @@ import {
   resolveWidgetConfig,
 } from "../dashboard-variables";
 import {
+  decodeShareableDashboard,
+  encodeShareableDashboard,
   parsePortableDashboard,
   serializeDashboardJson,
   serializeDashboardYaml,
@@ -97,5 +99,25 @@ describe("dashboard-portability", () => {
         }),
       ),
     ).rejects.toThrow(/unsupported type/i);
+  });
+
+  it("encodes and decodes URL-safe shareable dashboard tokens and rejects invalid tokens", async () => {
+    const token = encodeShareableDashboard({
+      name: "Shared Squeeze Desk",
+      description: "Read-only shared view",
+      variables: { ticker: "PLS", period: "6m" },
+      widgets: [sampleWidget],
+    });
+    expect(token).toBeTruthy();
+    expect(token).toMatch(/^[A-Za-z0-9_-]+$/);
+
+    const decoded = await decodeShareableDashboard(token);
+    expect(decoded).not.toBeNull();
+    expect(decoded?.name).toBe("Shared Squeeze Desk");
+    expect(decoded?.variables?.ticker).toBe("PLS");
+    expect(decoded?.widgets).toHaveLength(1);
+
+    expect(await decodeShareableDashboard("not valid base64!!")).toBeNull();
+    expect(await decodeShareableDashboard("")).toBeNull();
   });
 });
