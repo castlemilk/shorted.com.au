@@ -157,11 +157,18 @@ describe('settingsDiffer', () => {
       ranking: ['typo', 'geo', 'words', 'filters', 'proximity', 'attribute', 'exact', 'custom'],
     };
     const currentFromAlgolia = {
-      searchableAttributes: ['stock_code', 'unordered(industry),unordered(tags)'],
+      searchableAttributes: ['stock_code', 'unordered(industry,tags)'],
+      typoTolerance: 'true',
       // Algolia omits keys equal to engine defaults
     };
     expect(diffSettingsKeys(currentFromAlgolia, desired)).toEqual([]);
     expect(settingsDiffer(currentFromAlgolia, desired)).toBe(false);
+    expect(
+      diffSettingsKeys(
+        { searchableAttributes: ['stock_code', 'unordered(industry),unordered(tags)'] },
+        desired,
+      ),
+    ).toEqual([]);
   });
 });
 

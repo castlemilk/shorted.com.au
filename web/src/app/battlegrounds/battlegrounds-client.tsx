@@ -355,12 +355,12 @@ export function BattlegroundsClient({
   const rows = data?.rows ?? [];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 min-w-0 max-w-full overflow-x-clip">
       <Tabs
         value={view}
         onValueChange={(value) => setView(value as ViewKey)}
       >
-        <TabsList>
+        <TabsList className="flex-wrap h-auto max-w-full">
           <TabsTrigger value="squeeze">Squeeze radar</TabsTrigger>
           <TabsTrigger value="divergence">Battlegrounds</TabsTrigger>
           <TabsTrigger value="scoreboard">Scoreboard</TabsTrigger>

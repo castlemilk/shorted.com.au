@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check, Download, LayoutTemplate, RotateCcw, Share2, SlidersHorizontal } from "lucide-react";
+import { Check, Download, Globe, LayoutTemplate, RotateCcw, Share2, SlidersHorizontal } from "lucide-react";
 import { type DashboardConfig, type DashboardVariables } from "~/@/types/dashboard";
 import {
   DASHBOARD_PERIOD_OPTIONS,
@@ -21,6 +21,8 @@ interface DashboardVariablesBarProps {
     "name" | "description" | "variables" | "widgets"
   > | null;
   showTemplatesLink?: boolean;
+  /** Show a 1-click "Publish to Community" action (for signed-in workspace owners). */
+  showPublishAction?: boolean;
   className?: string;
 }
 
@@ -31,11 +33,14 @@ export function DashboardVariablesBar({
   onChange,
   exportableDashboard,
   showTemplatesLink = true,
+  showPublishAction = false,
   className,
 }: DashboardVariablesBarProps) {
   const [tickerDraft, setTickerDraft] = useState(variables.ticker ?? "");
   const [exporting, setExporting] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishStatus, setPublishStatus] = useState<"idle" | "published" | "auth" | "error">("idle");
 
   const commitTicker = (raw: string) => {
     const clean = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
@@ -84,6 +89,37 @@ export function DashboardVariablesBar({
       window.setTimeout(() => setShareCopied(false), 2000);
     } catch {
       window.prompt("Copy shareable dashboard link:", shareUrl);
+    }
+  };
+
+  const handlePublishToCommunity = async () => {
+    if (!exportableDashboard || publishing) return;
+    setPublishing(true);
+    setPublishStatus("idle");
+    try {
+      const res = await fetch("/api/community-dashboards", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: exportableDashboard.name,
+          description: exportableDashboard.description,
+          variables,
+          widgets: exportableDashboard.widgets,
+          category: "Community",
+        }),
+      });
+      if (res.status === 401) {
+        setPublishStatus("auth");
+      } else if (res.ok) {
+        setPublishStatus("published");
+        window.setTimeout(() => setPublishStatus("idle"), 4000);
+      } else {
+        setPublishStatus("error");
+      }
+    } catch {
+      setPublishStatus("error");
+    } finally {
+      setPublishing(false);
     }
   };
 
@@ -194,9 +230,36 @@ export function DashboardVariablesBar({
         )}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {exportableDashboard && (
           <>
+            {showPublishAction && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 px-2.5 text-xs"
+                disabled={publishing}
+                onClick={() => void handlePublishToCommunity()}
+                title="Publish a read-only copy of this desk to the /templates community gallery"
+              >
+                {publishStatus === "published" ? (
+                  <>
+                    <Check className="h-3 w-3 mr-1 text-emerald-500" />
+                    Published!
+                  </>
+                ) : (
+                  <>
+                    <Globe className="h-3 w-3 mr-1" />
+                    {publishing
+                      ? "Publishing…"
+                      : publishStatus === "auth"
+                        ? "Sign in to publish"
+                        : "Publish to Community"}
+                  </>
+                )}
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"

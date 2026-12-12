@@ -793,6 +793,7 @@ export default function Dashboards() {
           <DashboardVariablesBar
             variables={variables}
             onChange={handleVariablesChange}
+            showPublishAction
             exportableDashboard={
               currentDashboard
                 ? {
