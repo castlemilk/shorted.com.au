@@ -1,4 +1,4 @@
-import { ArrowUpRight, Flame, TrendingUp } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { getTopPageData } from "~/app/actions/top/getTopPageData";
 import { getBattlegrounds } from "~/app/actions/getBattlegrounds";
 import { BattlegroundView } from "~/gen/shorts/v1alpha1/market_pb";
@@ -34,21 +34,20 @@ export default async function EmbedPulsePage() {
 
   return (
     <div className="p-3 bg-background text-foreground space-y-3 text-xs">
-      <div className="flex items-center justify-between gap-2 border-b pb-2">
+      <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
         <div>
-          <h1 className="text-sm font-bold tracking-tight flex items-center gap-1.5">
-            <span className="inline-block h-2 w-2 rounded-full bg-primary" aria-hidden />
+          <h1 className="font-serif text-base font-semibold tracking-tight text-foreground">
             ASX Short Flow Pulse
           </h1>
-          <p className="text-[11px] font-mono text-muted-foreground">
-            ASIC T+4 as of {digest.asOfDate}
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+            ASIC T+4 · {digest.asOfDate}
           </p>
         </div>
         <a
           href="https://shorted.com.au/pulse/digest"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-0.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/20 transition-colors"
+          className="font-mono text-[11px] font-semibold text-primary hover:underline"
         >
           Full Digest →
         </a>
@@ -56,25 +55,24 @@ export default async function EmbedPulsePage() {
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
-            <TrendingUp className="h-3.5 w-3.5" aria-hidden />
-            Top Short Building
+          <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            Short Building
           </div>
-          <div className="divide-y rounded-lg border border-t-2 border-t-rose-500 overflow-hidden">
+          <div className="divide-y divide-border rounded-md border border-border bg-card overflow-hidden">
             {digest.topBuilders.slice(0, 5).map((m, idx) => (
               <div
                 key={m.productCode}
                 className="flex items-center justify-between gap-2 px-2.5 py-1.5"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="font-mono text-[10px] font-bold text-muted-foreground w-3">
+                  <span className="font-mono text-[10px] text-muted-foreground w-3 tabular-nums">
                     {idx + 1}
                   </span>
                   <a
                     href={`https://shorted.com.au/shorts/${encodeURIComponent(m.productCode)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-mono font-bold text-foreground hover:text-primary hover:underline"
+                    className="font-mono font-semibold text-foreground hover:text-primary hover:underline"
                   >
                     {m.productCode}
                   </a>
@@ -83,7 +81,7 @@ export default async function EmbedPulsePage() {
                   <span className="font-semibold">
                     {m.latestShortPosition.toFixed(2)}%
                   </span>
-                  <span className="inline-flex items-center rounded-full border border-rose-500/30 bg-rose-500/15 px-1.5 py-0.25 text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                  <span className="inline-flex items-center rounded border border-[var(--semantic-red)]/35 bg-[var(--semantic-red)]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--semantic-red-text)]">
                     <ArrowUpRight className="h-2.5 w-2.5" aria-hidden />+
                     {m.change.toFixed(2)}pp
                   </span>
@@ -94,25 +92,24 @@ export default async function EmbedPulsePage() {
         </div>
 
         <div className="space-y-1.5">
-          <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">
-            <Flame className="h-3.5 w-3.5" aria-hidden />
+          <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             Squeeze Watch
           </div>
-          <div className="divide-y rounded-lg border border-t-2 border-t-orange-500 overflow-hidden">
+          <div className="divide-y divide-border rounded-md border border-border bg-card overflow-hidden">
             {digest.topSqueeze.slice(0, 5).map((b, idx) => (
               <div
                 key={b.code}
                 className="flex items-center justify-between gap-2 px-2.5 py-1.5"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="font-mono text-[10px] font-bold text-muted-foreground w-3">
+                  <span className="font-mono text-[10px] text-muted-foreground w-3 tabular-nums">
                     {idx + 1}
                   </span>
                   <a
                     href={`https://shorted.com.au/shorts/${encodeURIComponent(b.code)}/short-interest`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-mono font-bold text-foreground hover:text-primary hover:underline"
+                    className="font-mono font-semibold text-foreground hover:text-primary hover:underline"
                   >
                     {b.code}
                   </a>
@@ -122,7 +119,7 @@ export default async function EmbedPulsePage() {
                   <span className="text-[10px] text-muted-foreground">
                     {b.daysToCover > 0 ? `${b.daysToCover.toFixed(1)}d` : "—"}
                   </span>
-                  <span className="rounded-full border border-orange-500/35 bg-orange-500/15 px-1.5 py-0.25 text-[10px] font-bold text-orange-700 dark:text-orange-300">
+                  <span className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-primary">
                     {b.squeezeScore.toFixed(0)}
                   </span>
                 </div>
