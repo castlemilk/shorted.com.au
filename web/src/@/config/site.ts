@@ -56,6 +56,8 @@ export const siteConfig = {
   publisher: "Shorted",
   links: {
     twitter: "https://twitter.com/shorted___",
+    // The Shorted films: one per stock, explaining who is short and why.
+    youtube: "https://www.youtube.com/@shorted-au",
     github: "https://github.com/shorted",
     // The site's RSS feed (app/feed.xml), linked from <head> and the footer.
     rss: "/feed.xml",
