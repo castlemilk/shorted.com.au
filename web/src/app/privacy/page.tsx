@@ -307,6 +307,14 @@ export default function PrivacyPage() {
             we do not sell or share YouTube API data with anyone.
           </p>
           <p className="text-base leading-7">
+            The tool refreshes these details from YouTube regularly while our
+            channel is connected and deletes any it has not been able to refresh
+            for 30 days. Daily analytics figures are deleted after 36 months.
+            When access is revoked or the channel is disconnected, the tool
+            deletes the stored token and the YouTube data it holds for the
+            channel.
+          </p>
+          <p className="text-base leading-7">
             Any Google account that has authorised the tool can revoke that
             access at any time on the{" "}
             <a
