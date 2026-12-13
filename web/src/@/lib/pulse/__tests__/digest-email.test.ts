@@ -36,12 +36,14 @@ describe("renderPulseDigestEmail", () => {
     expect(rendered.html).toContain("Gamma Systems Pty Ltd");
     expect(rendered.html).toContain("https://shorted.com.au/unsubscribe?t=");
     expect(rendered.html).toContain("https://shorted.com.au/calculators?tab=dislocation");
-    expect(rendered.bodyHtml).toContain("Top Short Build");
-    expect(rendered.bodyHtml).toContain("Biggest Cover");
-    expect(rendered.bodyHtml).toContain("EXTREME");
+    expect(rendered.html).toContain("#0d0d0d");
+    expect(rendered.html).toContain("#e8deb5");
+    expect(rendered.html).toContain("#ffac4d");
+    expect(rendered.bodyHtml).toContain("Top Build");
+    expect(rendered.bodyHtml).toContain("Top Cover");
     expect(rendered.bodyHtml).toContain("+0.7pp 4w");
     expect(rendered.text).toContain("Unsubscribe: https://shorted.com.au/unsubscribe?t=");
-    expect(rendered.byteLength).toBeLessThan(40_000);
+    expect(rendered.byteLength).toBeLessThan(35_000);
     expect(rendered.checks.every((c) => c.ok)).toBe(true);
   });
 
