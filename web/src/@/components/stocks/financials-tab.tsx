@@ -122,7 +122,7 @@ export function FinancialsTab({
       : null;
 
   return (
-    <div className="flex flex-col gap-4 md:gap-6">
+    <div className="flex min-w-0 flex-col gap-4 md:gap-6">
       {emptyKind && fundamentals ? (
         <FundamentalsEmptyState
           message={emptyStateCopy(

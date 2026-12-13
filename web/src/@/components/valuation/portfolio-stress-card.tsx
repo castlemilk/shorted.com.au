@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowRight,
   Bell,
   Check,
   Download,
@@ -12,6 +13,12 @@ import {
   ShieldAlert,
   Trash2,
 } from "lucide-react";
+import { planPricePerMonth } from "~/@/config/pricing";
+import { useFeatureGate } from "~/@/hooks/use-feature-gate";
+import {
+  FunnelGatePrompt,
+  UsageMeterPill,
+} from "~/@/components/funnel/funnel-gate-prompt";
 import {
   Card,
   CardContent,
@@ -133,7 +140,12 @@ export function PortfolioStressCard({
     }
   };
 
+  const { tier, usage, blockedGate, attemptUse, dismissGate } = useFeatureGate(
+    "portfolio_stress_export",
+  );
+
   const handleCopyMarkdown = async () => {
+    if (!attemptUse()) return;
     const md = buildPortfolioMarkdownReport(analysis, asOf);
     try {
       await navigator.clipboard.writeText(md);
@@ -145,6 +157,7 @@ export function PortfolioStressCard({
   };
 
   const handleDownloadCsv = () => {
+    if (!attemptUse()) return;
     const csv = buildPortfolioCsvReport(analysis);
     downloadTextFile("asx-portfolio-short-risk.csv", csv, "text/csv;charset=utf-8");
   };
@@ -166,6 +179,7 @@ export function PortfolioStressCard({
               </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
+              <UsageMeterPill usage={usage} />
               <button
                 type="button"
                 onClick={handleCopyShareLink}
@@ -203,6 +217,15 @@ export function PortfolioStressCard({
         </CardHeader>
 
         <CardContent className="space-y-4">
+          {blockedGate && (
+            <FunnelGatePrompt
+              feature="portfolio_stress_export"
+              gate={blockedGate}
+              used={usage.used}
+              limit={usage.limit}
+              onDismiss={dismissGate}
+            />
+          )}
           {/* Starter presets */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="text-muted-foreground font-medium">Presets:</span>
@@ -536,6 +559,66 @@ export function PortfolioStressCard({
               </tbody>
             </table>
           </div>
+
+          {/* Contextual conversion bridge (Anonymous -> Free Account -> Premium Alerts) */}
+          {tier !== "premium" && analysis.holdings.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3 text-xs">
+              {tier === "anonymous" ? (
+                <>
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-primary font-semibold">
+                      Free Account
+                    </div>
+                    <p className="text-muted-foreground">
+                      Save your holdings in a persistent portfolio, raise export
+                      limits to 5/30d and track daily ASIC shifts.
+                    </p>
+                  </div>
+                  <Link
+                    href="/signin?callbackUrl=%2Fcalculators%3Ftab%3Dportfolio"
+                    prefetch={false}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+                  >
+                    Sign in free
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-primary font-semibold">
+                      Automated Monitoring · {planPricePerMonth("premium")}
+                    </div>
+                    <p className="text-muted-foreground">
+                      Receive email alerts if{" "}
+                      <span className="font-mono font-semibold text-foreground">
+                        {analysis.holdings[0]?.code}
+                      </span>{" "}
+                      or any holding crosses your short-interest threshold, plus
+                      unlimited exports.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Link
+                      href={`/alerts?code=${encodeURIComponent(analysis.holdings[0]?.code ?? "")}`}
+                      prefetch={false}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+                    >
+                      Set holding alert
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                    </Link>
+                    <Link
+                      href="/pricing"
+                      prefetch={false}
+                      className="inline-flex h-8 items-center rounded-md border border-border bg-background px-2.5 font-mono text-xs font-medium hover:bg-muted transition-colors"
+                    >
+                      Plans
+                    </Link>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
