@@ -21,7 +21,7 @@ import {
 import { formatAmount, formatPct } from "~/@/lib/fundamentals/format";
 import { cn } from "~/@/lib/utils";
 
-interface ReverseDcfCardProps {
+export interface ReverseDcfCardProps {
   seed: ReverseDcfSeed;
   /** Hide the link to the standalone calculator when already rendered on `/calculators`. */
   hideCalculatorLink?: boolean;
