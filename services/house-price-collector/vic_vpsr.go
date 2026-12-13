@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"regexp"
 	"strconv"
@@ -32,6 +33,13 @@ var (
 )
 
 func selectVICWorkbook(catalogue []byte) (string, error) {
+	u, _, err := selectVICWorkbookMeta(catalogue)
+	return u, err
+}
+
+// selectVICWorkbookMeta returns the latest official annual workbook URL and its
+// year-end observation period (YYYY-12-31 UTC) from the DataVic CKAN catalogue.
+func selectVICWorkbookMeta(catalogue []byte) (string, time.Time, error) {
 	var response struct {
 		Success bool
 		Result  struct {
@@ -40,10 +48,10 @@ func selectVICWorkbook(catalogue []byte) (string, error) {
 		}
 	}
 	if err := json.Unmarshal(catalogue, &response); err != nil {
-		return "", fmt.Errorf("decode DataVic catalogue: %w", err)
+		return "", time.Time{}, fmt.Errorf("decode DataVic catalogue: %w", err)
 	}
 	if !response.Success || response.Result.Licence != "cc-by" {
-		return "", fmt.Errorf("DataVic catalogue did not identify an available CC BY dataset")
+		return "", time.Time{}, fmt.Errorf("DataVic catalogue did not identify an available CC BY dataset")
 	}
 	var bestURL string
 	bestEnd, bestStart := "", ""
@@ -61,17 +69,62 @@ func selectVICWorkbook(catalogue []byte) (string, error) {
 		}
 	}
 	if bestURL == "" {
-		return "", fmt.Errorf("DataVic catalogue has no official annual house workbook")
+		return "", time.Time{}, fmt.Errorf("DataVic catalogue has no official annual house workbook")
 	}
-	return bestURL, nil
+	endYear, err := strconv.Atoi(bestEnd)
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("parse VIC workbook end year %q: %w", bestEnd, err)
+	}
+	return bestURL, time.Date(endYear, 12, 31, 0, 0, 0, 0, time.UTC), nil
 }
 
-func ingestVICSuburbMedians(ctx context.Context) ([]Observation, error) {
-	client := &http.Client{
+func newVICHTTPClient() *http.Client {
+	return &http.Client{
 		Timeout:       45 * time.Second,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	return readVICSuburbMedians(ctx, client)
+}
+
+// isVICCurrent checks the public DataVic CKAN catalogue (JSON, no workbook download)
+// and reports whether the persisted cursor is already at or beyond the latest
+// published annual workbook period. When VIC_VPSR_FILE is set, it always returns
+// false so the operator-supplied file is ingested.
+func isVICCurrent(ctx context.Context, persistedPeriod *time.Time) (bool, string) {
+	if strings.TrimSpace(os.Getenv("VIC_VPSR_FILE")) != "" {
+		return false, ""
+	}
+	return checkVICCurrentWithClient(ctx, newVICHTTPClient(), persistedPeriod)
+}
+
+func checkVICCurrentWithClient(ctx context.Context, client *http.Client, persistedPeriod *time.Time) (bool, string) {
+	if persistedPeriod == nil {
+		return false, ""
+	}
+	catalogue, err := readVICResource(ctx, client, vicCatalogueURL, "application/json", 2<<20)
+	if err != nil {
+		return false, ""
+	}
+	_, publishedPeriod, err := selectVICWorkbookMeta(catalogue)
+	if err != nil {
+		return false, ""
+	}
+	if !persistedPeriod.Before(publishedPeriod) {
+		return true, fmt.Sprintf("up to date at %s (DataVic latest %s)",
+			persistedPeriod.UTC().Format("2006-01-02"),
+			publishedPeriod.UTC().Format("2006-01-02"))
+	}
+	return false, ""
+}
+
+func ingestVICSuburbMedians(ctx context.Context) ([]Observation, error) {
+	if localPath := strings.TrimSpace(os.Getenv("VIC_VPSR_FILE")); localPath != "" {
+		data, err := os.ReadFile(localPath)
+		if err != nil {
+			return nil, fmt.Errorf("read VIC_VPSR_FILE %q: %w", localPath, err)
+		}
+		return parseVICSuburbMedians(data)
+	}
+	return readVICSuburbMedians(ctx, newVICHTTPClient())
 }
 
 func readVICSuburbMedians(ctx context.Context, client *http.Client) ([]Observation, error) {

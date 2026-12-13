@@ -17,7 +17,7 @@ import (
 const (
 	brandBrainReadTimeout = 10 * time.Second
 	crawlDBReadTimeout    = 5 * time.Second
-	schedulerReadTimeout  = 5 * time.Second
+	schedulerReadTimeout  = 10 * time.Second
 )
 
 var (
