@@ -42,6 +42,8 @@ export const metadata: Metadata = {
   },
 };
 
+export const revalidate = 3600;
+
 const breadcrumbs = [
   { name: "Home", url: siteConfig.url },
   { name: "Strategies", url: `${siteConfig.url}/strategies` },
