@@ -16,7 +16,7 @@ import { getStockFundamentals } from "~/app/actions/getStockFundamentals";
 import { getLatestRbaCashRate } from "~/app/actions/getLatestRbaCashRate";
 import { extractReverseDcfSeed } from "~/@/lib/valuation/reverse-dcf";
 import { computeCashRunway } from "~/@/lib/valuation/cash-runway";
-import { ReverseDcfCard } from "~/@/components/valuation/reverse-dcf-card";
+import { ReverseDcfCard } from "~/@/components/valuation/reverse-dcf-card-loader";
 import { CashRunwayCard } from "~/@/components/valuation/cash-runway-card";
 import { AnalystTearSheetExport } from "~/@/components/valuation/analyst-tear-sheet-export";
 import { loadStockOrFail } from "../stock-page-data";
