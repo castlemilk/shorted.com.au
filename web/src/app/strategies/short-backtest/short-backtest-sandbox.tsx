@@ -218,11 +218,11 @@ export function ShortBacktestSandbox() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden">
       {/* Control console */}
       <section
         aria-label="Backtest parameters"
-        className="rounded-md border border-border/60 bg-card p-4 sm:p-5 space-y-4"
+        className="min-w-0 rounded-md border border-border/60 bg-card p-4 sm:p-5 space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-3">
           <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2">
@@ -276,13 +276,13 @@ export function ShortBacktestSandbox() {
           />
         ) : null}
 
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <label className="flex flex-col gap-1 font-mono text-[11px] text-muted-foreground">
+        <div className="grid min-w-0 gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <label className="flex min-w-0 flex-col gap-1 font-mono text-[11px] text-muted-foreground">
             <span>Entry Rule</span>
             <select
               value={rule}
               onChange={(e) => handleRuleChange(e.target.value as ShortRuleKind)}
-              className="h-8 rounded-sm border border-border/70 bg-background px-2 font-mono text-xs text-foreground"
+              className="h-8 w-full max-w-full truncate rounded-sm border border-border/70 bg-background px-2 font-mono text-xs text-foreground"
             >
               {RULE_OPTIONS.map((opt) => (
                 <option key={opt.id} value={opt.id}>
@@ -295,7 +295,7 @@ export function ShortBacktestSandbox() {
             </span>
           </label>
 
-          <label className="flex flex-col gap-1 font-mono text-[11px] text-muted-foreground">
+          <label className="flex min-w-0 flex-col gap-1 font-mono text-[11px] text-muted-foreground">
             <span className="flex justify-between">
               <span>Threshold</span>
               <span className="font-semibold tabular-nums text-foreground">
@@ -315,7 +315,7 @@ export function ShortBacktestSandbox() {
             />
           </label>
 
-          <label className="flex flex-col gap-1 font-mono text-[11px] text-muted-foreground">
+          <label className="flex min-w-0 flex-col gap-1 font-mono text-[11px] text-muted-foreground">
             <span className="flex justify-between">
               <span>Hold Window</span>
               <span className="font-semibold tabular-nums text-foreground">

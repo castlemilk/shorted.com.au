@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   consumeFeatureUse,
   getCachedViewerTier,
+  getFeatureLimit,
   getFeatureUsage,
   resolveViewerTier,
   type FeatureUsageState,
@@ -11,6 +12,21 @@ import {
   type GateStage,
   type MeteredFeatureKey,
 } from "~/@/lib/funnel/usage-meter";
+
+function initialUsageState(feature: MeteredFeatureKey): FeatureUsageState {
+  const limit = getFeatureLimit(feature, "anonymous");
+  const isUnlimited = !Number.isFinite(limit);
+  return {
+    feature,
+    tier: "anonymous",
+    used: 0,
+    limit,
+    remaining: limit,
+    isUnlimited,
+    allowed: true,
+    gate: "none",
+  };
+}
 
 export interface UseFeatureGateResult {
   tier: FunnelTier;
@@ -26,32 +42,38 @@ export interface UseFeatureGateResult {
 }
 
 export function useFeatureGate(feature: MeteredFeatureKey): UseFeatureGateResult {
-  const [tier, setTier] = useState<FunnelTier>(() => getCachedViewerTier());
-
-  useEffect(() => {
-    let active = true;
-    void resolveViewerTier().then((resolved) => {
-      if (active) setTier(resolved);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
+  // Always start from an SSR-deterministic state (no localStorage or module cache
+  // reads during initial render) so hydration never hits React #418 when prior
+  // browser usage exists in localStorage.
+  const [tier, setTier] = useState<FunnelTier>("anonymous");
   const [usage, setUsage] = useState<FeatureUsageState>(() =>
-    getFeatureUsage(feature, tier),
+    initialUsageState(feature),
   );
   const [blockedGate, setBlockedGate] = useState<Exclude<GateStage, "none"> | null>(
     null,
   );
 
-  // Re-sync quota whenever auth/subscription tier resolves or changes
   useEffect(() => {
-    setUsage(getFeatureUsage(feature, tier));
-    if (tier === "premium") {
+    let active = true;
+    const initialTier = getCachedViewerTier();
+    setTier(initialTier);
+    setUsage(getFeatureUsage(feature, initialTier));
+    if (initialTier === "premium") {
       setBlockedGate(null);
     }
-  }, [feature, tier]);
+
+    void resolveViewerTier().then((resolved) => {
+      if (!active) return;
+      setTier(resolved);
+      setUsage(getFeatureUsage(feature, resolved));
+      if (resolved === "premium") {
+        setBlockedGate(null);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [feature]);
 
   const attemptUse = useCallback(() => {
     const next = consumeFeatureUse(feature, tier);
