@@ -38,6 +38,8 @@ COPY jobs/go.mod jobs/go.sum ./jobs/
 COPY asx-discovery/go.mod asx-discovery/go.sum ./asx-discovery/
 COPY market-data-sync/go.mod market-data-sync/go.sum ./market-data-sync/
 
+# The nested modules' pinned parent is for standalone builds. Both the
+# download and compile layers must resolve it to this Docker build's checkout.
 RUN --mount=type=cache,id=shorted-gomod,target=/go/pkg/mod \
     --mount=type=secret,id=github_token \
     --mount=type=bind,from=stealth,target=/stealth-src \
@@ -52,8 +54,9 @@ RUN --mount=type=cache,id=shorted-gomod,target=/go/pkg/mod \
     fi && \
     go mod download && \
     (cd jobs && go mod download) && \
-    (cd asx-discovery && go mod download) && \
-    (cd market-data-sync && go mod download) && \
+    for module in asx-discovery market-data-sync; do \
+      (cd "$module" && go mod edit -replace github.com/castlemilk/shorted.com.au/services=.. && go mod download) || exit 1; \
+    done && \
     rm -f ~/.gitconfig
 
 COPY . .
