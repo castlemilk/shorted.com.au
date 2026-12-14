@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { trackGateHit } from "~/@/lib/funnel/funnel-analytics";
 import {
   consumeFeatureUse,
   getCachedViewerTier,
@@ -80,6 +81,7 @@ export function useFeatureGate(feature: MeteredFeatureKey): UseFeatureGateResult
     setUsage(next);
     if (!next.allowed && next.gate !== "none") {
       setBlockedGate(next.gate);
+      trackGateHit(feature, next.gate);
       return false;
     }
     setBlockedGate(null);

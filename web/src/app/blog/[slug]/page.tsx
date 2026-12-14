@@ -16,6 +16,7 @@ import {
 import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { SocialShare } from "~/@/components/seo/social-share";
 import { RelatedPosts } from "~/@/components/seo/related-posts";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { blogCategoryPath } from "~/@/lib/blog/categories";
 import { blogPostPath, toBlogCard } from "~/@/lib/blog/cards";
 import { stripLeadingHeading } from "~/@/lib/blog/body";
@@ -128,12 +129,13 @@ export default async function Post({ params }: Params) {
             />
           </div>
 
-          <div className="mx-auto mt-12 max-w-2xl">
+          <div className="mx-auto mt-12 max-w-2xl space-y-8">
             <SocialShare
               url={postUrl}
               title={post.title}
               description={post.excerpt || ""}
             />
+            <DigestSubscribeStrip context="blog" />
           </div>
         </article>
 
@@ -179,14 +181,20 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       authors: [authorName],
       section: card.category.label,
       tags: post.tags,
-      images: [
-        {
-          url: post.ogImage?.url || siteConfig.ogImage,
-          width: /\/cover-editorial-v\d+\.webp$/.test(post.ogImage?.url ?? "") ? 1600 : 1200,
-          height: /\/cover-editorial-v\d+\.webp$/.test(post.ogImage?.url ?? "") ? 900 : 630,
-          alt: post.coverAlt?.trim() ? post.coverAlt : title,
-        },
-      ],
+      // Only override the route's dynamic opengraph-image.tsx when the post
+      // provides a bespoke cover image.
+      ...(post.ogImage?.url
+        ? {
+            images: [
+              {
+                url: post.ogImage.url,
+                width: /\/cover-editorial-v\d+\.webp$/.test(post.ogImage.url) ? 1600 : 1200,
+                height: /\/cover-editorial-v\d+\.webp$/.test(post.ogImage.url) ? 900 : 630,
+                alt: post.coverAlt?.trim() ? post.coverAlt : title,
+              },
+            ],
+          }
+        : {}),
     },
     twitter: {
       site: "@shorted___",
@@ -194,7 +202,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       card: "summary_large_image",
       title,
       description,
-      images: [post.ogImage?.url || siteConfig.ogImage],
+      ...(post.ogImage?.url ? { images: [post.ogImage.url] } : {}),
     },
     alternates: {
       canonical: url,
@@ -203,10 +211,9 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
         en: url,
         "x-default": url,
       },
-    },
-    robots: {
-      index: true,
-      follow: true,
+      types: {
+        "text/plain": `${siteConfig.url}/blog/${slug}/llm`,
+      },
     },
   };
 }

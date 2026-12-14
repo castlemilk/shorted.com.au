@@ -43,12 +43,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const title = `${code} News & Sentiment | Latest ASX Articles`;
   const description = `Latest news and sentiment analysis for ${code} on the ASX. Aggregated from Stockhead, Motley Fool, Small Caps, Kalkine and Google News, with AI-classified sentiment.`;
 
-  // Inherit the stock page's indexability gate: a noindexed thin stock must
-  // not leak an indexable /news subpage (fail open on transient fetch errors).
+  // Inherit the stock page's indexability gate and keep empty news tabs out of
+  // the index (fail open on transient fetch errors).
   let shouldNoindex = false;
   let percentShorted: number | undefined;
   try {
-    const stock = await getStock(code);
+    const [stock, newsRes] = await Promise.all([
+      getStock(code),
+      getStockNews(code, 60, NEWS_CACHE_SECONDS).catch(() => undefined),
+    ]);
     if (stock) {
       percentShorted = stock.percentageShorted;
       shouldNoindex = !isStockIndexable({
@@ -57,6 +60,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
         industry: stock.industry,
         percentShorted: stock.percentageShorted,
       });
+    }
+    if (newsRes && (newsRes.articles?.length ?? 0) === 0) {
+      shouldNoindex = true;
     }
   } catch {
     // fail open — keep default robots
@@ -132,7 +138,7 @@ interface ApiArticle {
 }
 
 const toIso = (ts: ApiArticle["publishedAt"]): string => {
-  if (!ts) return new Date().toISOString();
+  if (!ts) return "";
   if (typeof ts === "string") return ts;
   const seconds =
     typeof ts.seconds === "bigint"
@@ -140,7 +146,7 @@ const toIso = (ts: ApiArticle["publishedAt"]): string => {
       : typeof ts.seconds === "number"
         ? ts.seconds
         : 0;
-  if (!seconds) return new Date().toISOString();
+  if (!seconds) return "";
   return new Date(seconds * 1000).toISOString();
 };
 
@@ -195,19 +201,8 @@ export default async function StockNewsPage({ params }: PageProps) {
     { label: stockTabLabel("news"), href: stockTabHref(code, "news") },
   ];
 
-  // Per-stock NewsArticle schema (top 10) — eligible for Google News
-  // Top Stories carousels and helps AI search engines cite us.
-  const newsSchema = articles.slice(0, 10).map((a) => ({
-    "@context": "https://schema.org",
-    "@type": "NewsArticle",
-    headline: a.headline,
-    url: a.url,
-    datePublished: a.publishedAt,
-    image: a.imageUrl ? [a.imageUrl] : undefined,
-    publisher: { "@type": "Organization", name: a.source },
-    about: { "@type": "Corporation", name: companyName, tickerSymbol: code },
-  }));
-
+  // Aggregated third-party link roundup: emit ItemList (not NewsArticle, which
+  // is reserved for first-party editorial articles with an author).
   const itemList = {
     "@context": "https://schema.org",
     "@type": "ItemList",
@@ -225,9 +220,6 @@ export default async function StockNewsPage({ params }: PageProps) {
     <>
       <BreadcrumbStructuredData items={breadcrumbItems} />
       <JsonLd data={itemList} />
-      {newsSchema.map((s, i) => (
-        <JsonLd key={i} data={s} />
-      ))}
       <LLMMeta
         title={`${code} News & Sentiment`}
         description={`Latest news on ${companyName} (ASX:${code}) with AI-classified sentiment.`}

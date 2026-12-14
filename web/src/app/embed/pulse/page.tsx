@@ -43,14 +43,24 @@ export default async function EmbedPulsePage() {
             ASIC T+4 · {digest.asOfDate}
           </p>
         </div>
-        <a
-          href="https://shorted.com.au/pulse/digest"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-mono text-[11px] font-semibold text-primary hover:underline"
-        >
-          Full Digest →
-        </a>
+        <div className="flex items-center gap-3 shrink-0">
+          <a
+            href="https://shorted.com.au/alerts?utm_source=embed_pulse&utm_medium=embed&utm_campaign=short_flow_widget"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-mono text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline"
+          >
+            Set Alerts
+          </a>
+          <a
+            href="https://shorted.com.au/pulse/digest?utm_source=embed_pulse&utm_medium=embed&utm_campaign=short_flow_widget"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-mono text-[11px] font-semibold text-primary hover:underline"
+          >
+            Full Digest →
+          </a>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -69,7 +79,7 @@ export default async function EmbedPulsePage() {
                     {idx + 1}
                   </span>
                   <a
-                    href={`https://shorted.com.au/shorts/${encodeURIComponent(m.productCode)}`}
+                    href={`https://shorted.com.au/shorts/${encodeURIComponent(m.productCode)}?utm_source=embed_pulse&utm_medium=embed&utm_campaign=short_flow_widget`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-mono font-semibold text-foreground hover:text-primary hover:underline"
@@ -106,7 +116,7 @@ export default async function EmbedPulsePage() {
                     {idx + 1}
                   </span>
                   <a
-                    href={`https://shorted.com.au/shorts/${encodeURIComponent(b.code)}/short-interest`}
+                    href={`https://shorted.com.au/shorts/${encodeURIComponent(b.code)}/short-interest?utm_source=embed_pulse&utm_medium=embed&utm_campaign=short_flow_widget`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-mono font-semibold text-foreground hover:text-primary hover:underline"

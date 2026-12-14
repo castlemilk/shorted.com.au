@@ -21,6 +21,12 @@ import { BreadcrumbStructuredData } from "~/@/components/seo/breadcrumbs";
 import { LLMMeta, StockLLMMeta } from "~/@/components/seo/llm-meta";
 import { RelatedStocks } from "~/@/components/seo/related-stocks";
 import { LatestWeeklyReportLink } from "~/@/components/reports/latest-weekly-report-link";
+import { DigestOptInFormLazy } from "~/@/components/pulse/digest-opt-in-lazy";
+import { ResearchSessionCaptureLazy } from "~/@/components/funnel/research-session-capture-lazy";
+import {
+  investorHref,
+  issuerInvestors,
+} from "~/@/lib/ownership/australian-investors";
 import { siteConfig } from "~/@/config/site";
 import { cleanCompanyName } from "~/@/lib/company-name";
 import { industryLabel } from "~/@/lib/industry-placeholder";
@@ -320,8 +326,10 @@ const Page = async ({ params }: PageProps) => {
           "short selling data",
           "Australian stocks",
         ]}
+        url={`${siteConfig.url}/shorts/${stockCode}`}
         dataSource="ASIC"
         dataFrequency="daily"
+        lastUpdated={asOfIso ?? undefined}
         requiresAuth={false}
       />
       <StockLLMMeta
@@ -349,6 +357,7 @@ const Page = async ({ params }: PageProps) => {
           url: `${siteConfig.url}/shorts/${stockCode}`,
           identifier: `ASX:${stockCode}`,
           isAccessibleForFree: true,
+          ...(asOfIso ? { dateModified: asOfIso } : {}),
           keywords: [
             `${stockCode} short interest`,
             `${stockCode} short position`,
@@ -644,6 +653,34 @@ const Page = async ({ params }: PageProps) => {
             />
           )}
 
+          {(() => {
+            const notableInvestors = issuerInvestors(stockCode);
+            if (notableInvestors.length === 0) return null;
+            return (
+              <section
+                aria-label={`Notable Australian investors linked to ${stockCode}`}
+                className="rounded-lg border bg-card px-4 py-3 text-sm"
+              >
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  Notable investors in {stockCode}
+                </p>
+                <ul className="mt-2 space-y-1.5">
+                  {notableInvestors.map((inv) => (
+                    <li key={inv.slug}>
+                      <Link
+                        href={investorHref(inv.slug)}
+                        prefetch={false}
+                        className="text-primary hover:underline"
+                      >
+                        {inv.name} →
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })()}
+
           <nav
             aria-label="Short selling resources"
             className="rounded-lg border bg-card px-4 py-3 text-sm"
@@ -652,12 +689,47 @@ const Page = async ({ params }: PageProps) => {
               Explore
             </p>
             <ul className="mt-2 space-y-1.5">
+              <li><Link href={`/insider-trading/${stockCode}`} prefetch={false} className="text-primary hover:underline">{stockCode} director trades (Appendix 3Y)</Link></li>
+              <li><Link href={`/strategies/short-backtest?code=${encodeURIComponent(stockCode)}`} prefetch={false} className="text-primary hover:underline">Backtest {stockCode} short rules</Link></li>
+              <li><Link href="/pulse/divergence" className="text-primary hover:underline">Short vs register divergence signals</Link></li>
               <li><Link href="/top" className="text-primary hover:underline">Most shorted ASX stocks</Link></li>
               <li><Link href="/battlegrounds" className="text-primary hover:underline">Short squeeze candidates</Link></li>
               <li><Link href="/statistics" className="text-primary hover:underline">ASX short selling statistics</Link></li>
               <li><Link href="/learn/how-to-short-the-asx" className="text-primary hover:underline">How to short the ASX</Link></li>
             </ul>
           </nav>
+
+          <section
+            aria-label={`${stockCode} alert and weekly briefing`}
+            className="rounded-lg border border-primary/25 bg-card px-4 py-3.5 space-y-3"
+          >
+            <div className="space-y-1">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+                Track {stockCode}
+              </p>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Get emailed if {stockCode} short interest crosses your threshold,
+                or receive the free Sunday ASX Short-Squeeze Digest.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Link
+                href={`/alerts?stock=${encodeURIComponent(stockCode)}`}
+                prefetch={false}
+                className="inline-flex h-8 items-center rounded-md bg-primary px-3 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+              >
+                Set {stockCode} alert →
+              </Link>
+              <Link
+                href={`/strategies/short-backtest?code=${encodeURIComponent(stockCode)}`}
+                prefetch={false}
+                className="inline-flex h-8 items-center rounded-md border border-border bg-background px-2.5 font-mono text-xs font-medium text-foreground hover:bg-muted transition-colors"
+              >
+                Backtest {stockCode}
+              </Link>
+            </div>
+            <DigestOptInFormLazy source="stock" compact />
+          </section>
 
           <CommunityOverviewTeaser stockCode={stockCode} />
 
@@ -680,6 +752,7 @@ const Page = async ({ params }: PageProps) => {
           </SignedOutOnly>
         </div>
       </div>
+      <ResearchSessionCaptureLazy stockCode={stockCode} />
     </>
   );
 };

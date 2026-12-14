@@ -1,43 +1,47 @@
 import { Suspense } from "react";
 import { type Metadata } from "next";
+import Link from "next/link";
 import { siteConfig } from "~/@/config/site";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
 import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { JsonLd } from "~/@/components/seo/json-ld";
-import { getLatestRbaCashRate } from "~/app/actions/getLatestRbaCashRate";
-import { getTopPageData } from "~/app/actions/top/getTopPageData";
-import { getBattlegrounds } from "~/app/actions/getBattlegrounds";
-import { BattlegroundView } from "~/gen/shorts/v1alpha1/market_pb";
-import { toBattlegroundRows } from "~/app/battlegrounds/types";
-import { DEFAULT_RBA_CASH_RATE_PCT } from "~/@/lib/valuation/reverse-dcf";
-import { type PortfolioStockReference } from "~/@/lib/valuation/portfolio-stress";
-import { type DislocationInputStock } from "~/@/lib/valuation/dislocation";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { pageTitle, eyebrow } from "~/@/lib/typography";
 import { cn } from "~/@/lib/utils";
 import { CalculatorsClient } from "./calculators-client";
+import { loadCalculatorData } from "./calculator-data";
 
 export const metadata: Metadata = {
-  title: "ASX Short Squeeze, Days-to-Cover & Reverse-DCF Calculators",
+  title: "ASX Short Squeeze, Reverse-DCF, Portfolio Stress & Dislocation Calculators",
   description:
-    "Free interactive ASX investing calculators: stress-test short squeeze days-to-cover unwind pressure and run a 10-year Reverse-DCF valuation anchored to the RBA cash rate.",
+    "Free interactive ASX investing calculators: Days-to-Cover Short Squeeze Simulator, 10-year Reverse-DCF anchored to the RBA cash rate, Portfolio Short-Exposure Stress-Tester, and Sector Dislocation Matrix.",
   keywords: [
     "ASX short squeeze calculator",
     "days to cover calculator",
     "ASX reverse DCF calculator",
+    "ASX portfolio short exposure stress test",
+    "ASX sector short dislocation matrix",
     "Australian stock valuation calculator",
     "short interest cover days",
   ],
   openGraph: {
-    title: "ASX Short Squeeze & Reverse-DCF Calculators | Shorted",
+    title: "ASX Short Squeeze, Reverse-DCF & Portfolio Calculators | Shorted",
     description:
-      "Interactive ASX financial modelling tools: Days-to-Cover Short Squeeze Simulator and Reverse-DCF Valuation Calculator.",
+      "Interactive ASX modelling tools: Days-to-Cover Short Squeeze Simulator, Reverse-DCF Calculator, Portfolio Stress-Tester, and Sector Dislocation Matrix.",
     url: `${siteConfig.url}/calculators`,
     siteName: siteConfig.name,
     type: "website",
     locale: "en_AU",
+  },
+  twitter: {
+    site: "@shorted___",
+    creator: "@shorted___",
+    card: "summary_large_image",
+    title: "ASX Short Squeeze, Reverse-DCF & Portfolio Calculators | Shorted",
+    description:
+      "Interactive ASX modelling tools anchored to official ASIC short interest and the RBA cash rate.",
   },
   alternates: {
     canonical: `${siteConfig.url}/calculators`,
@@ -56,69 +60,23 @@ const breadcrumbs = [
 ];
 
 export default async function CalculatorsPage() {
-  const [rba, topData, squeezeResp, divergenceResp] = await Promise.all([
-    getLatestRbaCashRate().catch(() => null),
-    getTopPageData("3m", 100).catch(() => null),
-    getBattlegrounds(BattlegroundView.SQUEEZE, 50, 0).catch(() => null),
-    getBattlegrounds(BattlegroundView.DIVERGENCE, 50, 0).catch(() => null),
-  ]);
-  const rbaRatePct = rba?.ratePct ?? DEFAULT_RBA_CASH_RATE_PCT;
-  const rbaAsOf = rba?.asOf ?? null;
-
-  const squeezeRows = squeezeResp ? toBattlegroundRows(squeezeResp.stocks) : [];
-  const divergenceRows = divergenceResp
-    ? toBattlegroundRows(divergenceResp.stocks)
-    : [];
-
-  const refMap = new Map<string, PortfolioStockReference>();
-  for (const s of topData?.timeSeries ?? []) {
-    const code = s.productCode.toUpperCase();
-    refMap.set(code, {
-      code,
-      name: s.name || code,
-      shortPct: s.latestShortPosition,
-    });
-  }
-  for (const row of [...squeezeRows, ...divergenceRows]) {
-    const code = row.stockCode.toUpperCase();
-    const prev = refMap.get(code);
-    refMap.set(code, {
-      code,
-      name: row.companyName.length > 0 ? row.companyName : (prev?.name ?? code),
-      shortPct: row.shortPct > 0 ? row.shortPct : (prev?.shortPct ?? 0),
-      shortPctChange4w: row.shortPctChange4w,
-      daysToCover: row.daysToCover > 0 ? row.daysToCover : null,
-    });
-  }
-  const portfolioReferences = Array.from(refMap.values());
-  const portfolioAsOf = topData?.lastUpdated?.slice(0, 10) ?? null;
-
-  const dislocationStocks: DislocationInputStock[] = [
-    ...squeezeRows,
-    ...divergenceRows,
-  ].map((row) => ({
-    stockCode: row.stockCode,
-    companyName: row.companyName || row.stockCode,
-    industry: row.industry,
-    shortPct: row.shortPct,
-    shortPctChange4w: row.shortPctChange4w,
-    latestPrice: row.latestPrice,
-    priceChange1m: row.priceChange1m,
-    daysToCover: row.daysToCover,
-    squeezeScore: row.squeezeScore,
-    divergenceScore: row.divergenceScore,
-    marketCap: row.marketCap,
-  }));
+  const {
+    rbaRatePct,
+    rbaAsOf,
+    portfolioReferences,
+    portfolioAsOf,
+    dislocationStocks,
+  } = await loadCalculatorData();
 
   const webAppSchema = {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    name: "Shorted ASX Short Squeeze & Reverse-DCF Calculators",
+    name: "Shorted ASX Short Squeeze, Reverse-DCF, Portfolio Stress & Dislocation Calculators",
     url: `${siteConfig.url}/calculators`,
     applicationCategory: "FinanceApplication",
     operatingSystem: "Any",
     description:
-      "Interactive Australian stock market modelling calculators: Short Squeeze Days-to-Cover Simulator and 10-year Reverse-DCF Scenario Modeller.",
+      "Interactive Australian stock market modelling suite: Short Squeeze Days-to-Cover Simulator, 10-year Reverse-DCF Scenario Modeller, Portfolio Short-Exposure Stress-Tester, and Sector Dislocation Matrix.",
     offers: {
       "@type": "Offer",
       price: "0",
@@ -157,6 +115,20 @@ export default async function CalculatorsPage() {
             current valuation using the RBA cash rate ({rbaRatePct.toFixed(2)}%
             {rbaAsOf ? ` as of ${rbaAsOf}` : ""}).
           </p>
+          <div className="mt-3 flex flex-wrap gap-2 text-xs">
+            <Link href="/calculators/short-squeeze" className="rounded border border-border bg-card px-2.5 py-1 text-muted-foreground hover:text-foreground">
+              Short Squeeze Simulator
+            </Link>
+            <Link href="/calculators/reverse-dcf" className="rounded border border-border bg-card px-2.5 py-1 text-muted-foreground hover:text-foreground">
+              Reverse-DCF Calculator
+            </Link>
+            <Link href="/calculators/portfolio-stress-test" className="rounded border border-border bg-card px-2.5 py-1 text-muted-foreground hover:text-foreground">
+              Portfolio Stress-Tester
+            </Link>
+            <Link href="/calculators/dislocation-matrix" className="rounded border border-border bg-card px-2.5 py-1 text-muted-foreground hover:text-foreground">
+              Dislocation Matrix
+            </Link>
+          </div>
         </section>
 
         <Suspense

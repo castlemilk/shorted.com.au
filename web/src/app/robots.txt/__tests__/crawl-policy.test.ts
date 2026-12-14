@@ -47,13 +47,29 @@ describe("robots.txt crawl policy", () => {
   it("lets the AI group read the content sections and nothing else", () => {
     for (const path of [
       "/",
+      "/shorts",
       "/shorts/BHP",
       "/shorts/BHP/financials",
       "/top",
+      "/compare",
+      "/industry",
+      "/reports",
+      "/glossary",
+      "/learn",
+      "/blog",
+      "/blog/some-post",
+      "/methodology",
+      "/about",
+      "/press",
+      "/pricing",
+      "/price-drops",
+      "/market-moves",
+      "/industry-intelligence",
+      "/pulse",
+      "/pulse/digest",
       "/housing/nsw/bondi",
       "/ownership/stocks/BHP",
       "/strategies/canslim",
-      "/blog/some-post",
       "/docs/api",
       "/llms.txt",
     ]) {
@@ -62,7 +78,6 @@ describe("robots.txt crawl policy", () => {
     for (const path of [
       "/chart/BHP",
       "/chart/BHP/image",
-      "/compare",
       "/signin",
       "/embed/chart",
       "/_next/image?url=x",
@@ -103,7 +118,7 @@ describe("robots.txt crawl policy", () => {
   });
 
   it("disallows the parameterised views for everyone", () => {
-    for (const query of ["sel", "status", "sort", "window"]) {
+    for (const query of ["sel", "status", "sort", "window", "director", "issuer", "name"]) {
       for (const group of [everyone, ai]) {
         expect(group.disallows).toContain(`/*?${query}=`);
       }

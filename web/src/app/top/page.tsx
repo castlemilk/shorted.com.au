@@ -12,6 +12,7 @@ import { toTopRows } from "../actions/top/top-rows";
 import { type TimePeriod } from "~/@/lib/shorts-calculations";
 import { TopPageSkeleton } from "./components/top-page-skeleton";
 import { ReportsBanner } from "~/@/components/reports/reports-banner";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { LatestWeeklyReportLink } from "~/@/components/reports/latest-weekly-report-link";
 import { sectionTitle } from "~/@/lib/typography";
 
@@ -229,6 +230,10 @@ async function TopPageData() {
             </Link>
             .
           </p>
+        </div>
+
+        <div className="mt-8">
+          <DigestSubscribeStrip context="top" />
         </div>
       </section>
     </>

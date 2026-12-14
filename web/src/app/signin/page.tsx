@@ -7,7 +7,12 @@ import { signIn, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useAuthPreconnect } from "@/hooks/use-auth-preconnect";
 import { useAuthCallback } from "@/hooks/use-auth-callback";
-import { signInWithEmailAndPassword, type User } from "firebase/auth";
+import {
+  getAdditionalUserInfo,
+  signInWithEmailAndPassword,
+  type User,
+} from "firebase/auth";
+import { trackSignupComplete } from "@/lib/signup-analytics";
 import { auth as firebaseAuth } from "@/lib/firebase-client";
 import { restoreFirebaseUser, signInWithGoogle } from "@/lib/firebase-sign-in";
 import { authPageHref } from "@/lib/auth-redirect";
@@ -154,6 +159,7 @@ function SignInForm() {
   const signInFirebaseUser = async (
     user: User,
     method: RememberedLogin["method"],
+    isNewUser = false,
   ) => {
     const idToken = await user.getIdToken();
     const result = await signIn("credentials", {
@@ -172,6 +178,9 @@ function SignInForm() {
         image: user.photoURL,
         method,
       });
+    if (isNewUser && method === "google") {
+      trackSignupComplete("google", { surface: "/signin", callbackUrl });
+    }
     completeSignIn();
   };
 
@@ -187,7 +196,8 @@ function SignInForm() {
     try {
       // Open immediately in this click, preserving the browser's popup permission.
       const credential = await signInWithGoogle({ emailHint, chooseAccount });
-      await signInFirebaseUser(credential.user, "google");
+      const isNewUser = getAdditionalUserInfo(credential)?.isNewUser === true;
+      await signInFirebaseUser(credential.user, "google", isNewUser);
     } catch (err: unknown) {
       const code = (err as { code?: string }).code;
       if (code === "auth/account-exists-with-different-credential") {

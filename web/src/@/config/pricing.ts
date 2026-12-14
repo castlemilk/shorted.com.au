@@ -27,6 +27,8 @@ import {
 
 export const PRICING_CURRENCY = "aud" as const;
 export const PRICING_INTERVAL = "month" as const;
+export const PRICING_ANNUAL_INTERVAL = "year" as const;
+export type BillingInterval = typeof PRICING_INTERVAL | typeof PRICING_ANNUAL_INTERVAL;
 
 /**
  * What each plan includes, as the customer reads it.
@@ -60,6 +62,7 @@ export const PLANS = {
   free: {
     name: "Free",
     amountCents: 0,
+    annualAmountCents: 0,
     tagline:
       "Short positions, charts, industry heatmaps and reports for every ASX stock.",
     features: [
@@ -72,6 +75,7 @@ export const PLANS = {
   premium: {
     name: "Premium",
     amountCents: 400,
+    annualAmountCents: 3600,
     tagline: "AI chat and short-interest alerts by email.",
     features: [
       "Everything in Free",
@@ -82,12 +86,13 @@ export const PLANS = {
       `No request limit when you browse signed in (a free account has ${requestLimitsPhrase(BROWSER_RATE_LIMITS.free)})`,
       `API tokens at ${requestLimitsPhrase(API_RATE_LIMITS.premium)}`,
       "CSV export of the evidence tables on Industry Intelligence",
-      "Unlimited CSV, JSON and Markdown exports across Screener, Analyst Tear Sheets and Portfolio Stress-Tester",
+      "Unlimited CSV, JSON and Markdown exports across Screener, Analyst Tear Sheets, Portfolio Stress-Tester, Divergence Signals, Peak-Short Replay, Strategy Trades and Short-Interest Backtester",
     ],
   },
   apiAccess: {
     name: "API Access",
     amountCents: 2000,
+    annualAmountCents: 18000,
     tagline: `API tokens at ${requestLimitsPhrase(API_RATE_LIMITS.apiAccess)}, for developers and quant workflows.`,
     features: [
       `API tokens at ${requestLimitsPhrase(API_RATE_LIMITS.apiAccess)}`,
@@ -115,4 +120,37 @@ export function planPrice(plan: PlanKey): string {
 export function planPricePerMonth(plan: PlanKey): string {
   const cents = PLANS[plan].amountCents;
   return cents === 0 ? formatPrice(0) : `${formatPrice(cents)}/mo`;
+}
+
+/** "$36" billed per year for an annual plan. */
+export function planAnnualPrice(plan: PlanKey): string {
+  return formatPrice(PLANS[plan].annualAmountCents);
+}
+
+/** Discounted effective monthly price when billed annually: 3600 -> "$3". */
+export function planAnnualMonthlyPrice(plan: PlanKey): string {
+  const annual = PLANS[plan].annualAmountCents;
+  if (annual === 0) return formatPrice(0);
+  return formatPrice(Math.round(annual / 12));
+}
+
+/** Discounted effective monthly display string: "$3/mo". */
+export function planAnnualPerMonth(plan: PlanKey): string {
+  const annual = PLANS[plan].annualAmountCents;
+  return annual === 0 ? formatPrice(0) : `${planAnnualMonthlyPrice(plan)}/mo`;
+}
+
+/** Whole-percent savings compared to 12 monthly payments (e.g. 25 for $36 vs $48). */
+export function planAnnualSavingsPercent(plan: PlanKey): number {
+  const yearlyAtMonthly = PLANS[plan].amountCents * 12;
+  const annual = PLANS[plan].annualAmountCents;
+  if (yearlyAtMonthly <= 0 || annual <= 0 || annual >= yearlyAtMonthly) return 0;
+  return Math.round(((yearlyAtMonthly - annual) / yearlyAtMonthly) * 100);
+}
+
+/** Dollar savings per year compared to 12 monthly payments (e.g. "$12"). */
+export function planAnnualSavingsAmount(plan: PlanKey): string {
+  const yearlyAtMonthly = PLANS[plan].amountCents * 12;
+  const annual = PLANS[plan].annualAmountCents;
+  return formatPrice(Math.max(0, yearlyAtMonthly - annual));
 }

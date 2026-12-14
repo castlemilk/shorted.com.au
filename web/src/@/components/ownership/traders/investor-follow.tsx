@@ -154,13 +154,29 @@ export function FollowInvestor(
         {label}
       </button>
       {target.showInbox && followed && (
-        <Link
-          href={AUSTRALIAN_INVESTORS_PATH + "?view=following"}
-          prefetch={false}
-          className="inline-flex min-h-10 items-center text-xs text-primary underline underline-offset-4 hover:decoration-2"
-        >
-          View followed filings
-        </Link>
+        <span className="inline-flex flex-wrap items-center justify-end gap-x-2 text-xs">
+          <Link
+            href={AUSTRALIAN_INVESTORS_PATH + "?view=following"}
+            prefetch={false}
+            className="inline-flex min-h-10 items-center text-primary underline underline-offset-4 hover:decoration-2"
+          >
+            View followed filings
+          </Link>
+          <span className="text-muted-foreground" aria-hidden>
+            ·
+          </span>
+          <Link
+            href={
+              "code" in target
+                ? `/alerts?stock=${encodeURIComponent(target.code)}`
+                : "/alerts"
+            }
+            prefetch={false}
+            className="inline-flex min-h-10 items-center text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          >
+            Email alerts
+          </Link>
+        </span>
       )}
       {error && (
         <span role="status" className="text-xs text-muted-foreground">

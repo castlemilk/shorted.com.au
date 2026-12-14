@@ -66,7 +66,15 @@ const RPC_PATHS = [
  * and `?view=` are NOT here: the chart share links carry them and must stay
  * fetchable by unfurlers (robots-rpc-disallow.test.ts).
  */
-const VIEW_PARAMETERS = ["sel", "status", "sort", "window"];
+const VIEW_PARAMETERS = [
+  "sel",
+  "status",
+  "sort",
+  "window",
+  "director",
+  "issuer",
+  "name",
+];
 
 function parameterisedViews(pathPattern: string) {
   return VIEW_PARAMETERS.flatMap((key) => [
@@ -103,6 +111,7 @@ const AI_CRAWLERS = [
  */
 const AI_ALLOWED_PATHS = [
   "/$",
+  "/shorts",
   "/shorts/",
   "/top",
   "/battlegrounds",
@@ -112,23 +121,31 @@ const AI_ALLOWED_PATHS = [
   "/themes",
   "/themes/",
   "/pulse",
+  "/pulse/",
   "/calculators",
   "/calculators/",
   "/templates",
   "/templates/",
   "/strategies",
   "/strategies/",
+  "/industry",
   "/industry/",
+  "/industry-intelligence",
+  "/reports",
   "/reports/",
   "/market/",
   "/market",
+  "/market-moves",
   "/screener",
   "/seasonality",
+  "/compare",
   "/compare/",
   "/directory/",
   "/directory",
   "/housing/",
   "/housing",
+  "/price-drops",
+  "/price-drops/",
   "/economy/",
   "/economy",
   "/ownership/",
@@ -136,9 +153,16 @@ const AI_ALLOWED_PATHS = [
   "/politicians/",
   "/politicians",
   "/features/",
+  "/glossary",
   "/glossary/",
+  "/learn",
   "/learn/",
   "/faq",
+  "/methodology",
+  "/about",
+  "/press",
+  "/pricing",
+  "/blog",
   "/blog/",
   "/docs/",
   // Machine-readable API discovery surfaces. `/.well-known/` covers the RFC

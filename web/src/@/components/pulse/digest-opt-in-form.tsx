@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2, Mail } from "lucide-react";
 import { cn } from "~/@/lib/utils";
+import { trackDigestSubscribe } from "~/@/lib/funnel/funnel-analytics";
 
 const STORAGE_KEY = "shorted_digest_subscribed";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -36,9 +37,25 @@ async function subscribeDigestEmail(email: string): Promise<void> {
   throw new Error(message || `HTTP ${res.status}`);
 }
 
+export type DigestSource =
+  | "pulse"
+  | "digest"
+  | "calculators"
+  | "templates"
+  | "stock"
+  | "top"
+  | "compare"
+  | "blog"
+  | "learn"
+  | "market"
+  | "divergence"
+  | "backtest"
+  | "screener"
+  | "traders";
+
 interface DigestOptInFormProps {
   /** Short contextual label for analytics/a11y clarity. */
-  source?: "pulse" | "digest" | "calculators" | "templates";
+  source?: DigestSource;
   compact?: boolean;
   className?: string;
 }
@@ -49,6 +66,7 @@ export function DigestOptInForm({
   className,
 }: DigestOptInFormProps) {
   const [email, setEmail] = useState("");
+  const [subscribedEmail, setSubscribedEmail] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "submitting" | "subscribed" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -77,7 +95,9 @@ export function DigestOptInForm({
     try {
       await subscribeDigestEmail(cleaned);
       setStatus("subscribed");
+      setSubscribedEmail(cleaned);
       setEmail("");
+      trackDigestSubscribe(source, "subscribed");
       try {
         window.localStorage.setItem(STORAGE_KEY, "1");
       } catch {
@@ -87,6 +107,8 @@ export function DigestOptInForm({
       const msg = err instanceof Error ? err.message : "";
       if (/already/i.test(msg)) {
         setStatus("subscribed");
+        setSubscribedEmail(cleaned);
+        trackDigestSubscribe(source, "already_subscribed");
         try {
           window.localStorage.setItem(STORAGE_KEY, "1");
         } catch {
@@ -102,6 +124,9 @@ export function DigestOptInForm({
   };
 
   if (status === "subscribed") {
+    const signupHref = subscribedEmail
+      ? `/signup?email=${encodeURIComponent(subscribedEmail)}`
+      : "/signup";
     return (
       <div
         role="status"
@@ -115,7 +140,15 @@ export function DigestOptInForm({
           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />
           You&apos;re subscribed to the Weekly ASX Short-Squeeze Digest.
         </span>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={signupHref}
+            prefetch={false}
+            className="underline underline-offset-2 font-semibold hover:no-underline"
+          >
+            Create free account
+          </Link>
+          <span aria-hidden>·</span>
           <Link
             href="/pulse/digest"
             prefetch={false}

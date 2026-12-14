@@ -389,6 +389,163 @@ export const THEMES: Record<string, ThemeDefinition> = {
     relatedThemes: ["tech-software", "ai-data-centres", "banks"],
     relatedIndustries: ["Pharmaceuticals, Biotechnology & Life Sciences"],
   },
+
+  "retail-consumer": {
+    slug: "retail-consumer",
+    name: "Retail & Consumer",
+    title: "ASX Retail & Consumer Stocks — Short Interest Tracker",
+    h1: "ASX Retail & Consumer Stocks",
+    description:
+      "Short interest across Australian discretionary retail and consumer stocks — Domino's, JB Hi-Fi, Harvey Norman, Kogan, Super Retail and peers. Official ASIC data.",
+    keywords: [
+      "asx retail stocks shorted",
+      "australian consumer discretionary short interest",
+      "domino's short interest asx",
+      "jb hi-fi harvey norman short interest",
+      "most shorted retail stocks asx",
+    ],
+    dek: "Household budgets, RBA rate sensitivity and the discretionary retail names short sellers target.",
+    blurb:
+      "Australian discretionary retailers sit on the front line of the RBA cash rate cycle and domestic consumer confidence. Because most Australian mortgages re-price quickly when interest rates move, household spending slows faster than it does in fixed-rate economies, and short sellers routinely treat ASX retail as a liquid macro proxy for consumer stress. Operating margins are the second pressure point: wage inflation, shopping-centre lease escalations, freight costs and promotional discounting compress operating leverage rapidly when same-store sales soften. At the same time, retailers with clean balance sheets and loyal customer bases frequently surprise bearish consensus during February and August reporting seasons, triggering sharp short-covering rallies whenever trading updates come in less bad than feared.",
+    tickers: [
+      "DMP",
+      "KGN",
+      "HVN",
+      "JBH",
+      "SUL",
+      "LOV",
+      "PMV",
+      "AX1",
+      "NCK",
+      "MYR",
+    ],
+    relatedThemes: ["banks", "reits-property", "tech-software"],
+    relatedIndustries: ["Consumer Discretionary Distribution & Retail", "Consumer Services"],
+  },
+
+  "energy-oil-gas": {
+    slug: "energy-oil-gas",
+    name: "Energy & Oil/Gas",
+    title: "ASX Energy, Oil & Gas Stocks — Short Interest Tracker",
+    h1: "ASX Energy, Oil & Gas Stocks",
+    description:
+      "Short interest across ASX oil, gas and coal producers — Woodside, Santos, Karoon, Beach Energy, Whitehaven and New Hope. Daily official ASIC data.",
+    keywords: [
+      "asx energy stocks short interest",
+      "oil and gas stocks asx shorted",
+      "woodside santos short interest",
+      "asx coal stocks short interest",
+      "energy sector short selling australia",
+    ],
+    dek: "LNG majors, domestic gas producers and thermal/metallurgical coal names tracked via ASIC filings.",
+    blurb:
+      "ASX energy equities bridge global commodity cycles and domestic Australian policy risk across oil, LNG and coal. Major LNG and oil producers such as Woodside, Santos, Karoon and Beach trade against Brent crude, Asian JKM spot gas pricing and multi-billion-dollar project capital expenditure schedules, while coal producers like Whitehaven, New Hope and Yancoal generate cyclical cash flows sensitive to Newcastle thermal and coking coal benchmarks. Short sellers typically build positions ahead of large capital expenditure commitments, environmental approval bottlenecks, domestic gas reservation headlines, or softening Asian winter demand. Because dividend yields and share buybacks can be substantial during commodity upswings, crowded shorts in Australian energy face meaningful carry costs whenever geopolitical or supply shocks lift energy prices.",
+    tickers: [
+      "WDS",
+      "STO",
+      "KAR",
+      "BPT",
+      "WHC",
+      "NHC",
+      "YAL",
+      "ORG",
+    ],
+    relatedThemes: ["uranium", "iron-ore", "copper"],
+    relatedIndustries: ["Energy"],
+  },
+
+  "reits-property": {
+    slug: "reits-property",
+    name: "A-REITs & Property",
+    title: "ASX REITs & Property Stocks — Short Interest Tracker",
+    h1: "ASX REITs & Property Stocks",
+    description:
+      "Short interest across Australian Real Estate Investment Trusts (A-REITs) — Goodman, Scentre, Stockland, Mirvac, Dexus, Charter Hall and peers. Official ASIC data.",
+    keywords: [
+      "asx reits short interest",
+      "australian property stocks shorted",
+      "a-reit short selling",
+      "dexus mirvac goodman short interest",
+      "commercial property short interest asx",
+    ],
+    dek: "Office, retail, industrial and residential A-REITs — tracking cap-rate pressure and balance-sheet leverage.",
+    blurb:
+      "Australian Real Estate Investment Trusts are direct, liquid expressions of long-term bond-yield and cap-rate expectations. Higher Australian government bond yields raise debt refinancing costs and compress independent net tangible asset valuations, particularly across CBD office portfolios where hybrid work has elevated structural vacancy rates and leasing incentives. Short sellers differentiate sharply within the listed property sector: industrial and data-centre landlords trade at tighter yields with development growth premiums, while office and discretionary shopping-centre trusts attract bearish positioning around half-yearly independent revaluation cycles and balance-sheet gearing covenants. When bond yields peak or direct asset sales clear near stated book value, wide discounts to NTA can narrow quickly and force short positions to unwind.",
+    tickers: [
+      "GMG",
+      "SCG",
+      "SGP",
+      "MGR",
+      "GPT",
+      "DXS",
+      "VCX",
+      "CHC",
+      "CQR",
+      "BWP",
+    ],
+    relatedThemes: ["banks", "retail-consumer", "ai-data-centres"],
+    relatedIndustries: ["Equity Real Estate Investment Trusts (REITs)", "Real Estate Management & Development"],
+  },
+
+  "defence-aerospace": {
+    slug: "defence-aerospace",
+    name: "Defence & Aerospace",
+    title: "ASX Defence & Aerospace Stocks — Short Interest Tracker",
+    h1: "ASX Defence & Aerospace Stocks",
+    description:
+      "Short interest across ASX defence technology, naval shipbuilding and aerospace stocks — DroneShield, Electro Optic Systems, Austal and peers. Official ASIC data.",
+    keywords: [
+      "asx defence stocks short interest",
+      "droneshield short interest",
+      "asx aerospace stocks shorted",
+      "australian defence sector short selling",
+      "austal eos short interest",
+    ],
+    dek: "Counter-drone electronics, naval shipbuilders and sovereign defence contractors on the ASX.",
+    blurb:
+      "Australian defence and aerospace stocks have become one of the ASX's most heavily debated high-beta themes as global defence budgets expand and AUKUS programs progress across allied navies and land forces. Revenue in this basket is inherently lumpy because sovereign procurement contracts land in irregular multi-year tranches rather than smooth quarterly subscriptions, leaving reported half-year earnings prone to timing gaps. Short sellers often step in after parabolic retail rallies when valuation multiples outrun contracted backlog, or when working-capital build, inventory expansion and delivery delays push cash receipts into future periods. Conversely, a single NATO, US or Australian Department of Defence contract award can re-rate revenue visibility overnight and squeeze elevated short positions violently.",
+    tickers: [
+      "DRO",
+      "EOS",
+      "ASB",
+      "QHL",
+      "ELS",
+      "AL3",
+    ],
+    relatedThemes: ["ai-data-centres", "tech-software", "rare-earths"],
+    relatedIndustries: ["Capital Goods", "Technology Hardware & Equipment"],
+  },
+
+  copper: {
+    slug: "copper",
+    name: "Copper",
+    title: "ASX Copper Stocks — Short Interest Tracker",
+    h1: "ASX Copper Stocks",
+    description:
+      "Short interest across ASX copper producers and developers — Sandfire, 29Metals, Capstone Copper, Aeris, BHP and peers. Official ASIC data, updated daily.",
+    keywords: [
+      "asx copper stocks short interest",
+      "copper miners asx shorted",
+      "sandfire resources short interest",
+      "29metals short interest asx",
+      "australian copper stocks",
+    ],
+    dek: "Electrification and grid-build metal — ASX copper producers, turnarounds and leveraged developers.",
+    blurb:
+      "Copper sits at the intersection of global industrial activity, data-centre power buildouts and grid electrification, making ASX copper names a favourite battleground for macro hedge funds and commodity specialists. While diversified majors like BHP and Rio Tinto provide lower-volatility copper exposure backed by iron ore cash flows, mid-cap producers and turnaround developers such as Sandfire, 29Metals, Capstone Copper and Aeris carry far higher operational and balance-sheet leverage to LME copper prices, smelter treatment charges and mine-grade consistency. Short interest in pure-play copper equities typically climbs around high-cost underground operations, capital raisings, or Chinese PMI slowdowns, and unwinds rapidly whenever tight global concentrate supply lifts benchmark copper prices.",
+    tickers: [
+      "SFR",
+      "29M",
+      "CSC",
+      "AIS",
+      "CYM",
+      "HGO",
+      "BHP",
+      "RIO",
+    ],
+    relatedThemes: ["iron-ore", "gold", "battery-metals"],
+    relatedIndustries: ["Materials"],
+  },
 };
 
 export const THEME_SLUGS = Object.keys(THEMES);

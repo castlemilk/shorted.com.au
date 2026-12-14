@@ -2,7 +2,10 @@ import { type Metadata } from "next";
 import { siteConfig } from "~/@/config/site";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
-import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
+import {
+  BreadcrumbListSchema,
+  DatasetStructuredData,
+} from "~/@/components/seo/enhanced-structured-data";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { getTopPageData } from "~/app/actions/top/getTopPageData";
 import { getBattlegrounds } from "~/app/actions/getBattlegrounds";
@@ -32,6 +35,14 @@ export const metadata: Metadata = {
     siteName: siteConfig.name,
     type: "website",
     locale: "en_AU",
+  },
+  twitter: {
+    site: "@shorted___",
+    creator: "@shorted___",
+    card: "summary_large_image",
+    title: "Market Pulse — Unusual ASX Short Flow | Shorted",
+    description:
+      "Daily overview of ASX short-interest builders, short covering, crowded trades, and sector concentration from official ASIC data.",
   },
   alternates: {
     canonical: `${siteConfig.url}/pulse`,
@@ -78,9 +89,19 @@ export default async function PulsePage() {
   return (
     <DashboardLayout>
       <BreadcrumbListSchema items={breadcrumbs} />
+      <DatasetStructuredData
+        datasetInfo={{
+          name: "ASX Market Pulse — Unusual Short Flow & Crowded Trades",
+          description:
+            "Daily snapshot of ASX short-interest builders, short covering, crowded squeeze trades, and sector concentration from official ASIC data.",
+          url: `${siteConfig.url}/pulse`,
+          dateModified: topData?.lastUpdated,
+        }}
+      />
       <LLMMeta
         title="ASX Market Pulse — Unusual Short Interest & Crowded Trades"
         description="Daily snapshot of ASX short-interest builders, short covering, crowded squeeze trades, and sector concentration from official ASIC data."
+        url={`${siteConfig.url}/pulse`}
         keywords={[
           "ASX market pulse",
           "short covering ASX",

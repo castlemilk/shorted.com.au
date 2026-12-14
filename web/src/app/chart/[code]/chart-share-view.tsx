@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Bell } from "lucide-react";
 
 import { siteConfig } from "~/@/config/site";
 import { Icons } from "~/@/components/ui/icons";
@@ -71,16 +71,33 @@ export function ChartShareView({
           <Icons.logo className="h-6 w-6" />
           {siteConfig.name}
         </Link>
-        <Link
-          href={stockHref}
-          prefetch={false}
-          className="inline-flex min-h-10 min-w-0 items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <span className="truncate">
-            {company ? `${company} (${code})` : code}
-          </span>
-          <ArrowUpRight aria-hidden className="h-4 w-4 shrink-0" />
-        </Link>
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <Link
+            href={`/alerts?stock=${encodeURIComponent(code)}&utm_source=chart_share&utm_medium=share`}
+            prefetch={false}
+            className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+          >
+            <Bell aria-hidden className="h-3.5 w-3.5 text-primary" />
+            Alert on {code}
+          </Link>
+          <Link
+            href={`/signup?callbackUrl=${encodeURIComponent(stockHref)}&utm_source=chart_share&utm_medium=share`}
+            prefetch={false}
+            className="hidden md:inline-flex h-8 items-center rounded-md bg-primary px-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+          >
+            Sign up free
+          </Link>
+          <Link
+            href={stockHref}
+            prefetch={false}
+            className="inline-flex min-h-10 min-w-0 items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <span className="truncate">
+              {company ? `${company} (${code})` : code}
+            </span>
+            <ArrowUpRight aria-hidden className="h-4 w-4 shrink-0" />
+          </Link>
+        </div>
       </header>
       <main className="min-h-0 flex-1">
         <StockChartEmbed

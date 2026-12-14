@@ -95,7 +95,7 @@ describe("insider trading page", () => {
     });
   });
 
-  it("states no Article dates without a trade", async () => {
+  it("states no Article dates without a trade and noindexes empty pages", async () => {
     getDirectorTrades.mockResolvedValue({ trades: [], totalCount: 0 });
     const { container, getByText } = render(await StockInsiderTradingPage(params("BHP")));
 
@@ -104,6 +104,9 @@ describe("insider trading page", () => {
     expect(article).not.toHaveProperty("dateModified");
     // An empty list the API answered is a real answer, and renders as one.
     expect(getByText(/No director trades recorded for BHP yet/)).toBeInTheDocument();
+    await expect(generateMetadata(params("BHP"))).resolves.toMatchObject({
+      robots: { index: false, follow: true },
+    });
   });
 
   it("fails the render when the trades cannot be read", async () => {

@@ -99,14 +99,48 @@ export function ShortBacktestSandbox() {
     return CODE_RE.test(raw) ? raw : "PLS";
   }, [searchParams]);
 
+  const initialRule = useMemo<ShortRuleKind>(() => {
+    const raw = searchParams?.get("rule");
+    return RULE_OPTIONS.some((r) => r.id === raw)
+      ? (raw as ShortRuleKind)
+      : "cross_above_pct";
+  }, [searchParams]);
+
+  const parseNumParam = (
+    key: string,
+    fallback: number,
+    min: number,
+    max: number,
+  ): number => {
+    const raw = searchParams?.get(key);
+    if (!raw) return fallback;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return fallback;
+    return Math.min(max, Math.max(min, parsed));
+  };
+
   const [tickerInput, setTickerInput] = useState(initialCode);
   const [activeCode, setActiveCode] = useState(initialCode);
-  const [rule, setRule] = useState<ShortRuleKind>("cross_above_pct");
-  const [threshold, setThreshold] = useState(8.0);
-  const [holdSessions, setHoldSessions] = useState(60);
+  const [rule, setRule] = useState<ShortRuleKind>(initialRule);
+  const [threshold, setThreshold] = useState(() =>
+    parseNumParam(
+      "threshold",
+      RULE_OPTIONS.find((r) => r.id === initialRule)?.defaultThreshold ?? 8.0,
+      0.5,
+      30,
+    ),
+  );
+  const [holdSessions, setHoldSessions] = useState(() =>
+    parseNumParam("hold", 60, 15, 120),
+  );
   const [cooldownSessions, setCooldownSessions] = useState(30);
-  const [lagSessions, setLagSessions] = useState(4);
-  const [roundTripBps, setRoundTripBps] = useState(20);
+  const [lagSessions, setLagSessions] = useState(() =>
+    parseNumParam("lag", 4, 0, 10),
+  );
+  const [roundTripBps, setRoundTripBps] = useState(() =>
+    parseNumParam("bps", 20, 0, 200),
+  );
+  const [shareCopied, setShareCopied] = useState(false);
 
   const [shorts, setShorts] = useState<ShortSeriesPoint[]>([]);
   const [prices, setPrices] = useState<PriceSeriesPoint[]>([]);
@@ -217,6 +251,28 @@ export function ShortBacktestSandbox() {
     URL.revokeObjectURL(url);
   };
 
+  const handleCopyShareLink = async () => {
+    const params = new URLSearchParams({
+      code: activeCode,
+      rule,
+      threshold: threshold.toFixed(1),
+      hold: String(holdSessions),
+      lag: String(lagSessions),
+      bps: String(roundTripBps),
+      utm_source: "backtest_share",
+      utm_medium: "share",
+    });
+    const shareUrl = `${window.location.origin}/strategies/short-backtest?${params.toString()}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2000);
+    } catch {
+      // Fallback: update address bar so user can copy directly
+      window.history.replaceState(null, "", `/strategies/short-backtest?${params.toString()}`);
+    }
+  };
+
   return (
     <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden">
       {/* Control console */}
@@ -263,6 +319,20 @@ export function ShortBacktestSandbox() {
               </button>
             ))}
             <UsageMeterPill usage={tickerGate.usage} />
+            <button
+              type="button"
+              onClick={() => void handleCopyShareLink()}
+              className="rounded-sm border border-border/70 bg-background px-2 py-1 font-mono text-[11px] text-foreground hover:bg-muted transition-colors"
+            >
+              {shareCopied ? "Link copied" : "Share rule"}
+            </button>
+            <Link
+              href={`/alerts?stock=${encodeURIComponent(activeCode)}`}
+              prefetch={false}
+              className="rounded-sm border border-primary/40 bg-primary/10 px-2 py-1 font-mono text-[11px] font-medium text-primary hover:bg-primary/20 transition-colors"
+            >
+              Alert on {activeCode}
+            </Link>
           </div>
         </div>
 

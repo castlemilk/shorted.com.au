@@ -352,10 +352,10 @@ export function renderPulseDigestEmail(
 ${renderSummaryLedger(digest, baseUrl)}
 
 <div style="margin:0 0 8px;">
-  <a href="${escHtml(`${baseUrl}/pulse/digest`)}" style="display:inline-block;background-color:${T.primary};color:${T.primaryFg};font-family:${MONO};font-size:12px;font-weight:700;text-decoration:none;padding:9px 15px;border-radius:6px;white-space:nowrap;margin-right:16px;margin-bottom:8px;">
+  <a href="${escHtml(`${baseUrl}/pulse/digest?utm_source=weekly_digest&utm_medium=email&utm_campaign=short_squeeze_digest`)}" style="display:inline-block;background-color:${T.primary};color:${T.primaryFg};font-family:${MONO};font-size:12px;font-weight:700;text-decoration:none;padding:9px 15px;border-radius:6px;white-space:nowrap;margin-right:16px;margin-bottom:8px;">
     Open weekly digest &rarr;
   </a>
-  <a href="${escHtml(`${baseUrl}/calculators?tab=dislocation`)}" style="display:inline-block;font-family:${MONO};font-size:12px;font-weight:600;color:${T.primary};text-decoration:underline;white-space:nowrap;margin-bottom:8px;">
+  <a href="${escHtml(`${baseUrl}/calculators?tab=dislocation&utm_source=weekly_digest&utm_medium=email&utm_campaign=short_squeeze_digest`)}" style="display:inline-block;font-family:${MONO};font-size:12px;font-weight:600;color:${T.primary};text-decoration:underline;white-space:nowrap;margin-bottom:8px;">
     Compare sector dislocation &rarr;
   </a>
 </div>
@@ -400,9 +400,15 @@ ${renderSectionHeading("Sector short concentration", "ASX average")}
   <tr>
     <td style="padding:12px 14px;font-family:${MONO};font-size:12px;line-height:1.6;color:${T.fgMuted};">
       <strong style="color:${T.fg};">Tools on shorted.com.au:</strong>
-      <a href="${escHtml(`${baseUrl}/calculators?tab=portfolio`)}" style="color:${T.primary};text-decoration:underline;">Stress-test a portfolio</a> &middot;
-      <a href="${escHtml(`${baseUrl}/battlegrounds`)}" style="color:${T.primary};text-decoration:underline;">Inspect battlegrounds</a> &middot;
-      <a href="${escHtml(`${baseUrl}/alerts`)}" style="color:${T.primary};text-decoration:underline;">Set stock alerts</a>
+      <a href="${escHtml(`${baseUrl}/calculators?tab=portfolio&utm_source=weekly_digest&utm_medium=email&utm_campaign=short_squeeze_digest`)}" style="color:${T.primary};text-decoration:underline;">Stress-test a portfolio</a> &middot;
+      <a href="${escHtml(`${baseUrl}/strategies/short-backtest?utm_source=weekly_digest&utm_medium=email&utm_campaign=short_squeeze_digest`)}" style="color:${T.primary};text-decoration:underline;">Backtest short rules</a> &middot;
+      <a href="${escHtml(`${baseUrl}/battlegrounds?utm_source=weekly_digest&utm_medium=email&utm_campaign=short_squeeze_digest`)}" style="color:${T.primary};text-decoration:underline;">Inspect battlegrounds</a>
+      <div style="margin-top:8px;padding-top:8px;border-top:1px solid ${T.border};">
+        <strong style="color:${T.fg};">Want automated alerts on your holdings?</strong>
+        <a href="${escHtml(`${baseUrl}/signup?callbackUrl=%2Falerts&utm_source=weekly_digest&utm_medium=email&utm_campaign=short_squeeze_digest`)}" style="color:${T.primary};text-decoration:underline;">Create a free account</a>
+        or
+        <a href="${escHtml(`${baseUrl}/pricing?utm_source=weekly_digest&utm_medium=email&utm_campaign=short_squeeze_digest`)}" style="color:${T.primary};text-decoration:underline;">view Premium alerts</a>.
+      </div>
     </td>
   </tr>
 </table>
