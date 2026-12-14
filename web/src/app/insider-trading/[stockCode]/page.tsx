@@ -1,3 +1,4 @@
+import { DirectorName } from "~/@/components/ownership/traders/director-name";
 import { type Metadata } from "next";
 import { pageTitle } from "~/@/lib/typography";
 import Link from "next/link";
@@ -425,7 +426,7 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
                       {t.tradeDate}
                     </td>
                     <td className="col-start-1 row-start-1 self-center text-sm font-medium md:px-4 md:py-3">
-                      {t.directorName}
+                      <DirectorName trade={t} />
                     </td>
                     <td className="col-span-2 row-start-2 md:px-4 md:py-3">
                       <span
