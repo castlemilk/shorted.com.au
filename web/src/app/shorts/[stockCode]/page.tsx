@@ -355,7 +355,6 @@ const Page = async ({ params }: PageProps) => {
           description: `Daily ASIC-reported short positions and short interest % for ${companyName} (ASX:${stockCode}).`,
           url: `${siteConfig.url}/shorts/${stockCode}`,
           identifier: `ASX:${stockCode}`,
-          license: "https://shorted.com.au/terms",
           isAccessibleForFree: true,
           ...(asOfIso ? { dateModified: asOfIso } : {}),
           keywords: [

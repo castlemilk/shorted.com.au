@@ -87,7 +87,10 @@ describe("/compare/[pair]", () => {
   it("gives such a pair the not-found metadata, with no canonical", async () => {
     const meta = await segment.generateMetadata({ params: Promise.resolve({ pair: "AB-vs-BHP" }) });
 
-    expect(meta).toEqual({ title: "Comparison Not Found" });
+    expect(meta).toEqual({
+      title: "Comparison Not Found",
+      robots: { index: false, follow: false },
+    });
   });
 
   it("redirects a non-canonical ordering", async () => {

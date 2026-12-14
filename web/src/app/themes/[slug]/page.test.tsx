@@ -90,7 +90,7 @@ describe("ThemePage", () => {
     expect(generateStaticParams()).toEqual(
       THEME_SLUGS.map((slug) => ({ slug })),
     );
-    expect(THEME_SLUGS).toHaveLength(10);
+    expect(THEME_SLUGS).toHaveLength(15);
   });
 
   it("404s an unknown slug", async () => {
