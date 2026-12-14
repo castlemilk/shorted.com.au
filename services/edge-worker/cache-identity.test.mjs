@@ -46,6 +46,7 @@ async function withEdge(originReply, fn) {
   const state = {
     originCalls: [],
     cacheStore: new Map(),
+    cacheReads: [],
     cacheWrites: [],
     kvStore: new Map(),
     kvMetadata: new Map(),
@@ -57,6 +58,7 @@ async function withEdge(originReply, fn) {
   globalThis.caches = {
     default: {
       async match(request) {
+        state.cacheReads.push(request.url);
         const hit = state.cacheStore.get(request.url);
         return hit ? hit.clone() : undefined;
       },
@@ -73,7 +75,7 @@ async function withEdge(originReply, fn) {
       body: init?.body ? new TextDecoder().decode(init.body) : "",
     };
     state.originCalls.push(call);
-    return originReply(call, state.originCalls.length);
+    return originReply(call, state.originCalls.length, new Headers(init?.headers));
   };
 
   const env = {
@@ -237,25 +239,65 @@ test("a cold public RPC reads and hashes its POST body once for all cache tiers"
   });
 });
 
-test("allowlisted reads share one entry across callers", async () => {
+test("paid Connect GetStock reads reach the origin before and after an anonymous cache fill", async () => {
   const path = `${SHORTS}/GetStock`;
-  const body = JSON.stringify({ product_code: "SHR1" });
+  const body = JSON.stringify({ productCode: "BHP" });
+  const connect = { "connect-protocol-version": "1" };
+  const paid = { ...connect, authorization: "Bearer fixture" };
+  const origin = (call, ordinal, headers) => {
+    const member = headers.get("authorization") === paid.authorization;
+    assert.equal(call.body, body);
+    assert.equal(headers.get("connect-protocol-version"), "1");
+    return Response.json({ member, ordinal }, {
+      headers: { "x-ratelimit-monthly-limit": member ? "10000" : "500" },
+    });
+  };
 
-  await withEdge(jsonOrigin, async ({ send, state }) => {
-    const first = await send(rpc(path, body, { Authorization: "Bearer caller-a", "x-user-id": "u1" }));
-    assert.equal(first.headers.get("X-Shorted-Cache"), "MISS");
-    const firstBody = await first.text();
+  await withEdge(origin, async ({ send, state }) => {
+    async function readPaid(ordinal) {
+      const result = await send(rpc(path, body, paid));
+      assert.equal(result.headers.get("X-Shorted-Cache"), "BYPASS");
+      assert.equal(result.headers.get("x-ratelimit-monthly-limit"), "10000");
+      assert.deepEqual(await result.json(), { member: true, ordinal });
+    }
+    await readPaid(1);
+    assert.equal(state.cacheReads.length, 0);
+    assert.equal(state.kvReads.length, 0);
+    assert.equal(state.cacheWrites.length, 0);
+    assert.equal(state.kvWrites.length, 0);
 
-    const anonymous = await send(rpc(path, body));
-    assert.equal(anonymous.headers.get("X-Shorted-Cache"), "HOT");
-    assert.equal(await anonymous.text(), firstBody);
+    const cold = await send(rpc(path, body, connect));
+    assert.equal(cold.headers.get("X-Shorted-Cache"), "MISS");
+    assert.equal(cold.headers.get("x-ratelimit-monthly-limit"), "500");
+    assert.deepEqual(await cold.json(), { member: false, ordinal: 2 });
 
-    const internal = await send(rpc(path, body, { "x-internal-secret": "example-secret" }));
-    assert.equal(internal.headers.get("X-Shorted-Cache"), "HOT");
-    assert.equal(await internal.text(), firstBody);
-
-    assert.equal(state.originCalls.length, 1);
+    const reads = state.kvReads.length;
+    await readPaid(3);
+    const warm = await send(rpc(path, body, connect));
+    assert.equal(warm.headers.get("X-Shorted-Cache"), "HOT");
+    assert.deepEqual(await warm.json(), { member: false, ordinal: 2 });
+    assert.equal(state.originCalls.length, 3);
+    assert.equal(state.cacheReads.length, 1);
+    assert.equal(state.cacheWrites.length, 1);
+    assert.equal(state.kvReads.length, reads);
+    assert.equal(state.kvWrites.length, 1);
   });
+});
+
+test("caller identity keeps public reads out of the shared cache", () => {
+  for (const path of [`${SHORTS}/GetStock`, "/marketdata.v1.MarketDataService/GetStockPrice"]) {
+    for (const headers of [
+      { authorization: "fixture" },
+      { "X-API-Key": "example" },
+      { Cookie: "session=fixture" },
+      { "Proxy-Authorization": "fixture" },
+      { "x-user-id": "u1" },
+      { "x-internal-secret": "example-secret" },
+      { Authorization: "" },
+    ]) {
+      assert.equal(isCacheableRpc(rpc(path, "{}", headers), path), false, Object.keys(headers)[0]);
+    }
+  }
 });
 
 test("housing caches populated website renders per region and sends other callers to origin", async () => {
@@ -348,7 +390,7 @@ test("housing leaves failed, private and malformed origin responses out of both 
   }
 });
 
-test("an ownership read shares one entry across callers and keeps feed pages apart", async () => {
+test("anonymous ownership reads share an entry and keep feed pages apart", async () => {
   // OwnershipService's fourteen reads (and their ShortedStocksService mirrors) are
   // read-only and caller-invariant: each assembles its answer from the one universe
   // the API caches, and none reads a caller. A feed page's cursor is in the body.
@@ -357,14 +399,16 @@ test("an ownership read shares one entry across callers and keeps feed pages apa
   const second = JSON.stringify({ window: 30, limit: 50, cursor: "2026-10-01|https://x/1.pdf" });
 
   await withEdge(jsonOrigin, async ({ send, state }) => {
-    const a = await send(rpc(path, first, { Authorization: "Bearer caller-a" }));
+    const member = await send(rpc(path, first, { Authorization: "Bearer caller-a" }));
+    assert.equal(member.headers.get("X-Shorted-Cache"), "BYPASS");
+    const a = await send(rpc(path, first));
     assert.equal(a.headers.get("X-Shorted-Cache"), "MISS");
     const b = await send(rpc(path, first));
     assert.equal(b.headers.get("X-Shorted-Cache"), "HOT");
     assert.equal(await b.text(), await a.text());
     const c = await send(rpc(path, second));
     assert.equal(c.headers.get("X-Shorted-Cache"), "MISS");
-    assert.equal(state.originCalls.length, 2);
+    assert.equal(state.originCalls.length, 3);
   });
   for (const service of ["OwnershipService", "ShortedStocksService"]) {
     assert.equal(isPublicReadEndpoint(`/shorts.v1alpha1.${service}/GetStockOwnership`), true);
@@ -709,20 +753,24 @@ test("every allowlisted market-data read is a method in its proto", () => {
   }
 });
 
-test("allowlisted market-data reads share one Cache API entry across callers", async () => {
+test("market-data reads bypass a warm public entry when credentials are present", async () => {
   const path = "/marketdata.v1.MarketDataService/GetStockPrice";
   const body = JSON.stringify({ stock_code: "SHR2" });
 
   await withEdge(jsonOrigin, async ({ send, state }) => {
-    const first = await send(rpc(path, body, { Authorization: "Bearer caller-a" }));
+    const first = await send(rpc(path, body));
     assert.equal(first.headers.get("X-Shorted-Cache"), "MISS");
     const firstBody = await first.text();
+
+    const member = await send(rpc(path, body, { "X-API-Key": "caller-a" }));
+    assert.equal(member.headers.get("X-Shorted-Cache"), "BYPASS");
+    assert.notEqual(await member.text(), firstBody);
 
     const anonymous = await send(rpc(path, body));
     assert.equal(anonymous.headers.get("X-Shorted-Cache"), "HIT");
     assert.equal(await anonymous.text(), firstBody);
 
-    assert.equal(state.originCalls.length, 1);
+    assert.equal(state.originCalls.length, 2);
     assert.equal(state.cacheWrites.length, 1);
     assert.ok(state.cacheWrites[0].includes("_cv=v1"));
     assert.ok(!state.cacheWrites[0].includes("caller-a"));
@@ -766,7 +814,7 @@ test("the backtest reads are public and the private backtest reads are never cac
   assert.equal(isPublicReadEndpoint("/shorts.v1alpha1.StrategyService/GetViewerStrategyPicks"), false);
 });
 
-test("a backtest read is cached for every caller, and a private one is bypassed whatever its headers", () => {
+test("only anonymous public backtest reads are cacheable", () => {
   const request = (headers) =>
     new Request(`${API}/shorts.v1alpha1.StrategyService/GetBacktestRun`, {
       method: "POST",
@@ -775,13 +823,13 @@ test("a backtest read is cached for every caller, and a private one is bypassed 
     });
   const path = "/shorts.v1alpha1.StrategyService/GetBacktestRun";
   assert.equal(isCacheableRpc(request({}), path), true);
-  assert.equal(isCacheableRpc(request({ authorization: "Bearer x" }), path), true, "the public read is one answer, whoever asks");
+  assert.equal(isCacheableRpc(request({ authorization: "Bearer x" }), path), false);
   const privatePath = "/shorts.v1alpha1.StrategyService/ListBacktestTrades";
   assert.equal(isCacheableRpc(request({ "x-user-id": "u1" }), privatePath), false);
   assert.equal(isCacheableRpc(request({ "x-internal-secret": "s" }), privatePath), false);
 });
 
-test("public stock detail, politicians, market moves, and editorial reads share one cache entry across callers with expected TTLs", async () => {
+test("public stock detail, politicians, market moves, and editorial reads keep their anonymous TTLs", async () => {
   const defaults = {
     cacheTtlDefault: 60,
     cacheTtlTopShorts: 300,
@@ -802,14 +850,16 @@ test("public stock detail, politicians, market moves, and editorial reads share 
   for (const [path, body, expectedTtl] of cases) {
     assert.equal(resolveShortsTtl(path, defaults), expectedTtl, path);
     await withEdge(jsonOrigin, async ({ send, state }) => {
-      const first = await send(rpc(path, body, { Authorization: "Bearer caller-a" }));
+      const member = await send(rpc(path, body, { Authorization: "Bearer caller-a" }));
+      assert.equal(member.headers.get("X-Shorted-Cache"), "BYPASS", path);
+      const first = await send(rpc(path, body));
       assert.equal(first.headers.get("X-Shorted-Cache"), "MISS", path);
       const firstBody = await first.text();
 
       const second = await send(rpc(path, body));
       assert.equal(second.headers.get("X-Shorted-Cache"), "HOT", path);
       assert.equal(await second.text(), firstBody, path);
-      assert.equal(state.originCalls.length, 1, path);
+      assert.equal(state.originCalls.length, 2, path);
       assert.equal(state.cacheWrites.length, 1, path);
       assert.ok(!state.cacheWrites[0].includes("caller-a"), path);
     });

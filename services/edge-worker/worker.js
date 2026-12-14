@@ -2302,8 +2302,12 @@ function writeEdgeEventDataPoint(env, event) {
   }
 }
 
-const originalChartRequestHeaders = [
+const callerIdentityHeaders = [
   "authorization", "proxy-authorization", "cookie", "x-api-key", "x-user-id", "x-internal-secret",
+];
+
+const originalChartRequestHeaders = [
+  ...callerIdentityHeaders,
   "range", "if-range", "if-match", "if-none-match", "if-modified-since", "if-unmodified-since", "cache-control", "pragma",
 ];
 
@@ -3292,7 +3296,7 @@ function buildCacheKey(url, cacheVersion, bodyHash) {
 /**
  * The public reads the edge may store, by Connect service and method. Each is
  * read-only and caller-invariant: the same request returns the same bytes to
- * every caller, so one entry serves all of them. Anything not listed passes
+ * anonymous readers. Identified requests and anything not listed pass
  * through uncached. A new entry needs a caller-invariance test first, and
  * the reviewed set is pinned by the allowlist test in cache-identity.test.mjs.
  *
@@ -3390,9 +3394,11 @@ export function isKvCacheableEndpoint(path) {
 
 /**
  * The single gate for every cache tier (hot, Cache API, KV): a POST to an
- * allowlisted public read. Every other request passes through uncached.
+ * allowlisted public read without caller identity.
  */
 export function isCacheableRpc(request, path, env = {}) {
+  // Even a public RPC needs origin authentication and per-caller metering.
+  if (callerIdentityHeaders.some(name => request.headers.has(name))) return false;
   // Only the website's verified, anonymous server render can reuse housing
   // aggregates. Customer traffic still reaches the origin for auth and quota.
   if (path === HOUSING_OVERVIEW_PATH && !isVerifiedHousingRender(request, env)) return false;
@@ -3401,9 +3407,7 @@ export function isCacheableRpc(request, path, env = {}) {
 
 function isVerifiedHousingRender(request, env) {
   const headers = request.headers;
-  if (new URL(request.url).search) return false;
-  const callerHeaders = ["origin", "authorization", "cookie", "x-api-key", "x-internal-secret", "x-user-id"];
-  if (callerHeaders.some(name => headers.has(name))) return false;
+  if (headers.has("origin") || new URL(request.url).search) return false;
   return (headers.get("user-agent") || "").includes(env.RATE_LIMIT_SSR_BYPASS_USER_AGENT || "shorted-web-ssr") &&
     hasSsrProof(request, env);
 }
