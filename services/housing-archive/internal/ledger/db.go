@@ -22,6 +22,12 @@ var schemaSQL string
 
 var errUnsafeLedger = errors.New("unsafe private ledger file")
 
+var (
+	duplicateRoot = (*privatefs.Root).Duplicate
+	openSQLite    = sql.Open
+	openLedgerAt  = unix.Openat
+)
+
 // DB is a native SQLite handle using the relative ledgerName. While open, the
 // guarded process cwd is the pinned private root. rootDir remains a duplicated
 // descriptor owned by this handle; it is never used for flock exclusion.
@@ -37,7 +43,7 @@ type DB struct {
 // cwd before SQLite starts. Relative native opens therefore remain in that
 // directory through root rename/replacement, including WAL and SHM operations.
 func Open(root *privatefs.Root) (_ *DB, resultErr error) {
-	rootDir, err := root.Duplicate()
+	rootDir, err := duplicateRoot(root)
 	if err != nil {
 		return nil, err
 	}
@@ -66,8 +72,7 @@ func Open(root *privatefs.Root) (_ *DB, resultErr error) {
 		if sqlDB != nil {
 			_ = sqlDB.Close()
 		}
-		_ = ledgerCWD.leaveLocked(identity)
-		_ = rootDir.Close()
+		resultErr = unwindFailedOpen(identity, rootDir, resultErr)
 	}()
 
 	query := make(url.Values)
@@ -76,7 +81,7 @@ func Open(root *privatefs.Root) (_ *DB, resultErr error) {
 	query.Set("_busy_timeout", "5000")
 	query.Set("_secure_delete", "on")
 	query.Set("_journal_mode", "wal")
-	sqlDB, err = sql.Open("sqlite3", ledgerName+"?"+query.Encode())
+	sqlDB, err = openSQLite("sqlite3", ledgerName+"?"+query.Encode())
 	if err != nil {
 		return nil, fmt.Errorf("open private SQLite ledger: %w", err)
 	}
@@ -126,6 +131,24 @@ func Open(root *privatefs.Root) (_ *DB, resultErr error) {
 	}
 
 	return &DB{DB: sqlDB, rootDir: rootDir, identity: identity, cwdOwned: true}, nil
+}
+
+// unwindFailedOpen requires ledgerCWD.mu. Retry a transient restore failure
+// once. Persistent failure transfers the open root to cwdLifecycle, which owns
+// the next retry; the root is never closed while cwd still depends on it.
+func unwindFailedOpen(identity fileIdentity, rootDir *os.File, openErr error) error {
+	released, leaveErr := ledgerCWD.leaveLocked(identity)
+	if !released {
+		var retryErr error
+		released, retryErr = ledgerCWD.leaveLocked(identity)
+		leaveErr = errors.Join(leaveErr, retryErr)
+		if !released {
+			ledgerCWD.failedRoot = rootDir
+			ledgerCWD.cleanupOnly = true
+			return errors.Join(openErr, leaveErr)
+		}
+	}
+	return errors.Join(openErr, leaveErr, rootDir.Close())
 }
 
 // WriteTx runs one BEGIN IMMEDIATE transaction. Native SQLite owns all database,
@@ -191,13 +214,16 @@ func (db *DB) Close() error {
 		db.DB = nil
 	}
 	if db.cwdOwned {
-		if closeErr := ledgerCWD.leaveLocked(db.identity); closeErr != nil {
-			if err == nil {
-				err = closeErr
-			}
+		released, closeErr := ledgerCWD.leaveLocked(db.identity)
+		if released {
+			db.cwdOwned = false
+		}
+		if closeErr != nil {
+			err = errors.Join(err, closeErr)
+		}
+		if !released {
 			return err
 		}
-		db.cwdOwned = false
 	}
 	if db.rootDir != nil {
 		if closeErr := db.rootDir.Close(); err == nil && closeErr != nil {
@@ -247,8 +273,11 @@ func prepareLedger(rootFD int) error {
 	if statErr != nil && !created {
 		return fmt.Errorf("inspect private ledger: %w", statErr)
 	}
+	if !created {
+		return requirePrivateLedgerStat(&before)
+	}
 
-	fd, err := unix.Openat(rootFD, ledgerName, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0o600)
+	fd, err := openLedgerAt(rootFD, ledgerName, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0o600)
 	if err != nil {
 		return fmt.Errorf("open private ledger without following links: %w", err)
 	}
