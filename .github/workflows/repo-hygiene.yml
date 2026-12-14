@@ -81,6 +81,10 @@ on:
       - "docker-bake.hcl"
       - "scripts/ci/publish-images.py"
       - "scripts/ci/test_publish_images.py"
+      - "scripts/ci/release-image-digests.py"
+      - "scripts/ci/test_release_image_digests.py"
+      - "services/images.Dockerfile"
+      - "services/build-binaries.sh"
       - "terraform/modules/**"
       # cost-guardrails.test.mjs pins prod's report_extractor limits too.
       - "terraform/environments/prod/main.tf"
@@ -213,6 +217,9 @@ jobs:
 
       - name: Test classified image publication
         run: python3 scripts/ci/test_publish_images.py
+
+      - name: Test deploy by image digest
+        run: python3 scripts/ci/test_release_image_digests.py
 
       - name: Test repository hygiene selection
         run: node --test scripts/tests/repo-hygiene-selection.test.mjs

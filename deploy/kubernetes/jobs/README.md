@@ -79,6 +79,14 @@ Every chart job has a Telesis cron monitor, wherever it runs:
   match the monitor exactly. Ad hoc runs are ignored rather than paged on:
   operator re-fetches, validation runs, freshness checks.
 
+Kubernetes check-ins that fail temporarily retry after 1, 2, 4, then 5 minutes
+while the Job is retained and within its reporting age. A terminal outcome is
+attempted on the next poll even if its start is backing off. The reporter's
+`/healthz` exposes `kubernetes_jobs_pending_retry` for the current backlog and
+`checkins_since_boot.retryable_errors` for unsuccessful reconcile attempts
+across Kubernetes Jobs. A restart retries outstanding events using their
+existing idempotency keys.
+
 The admin job monitor (`/admin`, `list_async_jobs`) reads these monitors
 too, so a cut-over job shows its cluster runs instead of a paused trigger and
 an old Cloud Run run. It needs a read-role Telesis project token; see
@@ -95,7 +103,7 @@ That is loud, but it is a false alarm.
 | Non-zero exit, crash | reporter → `fail` (exit code + reason + log tail) |
 | OOMKilled | reporter → `fail` (`container exited 137 (OOMKilled)`) |
 | Per-attempt timeout (`activeDeadlineSeconds`) | reporter → `fail` (`pod DeadlineExceeded`) |
-| Image pull failure, pod never scheduled | reporter → `fail` at the Job-level deadline (timeout × attempts + 5 min); Telesis **timed out** is the backstop |
+| Image pull failure, pod never scheduled | reporter → `fail` at the Job-level deadline (timeout × attempts + scheduling grace, which defaults to 5 min); Telesis **timed out** is the backstop |
 | CronJob suspended by mistake, controller down, cluster down | Telesis **missed** after schedule + 30 min grace |
 | Reporter dead or unable to list Jobs | Telesis **missed** on the next job, plus the `cronjob-reporter heartbeat` monitor (10 min) |
 | Manual `kubectl create job --from=cronjob/x` | reported like a scheduled run |

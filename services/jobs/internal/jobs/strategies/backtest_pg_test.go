@@ -289,14 +289,15 @@ func TestBacktestQueueOrdersPublishFirstAndDedupes(t *testing.T) {
 	require.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM strategy_backtest_requests WHERE kind = 'publish'`),
 		"a new key costs one request: the weekly one is pending, so the immediate one is not added")
 
-	batch, err := st.claimBatch(ctx, 5)
+	batch, err := st.queuedBatch(ctx, 5)
 	require.NoError(t, err)
 	require.Len(t, batch, 2)
 	require.Equal(t, "publish", batch[0].Kind, "publish before variant")
 	require.Equal(t, "variant", batch[1].Kind)
+	require.Equal(t, 2, countRows(t, pool, `SELECT count(*) FROM strategy_backtest_requests WHERE status = 'queued'`))
 }
 
-func TestBacktestClaimBatchStopsAtTheBatchSize(t *testing.T) {
+func TestBacktestOnlyFailsTheStartedRequestAfterAnInterruptedBatch(t *testing.T) {
 	pool := backtestDB(t)
 	ctx := context.Background()
 	target := goldenTarget(t, pool)
@@ -310,10 +311,22 @@ func TestBacktestClaimBatchStopsAtTheBatchSize(t *testing.T) {
 			target.Reg.Spec.StrategyID, target.RulesHash, target.RecipeHash, id, "variant:"+id)
 		require.NoError(t, err)
 	}
-	batch, err := st.claimBatch(ctx, 1)
+	batch, err := st.queuedBatch(ctx, 1)
 	require.NoError(t, err)
 	require.Len(t, batch, 1, "the batch is bounded by its size; the rest stay queued")
 	require.Equal(t, "publish", batch[0].Kind, "the publish is claimed ahead of the variants queued before it")
+	batch, err = st.queuedBatch(ctx, 3)
+	require.NoError(t, err)
+	require.Len(t, batch, 3)
+	claimed, err := st.claimRequest(ctx, batch[0].ID)
+	require.NoError(t, err)
+	require.True(t, claimed)
+	claimed, err = st.claimRequest(ctx, batch[0].ID)
+	require.NoError(t, err)
+	require.False(t, claimed, "a second claim must leave the running request alone")
+	abandoned, err := st.failAbandoned(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, abandoned)
 	require.Equal(t, 2, countRows(t, pool, `SELECT count(*) FROM strategy_backtest_requests WHERE status = 'queued'`))
 }
 

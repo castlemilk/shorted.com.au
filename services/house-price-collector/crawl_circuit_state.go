@@ -52,6 +52,7 @@ type circuitStateEntry struct {
 	OpenUntil time.Time `json:"open_until"`
 	BackoffNS int64     `json:"backoff_ns"`
 	Updated   time.Time `json:"updated"`
+	HalfOpen  bool      `json:"half_open,omitempty"`
 }
 
 // circuitPathForRun is the state file a round may use. A dry run gets "" (memory only): its blocks
@@ -103,7 +104,13 @@ func newPersistentCircuitBreaker(trip int, base, ceiling time.Duration, path str
 		if open.After(horizon) {
 			open = horizon
 		}
-		sc := &sourceCircuit{consec: max(e.Consec, 0), openUntil: open, backoff: min(max(time.Duration(e.BackoffNS), 0), cb.max), updated: e.Updated}
+		sc := &sourceCircuit{
+			consec:    max(e.Consec, 0),
+			openUntil: open,
+			backoff:   min(max(time.Duration(e.BackoffNS), 0), cb.max),
+			updated:   e.Updated,
+			halfOpen:  e.HalfOpen || !open.IsZero(),
+		}
 		cb.circuits[name] = sc
 		kept++
 	}
@@ -172,7 +179,7 @@ func (cb *crawlCircuitBreaker) save() {
 func writeCircuitState(path string, circuits map[string]*sourceCircuit) error {
 	st := circuitStateFile{Version: circuitStateVersion, Sources: map[string]circuitStateEntry{}}
 	for name, sc := range circuits {
-		if sc.consec == 0 && sc.backoff == 0 && sc.openUntil.IsZero() {
+		if sc.consec == 0 && sc.backoff == 0 && sc.openUntil.IsZero() && !sc.halfOpen {
 			continue
 		}
 		st.Sources[name] = circuitStateEntry{
@@ -180,6 +187,7 @@ func writeCircuitState(path string, circuits map[string]*sourceCircuit) error {
 			OpenUntil: sc.openUntil,
 			BackoffNS: int64(sc.backoff),
 			Updated:   sc.updated,
+			HalfOpen:  sc.halfOpen,
 		}
 	}
 	data, err := json.MarshalIndent(st, "", "  ")

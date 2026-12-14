@@ -13,7 +13,7 @@ describe("suburb profile route caching contract", () => {
     const PageModule = await import("../page");
 
     expect(PageModule.dynamic).toBeUndefined();
-    expect(PageModule.revalidate).toBe(86400);
+    expect(PageModule.revalidate).toBe(604800);
     expect(PageModule.generateStaticParams).toBeDefined();
     expect(PageModule.generateStaticParams()).toEqual([]);
   });

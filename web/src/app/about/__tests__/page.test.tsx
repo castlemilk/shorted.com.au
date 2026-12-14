@@ -1,4 +1,7 @@
 import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import Page from "../page";
+import { getTopPageData, type TopPageData } from "../../actions/top/getTopPageData";
 import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import AboutClient from "../about-client";
@@ -39,14 +42,6 @@ jest.mock("~/@/components/marketing/finance-grid-background", () => ({
   FinanceGridBackground: ({ className }: { className?: string }) => (
     <div data-testid="finance-grid-background" className={className}>
       Finance Grid Background
-    </div>
-  ),
-}));
-
-jest.mock("~/@/components/marketing/animated-chart-display", () => ({
-  AnimatedChartDisplay: ({ className }: { className?: string }) => (
-    <div data-testid="animated-chart-display" className={className}>
-      Animated Chart Display
     </div>
   ),
 }));
@@ -92,6 +87,35 @@ jest.mock("lucide-react", () => ({
 jest.mock("~/@/lib/utils", () => ({
   cn: (...args: unknown[]) => args.filter(Boolean).join(" "),
 }));
+
+jest.mock("../../actions/top/getTopPageData", () => ({
+  getTopPageData: jest.fn(),
+}));
+
+jest.mock("~/lib/statistics", () => ({
+  getStatisticsWithCache: jest.fn(async () => ({
+    data: { companyCount: 500, industryCount: 25, latestUpdateDate: null },
+  })),
+}));
+
+const rankedResponse = (
+  timeSeries: TopPageData["timeSeries"] = [
+    ["LOT", "Lotus Resources", 16.9],
+    ["LYC", "Lynas Rare Earths", 16.03],
+    ["DRO", "DroneShield", 15.2],
+  ].map(([code, name, value]) => ({
+    productCode: String(code),
+    name: String(name),
+    latestShortPosition: Number(value),
+    points: [{ timestamp: "2026-11-30T00:00:00Z", shortPosition: Number(value) }],
+  })),
+): TopPageData => ({
+  timeSeries,
+  movers: { biggestGainers: [], biggestLosers: [], mostVolatile: [] },
+  stockListItems: [],
+  lastUpdated: "2026-12-05T00:00:00Z",
+  period: "3m",
+});
 
 describe("About Page", () => {
   const mockStatistics: AboutPageStatistics = {
@@ -326,10 +350,53 @@ describe("About Page", () => {
       expect(screen.getByTestId("finance-grid-background")).toBeInTheDocument();
     });
 
-    it("renders the animated chart display", () => {
-      render(<AboutClient initialStatistics={mockStatistics} />);
+    it("serves the dated real rankings in the About HTML before scripts run", async () => {
+      jest.mocked(getTopPageData).mockResolvedValueOnce(rankedResponse());
+      const view = await Page();
+      const html = renderToStaticMarkup(view);
+      expect(html).toContain("Positions as of 30 Nov 2026");
+      expect(html).toContain("16.90%");
+      expect(html).toContain("16.03%");
+      expect(html).toContain("15.20%");
+      expect(html).not.toMatch(/18\.2%|Short Interest Index|Positions as of 5 Dec/);
+      render(view);
+      expect(screen.getByRole("link", { name: /LOT Lotus Resources/ })).toHaveAttribute("href", "/shorts/LOT");
+      expect(screen.getByRole("link", { name: "View full rankings" })).toHaveAttribute("href", "/top");
+      expect(getTopPageData).toHaveBeenCalledTimes(1);
+    });
 
-      expect(screen.getByTestId("animated-chart-display")).toBeInTheDocument();
+    it.each(["missing", "stale row", "inconsistent value", "invalid date", "API error"] as const)(
+      "keeps the ranking link without publishing figures for %s",
+      async (failure) => {
+        const result = rankedResponse();
+        const row = result.timeSeries[1]!;
+        if (failure === "missing") result.timeSeries = [];
+        if (failure === "stale row") row.points[0]!.timestamp = "2026-11-27T00:00:00Z";
+        if (failure === "invalid date") row.points[0]!.timestamp = "not dated";
+        if (failure === "inconsistent value") row.latestShortPosition = 1;
+        if (failure === "API error") {
+          jest.mocked(getTopPageData).mockRejectedValueOnce(new Error("unavailable"));
+        } else {
+          jest.mocked(getTopPageData).mockResolvedValueOnce(result);
+        }
+        const html = renderToStaticMarkup(await Page());
+        expect(html).toContain("View full rankings");
+        expect(html).not.toMatch(/Positions as of|16\.90%|18\.2%/);
+      },
+    );
+
+    it("falls back if the rankings fetch hangs", async () => {
+      jest.useFakeTimers();
+      try {
+        jest.mocked(getTopPageData).mockReturnValueOnce(new Promise(() => {}));
+        const result = Page();
+        await jest.advanceTimersByTimeAsync(4000);
+        const html = renderToStaticMarkup(await result);
+        expect(html).toContain("View full rankings");
+        expect(html).not.toContain("Positions as of");
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 

@@ -318,14 +318,21 @@ describe("sitemap children", () => {
     expect(duplicates).toEqual([]);
   });
 
-  it("covers every section of the old flat sitemap, each in exactly one child", async () => {
-    const sections = await buildAll();
-    const where = (needle: string): string[] =>
-      sections
-        .filter((s) => s.entries.some((e) => e.url.includes(needle)))
-        .map((s) => s.name);
+  it("serves each public route class in the XML of its own child sitemap", async () => {
+    const sections = await Promise.all(SITEMAP_CHILDREN.map(async (name) => {
+      const { GET } = jest.requireActual<{ GET(): Promise<Response> }>(`~/app/${name}/route`);
+      const response = await GET();
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Content-Type")).toMatch(/^application\/xml(?:\s*;|$)/i);
 
-    // [prefix, expected child]
+      const xml = new DOMParser().parseFromString(await response.text(), "application/xml");
+      expect(xml.documentElement.localName).toBe("urlset");
+      expect(xml.documentElement.namespaceURI).toBe("http://www.sitemaps.org/schemas/sitemap/0.9");
+      const locations = Array.from(xml.querySelectorAll("urlset > url > loc"), (loc) => loc.textContent);
+      return { name, locations };
+    }));
+
+    // [canonical path or section prefix, expected child]
     const expectations: Array<[string, string]> = [
       ["/about", "sitemap-core.xml"],
       ["/learn/", "sitemap-core.xml"],
@@ -351,8 +358,14 @@ describe("sitemap children", () => {
       ["/ownership", "sitemap-ownership.xml"],
     ];
 
-    for (const [needle, child] of expectations) {
-      expect({ needle, in: where(needle) }).toEqual({ needle, in: [child] });
+    expect(new Set(expectations.map(([, child]) => child))).toEqual(new Set(SITEMAP_CHILDREN));
+    for (const [route, child] of expectations) {
+      const url = `https://shorted.com.au${route}`;
+      const prefix = url.endsWith("/") ? url : `${url}/`;
+      const matches = sections.filter(({ locations }) =>
+        locations.some((loc) => loc === url || loc?.startsWith(prefix)),
+      );
+      expect({ route, in: matches.map(({ name }) => name) }).toEqual({ route, in: [child] });
     }
   });
 

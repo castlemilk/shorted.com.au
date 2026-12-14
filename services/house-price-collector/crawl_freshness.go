@@ -10,10 +10,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/castlemilk/shorted.com.au/services/pkg/housingcrawl"
 )
 
 // crawl_freshness.go implements `-mode freshness` (READ-ONLY): it measures how
@@ -34,7 +35,7 @@ type freshnessConfig struct {
 
 func loadFreshnessConfig() freshnessConfig {
 	return freshnessConfig{
-		ttl:        time.Duration(envInt("CRAWL_DELTA_TTL_HOURS", 24)) * time.Hour,
+		ttl:        loadDeltaTTL(),
 		alarmAfter: time.Duration(envInt("CRAWL_FRESHNESS_ALARM_HOURS", 120)) * time.Hour,
 		churnDays:  envInt("CRAWL_DELTA_CHURN_DAYS", 7),
 		webhook:    os.Getenv("CRAWL_FRESHNESS_WEBHOOK"),
@@ -64,38 +65,21 @@ type freshnessReport struct {
 // forever regardless of how fresh the covered data is. Covered==0 (a fresh /
 // never-run environment) has no baseline to alarm against, so it never alarms.
 func classifyFreshness(rows []suburbFreshness, cfg freshnessConfig, now time.Time) freshnessReport {
-	r := freshnessReport{Catalog: len(rows)}
-	ages := make([]time.Duration, 0, len(rows))
-	var oldest time.Duration
-	var oldestSub CrawlTarget
-	for _, f := range rows {
-		if f.LastCrawled == nil {
-			r.NeverCrawled++
-			continue
-		}
-		age := max(now.Sub(*f.LastCrawled),
-			// clock skew: a future last_seen_at is treated as "just now"
-			0)
-		if age > cfg.ttl {
-			r.StaleOverTTL++
-		}
-		if len(ages) == 0 || age > oldest {
-			oldest = age
-			oldestSub = f.Target
-		}
-		ages = append(ages, age)
+	shared := housingcrawl.ClassifyFreshness(rows, housingcrawl.FreshnessConfig{
+		TTL:        cfg.ttl,
+		AlarmAfter: cfg.alarmAfter,
+	}, now)
+	return freshnessReport{
+		Catalog:      shared.Catalog,
+		Covered:      shared.Observed,
+		NeverCrawled: shared.NeverObserved,
+		FreshestAge:  shared.FreshestAge,
+		MedianAge:    shared.MedianAge,
+		OldestAge:    shared.OldestAge,
+		OldestSuburb: shared.OldestSuburb,
+		StaleOverTTL: shared.Stale,
+		Alarm:        shared.Alarm,
 	}
-	r.Covered = len(ages)
-	if r.Covered == 0 {
-		return r
-	}
-	slices.Sort(ages)
-	r.FreshestAge = ages[0]
-	r.OldestAge = ages[len(ages)-1]
-	r.MedianAge = ages[len(ages)/2]
-	r.OldestSuburb = oldestSub
-	r.Alarm = r.OldestAge > cfg.alarmAfter
-	return r
 }
 
 // runFreshness is the -mode=freshness entry point (READ-ONLY). It logs a structured
@@ -122,7 +106,7 @@ func runFreshness(ctx context.Context, pool *pgxpool.Pool) int {
 	}
 
 	log.Printf("[freshness] oldest covered suburb: %s (last crawled %s ago)",
-		rep.OldestSuburb.regionName(), humanAge(rep.OldestAge))
+		regionName(rep.OldestSuburb), humanAge(rep.OldestAge))
 
 	// Annotate this run-type/host's dashboard health row with the oldest-covered age
 	// so the admin jobs dashboard shows corpus staleness alongside the crawl's run
@@ -141,7 +125,7 @@ func runFreshness(ctx context.Context, pool *pgxpool.Pool) int {
 	}
 
 	msg := fmt.Sprintf("housing crawl freshness ALARM: oldest covered suburb %q last crawled %s ago (> %s threshold). The price-drops board is going stale — check the residential crawl rigs.",
-		rep.OldestSuburb.regionName(), humanAge(rep.OldestAge), cfg.alarmAfter)
+		regionName(rep.OldestSuburb), humanAge(rep.OldestAge), cfg.alarmAfter)
 	log.Printf("[freshness] ***** %s *****", msg)
 	postFreshnessAlarm(cfg.webhook, rep, msg)
 	return 6
@@ -167,7 +151,7 @@ func postFreshnessAlarm(webhook string, rep freshnessReport, msg string) {
 	}
 	payload := map[string]any{
 		"text":             msg,
-		"oldest_suburb":    rep.OldestSuburb.regionName(),
+		"oldest_suburb":    regionName(rep.OldestSuburb),
 		"oldest_age_hours": rep.OldestAge.Hours(),
 		"covered":          rep.Covered,
 		"never_crawled":    rep.NeverCrawled,

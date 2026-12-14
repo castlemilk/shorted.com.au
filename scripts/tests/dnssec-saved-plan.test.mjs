@@ -79,9 +79,12 @@ elif a[0]=='apply':
  sys.exit(1 if m=='apply-fail' else 0)
 else:sys.exit(2)
 `,{mode:0o755});
+  // No registry in these tests: a deploy whose digest output is missing must
+  // not find one by accident on the machine running them.
+  writeFileSync(join(bin,'gcloud'),'#!/bin/sh\nexit 1\n',{mode:0o755});
   try {
     const script=mutateRun(run.replace(/\$\{\{[^}]*\}\}/g,'fixture'));
-    const result=spawnSync('/bin/bash',['--noprofile','--norc','-c',script],{encoding:'utf8',env:{BASH_ENV:'/dev/null',ENV:'/dev/null',PATH:`${bin}:${process.env.PATH}`,GITHUB_WORKSPACE:root,MODE:mode,CALLS:log,FIXTURE:input}});
+    const result=spawnSync('/bin/bash',['--noprofile','--norc','-c',script],{encoding:'utf8',env:{BASH_ENV:'/dev/null',ENV:'/dev/null',PATH:`${bin}:${process.env.PATH}`,GITHUB_WORKSPACE:root,MODE:mode,CALLS:log,FIXTURE:input,REGISTRY:'registry.test/p/shorted',IMAGE_TAG:'main-abc',IMAGE_DIGESTS:JSON.stringify(digests)}});
     let calls=[];try{calls=readFileSync(log,'utf8').trim().split('\n').map(JSON.parse);}catch{}
     const plans=calls.filter(x=>x[0]=='plan');for(const p of plans)assert.equal(spawnSync('test',['-e',p.find(x=>x.startsWith('-out=')).slice(5)]).status,1,'temporary plan removed');
     return {...result,calls};
@@ -102,6 +105,26 @@ test('negative control removing gate allows forbidden update to apply',()=>{
  const r=execute('bad-plan',x=>x.replace('python3 "$GITHUB_WORKSPACE/scripts/ci/check-dnssec-plan.py"','cat >/dev/null'));
  assert.equal(r.status,0);assert.ok(r.calls.some(x=>x[0]=='apply'));
 });
+// Deploy by digest: build-images reports each image's digest, and the apply
+// passes a variable file after its tag lines so the digests override the tags.
+const images14=['stock-price-ingestion','shorts','chat-service','asx-discovery','market-data-sync','market-data','enrichment-processor','weekly-report-generator','house-price-collector','shorted-jobs','shorted-jobs-browser','signals-collector','report-extractor','take-writer'];
+const digests=Object.fromEntries(images14.map((name,i)=>[name,'sha256:'+String(i+1).padStart(64,'0')]));
+const withDigests=(value)=>(script)=>`export REGISTRY='registry.test/p/shorted' IMAGE_DIGESTS='${value}'\n`+script;
+test('the plan gets one variable file after every tag line, and the file is private and removed',()=>{
+ const r=execute();assert.equal(r.status,0,r.stderr);
+ assert.deepEqual(r.calls.map(x=>x[0]),['plan','show','apply']);
+ const plan=r.calls[0];const files=plan.filter(x=>x.startsWith('-var-file='));
+ assert.equal(files.length,1);assert.match(files[0],/\/image-digests\.tfvars\.json$/);
+ const lastVar=plan.map((x,i)=>x.startsWith('-var=')?i:-1).reduce((a,b)=>Math.max(a,b));
+ assert.ok(plan.indexOf(files[0])>lastVar,'the digest file must come after the tag lines to override them');
+ assert.equal(spawnSync('test',['-e',files[0].slice(10)]).status,1,'the digest file is removed with the plan directory');
+ assert.match(r.stdout,/13 images pinned by digest; shorts stays on its tag/);
+ assert.ok(!(r.stdout+r.stderr).includes('sha256:'));
+});
+for(const [label,value] of [['missing (and no registry answer)',''],['malformed','{"shorts":"latest"}'],['not JSON','nope'],['one image missing',JSON.stringify(Object.fromEntries(Object.entries(digests).filter(([k])=>k!=='take-writer')))]])
+ test(`${label} digests block the plan and the apply: there is no deploy by tag`,()=>{
+  const r=execute('ok',withDigests(value));assert.notEqual(r.status,0);assert.deepEqual(r.calls,[]);
+ });
 test('image values retain registry/project/image-tag provenance',()=>{
  const vars=[...run.matchAll(/-var="([^=]+)=([^"\n]+)"/g)].map(x=>[x[1],x[2]]);
  const images=['stock-price-ingestion','shorts','chat-service','asx-discovery','market-data-sync','market-data','enrichment-processor','weekly-report-generator','house-price-collector','shorted-jobs','shorted-jobs-browser','signals-collector','report-extractor','take-writer'];

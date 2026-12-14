@@ -57,16 +57,19 @@ const (
 // real gain is the conservative error, and a re-sync that left the history
 // unadjusted produces exactly these jumps. Down-jumps need corroboration.
 func CASuspects(bars []Bar, asic []ASICRow, cal *calendar.Calendar, upjumpFrom civil.Date) []CASuspect {
-	rows := usableShareRows(asic)
 	var out []CASuspect
-	priced := make([]Bar, 0, len(bars))
-	for _, b := range bars {
-		if validPrice(b.Close) {
-			priced = append(priced, b)
+	var rows []ASICRow
+	var previous *Bar
+	for i := range bars {
+		cur := &bars[i]
+		if !validPrice(cur.Close) {
+			continue
 		}
-	}
-	for i := 1; i < len(priced); i++ {
-		prev, cur := priced[i-1], priced[i]
+		prev := previous
+		previous = cur
+		if prev == nil {
+			continue
+		}
 		ratio := cur.Close / prev.Close
 		logMove := math.Log(ratio)
 		if math.IsNaN(logMove) || math.Abs(logMove) < math.Log(caMoveFactor) {
@@ -79,6 +82,9 @@ func CASuspects(bars []Bar, asic []ASICRow, cal *calendar.Calendar, upjumpFrom c
 		case logMove > 0 && !cur.Date.Before(upjumpFrom) && integerRatio(ratio):
 			s = CASuspect{Date: cur.Date, KnownAt: cur.Date, Kind: CAUpjump}
 		default:
+			if rows == nil {
+				rows = usableShareRows(asic)
+			}
 			known, ok := corroboratedAt(cur.Date, ratio, rows, cal)
 			if !ok {
 				continue
@@ -145,7 +151,7 @@ func integerRatio(ratio float64) bool {
 // ratio: an infinite count divided by another gives a NaN that passes neither
 // of the corroboration guards.
 func usableShareRows(asic []ASICRow) []ASICRow {
-	var rows []ASICRow
+	rows := make([]ASICRow, 0, len(asic))
 	for _, r := range asic {
 		if r.Issued > 0 && finite(r.Issued) {
 			rows = append(rows, r)

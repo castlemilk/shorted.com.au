@@ -532,9 +532,93 @@ resource "cloudflare_workers_cron_trigger" "prewarm" {
 
 # Only the published stock and state/suburb social cards have this origin
 # contract. Stock metadata also publishes a short p= data version. It stays
-  # in the default cache key. Next navigation and session-bearing requests keep the
+# in the default cache key. Next navigation and session-bearing requests keep the
 # HTML bypass. Cloudflare wildcards can span slashes, so bound path depth.
 locals {
+  # The request rule also runs on cache hits. Only ordinary cookie-free HTML
+  # navigation may reuse a document. Reloads, sessions, RSC and bypass probes read origin.
+  # Both cache phases can read the normalized host and path. The request phase
+  # additionally checks HTTPS and the raw path before it can allow a cache hit.
+  public_document_path = trimspace(<<-EXPR
+    http.host eq "shorted.com.au" and
+    not http.request.uri.path contains "." and
+    not http.request.uri.path contains "%" and not http.request.uri.path contains "//" and
+    not starts_with(http.request.uri.path, "/api/") and
+    not starts_with(http.request.uri.path, "/_next/") and
+    not starts_with(http.request.uri.path, "/admin") and
+    not (http.request.uri.path eq "/auth" or starts_with(http.request.uri.path, "/auth/")) and
+    not starts_with(http.request.uri.path, "/signin") and
+    not starts_with(http.request.uri.path, "/signup") and
+    not starts_with(http.request.uri.path, "/dashboards") and
+    not starts_with(http.request.uri.path, "/portfolio") and
+    not starts_with(http.request.uri.path, "/watchlist") and
+    not starts_with(http.request.uri.path, "/alerts") and
+    not starts_with(http.request.uri.path, "/billing") and
+    not starts_with(http.request.uri.path, "/subscribe") and
+    not starts_with(http.request.uri.path, "/unsubscribe") and
+    not starts_with(http.request.uri.path, "/oauth") and
+    not starts_with(http.request.uri.path, "/discord") and
+    not starts_with(http.request.uri.path, "/embed") and
+    not starts_with(http.request.uri.path, "/edge/") and
+    not starts_with(http.request.uri.path, "/strategies/my") and
+    not starts_with(http.request.uri.path, "/shorts.v1alpha1.") and
+    not starts_with(http.request.uri.path, "/marketdata.v1.") and
+    not starts_with(http.request.uri.path, "/chat.v1.") and
+    not starts_with(http.request.uri.path, "/register.v1.") and
+    not ends_with(http.request.uri.path, "/opengraph-image") and
+    not ends_with(http.request.uri.path, "/twitter-image")
+  EXPR
+  )
+  # Use an explicit denylist (matching social_card_request) rather than a strict
+  # header allowlist: Cloudflare's edge and modern browsers/crawlers present
+  # standard proxy and client-hint headers that would otherwise force DYNAMIC.
+  stock_document_request = trimspace(<<-EXPR
+    ssl and
+    not raw.http.request.uri.path contains "%" and
+    not raw.http.request.uri.path contains "." and not raw.http.request.uri.path contains "//" and
+    (${local.public_document_path}) and http.request.method eq "GET" and
+    http.request.uri.query eq "" and raw.http.request.uri.query eq "" and
+    http.cookie eq "" and len(http.request.headers.names) le 40 and
+    any(http.request.headers["accept"][*] contains "text/html") and
+    not any(lower(http.request.headers.names[*])[*] in {
+      "cookie" "authorization" "proxy-authorization"
+      "rsc" "next-action" "next-router-state-tree" "next-router-prefetch" "next-router-segment-prefetch" "x-nextjs-data"
+      "x-vercel-protection-bypass" "x-prerender-revalidate"
+      "cache-control" "pragma" "range"
+      "if-none-match" "if-modified-since" "if-match" "if-unmodified-since" "if-range"
+      "x-forwarded-host" "x-shorted-testing-bypass" "x-shorted-ssr-bypass" "x-shorted-browser-proof"
+    })
+  EXPR
+  )
+  published_stock_document_contract = trimspace(<<-EXPR
+    http.response.code eq 200 and
+    http.response.headers["x-shorted-document"][0] in {"public-stock-isr-v1" "public-isr-v1"} and
+    http.response.headers["content-type"][0] eq "text/html; charset=utf-8" and
+    http.response.headers["cache-control"][0] eq "public, max-age=0, must-revalidate" and
+    all(http.response.headers["cache-control"][*] eq "public, max-age=0, must-revalidate") and
+    all(lower(http.response.headers["vary"][*])[*] in {
+      "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch"
+      "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, accept-encoding"
+      "accept-encoding"
+    }) and not any(http.response.headers["content-security-policy"][*] contains "nonce-") and
+    not any(lower(http.response.headers.names[*])[*] in {"set-cookie" "content-range" "cf-mitigated" "cdn-cache-control" "cloudflare-cdn-cache-control" "vercel-cdn-cache-control"})
+  EXPR
+  )
+  published_stock_document = trimspace(<<-EXPR
+    (${local.published_stock_document_contract}) and
+    http.response.headers["x-vercel-cache"][0] in {"HIT" "REVALIDATED" "PRERENDER"}
+  EXPR
+  )
+  published_stock_document_stale = trimspace(<<-EXPR
+    (${local.published_stock_document_contract}) and
+    http.response.headers["x-vercel-cache"][0] eq "STALE"
+  EXPR
+  )
+  published_stock_document_any = trimspace(<<-EXPR
+    (${local.published_stock_document_contract}) and
+    http.response.headers["x-vercel-cache"][0] in {"HIT" "REVALIDATED" "PRERENDER" "STALE"}
+  EXPR
+  )
   social_card_request = trimspace(<<-EXPR
     http.host eq "shorted.com.au" and http.request.method in {"GET" "HEAD"} and
     (http.request.uri.query eq "" or (starts_with(http.request.uri.path, "/shorts/") and starts_with(http.request.uri.query, "p=") and
@@ -562,11 +646,41 @@ resource "cloudflare_ruleset" "social_card_responses" {
   count       = var.cache_rules_enabled ? 1 : 0
   zone_id     = var.cloudflare_zone_id
   name        = "shorted-social-card-cache"
-  description = "Cache published public social card images for one hour"
+  description = "Cache published public stock documents and social cards"
   kind        = "zone"
   phase       = "http_response_cache_settings"
 
   rules = [
+    {
+      ref         = "published_stock_document_ttl"
+      action      = "set_cache_control"
+      expression  = "(${local.public_document_path}) and http.request.method eq \"GET\" and http.request.uri.query eq \"\" and http.cookie eq \"\" and (${local.published_stock_document})"
+      description = "Share published anonymous public ISR HTML at Cloudflare"
+      enabled     = true
+      action_parameters = {
+        s_maxage = { operation = "set", value = var.stock_page_cache_ttl, cloudflare_only = true }
+      }
+    },
+    {
+      ref         = "published_stock_document_stale_ttl"
+      action      = "set_cache_control"
+      expression  = "(${local.public_document_path}) and http.request.method eq \"GET\" and http.request.uri.query eq \"\" and http.cookie eq \"\" and (${local.published_stock_document_stale})"
+      description = "Briefly share stale public ISR HTML while Vercel revalidates"
+      enabled     = true
+      action_parameters = {
+        s_maxage = { operation = "set", value = 60, cloudflare_only = true }
+      }
+    },
+    {
+      ref         = "unpublished_stock_document_no_store"
+      action      = "set_cache_control"
+      expression  = "(${local.public_document_path}) and not (${local.published_stock_document_any})"
+      description = "Keep unverified public HTML responses out of the shared cache"
+      enabled     = true
+      action_parameters = {
+        no_store = { operation = "set", cloudflare_only = true }
+      }
+    },
     {
       ref         = "published_social_card_ttl"
       action      = "set_cache_control"
@@ -786,21 +900,52 @@ resource "cloudflare_ruleset" "cache_rules" {
     },
     {
       action      = "set_cache_settings"
-      expression  = "(http.host eq \"shorted.com.au\" or http.host eq \"www.shorted.com.au\") and starts_with(http.request.uri.path, \"/shorts/\") and not http.request.uri.path contains \"/news\" and not http.request.uri.path contains \"/community\" and not http.request.uri.path contains \".\""
-      description = "Cache public stock detail HTML pages at edge"
+      expression  = "(http.host eq \"shorted.com.au\" or http.host eq \"www.shorted.com.au\") and (http.request.uri.path eq \"/\" or not http.request.uri.path contains \".\")"
+      description = "Bypass edge cache for HTML pages — let Vercel handle it"
+      enabled     = true
+      action_parameters = {
+        cache = false
+      }
+    },
+    {
+      action      = "set_cache_settings"
+      expression  = "(http.host eq \"shorted.com.au\" or http.host eq \"www.shorted.com.au\") and http.request.uri.path contains \"/api/\""
+      description = "Bypass edge cache for frontend API routes"
+      enabled     = true
+      action_parameters = {
+        cache = false
+      }
+    },
+    {
+      ref         = "cache_public_stock_documents"
+      action      = "set_cache_settings"
+      expression  = local.stock_document_request
+      description = "Cache canonical anonymous public ISR HTML"
+      enabled     = true
+      action_parameters = {
+        cache       = true
+        edge_ttl    = { mode = "bypass_by_default" }
+        browser_ttl = { mode = "respect_origin" }
+      }
+    },
+    {
+      ref         = "cache_next_image_optimizer"
+      action      = "set_cache_settings"
+      expression  = "(http.host eq \"shorted.com.au\" or http.host eq \"www.shorted.com.au\") and http.request.method in {\"GET\" \"HEAD\"} and http.request.uri.path eq \"/_next/image\" and http.cookie eq \"\" and any(http.request.headers[\"accept\"][*] contains \"image/avif\")"
+      description = "Cache Next.js optimized AVIF images at edge (path has no extension so HTML bypass would otherwise skip it)"
       enabled     = true
       action_parameters = {
         cache = true
         edge_ttl = {
           mode    = "override_origin"
-          default = var.stock_page_cache_ttl
+          default = 604800
           status_code_ttl = [
             {
               status_code_range = {
                 from = 200
                 to   = 299
               }
-              value = var.stock_page_cache_ttl
+              value = 604800
             },
             {
               status_code_range = {
@@ -820,21 +965,39 @@ resource "cloudflare_ruleset" "cache_rules" {
       }
     },
     {
+      ref         = "cache_public_feeds_and_metadata"
       action      = "set_cache_settings"
-      expression  = "(http.host eq \"shorted.com.au\" or http.host eq \"www.shorted.com.au\") and (http.request.uri.path eq \"/\" or not http.request.uri.path contains \".\")"
-      description = "Bypass edge cache for HTML pages — let Vercel handle it"
+      expression  = "(http.host eq \"shorted.com.au\" or http.host eq \"www.shorted.com.au\") and http.request.method in {\"GET\" \"HEAD\"} and http.cookie eq \"\" and (http.request.uri.path eq \"/sitemap.xml\" or (starts_with(http.request.uri.path, \"/sitemap\") and ends_with(http.request.uri.path, \".xml\")) or http.request.uri.path eq \"/feed.xml\" or http.request.uri.path eq \"/llms.txt\" or http.request.uri.path eq \"/openapi.json\" or http.request.uri.path eq \"/.well-known/api-catalog\")"
+      description = "Cache public sitemaps, feeds, and agent discovery metadata at edge"
       enabled     = true
       action_parameters = {
-        cache = false
-      }
-    },
-    {
-      action      = "set_cache_settings"
-      expression  = "(http.host eq \"shorted.com.au\" or http.host eq \"www.shorted.com.au\") and http.request.uri.path contains \"/api/\""
-      description = "Bypass edge cache for frontend API routes"
-      enabled     = true
-      action_parameters = {
-        cache = false
+        cache = true
+        edge_ttl = {
+          mode    = "override_origin"
+          default = 3600
+          status_code_ttl = [
+            {
+              status_code_range = {
+                from = 200
+                to   = 299
+              }
+              value = 3600
+            },
+            {
+              status_code_range = {
+                from = 300
+              }
+              value = 0
+            }
+          ]
+        }
+        browser_ttl = {
+          mode = "respect_origin"
+        }
+        cache_key = {
+          cache_by_device_type  = false
+          cache_deception_armor = true
+        }
       }
     },
     {
@@ -893,8 +1056,57 @@ resource "cloudflare_ruleset" "response_header_transforms" {
 # rewrites see it. These paths are app-owned API surfaces; keep managed WAF
 # intact, and let only trusted E2E/load-test probes skip rate limiting.
 
+locals {
+  browser_smoke_request = <<-EOT
+    ssl and http.host eq "shorted.com.au" and http.request.method eq "GET"
+    and raw.http.request.uri.path eq "/shorts/BHP" and http.request.uri.path eq "/shorts/BHP"
+    and raw.http.request.uri.query eq ""
+    and len(http.request.headers["x-shorted-browser-proof"]) eq 1
+    and len(http.request.headers["x-shorted-browser-proof"][0]) eq 64
+  EOT
+}
+
+# sha256 is available in rewrite expressions. The firewall compares the
+# resulting fingerprint and also requires the original query to be empty.
+resource "cloudflare_ruleset" "browser_smoke_verifier" {
+  count   = var.waf_enabled && var.browser_smoke_verifier != null ? 1 : 0
+  zone_id = var.cloudflare_zone_id
+  name    = "shorted-browser-identity"
+  kind    = "zone"
+  phase   = "http_request_transform"
+  rules = [{
+    ref         = "derive_shorted_browser_fingerprint"
+    description = "Compute the verifier for Shorted's saved BHP browser check"
+    action      = "rewrite"
+    enabled     = true
+    expression  = local.browser_smoke_request
+    action_parameters = {
+      uri = { query = { expression = "concat(\"__shorted_browser=\", encode_hex(sha256(http.request.headers[\"x-shorted-browser-proof\"][0])))" } }
+    }
+  }]
+}
+
+resource "cloudflare_ruleset" "browser_smoke_header" {
+  count   = var.waf_enabled && var.browser_smoke_verifier != null ? 1 : 0
+  zone_id = var.cloudflare_zone_id
+  name    = "shorted-strip-browser-proof"
+  kind    = "zone"
+  phase   = "http_request_late_transform"
+  rules = [{
+    ref         = "strip_shorted_browser_proof"
+    description = "Remove the browser credential before sending requests upstream"
+    action      = "rewrite"
+    enabled     = true
+    expression  = "any(http.request.headers.names[*] eq \"x-shorted-browser-proof\")"
+    action_parameters = {
+      headers = { "x-shorted-browser-proof" = { operation = "remove" } }
+    }
+  }]
+}
+
 resource "cloudflare_ruleset" "app_api_security_skip" {
-  count = var.waf_enabled ? 1 : 0
+  count      = var.waf_enabled ? 1 : 0
+  depends_on = [cloudflare_ruleset.browser_smoke_verifier, cloudflare_ruleset.browser_smoke_header]
 
   zone_id     = var.cloudflare_zone_id
   name        = "shorted-app-api-security-skip"
@@ -902,7 +1114,7 @@ resource "cloudflare_ruleset" "app_api_security_skip" {
   kind        = "zone"
   phase       = "http_request_firewall_custom"
 
-  rules = [
+  rules = concat([
     {
       # /api/discord/ is the Discord bot's interactions endpoint: Discord's
       # servers POST every interaction there as an automated client that SBFM
@@ -1113,7 +1325,17 @@ resource "cloudflare_ruleset" "app_api_security_skip" {
         enabled = false
       }
     }
-  ]
+    ], var.browser_smoke_verifier == null ? [] : [{
+      ref         = "shorted_bhp_browser_identity"
+      description = "Recognize Shorted's authenticated BHP browser check in Super Bot Fight Mode"
+      action      = "skip"
+      enabled     = true
+      expression  = "(${trimspace(local.browser_smoke_request)}) and http.request.uri.query eq \"__shorted_browser=${var.browser_smoke_verifier.sha256}\" and http.request.timestamp.sec lt ${var.browser_smoke_verifier.expires_at}"
+      action_parameters = {
+        phases = ["http_request_sbfm"]
+      }
+      logging = { enabled = true }
+  }])
 }
 
 # =============================================================================

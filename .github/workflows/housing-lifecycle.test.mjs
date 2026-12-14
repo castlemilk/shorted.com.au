@@ -301,11 +301,10 @@ test("terraform deploy workflow gates the deploy on housing contracts, on PRs an
   assert.doesNotMatch(job, /\b(?:run-tests|build-images|build-docker-images|build-ko-images)\b/);
 
   assert.match(job, /uses: actions\/checkout@v5/);
-  assert.match(job, /uses: actions\/setup-go@v6/);
-  assert.match(job, /go-version: \$\{\{ env\.GO_VERSION \}\}/);
-  // setup-go's cache save hangs on the self-hosted runners; the module and
-  // build caches persist on the runner's disk instead.
-  assert.match(job, /^\s+cache: false$/m);
+  // Go comes from the verified official archive, never the shared runner
+  // tool cache: an incomplete copy there failed this job on 2026-12-05.
+  assert.match(job, /run: bash scripts\/ci\/install-release-go\.sh/);
+  assert.doesNotMatch(job, /actions\/setup-go/);
   assert.doesNotMatch(job, /cache-dependency-path:/);
   assert.match(
     job,

@@ -276,31 +276,77 @@ test("Cloudflare strips immutable browser caching from missing Next.js assets", 
   assert.match(transformRule, /value\s+=\s+"no-store, max-age=0, must-revalidate"/);
 });
 
-test("Cloudflare caches stock detail HTML before the broad HTML bypass", () => {
-  assert.match(variablesTf, /variable "stock_page_cache_ttl"/);
+test("only anonymous public HTML navigations override the general bypass", () => {
+  const request = mainTf.split("stock_document_request = trimspace(<<-EXPR")[1].split("EXPR")[0];
+  const responsePath = mainTf.split("public_document_path = trimspace(<<-EXPR")[1].split("EXPR")[0];
+  assert.doesNotMatch(responsePath, /\bssl\b|raw\.http/);
+  assert.ok(responsePath.includes('http.host eq "shorted.com.au"'));
+  for (const excluded of ['"/api/"', '"/_next/"', '"/admin"', '"/dashboards"', '"/strategies/my"', '"/opengraph-image"']) {
+    assert.ok(responsePath.includes(excluded), excluded);
+  }
+  for (const fragment of ["ssl and", 'raw.http.request.uri.path', 'http.request.method eq "GET"', 'http.request.uri.query eq ""',
+    'http.cookie eq ""', 'len(http.request.headers.names) le 40', 'contains "text/html"',
+    'not any(lower(http.request.headers.names[*])[*] in']) assert.ok(request.includes(fragment), fragment);
+  assert.doesNotMatch(request, /all\(lower\(http\.request\.headers\.names/);
+  for (const header of ["cookie", "authorization", "rsc", "next-action", "next-router-prefetch",
+    "cache-control", "pragma", "range", "x-forwarded-host", "x-shorted-testing-bypass", "x-shorted-ssr-bypass"]) {
+    assert.ok(request.includes(`"${header}"`), header);
+  }
+  const rules = mainTf.split('resource "cloudflare_ruleset" "cache_rules"')[1];
+  const index = rules.indexOf('ref         = "cache_public_stock_documents"');
+  assert.ok(index > rules.indexOf("Bypass edge cache for HTML pages"));
+  assert.ok(index > rules.indexOf("Bypass edge cache for frontend API routes"));
+  const stock = rules.slice(index, rules.indexOf('ref         = "cache_next_image_optimizer"'));
+  assert.match(stock, /expression\s+= local\.stock_document_request/);
+  assert.match(stock, /mode = "bypass_by_default"/);
+  assert.doesNotMatch(stock, /override_origin/);
+});
 
-  const stockRuleIndex = mainTf.indexOf("Cache public stock detail HTML pages at edge");
-  const htmlBypassIndex = mainTf.indexOf("Bypass edge cache for HTML pages");
-  assert.ok(stockRuleIndex > 0, "stock detail HTML cache rule should be present");
-  assert.ok(htmlBypassIndex > 0, "broad HTML bypass rule should be present");
-  assert.ok(
-    stockRuleIndex < htmlBypassIndex,
-    "stock detail cache rule must run before broad HTML bypass",
-  );
+test("public HTML needs a published, public Vercel response before Cloudflare stores it", () => {
+  const responsePath = mainTf.split("public_document_path = trimspace(<<-EXPR")[1].split("EXPR")[0];
+  assert.ok(responsePath.includes('http.request.uri.path eq "/auth" or starts_with(http.request.uri.path, "/auth/")'));
+  assert.doesNotMatch(responsePath, /starts_with\(http\.request\.uri\.path, "\/auth"\)/);
 
-  const stockRuleStart = mainTf.lastIndexOf("action      = \"set_cache_settings\"", stockRuleIndex);
-  const stockRule = mainTf.slice(stockRuleStart, htmlBypassIndex);
-  assert.ok(
-    stockRule.includes('starts_with(http.request.uri.path, \\"/shorts/\\")'),
-  );
-  assert.ok(stockRule.includes('not http.request.uri.path contains \\"/news\\"'));
-  assert.ok(
-    stockRule.includes('not http.request.uri.path contains \\"/community\\"'),
-  );
-  assert.match(stockRule, /cache\s+=\s+true/);
-  assert.match(stockRule, /mode\s+=\s+"override_origin"/);
-  assert.match(stockRule, /value\s+=\s+var\.stock_page_cache_ttl/);
-  assert.doesNotMatch(stockRule, /\/api\//);
+  const contract = mainTf.split("published_stock_document_contract = trimspace(<<-EXPR")[1].split("EXPR")[0];
+  const published = mainTf.split("published_stock_document = trimspace(<<-EXPR")[1].split("EXPR")[0];
+  const stale = mainTf.split("published_stock_document_stale = trimspace(<<-EXPR")[1].split("EXPR")[0];
+  const anyPublished = mainTf.split("published_stock_document_any = trimspace(<<-EXPR")[1].split("EXPR")[0];
+
+  for (const guard of ["http.response.code eq 200", "public-stock-isr-v1", "public-isr-v1",
+    '"text/html; charset=utf-8"', 'all(http.response.headers["cache-control"]',
+    '"public, max-age=0, must-revalidate"', '"set-cookie"', '"cf-mitigated"', '"content-range"',
+    'lower(http.response.headers["vary"]', 'contains "nonce-"']) assert.ok(contract.includes(guard), guard);
+
+  assert.ok(published.includes('"HIT" "REVALIDATED" "PRERENDER"'));
+  assert.ok(stale.includes('eq "STALE"'));
+  assert.ok(anyPublished.includes('"HIT" "REVALIDATED" "PRERENDER" "STALE"'));
+  assert.ok(mainTf.includes('(${local.public_document_path}) and not (${local.published_stock_document_any})'));
+  assert.ok(mainTf.includes('value = var.stock_page_cache_ttl, cloudflare_only = true'));
+  assert.ok(mainTf.includes('ref         = "published_stock_document_stale_ttl"'));
+  assert.ok(mainTf.includes('value = 60, cloudflare_only = true'));
+  assert.match(variablesTf, /variable "stock_page_cache_ttl"[^}]*default\s+= 3600/);
+
+  // Keep expanded Cloudflare ruleset expressions safely within the 4096-char limit.
+  const expandedNoStoreLength = responsePath.length + contract.length + anyPublished.length + 32;
+  assert.ok(expandedNoStoreLength < 3500, `unpublished_stock_document_no_store expression too long: ${expandedNoStoreLength}`);
+});
+
+test("Next.js optimized AVIF images and public feeds override the HTML bypass safely", () => {
+  const rules = mainTf.split('resource "cloudflare_ruleset" "cache_rules"')[1];
+  const htmlBypass = rules.indexOf("Bypass edge cache for HTML pages");
+  const nextImageIdx = rules.indexOf('ref         = "cache_next_image_optimizer"');
+  const feedsIdx = rules.indexOf('ref         = "cache_public_feeds_and_metadata"');
+  assert.ok(nextImageIdx > htmlBypass, "next/image cache rule must run after HTML bypass");
+  assert.ok(feedsIdx > htmlBypass, "feeds/metadata cache rule must run after HTML bypass");
+  const nextImageRule = rules.slice(nextImageIdx, feedsIdx);
+  assert.ok(nextImageRule.includes('/_next/image'));
+  assert.ok(nextImageRule.includes('image/avif'));
+  assert.match(nextImageRule, /from = 300[\s\S]*?value = 0/);
+  const feedsRule = rules.slice(feedsIdx, rules.indexOf('ref         = "cache_public_social_cards"'));
+  for (const path of ["/sitemap.xml", "/feed.xml", "/llms.txt", "/openapi.json"]) {
+    assert.ok(feedsRule.includes(path), path);
+  }
+  assert.match(feedsRule, /from = 300[\s\S]*?value = 0/);
 });
 
 test("daily short data sync preserves the broad cache invalidation fallback", () => {

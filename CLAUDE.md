@@ -3415,6 +3415,23 @@ running deploy, as soon as that one finishes. If none ever starts,
 deploys `main` without another push. A deploy still waiting its turn needs
 nothing; pushing again only replaces it in the queue.
 
+### What a deploy builds and rolls
+
+- **Go binaries are compiled once, on the runner**, by `services/build-binaries.sh`
+  (the Dockerfile's `builder` stage runs the same script for a laptop build). A
+  new binary goes in that script AND in a final stage of `images.Dockerfile`.
+- **An image whose inputs did not change is not rebuilt**: `publish-images.py`
+  fingerprints each target and reuses the published image (`src-<fingerprint>`
+  tag). A Go image's inputs are read from its Dockerfile stage: keep final
+  stages to `COPY --from=binaries /out/<binary>` and named context files, or
+  the reader falls back to the whole `services/` tree (still correct, slower).
+  Put a file on top of a heavy cached layer with `COPY --link`.
+- **Terraform deploys by digest**, so a service whose image did not change gets
+  no new Cloud Run revision. The API (`shorts`) stays on its tag: its module
+  reads `SERVICE_VERSION` (the `X-Shorted-Build` header) from it. A new image
+  variable goes in the workflow's `-var` lines AND in `IMAGE_VARIABLES`
+  (`scripts/ci/release-image-digests.py`); a test holds the two together.
+
 ## Versioning
 
 The project uses git-based versioning. The version is automatically bumped on each frontend build via `web/scripts/bump-version.sh`, which generates versions like `v0.2.2-748-g032f59db`.

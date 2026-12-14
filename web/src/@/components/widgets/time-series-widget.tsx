@@ -7,6 +7,10 @@ import {
   type HandleBrushClearAndReset,
 } from "~/@/components/charts";
 import {
+  useDashboardCursor,
+  useDashboardCursorPublisher,
+} from "~/@/components/dashboard/dashboard-cursor-context";
+import {
   fromMultiSeries,
   type MultiSeriesInput,
   type MultiSeriesSeries,
@@ -44,6 +48,18 @@ const DEFAULT_PERIOD = "3m";
 
 export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
   const chartRef = useRef<HandleBrushClearAndReset>(null);
+  const cursorPublisher = useDashboardCursorPublisher();
+  const sharedCursor = useDashboardCursor();
+  const handleHoverTimeChange = useCallback(
+    (t: number | null) => {
+      if (t == null) {
+        cursorPublisher.clear(config.id);
+      } else {
+        cursorPublisher.publish(config.id, t);
+      }
+    },
+    [config.id, cursorPublisher],
+  );
 
   // Get settings from config
   const stocks = useMemo(() => {
@@ -247,8 +263,13 @@ export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
           </div>
           <Popover open={showSettings} onOpenChange={setShowSettings}>
             <PopoverTrigger asChild>
-              <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
-                <Settings2 className="h-4 w-4" />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-0"
+                aria-label="Configure time series widget"
+              >
+                <Settings2 className="h-4 w-4" aria-hidden />
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-72" align="end">
@@ -316,9 +337,10 @@ export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
                 <Button
                   variant="ghost"
                   size="sm"
+                  aria-label="Toggle time series settings"
                   className={cn("h-7 w-7 p-0", showSettings && "text-primary")}
                 >
-                  <Settings2 className="h-4 w-4" />
+                  <Settings2 className="h-4 w-4" aria-hidden />
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-72" align="end">
@@ -405,10 +427,11 @@ export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
           <Button
             variant="outline"
             size="sm"
+            aria-label="Reset chart zoom"
             className="h-7 text-xs"
             onClick={() => chartRef.current?.reset()}
           >
-            <RotateCcw className="h-3 w-3" />
+            <RotateCcw className="h-3 w-3" aria-hidden />
           </Button>
         </div>
       </div>
@@ -462,6 +485,12 @@ export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
             // cursor rather than taking a row of the 250px it has.
             readout="tooltip"
             height={250}
+            syncedTime={
+              sharedCursor && sharedCursor.source !== config.id
+                ? sharedCursor.timestamp
+                : null
+            }
+            onHoverTimeChange={handleHoverTimeChange}
           />
         )}
       </div>

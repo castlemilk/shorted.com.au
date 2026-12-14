@@ -23,7 +23,9 @@ import { NotFoundError } from "~/app/actions/withRetry";
 import { councilPageTitle } from "../council-titles";
 import { JsonLd } from "~/@/components/seo/json-ld";
 
-export const revalidate = 86400;
+// Official ABS/LGA council data updates monthly/quarterly; 7d ISR avoids
+// daily crawler regeneration storms while tag=housing busts immediately.
+export const revalidate = 604800;
 
 interface PageProps {
   params: Promise<{ state: string; slug: string }>;

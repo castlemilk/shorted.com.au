@@ -21,7 +21,7 @@ import {
   DevelopmentBanner,
 } from "~/@/components/ui/environment-banner";
 import { WebVitalsReporter } from "~/@/components/web-vitals-reporter";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { DeferredGoogleAnalytics } from "~/@/components/deferred-google-analytics";
 import { CloudflareWebAnalytics } from "~/@/components/cloudflare-web-analytics";
 import { FlaggrAnalytics } from "~/@/components/flaggr-analytics";
@@ -284,17 +284,22 @@ export default function RootLayout({
             disableTransitionOnChange
           >
             <div className="relative z-10">
-              <EnvironmentBanner />
-              <DevelopmentBanner />
-              <PastDueBanner />
-              <ConditionalHeader />
-              {children}
-              {/* Snapshot the year with the HTML so hydration does not depend on the visitor's clock. */}
-              <ConditionalFooter copyrightYear={new Date().getFullYear()} />
-              <ThemeSwitcher />
-              <Toaster />
-              <WebVitalsReporter />
-              <ChatSidebar />
+              {/* Keep a keyed fragment here. If a child suspends while its
+                  client module loads, React can retry the group without
+                  trying to hydrate this same div twice (React 418). */}
+              <Fragment key="site-content">
+                <EnvironmentBanner />
+                <DevelopmentBanner />
+                <PastDueBanner />
+                <ConditionalHeader />
+                {children}
+                {/* Snapshot the year with the HTML so hydration does not depend on the visitor's clock. */}
+                <ConditionalFooter copyrightYear={new Date().getFullYear()} />
+                <ThemeSwitcher />
+                <Toaster />
+                <WebVitalsReporter />
+                <ChatSidebar />
+              </Fragment>
             </div>
           </ThemeProvider>
         </NextAuthProvider>
