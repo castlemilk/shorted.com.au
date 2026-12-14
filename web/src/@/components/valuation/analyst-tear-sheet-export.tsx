@@ -3,10 +3,8 @@
 import { useState } from "react";
 import { Check, Copy, Download, FileText } from "lucide-react";
 import type { AnalystTearSheetInput } from "~/@/lib/valuation/tear-sheet";
-import {
-  trackGateCtaClick,
-  trackGateHit,
-} from "~/@/lib/funnel/funnel-analytics";
+import { FunnelGatePrompt } from "~/@/components/funnel/funnel-gate-prompt";
+import { trackGateHit } from "~/@/lib/funnel/funnel-analytics";
 
 interface AnalystTearSheetExportProps {
   data: AnalystTearSheetInput;
@@ -97,11 +95,6 @@ export function AnalystTearSheetExport({ data }: AnalystTearSheetExportProps) {
     );
   };
 
-  const gateHref =
-    gateBanner?.gate === "signin"
-      ? `/signin?callbackUrl=${encodeURIComponent(`/shorts/${code}/financials`)}`
-      : "/pricing";
-
   return (
     <div className="space-y-3" role="region" aria-label="Analyst tear-sheet export">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
@@ -150,42 +143,13 @@ export function AnalystTearSheetExport({ data }: AnalystTearSheetExportProps) {
       </div>
 
       {gateBanner && (
-        <div
-          role="region"
-          aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/40 bg-card px-4 py-3 text-xs"
-        >
-          <div className="space-y-0.5 min-w-0">
-            <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-primary font-semibold">
-              {gateBanner.gate === "signin" ? "Free account step" : "Premium plan"} ·{" "}
-              {gateBanner.used} of {gateBanner.limit} exports used
-            </div>
-            <p className="text-muted-foreground">{gateBanner.message}</p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <a
-              href={gateHref}
-              onClick={() =>
-                trackGateCtaClick(
-                  "tear_sheet_export",
-                  gateBanner.gate,
-                  gateBanner.gate === "signin" ? "signin" : "pricing",
-                  `/shorts/${code}/financials`,
-                )
-              }
-              className="inline-flex h-8 items-center rounded-md bg-primary px-3 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
-            >
-              {gateBanner.gate === "signin" ? "Sign in free →" : "Upgrade to Premium →"}
-            </a>
-            <button
-              type="button"
-              onClick={() => setGateBanner(null)}
-              className="inline-flex h-8 items-center rounded-md border border-border px-2.5 font-mono text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-            >
-              Dismiss
-            </button>
-          </div>
-        </div>
+        <FunnelGatePrompt
+          feature="tear_sheet_export"
+          gate={gateBanner.gate}
+          used={gateBanner.used}
+          limit={gateBanner.limit}
+          onDismiss={() => setGateBanner(null)}
+        />
       )}
     </div>
   );

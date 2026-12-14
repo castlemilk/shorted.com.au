@@ -21,6 +21,7 @@ import {
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
 import { ArticleSchema } from "~/@/components/seo/article-schema";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -198,6 +199,35 @@ export default async function LearnArticlePage({ params }: PageProps) {
             </div>
           </section>
         )}
+
+        {/* Interactive Tool Bridge */}
+        <section className="mb-10 rounded-lg border border-border/60 bg-card p-5 space-y-3">
+          <h2 className="text-base font-semibold">Apply this on live ASIC data</h2>
+          <p className="text-xs text-muted-foreground">
+            Run interactive ASX short-interest models and compare peers using daily ASIC T+4 filings.
+          </p>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <Link href="/calculators" className="rounded-md border border-border bg-background px-3 py-1.5 font-medium hover:bg-muted transition-colors">
+              Short-Squeeze &amp; Reverse-DCF Calculators
+            </Link>
+            <Link href="/strategies/short-backtest" className="rounded-md border border-border bg-background px-3 py-1.5 font-medium hover:bg-muted transition-colors">
+              Short-Interest Backtester
+            </Link>
+            <Link href="/pulse/divergence" className="rounded-md border border-border bg-background px-3 py-1.5 font-medium hover:bg-muted transition-colors">
+              Divergence Signals
+            </Link>
+            <Link href="/compare" className="rounded-md border border-border bg-background px-3 py-1.5 font-medium hover:bg-muted transition-colors">
+              Compare ASX Peers
+            </Link>
+            <Link href="/themes" className="rounded-md border border-border bg-background px-3 py-1.5 font-medium hover:bg-muted transition-colors">
+              Thematic Short Baskets
+            </Link>
+          </div>
+        </section>
+
+        <div className="mb-10">
+          <DigestSubscribeStrip context="learn" />
+        </div>
 
         {/* Related Articles */}
         {relatedArticles.length > 0 && (

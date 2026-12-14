@@ -5,6 +5,7 @@ import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
 import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { eyebrow, lede, pageTitle } from "~/@/lib/typography";
 import { cn } from "~/@/lib/utils";
 import { getTopPageData } from "~/app/actions/top/getTopPageData";
@@ -237,6 +238,8 @@ export default async function DivergenceSignalsPage() {
         </header>
 
         <DivergenceExplorer summary={summary} />
+
+        <DigestSubscribeStrip context="divergence" />
       </div>
     </DashboardLayout>
   );

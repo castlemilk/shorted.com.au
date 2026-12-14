@@ -295,6 +295,105 @@ export function PricingContent() {
         </Card>
       </div>
 
+      {/* Feature comparison table */}
+      <section aria-labelledby="pricing-comparison-heading" className="mt-14 max-w-3xl mx-auto">
+        <h2
+          id="pricing-comparison-heading"
+          className="text-lg font-semibold tracking-tight mb-4 text-center"
+        >
+          Compare Free and {PLANS.premium.name}
+        </h2>
+        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/40 text-left text-xs uppercase tracking-wider text-muted-foreground">
+                <th className="py-3 px-4 font-medium">Capability</th>
+                <th className="py-3 px-4 font-medium">{PLANS.free.name}</th>
+                <th className="py-3 px-4 font-medium text-primary">{PLANS.premium.name}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border text-xs sm:text-sm">
+              <tr>
+                <td className="py-3 px-4 font-medium">ASIC short positions (2010–present)</td>
+                <td className="py-3 px-4 text-muted-foreground">Full history</td>
+                <td className="py-3 px-4 font-medium">Full history</td>
+              </tr>
+              <tr>
+                <td className="py-3 px-4 font-medium">Short-squeeze calculators &amp; backtester</td>
+                <td className="py-3 px-4 text-muted-foreground">Included</td>
+                <td className="py-3 px-4 font-medium">Included</td>
+              </tr>
+              <tr>
+                <td className="py-3 px-4 font-medium">CSV, JSON &amp; Markdown exports</td>
+                <td className="py-3 px-4 text-muted-foreground">Up to 5 / 30 days (signed in)</td>
+                <td className="py-3 px-4 font-medium">Unlimited</td>
+              </tr>
+              <tr>
+                <td className="py-3 px-4 font-medium">Email short-interest alerts</td>
+                <td className="py-3 px-4 text-muted-foreground">Weekly digest only</td>
+                <td className="py-3 px-4 font-medium">Up to 50 active monitors (daily or weekly)</td>
+              </tr>
+              <tr>
+                <td className="py-3 px-4 font-medium">AI research chat</td>
+                <td className="py-3 px-4 text-muted-foreground">Not included</td>
+                <td className="py-3 px-4 font-medium">40 / 24h · 600 / 30d</td>
+              </tr>
+              <tr>
+                <td className="py-3 px-4 font-medium">Signed-in browse rate limit</td>
+                <td className="py-3 px-4 text-muted-foreground">120 req/min · 10,000/mo</td>
+                <td className="py-3 px-4 font-medium">No limit</td>
+              </tr>
+              <tr>
+                <td className="py-3 px-4 font-medium">MCP alerts &amp; API tokens</td>
+                <td className="py-3 px-4 text-muted-foreground">Read-only MCP</td>
+                <td className="py-3 px-4 font-medium">Alerts via MCP + API tokens</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Billing & data FAQ */}
+      <section aria-labelledby="pricing-faq-heading" className="mt-12 max-w-3xl mx-auto">
+        <h2
+          id="pricing-faq-heading"
+          className="text-lg font-semibold tracking-tight mb-4 text-center"
+        >
+          Billing &amp; data questions
+        </h2>
+        <dl className="grid gap-4 sm:grid-cols-2 text-sm">
+          <div className="rounded-lg border border-border bg-card p-4 space-y-1">
+            <dt className="font-medium">Can I cancel anytime?</dt>
+            <dd className="text-xs text-muted-foreground leading-relaxed">
+              Yes. Cancel in two clicks from the Stripe billing portal and keep
+              access until the end of your paid billing period.
+            </dd>
+          </div>
+          <div className="rounded-lg border border-border bg-card p-4 space-y-1">
+            <dt className="font-medium">How fresh is the ASIC short data?</dt>
+            <dd className="text-xs text-muted-foreground leading-relaxed">
+              ASIC publishes daily aggregated short positions with a mandatory
+              T+4 trading day delay. Shorted syncs each release automatically.
+            </dd>
+          </div>
+          <div className="rounded-lg border border-border bg-card p-4 space-y-1">
+            <dt className="font-medium">Do promo codes work at checkout?</dt>
+            <dd className="text-xs text-muted-foreground leading-relaxed">
+              Yes. Enter any valid promotion code on the Stripe Checkout screen
+              before confirming payment.
+            </dd>
+          </div>
+          <div className="rounded-lg border border-border bg-card p-4 space-y-1">
+            <dt className="font-medium">What is the difference from API Access?</dt>
+            <dd className="text-xs text-muted-foreground leading-relaxed">
+              {PLANS.premium.name} covers web alerts, AI chat and unlimited
+              exports. {PLANS.apiAccess.name} raises programmatic API quotas for
+              scripts and quant pipelines.
+            </dd>
+          </div>
+        </dl>
+      </section>
+
       {/*
         API Access is bought on /docs/api, not here. It is named on this page
         because a rate-limited API caller is sent here, and Premium does not

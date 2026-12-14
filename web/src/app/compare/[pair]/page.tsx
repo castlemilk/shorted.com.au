@@ -12,6 +12,7 @@ import { loadStockOrFail } from "~/app/shorts/[stockCode]/stock-page-data";
 import { JsonLd } from "~/@/components/seo/json-ld";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { evaluatePairComparisonCaveats } from "~/@/lib/shorts/corporate-actions";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 
 type PageProps = {
   params: Promise<{ pair: string }>;
@@ -426,6 +427,34 @@ export default async function ComparePage({ params }: PageProps) {
               stock-specific views.
             </p>
           )}
+
+          <div className="mt-6 flex flex-wrap items-center gap-2.5 text-xs">
+            <Link
+              href={`/alerts?stock=${encodeURIComponent(lo)}`}
+              prefetch={false}
+              className="inline-flex items-center rounded-md border border-border bg-card px-3 py-1.5 font-medium text-foreground hover:bg-muted transition-colors"
+            >
+              Set short alert on {lo}
+            </Link>
+            <Link
+              href={`/alerts?stock=${encodeURIComponent(hi)}`}
+              prefetch={false}
+              className="inline-flex items-center rounded-md border border-border bg-card px-3 py-1.5 font-medium text-foreground hover:bg-muted transition-colors"
+            >
+              Set short alert on {hi}
+            </Link>
+            <Link
+              href={`/strategies/short-backtest?code=${encodeURIComponent(lo)}`}
+              prefetch={false}
+              className="inline-flex items-center rounded-md border border-border bg-card px-3 py-1.5 font-medium text-foreground hover:bg-muted transition-colors"
+            >
+              Backtest {lo} short rules
+            </Link>
+          </div>
+
+          <div className="mt-8">
+            <DigestSubscribeStrip context="compare" stockCode={lo} />
+          </div>
 
           <p className="mt-8 text-xs text-muted-foreground">
             Source: official ASIC short position reports (T+4 delay).{" "}

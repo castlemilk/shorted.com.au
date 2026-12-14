@@ -16,6 +16,7 @@ import {
 import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { SocialShare } from "~/@/components/seo/social-share";
 import { RelatedPosts } from "~/@/components/seo/related-posts";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { blogCategoryPath } from "~/@/lib/blog/categories";
 import { blogPostPath, toBlogCard } from "~/@/lib/blog/cards";
 import { stripLeadingHeading } from "~/@/lib/blog/body";
@@ -128,12 +129,13 @@ export default async function Post({ params }: Params) {
             />
           </div>
 
-          <div className="mx-auto mt-12 max-w-2xl">
+          <div className="mx-auto mt-12 max-w-2xl space-y-8">
             <SocialShare
               url={postUrl}
               title={post.title}
               description={post.excerpt || ""}
             />
+            <DigestSubscribeStrip context="blog" />
           </div>
         </article>
 

@@ -55,22 +55,45 @@ function SignUpForm() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { callbackUrl } = useAuthCallback(searchParams.get("callbackUrl"));
+  const initialEmail = (searchParams.get("email") ?? "").trim();
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [subscribeDigest, setSubscribeDigest] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useAuthPreconnect();
 
+  const optInWeeklyDigest = (userEmail: string | null | undefined) => {
+    if (!subscribeDigest || !userEmail || typeof fetch !== "function") return;
+    const cleaned = userEmail.trim().toLowerCase();
+    if (!cleaned) return;
+    void fetch("/register.v1.RegisterService/RegisterEmail", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Connect-Protocol-Version": "1",
+      },
+      body: JSON.stringify({ email: cleaned }),
+    }).catch(() => undefined);
+  };
+
   // signIn({ redirect: false }) already confirms the session and refreshes
   // SessionProvider. Count only new accounts after that sign-in succeeds.
-  const completeSignIn = (method: SignupMethod, isNewUser: boolean) => {
+  const completeSignIn = (
+    method: SignupMethod,
+    isNewUser: boolean,
+    userEmail?: string | null,
+  ) => {
     if (isNewUser) {
       trackSignupComplete(method, { surface: "/signup", callbackUrl });
+      optInWeeklyDigest(userEmail);
     }
-    router.replace(callbackUrl);
+    const destination =
+      isNewUser && callbackUrl === "/" ? "/welcome" : callbackUrl;
+    router.replace(destination);
     router.refresh();
   };
 
@@ -105,6 +128,7 @@ function SignUpForm() {
         completeSignIn(
           "google",
           getAdditionalUserInfo(userCredential)?.isNewUser === true,
+          userCredential.user.email,
         );
       } else {
         setError("Authentication failed. Please try again.");
@@ -195,7 +219,11 @@ function SignUpForm() {
           image: userCredential.user.photoURL,
           method: "password",
         });
-        completeSignIn("email", true);
+        completeSignIn(
+          "email",
+          true,
+          userCredential.user.email ?? submittedEmail,
+        );
       } else {
         setError("Account created but sign-in failed. Please try signing in.");
       }
@@ -355,6 +383,20 @@ function SignUpForm() {
                 className="h-11"
               />
             </div>
+
+            <label className="flex items-start gap-2.5 text-xs text-muted-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                name="subscribeDigest"
+                checked={subscribeDigest}
+                onChange={(e) => setSubscribeDigest(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
+              />
+              <span>
+                Send me the free Weekly ASX Short-Squeeze Digest every Sunday
+                (unsubscribe anytime).
+              </span>
+            </label>
 
             {error && (
               <div

@@ -6,6 +6,7 @@ import { pageTitle } from "~/@/lib/typography";
 import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
 import { ScreenerFallback } from "./screener-fallback";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 
 const ScreenerPageClient = dynamic(
   () =>
@@ -194,6 +195,9 @@ export default function ScreenerPage() {
       <Suspense fallback={<ScreenerSkeleton />}>
         <ScreenerPageClient />
       </Suspense>
+      <div className="container mx-auto px-4 py-8 max-w-7xl">
+        <DigestSubscribeStrip context="screener" />
+      </div>
     </main>
   );
 }

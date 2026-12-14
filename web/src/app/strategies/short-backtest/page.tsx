@@ -9,6 +9,7 @@ import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { eyebrow, lede, pageTitle } from "~/@/lib/typography";
 import { cn } from "~/@/lib/utils";
 import { ShortBacktestSandbox } from "./short-backtest-sandbox";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 
 const TITLE = "ASX Short-Interest Strategy Backtester";
 const DESCRIPTION =
@@ -115,6 +116,8 @@ export default function ShortBacktestPage() {
         >
           <ShortBacktestSandbox />
         </Suspense>
+
+        <DigestSubscribeStrip context="backtest" />
       </div>
     </DashboardLayout>
   );
