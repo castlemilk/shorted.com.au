@@ -688,10 +688,12 @@ export async function buildShortsSitemap(): Promise<SitemapEntry[]> {
     ["ARU", "LYC"],
     ["EVN", "NST"],
   ];
+  const indexableCodeSet = new Set(stockCodes);
   const top20 = stockCodes.slice(0, 20);
   const comparePairs: SitemapEntry[] = [{ url: `${baseUrl}/compare` }];
   const seenPairs = new Set<string>();
   const addPair = (a: string, b: string) => {
+    if (!indexableCodeSet.has(a) || !indexableCodeSet.has(b)) return;
     const [lo, hi] = a < b ? [a, b] : [b, a];
     const slug = `${lo}-vs-${hi}`;
     if (seenPairs.has(slug)) return;
@@ -702,12 +704,13 @@ export async function buildShortsSitemap(): Promise<SitemapEntry[]> {
     });
   };
   for (const [a, b] of CURATED_COMPARE_PAIRS) {
+    if (comparePairs.length > SITEMAP_MAX_COMPARE_PAIRS) break;
     addPair(a, b);
   }
   outer: for (let i = 0; i < top20.length; i++) {
     for (let j = i + 1; j < top20.length; j++) {
+      if (comparePairs.length > SITEMAP_MAX_COMPARE_PAIRS) break outer;
       addPair(top20[i]!, top20[j]!);
-      if (comparePairs.length > SITEMAP_MAX_COMPARE_PAIRS + CURATED_COMPARE_PAIRS.length) break outer;
     }
   }
 

@@ -208,12 +208,8 @@ export default async function DivergenceSignalsPage() {
         datasetInfo={{
           name: TITLE,
           description: DESCRIPTION,
+          url: PAGE_URL,
           dateModified: summary.shortAsOf ?? undefined,
-          keywords: [
-            "ASX short interest divergence",
-            "substantial holder notices",
-            "Appendix 3Y director trades",
-          ],
         }}
       />
       <LLMMeta

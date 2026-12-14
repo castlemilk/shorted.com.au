@@ -14,6 +14,7 @@ import { JsonLd } from "~/@/components/seo/json-ld";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { FilingHistory } from "~/@/components/ownership/traders/filing-history";
 import { FollowInvestor } from "~/@/components/ownership/traders/investor-follow";
+import { CopyProfileLink } from "~/@/components/ownership/traders/copy-profile-link";
 import { TraderPublicAccounts } from "~/@/components/ownership/traders/trader-public-accounts";
 import {
   InvestorPhotoCredit,
@@ -121,6 +122,7 @@ export default async function AustralianInvestorPage({ params }: Props) {
             <Network className="size-3.5" aria-hidden="true" />
             Ownership graph
           </Link>
+          <CopyProfileLink path={investorHref(person.slug)} name={person.name} />
           <FollowInvestor showInbox slug={person.slug} name={person.name} />
         </InvestorProfileHeader>
         <div

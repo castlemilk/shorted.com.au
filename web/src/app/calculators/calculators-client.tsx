@@ -28,12 +28,14 @@ export function CalculatorsClient({
   portfolioReferences = [],
   portfolioAsOf = null,
   dislocationStocks = [],
+  defaultTab = "squeeze",
 }: {
   rbaRatePct: number;
   rbaAsOf: string | null;
   portfolioReferences?: readonly PortfolioStockReference[];
   portfolioAsOf?: string | null;
   dislocationStocks?: readonly DislocationInputStock[];
+  defaultTab?: "squeeze" | "dcf" | "portfolio" | "dislocation";
 }) {
   const searchParams = useSearchParams();
   const rawTab = searchParams.get("tab");
@@ -44,7 +46,9 @@ export function CalculatorsClient({
         ? "portfolio"
         : rawTab === "dislocation"
           ? "dislocation"
-          : "squeeze";
+          : rawTab === "squeeze"
+            ? "squeeze"
+            : defaultTab;
   const initialHoldingsQuery = searchParams.get("h");
   const initialCode = (searchParams.get("code") ?? "ASX")
     .trim()

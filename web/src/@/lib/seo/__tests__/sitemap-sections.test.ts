@@ -690,6 +690,7 @@ describe("sitemap children", () => {
       { url: "https://shorted.com.au/ownership/stocks" },
       { url: "https://shorted.com.au/ownership/map" },
       { url: "https://shorted.com.au/ownership/connections" },
+      { url: "https://shorted.com.au/ownership/connections/explore" },
       { url: "https://shorted.com.au/ownership/activity" },
       { url: "https://shorted.com.au/ownership/funds" },
       { url: "https://shorted.com.au/ownership/holders" },

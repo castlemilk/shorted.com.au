@@ -10,17 +10,29 @@ interface SocialShareProps {
   description?: string;
 }
 
+function withUtm(rawUrl: string, source: "twitter" | "linkedin" | "copy_link"): string {
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.searchParams.set("utm_source", source);
+    parsed.searchParams.set("utm_medium", "social");
+    parsed.searchParams.set("utm_campaign", "article_share");
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 export function SocialShare({ url, title }: SocialShareProps) {
   const [copied, setCopied] = useState(false);
 
   const shareUrls = {
-    twitter: `https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}&text=${encodeURIComponent(title)}`,
-    linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`,
+    twitter: `https://twitter.com/intent/tweet?url=${encodeURIComponent(withUtm(url, "twitter"))}&text=${encodeURIComponent(title)}`,
+    linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(withUtm(url, "linkedin"))}`,
   };
 
   const copyToClipboard = async () => {
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(withUtm(url, "copy_link"));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {

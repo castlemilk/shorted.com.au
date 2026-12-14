@@ -94,8 +94,8 @@ export default async function PulsePage() {
           name: "ASX Market Pulse — Unusual Short Flow & Crowded Trades",
           description:
             "Daily snapshot of ASX short-interest builders, short covering, crowded squeeze trades, and sector concentration from official ASIC data.",
+          url: `${siteConfig.url}/pulse`,
           dateModified: topData?.lastUpdated,
-          keywords: ["ASX market pulse", "short covering ASX", "crowded short trades"],
         }}
       />
       <LLMMeta
