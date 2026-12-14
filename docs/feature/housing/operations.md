@@ -481,8 +481,12 @@ It now runs four checks:
 | `INGEST_ERROR` | any | an official job that wrote an `error` cursor and exited 0 |
 | `PERIOD_REGRESSION` | any | a preserved cursor ahead of the facts it claims to have loaded |
 | `EVENT_SILENCE` | 72h | global `max(observed_at)` — a *fully* dead crawl |
-| `CATALOG_STALENESS` | **132h** | the oldest **covered suburb** — a *limping* crawl |
-| `RIG_STATUS` | error/blocked, or a `delta` unfinished for **30h** | a run that failed, or never started |
+| `CATALOG_STALENESS` | **132h** | the oldest **covered catalog suburb** (`catalog.go` targets only) — a *limping* crawl |
+| `RIG_STATUS` | error/blocked, or a `delta` unfinished for **30h** | a run that failed, or never started. Local `delta`/`full` rows from before the 2026-10-30 cutover are ignored once the server schedule of that run type has finished since, as `/admin` does |
+
+The issue's description is the live report and is rewritten on every failing
+run, which sends no email. A comment, which does, is posted only when the set
+of failing checks changes, or once a week while it stays the same.
 
 The last two exist because the first three cannot see a crawl that is merely
 too slow. `EVENT_SILENCE` ran **green throughout the 2026-08-13 → 15 driver

@@ -47,10 +47,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # Only the suburb catalog is needed: CATALOG_STALENESS judges the suburbs
+      # the crawler is asked to cover, the same list /admin and the rig use.
+      - name: Check out the suburb catalog
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: services/pkg/housingcrawl/catalog.go
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Check housing freshness
         shell: bash
         run: |
           set -Eeuo pipefail
+
+          # The catalog keys, normalised like freshnessKey (freshness.go):
+          # lower(display)|UPPER(state)|postcode, joined with ';'. Every entry
+          # is one line of the form {"slug", "Display", "postcode", "STATE", ...};
+          # TestCatalogSourceLinesMatchTargets keeps that true. Too few keys
+          # means the parse broke, so the check fails loudly rather than
+          # silently judging nothing.
+          catalog_keys="$(grep -E '^[[:space:]]*\{"[^"]+", "[^"]+", "[0-9]{4}", "[A-Z]{2,3}",' \
+            services/pkg/housingcrawl/catalog.go \
+            | awk -F'"' '{ printf "%s%s|%s|%s", sep, tolower($4), toupper($8), $6; sep=";" }')"
+          catalog_count="$(tr ';' '\n' <<<"$catalog_keys" | grep -c . || true)"
+          echo "Catalog targets parsed: $catalog_count"
 
           raw_file="$RUNNER_TEMP/housing-freshness-raw.txt"
           report_file="$RUNNER_TEMP/housing-freshness-report.txt"
@@ -72,6 +93,7 @@ jobs:
           # transaction keeps the same backend even on the transaction pooler.
           docker run --rm -i postgres:15-alpine \
             psql --no-psqlrc --set=ON_ERROR_STOP=1 --dbname="$DATABASE_URL" \
+            --set=catalog_keys="$catalog_keys" \
             --tuples-only --no-align --quiet \
             >"$raw_file" 2>"$query_error_file" <<'SQL'
           BEGIN READ ONLY;
@@ -128,16 +150,31 @@ jobs:
           -- line, computed ONCE so the report can show both the worst few rows
           -- and the true total (a LIMIT 5 with no count made a 200-suburb
           -- outage read as a 5-suburb one).
+          --
+          -- Only CATALOG suburbs count. Listing pages also return homes in the
+          -- neighbouring suburbs, so property_listings holds hundreds of
+          -- suburbs the crawler never targets; they age forever and kept this
+          -- check red from 2026-09-06 (deagon/sandgate/shorncliffe QLD 4017,
+          -- last seen 2026-07-16, are none of them catalog targets). The
+          -- catalog keys come from catalog.go via psql's catalog_keys
+          -- variable, keyed like freshnessKey.
+          catalog_targets AS (
+            SELECT DISTINCT k AS catalog_key
+            FROM unnest(string_to_array(:'catalog_keys', ';')) AS k
+            WHERE k <> ''
+          ),
           stale_suburbs AS (
             SELECT
-              lower(suburb) AS suburb,
-              upper(state_code) AS state_code,
+              lower(trim(suburb)) AS suburb,
+              upper(trim(state_code)) AS state_code,
               trim(postcode) AS postcode,
               MAX(last_seen_at) AS last_seen
             FROM property_listings
             WHERE suburb IS NOT NULL
               AND state_code IS NOT NULL
               AND postcode IS NOT NULL
+              AND (lower(trim(suburb)) || '|' || upper(trim(state_code)) || '|' || trim(postcode))
+                  IN (SELECT catalog_key FROM catalog_targets)
             GROUP BY 1, 2, 3
             HAVING MAX(last_seen_at) < now() - interval '132 hours'
           ),
@@ -303,17 +340,40 @@ jobs:
               'RIG_STATUS',
               format('%s/%s', c.run_type, c.host),
               format('status=%s finished_at=%s', c.status, c.finished_at)
+            --
+            -- Local delta/full rows from before the 2026-10-30 fleet cutover
+            -- are history once the server schedule of the same run type has
+            -- finished since then: nothing will ever update them again. /admin
+            -- already shows them as retired (crawlRunStatusesToJobs in
+            -- crawl_jobs.go); this mirrors that rule so a stale row from a
+            -- retired rig (delta/Gamma-64GB.local, error, 2026-10-29) cannot
+            -- hold the sentinel red forever. A local run after the cutover
+            -- still counts, so a rollback stays visible.
             FROM crawl_run_status AS c
-            WHERE c.status IN ('error', 'blocked')
-               OR (
-                    c.run_type = 'delta'
-                AND c.finished_at < now() - interval '30 hours'
-                AND NOT EXISTS (
+            WHERE NOT (
+                    c.host <> 'server'
+                AND c.run_type IN ('delta', 'full')
+                AND c.finished_at < timestamptz '2026-10-30 00:00:00+00'
+                AND EXISTS (
                       SELECT 1
-                      FROM crawl_run_status AS f
-                      WHERE f.host = c.host
-                        AND f.run_type = 'full'
-                        AND f.finished_at > now() - interval '30 hours'
+                      FROM crawl_run_status AS s
+                      WHERE s.host = 'server'
+                        AND s.run_type = c.run_type
+                        AND s.finished_at >= timestamptz '2026-10-30 00:00:00+00'
+                    )
+                  )
+              AND (
+                    c.status IN ('error', 'blocked')
+                 OR (
+                      c.run_type = 'delta'
+                  AND c.finished_at < now() - interval '30 hours'
+                  AND NOT EXISTS (
+                        SELECT 1
+                        FROM crawl_run_status AS f
+                        WHERE f.host = c.host
+                          AND f.run_type = 'full'
+                          AND f.finished_at > now() - interval '30 hours'
+                      )
                     )
                   )
 
@@ -486,6 +546,12 @@ jobs:
             check_rc=1
           fi
 
+          if (( catalog_count < 400 )); then
+            printf 'CHECK_FAILURE\tcatalog\tparsed only %d catalog targets from catalog.go (expected about 500), so CATALOG_STALENESS cannot be trusted\n' \
+              "$catalog_count" >>"$report_file"
+            check_rc=1
+          fi
+
           {
             echo "## Housing freshness report"
             echo
@@ -524,7 +590,15 @@ jobs:
       # the repo watchers' inbox. It deliberately reuses ONE open issue rather
       # than opening a new one per run: a daily sentinel that opens a daily issue
       # becomes noise within a week, and noise is how the last one was missed.
-      # This step only BUILDS the issue body; the step after it files the issue
+      #
+      # The same is true of a daily COMMENT. Issue #595 collected 93 identical
+      # "still failing" comments from 2026-09-06, one email a day, so a change
+      # in what was failing looked exactly like the day before. Now the issue
+      # BODY is the live report (an edit sends no email), and a comment, which
+      # does, is posted only when the set of failing checks changes, or as a
+      # weekly reminder while it stays the same.
+      #
+      # This step only BUILDS the report; the step after it files the issue
       # through the Actions runtime, because the runner has no gh binary.
       - name: Compose the freshness alert body
         if: failure()
@@ -534,12 +608,8 @@ jobs:
         run: |
           set -euo pipefail
           report_file="$RUNNER_TEMP/housing-freshness-report.txt"
-          title="Housing freshness sentinel is failing"
 
-          body_file="$RUNNER_TEMP/issue-body.md"
           {
-            echo "The housing freshness sentinel failed on $(date -u '+%Y-%m-%d %H:%M UTC')."
-            echo
             echo "Run: $RUN_URL"
             echo
             if [[ -s "$report_file" ]]; then
@@ -548,14 +618,19 @@ jobs:
               sed -n '1,100p' "$report_file"
               echo '```'
             else
-              echo "The check failed before producing a report — see the run log."
+              echo "The check failed before producing a report. See the run log."
             fi
-            echo
-            echo "Runbook: \`docs/feature/housing/operations.md\`."
-            echo "This issue is reused by every failing run; it closes on the next green run."
-          } >"$body_file"
+          } >"$RUNNER_TEMP/issue-report.md"
 
-          echo "$title" >"$RUNNER_TEMP/issue-title.txt"
+          # What identifies "the same failure": each check and source, except
+          # CATALOG_STALENESS, whose worst-5 suburbs and total shift daily while
+          # the problem stays the same. Details (ages, timestamps) are left out.
+          if [[ -s "$report_file" ]]; then
+            awk -F'\t' '{ if ($1 == "CATALOG_STALENESS") print $1; else print $1 " " $2 }' "$report_file" \
+              | sort -u >"$RUNNER_TEMP/issue-checks.txt"
+          else
+            echo "NO_REPORT" >"$RUNNER_TEMP/issue-checks.txt"
+          fi
 
       # The runner has no `gh` binary, so the filing step exited 127 and the
       # alarm never reached anyone — the same silent-failure class the sentinel
@@ -568,28 +643,90 @@ jobs:
           script: |
             const fs = require("fs");
             const label = "housing-freshness";
-            const body = fs.readFileSync(`${process.env.RUNNER_TEMP}/issue-body.md`, "utf8");
-            const title = fs.readFileSync(`${process.env.RUNNER_TEMP}/issue-title.txt`, "utf8").trim();
+            const title = "Housing freshness sentinel is failing";
+            const reminderDays = 7;
+            const tmp = process.env.RUNNER_TEMP;
+            const report = fs.readFileSync(`${tmp}/issue-report.md`, "utf8").trim();
+            const checks = fs.readFileSync(`${tmp}/issue-checks.txt`, "utf8")
+              .split("\n").map((l) => l.trim()).filter(Boolean);
+            const now = new Date();
+            const today = now.toISOString().slice(0, 16).replace("T", " ") + " UTC";
             const { owner, repo } = context.repo;
+            const marker = /<!-- housing-freshness-state (\{.*?\}) -->/;
+
+            const renderBody = (state) => [
+              `The housing freshness sentinel is failing. Last checked ${today}.`,
+              "",
+              `Failing since ${state.since}. The failing checks last changed on ${state.changedAt}.`,
+              "",
+              report,
+              "",
+              "This description is rewritten on every failing run and sends no email. A comment is posted only when the failing checks change, or once a week while they stay the same. The issue closes on the next green run.",
+              "",
+              "Runbook: `docs/feature/housing/operations.md`.",
+              "",
+              `<!-- housing-freshness-state ${JSON.stringify(state)} -->`,
+            ].join("\n");
+
             const open = await github.rest.issues.listForRepo({
               owner, repo, state: "open", labels: label, per_page: 1,
             });
-            if (open.data.length) {
-              const number = open.data[0].number;
-              await github.rest.issues.createComment({ owner, repo, issue_number: number, body });
-              core.info(`commented on existing issue #${number}`);
+
+            if (!open.data.length) {
+              try {
+                await github.rest.issues.createLabel({
+                  owner, repo, name: label, color: "B60205",
+                  description: "Housing ingest freshness sentinel",
+                });
+              } catch (err) {
+                if (err.status !== 422) throw err; // 422 = the label already exists
+              }
+              const state = { checks, since: today, changedAt: today, notifiedAt: now.toISOString() };
+              const created = await github.rest.issues.create({
+                owner, repo, title, body: renderBody(state), labels: [label],
+              });
+              core.info(`opened issue #${created.data.number}`);
               return;
             }
-            try {
-              await github.rest.issues.createLabel({
-                owner, repo, name: label, color: "B60205",
-                description: "Housing ingest freshness sentinel",
-              });
-            } catch (err) {
-              if (err.status !== 422) throw err; // 422 = the label already exists
+
+            const issue = open.data[0];
+            let prev = null;
+            const m = (issue.body || "").match(marker);
+            if (m) {
+              try { prev = JSON.parse(m[1]); } catch { prev = null; }
             }
-            const created = await github.rest.issues.create({ owner, repo, title, body, labels: [label] });
-            core.info(`opened issue #${created.data.number}`);
+            const prevChecks = prev && Array.isArray(prev.checks) ? prev.checks : [];
+            const added = checks.filter((c) => !prevChecks.includes(c));
+            const cleared = prevChecks.filter((c) => !checks.includes(c));
+            const changed = !prev || added.length > 0 || cleared.length > 0;
+            const since = (prev && prev.since) || issue.created_at.slice(0, 16).replace("T", " ") + " UTC";
+            const lastNotified = prev && prev.notifiedAt ? new Date(prev.notifiedAt) : new Date(0);
+            const reminderDue = now - lastNotified >= reminderDays * 24 * 3600 * 1000;
+
+            const state = {
+              checks,
+              since,
+              changedAt: changed ? today : prev.changedAt || today,
+              notifiedAt: changed || reminderDue ? now.toISOString() : prev.notifiedAt,
+            };
+            await github.rest.issues.update({ owner, repo, issue_number: issue.number, body: renderBody(state) });
+
+            if (changed) {
+              const lines = ["The failing housing freshness checks changed."];
+              if (added.length) lines.push("", "Now failing:", ...added.map((c) => `- ${c}`));
+              if (cleared.length) lines.push("", "No longer failing:", ...cleared.map((c) => `- ${c}`));
+              lines.push("", report);
+              await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: lines.join("\n") });
+              core.info(`commented on #${issue.number}: checks changed`);
+            } else if (reminderDue) {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: issue.number,
+                body: [`Still failing with the same checks since ${state.changedAt}.`, "", report].join("\n"),
+              });
+              core.info(`commented on #${issue.number}: weekly reminder`);
+            } else {
+              core.info(`updated #${issue.number} silently: same checks as ${state.changedAt}`);
+            }
 
       # Close the tracking issue once the sentinel is green again, so an open
       # issue always means "currently broken" rather than "broke once".
