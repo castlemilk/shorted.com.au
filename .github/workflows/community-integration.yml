@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request replaces the run it supersedes.
+concurrency:
+  group: community-integration-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   community-integration:
     name: Community real stores and browser
