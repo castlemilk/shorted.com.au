@@ -322,3 +322,9 @@ variable "housing_ingest_deny_kids" {
   type        = string
   default     = ""
 }
+
+variable "retire_legacy_stock_price_schedules" {
+  description = "Pause the legacy HTTP price schedules after verifying Kubernetes price coverage and availability."
+  type        = bool
+  default     = false
+}

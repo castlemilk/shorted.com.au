@@ -95,11 +95,46 @@ function chartJobs() {
 
 const sorted = (xs) => [...xs].sort();
 
+// These two production clocks are workflow schedules. Neither has a Cloud Scheduler trigger.
+const workflowTimers = new Map([
+  ["shorted-economy-freshness", "economy-freshness.yml"],
+  ["influence-register-freshness", "register-freshness.yml"],
+]);
+
+test("each GitHub-triggered freshness check has one clock and a manual recovery path", () => {
+  for (const [name, file] of workflowTimers) {
+    const workflow = readFileSync(join(repoRoot, ".github/workflows", file), "utf8");
+    const chart = chartJobBlock(name);
+    const schedule = chart.match(/^ {4}schedule: "([^"]+)"$/m)?.[1];
+    assert.ok(schedule, name);
+    assert.match(workflow, /^  workflow_dispatch:/m, file);
+    const triggers = [...workflow.matchAll(/^\s*- cron: ["']([^"']+)["']\s*$/gm)].map((m) => m[1]);
+    const enabled = chartEnabled().includes(name);
+    assert.deepEqual(triggers, enabled ? [] : [schedule], name);
+    if (enabled) assert.equal(chartSuspendAll(), false, name);
+    assert.ok(!tfJobsOnVke().includes(name), name);
+    const args = JSON.parse(chart.match(/^ {4}args: (\[.*\])$/m)[1]);
+    if (workflow.includes("--args=")) {
+      assert.ok(workflow.includes(`--args="${args.join(",")}"`), file);
+    } else {
+      const jobName = workflow.match(/^\s*JOB_NAME:\s*(\S+)\s*$/m)?.[1];
+      assert.ok(jobName, `${file}: expected --args override or dedicated JOB_NAME`);
+      const tfMain = readFileSync(join(repoRoot, "terraform/environments/prod/main.tf"), "utf8");
+      const escapedJob = jobName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const tfBlock = tfMain.match(
+        new RegExp(`name\\s*=\\s*"${escapedJob}"[\\s\\S]*?args\\s*=\\s*(\\[[^\\]]+\\])`),
+      );
+      assert.ok(tfBlock, `${file}: could not find Terraform args for ${jobName}`);
+      assert.deepEqual(JSON.parse(tfBlock[1]), args, `${file}: Terraform args for ${jobName} drifted from chart`);
+    }
+  }
+});
+
 test("the Terraform pause list and the chart's enabled list are the same set, less the VKE-native jobs", () => {
   const native = new Set(chartVkeNative());
   assert.deepEqual(
     sorted(tfJobsOnVke()),
-    sorted(chartEnabled().filter((n) => !native.has(n))),
+    sorted(chartEnabled().filter((n) => !native.has(n) && !workflowTimers.has(n))),
     "local.jobs_on_vke (pauses Cloud Scheduler) and values.yaml `enabled` (unsuspends the CronJob) must match, except VKE-native jobs, which have no Cloud Scheduler trigger",
   );
 });
@@ -126,7 +161,7 @@ test("every Cloud Run-backed CronJob has exactly one Cloud Scheduler pause wired
   const native = new Set(chartVkeNative());
   assert.ok(jobs.length >= 21, `expected the full job set in values.yaml, found ${jobs.length}`);
   for (const name of jobs) {
-    if (native.has(name)) continue;
+    if (native.has(name) || workflowTimers.has(name)) continue;
     const n = referenced.filter((r) => r === name).length;
     assert.equal(n, 1, `CronJob "${name}" has ${n} contains(local.jobs_on_vke, "${name}") in main.tf — its Cloud Scheduler trigger could never be paused (0) or is ambiguous (>1)`);
   }
