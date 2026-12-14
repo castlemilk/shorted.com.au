@@ -364,6 +364,7 @@ const WEB_INPUT_FILES = new Set([
   "scripts/vercel-release.mjs",
   "scripts/verify-build-node.mjs",
   "scripts/verify-vercel-function-limits.mjs",
+  "scripts/vercel-prebuilt-file-map.mjs",
 ]);
 // The build's environment and steps live in this job of the deploy workflow.
 // The workflow changes often for other jobs (25 of the 27 edits between

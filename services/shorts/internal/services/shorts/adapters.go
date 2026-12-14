@@ -583,6 +583,11 @@ func (s *StoreAdapter) QueryRowContext(ctx context.Context, query string, args .
 	return s.store.QueryRowContext(ctx, query, args...)
 }
 
+// CreateBroadcastDraft delegates to the underlying store.
+func (s *StoreAdapter) CreateBroadcastDraft(b shorts.Broadcast) (string, error) {
+	return s.store.CreateBroadcastDraft(b)
+}
+
 // ListBroadcasts delegates to the underlying store.
 func (s *StoreAdapter) ListBroadcasts(limit int) ([]shorts.Broadcast, error) {
 	return s.store.ListBroadcasts(limit)

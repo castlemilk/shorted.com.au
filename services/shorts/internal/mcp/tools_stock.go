@@ -430,13 +430,17 @@ type GetDirectorTradesInput struct {
 }
 
 type DirectorTradeEntry struct {
-	Date            string  `json:"date" jsonschema:"Trade date, YYYY-MM-DD."`
-	DirectorName    string  `json:"director_name" jsonschema:"Name of the director as disclosed."`
-	TradeType       string  `json:"trade_type" jsonschema:"One of buy, sell or exercise_options."`
-	SharesTraded    int64   `json:"shares_traded" jsonschema:"Number of shares involved."`
-	PricePerShare   float64 `json:"price_per_share" jsonschema:"Price per share in AUD. 0 when not disclosed."`
-	TotalValue      float64 `json:"total_value" jsonschema:"Total consideration in AUD. 0 when not disclosed."`
-	AnnouncementURL string  `json:"announcement_url,omitempty" jsonschema:"Link to the source ASX announcement, where known."`
+	Date              string  `json:"date" jsonschema:"Trade date, YYYY-MM-DD."`
+	DirectorName      string  `json:"director_name" jsonschema:"Name of the director as disclosed."`
+	TradeType         string  `json:"trade_type" jsonschema:"Buy, sell, exercise_options, or other disclosed changes."`
+	SharesTraded      int64   `json:"shares_traded" jsonschema:"Number of units of the disclosed security."`
+	PricePerShare     float64 `json:"price_per_share" jsonschema:"Price per share in AUD. 0 when not disclosed."`
+	TotalValue        float64 `json:"total_value" jsonschema:"Total consideration in AUD. 0 when not disclosed."`
+	AnnouncementURL   string  `json:"announcement_url,omitempty" jsonschema:"Link to the source ASX announcement, where known."`
+	SecurityClass     string  `json:"security_class,omitempty" jsonschema:"The security described in the reviewed filing."`
+	ChangeDescription string  `json:"change_description,omitempty" jsonschema:"The change described in the reviewed filing."`
+	FilingID          string  `json:"filing_id,omitempty" jsonschema:"ASX announcement ID for the reviewed change."`
+	FormPage          int32   `json:"form_page,omitempty" jsonschema:"First page of the director form in the original PDF."`
 }
 
 type GetDirectorTradesOutput struct {
@@ -446,8 +450,8 @@ type GetDirectorTradesOutput struct {
 	Trades     []DirectorTradeEntry `json:"trades" jsonschema:"Trades, most recent first. Empty when none are recorded."`
 }
 
-const getDirectorTradesDescription = "List disclosed director (insider) trades for one ASX-listed company: date, director name, " +
-	"whether it was a buy, a sell or an option exercise, the number of shares, price per share and total value " +
+const getDirectorTradesDescription = "List disclosed director trades and other securities changes for one ASX-listed company: date, director name, " +
+	"change type, security quantity, disclosed unit price and total value " +
 	"in AUD, plus a link to the source ASX announcement. Most recent first. Default 20 trades, hard maximum 100. " +
 	"Extracted from ASX Appendix 3Y announcements, so coverage depends on what was announced and successfully " +
 	"parsed — an empty result means nothing is RECORDED, not that no director traded. Price and value are 0 " +
@@ -497,13 +501,17 @@ func getDirectorTradesHandler(src DataSource) sdk.ToolHandlerFor[GetDirectorTrad
 				continue
 			}
 			out.Trades = append(out.Trades, DirectorTradeEntry{
-				Date:            trade.GetTradeDate(),
-				DirectorName:    trade.GetDirectorName(),
-				TradeType:       trade.GetTradeType(),
-				SharesTraded:    trade.GetSharesTraded(),
-				PricePerShare:   finite(trade.GetPricePerShare()),
-				TotalValue:      finite(trade.GetTotalValue()),
-				AnnouncementURL: trade.GetAnnouncementUrl(),
+				Date:              trade.GetTradeDate(),
+				DirectorName:      trade.GetDirectorName(),
+				TradeType:         trade.GetTradeType(),
+				SharesTraded:      trade.GetSharesTraded(),
+				PricePerShare:     finite(trade.GetPricePerShare()),
+				TotalValue:        finite(trade.GetTotalValue()),
+				AnnouncementURL:   trade.GetAnnouncementUrl(),
+				SecurityClass:     trade.GetSecurityClass(),
+				ChangeDescription: trade.GetChangeDescription(),
+				FilingID:          trade.GetFilingId(),
+				FormPage:          trade.GetFormPage(),
 			})
 		}
 		out.Returned = len(out.Trades)
@@ -513,8 +521,12 @@ func getDirectorTradesHandler(src DataSource) sdk.ToolHandlerFor[GetDirectorTrad
 			summary = fmt.Sprintf("No director trades are recorded for %s. That means none were captured from ASX announcements, not necessarily that none occurred.", code)
 		} else {
 			latest := out.Trades[0]
-			summary = fmt.Sprintf("%d of %d recorded director trades for %s. Most recent: %s %s %d shares on %s.",
-				out.Returned, out.TotalCount, code, latest.DirectorName, latest.TradeType, latest.SharesTraded, latest.Date)
+			kind := latest.TradeType
+			if latest.ChangeDescription != "" {
+				kind = latest.ChangeDescription
+			}
+			summary = fmt.Sprintf("%d of %d recorded director disclosures for %s. Most recent: %s, %s, quantity %d on %s.",
+				out.Returned, out.TotalCount, code, latest.DirectorName, kind, latest.SharesTraded, latest.Date)
 		}
 
 		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: summary}}}, out, nil

@@ -70,6 +70,12 @@ test("deployment uses the static production identity without forwarding it in jo
   }
 });
 
+// The digests build-images reported for this deploy's fourteen images.
+const releaseImages = ["stock-price-ingestion", "shorts", "chat-service", "asx-discovery", "market-data-sync", "market-data",
+  "enrichment-processor", "weekly-report-generator", "house-price-collector", "shorted-jobs", "shorted-jobs-browser",
+  "signals-collector", "report-extractor", "take-writer"];
+const releaseDigests = Object.fromEntries(releaseImages.map((name, i) => [name, "sha256:" + String(i + 1).padStart(64, "0")]));
+
 function runRevisionAssertion(tag, rows) {
   const assertion = step("terraform-apply", "Assert running revisions match this commit");
   return spawnSync("bash", ["-c", `gcloud() { printf '%s\\n' "$MOCK_SERVICE_ROWS"; }
@@ -80,6 +86,7 @@ ${assertion.run}`], {
       GCP_PROJECT_ID: "fixture-project",
       GCP_REGION: "australia-southeast2",
       EXPECTED_TAG: tag,
+      IMAGE_DIGESTS: JSON.stringify(releaseDigests),
       GITHUB_REF_NAME: "main",
       GITHUB_SHA: "f55838bdd09738d8f441baed178ba814feaa89a9",
       MOCK_SERVICE_ROWS: rows,
@@ -176,7 +183,7 @@ test("preflight computes the existing event outputs and validates repository sec
       const result = spawnSync("bash", ["-e", "-c", determine.run], {
         encoding: "utf8",
         env: {
-          PATH: process.env.PATH, GITHUB_OUTPUT: output, GITHUB_SHA: sha,
+          HOME: directory, PATH: process.env.PATH, GITHUB_OUTPUT: output, GITHUB_SHA: sha,
           EVENT_NAME: event, PR_NUMBER: "1015", PR_HEAD_SHA: head, RELEASE_TAG: "v2.7.12",
         },
       });
@@ -186,7 +193,7 @@ test("preflight computes the existing event outputs and validates repository sec
         environment: "prod", "image-tag": tag, "commit-sha": commit,
       });
       for (const missing of [null, ...required]) {
-        const env = { PATH: process.env.PATH, ENVIRONMENT: outputs.environment, ...secretValues };
+        const env = { HOME: directory, PATH: process.env.PATH, ENVIRONMENT: outputs.environment, ...secretValues };
         if (missing) delete env[missing];
         const validation = spawnSync("bash", ["-e", "-c", validate.run], { encoding: "utf8", env });
         assert.equal(validation.status, missing ? 1 : 0, validation.stdout + validation.stderr);
@@ -225,7 +232,7 @@ test("production database migration step avoids golang-migrate and repairs schem
   assert.doesNotMatch(prodBlock, /migrate\/migrate/);
 });
 
-test("production tax bootstrap imports all sources when empty and refreshes public records otherwise", () => {
+test("production tax bootstrap imports all sources when empty and leaves the refresh to the scheduled collector otherwise", () => {
   const run = step("terraform-apply", "Run database migrations").run;
 
   assert.match(run, /SELECT COUNT\(\*\) FROM corporate_tax/);
@@ -234,8 +241,12 @@ test("production tax bootstrap imports all sources when empty and refreshes publ
   // The two branches select the mode; the collector invocation is shared and
   // parameterised, so assert the dispatch rather than two literal commands.
   assert.match(run, /run_influence_ingest all\b/);
-  assert.match(run, /corporate_tax already has \$\{TAX_ROWS\} rows; refreshing public industry intelligence records/);
-  assert.match(run, /run_influence_ingest public-records\b/);
+  // A deploy does not re-read the public datasets when the tables hold data:
+  // that took 73 seconds of every terraform-apply. The monthly
+  // influence-collector job (`influence -mode all`) refreshes them.
+  assert.match(run, /corporate_tax already has \$\{TAX_ROWS\} rows; the monthly influence-collector job refreshes/);
+  assert.doesNotMatch(run, /run_influence_ingest public-records\b/);
+  assert.equal(run.match(/^\s*run_influence_ingest \w/gm).length, 1, "the bootstrap is the only ingest a deploy runs");
   assert.match(run, /go run \.\/influence-collector -mode '"\$mode"/);
 
   assert.match(run, /GOWORK=off/);
@@ -290,10 +301,51 @@ test("every image is published by the shared bake job, and the deploy gates on i
   assert.equal(bake.env.IMAGE_TAG, "${{ needs.determine-environment.outputs.image-tag }}");
   assert.equal(bake.env.PLATFORM, "linux/amd64");
   assert.equal(bake.env.STEALTH_PAT, "${{ secrets.STEALTH_PAT }}", "the private Go module needs the token as a bake secret");
-  assert.deepEqual(workflow.jobs["terraform-plan"].needs, ["determine-environment", "build-images"]);
+  // The plan reads the image tag, not the images: it runs beside the build, and
+  // the apply joins the two.
+  assert.equal(workflow.jobs["terraform-plan"].needs, "determine-environment");
+  assert.ok(workflow.jobs["terraform-apply"].needs.includes("build-images"));
+  assert.ok(workflow.jobs["terraform-apply"].needs.includes("terraform-plan"));
   assert.equal(workflow.jobs["run-tests"].needs, "determine-environment");
   assert.equal(workflow.jobs["run-tests"].if, "github.event_name != 'pull_request'");
   assert.equal(workflow.jobs["build-images"].needs, "determine-environment");
+});
+
+// The digests build-images verified are what terraform-apply deploys and what
+// the running-revision assertion expects.
+test("the published image digests reach the apply and the running-revision assertion", () => {
+  const build = workflow.jobs["build-images"];
+  assert.deepEqual(build.outputs, { digests: "${{ steps.digests.outputs.digests }}" });
+  const bake = step("build-images", "Build and push all images");
+  const record = step("build-images", "Record the published image digests");
+  assert.equal(record.id, "digests");
+  assert.equal(bake.env.PUBLISH_DIGESTS_FILE, record.env.PUBLISH_DIGESTS_FILE);
+  assert.match(record.run, /test -s "\$PUBLISH_DIGESTS_FILE"/, "an empty digest file must fail the build job");
+  const names = build.steps.map((candidate) => candidate.name);
+  assert.ok(names.indexOf(record.name) > names.indexOf(bake.name));
+
+  const apply = step("terraform-apply", "Terraform Apply");
+  assert.equal(apply.env.IMAGE_DIGESTS, "${{ needs.build-images.outputs.digests }}");
+  assert.equal(apply.env.REGISTRY, bake.env.REGISTRY);
+  assert.match(apply.run, /release-image-digests\.py" tfvars "\$plan_dir\/image-digests\.tfvars\.json"/);
+
+  const assertion = step("terraform-apply", "Assert running revisions match this commit");
+  assert.equal(assertion.env.IMAGE_DIGESTS, apply.env.IMAGE_DIGESTS, "the assertion must expect what the apply applied");
+  assert.match(assertion.run, /release-image-digests\.py" check/);
+  assert.match(assertion.run, /set -uo pipefail/, "a failed gcloud query must fail the step");
+});
+
+test("running revision assertion accepts a deploy by digest and rejects a service left on a tag", () => {
+  const registry = "australia-southeast2-docker.pkg.dev/fixture-project/shorted";
+  const tag = "main-f55838bd";
+  const good = runRevisionAssertion(tag,
+    `shorts ${registry}/shorts:${tag}\nchat-service ${registry}/chat-service@${releaseDigests["chat-service"]}`);
+  assert.equal(good.status, 0, good.stdout + good.stderr);
+  const stale = runRevisionAssertion(tag, `shorts ${registry}/shorts:${tag}\nchat-service ${registry}/chat-service:${tag}`);
+  assert.equal(stale.status, 1);
+  assert.match(stale.stdout, /rollout did not take effect/);
+  const other = runRevisionAssertion(tag, `chat-service ${registry}/chat-service@sha256:${"e".repeat(64)}`);
+  assert.equal(other.status, 1);
 });
 
 test("release batches cover every image exactly once", () => {
@@ -351,7 +403,7 @@ test("the release joins publication, source tests and housing contracts before a
   const shouldRun = (job, github, needs) => {
     const expression = job.if.replace(/\bneeds\.([\w-]+)/g, 'needs["$1"]')
       .replace(/\.((?:services-tested|commit)-sha)\b/g, '["$1"]');
-    assert.deepEqual([...job.needs].sort(), Object.keys(needs).sort());
+    assert.deepEqual([job.needs].flat().sort(), Object.keys(needs).sort());
     return new Function("github", "needs", "always", "return (" + expression + ");")(github, needs, () => true);
   };
   const sha = "a".repeat(40);
@@ -365,7 +417,6 @@ test("the release joins publication, source tests and housing contracts before a
     const github = { event_name: eventName, event: { inputs: { plan_only: String(planOnly) } } };
     const planned = shouldRun(plan, github, {
       "determine-environment": results["determine-environment"],
-      "build-images": results["build-images"],
     });
     const applied = shouldRun(apply, github, {
       ...results,
@@ -384,7 +435,7 @@ test("the release joins publication, source tests and housing contracts before a
   for (const dependency of Object.keys(passing)) {
     for (const result of ["failure", "cancelled", "skipped"]) {
       assert.deepEqual(release("push", { ...passing, [dependency]: { ...passing[dependency], result } }), {
-        planned: !["determine-environment", "build-images"].includes(dependency),
+        planned: dependency !== "determine-environment",
         applied: false,
         promoted: false,
       }, dependency + " " + result);
@@ -500,12 +551,9 @@ test("the Cuttlefish mirror is off the deploy path and best-effort", () => {
     assert.ok(!needs.includes("mirror-images"), `${name} must not wait for the Cuttlefish mirror`);
   }
 
-  const login = step("mirror-images", "Log in to the Cuttlefish registry (OIDC)");
-  assert.equal(login.uses, "./.github/actions/cuttlefish-registry-login");
-  assert.equal(login["continue-on-error"], true);
   const copy = step("mirror-images", "Mirror every baked image to the Cuttlefish registry");
   assert.equal(copy["continue-on-error"], true);
-  assert.equal(copy.if, "steps.cuttlefish-login.outcome == 'success'");
+  assert.equal(copy.if, undefined);
   assert.equal(workflow.permissions["id-token"], "write", "the registry login needs the job's OIDC token");
 
   // Only build-images publishes, and it never talks to the second registry.
@@ -513,55 +561,58 @@ test("the Cuttlefish mirror is off the deploy path and best-effort", () => {
   assert.doesNotMatch(build, /cuttlefish-registry/);
 });
 
-const logPath = join(tmpdir(), `mirror-docker-${process.pid}.log`);
-
-function runMirror({ failOn = "" } = {}) {
-  const copy = step("mirror-images", "Mirror every baked image to the Cuttlefish registry");
-  return spawnSync("bash", ["-c", `docker() {
-  echo "docker $*" >> "$DOCKER_LOG"
-  if [ -n "$FAIL_ON" ] && [ "$1" = push ] && [[ "$*" == *"$FAIL_ON"* ]]; then return 1; fi
-  return 0
-}
-${copy.run}`], {
-    cwd: repoRoot,
-    encoding: "utf8",
-    env: {
-      PATH: process.env.PATH,
-      SRC_REGISTRY: "gar.example/proj/shorted",
-      DST_REGISTRY: "registry.example/shorted",
-      IMAGE_TAG: "main-f55838bd",
-      DOCKER_LOG: logPath,
-      FAIL_ON: failOn,
-    },
-  });
-}
-
-test("the mirror copies every bake target, under both tags, and cleans up", () => {
-  rmSync(logPath, { force: true });
-  const result = runMirror();
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  const log = readFileSync(logPath, "utf8");
-  const bake = readFileSync(new URL("../../docker-bake.hcl", import.meta.url), "utf8");
-  const targets = [...bake.matchAll(/^target "([a-z][a-z0-9-]*)" \{$/gm)].map((m) => m[1]);
-  assert.ok(targets.length >= 14, `expected every bake target, found ${targets.length}`);
-  assert.ok(!targets.includes("_go"), "the shared _go template is not an image");
-  for (const name of targets) {
-    for (const tag of ["main-f55838bd", "latest"]) {
-      assert.match(log, new RegExp(`docker pull -q gar\\.example/proj/shorted/${name}:${tag}\\n`));
-      assert.match(log, new RegExp(`docker push -q registry\\.example/shorted/${name}:${tag}\\n`));
-      assert.match(log, new RegExp(`docker image rm gar\\.example/proj/shorted/${name}:${tag} registry\\.example/shorted/${name}:${tag}\\n`));
-    }
-  }
-  rmSync(logPath, { force: true });
+test("streaming mirror verifies layer bytes and refreshes its scoped identity", () => {
+  const result = spawnSync("python3", ["-B", "scripts/ci/test_mirror_image.py"], { cwd: repoRoot, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
 });
 
-test("a failed push is a warning that names the image, after every other image is tried", () => {
-  rmSync(logPath, { force: true });
-  const result = runMirror({ failOn: "/shorts:latest" });
-  assert.equal(result.status, 1);
-  assert.match(result.stdout, /::warning::Cuttlefish registry mirror failed for shorts:latest \(GAR is unaffected\)/);
-  assert.match(readFileSync(logPath, "utf8"), /docker push -q registry\.example\/shorted\/take-writer:latest/);
-  rmSync(logPath, { force: true });
+function runMirror(dir, failOn = "") {
+  const copy = step("mirror-images", "Mirror every baked image to the Cuttlefish registry");
+  const log = join(dir, "copies");
+  const result = spawnSync("bash", ["-c", copy.run], {
+    cwd: repoRoot, encoding: "utf8",
+    env: { PATH: dir + ":" + process.env.PATH, SRC_REGISTRY: "gar.example/shorted",
+      DST_REGISTRY: "mirror.example/shorted", IMAGE_TAG: "main-fixture",
+      FIXTURE: dir, FAIL_ON: failOn },
+  });
+  return { result, copies: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };
+}
+
+test("the mirror verifies every tag, skips unchanged content and continues past a failed copy", t => {
+  const dir = mkdtempSync(join(tmpdir(), "shorted-mirror-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const digest = "sha256:" + "a".repeat(64);
+  writeFileSync(join(dir, "crane"), [
+    "#!/usr/bin/env bash", "set -eu",
+    'case "$1" in',
+    '  digest) if [[ "$2" == gar.example/* ]]; then echo ' + digest +
+      '; else cat "$FIXTURE/${2##*/}" 2>/dev/null; fi ;;',
+    '  copy) [[ "$2" == gar.example/*@' + digest + ' ]] || exit 1',
+    '    echo "$3" >> "$FIXTURE/copies"',
+    '    if [[ "$3" == "$FAIL_ON" ]]; then exit 1; fi',
+    '    echo ' + digest + ' > "$FIXTURE/${3##*/}" ;;',
+    '  *) exit 1 ;;', "esac",
+  ].join("\n"), { mode: 0o755 });
+  writeFileSync(join(dir, "python3"), [
+    "#!/usr/bin/env bash", "set -eu",
+    '[[ "$1" == scripts/ci/mirror-image.py ]] || exit 1',
+    'exec crane copy "$2" "$3"',
+  ].join("\n"), { mode: 0o755 });
+  const targets = [...readFileSync(join(repoRoot, "docker-bake.hcl"), "utf8")
+    .matchAll(/^target "([a-z][a-z0-9-]*)" \{$/gm)].map(match => match[1]);
+  const destinations = targets.flatMap(name => ["main-fixture", "latest"].map(tag => "mirror.example/shorted/" + name + ":" + tag));
+  assert.ok(targets.length >= 14);
+  const first = runMirror(dir, "mirror.example/shorted/shorts:latest");
+  assert.equal(first.result.status, 1);
+  assert.deepEqual(first.copies, destinations);
+  assert.match(first.result.stdout, /failed for shorts:latest/);
+  const retry = runMirror(dir);
+  assert.equal(retry.result.status, 0, retry.result.stderr);
+  assert.deepEqual(retry.copies.slice(destinations.length), ["mirror.example/shorted/shorts:latest"]);
+  const warm = runMirror(dir);
+  assert.equal(warm.result.status, 0);
+  assert.deepEqual(warm.copies, retry.copies);
+  assert.ok(warm.result.stdout.includes(`reused=${destinations.length} copied=0 failed=0`));
 });
 
 // 2026-10-23: PR plans shared main's tfstate-<env> concurrency group. A group
@@ -657,7 +708,7 @@ function runSyncStep(jobName, stepName, verdict) {
     `#!/usr/bin/env bash\necho "$*|$(cat)" >> "${validatorLog}"\necho "gemini key stub: ${verdict.label}"\nexit ${verdict.rc}\n`,
   );
   const stepDef = step(jobName, stepName);
-  const env = { PATH: process.env.PATH, GITHUB_WORKSPACE: dir };
+  const env = { HOME: dir, PATH: process.env.PATH, GITHUB_WORKSPACE: dir };
   for (const [key, value] of Object.entries({
       ...workflow.env, ...workflow.jobs[jobName].env, ...stepDef.env,
     })) {

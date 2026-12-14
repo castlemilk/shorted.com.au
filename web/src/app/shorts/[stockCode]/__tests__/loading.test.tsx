@@ -2,11 +2,11 @@
 import "@testing-library/jest-dom";
 import { render, screen } from "@testing-library/react";
 import { criticalCSS } from "~/styles/critical-css";
-import StockOverviewLoading from "../loading";
+import StockOverviewLoading from "~/@/components/company/stock-tab-skeletons/overview";
 
 /**
  * The Overview's skeleton follows the page block for block (page.tsx), so what
- * loads in lands where its placeholder was. That a loading.tsx is a labelled,
+ * loads in lands where its placeholder was. That each skeleton is a labelled,
  * busy status region is held for every tab by loading-boundaries.test.tsx; this
  * file holds what only the Overview's skeleton promises: the sizes and the
  * sign-in slot that stop the grid from moving when the page arrives.

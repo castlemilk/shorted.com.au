@@ -50,19 +50,29 @@ export function WidgetWrapper({
                 variant="ghost"
                 size="icon"
                 className="h-6 w-6"
+                aria-label={
+                  isFullscreen
+                    ? `Exit fullscreen for ${config.title}`
+                    : `Expand ${config.title} fullscreen`
+                }
                 onClick={() => setIsFullscreen(!isFullscreen)}
               >
                 {isFullscreen ? (
-                  <Minimize2 className="h-3 w-3" />
+                  <Minimize2 className="h-3 w-3" aria-hidden />
                 ) : (
-                  <Maximize2 className="h-3 w-3" />
+                  <Maximize2 className="h-3 w-3" aria-hidden />
                 )}
               </Button>
             )}
             <DropdownMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-6 w-6">
-                  <Settings className="h-3 w-3" />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6"
+                  aria-label={`Widget options for ${config.title}`}
+                >
+                  <Settings className="h-3 w-3" aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -86,9 +96,10 @@ export function WidgetWrapper({
                 variant="ghost"
                 size="icon"
                 className="h-6 w-6"
+                aria-label={`Remove ${config.title}`}
                 onClick={onRemove}
               >
-                <X className="h-3 w-3" />
+                <X className="h-3 w-3" aria-hidden />
               </Button>
             )}
           </div>

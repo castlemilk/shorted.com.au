@@ -60,6 +60,10 @@ enabled:
   - shorted-economy
   - shorted-alerts
   - shorted-ownership
+  - shorted-price-sync
+  - shorted-announcements
+  - shorted-picks
+  - shorted-picks-fundamentals
   - shorted-strategies-daily
   - shorted-strategies-backtest
   - shorted-key-metrics
@@ -387,8 +391,9 @@ jobs:
     maxRetries: 1
     resources:
       cpuRequest: 150m
+      cpuLimit: 650m
       memory: 2304Mi
-      memoryRequest: 1280Mi
+      memoryRequest: 896Mi
     nodeSelector: { vke.vultr.com/node-pool: core-large }
     profiles: [db, gcpProject, revalidate]
     env:
@@ -706,7 +711,8 @@ jobs:
     schedule: "0,20,40 13-16 * * 1-5"
     timeoutSeconds: 3600
     maxRetries: 0
-    resources: { cpuRequest: 500m, memoryRequest: 768Mi, memory: 1536Mi }
+    # Allow this short daily writer onto a core worker while retaining its memory reservation.
+    resources: { cpuRequest: 100m, memoryRequest: 768Mi, memory: 1536Mi }
     profiles: [db, revalidate]
     env:
       # Writes only when this is "false"; the dry run is the default everywhere else.
@@ -730,12 +736,13 @@ jobs:
     image: jobs
     args: ["strategies", "-mode", "backtest"]
     schedule: "20 * * * *"
-    # Forbid prevents overlap with the next hourly trigger. The maximum job
-    # lifetime, including scheduling grace, stays below the two-hour lease.
+    # A worker can spend an hour waiting for capacity. The database lease starts
+    # after scheduling and still covers the full 90-minute pod runtime.
+    schedulingGraceSeconds: 3900
     timeoutSeconds: 5400
     maxRetries: 0
-    # CPU is a scheduling reservation; leave it uncapped for spare cycles.
-    resources: { cpuRequest: 200m, memoryRequest: 1120Mi, memory: 3Gi }
+    # Both full-history recipes run sequentially with this CPU budget.
+    resources: { cpuRequest: 200m, cpuLimit: 650m, memoryRequest: 896Mi, memory: 3Gi }
     # Keep full-history verification on the 8 GB workers.
     nodeSelector: { vke.vultr.com/node-pool: core-large }
     profiles: [db, revalidate]
@@ -743,4 +750,5 @@ jobs:
       # Writes only when this is "false"; the dry run is the default everywhere else.
       STRATEGIES_DRY_RUN: "false"
       # Leave room above the Go heap for pgx, stacks and native allocations.
-      GOMEMLIMIT: "850MiB"
+      GOMEMLIMIT: "700MiB"
+      GOMAXPROCS: "1"

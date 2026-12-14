@@ -244,3 +244,23 @@ and explicit-promotion behavior.
 - `NEXT_PUBLIC_FIREBASE_APP_ID_PROD`
 
 Production CI resolves service endpoints from Terraform outputs or its existing Cloud Run fallback. `RELEASE_SHORTS_SERVICE_ENDPOINT` and `RELEASE_MARKET_DATA_API_URL` remain optional local release overrides.
+
+### On-demand Telesis stock smoke
+
+Run the **Telesis production smoke** workflow on `main` to execute the saved
+BHP stock API and browser checks in parallel. The receipt includes a result ID,
+queue delay, execution time and total elapsed time for each check. The API
+requires a nonempty point series. The browser requires the canonical stock page
+to render a numeric short interest percentage. The two checks are configured
+for on-demand use. Keep the broader post-deploy smoke until the Telesis gate
+has passed in production and supplies the required release coverage.
+
+The production CI token can trigger only these two saved checks. The browser
+has a separate edge credential. Its verifier accepts one HTTPS GET of the BHP
+stock page with an empty original query and expires on 5 March 2027 at 03:21
+UTC. Rate limits and managed WAF rules still apply. The edge removes the proof
+before forwarding and uses the canonical stock URL upstream. CI has no access
+to the browser credential. To revoke it immediately, remove the
+`browser_smoke_verifier` setting and apply the Shorted edge release. To rotate,
+provision the replacement runner binding and deploy its verifier through the
+same release. Keep the credential out of saved scripts, Terraform and logs.

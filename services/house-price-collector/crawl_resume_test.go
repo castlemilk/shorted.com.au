@@ -59,7 +59,7 @@ func TestResumeSet_RoundTrips(t *testing.T) {
 func TestResumeSet_ShouldSkipTarget(t *testing.T) {
 	now := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
 	rs := resumeSet{
-		resumeKey("rea", bondi.regionCode()): now.Add(-5 * time.Hour),
+		resumeKey("rea", regionCode(bondi)): now.Add(-5 * time.Hour),
 	}
 	if !rs.shouldSkipTarget("rea", bondi, now, 20*time.Hour) {
 		t.Error("bondi/rea swept 5h ago within a 20h window should be skipped")

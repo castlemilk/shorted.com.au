@@ -302,7 +302,7 @@ export function JobsOverview({ overview }: { overview: JobsOverviewData }) {
   const setRunState = (name: string, s: RunState) =>
     setRunStates((prev) => ({ ...prev, [name]: s }));
 
-  const { stale, errored } = overview;
+  const { stale, errored, incomplete, notes } = overview;
   const jobs = [...overview.jobs].sort(byProblemsFirst);
 
   // Retired jobs are excluded from every alarm count: their steady state is
@@ -353,6 +353,26 @@ export function JobsOverview({ overview }: { overview: JobsOverviewData }) {
           </div>
         ) : (
           <>
+            {incomplete && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50/60 p-3 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200"
+              >
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                <div className="space-y-1">
+                  <p className="text-sm font-medium">Job status is incomplete</p>
+                  <p className="text-xs">
+                    Available job rows remain below; unavailable sources are not counted as healthy.
+                  </p>
+                  {notes.map((note) => (
+                    <p key={note} className="text-xs">
+                      {note}
+                    </p>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Summary */}
             <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
               <StatCard label="Live jobs" value={counts.total} tone="muted" />

@@ -8,6 +8,7 @@ import { ArrowRight, Check, Clock, LogIn, Mail, RefreshCw, Sparkles } from "luci
 import { Button } from "~/@/components/ui/button";
 import { Card } from "~/@/components/ui/card";
 import { cn } from "~/@/lib/utils";
+import { API_RATE_LIMITS, formatCount } from "~/@/config/plan-limits";
 import { eyebrow, lede, sectionTitle } from "~/@/lib/typography";
 import {
   DEFAULT_UPGRADE_URL,
@@ -102,21 +103,25 @@ export interface RateLimitNoticeProps {
  * What a paid plan buys — the substance behind the upgrade CTA.
  *
  * Split by surface because the entitlements genuinely differ. Paid BROWSER
- * access has no ceiling on either window; paid API access is 120/min and
- * 10,000/month. Listing "unlimited requests" to an API caller sells something
- * we do not deliver. Source of truth: DefaultConfig in
+ * access has no ceiling on either window. The higher API limits belong to the
+ * API Access plan alone: a Premium token keeps the free API limits, so the API
+ * list names the plan. Listing "unlimited requests" to an API caller sells
+ * something we do not deliver. The numbers come from ~/@/config/plan-limits,
+ * which the quota contract test holds to DefaultConfig in
  * services/pkg/ratelimit/config.go.
+ *
+ * Both lists once ended with "Full history and bulk exports". No plan changes
+ * how much history is served, and there is no bulk export.
  */
 const BROWSER_PAID_BENEFITS = [
   "Unlimited requests — no monthly ceiling",
-  "Full history and bulk exports",
+  "AI chat and short-interest alerts by email with Premium",
   "Programmatic API access with a personal token",
 ] as const;
 
 const API_PAID_BENEFITS = [
-  "10,000 API requests a month (up from 1,000)",
-  "120 requests a minute",
-  "Full history and bulk exports",
+  `${formatCount(API_RATE_LIMITS.apiAccess.perMonth)} API requests a month with API Access (up from ${formatCount(API_RATE_LIMITS.free.perMonth)})`,
+  `${formatCount(API_RATE_LIMITS.apiAccess.perMinute)} requests a minute`,
 ] as const;
 
 function paidBenefits(access: RateLimitAccess | undefined) {

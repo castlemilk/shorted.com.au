@@ -73,14 +73,17 @@ test("Docker prefetch resolves both nested modules without querying their pinned
   assert.deepEqual(requests, []);
 });
 
-test("Docker compile reapplies the local parent after copying tracked manifests", () => {
+const buildBinaries = readFileSync(new URL("../../services/build-binaries.sh", import.meta.url), "utf8");
+
+test("Docker compile delegates to build-binaries.sh with isolated two-module workspaces", () => {
   const compile = dockerfile.split("\nCOPY . .\n")[1];
   assert.ok(compile, "missing source copy");
-  for (const child of children) {
-    const replace = compile.indexOf(`go mod edit -replace ${parent}=.. ${child}/go.mod`);
-    const workspace = compile.indexOf(`go work init . ./${child}`);
-    const build = compile.indexOf(`go build -o /out/${child} .)`);
-    assert.ok(replace >= 0 && workspace > replace && build > workspace,
-      `${child}: local replacement must be applied before the nested workspace build`);
-  }
+  assert.match(compile, /\.\/build-binaries\.sh \/out/);
+  assert.match(buildBinaries, /for module in asx-discovery market-data-sync; do/);
+  const workspace = buildBinaries.indexOf('go work init "$root" "$root/$module"');
+  const build = buildBinaries.indexOf('build -o "$out/$module" .');
+  assert.ok(
+    workspace >= 0 && build > workspace,
+    "nested modules must initialize a local two-module workspace before building",
+  );
 });

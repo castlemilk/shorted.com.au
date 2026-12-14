@@ -78,6 +78,9 @@ func (c *MonthlyDataCollector) Collect(ctx context.Context, monthSlug string) (*
 		return nil, fmt.Errorf("failed to get previous stocks: %w", err)
 	}
 
+	// A stock with a material deferred settlement line is withheld (deferred_lines.go).
+	currentStocks, previousStocks, withheld := dc.withholdDeferred(ctx, reportDate, previousDate, currentStocks, previousStocks)
+
 	// Shared snapshot: top 10 with month-on-month changes (WoWChange reused for
 	// MoM), movers v2, stats, and industry breakdown. z-score is disabled: a
 	// monthly change compared against weekly-delta history is not meaningful.
@@ -98,7 +101,7 @@ func (c *MonthlyDataCollector) Collect(ctx context.Context, monthSlug string) (*
 	priceCtx := dc.getStockPrices(ctx, mentionedCodes, reportDate, startDate, endDate)
 	announcements := dc.getRecentAnnouncements(ctx, mentionedCodes, startDate, endDate)
 
-	return &ReportData{
+	data := &ReportData{
 		WeekSlug:            monthSlug,
 		ReportDate:          reportDate,
 		PreviousDate:        previousDate,
@@ -113,7 +116,9 @@ func (c *MonthlyDataCollector) Collect(ctx context.Context, monthSlug string) (*
 		FinancialHighlights: finHighlights,
 		PriceContext:        priceCtx,
 		Announcements:       announcements,
-	}, nil
+	}
+	applyWithheld(data, withheld)
+	return data, nil
 }
 
 // parseMonthSlug parses "2026-01" into year and month

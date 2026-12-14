@@ -13,7 +13,6 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
-	"sort"
 	"syscall"
 	"time"
 
@@ -128,66 +127,48 @@ func (s backtestStore) enqueue(ctx context.Context, targets []backtestTarget, no
 	return nil
 }
 
-// claimBatch takes up to n queued requests, publish before variant and then the
-// oldest first. The rows are marked running; FOR UPDATE SKIP LOCKED keeps a
-// second writer from taking the same request even if the lease were lost.
-func (s backtestStore) claimBatch(ctx context.Context, n int) ([]backtestRequest, error) {
+// queuedBatch lists candidates in execution order. Until a request starts it
+// stays queued, including when the pod dies while loading history or computing a sibling.
+func (s backtestStore) queuedBatch(ctx context.Context, n int) ([]backtestRequest, error) {
 	rows, err := s.pool.Query(ctx, `
-		WITH picked AS (
-		  SELECT id FROM strategy_backtest_requests
-		   WHERE status = 'queued'
-		   ORDER BY CASE kind WHEN 'publish' THEN 0 ELSE 1 END, requested_at, id
-		   LIMIT $1
-		   FOR UPDATE SKIP LOCKED)
-		UPDATE strategy_backtest_requests r SET status = 'running', started_at = now()
-		  FROM picked WHERE r.id = picked.id
-		RETURNING r.id, r.kind, r.strategy_id, r.rules_hash, r.recipe_hash, COALESCE(r.variant_id, '')`, n)
+		SELECT id, kind, strategy_id, rules_hash, recipe_hash, COALESCE(variant_id, '')
+		  FROM strategy_backtest_requests WHERE status = 'queued'
+		 ORDER BY CASE kind WHEN 'publish' THEN 0 ELSE 1 END, requested_at, id
+		 LIMIT $1`, n)
 	if err != nil {
-		return nil, fmt.Errorf("claim the queued requests: %w", err)
+		return nil, fmt.Errorf("list queued requests: %w", err)
 	}
 	defer rows.Close()
 	var out []backtestRequest
 	for rows.Next() {
 		var r backtestRequest
 		if err := rows.Scan(&r.ID, &r.Kind, &r.StrategyID, &r.RulesHash, &r.RecipeHash, &r.VariantID); err != nil {
-			return nil, fmt.Errorf("scan a claimed request: %w", err)
+			return nil, fmt.Errorf("scan a queued request: %w", err)
 		}
 		out = append(out, r)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("claim the queued requests: %w", err)
+		return nil, fmt.Errorf("list queued requests: %w", err)
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		ri, rj := kindRank(out[i].Kind), kindRank(out[j].Kind)
-		if ri != rj {
-			return ri < rj
-		}
-		return out[i].ID < out[j].ID
-	})
 	return out, nil
 }
 
-// kindRank orders publish requests before variant ones.
-func kindRank(kind string) int {
-	if kind == "publish" {
-		return 0
+// claimRequest atomically admits just the request about to run.
+func (s backtestStore) claimRequest(ctx context.Context, id int64) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE strategy_backtest_requests SET status = 'running', started_at = now()
+		 WHERE id = $1 AND status = 'queued'`, id)
+	if err != nil {
+		return false, fmt.Errorf("claim request %d: %w", id, err)
 	}
-	return 1
+	return tag.RowsAffected() == 1, nil
 }
 
-// requeue puts claimed requests back in the queue, for the next execution.
-func (s backtestStore) requeue(ctx context.Context, batch []backtestRequest) error {
-	if len(batch) == 0 {
-		return nil
-	}
-	ids := make([]int64, 0, len(batch))
-	for _, r := range batch {
-		ids = append(ids, r.ID)
-	}
+func (s backtestStore) requeue(ctx context.Context, id int64) error {
 	if _, err := s.pool.Exec(ctx, `
 		UPDATE strategy_backtest_requests SET status = 'queued', started_at = NULL
-		 WHERE id = ANY($1) AND status = 'running'`, ids); err != nil {
-		return fmt.Errorf("requeue %d request(s): %w", len(ids), err)
+		 WHERE id = $1 AND status = 'running'`, id); err != nil {
+		return fmt.Errorf("requeue request %d: %w", id, err)
 	}
 	return nil
 }

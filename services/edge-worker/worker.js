@@ -360,9 +360,22 @@ const SESSION_COOKIE_NAMES = [
 const SEARCH_CRAWLER_UA_PATTERN =
   /(googlebot|google-inspectiontool|bingbot|slurp|duckduckbot|baiduspider|yandex(bot|images)|applebot|petalbot|gptbot|oai-searchbot|chatgpt-user|perplexitybot|claudebot|anthropic-ai)/i;
 
+const HOUSING_OVERVIEW_PATH = "/shorts.v1alpha1.HousingService/GetHousingOverview";
+
 const worker = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // The WAF has consumed this private navigation proof. Keep the public
+    // stock URL canonical for the origin and for normal cache accounting.
+    if (url.hostname === FRONTEND_HOST && url.pathname === "/shorts/BHP" &&
+        /^\?__shorted_browser=[a-f0-9]{64}$/.test(url.search)) {
+      url.search = "";
+      request = new Request(url, request);
+    }
+    if (request.headers.has("x-shorted-browser-proof")) {
+      request = new Request(request);
+      request.headers.delete("x-shorted-browser-proof");
+    }
     const path = url.pathname;
     const hostname = url.hostname;
     const started = Date.now();
@@ -405,13 +418,18 @@ const worker = {
       if (browserLimited) {
         return withEdgeAnalytics(request, env, browserLimited, "edge-ratelimit", 0, started);
       }
-      return withEdgeAnalytics(request, env, proxyFrontend(request, env, FRONTEND_ORIGIN), "frontend", 0, started);
+      if (hostname !== FRONTEND_HOST || !isAnonymousStockChart(request, url)) {
+        return withEdgeAnalytics(request, env, proxyFrontend(request, env, FRONTEND_ORIGIN), "frontend", 0, started);
+      }
+      // This exact public read used to go through a Vercel rewrite to the API.
+      // Keep its API ceiling and use the same cache key as a direct API read.
+      url.hostname = API_HOST;
     }
 
     // --- 0.25. EDGE RATE LIMIT: origin-protection ceilings for the API host.
     // Runs before any cache lookup or origin fetch so a limited request costs
     // nothing downstream.
-    const limited = await enforceEdgeRateLimit(request, env, path, hostname);
+    const limited = await enforceEdgeRateLimit(request, env, path, url.hostname);
     if (limited) {
       return withEdgeAnalytics(request, env, limited, "edge-ratelimit", 0, started);
     }
@@ -467,7 +485,7 @@ const worker = {
     // --- 0.5. PUBLIC EDGE READS: GET facade over public Connect RPC reads
     // The frontend can call these as normal GETs while the worker reuses the
     // same POST RPC cache keys that prewarm.js populates in KV.
-    if (hostname === API_HOST && path.startsWith(EDGE_READ_PREFIX)) {
+    if (url.hostname === API_HOST && path.startsWith(EDGE_READ_PREFIX)) {
       return withEdgeAnalytics(
         request,
         env,
@@ -503,8 +521,10 @@ const worker = {
     // so they must be excluded here and fall through to their own path-based
     // routes below — otherwise every browser Connect call (which always sends
     // `connect-protocol-version`) gets misrouted to the Shorts origin and 404s.
+    const connectVersion = request.headers.get("connect-protocol-version");
+    const unaryHousing = path === HOUSING_OVERVIEW_PATH && connectVersion === "1" && isJsonRequest(request);
     if (
-      (request.headers.get("connect-protocol-version") ||
+      ((connectVersion && !unaryHousing) ||
         request.headers.get("grpc-timeout") ||
         request.headers.get("x-grpc-web")) &&
       !path.includes("/chat.v1.") &&
@@ -551,7 +571,7 @@ const worker = {
     // directly. After Cloudflare became the only origin path, this needed
     // to align with the actual gRPC path.
     if (path.includes("/marketdata.v1.")) {
-      if (!isCacheableRpc(request, path)) {
+      if (!isCacheableRpc(request, path, env)) {
         return withEdgeAnalytics(request, env, proxyWithHeaders(request, marketDataOrigin, "BYPASS", env), "market-data", 0, started);
       }
       return withEdgeAnalytics(
@@ -566,7 +586,7 @@ const worker = {
 
     // --- 3. SHORTS API -> endpoint-aware caching with hot path ---
     if (path.includes("/shorts.v1alpha1.")) {
-      if (!isCacheableRpc(request, path)) {
+      if (!isCacheableRpc(request, path, env)) {
         return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env), "shorts", 0, started);
       }
       const ttl = resolveShortsTtl(path, defaults);
@@ -722,11 +742,9 @@ export function resolveRateLimitBypass(request, env) {
     return "testing";
   }
 
-  const ssrSecret = env.RATE_LIMIT_SSR_BYPASS_SECRET || "";
   const ssrUa = env.RATE_LIMIT_SSR_BYPASS_USER_AGENT || "shorted-web-ssr";
-  const ssrHeader = env.RATE_LIMIT_SSR_BYPASS_HEADER_NAME || "x-shorted-ssr-bypass";
   if (ua.includes(ssrUa)) {
-    return ssrSecret && secretsMatch(request.headers.get(ssrHeader) || "", ssrSecret)
+    return hasSsrProof(request, env)
       ? "ssr"
       : // Marker present, proof missing. Generous bucket, loud event — never
         // the anonymous bucket. See the block comment above.
@@ -2282,6 +2300,17 @@ function writeEdgeEventDataPoint(env, event) {
   }
 }
 
+const originalChartRequestHeaders = [
+  "authorization", "proxy-authorization", "cookie", "x-api-key", "x-user-id", "x-internal-secret",
+  "range", "if-range", "if-match", "if-none-match", "if-modified-since", "if-unmodified-since", "cache-control", "pragma",
+];
+
+function isAnonymousStockChart(request, url) {
+  if (request.method !== "GET" || !/^\/edge\/v1\/stock\/[A-Z0-9.-]{1,16}\/data$/.test(url.pathname)) return false;
+  if (url.search && (url.searchParams.size !== 1 || !url.searchParams.has("period"))) return false;
+  return !originalChartRequestHeaders.some(name => request.headers.has(name));
+}
+
 async function handlePublicEdgeRead(request, url, env, ctx, defaults, shortsApiOrigin, marketDataOrigin) {
   if (request.method !== "GET") {
     const response = new Response("Method Not Allowed", {
@@ -2809,13 +2838,14 @@ function isCacheableAnalyticsEvent(cacheStatus, cacheTtl) {
  * TTLs are safe and reduce unnecessary origin fetches.
  */
 export function resolveShortsTtl(path, defaults) {
+  if (path === HOUSING_OVERVIEW_PATH) return defaults.cacheTtlPublicDaily;
   if (/GetTopShorts|GetIndustryTreeMap|GetIndustryIntelligence|GetWeeklyReport|GetMarketByDate|GetAvailableDates/.test(path)) {
     return defaults.cacheTtlTopShorts; // 300s (5min) — safe for ASIC data
   }
-  if (/\/(GetOwnershipOverview|ListInstitutions|GetInstitution|GetStockOwnership|ListSubstantialNotices|ListStockRegisters|GetOwnershipMap|GetOwnershipFlows|GetOwnershipActivity|ListFundPositionChanges|GetStockFundSeries|ListFunds|GetFundPortfolio|CompareFundSnapshots)$/.test(path)) {
-    return defaults.cacheTtlTopShorts; // 300s: the ownership record changes once a day, and the API's own universe lasts ten minutes
+  if (/\/(GetOwnershipOverview|ListInstitutions|GetInstitution|GetStockOwnership|ListSubstantialNotices|ListStockRegisters|GetOwnershipMap|GetOwnershipFlows|GetOwnershipActivity|ListFundPositionChanges|GetStockFundSeries|ListFunds|GetFundPortfolio|CompareFundSnapshots|ListStockPoliticians|ListPoliticianStocks)$/.test(path)) {
+    return defaults.cacheTtlTopShorts; // 300s: ownership & parliamentary register records change daily at most
   }
-  if (/GetNews|GetAnnouncement|GetMarketNews/.test(path)) {
+  if (/GetNews|GetAnnouncement|GetMarketNews|ListMarketMoves|ListEditorialTakes/.test(path)) {
     return defaults.cacheTtlNews; // 300s (5min)
   }
   if (/GetStock|GetStockDetails|GetStockData|GetStockNews|GetDirectorTrades|GetPeerComparison|GetDividendHistory|GetStockFinancialHighlights/.test(path)) {
@@ -2833,7 +2863,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
   const path = url.pathname;
   // Only allowlisted, caller-invariant reads are stored on any tier. Every
   // other request passes through to its origin, uncached.
-  if (!isCacheableRpc(request, path)) {
+  if (!isCacheableRpc(request, path, env)) {
     return proxyWithHeaders(request, origin, "BYPASS", env);
   }
   try {
@@ -2851,19 +2881,29 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
     }
 
     // Cache miss — check KV if this is a pre-warmed endpoint
-    // KV is globally consistent: any PoP can read the same pre-warmed data
+    // A cold PoP can reuse a fill once KV has propagated it.
     const kvKey = isKvCacheableEndpoint(path) ? prewarmKey(path, activeCacheVersion, cacheBody.hash) : null;
     if (kvKey && env.EDGE_KV) {
       try {
-        const kvValue = await env.EDGE_KV.get(kvKey);
-        if (kvValue) {
+        let kvValue;
+        let remainingTtl = cacheTtl;
+        if (path === HOUSING_OVERVIEW_PATH) {
+          // All PoPs share the original freshness deadline. Reading a near-expiry
+          // value must not give the local Cache API another full hour.
+          const { value, metadata } = await env.EDGE_KV.getWithMetadata(kvKey);
+          kvValue = value;
+          remainingTtl = Math.min(cacheTtl, Math.floor((metadata?.expiresAt - Date.now()) / 1000));
+        } else {
+          kvValue = await env.EDGE_KV.get(kvKey);
+        }
+        if (kvValue && remainingTtl > 0) {
           // KV hit — serve it and repopulate CF cache in background
           const clientResp = new Response(kvValue, {
             status: 200,
             headers: { "Content-Type": "application/json" },
           });
           stampEdgeHeaders(clientResp, "KV");
-          clientResp.headers.set("Cache-Control", edgeCacheControl(request.method, cacheTtl));
+          clientResp.headers.set("Cache-Control", edgeCacheControl(request.method, remainingTtl));
 
           // Non-blocking: repopulate CF cache for this PoP from KV. A KV hit
           // should not immediately create another origin request.
@@ -2874,7 +2914,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
                 headers: { "Content-Type": "application/json" },
               });
               stampEdgeHeaders(cacheResp, "HIT");
-              cacheResp.headers.set("Cache-Control", edgeCacheControl(request.method, cacheTtl));
+              cacheResp.headers.set("Cache-Control", edgeCacheControl(request.method, remainingTtl));
               await cache.put(cacheKey, cacheResp);
             } catch (_) { /* non-fatal */ }
           })());
@@ -2904,7 +2944,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
     );
 
     // Only cache successful responses
-    if (!originResp.ok) {
+    if (!originResp.ok || (path === HOUSING_OVERVIEW_PATH && originResp.status !== 200)) {
       const resp = new Response(originResp.body, originResp);
       stampEdgeHeaders(resp, "BYPASS");
       return resp;
@@ -2918,6 +2958,10 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
       status: originResp.status,
       headers: new Headers(originResp.headers),
     });
+    if (path === HOUSING_OVERVIEW_PATH && !populatedHousingOverview(originResp, body)) {
+      stampEdgeHeaders(clientResp, "BYPASS");
+      return clientResp;
+    }
     stampEdgeHeaders(clientResp, "MISS");
     clientResp.headers.set("Cache-Control", edgeCacheControl(request.method, cacheTtl));
 
@@ -2942,7 +2986,12 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
           // Use the same TTL as CF cache, capped at 3600s for cache-aside writes.
           // KV is a safety net between pre-warms; prewarm writes 24h for static data.
           const kvTtl = Math.min(cacheTtl, 3600); // cap at 1h for cache-aside writes; prewarm uses 24h for static data
-          await env.EDGE_KV.put(kvKey, text, { expirationTtl: kvTtl });
+          const options = { expirationTtl: kvTtl };
+          if (path === HOUSING_OVERVIEW_PATH) {
+            if (kvTtl < 60) return; // KV requires a minimum TTL of 60 seconds.
+            options.metadata = { expiresAt: Date.now() + kvTtl * 1000 };
+          }
+          await env.EDGE_KV.put(kvKey, text, options);
         } catch (err) {
           // Non-fatal, but a persistently failing write means the KV tier
           // stops backstopping CF cache expiry across PoPs.
@@ -3254,28 +3303,34 @@ const PUBLIC_READ_RPCS = {
     "GetTopShorts", "GetIndustryTreeMap", "GetIndustryIntelligence",
     "GetWeeklyReport", "GetMarketByDate", "GetAvailableDates",
     "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices", "GetStockNews",
-    "GetStockFinancialHighlights", "GetNews", "GetAnnouncement", "GetMarketNews",
+    "GetStockFinancialHighlights", "GetStockVerdict", "GetStockSignals", "GetStockGraph",
+    "GetNews", "GetAnnouncement", "GetMarketNews", "ListEditorialTakes", "ListMarketMoves",
     "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
-    // The ownership reads (the register, the desk, the funds), mirrored from
-    // OwnershipService: every one assembles its answer from one universe the API
-    // caches for ten minutes, and none reads a caller. A feed page's cursor is in
-    // the body, so each page is its own entry.
+    // The ownership & parliamentary register reads, mirrored from OwnershipService and
+    // PoliticiansService: every one assembles its answer from public data and none reads
+    // a caller. A feed page's cursor is in the body, so each page is its own entry.
     "GetOwnershipOverview", "ListInstitutions", "GetInstitution", "GetStockOwnership", "ListSubstantialNotices",
     "ListStockRegisters", "GetOwnershipMap", "GetOwnershipFlows", "GetOwnershipActivity", "ListFundPositionChanges",
     "GetStockFundSeries", "ListFunds", "GetFundPortfolio", "CompareFundSnapshots",
+    "ListStockPoliticians", "ListPoliticianStocks",
     // The public strategy reads (PR-18 added the rules-version, evidence and backtest reads
     // to the edge cache), mirrored from StrategyService: caller-invariant, canonical only.
     "ListStrategies", "GetStrategyPicks", "GetStockStrategyFit", "GetStrategyVersion",
     "ListStrategyVersions", "ListStrategyEvidence", "GetBacktestRun", "GetStrategyDataStatus",
   ],
+  "shorts.v1alpha1.HousingService": ["GetHousingOverview"],
   "shorts.v1alpha1.OwnershipService": [
     "GetOwnershipOverview", "ListInstitutions", "GetInstitution", "GetStockOwnership", "ListSubstantialNotices",
     "ListStockRegisters", "GetOwnershipMap", "GetOwnershipFlows", "GetOwnershipActivity", "ListFundPositionChanges",
     "GetStockFundSeries", "ListFunds", "GetFundPortfolio", "CompareFundSnapshots",
   ],
+  "shorts.v1alpha1.PoliticiansService": [
+    "ListStockPoliticians", "ListPoliticianStocks",
+  ],
   "shorts.v1alpha1.StockService": [
     "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices",
-    "GetStockFinancialHighlights", "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
+    "GetStockFinancialHighlights", "GetStockVerdict", "GetStockSignals", "GetStockGraph",
+    "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
   ],
   // The public strategy reads (2.6 item 3). GetViewerStrategyPicks, ListBacktestTrades,
   // CompareStrategies and the other private reads are never listed: they answer for a
@@ -3284,8 +3339,8 @@ const PUBLIC_READ_RPCS = {
     "ListStrategies", "GetStrategyPicks", "GetStockStrategyFit", "GetStrategyVersion",
     "ListStrategyVersions", "ListStrategyEvidence", "GetBacktestRun", "GetStrategyDataStatus",
   ],
-  "shorts.v1alpha1.NewsService": ["GetStockNews", "GetMarketNews"],
-  "shorts.v1alpha1.MarketService": ["GetTopShorts", "GetIndustryTreeMap", "GetMarketByDate", "GetAvailableDates"],
+  "shorts.v1alpha1.NewsService": ["GetStockNews", "GetMarketNews", "ListEditorialTakes"],
+  "shorts.v1alpha1.MarketService": ["GetTopShorts", "GetIndustryTreeMap", "GetMarketByDate", "GetAvailableDates", "ListMarketMoves"],
   "shorts.v1alpha1.ReportsService": ["GetWeeklyReport"],
   "shorts.v1alpha1.IndustryIntelligenceService": ["GetIndustryIntelligence"],
   "marketdata.v1.MarketDataService": [
@@ -3296,7 +3351,7 @@ const PUBLIC_READ_RPCS = {
 /** Methods whose responses are also stored in KV (prewarm.js writes these). */
 const KV_CACHEABLE_METHODS = new Set([
   "GetTopShorts", "GetIndustryTreeMap", "GetIndustryIntelligence",
-  "GetWeeklyReport", "GetAvailableDates", "GetMarketByDate",
+  "GetWeeklyReport", "GetAvailableDates", "GetMarketByDate", "GetHousingOverview",
   "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices", "GetStockNews",
   "GetStockFinancialHighlights", "GetNews", "GetAnnouncement", "GetMarketNews",
   "GetStockPrice", "GetMultipleStockPrices", "GetHistoricalPrices",
@@ -3332,8 +3387,39 @@ export function isKvCacheableEndpoint(path) {
  * The single gate for every cache tier (hot, Cache API, KV): a POST to an
  * allowlisted public read. Every other request passes through uncached.
  */
-export function isCacheableRpc(request, path) {
+export function isCacheableRpc(request, path, env = {}) {
+  // Only the website's verified, anonymous server render can reuse housing
+  // aggregates. Customer traffic still reaches the origin for auth and quota.
+  if (path === HOUSING_OVERVIEW_PATH && !isVerifiedHousingRender(request, env)) return false;
   return request.method === "POST" && isJsonRequest(request) && isPublicReadEndpoint(path);
+}
+
+function isVerifiedHousingRender(request, env) {
+  const headers = request.headers;
+  if (new URL(request.url).search) return false;
+  const callerHeaders = ["origin", "authorization", "cookie", "x-api-key", "x-internal-secret", "x-user-id"];
+  if (callerHeaders.some(name => headers.has(name))) return false;
+  return (headers.get("user-agent") || "").includes(env.RATE_LIMIT_SSR_BYPASS_USER_AGENT || "shorted-web-ssr") &&
+    hasSsrProof(request, env);
+}
+
+function hasSsrProof(request, env) {
+  const secret = env.RATE_LIMIT_SSR_BYPASS_SECRET;
+  const header = env.RATE_LIMIT_SSR_BYPASS_HEADER_NAME || "x-shorted-ssr-bypass";
+  return Boolean(secret) && secretsMatch(request.headers.get(header) || "", secret);
+}
+
+function populatedHousingOverview(response, body) {
+  const vary = (response.headers.get("vary") || "").toLowerCase().split(",").map(name => name.trim());
+  if (vary.some(name => name && name !== "origin" && name !== "accept-encoding") || response.headers.has("set-cookie") ||
+      /(?:private|no-store|no-cache)/i.test(response.headers.get("cache-control") || "") ||
+      response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") return false;
+  try {
+    const metrics = JSON.parse(new TextDecoder().decode(body)).metrics;
+    return Array.isArray(metrics) && metrics.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /**

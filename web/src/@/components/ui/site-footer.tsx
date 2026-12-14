@@ -18,6 +18,7 @@ import {
   GitHubIcon,
   LinkedInIcon,
   XIcon,
+  YouTubeIcon,
 } from "~/@/components/ui/social-icons";
 import { eyebrow } from "~/@/lib/typography";
 import { cn, isPlainLeftClick } from "~/@/lib/utils";
@@ -170,6 +171,7 @@ const SiteFooter = ({ copyrightYear }: { copyrightYear: number }) => {
           <div className="col-span-2 md:col-span-1">
             <Link
               href="/"
+              prefetch={false}
               className="mb-4 inline-flex items-center gap-2 transition-opacity hover:opacity-80"
             >
               <Icons.logo className="h-6 w-6" />
@@ -192,6 +194,11 @@ const SiteFooter = ({ copyrightYear }: { copyrightYear: number }) => {
                 href={siteConfig.links.twitter}
                 label={`Shorted on X (${siteConfig.twitterHandle})`}
                 icon={<XIcon className="h-4 w-4" />}
+              />
+              <SocialLink
+                href={siteConfig.links.youtube}
+                label="Shorted on YouTube (@shorted-au)"
+                icon={<YouTubeIcon className="h-4 w-4" />}
               />
               <SocialLink
                 href={siteConfig.links.rss}

@@ -24,6 +24,8 @@ jest.mock("~/app/actions/reports/getReportData", () => ({
   getAvailableWeekSlugs: jest.fn(async () => []),
 }));
 jest.mock("../home-content", () => ({ HomeContent: () => null }));
+jest.mock("../actions/config", () => ({ bailOnEmptyRender: jest.fn() }));
+jest.mock("../actions/homeRankings", () => ({ homeRankings: jest.fn(async () => null) }));
 jest.mock("../top-shorts-fallback", () => ({ TopShortsFallback: () => null }));
 jest.mock("../browse-by-industry", () => ({ BrowseByIndustry: () => null }));
 jest.mock("../trending-this-week", () => ({ TrendingThisWeek: () => null }));
@@ -40,6 +42,8 @@ jest.mock("~/@/components/news/masthead/featured-story", () => ({
 }));
 jest.mock("~/@/components/news/masthead/featured", () => ({ FEATURED: [] }));
 
+import { bailOnEmptyRender } from "../actions/config";
+import { homeRankings } from "../actions/homeRankings";
 import { getTopShortsData } from "~/app/actions/getTopShorts";
 import { DatasetStructuredData } from "~/@/components/seo/enhanced-structured-data";
 import Page from "../page";
@@ -70,6 +74,23 @@ async function homepageDataset(): Promise<Record<string, unknown>> {
 
 describe("homepage Dataset JSON-LD", () => {
   beforeEach(() => mockTopShorts.mockReset());
+
+  it("shortens the retry window only when rankings are missing or saved", async () => {
+    mockTopShorts.mockResolvedValue(undefined);
+    const retry = jest.mocked(bailOnEmptyRender);
+    retry.mockClear();
+    const snapshot = { positionDate: "2026-12-07", rows: [] };
+    jest.mocked(homeRankings)
+      .mockResolvedValueOnce({ ...snapshot, lastGood: false })
+      .mockResolvedValueOnce({ ...snapshot, lastGood: true })
+      .mockResolvedValueOnce(null);
+    await Page();
+    expect(retry).not.toHaveBeenCalled();
+    await Page();
+    expect(retry).toHaveBeenCalledTimes(1);
+    await Page();
+    expect(retry).toHaveBeenCalledTimes(2);
+  });
 
   it("dates dateModified to the latest ASIC report in the top-shorts read", async () => {
     mockTopShorts.mockResolvedValue({

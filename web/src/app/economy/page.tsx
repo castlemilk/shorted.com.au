@@ -266,7 +266,7 @@ export default async function EconomyPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {cashRate !== undefined ? (
               <BigStat
-                label="RBA cash rate target"
+                label="RBA cash rate target (monthly average)"
                 icon="cash-rate"
                 value={`${cashRate.toFixed(2)}%`}
                 sub={`RBA · ${latestPeriod(headline, "rates.cash_rate_target.aus")}`}
@@ -403,9 +403,9 @@ export default async function EconomyPage() {
             blurb="Monetary policy, consumer prices and the labour market."
           />
           <div className="grid gap-6 lg:grid-cols-2">
-            <ChartCard title="RBA cash rate target" subtitle="Monthly · per cent" source="Reserve Bank of Australia, F1.1" icon="cash-rate">
+            <ChartCard title="RBA cash rate target" subtitle="Monthly average · per cent" source="Reserve Bank of Australia, F1.1" icon="cash-rate">
               <WhenVisible>
-                <EconomySeriesChart seriesKey="rates.cash_rate_target.aus" format="percent" ariaLabel="RBA cash rate target over time" />
+                <EconomySeriesChart seriesKey="rates.cash_rate_target.aus" format="percent" ariaLabel="Monthly average RBA cash rate target over time" />
               </WhenVisible>
             </ChartCard>
             <ChartCard title="Consumer price index" subtitle="All groups, quarterly · index" source="Australian Bureau of Statistics, Consumer Price Index" icon="cpi">

@@ -212,6 +212,8 @@ const learnArticles = [
   "how-to-view-asic-short-positions",
   "covered-short-selling-australia",
   "how-to-short-the-asx",
+  "shorting-australian-banking-stocks",
+  "asx-short-interest-trackers-compared",
 ];
 
 // Mirrors Object.keys(CLIENT_GUIDES) in
@@ -385,6 +387,10 @@ export async function buildCoreSitemap(): Promise<SitemapEntry[]> {
     // Aggregate market statistics, the citable "$X.XB shorted" page.
     { url: `${baseUrl}/statistics`, lastModified: latestDataDate },
     { url: `${baseUrl}/top`, lastModified: latestDataDate },
+    { url: `${baseUrl}/pulse`, lastModified: latestDataDate },
+    { url: `${baseUrl}/pulse/divergence`, lastModified: latestDataDate },
+    { url: `${baseUrl}/calculators` },
+    { url: `${baseUrl}/templates` },
     // Screener (query-param presets excluded, not indexable).
     { url: `${baseUrl}/screener`, lastModified: latestDataDate },
     // Fixed short-interest scans (slugs come from the registry, single source
@@ -406,6 +412,7 @@ export async function buildCoreSitemap(): Promise<SitemapEntry[]> {
     // are driven by the daily PRICE sweep, whose date this builder does not
     // fetch, and stamping the ASIC date on them would be a fabricated signal.
     { url: `${baseUrl}/strategies` },
+    { url: `${baseUrl}/strategies/short-backtest` },
     ...STRATEGY_SLUGS.map((slug) => ({ url: `${baseUrl}/strategies/${slug}` })),
     // A profile tab is listed only once its page ships (its registry flag).
     ...(enabledStrategyTabs().some((tab) => tab.id === "rules")

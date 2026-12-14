@@ -93,9 +93,9 @@ variable "static_cache_ttl" {
 }
 
 variable "stock_page_cache_ttl" {
-  description = "Cloudflare edge cache TTL for public stock detail HTML pages"
+  description = "Seconds Cloudflare may reuse published anonymous public ISR HTML after an origin fill"
   type        = number
-  default     = 86400
+  default     = 3600
 }
 
 variable "cache_rules_enabled" {
@@ -881,5 +881,18 @@ variable "ai_crawler_rate_limit_period" {
   validation {
     condition     = contains([10, 60], var.ai_crawler_rate_limit_period)
     error_message = "ai_crawler_rate_limit_period must be 10 or 60."
+  }
+}
+
+variable "browser_smoke_verifier" {
+  description = "Public SHA-256 fingerprint and UTC expiry of the dedicated Shorted browser identity."
+  type = object({
+    sha256     = string
+    expires_at = number
+  })
+  default = null
+  validation {
+    condition     = var.browser_smoke_verifier == null ? true : can(regex("^[0-9a-f]{64}$", var.browser_smoke_verifier.sha256)) && var.browser_smoke_verifier.expires_at > 0
+    error_message = "Supply a lowercase SHA-256 fingerprint and a positive Unix expiry."
   }
 }

@@ -139,7 +139,6 @@ function DateDatasetStructuredData({ date }: { date: string }) {
       name: siteConfig.name,
       url: siteConfig.url,
     },
-    license: "https://creativecommons.org/licenses/by/4.0/",
   };
 
   return (

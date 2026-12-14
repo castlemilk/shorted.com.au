@@ -43,7 +43,9 @@ func (ix lgaIndex) has(code string) bool { _, ok := ix.kind[code]; return ok }
 // of the ABS accounting, not a place.
 func (ix lgaIndex) geographic(code string) bool { return lgaHasPage(ix.kind[code]) }
 
-func loadLGAIndex(ctx context.Context, pool *pgxpool.Pool) (lgaIndex, error) {
+func loadLGAIndex(ctx context.Context, pool interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}) (lgaIndex, error) {
 	ix := lgaIndex{kind: map[string]string{}, state: map[string]string{}, name: map[string]string{}}
 	rows, err := pool.Query(ctx, `SELECT lga_code24, COALESCE(kind, ''), state_code, lga_name FROM lga`)
 	if err != nil {

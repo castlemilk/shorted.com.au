@@ -180,7 +180,7 @@ func prepare(in Inputs, s spec.Spec, r spec.Recipe, keepAll bool) (plan, error) 
 			}
 			c.Industry = mkt.Industry[c.StockCode]
 			engine.PrepareCandidates(cands[i : i+1])
-			if pick, ok := engine.EvaluateOne(strategy, *c, envs[k]); ok && pick.Status == engine.StatusTriggered {
+			if engine.IsTriggered(strategy, *c, envs[k]) {
 				triggered[c.StockCode] = true
 			}
 		}

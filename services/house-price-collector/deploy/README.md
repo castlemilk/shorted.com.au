@@ -82,3 +82,47 @@ FROM house_price_ingest_runs WHERE source = 'vg_nsw';
 Do not schedule this mode on Cloud Run and do not add a challenge-bypass or
 user-agent-only workaround. If the residential run is challenged, leave the
 non-zero status/error row intact and investigate the official source manually.
+
+### ABS Data by Region worker handoff
+
+The Mac checks `abs_regional_lga` at 04:30 Melbourne time. Cloud Run checks the
+same source at 13:15 using `-mode council-regional-backup`. The Mac gets the
+first 24 hours of each UTC month. After that, a worker can pick up an unfinished
+month on its next check. This feed covers council transfer medians, transfer
+counts and financial-year dwelling approvals. The existing monthly Cloud Run
+job continues to gather the other national, state and council feeds.
+
+1. Build the reviewed checkout's collector into
+   `~/bin/house-price-collector-council`. Provision the approved collector
+   `DATABASE_URL` in the user-owned `~/.shorted-housing-council.env` (mode 0600).
+2. Run `deploy/run-housing-council-regional.sh --status` from the collector's
+   source directory. This checks the source receipt and persisted sale-price
+   period in a read-only transaction, without fetching ABS.
+3. Render `com.shorted.housing-council-regional.plist.template` with the stable
+   checkout root and home directory, run `plutil -lint`, then load it in
+   `gui/$(id -u)` on the designated Mac. The daily check runs at 04:30 local
+   time and records at most one success per UTC calendar month. Check
+   `~/Library/Logs/shorted-council-regional.err.log` for redacted receipts.
+   `launchctl bootout gui/$(id -u)/com.shorted.housing-council-regional`
+   disables this owner.
+
+Each worker tries the same PostgreSQL transaction lock, reads the current
+receipt, and contacts ABS only when the month is due. The owner commits the
+facts and receipt together. A concurrent worker returns `busy`. A retry after
+a successful commit returns `not_due`. If the owner disconnects before commit,
+PostgreSQL releases the claim and rolls back the writes. A later attempt can
+repeat the read from ABS.
+
+The local, backup and manual council commands observe the monthly ABS window
+from the 4th at 16:00 to the 6th at 16:00 UTC. They share a two-hour hold for
+transient failures, at least 24 hours for HTTP 429 and at least seven days for
+HTTP 401 or 403. A longer Retry-After extends the provider hold. A previously
+recorded success satisfies that UTC month, including receipts from older
+versions where the identity of the worker is unknown.
+
+Run `python3 deploy/housing-worker-status.py` on the designated Mac for the
+LaunchAgent, BrandBrain, the monthly schedule, the daily backup schedule and
+the shared council receipt. The receipt reports `last_success`, the most recent
+attempt's `last_worker`, and each scheduled worker's most recent commit in
+`last_local_success` and `last_remote_success`. A Scheduler delivery or a
+successful `not_due` check can occur without new facts.

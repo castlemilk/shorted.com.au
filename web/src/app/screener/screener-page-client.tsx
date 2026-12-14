@@ -32,6 +32,11 @@ import {
   DropdownMenuTrigger,
 } from "~/@/components/ui/dropdown-menu";
 import { downloadCSV } from "~/@/lib/csv-export";
+import { useFeatureGate } from "~/@/hooks/use-feature-gate";
+import {
+  FunnelGatePrompt,
+  UsageMeterPill,
+} from "~/@/components/funnel/funnel-gate-prompt";
 import {
   Table,
   TableBody,
@@ -487,13 +492,18 @@ export function ScreenerPageClient() {
     }
   }, [searchParams, doSearch]);
 
+  const exportGate = useFeatureGate("screener_export");
+  const searchGate = useFeatureGate("screener_search");
+
   const handleSearch = useCallback(() => {
+    if (!searchGate.attemptUse()) return;
     setPage(0);
     doSearch(filters, sortField, sortDirection, 0);
-  }, [filters, sortField, sortDirection, doSearch]);
+  }, [filters, sortField, sortDirection, doSearch, searchGate]);
 
   const handlePreset = useCallback(
     (preset: ScreenerPreset) => {
+      if (!searchGate.attemptUse()) return;
       const newFilters = presetToFilterState(preset);
       setFilters(newFilters);
       setActivePreset(preset.id);
@@ -502,7 +512,7 @@ export function ScreenerPageClient() {
       setPage(0);
       doSearch(newFilters, preset.sortField, preset.sortDirection, 0);
     },
-    [doSearch],
+    [doSearch, searchGate],
   );
 
   const handleSort = useCallback(
@@ -789,55 +799,79 @@ export function ScreenerPageClient() {
         {/* Results */}
         {hasSearched && (
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+            {searchGate.blockedGate && (
+              <FunnelGatePrompt
+                feature="screener_search"
+                gate={searchGate.blockedGate}
+                used={searchGate.usage.used}
+                limit={searchGate.usage.limit}
+                onDismiss={searchGate.dismissGate}
+              />
+            )}
+            {exportGate.blockedGate && (
+              <FunnelGatePrompt
+                feature="screener_export"
+                gate={exportGate.blockedGate}
+                used={exportGate.usage.used}
+                limit={exportGate.usage.limit}
+                onDismiss={exportGate.dismissGate}
+              />
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <p className="text-sm text-muted-foreground">
                   {totalCount.toLocaleString()} stock
                   {totalCount !== 1 ? "s" : ""} found
                 </p>
                 {results.length > 0 && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="outline" size="sm" className="gap-1.5 h-7 text-xs">
-                        <Download className="h-3 w-3" />
-                        Export
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      <DropdownMenuItem
-                        onClick={() => {
-                          const rows = screenerRowsToPlain(results);
-                          const today = new Date().toISOString().slice(0, 10);
-                          downloadCSV(rows, `screener-${today}.csv`, SCREENER_CSV_HEADERS);
-                        }}
-                      >
-                        <Download className="h-3.5 w-3.5 mr-2" />
-                        CSV
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => {
-                          const today = new Date().toISOString().slice(0, 10);
-                          downloadJSON(results, `screener-${today}.json`);
-                        }}
-                      >
-                        <FileBraces className="h-3.5 w-3.5 mr-2" />
-                        JSON
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => {
-                          const today = new Date().toISOString().slice(0, 10);
-                          downloadYAML(results, `screener-${today}.yaml`);
-                        }}
-                      >
-                        <FileText className="h-3.5 w-3.5 mr-2" />
-                        YAML
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => window.print()}>
-                        <Printer className="h-3.5 w-3.5 mr-2" />
-                        Print / PDF
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" size="sm" className="gap-1.5 h-7 text-xs">
+                          <Download className="h-3 w-3" />
+                          Export
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start">
+                        <DropdownMenuItem
+                          onClick={() => {
+                            if (!exportGate.attemptUse()) return;
+                            const rows = screenerRowsToPlain(results);
+                            const today = new Date().toISOString().slice(0, 10);
+                            downloadCSV(rows, `screener-${today}.csv`, SCREENER_CSV_HEADERS);
+                          }}
+                        >
+                          <Download className="h-3.5 w-3.5 mr-2" />
+                          CSV
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => {
+                            if (!exportGate.attemptUse()) return;
+                            const today = new Date().toISOString().slice(0, 10);
+                            downloadJSON(results, `screener-${today}.json`);
+                          }}
+                        >
+                          <FileBraces className="h-3.5 w-3.5 mr-2" />
+                          JSON
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => {
+                            if (!exportGate.attemptUse()) return;
+                            const today = new Date().toISOString().slice(0, 10);
+                            downloadYAML(results, `screener-${today}.yaml`);
+                          }}
+                        >
+                          <FileText className="h-3.5 w-3.5 mr-2" />
+                          YAML
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => window.print()}>
+                          <Printer className="h-3.5 w-3.5 mr-2" />
+                          Print / PDF
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    <UsageMeterPill usage={exportGate.usage} />
+                  </>
                 )}
               </div>
               {totalPages > 1 && (

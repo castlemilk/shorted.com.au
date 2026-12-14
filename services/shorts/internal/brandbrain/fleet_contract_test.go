@@ -26,6 +26,7 @@ const rigsListBody = `{
     "last_heartbeat_at": "2026-10-31T08:59:30Z",
     "resources": {"housing_crawl": {
       "schema": 1, "state": "running",
+      "collector": {"revision": "rev_2026_10_31", "modified": false, "app_version": "1.4.0", "drift": "behind"},
       "env": {"driver": "1.4.2", "chrome": "128.0.6613.120"},
       "lock": "held",
       "in_flight": {"job": "drain", "phase": "sweeping", "round": 3,
@@ -40,14 +41,22 @@ const rigsListBody = `{
       ],
       "ingest": {"probe": "ok", "last_ok_at": "2026-10-31T08:57:00Z"},
       "jobs": {
-        "drain": {"enabled": true, "next_run_at": "2026-10-31T10:00:00Z",
+        "drain": {"enabled": true, "held": "circuit", "next_run_at": "2026-10-31T10:00:00Z",
           "last": {"outcome": "blocked", "exit_code": 3, "finished_at": "2026-10-31T06:00:00Z",
+            "dry_run": true,
             "counts": {"claimed": 12, "succeeded": 9, "blocked": 3},
             "alarm": "stale_suburbs"}}
       }
     }}
+  }, {
+    "id": "rig-no-drain", "version": "1.20.0", "liveness": "online",
+    "resources": {"housing_crawl": {
+      "schema": 1, "state": "idle",
+      "collector": {"revision": "rev_legacy", "app_version": "1.3.0"},
+      "jobs": {"repair": {"enabled": false}}
+    }}
   }],
-  "summary": {"by_liveness": {"online": 1}},
+  "summary": {"by_liveness": {"online": 2}},
   "server_time": "2026-10-31T09:00:00Z",
   "token_expiry_available": true
 }`
@@ -134,7 +143,7 @@ func TestContractRigsListDecodesTheRealShape(t *testing.T) {
 	require.NotNil(t, list.ServerTime, "server_time sits on the list response and must decode")
 	assert.Equal(t, time.Date(2026, 10, 31, 9, 0, 0, 0, time.UTC), *list.ServerTime)
 
-	require.Len(t, list.Rigs, 1)
+	require.Len(t, list.Rigs, 2)
 	rig := list.Rigs[0]
 	assert.Equal(t, "1.21.0", rig.Version, "a semver version must decode")
 	assert.Equal(t, "online", rig.Liveness)
@@ -157,6 +166,87 @@ func TestContractRigsListDecodesTheRealShape(t *testing.T) {
 	require.NotNil(t, drain.Last)
 	assert.Equal(t, "stale_suburbs", drain.Last.Alarm, "the alarm is on jobs.<job>.last, as a string")
 	assert.Equal(t, 9, drain.Last.Counts.Succeeded)
+}
+
+func TestContractRigsListPreservesOptionalRuntimeFields(t *testing.T) {
+	list, err := serveBody(t, http.StatusOK, rigsListBody).ListRigs(context.Background())
+	require.NoError(t, err)
+	require.Len(t, list.Rigs, 2)
+
+	hc := list.Rigs[0].Resources.HousingCrawl
+	require.NotNil(t, hc)
+	require.NotNil(t, hc.Collector, "the optional collector block must survive decoding")
+	assert.Equal(t, "rev_2026_10_31", hc.Collector.Revision)
+	require.NotNil(t, hc.Collector.Modified, "an explicit false is different from an omitted modified flag")
+	assert.False(t, *hc.Collector.Modified)
+	assert.Equal(t, "1.4.0", hc.Collector.AppVersion)
+	assert.Equal(t, "behind", hc.Collector.Drift)
+
+	drain, ok := hc.Jobs["drain"]
+	require.True(t, ok)
+	assert.Equal(t, "circuit", drain.Held)
+	require.NotNil(t, drain.Last)
+	require.NotNil(t, drain.Last.DryRun)
+	assert.True(t, *drain.Last.DryRun)
+}
+
+func TestContractRigsLastRunDryRunPreservesPresence(t *testing.T) {
+	tests := []struct {
+		name    string
+		payload string
+		present bool
+		value   bool
+	}{
+		{name: "true", payload: `{"outcome":"succeeded","dry_run":true}`, present: true, value: true},
+		{name: "false", payload: `{"outcome":"succeeded","dry_run":false}`, present: true, value: false},
+		{name: "omitted", payload: `{"outcome":"succeeded"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var run DrainRun
+			require.NoError(t, json.Unmarshal([]byte(tt.payload), &run))
+			if !tt.present {
+				assert.Nil(t, run.DryRun, "a legacy last run has unknown dry-run state")
+				return
+			}
+			require.NotNil(t, run.DryRun)
+			assert.Equal(t, tt.value, *run.DryRun)
+		})
+	}
+}
+
+func TestContractRigsInFlightProgressAcceptsAbsentNullAndLegacyZero(t *testing.T) {
+	tests := []struct {
+		name    string
+		payload string
+		zero    bool
+	}{
+		{name: "absent", payload: `{"job":"drain"}`},
+		{name: "null", payload: `{"job":"drain","last_progress_at":null}`},
+		{name: "legacy zero", payload: `{"job":"drain","last_progress_at":"0001-01-01T00:00:00Z"}`, zero: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var inFlight InFlight
+			require.NoError(t, json.Unmarshal([]byte(tt.payload), &inFlight))
+			if tt.zero {
+				require.NotNil(t, inFlight.LastProgressAt)
+				assert.True(t, inFlight.LastProgressAt.IsZero())
+			} else {
+				assert.Nil(t, inFlight.LastProgressAt)
+			}
+		})
+	}
+}
+
+func TestContractRigsWithoutDrainLeaveTheJobAbsent(t *testing.T) {
+	list, err := serveBody(t, http.StatusOK, rigsListBody).ListRigs(context.Background())
+	require.NoError(t, err)
+	require.Len(t, list.Rigs, 2)
+	hc := list.Rigs[1].Resources.HousingCrawl
+	require.NotNil(t, hc)
+	_, ok := hc.Jobs["drain"]
+	assert.False(t, ok, "a rig without jobs.drain must not gain a synthetic drain")
 }
 
 func TestContractRigWithNoHousingBlockReadsAsNil(t *testing.T) {

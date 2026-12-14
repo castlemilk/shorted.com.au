@@ -79,6 +79,7 @@ rm -rf "$WEB_DIR/.next" "$ROOT_DIR/.vercel/output" "$WEB_DIR/.vercel/output"
   cd "$ROOT_DIR"
   node --test \
     scripts/release-pipeline.test.mjs \
+    services/edge-worker/public-documents.test.mjs \
     services/edge-worker/analytics.test.mjs \
     terraform/modules/cloudflare-edge/rate-limit-expression.test.mjs
 )
@@ -111,6 +112,7 @@ fi
   cd "$ROOT_DIR"
   vercel build "${VERCEL_BUILD_ARGS[@]}"
   node scripts/verify-vercel-function-limits.mjs .vercel/output
+  node scripts/vercel-prebuilt-file-map.mjs .vercel/output
   node scripts/vercel-deployment-identity.mjs bind .vercel/output web/.next
 )
 

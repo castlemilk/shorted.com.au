@@ -313,7 +313,7 @@ public final class StockProto extends com.google.protobuf.GeneratedFile {
       "R\nsourceText\022P\n\nattributes\030\003 \003(\01320.short" +
       "s.v1alpha1.FinancialMetric.AttributesEnt" +
       "ryR\nattributes\032=\n\017AttributesEntry\022\020\n\003key" +
-      "\030\001 \001(\tR\003key\022\024\n\005value\030\002 \001(\tR\005value:\0028\001\"\272\002" +
+      "\030\001 \001(\tR\003key\022\024\n\005value\030\002 \001(\tR\005value:\0028\001\"\312\003" +
       "\n\rDirectorTrade\022\016\n\002id\030\001 \001(\tR\002id\022\035\n\nstock" +
       "_code\030\002 \001(\tR\tstockCode\022#\n\rdirector_name\030" +
       "\003 \001(\tR\014directorName\022\035\n\ntrade_type\030\004 \001(\tR" +
@@ -321,321 +321,325 @@ public final class StockProto extends com.google.protobuf.GeneratedFile {
       "sTraded\022&\n\017price_per_share\030\006 \001(\001R\rpriceP" +
       "erShare\022\037\n\013total_value\030\007 \001(\001R\ntotalValue" +
       "\022\035\n\ntrade_date\030\010 \001(\tR\ttradeDate\022)\n\020annou" +
-      "ncement_url\030\t \001(\tR\017announcementUrl\"O\n\030Ge" +
-      "tDirectorTradesRequest\022\035\n\nstock_code\030\001 \001" +
-      "(\tR\tstockCode\022\024\n\005limit\030\002 \001(\005R\005limit\"t\n\031G" +
-      "etDirectorTradesResponse\0226\n\006trades\030\001 \003(\013" +
-      "2\036.shorts.v1alpha1.DirectorTradeR\006trades" +
-      "\022\037\n\013total_count\030\002 \001(\005R\ntotalCount\"\373\001\n\016Di" +
-      "videndRecord\022\016\n\002id\030\001 \001(\tR\002id\022\035\n\nstock_co" +
-      "de\030\002 \001(\tR\tstockCode\022\027\n\007ex_date\030\003 \001(\tR\006ex" +
-      "Date\022!\n\014payment_date\030\004 \001(\tR\013paymentDate\022" +
-      "(\n\020amount_per_share\030\005 \001(\001R\016amountPerShar" +
-      "e\022/\n\023franking_percentage\030\006 \001(\001R\022franking" +
-      "Percentage\022#\n\rdividend_type\030\007 \001(\tR\014divid" +
-      "endType\"P\n\031GetDividendHistoryRequest\022\035\n\n" +
-      "stock_code\030\001 \001(\tR\tstockCode\022\024\n\005years\030\002 \001" +
-      "(\005R\005years\"\243\001\n\032GetDividendHistoryResponse" +
-      "\022=\n\tdividends\030\001 \003(\0132\037.shorts.v1alpha1.Di" +
-      "videndRecordR\tdividends\022\037\n\013total_count\030\002" +
-      " \001(\005R\ntotalCount\022%\n\016trailing_yield\030\003 \001(\001" +
-      "R\rtrailingYield\"\303\002\n\tPeerStock\022\035\n\nstock_c" +
-      "ode\030\001 \001(\tR\tstockCode\022!\n\014company_name\030\002 \001" +
-      "(\tR\013companyName\022\032\n\010industry\030\003 \001(\tR\010indus" +
-      "try\0224\n\026short_position_percent\030\004 \001(\001R\024sho" +
-      "rtPositionPercent\022\035\n\nmarket_cap\030\005 \001(\001R\tm" +
-      "arketCap\022\031\n\010pe_ratio\030\006 \001(\001R\007peRatio\022%\n\016d" +
-      "ividend_yield\030\007 \001(\001R\rdividendYield\022&\n\017pr" +
-      "ice_change_1m\030\010 \001(\001R\rpriceChange1m\022\031\n\010lo" +
-      "go_url\030\t \001(\tR\007logoUrl\"O\n\030GetPeerComparis" +
-      "onRequest\022\035\n\nstock_code\030\001 \001(\tR\tstockCode" +
-      "\022\024\n\005limit\030\002 \001(\005R\005limit\"\237\001\n\031GetPeerCompar" +
-      "isonResponse\0224\n\007subject\030\001 \001(\0132\032.shorts.v" +
-      "1alpha1.PeerStockR\007subject\0220\n\005peers\030\002 \003(" +
-      "\0132\032.shorts.v1alpha1.PeerStockR\005peers\022\032\n\010" +
-      "industry\030\003 \001(\tR\010industry\";\n\026GetStockVerd" +
-      "ictRequest\022!\n\014product_code\030\001 \001(\tR\013produc" +
-      "tCode\"x\n\020VerdictComponent\022\022\n\004name\030\001 \001(\tR" +
-      "\004name\022\024\n\005score\030\002 \001(\001R\005score\022\026\n\006weight\030\003 " +
-      "\001(\001R\006weight\022\"\n\014contribution\030\004 \001(\001R\014contr" +
-      "ibution\"\322\001\n\027GetStockVerdictResponse\022!\n\014p" +
-      "roduct_code\030\001 \001(\tR\013productCode\022\034\n\tcompos" +
-      "ite\030\002 \001(\001R\tcomposite\0223\n\005label\030\003 \001(\0162\035.sh" +
-      "orts.v1alpha1.VerdictLabelR\005label\022A\n\ncom" +
-      "ponents\030\004 \003(\0132!.shorts.v1alpha1.VerdictC" +
-      "omponentR\ncomponents\"@\n\033GetCompanyTaxPro" +
-      "fileRequest\022!\n\014product_code\030\001 \001(\tR\013produ" +
-      "ctCode\"\362\001\n\016CompanyTaxYear\022\037\n\013income_year" +
-      "\030\001 \001(\005R\nincomeYear\022!\n\014total_income\030\002 \001(\001" +
-      "R\013totalIncome\022,\n\022has_taxable_income\030\003 \001(" +
-      "\010R\020hasTaxableIncome\022%\n\016taxable_income\030\004 " +
-      "\001(\001R\rtaxableIncome\022&\n\017has_tax_payable\030\005 " +
-      "\001(\010R\rhasTaxPayable\022\037\n\013tax_payable\030\006 \001(\001R" +
-      "\ntaxPayable\"\267\001\n\034GetCompanyTaxProfileResp" +
-      "onse\022\037\n\013entity_name\030\001 \001(\tR\nentityName\022\020\n" +
-      "\003abn\030\002 \001(\tR\003abn\0225\n\005years\030\003 \003(\0132\037.shorts." +
-      "v1alpha1.CompanyTaxYearR\005years\022-\n\022source" +
-      "_attribution\030\004 \001(\tR\021sourceAttribution\"K\n" +
-      "\024GetStockGraphRequest\022\035\n\nstock_code\030\001 \001(" +
-      "\tR\tstockCode\022\024\n\005limit\030\002 \001(\005R\005limit\"\226\001\n\025G" +
-      "etStockGraphResponse\0224\n\006people\030\001 \003(\0132\034.s" +
-      "horts.v1alpha1.GraphPersonR\006people\022G\n\021si" +
-      "milar_companies\030\002 \003(\0132\032.shorts.v1alpha1." +
-      "GraphPeerR\020similarCompanies\"\216\001\n\013GraphPer" +
-      "son\022\022\n\004name\030\001 \001(\tR\004name\022\022\n\004role\030\002 \001(\tR\004r" +
-      "ole\022\033\n\timage_url\030\003 \001(\tR\010imageUrl\022!\n\014link" +
-      "edin_url\030\004 \001(\tR\013linkedinUrl\022\027\n\007also_at\030\005" +
-      " \003(\tR\006alsoAt\"\211\001\n\tGraphPeer\022\035\n\nstock_code" +
-      "\030\001 \001(\tR\tstockCode\022!\n\014company_name\030\002 \001(\tR" +
-      "\013companyName\022\032\n\010industry\030\003 \001(\tR\010industry" +
-      "\022\036\n\nsimilarity\030\004 \001(\001R\nsimilarity\"k\n\027GetE" +
-      "ventTimelineRequest\022\035\n\nstock_code\030\001 \001(\tR" +
-      "\tstockCode\022\033\n\tdays_back\030\002 \001(\005R\010daysBack\022" +
-      "\024\n\005limit\030\003 \001(\005R\005limit\"R\n\030GetEventTimelin" +
-      "eResponse\0226\n\006events\030\001 \003(\0132\036.shorts.v1alp" +
-      "ha1.TimelineEventR\006events\"\303\001\n\rTimelineEv" +
-      "ent\022\022\n\004date\030\001 \001(\tR\004date\022\022\n\004type\030\002 \001(\tR\004t" +
-      "ype\022\024\n\005title\030\003 \001(\tR\005title\022\026\n\006detail\030\004 \001(" +
-      "\tR\006detail\022\020\n\003url\030\005 \001(\tR\003url\022\034\n\tsentiment" +
-      "\030\006 \001(\tR\tsentiment\022,\n\022is_price_sensitive\030" +
-      "\007 \001(\010R\020isPriceSensitive\"M\n\026GetStockSigna" +
-      "lsRequest\022\035\n\nstock_code\030\001 \001(\tR\tstockCode" +
-      "\022\024\n\005limit\030\002 \001(\005R\005limit\"\213\001\n\027GetStockSigna" +
-      "lsResponse\0226\n\007adverse\030\001 \003(\0132\034.shorts.v1a" +
-      "lpha1.StockSignalR\007adverse\0228\n\010positive\030\002" +
-      " \003(\0132\034.shorts.v1alpha1.StockSignalR\010posi" +
-      "tive\"\352\001\n\013StockSignal\022\032\n\010polarity\030\001 \001(\tR\010" +
-      "polarity\022\022\n\004kind\030\002 \001(\tR\004kind\022\032\n\010headline" +
-      "\030\003 \001(\tR\010headline\022\026\n\006detail\030\004 \001(\tR\006detail" +
-      "\022\035\n\nevent_date\030\005 \001(\tR\teventDate\022\032\n\010sever" +
-      "ity\030\006 \001(\tR\010severity\022\036\n\nconfidence\030\007 \001(\001R" +
-      "\nconfidence\022\034\n\tcitations\030\010 \003(\tR\tcitation" +
-      "s\"s\n\033GetStockFundamentalsRequest\022\035\n\nstoc" +
-      "k_code\030\001 \001(\tR\tstockCode\022\037\n\013period_type\030\002" +
-      " \001(\tR\nperiodType\022\024\n\005limit\030\003 \001(\005R\005limit\"\377" +
-      "\025\n\022FundamentalsPeriod\022\037\n\013period_type\030\001 \001" +
-      "(\tR\nperiodType\022\035\n\nperiod_end\030\002 \001(\tR\tperi" +
-      "odEnd\022\037\n\013fiscal_year\030\003 \001(\005R\nfiscalYear\022\032" +
-      "\n\010currency\030\004 \001(\tR\010currency\022\030\n\007revenue\030\005 " +
-      "\001(\001R\007revenue\022\037\n\013has_revenue\030\006 \001(\010R\nhasRe" +
-      "venue\022\035\n\nnet_income\030\007 \001(\001R\tnetIncome\022$\n\016" +
-      "has_net_income\030\010 \001(\010R\014hasNetIncome\022\033\n\tep" +
-      "s_basic\030\t \001(\001R\010epsBasic\022\"\n\rhas_eps_basic" +
-      "\030\n \001(\010R\013hasEpsBasic\022\037\n\013eps_diluted\030\013 \001(\001" +
-      "R\nepsDiluted\022&\n\017has_eps_diluted\030\014 \001(\010R\rh" +
-      "asEpsDiluted\022.\n\023operating_cash_flow\030\r \001(" +
-      "\001R\021operatingCashFlow\0225\n\027has_operating_ca" +
-      "sh_flow\030\016 \001(\010R\024hasOperatingCashFlow\022-\n\022s" +
-      "hares_outstanding\030\017 \001(\001R\021sharesOutstandi" +
-      "ng\0224\n\026has_shares_outstanding\030\020 \001(\010R\024hasS" +
-      "haresOutstanding\022\026\n\006source\030\021 \001(\tR\006source" +
-      "\022\035\n\nfetched_at\030\022 \001(\tR\tfetchedAt\022$\n\016free_" +
-      "cash_flow\030\023 \001(\001R\014freeCashFlow\022+\n\022has_fre" +
-      "e_cash_flow\030\024 \001(\010R\017hasFreeCashFlow\022!\n\014gr" +
-      "oss_profit\030\025 \001(\001R\013grossProfit\022(\n\020has_gro" +
-      "ss_profit\030\026 \001(\010R\016hasGrossProfit\022)\n\020opera" +
-      "ting_income\030\027 \001(\001R\017operatingIncome\0220\n\024ha" +
-      "s_operating_income\030\030 \001(\010R\022hasOperatingIn" +
-      "come\022\026\n\006ebitda\030\031 \001(\001R\006ebitda\022\035\n\nhas_ebit" +
-      "da\030\032 \001(\010R\thasEbitda\022+\n\021normalized_ebitda" +
-      "\030\033 \001(\001R\020normalizedEbitda\0222\n\025has_normaliz" +
-      "ed_ebitda\030\034 \001(\010R\023hasNormalizedEbitda\022\022\n\004" +
-      "ebit\030\035 \001(\001R\004ebit\022\031\n\010has_ebit\030\036 \001(\010R\007hasE" +
-      "bit\022)\n\020interest_expense\030\037 \001(\001R\017interestE" +
-      "xpense\0220\n\024has_interest_expense\030  \001(\010R\022ha" +
-      "sInterestExpense\022#\n\rpretax_income\030! \001(\001R" +
-      "\014pretaxIncome\022*\n\021has_pretax_income\030\" \001(\010" +
-      "R\017hasPretaxIncome\022#\n\rtax_provision\030# \001(\001" +
-      "R\014taxProvision\022*\n\021has_tax_provision\030$ \001(" +
-      "\010R\017hasTaxProvision\022.\n\023net_interest_incom" +
-      "e\030% \001(\001R\021netInterestIncome\0225\n\027has_net_in" +
-      "terest_income\030& \001(\010R\024hasNetInterestIncom" +
-      "e\022/\n\023capital_expenditure\030\' \001(\001R\022capitalE" +
-      "xpenditure\0226\n\027has_capital_expenditure\030( " +
-      "\001(\010R\025hasCapitalExpenditure\022%\n\016dividends_" +
-      "paid\030) \001(\001R\rdividendsPaid\022,\n\022has_dividen" +
-      "ds_paid\030* \001(\010R\020hasDividendsPaid\022%\n\016share" +
-      "_buybacks\030+ \001(\001R\rshareBuybacks\022,\n\022has_sh" +
-      "are_buybacks\030, \001(\010R\020hasShareBuybacks\022!\n\014" +
-      "total_assets\030- \001(\001R\013totalAssets\022(\n\020has_t" +
-      "otal_assets\030. \001(\010R\016hasTotalAssets\022+\n\021tot" +
-      "al_liabilities\030/ \001(\001R\020totalLiabilities\0222" +
-      "\n\025has_total_liabilities\0300 \001(\010R\023hasTotalL" +
-      "iabilities\022!\n\014total_equity\0301 \001(\001R\013totalE" +
-      "quity\022(\n\020has_total_equity\0302 \001(\010R\016hasTota" +
-      "lEquity\0220\n\024cash_and_equivalents\0303 \001(\001R\022c" +
-      "ashAndEquivalents\0227\n\030has_cash_and_equiva" +
-      "lents\0304 \001(\010R\025hasCashAndEquivalents\022\035\n\nto" +
-      "tal_debt\0305 \001(\001R\ttotalDebt\022$\n\016has_total_d" +
-      "ebt\0306 \001(\010R\014hasTotalDebt\022:\n\031capital_lease" +
-      "_obligations\0307 \001(\001R\027capitalLeaseObligati" +
-      "ons\022A\n\035has_capital_lease_obligations\0308 \001" +
-      "(\010R\032hasCapitalLeaseObligations\022\031\n\010net_de" +
-      "bt\0309 \001(\001R\007netDebt\022 \n\014has_net_debt\030: \001(\010R" +
-      "\nhasNetDebt\022%\n\016current_assets\030; \001(\001R\rcur" +
-      "rentAssets\022,\n\022has_current_assets\030< \001(\010R\020" +
-      "hasCurrentAssets\022/\n\023current_liabilities\030" +
-      "= \001(\001R\022currentLiabilities\0226\n\027has_current" +
-      "_liabilities\030> \001(\010R\025hasCurrentLiabilitie" +
-      "s\022Z\n\rfield_sources\030? \003(\01325.shorts.v1alph" +
-      "a1.FundamentalsPeriod.FieldSourcesEntryR" +
-      "\014fieldSources\022.\n\023source_document_url\030@ \001" +
-      "(\tR\021sourceDocumentUrl\0220\n\024source_document" +
-      "_date\030A \001(\tR\022sourceDocumentDate\032?\n\021Field" +
-      "SourcesEntry\022\020\n\003key\030\001 \001(\tR\003key\022\024\n\005value\030" +
-      "\002 \001(\tR\005value:\0028\001\"\375\t\n\022FundamentalsGrowth\022" +
-      "*\n\021basis_period_type\030\001 \001(\tR\017basisPeriodT" +
-      "ype\022*\n\021latest_period_end\030\002 \001(\tR\017latestPe" +
-      "riodEnd\022&\n\017revenue_yoy_pct\030\003 \001(\001R\rrevenu" +
-      "eYoyPct\022&\n\017has_revenue_yoy\030\004 \001(\010R\rhasRev" +
-      "enueYoy\0221\n\025revenue_yoy_prior_pct\030\005 \001(\001R\022" +
-      "revenueYoyPriorPct\0221\n\025has_revenue_yoy_pr" +
-      "ior\030\006 \001(\010R\022hasRevenueYoyPrior\022\036\n\013eps_yoy" +
-      "_pct\030\007 \001(\001R\tepsYoyPct\022\036\n\013has_eps_yoy\030\010 \001" +
-      "(\010R\thasEpsYoy\022)\n\021eps_yoy_prior_pct\030\t \001(\001" +
-      "R\016epsYoyPriorPct\022)\n\021has_eps_yoy_prior\030\n " +
-      "\001(\010R\016hasEpsYoyPrior\022.\n\023net_income_positi" +
-      "ve\030\013 \001(\010R\021netIncomePositive\022+\n\021periods_a" +
-      "vailable\030\014 \001(\005R\020periodsAvailable\022\037\n\013reve" +
-      "nue_ttm\030\r \001(\001R\nrevenueTtm\022&\n\017has_revenue" +
-      "_ttm\030\016 \001(\010R\rhasRevenueTtm\022$\n\016net_income_" +
-      "ttm\030\017 \001(\001R\014netIncomeTtm\022+\n\022has_net_incom" +
-      "e_ttm\030\020 \001(\010R\017hasNetIncomeTtm\022\027\n\007eps_ttm\030" +
-      "\021 \001(\001R\006epsTtm\022\036\n\013has_eps_ttm\030\022 \001(\010R\thasE" +
-      "psTtm\0229\n\031revenue_basis_period_type\030\023 \001(\t" +
-      "R\026revenueBasisPeriodType\022/\n\024revenue_half" +
-      "_yoy_pct\030\024 \001(\001R\021revenueHalfYoyPct\022/\n\024has" +
-      "_revenue_half_yoy\030\025 \001(\010R\021hasRevenueHalfY" +
-      "oy\022\'\n\020eps_half_yoy_pct\030\026 \001(\001R\repsHalfYoy" +
-      "Pct\022\'\n\020has_eps_half_yoy\030\027 \001(\010R\rhasEpsHal" +
-      "fYoy\0223\n\026half_latest_period_end\030\030 \001(\tR\023ha" +
-      "lfLatestPeriodEnd\0220\n\024revenue_basis_sourc" +
-      "e\030\031 \001(\tR\022revenueBasisSource\022(\n\020eps_basis" +
-      "_source\030\032 \001(\tR\016epsBasisSource\022\035\n\nfetched" +
-      "_at\030\033 \001(\tR\tfetchedAt\0229\n\031revenue_latest_p" +
-      "eriod_end\030\034 \001(\tR\026revenueLatestPeriodEnd\022" +
-      "7\n\030revenue_prior_period_end\030\035 \001(\tR\025reven" +
-      "uePriorPeriodEnd\"\212\017\n\023FundamentalsQuality" +
-      "\022*\n\021basis_period_type\030\001 \001(\tR\017basisPeriod" +
-      "Type\022(\n\020basis_period_end\030\002 \001(\tR\016basisPer" +
-      "iodEnd\022\032\n\010currency\030\003 \001(\tR\010currency\022,\n\022ba" +
-      "lance_period_end\030\004 \001(\tR\020balancePeriodEnd" +
-      "\022(\n\020gross_margin_pct\030\005 \001(\001R\016grossMarginP" +
-      "ct\022/\n\024has_gross_margin_pct\030\006 \001(\010R\021hasGro" +
-      "ssMarginPct\0220\n\024operating_margin_pct\030\007 \001(" +
-      "\001R\022operatingMarginPct\0227\n\030has_operating_m" +
-      "argin_pct\030\010 \001(\010R\025hasOperatingMarginPct\022$" +
-      "\n\016net_margin_pct\030\t \001(\001R\014netMarginPct\022+\n\022" +
-      "has_net_margin_pct\030\n \001(\010R\017hasNetMarginPc" +
-      "t\022$\n\016fcf_margin_pct\030\013 \001(\001R\014fcfMarginPct\022" +
-      "+\n\022has_fcf_margin_pct\030\014 \001(\010R\017hasFcfMargi" +
-      "nPct\022%\n\016fcf_conversion\030\r \001(\001R\rfcfConvers" +
-      "ion\022,\n\022has_fcf_conversion\030\016 \001(\010R\020hasFcfC" +
-      "onversion\022\027\n\007roe_pct\030\017 \001(\001R\006roePct\022\036\n\013ha" +
-      "s_roe_pct\030\020 \001(\010R\thasRoePct\022\027\n\007roa_pct\030\021 " +
-      "\001(\001R\006roaPct\022\036\n\013has_roa_pct\030\022 \001(\010R\thasRoa" +
-      "Pct\022\031\n\010net_debt\030\023 \001(\001R\007netDebt\022 \n\014has_ne" +
-      "t_debt\030\024 \001(\010R\nhasNetDebt\022+\n\022net_debt_to_" +
-      "ebitda\030\025 \001(\001R\017netDebtToEbitda\0222\n\026has_net" +
-      "_debt_to_ebitda\030\026 \001(\010R\022hasNetDebtToEbitd" +
-      "a\022+\n\022net_debt_to_equity\030\027 \001(\001R\017netDebtTo" +
-      "Equity\0222\n\026has_net_debt_to_equity\030\030 \001(\010R\022" +
-      "hasNetDebtToEquity\022#\n\rcurrent_ratio\030\031 \001(" +
-      "\001R\014currentRatio\022*\n\021has_current_ratio\030\032 \001" +
-      "(\010R\017hasCurrentRatio\022%\n\016interest_cover\030\033 " +
-      "\001(\001R\rinterestCover\022,\n\022has_interest_cover" +
-      "\030\034 \001(\010R\020hasInterestCover\022(\n\020payout_ratio" +
-      "_pct\030\035 \001(\001R\016payoutRatioPct\022/\n\024has_payout" +
-      "_ratio_pct\030\036 \001(\010R\021hasPayoutRatioPct\022!\n\014i" +
-      "s_financial\030\037 \001(\010R\013isFinancial\022\026\n\006source" +
-      "\030  \001(\tR\006source\022=\n\033operating_cash_flow_de" +
-      "rived\030! \001(\010R\030operatingCashFlowDerived\022\035\n" +
-      "\nmarket_cap\030\" \001(\001R\tmarketCap\022$\n\016has_mark" +
-      "et_cap\030# \001(\010R\014hasMarketCap\022\031\n\010pe_ratio\030$" +
-      " \001(\001R\007peRatio\022 \n\014has_pe_ratio\030% \001(\010R\nhas" +
-      "PeRatio\022\"\n\rprice_to_book\030& \001(\001R\013priceToB" +
-      "ook\022)\n\021has_price_to_book\030\' \001(\010R\016hasPrice" +
-      "ToBook\022\036\n\013price_as_of\030( \001(\tR\tpriceAsOf\022)" +
-      "\n\020balance_currency\030) \001(\tR\017balanceCurrenc" +
-      "y\022%\n\016not_meaningful\030* \003(\tR\rnotMeaningful" +
-      "\022\037\n\013is_property\030+ \001(\010R\nisProperty\022,\n\022bal" +
-      "ance_lag_months\030, \001(\005R\020balanceLagMonths\022" +
-      " \n\014shares_as_of\030- \001(\tR\nsharesAsOf\022)\n\021pe_" +
-      "eps_period_end\030. \001(\tR\016peEpsPeriodEnd\022 \n\014" +
-      "pe_eps_basis\030/ \001(\tR\npeEpsBasis\022%\n\016valuat" +
-      "ion_note\0300 \001(\tR\rvaluationNote\"\230\001\n\024Fundam" +
-      "entalsCoverage\022\026\n\006status\030\001 \001(\tR\006status\022&" +
-      "\n\017last_attempt_at\030\002 \001(\tR\rlastAttemptAt\022&" +
-      "\n\017last_success_at\030\003 \001(\tR\rlastSuccessAt\022\030" +
-      "\n\007sources\030\004 \003(\tR\007sources\"\375\001\n\023LatestFilin" +
-      "gSummary\022\035\n\nreport_url\030\001 \001(\tR\treportUrl\022" +
-      "!\n\014report_title\030\002 \001(\tR\013reportTitle\022\037\n\013re" +
-      "port_date\030\003 \001(\tR\nreportDate\022\035\n\nperiod_en" +
-      "d\030\004 \001(\tR\tperiodEnd\022\037\n\013period_type\030\005 \001(\tR" +
-      "\nperiodType\022\026\n\006digest\030\006 \001(\tR\006digest\022+\n\021d" +
-      "igest_confidence\030\007 \001(\001R\020digestConfidence" +
-      "\"\363\003\n\034GetStockFundamentalsResponse\022\035\n\nsto" +
-      "ck_code\030\001 \001(\tR\tstockCode\022=\n\007periods\030\002 \003(" +
-      "\0132#.shorts.v1alpha1.FundamentalsPeriodR\007" +
-      "periods\022;\n\006growth\030\003 \001(\0132#.shorts.v1alpha" +
-      "1.FundamentalsGrowthR\006growth\022\035\n\nhas_grow" +
-      "th\030\004 \001(\010R\thasGrowth\022>\n\007quality\030\005 \001(\0132$.s" +
-      "horts.v1alpha1.FundamentalsQualityR\007qual" +
-      "ity\022\037\n\013has_quality\030\006 \001(\010R\nhasQuality\022A\n\010" +
-      "coverage\030\007 \001(\0132%.shorts.v1alpha1.Fundame" +
-      "ntalsCoverageR\010coverage\022I\n\rlatest_filing" +
-      "\030\010 \001(\0132$.shorts.v1alpha1.LatestFilingSum" +
-      "maryR\014latestFiling\022*\n\021has_latest_filing\030" +
-      "\t \001(\010R\017hasLatestFiling*\302\001\n\014VerdictLabel\022" +
-      "\035\n\031VERDICT_LABEL_UNSPECIFIED\020\000\022 \n\034VERDIC" +
-      "T_LABEL_STRONG_BEARISH\020\001\022\031\n\025VERDICT_LABE" +
-      "L_BEARISH\020\002\022\031\n\025VERDICT_LABEL_NEUTRAL\020\003\022\031" +
-      "\n\025VERDICT_LABEL_BULLISH\020\004\022 \n\034VERDICT_LAB" +
-      "EL_STRONG_BULLISH\020\0052\216\014\n\014StockService\022J\n\010" +
-      "GetStock\022 .shorts.v1alpha1.GetStockReque" +
-      "st\032\026.stocks.v1alpha1.Stock\"\004\200\265\030\001\022_\n\017GetS" +
-      "tockDetails\022\'.shorts.v1alpha1.GetStockDe" +
-      "tailsRequest\032\035.stocks.v1alpha1.StockDeta" +
-      "ils\"\004\200\265\030\001\022[\n\014GetStockData\022$.shorts.v1alp" +
-      "ha1.GetStockDataRequest\032\037.stocks.v1alpha" +
-      "1.TimeSeriesData\"\004\200\265\030\001\022g\n\016GetStockPrices" +
-      "\022&.shorts.v1alpha1.GetStockPricesRequest" +
-      "\032\'.shorts.v1alpha1.GetStockPricesRespons" +
-      "e\"\004\200\265\030\001\022\216\001\n\033GetStockFinancialHighlights\022" +
-      "3.shorts.v1alpha1.GetStockFinancialHighl" +
-      "ightsRequest\0324.shorts.v1alpha1.GetStockF" +
-      "inancialHighlightsResponse\"\004\200\265\030\001\022p\n\021GetD" +
-      "irectorTrades\022).shorts.v1alpha1.GetDirec" +
-      "torTradesRequest\032*.shorts.v1alpha1.GetDi" +
-      "rectorTradesResponse\"\004\200\265\030\001\022s\n\022GetDividen" +
-      "dHistory\022*.shorts.v1alpha1.GetDividendHi" +
-      "storyRequest\032+.shorts.v1alpha1.GetDivide" +
-      "ndHistoryResponse\"\004\200\265\030\001\022p\n\021GetPeerCompar" +
-      "ison\022).shorts.v1alpha1.GetPeerComparison" +
-      "Request\032*.shorts.v1alpha1.GetPeerCompari" +
-      "sonResponse\"\004\200\265\030\001\022j\n\017GetStockVerdict\022\'.s" +
-      "horts.v1alpha1.GetStockVerdictRequest\032(." +
-      "shorts.v1alpha1.GetStockVerdictResponse\"" +
-      "\004\200\265\030\001\022d\n\rGetStockGraph\022%.shorts.v1alpha1" +
-      ".GetStockGraphRequest\032&.shorts.v1alpha1." +
-      "GetStockGraphResponse\"\004\200\265\030\001\022m\n\020GetEventT" +
-      "imeline\022(.shorts.v1alpha1.GetEventTimeli" +
-      "neRequest\032).shorts.v1alpha1.GetEventTime" +
-      "lineResponse\"\004\200\265\030\001\022j\n\017GetStockSignals\022\'." +
-      "shorts.v1alpha1.GetStockSignalsRequest\032(" +
-      ".shorts.v1alpha1.GetStockSignalsResponse" +
-      "\"\004\200\265\030\001\022y\n\024GetCompanyTaxProfile\022,.shorts." +
-      "v1alpha1.GetCompanyTaxProfileRequest\032-.s" +
-      "horts.v1alpha1.GetCompanyTaxProfileRespo" +
-      "nse\"\004\200\265\030\001\022y\n\024GetStockFundamentals\022,.shor" +
-      "ts.v1alpha1.GetStockFundamentalsRequest\032" +
-      "-.shorts.v1alpha1.GetStockFundamentalsRe" +
-      "sponse\"\004\200\265\030\001B\331\001\n\023com.shorts.v1alpha1B\nSt" +
-      "ockProtoP\001ZYgithub.com/castlemilk/shorte" +
-      "d.com.au/services/gen/proto/go/shorts/v1" +
-      "alpha1;shortsv1alpha1\242\002\003SXX\252\002\017Shorts.V1a" +
-      "lpha1\312\002\017Shorts\\V1alpha1\342\002\033Shorts\\V1alpha" +
-      "1\\GPBMetadata\352\002\020Shorts::V1alpha1b\006proto3"
+      "ncement_url\030\t \001(\tR\017announcementUrl\022%\n\016se" +
+      "curity_class\030\n \001(\tR\rsecurityClass\022-\n\022cha" +
+      "nge_description\030\013 \001(\tR\021changeDescription" +
+      "\022\033\n\tfiling_id\030\014 \001(\tR\010filingId\022\033\n\tform_pa" +
+      "ge\030\r \001(\005R\010formPage\"O\n\030GetDirectorTradesR" +
+      "equest\022\035\n\nstock_code\030\001 \001(\tR\tstockCode\022\024\n" +
+      "\005limit\030\002 \001(\005R\005limit\"t\n\031GetDirectorTrades" +
+      "Response\0226\n\006trades\030\001 \003(\0132\036.shorts.v1alph" +
+      "a1.DirectorTradeR\006trades\022\037\n\013total_count\030" +
+      "\002 \001(\005R\ntotalCount\"\373\001\n\016DividendRecord\022\016\n\002" +
+      "id\030\001 \001(\tR\002id\022\035\n\nstock_code\030\002 \001(\tR\tstockC" +
+      "ode\022\027\n\007ex_date\030\003 \001(\tR\006exDate\022!\n\014payment_" +
+      "date\030\004 \001(\tR\013paymentDate\022(\n\020amount_per_sh" +
+      "are\030\005 \001(\001R\016amountPerShare\022/\n\023franking_pe" +
+      "rcentage\030\006 \001(\001R\022frankingPercentage\022#\n\rdi" +
+      "vidend_type\030\007 \001(\tR\014dividendType\"P\n\031GetDi" +
+      "videndHistoryRequest\022\035\n\nstock_code\030\001 \001(\t" +
+      "R\tstockCode\022\024\n\005years\030\002 \001(\005R\005years\"\243\001\n\032Ge" +
+      "tDividendHistoryResponse\022=\n\tdividends\030\001 " +
+      "\003(\0132\037.shorts.v1alpha1.DividendRecordR\tdi" +
+      "vidends\022\037\n\013total_count\030\002 \001(\005R\ntotalCount" +
+      "\022%\n\016trailing_yield\030\003 \001(\001R\rtrailingYield\"" +
+      "\303\002\n\tPeerStock\022\035\n\nstock_code\030\001 \001(\tR\tstock" +
+      "Code\022!\n\014company_name\030\002 \001(\tR\013companyName\022" +
+      "\032\n\010industry\030\003 \001(\tR\010industry\0224\n\026short_pos" +
+      "ition_percent\030\004 \001(\001R\024shortPositionPercen" +
+      "t\022\035\n\nmarket_cap\030\005 \001(\001R\tmarketCap\022\031\n\010pe_r" +
+      "atio\030\006 \001(\001R\007peRatio\022%\n\016dividend_yield\030\007 " +
+      "\001(\001R\rdividendYield\022&\n\017price_change_1m\030\010 " +
+      "\001(\001R\rpriceChange1m\022\031\n\010logo_url\030\t \001(\tR\007lo" +
+      "goUrl\"O\n\030GetPeerComparisonRequest\022\035\n\nsto" +
+      "ck_code\030\001 \001(\tR\tstockCode\022\024\n\005limit\030\002 \001(\005R" +
+      "\005limit\"\237\001\n\031GetPeerComparisonResponse\0224\n\007" +
+      "subject\030\001 \001(\0132\032.shorts.v1alpha1.PeerStoc" +
+      "kR\007subject\0220\n\005peers\030\002 \003(\0132\032.shorts.v1alp" +
+      "ha1.PeerStockR\005peers\022\032\n\010industry\030\003 \001(\tR\010" +
+      "industry\";\n\026GetStockVerdictRequest\022!\n\014pr" +
+      "oduct_code\030\001 \001(\tR\013productCode\"x\n\020Verdict" +
+      "Component\022\022\n\004name\030\001 \001(\tR\004name\022\024\n\005score\030\002" +
+      " \001(\001R\005score\022\026\n\006weight\030\003 \001(\001R\006weight\022\"\n\014c" +
+      "ontribution\030\004 \001(\001R\014contribution\"\322\001\n\027GetS" +
+      "tockVerdictResponse\022!\n\014product_code\030\001 \001(" +
+      "\tR\013productCode\022\034\n\tcomposite\030\002 \001(\001R\tcompo" +
+      "site\0223\n\005label\030\003 \001(\0162\035.shorts.v1alpha1.Ve" +
+      "rdictLabelR\005label\022A\n\ncomponents\030\004 \003(\0132!." +
+      "shorts.v1alpha1.VerdictComponentR\ncompon" +
+      "ents\"@\n\033GetCompanyTaxProfileRequest\022!\n\014p" +
+      "roduct_code\030\001 \001(\tR\013productCode\"\362\001\n\016Compa" +
+      "nyTaxYear\022\037\n\013income_year\030\001 \001(\005R\nincomeYe" +
+      "ar\022!\n\014total_income\030\002 \001(\001R\013totalIncome\022,\n" +
+      "\022has_taxable_income\030\003 \001(\010R\020hasTaxableInc" +
+      "ome\022%\n\016taxable_income\030\004 \001(\001R\rtaxableInco" +
+      "me\022&\n\017has_tax_payable\030\005 \001(\010R\rhasTaxPayab" +
+      "le\022\037\n\013tax_payable\030\006 \001(\001R\ntaxPayable\"\267\001\n\034" +
+      "GetCompanyTaxProfileResponse\022\037\n\013entity_n" +
+      "ame\030\001 \001(\tR\nentityName\022\020\n\003abn\030\002 \001(\tR\003abn\022" +
+      "5\n\005years\030\003 \003(\0132\037.shorts.v1alpha1.Company" +
+      "TaxYearR\005years\022-\n\022source_attribution\030\004 \001" +
+      "(\tR\021sourceAttribution\"K\n\024GetStockGraphRe" +
+      "quest\022\035\n\nstock_code\030\001 \001(\tR\tstockCode\022\024\n\005" +
+      "limit\030\002 \001(\005R\005limit\"\226\001\n\025GetStockGraphResp" +
+      "onse\0224\n\006people\030\001 \003(\0132\034.shorts.v1alpha1.G" +
+      "raphPersonR\006people\022G\n\021similar_companies\030" +
+      "\002 \003(\0132\032.shorts.v1alpha1.GraphPeerR\020simil" +
+      "arCompanies\"\216\001\n\013GraphPerson\022\022\n\004name\030\001 \001(" +
+      "\tR\004name\022\022\n\004role\030\002 \001(\tR\004role\022\033\n\timage_url" +
+      "\030\003 \001(\tR\010imageUrl\022!\n\014linkedin_url\030\004 \001(\tR\013" +
+      "linkedinUrl\022\027\n\007also_at\030\005 \003(\tR\006alsoAt\"\211\001\n" +
+      "\tGraphPeer\022\035\n\nstock_code\030\001 \001(\tR\tstockCod" +
+      "e\022!\n\014company_name\030\002 \001(\tR\013companyName\022\032\n\010" +
+      "industry\030\003 \001(\tR\010industry\022\036\n\nsimilarity\030\004" +
+      " \001(\001R\nsimilarity\"k\n\027GetEventTimelineRequ" +
+      "est\022\035\n\nstock_code\030\001 \001(\tR\tstockCode\022\033\n\tda" +
+      "ys_back\030\002 \001(\005R\010daysBack\022\024\n\005limit\030\003 \001(\005R\005" +
+      "limit\"R\n\030GetEventTimelineResponse\0226\n\006eve" +
+      "nts\030\001 \003(\0132\036.shorts.v1alpha1.TimelineEven" +
+      "tR\006events\"\303\001\n\rTimelineEvent\022\022\n\004date\030\001 \001(" +
+      "\tR\004date\022\022\n\004type\030\002 \001(\tR\004type\022\024\n\005title\030\003 \001" +
+      "(\tR\005title\022\026\n\006detail\030\004 \001(\tR\006detail\022\020\n\003url" +
+      "\030\005 \001(\tR\003url\022\034\n\tsentiment\030\006 \001(\tR\tsentimen" +
+      "t\022,\n\022is_price_sensitive\030\007 \001(\010R\020isPriceSe" +
+      "nsitive\"M\n\026GetStockSignalsRequest\022\035\n\nsto" +
+      "ck_code\030\001 \001(\tR\tstockCode\022\024\n\005limit\030\002 \001(\005R" +
+      "\005limit\"\213\001\n\027GetStockSignalsResponse\0226\n\007ad" +
+      "verse\030\001 \003(\0132\034.shorts.v1alpha1.StockSigna" +
+      "lR\007adverse\0228\n\010positive\030\002 \003(\0132\034.shorts.v1" +
+      "alpha1.StockSignalR\010positive\"\352\001\n\013StockSi" +
+      "gnal\022\032\n\010polarity\030\001 \001(\tR\010polarity\022\022\n\004kind" +
+      "\030\002 \001(\tR\004kind\022\032\n\010headline\030\003 \001(\tR\010headline" +
+      "\022\026\n\006detail\030\004 \001(\tR\006detail\022\035\n\nevent_date\030\005" +
+      " \001(\tR\teventDate\022\032\n\010severity\030\006 \001(\tR\010sever" +
+      "ity\022\036\n\nconfidence\030\007 \001(\001R\nconfidence\022\034\n\tc" +
+      "itations\030\010 \003(\tR\tcitations\"s\n\033GetStockFun" +
+      "damentalsRequest\022\035\n\nstock_code\030\001 \001(\tR\tst" +
+      "ockCode\022\037\n\013period_type\030\002 \001(\tR\nperiodType" +
+      "\022\024\n\005limit\030\003 \001(\005R\005limit\"\377\025\n\022FundamentalsP" +
+      "eriod\022\037\n\013period_type\030\001 \001(\tR\nperiodType\022\035" +
+      "\n\nperiod_end\030\002 \001(\tR\tperiodEnd\022\037\n\013fiscal_" +
+      "year\030\003 \001(\005R\nfiscalYear\022\032\n\010currency\030\004 \001(\t" +
+      "R\010currency\022\030\n\007revenue\030\005 \001(\001R\007revenue\022\037\n\013" +
+      "has_revenue\030\006 \001(\010R\nhasRevenue\022\035\n\nnet_inc" +
+      "ome\030\007 \001(\001R\tnetIncome\022$\n\016has_net_income\030\010" +
+      " \001(\010R\014hasNetIncome\022\033\n\teps_basic\030\t \001(\001R\010e" +
+      "psBasic\022\"\n\rhas_eps_basic\030\n \001(\010R\013hasEpsBa" +
+      "sic\022\037\n\013eps_diluted\030\013 \001(\001R\nepsDiluted\022&\n\017" +
+      "has_eps_diluted\030\014 \001(\010R\rhasEpsDiluted\022.\n\023" +
+      "operating_cash_flow\030\r \001(\001R\021operatingCash" +
+      "Flow\0225\n\027has_operating_cash_flow\030\016 \001(\010R\024h" +
+      "asOperatingCashFlow\022-\n\022shares_outstandin" +
+      "g\030\017 \001(\001R\021sharesOutstanding\0224\n\026has_shares" +
+      "_outstanding\030\020 \001(\010R\024hasSharesOutstanding" +
+      "\022\026\n\006source\030\021 \001(\tR\006source\022\035\n\nfetched_at\030\022" +
+      " \001(\tR\tfetchedAt\022$\n\016free_cash_flow\030\023 \001(\001R" +
+      "\014freeCashFlow\022+\n\022has_free_cash_flow\030\024 \001(" +
+      "\010R\017hasFreeCashFlow\022!\n\014gross_profit\030\025 \001(\001" +
+      "R\013grossProfit\022(\n\020has_gross_profit\030\026 \001(\010R" +
+      "\016hasGrossProfit\022)\n\020operating_income\030\027 \001(" +
+      "\001R\017operatingIncome\0220\n\024has_operating_inco" +
+      "me\030\030 \001(\010R\022hasOperatingIncome\022\026\n\006ebitda\030\031" +
+      " \001(\001R\006ebitda\022\035\n\nhas_ebitda\030\032 \001(\010R\thasEbi" +
+      "tda\022+\n\021normalized_ebitda\030\033 \001(\001R\020normaliz" +
+      "edEbitda\0222\n\025has_normalized_ebitda\030\034 \001(\010R" +
+      "\023hasNormalizedEbitda\022\022\n\004ebit\030\035 \001(\001R\004ebit" +
+      "\022\031\n\010has_ebit\030\036 \001(\010R\007hasEbit\022)\n\020interest_" +
+      "expense\030\037 \001(\001R\017interestExpense\0220\n\024has_in" +
+      "terest_expense\030  \001(\010R\022hasInterestExpense" +
+      "\022#\n\rpretax_income\030! \001(\001R\014pretaxIncome\022*\n" +
+      "\021has_pretax_income\030\" \001(\010R\017hasPretaxIncom" +
+      "e\022#\n\rtax_provision\030# \001(\001R\014taxProvision\022*" +
+      "\n\021has_tax_provision\030$ \001(\010R\017hasTaxProvisi" +
+      "on\022.\n\023net_interest_income\030% \001(\001R\021netInte" +
+      "restIncome\0225\n\027has_net_interest_income\030& " +
+      "\001(\010R\024hasNetInterestIncome\022/\n\023capital_exp" +
+      "enditure\030\' \001(\001R\022capitalExpenditure\0226\n\027ha" +
+      "s_capital_expenditure\030( \001(\010R\025hasCapitalE" +
+      "xpenditure\022%\n\016dividends_paid\030) \001(\001R\rdivi" +
+      "dendsPaid\022,\n\022has_dividends_paid\030* \001(\010R\020h" +
+      "asDividendsPaid\022%\n\016share_buybacks\030+ \001(\001R" +
+      "\rshareBuybacks\022,\n\022has_share_buybacks\030, \001" +
+      "(\010R\020hasShareBuybacks\022!\n\014total_assets\030- \001" +
+      "(\001R\013totalAssets\022(\n\020has_total_assets\030. \001(" +
+      "\010R\016hasTotalAssets\022+\n\021total_liabilities\030/" +
+      " \001(\001R\020totalLiabilities\0222\n\025has_total_liab" +
+      "ilities\0300 \001(\010R\023hasTotalLiabilities\022!\n\014to" +
+      "tal_equity\0301 \001(\001R\013totalEquity\022(\n\020has_tot" +
+      "al_equity\0302 \001(\010R\016hasTotalEquity\0220\n\024cash_" +
+      "and_equivalents\0303 \001(\001R\022cashAndEquivalent" +
+      "s\0227\n\030has_cash_and_equivalents\0304 \001(\010R\025has" +
+      "CashAndEquivalents\022\035\n\ntotal_debt\0305 \001(\001R\t" +
+      "totalDebt\022$\n\016has_total_debt\0306 \001(\010R\014hasTo" +
+      "talDebt\022:\n\031capital_lease_obligations\0307 \001" +
+      "(\001R\027capitalLeaseObligations\022A\n\035has_capit" +
+      "al_lease_obligations\0308 \001(\010R\032hasCapitalLe" +
+      "aseObligations\022\031\n\010net_debt\0309 \001(\001R\007netDeb" +
+      "t\022 \n\014has_net_debt\030: \001(\010R\nhasNetDebt\022%\n\016c" +
+      "urrent_assets\030; \001(\001R\rcurrentAssets\022,\n\022ha" +
+      "s_current_assets\030< \001(\010R\020hasCurrentAssets" +
+      "\022/\n\023current_liabilities\030= \001(\001R\022currentLi" +
+      "abilities\0226\n\027has_current_liabilities\030> \001" +
+      "(\010R\025hasCurrentLiabilities\022Z\n\rfield_sourc" +
+      "es\030? \003(\01325.shorts.v1alpha1.FundamentalsP" +
+      "eriod.FieldSourcesEntryR\014fieldSources\022.\n" +
+      "\023source_document_url\030@ \001(\tR\021sourceDocume" +
+      "ntUrl\0220\n\024source_document_date\030A \001(\tR\022sou" +
+      "rceDocumentDate\032?\n\021FieldSourcesEntry\022\020\n\003" +
+      "key\030\001 \001(\tR\003key\022\024\n\005value\030\002 \001(\tR\005value:\0028\001" +
+      "\"\375\t\n\022FundamentalsGrowth\022*\n\021basis_period_" +
+      "type\030\001 \001(\tR\017basisPeriodType\022*\n\021latest_pe" +
+      "riod_end\030\002 \001(\tR\017latestPeriodEnd\022&\n\017reven" +
+      "ue_yoy_pct\030\003 \001(\001R\rrevenueYoyPct\022&\n\017has_r" +
+      "evenue_yoy\030\004 \001(\010R\rhasRevenueYoy\0221\n\025reven" +
+      "ue_yoy_prior_pct\030\005 \001(\001R\022revenueYoyPriorP" +
+      "ct\0221\n\025has_revenue_yoy_prior\030\006 \001(\010R\022hasRe" +
+      "venueYoyPrior\022\036\n\013eps_yoy_pct\030\007 \001(\001R\tepsY" +
+      "oyPct\022\036\n\013has_eps_yoy\030\010 \001(\010R\thasEpsYoy\022)\n" +
+      "\021eps_yoy_prior_pct\030\t \001(\001R\016epsYoyPriorPct" +
+      "\022)\n\021has_eps_yoy_prior\030\n \001(\010R\016hasEpsYoyPr" +
+      "ior\022.\n\023net_income_positive\030\013 \001(\010R\021netInc" +
+      "omePositive\022+\n\021periods_available\030\014 \001(\005R\020" +
+      "periodsAvailable\022\037\n\013revenue_ttm\030\r \001(\001R\nr" +
+      "evenueTtm\022&\n\017has_revenue_ttm\030\016 \001(\010R\rhasR" +
+      "evenueTtm\022$\n\016net_income_ttm\030\017 \001(\001R\014netIn" +
+      "comeTtm\022+\n\022has_net_income_ttm\030\020 \001(\010R\017has" +
+      "NetIncomeTtm\022\027\n\007eps_ttm\030\021 \001(\001R\006epsTtm\022\036\n" +
+      "\013has_eps_ttm\030\022 \001(\010R\thasEpsTtm\0229\n\031revenue" +
+      "_basis_period_type\030\023 \001(\tR\026revenueBasisPe" +
+      "riodType\022/\n\024revenue_half_yoy_pct\030\024 \001(\001R\021" +
+      "revenueHalfYoyPct\022/\n\024has_revenue_half_yo" +
+      "y\030\025 \001(\010R\021hasRevenueHalfYoy\022\'\n\020eps_half_y" +
+      "oy_pct\030\026 \001(\001R\repsHalfYoyPct\022\'\n\020has_eps_h" +
+      "alf_yoy\030\027 \001(\010R\rhasEpsHalfYoy\0223\n\026half_lat" +
+      "est_period_end\030\030 \001(\tR\023halfLatestPeriodEn" +
+      "d\0220\n\024revenue_basis_source\030\031 \001(\tR\022revenue" +
+      "BasisSource\022(\n\020eps_basis_source\030\032 \001(\tR\016e" +
+      "psBasisSource\022\035\n\nfetched_at\030\033 \001(\tR\tfetch" +
+      "edAt\0229\n\031revenue_latest_period_end\030\034 \001(\tR" +
+      "\026revenueLatestPeriodEnd\0227\n\030revenue_prior" +
+      "_period_end\030\035 \001(\tR\025revenuePriorPeriodEnd" +
+      "\"\212\017\n\023FundamentalsQuality\022*\n\021basis_period" +
+      "_type\030\001 \001(\tR\017basisPeriodType\022(\n\020basis_pe" +
+      "riod_end\030\002 \001(\tR\016basisPeriodEnd\022\032\n\010curren" +
+      "cy\030\003 \001(\tR\010currency\022,\n\022balance_period_end" +
+      "\030\004 \001(\tR\020balancePeriodEnd\022(\n\020gross_margin" +
+      "_pct\030\005 \001(\001R\016grossMarginPct\022/\n\024has_gross_" +
+      "margin_pct\030\006 \001(\010R\021hasGrossMarginPct\0220\n\024o" +
+      "perating_margin_pct\030\007 \001(\001R\022operatingMarg" +
+      "inPct\0227\n\030has_operating_margin_pct\030\010 \001(\010R" +
+      "\025hasOperatingMarginPct\022$\n\016net_margin_pct" +
+      "\030\t \001(\001R\014netMarginPct\022+\n\022has_net_margin_p" +
+      "ct\030\n \001(\010R\017hasNetMarginPct\022$\n\016fcf_margin_" +
+      "pct\030\013 \001(\001R\014fcfMarginPct\022+\n\022has_fcf_margi" +
+      "n_pct\030\014 \001(\010R\017hasFcfMarginPct\022%\n\016fcf_conv" +
+      "ersion\030\r \001(\001R\rfcfConversion\022,\n\022has_fcf_c" +
+      "onversion\030\016 \001(\010R\020hasFcfConversion\022\027\n\007roe" +
+      "_pct\030\017 \001(\001R\006roePct\022\036\n\013has_roe_pct\030\020 \001(\010R" +
+      "\thasRoePct\022\027\n\007roa_pct\030\021 \001(\001R\006roaPct\022\036\n\013h" +
+      "as_roa_pct\030\022 \001(\010R\thasRoaPct\022\031\n\010net_debt\030" +
+      "\023 \001(\001R\007netDebt\022 \n\014has_net_debt\030\024 \001(\010R\nha" +
+      "sNetDebt\022+\n\022net_debt_to_ebitda\030\025 \001(\001R\017ne" +
+      "tDebtToEbitda\0222\n\026has_net_debt_to_ebitda\030" +
+      "\026 \001(\010R\022hasNetDebtToEbitda\022+\n\022net_debt_to" +
+      "_equity\030\027 \001(\001R\017netDebtToEquity\0222\n\026has_ne" +
+      "t_debt_to_equity\030\030 \001(\010R\022hasNetDebtToEqui" +
+      "ty\022#\n\rcurrent_ratio\030\031 \001(\001R\014currentRatio\022" +
+      "*\n\021has_current_ratio\030\032 \001(\010R\017hasCurrentRa" +
+      "tio\022%\n\016interest_cover\030\033 \001(\001R\rinterestCov" +
+      "er\022,\n\022has_interest_cover\030\034 \001(\010R\020hasInter" +
+      "estCover\022(\n\020payout_ratio_pct\030\035 \001(\001R\016payo" +
+      "utRatioPct\022/\n\024has_payout_ratio_pct\030\036 \001(\010" +
+      "R\021hasPayoutRatioPct\022!\n\014is_financial\030\037 \001(" +
+      "\010R\013isFinancial\022\026\n\006source\030  \001(\tR\006source\022=" +
+      "\n\033operating_cash_flow_derived\030! \001(\010R\030ope" +
+      "ratingCashFlowDerived\022\035\n\nmarket_cap\030\" \001(" +
+      "\001R\tmarketCap\022$\n\016has_market_cap\030# \001(\010R\014ha" +
+      "sMarketCap\022\031\n\010pe_ratio\030$ \001(\001R\007peRatio\022 \n" +
+      "\014has_pe_ratio\030% \001(\010R\nhasPeRatio\022\"\n\rprice" +
+      "_to_book\030& \001(\001R\013priceToBook\022)\n\021has_price" +
+      "_to_book\030\' \001(\010R\016hasPriceToBook\022\036\n\013price_" +
+      "as_of\030( \001(\tR\tpriceAsOf\022)\n\020balance_curren" +
+      "cy\030) \001(\tR\017balanceCurrency\022%\n\016not_meaning" +
+      "ful\030* \003(\tR\rnotMeaningful\022\037\n\013is_property\030" +
+      "+ \001(\010R\nisProperty\022,\n\022balance_lag_months\030" +
+      ", \001(\005R\020balanceLagMonths\022 \n\014shares_as_of\030" +
+      "- \001(\tR\nsharesAsOf\022)\n\021pe_eps_period_end\030." +
+      " \001(\tR\016peEpsPeriodEnd\022 \n\014pe_eps_basis\030/ \001" +
+      "(\tR\npeEpsBasis\022%\n\016valuation_note\0300 \001(\tR\r" +
+      "valuationNote\"\230\001\n\024FundamentalsCoverage\022\026" +
+      "\n\006status\030\001 \001(\tR\006status\022&\n\017last_attempt_a" +
+      "t\030\002 \001(\tR\rlastAttemptAt\022&\n\017last_success_a" +
+      "t\030\003 \001(\tR\rlastSuccessAt\022\030\n\007sources\030\004 \003(\tR" +
+      "\007sources\"\375\001\n\023LatestFilingSummary\022\035\n\nrepo" +
+      "rt_url\030\001 \001(\tR\treportUrl\022!\n\014report_title\030" +
+      "\002 \001(\tR\013reportTitle\022\037\n\013report_date\030\003 \001(\tR" +
+      "\nreportDate\022\035\n\nperiod_end\030\004 \001(\tR\tperiodE" +
+      "nd\022\037\n\013period_type\030\005 \001(\tR\nperiodType\022\026\n\006d" +
+      "igest\030\006 \001(\tR\006digest\022+\n\021digest_confidence" +
+      "\030\007 \001(\001R\020digestConfidence\"\363\003\n\034GetStockFun" +
+      "damentalsResponse\022\035\n\nstock_code\030\001 \001(\tR\ts" +
+      "tockCode\022=\n\007periods\030\002 \003(\0132#.shorts.v1alp" +
+      "ha1.FundamentalsPeriodR\007periods\022;\n\006growt" +
+      "h\030\003 \001(\0132#.shorts.v1alpha1.FundamentalsGr" +
+      "owthR\006growth\022\035\n\nhas_growth\030\004 \001(\010R\thasGro" +
+      "wth\022>\n\007quality\030\005 \001(\0132$.shorts.v1alpha1.F" +
+      "undamentalsQualityR\007quality\022\037\n\013has_quali" +
+      "ty\030\006 \001(\010R\nhasQuality\022A\n\010coverage\030\007 \001(\0132%" +
+      ".shorts.v1alpha1.FundamentalsCoverageR\010c" +
+      "overage\022I\n\rlatest_filing\030\010 \001(\0132$.shorts." +
+      "v1alpha1.LatestFilingSummaryR\014latestFili" +
+      "ng\022*\n\021has_latest_filing\030\t \001(\010R\017hasLatest" +
+      "Filing*\302\001\n\014VerdictLabel\022\035\n\031VERDICT_LABEL" +
+      "_UNSPECIFIED\020\000\022 \n\034VERDICT_LABEL_STRONG_B" +
+      "EARISH\020\001\022\031\n\025VERDICT_LABEL_BEARISH\020\002\022\031\n\025V" +
+      "ERDICT_LABEL_NEUTRAL\020\003\022\031\n\025VERDICT_LABEL_" +
+      "BULLISH\020\004\022 \n\034VERDICT_LABEL_STRONG_BULLIS" +
+      "H\020\0052\216\014\n\014StockService\022J\n\010GetStock\022 .short" +
+      "s.v1alpha1.GetStockRequest\032\026.stocks.v1al" +
+      "pha1.Stock\"\004\200\265\030\001\022_\n\017GetStockDetails\022\'.sh" +
+      "orts.v1alpha1.GetStockDetailsRequest\032\035.s" +
+      "tocks.v1alpha1.StockDetails\"\004\200\265\030\001\022[\n\014Get" +
+      "StockData\022$.shorts.v1alpha1.GetStockData" +
+      "Request\032\037.stocks.v1alpha1.TimeSeriesData" +
+      "\"\004\200\265\030\001\022g\n\016GetStockPrices\022&.shorts.v1alph" +
+      "a1.GetStockPricesRequest\032\'.shorts.v1alph" +
+      "a1.GetStockPricesResponse\"\004\200\265\030\001\022\216\001\n\033GetS" +
+      "tockFinancialHighlights\0223.shorts.v1alpha" +
+      "1.GetStockFinancialHighlightsRequest\0324.s" +
+      "horts.v1alpha1.GetStockFinancialHighligh" +
+      "tsResponse\"\004\200\265\030\001\022p\n\021GetDirectorTrades\022)." +
+      "shorts.v1alpha1.GetDirectorTradesRequest" +
+      "\032*.shorts.v1alpha1.GetDirectorTradesResp" +
+      "onse\"\004\200\265\030\001\022s\n\022GetDividendHistory\022*.short" +
+      "s.v1alpha1.GetDividendHistoryRequest\032+.s" +
+      "horts.v1alpha1.GetDividendHistoryRespons" +
+      "e\"\004\200\265\030\001\022p\n\021GetPeerComparison\022).shorts.v1" +
+      "alpha1.GetPeerComparisonRequest\032*.shorts" +
+      ".v1alpha1.GetPeerComparisonResponse\"\004\200\265\030" +
+      "\001\022j\n\017GetStockVerdict\022\'.shorts.v1alpha1.G" +
+      "etStockVerdictRequest\032(.shorts.v1alpha1." +
+      "GetStockVerdictResponse\"\004\200\265\030\001\022d\n\rGetStoc" +
+      "kGraph\022%.shorts.v1alpha1.GetStockGraphRe" +
+      "quest\032&.shorts.v1alpha1.GetStockGraphRes" +
+      "ponse\"\004\200\265\030\001\022m\n\020GetEventTimeline\022(.shorts" +
+      ".v1alpha1.GetEventTimelineRequest\032).shor" +
+      "ts.v1alpha1.GetEventTimelineResponse\"\004\200\265" +
+      "\030\001\022j\n\017GetStockSignals\022\'.shorts.v1alpha1." +
+      "GetStockSignalsRequest\032(.shorts.v1alpha1" +
+      ".GetStockSignalsResponse\"\004\200\265\030\001\022y\n\024GetCom" +
+      "panyTaxProfile\022,.shorts.v1alpha1.GetComp" +
+      "anyTaxProfileRequest\032-.shorts.v1alpha1.G" +
+      "etCompanyTaxProfileResponse\"\004\200\265\030\001\022y\n\024Get" +
+      "StockFundamentals\022,.shorts.v1alpha1.GetS" +
+      "tockFundamentalsRequest\032-.shorts.v1alpha" +
+      "1.GetStockFundamentalsResponse\"\004\200\265\030\001B\331\001\n" +
+      "\023com.shorts.v1alpha1B\nStockProtoP\001ZYgith" +
+      "ub.com/castlemilk/shorted.com.au/service" +
+      "s/gen/proto/go/shorts/v1alpha1;shortsv1a" +
+      "lpha1\242\002\003SXX\252\002\017Shorts.V1alpha1\312\002\017Shorts\\V" +
+      "1alpha1\342\002\033Shorts\\V1alpha1\\GPBMetadata\352\002\020" +
+      "Shorts::V1alpha1b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -726,7 +730,7 @@ public final class StockProto extends com.google.protobuf.GeneratedFile {
     internal_static_shorts_v1alpha1_DirectorTrade_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_shorts_v1alpha1_DirectorTrade_descriptor,
-        new java.lang.String[] { "Id", "StockCode", "DirectorName", "TradeType", "SharesTraded", "PricePerShare", "TotalValue", "TradeDate", "AnnouncementUrl", });
+        new java.lang.String[] { "Id", "StockCode", "DirectorName", "TradeType", "SharesTraded", "PricePerShare", "TotalValue", "TradeDate", "AnnouncementUrl", "SecurityClass", "ChangeDescription", "FilingId", "FormPage", });
     internal_static_shorts_v1alpha1_GetDirectorTradesRequest_descriptor =
       getDescriptor().getMessageType(12);
     internal_static_shorts_v1alpha1_GetDirectorTradesRequest_fieldAccessorTable = new

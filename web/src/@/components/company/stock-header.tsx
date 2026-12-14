@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { Suspense } from "react";
-import { Sparkles } from "lucide-react";
+import { Bell, Sparkles } from "lucide-react";
 import { type DailyShortPoint } from "~/app/actions/getDailyShortSeries";
 import { getStockDetails } from "~/app/actions/getStockDetails";
 import { Badge } from "~/@/components/ui/badge";
@@ -8,6 +9,7 @@ import { Skeleton } from "~/@/components/ui/skeleton";
 import { cleanCompanyName } from "~/@/lib/company-name";
 import { industryLabel } from "~/@/lib/industry-placeholder";
 import { formatAsOfDate } from "~/@/lib/stocks/as-of-date";
+import { comparisonNote, type ComparisonReason } from "~/@/lib/stocks/short-comparison";
 import { shortPercentFigure } from "~/@/lib/stocks/short-percent";
 import { formatNumber } from "~/@/lib/utils";
 import { type Stock, type StockDetails } from "~/gen/stocks/v1alpha1/stocks_pb";
@@ -50,6 +52,7 @@ export interface StockHeaderProps {
   stock: Stock;
   /** Change in the short percentage over 30 days, in percentage points. Null when unknown. */
   change30d: number | null;
+  withheld30d?: ComparisonReason;
   /** The ASIC report date the figures are as of. Null when unknown. */
   asOf: Date | null;
   observation?: DailyShortPoint;
@@ -71,6 +74,7 @@ export function StockHeader({
   stockCode,
   stock,
   change30d,
+  withheld30d,
   asOf,
   observation,
 }: StockHeaderProps) {
@@ -111,18 +115,35 @@ export function StockHeader({
         </div>
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 font-mono text-sm font-semibold leading-4">
-              {stockCode}
-            </span>
-            {industry ? (
-              <Badge
-                variant="outline"
-                title={industry}
-                className="min-w-0 py-0 text-[10px] leading-4"
-              >
-                <span className="truncate">{industry}</span>
-              </Badge>
-            ) : null}
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 font-mono text-sm font-semibold leading-4">
+                {stockCode}
+              </span>
+              {industry ? (
+                <Badge
+                  variant="outline"
+                  title={industry}
+                  className="min-w-0 py-0 text-[10px] leading-4"
+                >
+                  <span className="truncate">{industry}</span>
+                </Badge>
+              ) : null}
+            </div>
+            <Link
+              href={`/alerts?stock=${encodeURIComponent(stockCode)}&threshold=${encodeURIComponent(
+                String(
+                  pct !== undefined && pct > 0
+                    ? Math.min(95, Math.ceil(pct + 1))
+                    : 5,
+                ),
+              )}`}
+              prefetch={false}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/70 bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary"
+              title={`Set a short-interest alert for ${stockCode}`}
+            >
+              <Bell className="h-2.5 w-2.5" aria-hidden="true" />
+              Alert
+            </Link>
           </div>
           {/* h2: the page's h1 is the sr-only crawler summary in page.tsx */}
           <h2
@@ -151,6 +172,10 @@ export function StockHeader({
             >
               {/* The sign says which way it went; the arrow only shows it. */}
               <span aria-hidden="true">{change.arrow}</span> {change.text} 30d
+            </dd>
+          ) : withheld30d ? (
+            <dd className="max-w-40 text-xs text-muted-foreground">
+              {comparisonNote(withheld30d, "30-day")}
             </dd>
           ) : null}
           {asOf ? (

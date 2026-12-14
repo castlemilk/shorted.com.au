@@ -222,3 +222,91 @@ func TestEnqueueJSONContract(t *testing.T) {
 		}
 	}
 }
+
+// TestServerPurgeJSONContract pins the targeted expired-dispatch purge to the
+// canonical BrandBrain job_ids filter and the server's existing ID-token auth.
+// TestServerIDTokenClientFactory_FakeSkipsGoogleCredentials pins the narrow test seam used
+// by the server-enqueue integration tests. The fake supplies a static token, so no Google
+// credentials are needed to exercise the real runServerEnqueue path.
+func TestServerIDTokenClientFactory_FakeSkipsGoogleCredentials(t *testing.T) {
+	fb := newFakeBrandbrain(t, nil, nil)
+	previous := serverIDTokenClientFactory
+	serverIDTokenClientFactory = func(_ context.Context, cfg serverEnqueueConfig) (*brandbrainAgentClient, error) {
+		if cfg.brandbrainURL != fb.srv.URL {
+			return nil, errors.New("factory received the wrong BrandBrain URL")
+		}
+		return newBrandbrainIDTokenClient(cfg.brandbrainURL, testIDTokens()), nil
+	}
+	t.Cleanup(func() { serverIDTokenClientFactory = previous })
+	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", "/nonexistent/credentials.json")
+
+	client, err := serverIDTokenClientFactory(context.Background(), serverEnqueueConfig{brandbrainURL: fb.srv.URL})
+	if err != nil {
+		t.Fatalf("fake client factory: %v", err)
+	}
+	if _, err := client.enqueueTargets(context.Background(), nil); err != nil {
+		t.Fatalf("fake enqueue: %v", err)
+	}
+	if fb.callCount() != 1 {
+		t.Fatalf("BrandBrain calls = %d, want 1", fb.callCount())
+	}
+}
+
+func TestServerEnqueuePreflightDetail_BoundsErrorAndCounts(t *testing.T) {
+	runErr := errors.New("purge failed: " + strings.Repeat("x", serverEnqueuePreflightDetailLimit*2))
+	detail := serverEnqueuePreflightDetail(12, 3, 1, runErr)
+	if got := len([]rune(detail)); got > serverEnqueuePreflightDetailLimit {
+		t.Fatalf("detail length = %d runes, want at most %d", got, serverEnqueuePreflightDetailLimit)
+	}
+	for _, want := range []string{"selected=12", "expired-found=3", "pruned=1", "purge failed"} {
+		if !strings.Contains(detail, want) {
+			t.Errorf("detail %q does not contain %q", detail, want)
+		}
+	}
+}
+
+func TestServerPurgeJSONContract(t *testing.T) {
+	var body struct {
+		JobIDs   []string `json:"job_ids"`
+		Statuses []string `json:"statuses"`
+		Kind     string   `json:"kind"`
+		DryRun   *bool    `json:"dry_run"`
+	}
+	var gotAuth string
+	var decodeErr error
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		decodeErr = json.NewDecoder(r.Body).Decode(&body)
+		_, _ = w.Write([]byte(`{"purged":2,"dry_run":false}`))
+	}))
+	defer srv.Close()
+
+	c := newBrandbrainIDTokenClient(srv.URL, testIDTokens())
+	resp, err := c.purge(context.Background(), crawlPurgeRequest{
+		JobIDs: []string{"job-b", "job-a"}, Kind: "housing", Statuses: []string{"pending"}, DryRun: false,
+	})
+	if err != nil {
+		t.Fatalf("purge: %v", err)
+	}
+	if decodeErr != nil {
+		t.Fatalf("decode request: %v", decodeErr)
+	}
+	if gotAuth != "Bearer test-id-token-value" {
+		t.Errorf("Authorization = %q, want the ID token bearer", gotAuth)
+	}
+	if strings.Join(body.JobIDs, ",") != "job-b,job-a" {
+		t.Errorf("job_ids = %v, want stable input order", body.JobIDs)
+	}
+	if strings.Join(body.Statuses, ",") != "pending" {
+		t.Errorf("statuses = %v, want [pending]", body.Statuses)
+	}
+	if body.Kind != "housing" {
+		t.Errorf("kind = %q, want housing", body.Kind)
+	}
+	if body.DryRun == nil || *body.DryRun {
+		t.Errorf("dry_run = %v, want an explicit false", body.DryRun)
+	}
+	if resp.Purged != 2 {
+		t.Errorf("purged = %d, want 2", resp.Purged)
+	}
+}

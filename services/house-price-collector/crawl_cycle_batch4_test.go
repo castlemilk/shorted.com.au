@@ -320,7 +320,14 @@ func TestSecondSignalDuringTheFlushHasItsSummaryBeforeExit(t *testing.T) {
 	h := newCycleHarness(t, []fakeStep{{Exit: 0}})
 	h.deps.events = newCrawlEvents(bw)
 	go func() {
-		time.Sleep(400 * time.Millisecond)
+		// The signals belong to the final flush, which starts once the summary
+		// is on stdout. Waiting a fixed 400ms for that sent them while round 1
+		// was still running whenever the machine was busy (the race detector
+		// job, 2026-12-05), and a signal during a round takes another path.
+		deadline := time.Now().Add(15 * time.Second)
+		for !strings.Contains(h.stdout.String(), `"outcome"`) && time.Now().Before(deadline) {
+			time.Sleep(5 * time.Millisecond)
+		}
 		h.sigs <- syscall.SIGTERM
 		time.Sleep(20 * time.Millisecond)
 		h.sigs <- syscall.SIGTERM

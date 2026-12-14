@@ -52,6 +52,7 @@ type ReportData struct {
 	PriceContext        map[string]StockPriceContext    // stock_code → price data
 	Announcements       map[string][]Announcement       // stock_code → recent announcements
 	TrendInsights       map[string]TrendInsight         // stock_code → trend insight
+	WithheldCodes       []string                        // Stocks left out of the rankings (deferred_lines.go); real codes the narrative may name
 }
 
 // ParsedKeyMetrics holds parsed financial metrics from key_metrics JSONB
@@ -202,6 +203,9 @@ func (c *DataCollector) Collect(ctx context.Context, weekSlug string) (*ReportDa
 		return nil, fmt.Errorf("failed to get previous stocks: %w", err)
 	}
 
+	// A stock with a material deferred settlement line is withheld (deferred_lines.go).
+	currentStocks, previousStocks, withheld := c.withholdDeferred(ctx, reportDate, previousDate, currentStocks, previousStocks)
+
 	// Build top 10, movers v2, market stats, and industry breakdown with
 	// shared per-stock enrichment (history, days-to-cover, industry).
 	snapshot := c.buildSnapshot(ctx, reportDate, currentStocks, previousStocks, snapshotOpts{
@@ -237,6 +241,8 @@ func (c *DataCollector) Collect(ctx context.Context, weekSlug string) (*ReportDa
 		PriceContext:        priceCtx,
 		Announcements:       announcements,
 	}
+
+	applyWithheld(data, withheld)
 
 	// Build trend insights for risers/fallers
 	data.TrendInsights = NewTrendAnalyzer().Analyze(data)

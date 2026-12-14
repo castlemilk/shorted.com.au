@@ -19,6 +19,14 @@ import (
 )
 
 func main() {
+	os.Exit(run())
+}
+
+// run is the whole program. It returns the exit code rather than calling
+// os.Exit so that the deferred cleanup (pool close, OpenTelemetry flush, the
+// usage summary) still happens on the data-only path, which now exits 10.
+// The log.Fatalf paths exit directly, as they always have.
+func run() (exitCode int) {
 	weekFlag := flag.String("week", "", "ISO week slug (e.g., 2026-W06). Defaults to current week.")
 	monthFlag := flag.String("month", "", "Month slug (e.g., 2026-01). Generates monthly report instead of weekly.")
 	yearFlag := flag.String("year", "", "Year (e.g., 2025). Generates year-in-review report.")
@@ -159,18 +167,28 @@ func main() {
 		return
 	}
 
+	// Both fallback paths end here: no key, and a failed generation. The
+	// figures are stored without a narrative and the run then FAILS (exit 10),
+	// so whatever watches the job alerts; exit 0 here once hid five weeks of
+	// reports with no narrative. A dry run writes nothing and passes.
+	finishWithoutNarrative := func(cause error) int {
+		store := func(ctx context.Context, slug string, data *ReportData) (dataOnlyOutcome, error) {
+			return storeDataOnlyReport(ctx, db, slug, data)
+		}
+		err := finishDataOnly(ctx, store, slug, data, *dryRun, cause)
+		recordSyncResult(err == nil)
+		if err != nil {
+			log.Printf("ERROR: %v", err)
+		}
+		return dataOnlyExitCode(err)
+	}
+
 	// Step 2: Generate narrative with LLM
 	log.Println("Step 2: Generating narrative...")
 	openaiKey := os.Getenv("OPENAI_API_KEY")
 	if openaiKey == "" {
 		log.Println("OPENAI_API_KEY not set, skipping narrative generation")
-		if err := storeDataOnlyReport(ctx, db, slug, data, *dryRun); err != nil {
-			recordSyncResult(false)
-			log.Fatalf("Failed to store data-only report: %v", err)
-		}
-		recordSyncResult(true)
-		log.Println("Stored data-only report (no narrative)")
-		return
+		return finishWithoutNarrative(errNoOpenAIKey)
 	}
 
 	generator := NewLLMGenerator(openaiKey, os.Getenv("GEMINI_API_KEY"))
@@ -182,12 +200,7 @@ func main() {
 	if err != nil {
 		log.Printf("WARNING: LLM generation failed: %v", err)
 		log.Println("Storing data-only report...")
-		if err := storeDataOnlyReport(ctx, db, slug, data, *dryRun); err != nil {
-			recordSyncResult(false)
-			log.Fatalf("Failed to store data-only report: %v", err)
-		}
-		recordSyncResult(true)
-		return
+		return finishWithoutNarrative(fmt.Errorf("LLM generation failed: %w", err))
 	}
 
 	// Step 3: Quality check with best-of-N selection
@@ -288,6 +301,7 @@ func main() {
 			log.Printf("Triggered revalidation for tag=%s (status: %d)", tag, resp.StatusCode)
 		}
 	}
+	return 0
 }
 
 // appendGenerationHistory fetches the current report and appends it to the generation_history JSONB array
@@ -328,50 +342,6 @@ func appendGenerationHistory(ctx context.Context, db *pgxpool.Pool, weekSlug str
 
 	log.Printf("Archived previous report version for %s (headline: %s)", weekSlug, headline)
 	return nil
-}
-
-func storeDataOnlyReport(ctx context.Context, db *pgxpool.Pool, weekSlug string, data *ReportData, dryRun bool) error {
-	if dryRun {
-		log.Println("DRY RUN - would store data-only report")
-		return nil
-	}
-
-	topJSON, _ := json.Marshal(data.TopShorted)
-	risersJSON, _ := json.Marshal(data.Risers)
-	fallersJSON, _ := json.Marshal(data.Fallers)
-	statsJSON, _ := json.Marshal(data.MarketStats)
-
-	headline := fmt.Sprintf("ASX Short Selling Report: Week %s", weekSlug)
-	summary := fmt.Sprintf("Weekly short position data for %s. %d stocks tracked with an average short position of %.2f%%.",
-		weekSlug, data.MarketStats.TotalStocksShorted, data.MarketStats.AvgShortPct)
-
-	query := `
-		INSERT INTO weekly_reports (
-			week_slug, report_date, previous_date, headline, summary,
-			narrative, top_shorted, risers, fallers, market_stats,
-			industry_breakdown, published_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
-		ON CONFLICT (week_slug) DO UPDATE SET
-			report_date = EXCLUDED.report_date,
-			previous_date = EXCLUDED.previous_date,
-			headline = EXCLUDED.headline,
-			summary = EXCLUDED.summary,
-			top_shorted = EXCLUDED.top_shorted,
-			risers = EXCLUDED.risers,
-			fallers = EXCLUDED.fallers,
-			market_stats = EXCLUDED.market_stats,
-			-- Enrichment is WARN-and-continue: a failed industry query yields a
-			-- NULL breakdown, which must never clobber a previously stored one.
-			industry_breakdown = COALESCE(EXCLUDED.industry_breakdown, weekly_reports.industry_breakdown),
-			published_at = NOW()
-	`
-
-	_, err := db.Exec(ctx, query,
-		weekSlug, data.ReportDate, data.PreviousDate, headline, summary,
-		string(`{}`), string(topJSON), string(risersJSON), string(fallersJSON), string(statsJSON),
-		marshalIndustryBreakdown(data),
-	)
-	return err
 }
 
 // marshalIndustryBreakdown returns the industry breakdown as a JSONB arg,

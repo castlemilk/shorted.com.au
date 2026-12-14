@@ -607,15 +607,19 @@ type LayoutImage struct {
 
 // DirectorTrade represents a director trade from the database
 type DirectorTrade struct {
-	ID              string
-	StockCode       string
-	DirectorName    string
-	TradeType       string
-	SharesTraded    int64
-	PricePerShare   *float64
-	TotalValue      *float64
-	TradeDate       string
-	AnnouncementURL *string
+	ID                string
+	StockCode         string
+	DirectorName      string
+	TradeType         string
+	SharesTraded      int64
+	PricePerShare     *float64
+	TotalValue        *float64
+	TradeDate         string
+	AnnouncementURL   *string
+	SecurityClass     string
+	ChangeDescription string
+	FilingID          string
+	FormPage          int32
 }
 
 // DividendRecord represents a dividend payment from the database

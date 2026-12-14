@@ -20,7 +20,7 @@ import Image from "next/image";
 import { useSession } from "next-auth/react";
 import { cn } from "~/@/lib/utils";
 import type { SubscriptionInfo } from "~/app/actions/subscription";
-import { planPrice } from "~/@/config/pricing";
+import { PLANS, planPrice } from "~/@/config/pricing";
 
 interface SubscriptionGateProps {
   subscription: SubscriptionInfo | null;
@@ -186,29 +186,25 @@ export function SubscriptionGate({
           </span>
         </div>
         <CardDescription>
-          Dedicated API plan for programmatic access. Premium subscribers can
-          create tokens here without a separate API subscription.
+          The plan for programmatic access. Premium subscribers can create
+          tokens here without it, at the lower Premium limits in the table
+          below.
         </CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-4">
-        <ul className="space-y-2 text-sm">
-          <li className="flex items-center gap-2">
-            <Check className="h-4 w-4 text-lime-700 dark:text-lime-300 shrink-0" />
-            <span>All API endpoints</span>
-          </li>
-          <li className="flex items-center gap-2">
-            <Check className="h-4 w-4 text-lime-700 dark:text-lime-300 shrink-0" />
-            <span>10,000 requests per day</span>
-          </li>
-          <li className="flex items-center gap-2">
-            <Check className="h-4 w-4 text-lime-700 dark:text-lime-300 shrink-0" />
-            <span>Token management</span>
-          </li>
-          <li className="flex items-center gap-2">
-            <Check className="h-4 w-4 text-lime-700 dark:text-lime-300 shrink-0" />
-            <span>Priority support</span>
-          </li>
+        {/*
+          The plan's own list, from config/pricing. This card once carried its
+          own copy and said "10,000 requests per day" for a plan enforced at
+          10,000 a month. Never restate a limit here.
+        */}
+        <ul className="space-y-2 text-sm" data-testid="api-access-plan-features">
+          {PLANS.apiAccess.features.map((feature) => (
+            <li key={feature} className="flex items-start gap-2">
+              <Check className="mt-0.5 h-4 w-4 text-lime-700 dark:text-lime-300 shrink-0" />
+              <span>{feature}</span>
+            </li>
+          ))}
         </ul>
 
         <Button

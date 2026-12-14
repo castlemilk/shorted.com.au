@@ -33,6 +33,9 @@ const HUBS = [
   "scans/[slug]/page.tsx",
   "battlegrounds/page.tsx",
   "statistics/page.tsx",
+  "pulse/page.tsx",
+  "calculators/page.tsx",
+  "templates/page.tsx",
   // Its ?price=&state= prefill is read in the browser (calculator-prefill.tsx).
   "housing/calculators/page.tsx",
   // The ownership section: the hub, its dynamic pages (institution, register, fund), and the
