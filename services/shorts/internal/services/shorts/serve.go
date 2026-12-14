@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -115,6 +116,33 @@ func writeJobRunError(w http.ResponseWriter, status int, code, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": code, "message": message})
+}
+
+type adminJobsResponse struct {
+	Jobs       []jobmonitor.JobStatus `json:"jobs"`
+	Stale      bool                   `json:"stale"`
+	Incomplete bool                   `json:"incomplete"`
+	Notes      []string               `json:"notes"`
+}
+
+// newAdminJobsResponse keeps independent crawl read failures visible without
+// discarding other GCP rows or changing the collector's stale-data signal.
+// The returned jobs slice is fresh so later enrichment cannot mutate the
+// collector's cached slice. Raw store errors remain server-side log detail.
+func newAdminJobsResponse(jobs, crawlJobs []jobmonitor.JobStatus, stale bool, crawlErr error) adminJobsResponse {
+	merged := make([]jobmonitor.JobStatus, 0, len(jobs)+len(crawlJobs))
+	merged = append(merged, jobs...)
+	merged = append(merged, crawlJobs...)
+	response := adminJobsResponse{
+		Jobs:       merged,
+		Stale:      stale,
+		Incomplete: crawlErr != nil,
+		Notes:      []string{},
+	}
+	if crawlErr != nil {
+		response.Notes = append(response.Notes, crawlStatusReadFailureNote)
+	}
+	return response
 }
 
 // envOr returns the value of the environment variable named by key, or
@@ -292,14 +320,19 @@ func (s *ShortsServer) Serve(ctx context.Context, logger *log.Logger, address st
 	// One Firebase reader for the admin MCP server. Nil without INTERNAL_SERVICE_SECRET,
 	// which keeps the smoke test's refusal. The verified-address rule is
 	// verifiedAccountEmail (firebase_users.go), kept for reuse by the public alerts tools.
+	adminSource := newAdminMCPSource(s, firebaseUsers)
 	adminMCPHandler := mcpauth.RequireBearerToken(
 		mcp.NewTokenVerifier(s.tokenService, mcp.AdminResourceURI(apiBaseURL)),
 		mcp.AdminBearerTokenOptions(apiBaseURL),
-	)(mcp.RequireAdmin(adminCheck)(mcp.AdminHandler(newAdminMCPSource(s, firebaseUsers))))
+	)(mcp.RequireAdmin(adminCheck)(mcp.AdminHandler(adminSource)))
 	mcp.RegisterIconHandlers(mux)
 	mux.Handle("/mcp/admin", adminMCPHandler)
 	mux.Handle("/mcp/admin/", adminMCPHandler)
 	mux.Handle(mcp.AdminProtectedResourceMetadataPath, mcp.AdminProtectedResourceMetadataHandler(apiBaseURL))
+
+	// The same canonical source builder, but no OAuth identity: this fixed read
+	// is authenticated by the internal service secret, not a Firebase user.
+	registerHousingCrawlAdminRoute(mux, adminSource, time.Now, os.Getenv)
 
 	// RFC 9728 protected resource metadata. This is the document the
 	// WWW-Authenticate challenge points at, and the first thing an MCP client
@@ -990,34 +1023,18 @@ func (s *ShortsServer) Serve(ctx context.Context, logger *log.Logger, address st
 		// Merge in the Mac-based residential-crawl health records (migration 000089).
 		// jobmonitor.Collect() is GCP-only (Cloud Run + Cloud Scheduler) and cannot
 		// observe the crawl, which runs on a residential Mac — so these rows come from
-		// the DB. Best-effort: a read failure omits them rather than failing the whole
-		// endpoint. Appended after the GCP jobs (frontend highlights critical rows).
-		// Build a FRESH slice rather than appending onto `jobs` — the collector may
-		// return its internal cached slice, and appending into spare capacity would
-		// corrupt that cache for other requests.
-		if crawlJobs := s.crawlJobStatuses(); len(crawlJobs) > 0 {
-			merged := make([]jobmonitor.JobStatus, 0, len(jobs)+len(crawlJobs))
-			merged = append(merged, jobs...)
-			merged = append(merged, crawlJobs...)
-			jobs = merged
-		} else {
-			// Still copy before mutating: applySyncStatusDetail writes into the
-			// slice, and `jobs` may be the collector's internal cached slice.
-			jobs = append([]jobmonitor.JobStatus(nil), jobs...)
-		}
+		// the DB. A read failure keeps the other jobs but marks the response incomplete
+		// with a fixed note instead of silently presenting an empty crawl fleet.
+		crawlJobs, crawlErr := s.crawlJobStatuses()
+		response := newAdminJobsResponse(jobs, crawlJobs, stale, crawlErr)
 
 		// Fold the sync_status row into the shorts-data-sync entry. Cloud Run only
 		// knows the container exited 0; sync_status knows whether it wrote anything
 		// — the difference is the "exit 0 but did nothing" failure class.
-		jobs = applySyncStatusDetail(jobs, s.syncStatusDetail(), time.Now().UTC())
-
-		type Response struct {
-			Jobs  []jobmonitor.JobStatus `json:"jobs"`
-			Stale bool                   `json:"stale"`
-		}
+		response.Jobs = applySyncStatusDetail(response.Jobs, s.syncStatusDetail(), time.Now().UTC())
 
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(Response{Jobs: jobs, Stale: stale}); err != nil {
+		if err := json.NewEncoder(w).Encode(response); err != nil {
 			logger.Errorf("Error encoding job status response: %v", err)
 			return
 		}
@@ -1039,19 +1056,8 @@ func (s *ShortsServer) Serve(ctx context.Context, logger *log.Logger, address st
 	// validated slug; the caller never supplies content. See news_publish.go.
 	mux.HandleFunc("/api/admin/news/publish", newsPublishAuthMiddleware(adminNewsPublishHandler(logger, s.jobsCollector)))
 
-	// Admin: list broadcasts
-	mux.HandleFunc("/api/admin/broadcasts", adminAuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
-		items, err := s.store.ListBroadcasts(50)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		if items == nil {
-			items = []shortsstore.Broadcast{}
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(items)
-	}))
+	// Admin: list broadcasts (GET) or stage a draft for human review (POST — never auto-sends)
+	mux.HandleFunc("/api/admin/broadcasts", adminAuthMiddleware(adminBroadcastsHandler(s.store)))
 
 	// Admin: send a broadcast — POST /api/admin/broadcasts/send?id=UUID
 	mux.HandleFunc("/api/admin/broadcasts/send", adminAuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
@@ -1093,7 +1099,7 @@ func (s *ShortsServer) Serve(ctx context.Context, logger *log.Logger, address st
 			}
 			var recip *broadcast.Recipient
 			for _, su := range subs {
-				if su.Email == to {
+				if strings.EqualFold(strings.TrimSpace(su.Email), strings.TrimSpace(to)) {
 					recip = &broadcast.Recipient{ID: su.ID, Email: su.Email}
 					break
 				}

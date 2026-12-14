@@ -212,6 +212,10 @@ jobs:
     # 300: uploads leave from a 25 Mbps line, and a run that has to upload every
     # heavy layer (an empty layer cache) needs more than the old 150.
     timeout-minutes: 300
+    outputs:
+      # {"<image>": "sha256:..."} for every image now under the release tag,
+      # built or reused. terraform-apply deploys by these digests.
+      digests: ${{ steps.digests.outputs.digests }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -245,8 +249,42 @@ jobs:
       # enrichment images separate from the other builds: running everything at
       # once approached the runner's 16 GiB VM limit and lost the job result twice.
       # Image names, tags and all release gates remain unchanged.
+      # The Go binaries are compiled here, on the runner, where the Go build
+      # cache is warm, and handed to Docker as the `prebuilt` build context
+      # (docker-bake.hcl GO_PREBUILT). Inside Docker the same compile started
+      # from an empty cache on every deploy. Same script as the Dockerfile's
+      # own builder stage: services/build-binaries.sh.
+      - name: Install verified Go in this job
+        run: bash scripts/ci/install-release-go.sh
+
+      - name: Compile the Go binaries
+        env:
+          STEALTH_PAT: ${{ secrets.STEALTH_PAT }}
+          GOTOOLCHAIN: local
+        run: |
+          set -euo pipefail
+          # The private module's token is in git's configuration only for the
+          # length of this step.
+          trap 'git config --global --unset-all url."https://x-access-token:${STEALTH_PAT}@github.com/skunkworq/".insteadOf || true' EXIT
+          git config --global url."https://x-access-token:${STEALTH_PAT}@github.com/skunkworq/".insteadOf "https://github.com/skunkworq/"
+          rm -rf .go-prebuilt
+          (cd services && ./build-binaries.sh ../.go-prebuilt/out)
+          ls -l .go-prebuilt/out
+
+      - name: Time one request to the registry
+        run: |
+          # How long one unauthenticated request to the registry takes from
+          # this runner, over each address family. No credential is sent; the
+          # answer is a 401. A slow or failing family shows here.
+          for family in 4 6; do
+            curl -sS -o /dev/null --max-time 20 -"$family" \
+              -w "publication registry-probe family=$family dns=%{time_namelookup}s connect=%{time_connect}s tls=%{time_appconnect}s total=%{time_total}s status=%{http_code}\n" \
+              "https://${ARTIFACT_REGISTRY}/v2/" 2>/dev/null || echo "publication registry-probe family=$family failed"
+          done
+
       - name: Build and push all images
         env:
+          GO_PREBUILT: .go-prebuilt
           REGISTRY: ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted
           IMAGE_TAG: ${{ needs.determine-environment.outputs.image-tag }}
           PLATFORM: linux/amd64
@@ -256,8 +294,31 @@ jobs:
           # One batch's bake may take two hours: the browser batch's upload
           # alone passed the script's default hour on 2026-12-02.
           PUBLISH_BATCH_TIMEOUT_SECONDS: "7200"
+          # An image whose inputs (its bake definition and the git tree of its
+          # build contexts) match one already published this ISO week is not
+          # built again: its release tag is pointed at that image in the
+          # registry (scripts/ci/publish-images.py, "Reuse").
+          PUBLISH_REUSE: "1"
+          # One access token for the registry lookups and re-tags, in place of
+          # a gcloud start per call (publish-images.py, "A registry token").
+          PUBLISH_REGISTRY_TOKEN: "1"
+          # Lookups and re-tags are asked of the registry's API directly with
+          # that token; anything that is not a plain answer goes through
+          # imagetools as before (publish-images.py, "over the registry's own
+          # API"). Remove this line to use imagetools for every call.
+          PUBLISH_REGISTRY_HTTP: "1"
+          PUBLISH_DIGESTS_FILE: ${{ runner.temp }}/image-digests.json
           STEALTH_PAT: ${{ secrets.STEALTH_PAT }}
         run: python3 scripts/ci/publish-images.py go-core go-browser enrichment-processor python node-images
+
+      - name: Record the published image digests
+        id: digests
+        env:
+          PUBLISH_DIGESTS_FILE: ${{ runner.temp }}/image-digests.json
+        run: |
+          set -euo pipefail
+          test -s "$PUBLISH_DIGESTS_FILE"
+          printf 'digests=%s\n' "$(tr -d '\n' < "$PUBLISH_DIGESTS_FILE")" >> "$GITHUB_OUTPUT"
 
   # Same images, second home: rigs pull task images from the Cuttlefish
   # registry with their control-plane token, so nothing on a rig needs a cloud
@@ -323,13 +384,13 @@ jobs:
           esac
 
   terraform-plan:
-    needs: [determine-environment, build-images]
-    # Run even when production image builds are skipped for a pull request
-    if: |
-      always() &&
-      needs.determine-environment.result == 'success' &&
-      (needs.build-images.result == 'success' ||
-      (github.event_name == 'pull_request' && needs.build-images.result == 'skipped'))
+    # Not after build-images: a plan reads the image tag, never the images, so
+    # it runs beside the build. In series it added its whole length (2 to 5
+    # minutes) to every deploy, between the build and the apply, to gate an
+    # apply that makes and checks its own fresh plan anyway. terraform-apply
+    # still needs both this job and build-images to succeed.
+    needs: determine-environment
+    if: needs.determine-environment.result == 'success'
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 150
     # dedupes runs of the same ref, so two PRs (or a PR + a push to main)
@@ -1128,10 +1189,10 @@ jobs:
             # strictly worse than a deploy that ships with yesterday's records.
             #
             # So the ingest is best-effort and its failure is surfaced as a
-            # warning in the job summary rather than an exit code. It stays here
-            # (instead of moving to a schedule) only because the empty-table
-            # bootstrap case wants to run right after the migrations that create
-            # those tables.
+            # warning in the job summary rather than an exit code. It runs here
+            # only for the empty-table bootstrap, which wants to run right after
+            # the migrations that create those tables. Refreshing tables that
+            # already hold data is the scheduled collector's work.
             run_influence_ingest() {
               local mode="$1" why="$2"
               echo "$why"
@@ -1154,7 +1215,12 @@ jobs:
             if [ "${TAX_ROWS:-0}" = "0" ]; then
               run_influence_ingest all "corporate_tax is empty; bootstrapping ATO corporate-tax data."
             else
-              run_influence_ingest public-records "corporate_tax already has ${TAX_ROWS} rows; refreshing public industry intelligence records."
+              # Not refreshed here. Until 2026-12-05 every deploy re-read
+              # AusTender, the AEC returns, the ATO records and the rest
+              # (`-mode public-records`): 73 of this step's 94 seconds, in the
+              # middle of terraform-apply, for records the monthly
+              # influence-collector job (`influence -mode all`, the 5th) keeps.
+              echo "corporate_tax already has ${TAX_ROWS} rows; the monthly influence-collector job refreshes the public records, not the deploy."
             fi
             exit 0
           fi
@@ -1223,6 +1289,9 @@ jobs:
           TF_VAR_alert_recipient_email: ${{ secrets.ALERT_RECIPIENT_EMAIL }}
           TF_VAR_rate_limit_testing_bypass_secret: ${{ secrets.CLOUDFLARE_TESTING_BYPASS_SECRET }}
           TF_VAR_rate_limit_ssr_bypass_secret: ${{ secrets.CLOUDFLARE_SSR_BYPASS_SECRET }}
+          REGISTRY: ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted
+          IMAGE_TAG: ${{ needs.determine-environment.outputs.image-tag }}
+          IMAGE_DIGESTS: ${{ needs.build-images.outputs.digests }}
         run: |
           { set +x; } 2>/dev/null
           set -euo pipefail
@@ -1230,6 +1299,15 @@ jobs:
           umask 077
           plan_dir=$(mktemp -d)
           trap 'rm -rf -- "$plan_dir"' EXIT
+          # Deploy by digest. build-images reports the digest of every image
+          # it published; this file sets each image variable to
+          # <image>@<digest>, and because it is passed after the tag `-var`
+          # lines below it overrides them. An image that did not change keeps
+          # its digest, so Terraform changes nothing for it and Cloud Run rolls
+          # no revision. If the job output did not arrive, the script reads the
+          # digests from the registry; if it cannot get all of them it fails
+          # here, before any plan. There is no deploy by tag.
+          python3 "$GITHUB_WORKSPACE/scripts/ci/release-image-digests.py" tfvars "$plan_dir/image-digests.tfvars.json"
           # Save a fresh, refreshed plan using the same release inputs. Neither
           # the plan nor its JSON/logs may be uploaded or printed.
           if ! terraform plan -input=false -out="$plan_dir/release.tfplan" \
@@ -1248,6 +1326,7 @@ jobs:
             -var="report_extractor_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/report-extractor:${{ needs.determine-environment.outputs.image-tag }}" \
             -var="take_writer_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/take-writer:${{ needs.determine-environment.outputs.image-tag }}" \
             -var="image_tag=${{ needs.determine-environment.outputs.image-tag }}" \
+            -var-file="$plan_dir/image-digests.tfvars.json" \
             >"$plan_dir/plan.log" 2>&1; then
             echo "::error::Release planning failed; apply blocked. Reproduce privately for diagnostics."
             exit 1
@@ -1311,48 +1390,20 @@ jobs:
         env:
           GCP_REGION: ${{ env.GCP_REGION }}
           EXPECTED_TAG: ${{ needs.determine-environment.outputs.image-tag }}
+          IMAGE_DIGESTS: ${{ needs.build-images.outputs.digests }}
         run: |
           set -uo pipefail
-          # Use the same tag as the image builds and Terraform for every event.
-          want="$EXPECTED_TAG"
-          echo "expecting image tag: $want"
-
-          registry="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/shorted/"
-          drift=0
-          checked=0
-          while read -r name image; do
-            [ -n "$name" ] || continue
-            checked=$((checked + 1))
-            case "$image" in
-              "$registry"*) ;;
-              *) echo "  skip $name (image not from this repo: ${image%%:*})"; continue ;;
-            esac
-            tag="${image##*:}"
-            if [ "$tag" = "$want" ]; then
-              echo "  ok   $name -> $tag"
-            else
-              echo "::error::$name is serving image tag '$tag' but this deploy is '$want' — the rollout did not take effect"
-              drift=1
-            fi
-          done < <(gcloud run services list \
-                     --project "$GCP_PROJECT_ID" --region "$GCP_REGION" \
-                     --format='value(metadata.name,spec.template.spec.containers[0].image)' 2>/dev/null)
-
-          # A loop that inspected nothing reports success, which is how a broken
-          # gcloud invocation (wrong field path, expired credentials, a renamed
-          # flag) turns into a green tick that checked zero services. Caught
-          # exactly that while developing this step: an auth failure printed
-          # nothing, the loop ran zero times, and it passed.
-          if [ "$checked" -eq 0 ]; then
-            echo "::error::inspected 0 services — the gcloud query returned nothing, so this assertion proved nothing. Treating as a failure rather than a pass."
-            exit 1
-          fi
-
-          if [ "$drift" -ne 0 ]; then
-            echo "::error::at least one service is not running this commit's image. A green deploy that rolled nothing is the failure mode this check exists for."
-            exit 1
-          fi
-          echo "all $checked repo-built services are running $want"
+          # Every service built from this repository must be running exactly
+          # what this deploy applied: the digest build-images published for
+          # its image, or, for the API, this deploy's tag. The comparison, and
+          # the rule that a query returning no services is a failure, live in
+          # scripts/ci/release-image-digests.py, which gets the digests the
+          # same way the apply did.
+          gcloud run services list \
+            --project "$GCP_PROJECT_ID" --region "$GCP_REGION" \
+            --format='value(metadata.name,spec.template.spec.containers[0].image)' 2>/dev/null |
+            REGISTRY="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/shorted" IMAGE_TAG="$EXPECTED_TAG" \
+              python3 "${GITHUB_WORKSPACE:-.}/scripts/ci/release-image-digests.py" check
 
       - name: Enforce minScale=0 on all services
         env:
@@ -1978,12 +2029,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
 
-      - name: Setup Go
-        # v6.5.0, not v6: see go-quality.yml.
-        uses: actions/setup-go@v6.5.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
+      # The shared runner tool cache can hold an incomplete Go (on 2026-12-05
+      # this job failed with "open .../hostedtoolcache/go/1.27.4/arm64/src/
+      # io/ioutil/ioutil.go: no such file or directory"). The verified
+      # official archive is installed for this job alone.
+      - name: Install verified Go in this job
+        shell: bash
+        run: bash scripts/ci/install-release-go.sh
 
       # `node --test` below runs on the runner itself, and the runner image is
       # not a contract — these are hand-built containers on one Mac. This step

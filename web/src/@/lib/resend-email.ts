@@ -17,8 +17,10 @@ const SEND_TIMEOUT_MS = 5_000;
 export interface CustomerEmail {
   to: string;
   subject: string;
-  /** Plain text only. */
+  /** Plain text body (always included for deliverability and text-only clients). */
   text: string;
+  /** Optional rendered HTML body for rich digest / marketing previews. */
+  html?: string;
 }
 
 export async function sendResendEmail(
@@ -45,6 +47,7 @@ export async function sendResendEmail(
         to: [email.to],
         subject: email.subject,
         text: email.text,
+        ...(email.html ? { html: email.html } : {}),
       }),
       signal: controller.signal,
     });

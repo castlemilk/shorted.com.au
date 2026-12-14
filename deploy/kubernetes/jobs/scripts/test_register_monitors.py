@@ -29,6 +29,7 @@ class DesiredMonitors(unittest.TestCase):
         # drop-index: 14400s x 3 attempts + 300 = the Job's activeDeadlineSeconds.
         m = self.want["house-price-collector-drop-index"]
         self.assertEqual(m["maxRuntimeSeconds"], 14400 * 3 + 300 + VALUES["monitoring"]["maxRuntimeSlackSeconds"])
+        self.assertEqual(self.want["shorted-strategies-backtest"]["maxRuntimeSeconds"], 5400 + 3900 + VALUES["monitoring"]["maxRuntimeSlackSeconds"])
         # extractors never retry: one attempt.
         self.assertEqual(self.want["director-trade-extractor"]["maxRuntimeSeconds"], 3600 + 300 + 900)
 
@@ -41,6 +42,12 @@ class DesiredMonitors(unittest.TestCase):
     def test_schedules_are_utc_cron(self):
         m = self.want["shorted-news-cluster"]
         self.assertEqual(m["schedule"], {"cronExpression": "30 */2 * * *", "timezone": "UTC"})
+
+    def test_local_time_schedules_follow_daylight_saving(self):
+        self.assertEqual(self.want["shorts-data-sync-poll"]["schedule"],
+                         {"cronExpression": "32,37,47 11 * * 1-5", "timezone": "Australia/Sydney"})
+        self.assertEqual(self.want["house-price-collector-council-regional-backup"]["schedule"],
+                         {"cronExpression": "15 13 * * *", "timezone": "Australia/Melbourne"})
 
     def test_heartbeat_tolerates_one_dropped_ping(self):
         hb = self.want[rm.HEARTBEAT_KEY]

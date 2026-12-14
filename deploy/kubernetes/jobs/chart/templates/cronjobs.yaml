@@ -26,7 +26,7 @@ metadata:
     shorted.com.au/suspend-reason: {{ ternary "live" (ternary "suspendAll=true" "not in values.enabled" $root.Values.suspendAll) $live | quote }}
 spec:
   schedule: {{ $job.schedule | required (printf "jobs.%s.schedule is required" $name) | quote }}
-  timeZone: {{ $d.timeZone }}
+  timeZone: {{ $job.timeZone | default $d.timeZone | quote }}
   suspend: {{ not $live }}
   concurrencyPolicy: {{ $d.concurrencyPolicy }}
   startingDeadlineSeconds: {{ $d.startingDeadlineSeconds }}
@@ -49,10 +49,8 @@ spec:
       completions: 1
       parallelism: 1
       backoffLimitPerIndex: {{ $retries }}
-      # Whole-run ceiling across every attempt (the per-attempt limit is the pod
-      # activeDeadlineSeconds below), so a crash-looping run cannot outlive
-      # timeout × attempts.
-      activeDeadlineSeconds: {{ add (mul $timeout (add $retries 1)) 300 }}
+      # Waiting for a node consumes the Job deadline before the pod's runtime starts.
+      activeDeadlineSeconds: {{ add (mul $timeout (add $retries 1)) (int (dig "schedulingGraceSeconds" 300 $job)) }}
       template:
         metadata:
           labels:

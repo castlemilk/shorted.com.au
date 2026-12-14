@@ -154,12 +154,22 @@ type RigResources struct {
 // HousingCrawl is a rig's housing crawl heartbeat (domain.HousingCrawlHeartbeat). Circuit is not
 // decoded: the tools report portals, not breaker internals.
 type HousingCrawl struct {
-	State    string                `json:"state"`
-	Env      *CrawlEnv             `json:"env"`
-	Portals  []Portal              `json:"portals"`
-	InFlight *InFlight             `json:"in_flight"`
-	Jobs     map[string]DrainSched `json:"jobs"`
-	Ingest   IngestInfo            `json:"ingest"`
+	State     string                `json:"state"`
+	Collector *CollectorInfo        `json:"collector"`
+	Env       *CrawlEnv             `json:"env"`
+	Portals   []Portal              `json:"portals"`
+	InFlight  *InFlight             `json:"in_flight"`
+	Jobs      map[string]DrainSched `json:"jobs"`
+	Ingest    IngestInfo            `json:"ingest"`
+}
+
+// CollectorInfo is the collector build and drift self-report. Modified and Drift are optional on
+// older rigs; a nil Modified is unknown, not an unmodified build.
+type CollectorInfo struct {
+	Revision   string `json:"revision"`
+	Modified   *bool  `json:"modified"`
+	AppVersion string `json:"app_version"`
+	Drift      string `json:"drift"`
 }
 
 // CrawlEnv is the rig's Chrome and driver versions.
@@ -213,6 +223,7 @@ type DrainRun struct {
 	Outcome    string     `json:"outcome"`
 	ExitCode   int        `json:"exit_code"`
 	FinishedAt *time.Time `json:"finished_at"`
+	DryRun     *bool      `json:"dry_run"`
 	Counts     Counts     `json:"counts"`
 	Alarm      string     `json:"alarm"`
 }

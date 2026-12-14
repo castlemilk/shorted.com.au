@@ -40,6 +40,13 @@ variable "LAYER_CACHE" {
   default = ""
 }
 
+# Set by the deploy to a directory holding out/<binary> for every Go binary,
+# built on the runner by services/build-binaries.sh. Empty (the default): the
+# Dockerfile's own builder stage compiles them.
+variable "GO_PREBUILT" {
+  default = ""
+}
+
 function "cache_from" {
   params = [name]
   result = LAYER_CACHE == "" ? [] : ["type=registry,ref=${REGISTRY}/${name}:buildcache"]
@@ -116,6 +123,8 @@ target "_go" {
   dockerfile = "images.Dockerfile"
   platforms  = [PLATFORM]
   secret     = ["id=github_token,env=STEALTH_PAT"]
+  args       = { BINARIES = GO_PREBUILT == "" ? "builder" : "prebuilt" }
+  contexts   = GO_PREBUILT == "" ? {} : { prebuilt = GO_PREBUILT }
 }
 
 target "shorted-jobs" {

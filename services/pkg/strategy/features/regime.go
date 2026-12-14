@@ -29,7 +29,8 @@ const (
 // not trade on D, AsOf is that earlier date.
 func Regime(xjo []IndexBar, D civil.Date) engine.Regime {
 	from := windowStart(D, regimeHistoryDays)
-	w := make([]pt, 0, len(xjo))
+	// At most one daily index bar normally contributes per calendar day.
+	w := make([]pt, 0, min(len(xjo), regimeHistoryDays+1))
 	for i := range xjo {
 		b := &xjo[i]
 		if b.Date.Before(from) || b.Date.After(D) || !indexUsable(b.Close) {

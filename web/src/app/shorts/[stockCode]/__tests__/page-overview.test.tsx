@@ -177,9 +177,8 @@ describe("the stock Overview's own blocks: the chart, the About card and the sig
     expect(prose).toHaveTextContent(
       "BHP Group (ASX:BHP) has 1.20% of its shares on issue reported as short positions in the latest ASIC report.",
     );
-    expect(prose).toHaveTextContent(
-      "Over the past 30 days that figure has risen 0.42 percentage points.",
-    );
+    // No dated observation accompanied the fallback level.
+    expect(prose).not.toHaveTextContent("Over the past 30 days");
     expect(prose).toHaveTextContent("BHP is classified in the Materials industry.");
 
     const chips = within(card).getByTestId("theme-chips");
@@ -251,6 +250,7 @@ describe("the stock Overview's own blocks: the chart, the About card and the sig
     const dataset = Array.from(container.querySelectorAll('script[type="application/ld+json"]'))
       .map((script) => JSON.parse(script.innerHTML) as Record<string, unknown>)
       .find((json) => json["@type"] === "Dataset");
+    expect(dataset).not.toHaveProperty("license");
     const measured = (dataset?.variableMeasured ?? []) as Array<Record<string, unknown>>;
     expect(measured.find((v) => v.name === "percentShort")).not.toHaveProperty("value");
     expect(measured.find((v) => v.name === "reportedShortPositions")).toMatchObject({ value: 164 });

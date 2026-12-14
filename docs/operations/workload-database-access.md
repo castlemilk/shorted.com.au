@@ -7,6 +7,7 @@ The Kubernetes chart's `scopedDatabaseJobs` list selects a separate database log
 | shorted-alerts | shorted_job_alerts | Read monitors, lock them during evaluation, write delivery events and evaluator state |
 | shorted-economy | shorted_job_economy | Import economic observations, source descriptions and correlations |
 | shorted-index-sync | shorted_job_index_sync | Read the index registry and reconcile index price windows |
+| house-price-collector-freshness | shorted_job_housing_freshness | Read suburb coverage, last sightings and price-event counts |
 | shorted-key-metrics | shorted_job_key_metrics | Read stock codes and update the two key-metrics columns |
 | shorted-news | shorted_job_news | Ingest articles, cluster coverage and store article embeddings |
 | shorted-news-backfill-images | shorted_job_news_images | Read candidates and update image fields |
@@ -21,7 +22,7 @@ The Cloud Run economy and index jobs use the same logical identities as their Ku
 
 ## Provisioning and rotation
 
-1. On a fresh database, run each of `scripts/database/workloads/scheduled.sql`, `collectors.sql` and `services-and-replay.sql` once with `psql -X -1 -v ON_ERROR_STOP=1 -f` as the migration owner. The scripts deliberately fail on an existing role. Review the actual privileges and any changes to the schema before applying incremental grants.
+1. On a fresh database, run each of `scripts/database/workloads/scheduled.sql`, `collectors.sql`, `services-and-replay.sql` and `housing-freshness.sql` once with `psql -X -1 -v ON_ERROR_STOP=1 -f` as the migration owner. The scripts deliberately fail on an existing role. Review the actual privileges and any changes to the schema before applying incremental grants.
 2. Generate an independent random password per login. Store the DSN in the intended Kubernetes Secret and, for the Cloud Run consumers listed here, in the corresponding Secret Manager secret. Specify the pooler username as `<login>.<project-ref>`, `sslmode=verify-full` and `sslrootcert=/var/run/shorted-postgres/ca.crt`. Deliver values on standard input or via the secret-store API. Use the trusted public CA distributed with the production deployment. Keep credentials out of command arguments, logs, Git and last-applied annotations.
 3. Set the login password via a SCRAM verifier or psql's interactive password command and enable LOGIN. Confirm the actual pooler login, the certificate and hostname, and effective privileges. Execute the matching check SQL as a migration operator using temporary role membership in a transaction and roll it back. An EXPLAIN on a write confirms planning and access. Test actual writes against a disposable database.
 4. Validate the normal entry point using read-only modes where available. Ownership requires the image with the RLS-compatible batched inserts. A snapshot replacement and its holdings stay in one transaction, including when a later insert batch fails. A migration or owner password must never become the runtime fallback for a denied query.

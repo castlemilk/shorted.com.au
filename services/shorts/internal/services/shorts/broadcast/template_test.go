@@ -43,10 +43,10 @@ func TestRenderDarkShellRobustness(t *testing.T) {
 	// the inner container must carry its own light text colour.
 	html := RenderHTML("https://shorted.com.au", "T", "<p>b</p>", "u")
 	for _, want := range []string{
-		`bgcolor="#0b0f16"`, // full-width dark canvas table
+		`bgcolor="#0d0d0d"`, // full-width Melbourne Terminal dark canvas table
 		`<!--[if mso]>`,     // Outlook ghost table opens
 		`width="600"`,       // fixed width for the Word engine
-		`max-width:600px;margin:0 auto;padding:24px;color:#e7edf5`, // inner div carries colour
+		`max-width:600px;margin:0 auto;padding:28px 24px;color:#e8deb5;text-align:left`, // inner div carries warm sand ink
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("shell missing %q", want)

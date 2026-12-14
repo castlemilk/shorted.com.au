@@ -112,7 +112,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
         ? `${descName} short selling data from official ASIC reports.`
         : stale && dateStr
           ? `${descName} last appeared in ASIC's short position report on ${dateStr}, at ${pct}% short.`
-          : `${descName} short interest is ${pct}%${dateStr ? ` as of ${dateStr}` : ""}${thirtyDayChangeClause(series)}.`;
+          : `${descName} short interest is ${pct}%${dateStr ? ` as of ${dateStr}` : ""}${observation ? thirtyDayChangeClause(series, code) : ""}.`;
       const industry = industryLabel(stock.industry);
       const industryInfo = industry ? ` Industry: ${industry}.` : "";
       description = stale
@@ -386,7 +386,6 @@ const Page = async ({ params }: PageProps) => {
               ...(sharesOnIssue !== undefined ? { value: sharesOnIssue } : {}),
             },
           ],
-          license: "https://creativecommons.org/licenses/by/4.0/",
           about: {
             "@type": "Corporation",
             name: companyName,
@@ -517,7 +516,10 @@ const Page = async ({ params }: PageProps) => {
             shortPct={shortPct}
             shortPositions={shortPositions}
             asOfClause={asOfClause}
-            deltas={deltas}
+            deltas={observation ? deltas : {
+              change7d: null, change30d: null, change90d: null,
+              peakPct: null, peakDate: null,
+            }}
           />
         </div>
         <StockThemeChips stockCode={stockCode} className="mt-3" />

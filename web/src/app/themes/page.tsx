@@ -78,6 +78,7 @@ export default async function ThemesIndexPage() {
       <ItemListStructuredData
         name="ASX Stock Themes"
         description="Curated ASX stock baskets ranked by short interest, from official ASIC data."
+        itemType="WebPage"
         items={themes.map((theme) => ({
           name: theme.h1,
           url: `${siteConfig.url}/themes/${theme.slug}`,

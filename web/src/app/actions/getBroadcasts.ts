@@ -8,6 +8,8 @@ export interface Broadcast {
   id: string;
   type: string;
   subject: string;
+  htmlBody?: string;
+  textBody?: string;
   status: string;
   recipientCount: number;
   sourceRef: string;

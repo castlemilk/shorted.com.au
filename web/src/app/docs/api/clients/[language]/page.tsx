@@ -694,7 +694,7 @@ export default async function ClientGuidePage({
         <h2 className="text-2xl font-bold tracking-tight">Authentication</h2>
         <p className="text-muted-foreground">
           Include your API key in the <code className="text-xs bg-muted px-1 py-0.5 rounded">Authorization</code> header
-          as a Bearer token. Public endpoints work without authentication but have lower rate limits.
+          as a Bearer token. Section 13 of the terms of use requires a valid token for programmatic access.
         </p>
         <CodeBlock code={guide.authExample} language={lang} />
       </section>

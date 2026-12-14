@@ -210,7 +210,7 @@ func TestQueueLostAnswerRetriesWithANewAttemptAndKey(t *testing.T) {
 	}
 
 	ir2 := newStubIngestRound(crawlSinkIngest, ingestSrv.URL, bbSrv.URL, stubTokens("tok-2"), nil)
-	runStubRound(context.Background(), ir2, pagedFetcherFor(bondi.domainSearchURL(1), domainPageHTML([]string{"f", "g", "h", "i", "j"}, "2026")), stubListingsConfig())
+	runStubRound(context.Background(), ir2, pagedFetcherFor(domainSearchURL(bondi, 1), domainPageHTML([]string{"f", "g", "h", "i", "j"}, "2026")), stubListingsConfig())
 
 	_, terminal, attempts, submits = q.state()
 	if !terminal || attempts != 2 {
@@ -768,7 +768,7 @@ func TestBlockedSweepEmitsSuburbDoneOnceUnderASink(t *testing.T) {
 	rec := &recordingSink{}
 	lc.sink = rec
 	blocks := 0
-	if _, err := lc.crawlSuburbSource(context.Background(), nil, bondi, "domain", bondi.domainSearchURL, &blocks, time.Now()); err != nil {
+	if _, err := lc.crawlSuburbSource(context.Background(), nil, bondi, "domain", func(page int) string { return domainSearchURL(bondi, page) }, &blocks, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	tel.Close()
@@ -784,11 +784,11 @@ func TestBlockedSweepEmitsSuburbDoneOnceUnderASink(t *testing.T) {
 func TestSinkTelemetryCarriesNoListingEvents(t *testing.T) {
 	tel, path := telemetryToFile(t)
 	lc := testLC()
-	lc.fetcher = &pagedFetcher{pages: map[string]string{bondi.domainSearchURL(1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026")}}
+	lc.fetcher = &pagedFetcher{pages: map[string]string{domainSearchURL(bondi, 1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026")}}
 	lc.tel = tel
 	lc.sink = &recordingSink{}
 	blocks := 0
-	if _, err := lc.crawlSuburbSource(context.Background(), nil, bondi, "domain", bondi.domainSearchURL, &blocks, time.Now()); err != nil {
+	if _, err := lc.crawlSuburbSource(context.Background(), nil, bondi, "domain", func(page int) string { return domainSearchURL(bondi, page) }, &blocks, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	tel.Close()
@@ -809,11 +809,11 @@ func TestSinkDryRunPrintsNoListingRows(t *testing.T) {
 
 	lc := testLC()
 	lc.cfg.dryRun = true
-	lc.fetcher = &pagedFetcher{pages: map[string]string{bondi.domainSearchURL(1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026")}}
+	lc.fetcher = &pagedFetcher{pages: map[string]string{domainSearchURL(bondi, 1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026")}}
 	rec := &recordingSink{}
 	lc.sink = rec
 	blocks := 0
-	if _, err := lc.crawlSuburbSource(context.Background(), nil, bondi, "domain", bondi.domainSearchURL, &blocks, time.Now()); err != nil {
+	if _, err := lc.crawlSuburbSource(context.Background(), nil, bondi, "domain", func(page int) string { return domainSearchURL(bondi, page) }, &blocks, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(buf.String(), "[listings] DRY") {

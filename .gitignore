@@ -104,3 +104,6 @@ web/.ds-sync-next-image.tsx
 web/.ds-sync-tailwind.config.ts
 web/.ds-types/
 web/index.d.ts
+
+# Go binaries the deploy compiles on its runner (services/build-binaries.sh).
+/.go-prebuilt/

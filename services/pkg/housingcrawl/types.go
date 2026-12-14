@@ -57,6 +57,19 @@ type Target struct {
 	Display  string // "Bondi"
 	Postcode string // "2026"
 	State    string // "NSW"
+	Capital  string // GCCSA region_code: "1GSYD"
+	// Dwellings is an OPTIONAL coarse dwelling-count hint that softPageCap
+	// (crawl_listings.go) uses to size the per-suburb page cap when the
+	// portal's own PageMeta is unusable. 0 == unknown -> softPageCap falls
+	// back to the configured default cap. Populated for the whole catalog as
+	// DWELLING-EQUIVALENTS: ABS Census 2021 SAL population (prod
+	// suburb_demographics.population, matched on qualifier-stripped sal_name +
+	// state) divided by 2.4 (people per dwelling), because prod's
+	// dwelling_count column is NULL everywhere and softPageCap's tier
+	// thresholds are calibrated for dwelling counts — feeding raw population
+	// shifted ~half the catalog into the 2x tier. Regenerate the same way
+	// after a census refresh.
+	Dwellings int
 }
 
 // RegionCode is the listing foreign-key target for the suburb.

@@ -29,3 +29,20 @@ test("keeps rendered bytes when the encoder declines the dimensions", async () =
   const res = await compactSocialPng(new Response(new Uint8Array(png)));
   expect(Buffer.from(await res.arrayBuffer()).equals(png)).toBe(true);
 });
+
+test("serves the rendered card unchanged when sharp's native binary cannot load", async () => {
+  await jest.isolateModulesAsync(async () => {
+    jest.doMock("sharp", () => {
+      throw new Error('Could not load the "sharp" module using the linux-x64 runtime');
+    });
+    // Importing the helper must not throw: page renders import it.
+    const { compactSocialPng: compact } = await import("./compact-png");
+    const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
+    const res = await compact(new Response(png, { headers: { "content-type": "image/png", etag: '"old"' } }));
+    expect(res.status).toBe(200);
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(png);
+    expect(res.headers.get("content-length")).toBe(String(png.byteLength));
+    expect(res.headers.has("etag")).toBe(false);
+  });
+  jest.dontMock("sharp");
+});

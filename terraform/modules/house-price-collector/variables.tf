@@ -40,6 +40,17 @@ variable "official_max_failures" {
   }
 }
 
+variable "crawl_delta_ttl_hours" {
+  description = "Catalog freshness and delta-selection TTL in positive whole hours (CRAWL_DELTA_TTL_HOURS). Shared with the shorts API status read."
+  type        = number
+  default     = 24
+
+  validation {
+    condition     = var.crawl_delta_ttl_hours > 0 && floor(var.crawl_delta_ttl_hours) == var.crawl_delta_ttl_hours
+    error_message = "crawl_delta_ttl_hours must be a positive whole number of hours."
+  }
+}
+
 variable "revalidation_url" {
   description = <<-EOT
     Frontend on-demand revalidation endpoint, pinged after a crawl-driven MV
@@ -128,4 +139,10 @@ variable "ingest_dispatch_ttl" {
     condition     = can(regex("^[0-9]+(h|m|s)$", var.ingest_dispatch_ttl))
     error_message = "ingest_dispatch_ttl must be a Go duration in whole hours, minutes or seconds, such as 72h."
   }
+}
+
+variable "server_schedule_on_kubernetes" {
+  description = "Per-mode ownership of the server schedules. Existing emergency pause switches still take precedence."
+  type        = map(bool)
+  default     = {}
 }

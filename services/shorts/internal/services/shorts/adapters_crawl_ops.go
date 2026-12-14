@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/castlemilk/shorted.com.au/services/pkg/housingcrawl"
 	"github.com/castlemilk/shorted.com.au/services/shorts/internal/store/shorts"
 )
 
@@ -33,6 +34,40 @@ func (s *StoreAdapter) CrawlDispatchOpen(ctx context.Context) (int64, int64, err
 		return 0, 0, err
 	}
 	return c.CrawlDispatchOpen(ctx)
+}
+
+// crawlStatusStoreOf returns the separate bounded status view without adding its
+// methods to CrawlOpsAdminStore.
+func (s *StoreAdapter) crawlStatusStoreOf() (shorts.CrawlStatusAdminStore, error) {
+	c, ok := s.store.(shorts.CrawlStatusAdminStore)
+	if !ok {
+		return nil, fmt.Errorf("the store backend (%T) does not provide the housing crawl status", s.store)
+	}
+	return c, nil
+}
+
+func (s *StoreAdapter) CrawlCatalogFreshness(ctx context.Context) ([]housingcrawl.FreshnessRow, error) {
+	c, err := s.crawlStatusStoreOf()
+	if err != nil {
+		return nil, err
+	}
+	return c.CrawlCatalogFreshness(ctx)
+}
+
+func (s *StoreAdapter) CrawlDispatchStatus(ctx context.Context) (int64, int64, int64, error) {
+	c, err := s.crawlStatusStoreOf()
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	return c.CrawlDispatchStatus(ctx)
+}
+
+func (s *StoreAdapter) CrawlLatestAcceptedReceipt(ctx context.Context) (time.Time, bool, error) {
+	c, err := s.crawlStatusStoreOf()
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return c.CrawlLatestAcceptedReceipt(ctx)
 }
 
 func (s *StoreAdapter) CrawlReceiptGroups(ctx context.Context, since time.Time, rigSubject string, statuses []string) ([]shorts.CrawlReceiptGroup, error) {

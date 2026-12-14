@@ -19,6 +19,12 @@
 # `github_token` secret; a laptop can instead pass a local checkout as the
 # `stealth` build context (`--set '*.contexts.stealth=../stealth'`).
 
+# Where the final stages take their binaries from: the `builder` stage below
+# (the default), or `prebuilt`, a build context holding out/<binary> that the
+# deploy compiled on the runner with ./build-binaries.sh (docker-bake.hcl,
+# GO_PREBUILT). With `prebuilt` the builder stage is not built at all.
+ARG BINARIES=builder
+
 FROM scratch AS stealth
 
 FROM --platform=$BUILDPLATFORM golang:1.27.4 AS builder
@@ -32,6 +38,8 @@ COPY jobs/go.mod jobs/go.sum ./jobs/
 COPY asx-discovery/go.mod asx-discovery/go.sum ./asx-discovery/
 COPY market-data-sync/go.mod market-data-sync/go.sum ./market-data-sync/
 
+# The nested modules' pinned parent is for standalone builds. Both the
+# download and compile layers must resolve it to this Docker build's checkout.
 RUN --mount=type=cache,id=shorted-gomod,target=/go/pkg/mod \
     --mount=type=secret,id=github_token \
     --mount=type=bind,from=stealth,target=/stealth-src \
@@ -46,36 +54,21 @@ RUN --mount=type=cache,id=shorted-gomod,target=/go/pkg/mod \
     fi && \
     go mod download && \
     (cd jobs && go mod download) && \
-    (cd asx-discovery && go mod download) && \
-    (cd market-data-sync && go mod download) && \
+    for module in asx-discovery market-data-sync; do \
+      (cd "$module" && go mod edit -replace github.com/castlemilk/shorted.com.au/services=.. && go mod download) || exit 1; \
+    done && \
     rm -f ~/.gitconfig
 
 COPY . .
 RUN [ -f /tmp/go.mod.stealth ] && cp /tmp/go.mod.stealth go.mod || true
 RUN [ -f /tmp/jobs.go.mod.stealth ] && cp /tmp/jobs.go.mod.stealth jobs/go.mod || true
 
-# One compile. Root-module binaries share one build cache pass; `jobs` is its
-# own module; asx-discovery and market-data-sync build in a two-module
-# workspace with the root (they import ./pkg), exactly as their old Dockerfiles
-# did — one workspace at a time so neither sees the other's dependency set.
+# One compile, by the same script the deploy runs on its runner.
 RUN --mount=type=cache,id=shorted-gomod,target=/go/pkg/mod \
     --mount=type=cache,id=shorted-gobuild,target=/root/.cache/go-build \
-    set -eu; \
-    export CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH}; \
-    mkdir -p /out; \
-    go build -o /out/shorts-service ./shorts/cmd/server; \
-    go build -o /out/chat-service ./chat-service; \
-    go build -o /out/enrichment-processor ./enrichment-processor; \
-    go build -o /out/house-price-collector ./house-price-collector; \
-    go build -o /out/market-data ./market-data; \
-    go build -o /out/weekly-report-generator ./weekly-report-generator; \
-    (cd jobs && go build -o /out/shorted ./cmd/shorted); \
-    GOWORK=/app/go.work go work init . ./asx-discovery; \
-    (cd asx-discovery && GOWORK=/app/go.work go build -o /out/asx-discovery .); \
-    rm -f go.work go.work.sum; \
-    GOWORK=/app/go.work go work init . ./market-data-sync; \
-    (cd market-data-sync && GOWORK=/app/go.work go build -o /out/market-data-sync .); \
-    rm -f go.work go.work.sum
+    GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} ./build-binaries.sh /out
+
+FROM ${BINARIES} AS binaries
 
 # ---------------------------------------------------------------------------
 # Shared runtime layers for the two Playwright images. Built once, reused by
@@ -120,7 +113,7 @@ ENV DOWNLOAD_DIR=/tmp/asx-downloads
 
 # shorted-jobs — the jobs monolith (`shorted <job>`), Cloud Run Jobs + VKE.
 FROM gcr.io/distroless/static-debian12 AS shorted-jobs
-COPY --from=builder /out/shorted /shorted
+COPY --from=binaries /out/shorted /shorted
 ENTRYPOINT ["/shorted"]
 
 # shorted-jobs-browser — the same binary with Chromium for the browser jobs.
@@ -128,7 +121,12 @@ FROM playwright-base AS shorted-jobs-browser
 RUN PLAYWRIGHT_BROWSERS_PATH=/ms-playwright npx --yes playwright@1.61.1 install chromium \
     && { PLAYWRIGHT_BROWSERS_PATH=/ms-playwright npx --yes playwright@1.61.1 install-deps chromium || true; } \
     && rm -rf /root/.npm /root/.cache
-COPY --from=builder /out/shorted /shorted
+# --link: the binary is a layer of its own that does not depend on the layers
+# under it, so BuildKit does not have to download the 342 MB Chromium layer
+# from the registry cache to add it. Without it, every deploy that changed any
+# Go file spent about 3m50s of this batch on that download (the deploy line is
+# slow in both directions), to place one file at a path Chromium never touches.
+COPY --link --from=binaries /out/shorted /shorted
 ENTRYPOINT ["/shorted"]
 
 # shorts — the API (Connect-RPC + MCP). No Python: key metrics are refreshed by
@@ -136,7 +134,7 @@ ENTRYPOINT ["/shorted"]
 FROM alpine:3.19 AS shorts
 RUN apk --no-cache add ca-certificates
 WORKDIR /root/
-COPY --from=builder /out/shorts-service .
+COPY --from=binaries /out/shorts-service .
 EXPOSE 9091
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://localhost:9091/health || exit 1
@@ -144,30 +142,30 @@ CMD ["./shorts-service"]
 
 # chat-service — Gemini chat backend.
 FROM gcr.io/distroless/static-debian12:nonroot AS chat-service
-COPY --from=builder /out/chat-service /chat-service
+COPY --from=binaries /out/chat-service /chat-service
 EXPOSE 8080
 ENTRYPOINT ["/chat-service"]
 
 # house-price-collector — official housing ingest.
 FROM gcr.io/distroless/static-debian12 AS house-price-collector
-COPY --from=builder /out/house-price-collector /house-price-collector
+COPY --from=binaries /out/house-price-collector /house-price-collector
 ENTRYPOINT ["/house-price-collector"]
 
 # market-data / weekly-report-generator — previously built by ko. Same shape
 # as ko's output: a static nonroot base and the binary under /ko-app.
 FROM gcr.io/distroless/static-debian12:nonroot AS market-data
-COPY --from=builder /out/market-data /ko-app/market-data
+COPY --from=binaries /out/market-data /ko-app/market-data
 ENTRYPOINT ["/ko-app/market-data"]
 
 FROM gcr.io/distroless/static-debian12:nonroot AS weekly-report-generator
-COPY --from=builder /out/weekly-report-generator /ko-app/weekly-report-generator
+COPY --from=binaries /out/weekly-report-generator /ko-app/weekly-report-generator
 ENTRYPOINT ["/ko-app/weekly-report-generator"]
 
 # market-data-sync — legacy price sweep service (superseded by `shorted sync`).
 FROM alpine:3.19 AS market-data-sync
 RUN apk --no-cache add ca-certificates
 WORKDIR /app
-COPY --from=builder /out/market-data-sync .
+COPY --from=binaries /out/market-data-sync .
 ENV PORT=8080
 EXPOSE 8080
 CMD ["./market-data-sync"]
@@ -180,7 +178,9 @@ RUN --mount=type=bind,from=legacy-playwright-node,source=/usr/local/bin/node,tar
     && npx --yes playwright@1.57.0 install chromium \
     && { npx --yes playwright@1.57.0 install-deps chromium || true; } \
     && rm -rf /root/.npm /root/.cache
-COPY --from=builder /out/asx-discovery .
+# --link, for the same reason as shorted-jobs-browser. /app is the base's own
+# WORKDIR, a real directory, which is what --link requires of the destination.
+COPY --link --from=binaries /out/asx-discovery /app/asx-discovery
 CMD ["./asx-discovery"]
 
 # enrichment-processor — Go binary over a Python/ML runtime (rembg, easyocr).
@@ -240,8 +240,14 @@ RUN python -c "from rembg import remove; import numpy as np; from PIL import Ima
     && rm -rf /tmp/* /var/tmp/* /root/.cache/*
 RUN python -c "import easyocr; reader = easyocr.Reader(['en'])" \
     && rm -rf /tmp/* /var/tmp/* /root/.cache/*
-COPY --from=builder /out/enrichment-processor ./enrichment-processor
-COPY enrichment-processor/logo_processor.py .
+# --link on both: each file is a layer of its own that does not depend on the
+# layers under it, so BuildKit does not download the PyTorch, rembg and easyocr
+# layers from the registry cache to add them. Without it this image took 6m13s
+# of the 2026-12-05 04:00 deploy, nearly all of it that download. /app is this
+# stage's WORKDIR, written out because --link wants a destination that is not
+# resolved through the layers below.
+COPY --link --from=binaries /out/enrichment-processor /app/enrichment-processor
+COPY --link enrichment-processor/logo_processor.py /app/logo_processor.py
 ENV PYTHONUNBUFFERED=1
 ENV MOBILE_SAM_CHECKPOINT=/app/mobile_sam.pt
 ENV CHROME_PATH=/usr/bin/chromium

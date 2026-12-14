@@ -46,14 +46,6 @@ func InSampleUntil(liveFrom civil.Date) civil.Date { return liveFrom.AddDays(-1)
 // fmtFloat is the canonical text of a float: the shortest form that round-trips.
 func fmtFloat(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
 
-// fmtOptFloat is fmtFloat, with a nil value written as "-", the SQL NULL.
-func fmtOptFloat(v *float64) string {
-	if v == nil {
-		return "-"
-	}
-	return fmtFloat(*v)
-}
-
 // appendBarLine appends the canonical price row directly into the caller's
 // scratch buffer. The full hash and the cutoff digest use the same encoding.
 func appendBarLine(dst []byte, code string, b features.Bar) []byte {
@@ -64,6 +56,27 @@ func appendBarLine(dst []byte, code string, b features.Bar) []byte {
 	for _, value := range [...]float64{b.Open, b.High, b.Low, b.Close, b.AdjClose, b.Volume} {
 		dst = append(dst, '|')
 		dst = strconv.AppendFloat(dst, value, 'g', -1, 64)
+	}
+	return append(dst, '\n')
+}
+
+// appendASICLine uses the same canonical field order and NULL marker as published runs.
+func appendASICLine(dst []byte, date string, r features.ASICRow) []byte {
+	dst = append(dst, "asic|"...)
+	dst = append(dst, date...)
+	dst = append(dst, '|')
+	dst = append(dst, r.Code...)
+	dst = append(dst, '|')
+	dst = append(dst, r.Product...)
+	for _, value := range [...]float64{r.Positions, r.Issued} {
+		dst = append(dst, '|')
+		dst = strconv.AppendFloat(dst, value, 'g', -1, 64)
+	}
+	dst = append(dst, '|')
+	if r.Percent == nil {
+		dst = append(dst, '-')
+	} else {
+		dst = strconv.AppendFloat(dst, *r.Percent, 'g', -1, 64)
 	}
 	return append(dst, '\n')
 }
@@ -114,9 +127,13 @@ func InputHash(in Inputs) (string, error) {
 		asic = append([]features.ASICRow(nil), asic...)
 		sort.SliceStable(asic, less)
 	}
-	for _, r := range asic {
-		writeTo(h, fmt.Sprintf("asic|%s|%s|%s|%s|%s|%s\n", r.ReportDate, r.Code, r.Product,
-			fmtFloat(r.Positions), fmtFloat(r.Issued), fmtOptFloat(r.Percent)))
+	var date string
+	for i, r := range asic {
+		if i == 0 || r.ReportDate != asic[i-1].ReportDate {
+			date = r.ReportDate.String()
+		}
+		line = appendASICLine(line[:0], date, r)
+		_, _ = h.Write(line)
 	}
 	ingests := append([]features.ReportIngest(nil), m.Ingests...)
 	sort.SliceStable(ingests, func(i, j int) bool { return ingests[i].ReportDate.Before(ingests[j].ReportDate) })

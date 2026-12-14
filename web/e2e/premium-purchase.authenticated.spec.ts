@@ -205,9 +205,7 @@ test.describe("Premium Gating - Authenticated Free User", () => {
     await page.goto("/dashboards");
     await page.waitForLoadState("networkidle");
 
-    // Pulse is not built, so it is not in the sidebar at all.
-    await expect(page.getByRole("link", { name: /^pulse$/i })).toHaveCount(0);
-
+    // Pulse is a free surface and should stay accessible without upgrade gating.
     const alertsItem = page.getByRole("link", { name: /alerts/i }).first();
     if (await alertsItem.isVisible({ timeout: 5000 }).catch(() => false)) {
       // Click should go to /pricing for free users
@@ -216,11 +214,11 @@ test.describe("Premium Gating - Authenticated Free User", () => {
     }
   });
 
-  test("pulse page says it is in development and sells nothing", async ({ page }) => {
+  test("pulse page is live and ungated", async ({ page }) => {
     await page.goto("/pulse");
     await page.waitForLoadState("networkidle");
 
-    await expect(page.getByText(/in development/i)).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("heading", { level: 1, name: /market pulse/i })).toBeVisible({ timeout: 10000 });
     await expect(page.getByRole("link", { name: /view plans/i })).toHaveCount(0);
   });
 

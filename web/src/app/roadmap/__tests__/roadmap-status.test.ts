@@ -33,12 +33,9 @@ describe("roadmap statuses match the app", () => {
     expect(feature("news").description).not.toMatch(/real-time/i);
   });
 
-  it("does not show Pulse as shipped, or as part of a plan, while /pulse is a placeholder", () => {
-    const pulse = readFileSync(join(APP, "pulse/pulse-content.tsx"), "utf8");
-    // When the page is built this guard goes with the placeholder.
-    expect(pulse).toMatch(/in development/i);
-    expect(feature("market-pulse").status).not.toBe("done");
-    expect(feature("market-pulse").status).not.toBe("in-progress");
+  it("shows Pulse as shipped, and not as Premium", () => {
+    expect(existsSync(join(APP, "pulse/page.tsx"))).toBe(true);
+    expect(feature("market-pulse").status).toBe("done");
     expect(feature("market-pulse").entitlement).toBeUndefined();
   });
 

@@ -124,8 +124,8 @@ export const roadmapData: Feature = {
           id: "market-pulse",
           name: "Pulse",
           description:
-            "A market-wide view of unusual short interest and crowded trades. Not built yet, and not part of any plan",
-          status: "planned",
+            "A market-wide view of unusual short interest moves, crowded trades, sector concentration and observed ASX catalysts",
+          status: "done",
         },
       ],
     },

@@ -1,59 +1,14 @@
+import { comparisonNote, describeShortMove, trailingComparison } from "~/@/lib/stocks/short-comparison";
+import { shortPercentFigure } from "~/@/lib/stocks/short-percent";
 import {
   getDailyShortSeries,
   reportDate,
 } from "~/app/actions/getDailyShortSeries";
 import { getShortRank } from "~/app/actions/getShortRank";
 
-interface Point {
-  date: Date;
-  pct: number;
-}
-
-interface HistoryStats {
-  latest: Point;
-  change30d: number | null;
-  change90d: number | null;
-  change1y: number | null;
-  allTimeHigh: Point;
-  allTimeLow: Point;
-}
-
-function valueAtOrBefore(points: Point[], target: Date): number | null {
-  // points are ascending; walk back from the end
-  for (let i = points.length - 1; i >= 0; i--) {
-    const p = points[i]!;
-    if (p.date <= target) return p.pct;
-  }
-  return null;
-}
-
-function computeStats(points: Point[]): HistoryStats | null {
-  if (points.length === 0) return null;
-  const latest = points[points.length - 1]!;
-  let allTimeHigh = latest;
-  let allTimeLow = latest;
-  for (const p of points) {
-    if (p.pct > allTimeHigh.pct) allTimeHigh = p;
-    if (p.pct < allTimeLow.pct) allTimeLow = p;
-  }
-  const daysAgo = (n: number) =>
-    new Date(latest.date.getTime() - n * 24 * 60 * 60 * 1000);
-  const delta = (n: number) => {
-    const prev = valueAtOrBefore(points, daysAgo(n));
-    return prev === null ? null : latest.pct - prev;
-  };
-  return {
-    latest,
-    change30d: delta(30),
-    change90d: delta(90),
-    change1y: delta(365),
-    allTimeHigh,
-    allTimeLow,
-  };
-}
-
 function fmtDelta(d: number | null): string {
   if (d === null) return "—";
+  if (Math.abs(d).toFixed(2) === "0.00") return "0.00pp";
   const sign = d > 0 ? "+" : "";
   return `${sign}${d.toFixed(2)}pp`;
 }
@@ -62,13 +17,6 @@ function fmtDelta(d: number | null): string {
 // server's own zone, one west of UTC would name the previous day's month.
 function fmtMonthYear(d: Date): string {
   return d.toLocaleDateString("en-AU", { month: "long", year: "numeric", timeZone: "UTC" });
-}
-
-function trendWord(d: number | null): string {
-  if (d === null) return "been stable";
-  if (d > 0.5) return `risen ${d.toFixed(2)} percentage points`;
-  if (d < -0.5) return `fallen ${Math.abs(d).toFixed(2)} percentage points`;
-  return "been broadly stable";
 }
 
 /**
@@ -98,23 +46,21 @@ export async function ShortInterestHistory({
     getShortRank(stockCode),
   ]);
 
-  const points: Point[] = series.map((p) => ({
-    date: reportDate(p),
-    pct: p.pct,
-  }));
-
-  const stats = computeStats(points);
-  if (!stats || stats.latest.pct <= 0) return null;
-
-  const { latest, change30d, change90d, change1y, allTimeHigh, allTimeLow } = stats;
-  const firstYear = points[0]!.date.getFullYear();
-
-  const heavily =
-    latest.pct >= 10
-      ? `Yes. At ${latest.pct.toFixed(2)}%, ${stockCode} is one of the most heavily shorted stocks on the ASX`
-      : latest.pct >= 5
-        ? `${stockCode}'s short interest of ${latest.pct.toFixed(2)}% is elevated relative to the ASX average`
-        : `Not especially: ${latest.pct.toFixed(2)}% short interest is modest by ASX standards`;
+  const latest = series.at(-1);
+  if (!latest || !Number.isFinite(latest.pct) || latest.pct < 0) return null;
+  const current = shortPercentFigure(latest.pct) ?? "0.00%";
+  const thirty = trailingComparison(stockCode, series, 30);
+  const ninety = trailingComparison(stockCode, series, 90);
+  const year = trailingComparison(stockCode, series, 365);
+  let high = latest;
+  let low = latest;
+  for (const point of series) {
+    if (point.pct > high.pct) high = point;
+    if (point.pct < low.pct) low = point;
+  }
+  const firstYear = reportDate(series[0]!).getUTCFullYear();
+  const highLabel = shortPercentFigure(high.pct) ?? "0.00%";
+  const lowLabel = shortPercentFigure(low.pct) ?? "0.00%";
 
   return (
     // No card chrome of its own — the page wraps this in a bordered card that
@@ -126,31 +72,31 @@ export async function ShortInterestHistory({
       <dl className="mt-4 grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
         <div>
           <dt className="text-muted-foreground">30-day change</dt>
-          <dd className="font-semibold text-base">{fmtDelta(change30d)}</dd>
+          <dd className="font-semibold text-base">{fmtDelta(thirty.change)}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">90-day change</dt>
-          <dd className="font-semibold text-base">{fmtDelta(change90d)}</dd>
+          <dd className="font-semibold text-base">{fmtDelta(ninety.change)}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">1-year change</dt>
-          <dd className="font-semibold text-base">{fmtDelta(change1y)}</dd>
+          <dd className="font-semibold text-base">{fmtDelta(year.change)}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">All-time high</dt>
           <dd className="font-semibold text-base">
-            {allTimeHigh.pct.toFixed(2)}%{" "}
+            {highLabel}{" "}
             <span className="font-normal text-muted-foreground">
-              ({fmtMonthYear(allTimeHigh.date)})
+              ({fmtMonthYear(reportDate(high))})
             </span>
           </dd>
         </div>
         <div>
           <dt className="text-muted-foreground">All-time low</dt>
           <dd className="font-semibold text-base">
-            {allTimeLow.pct.toFixed(2)}%{" "}
+            {lowLabel}{" "}
             <span className="font-normal text-muted-foreground">
-              ({fmtMonthYear(allTimeLow.date)})
+              ({fmtMonthYear(reportDate(low))})
             </span>
           </dd>
         </div>
@@ -158,14 +104,13 @@ export async function ShortInterestHistory({
 
       <div className="mt-6 space-y-4 text-sm md:text-base">
         <div>
-          <h3 className="font-semibold">Is {stockCode} heavily shorted?</h3>
+          <h3 className="font-semibold">How does {stockCode} rank by short interest?</h3>
           <p className="mt-1 text-muted-foreground leading-relaxed">
-            {heavily}
-            {rankInfo
+            {companyName} has {current} of shares on issue reported short
+            {rankInfo && latest.pct > 0
               ? `, ranking #${rankInfo.rank} of ${rankInfo.total} ASX securities with reported short positions`
               : ""}
-            . ASIC requires positions of 0.01% of issued capital or $100,000
-            (whichever is less) to be reported.
+            . A reported position alone cannot predict the share price.
           </p>
         </div>
         <div>
@@ -173,12 +118,14 @@ export async function ShortInterestHistory({
             How has {stockCode}&apos;s short interest changed recently?
           </h3>
           <p className="mt-1 text-muted-foreground leading-relaxed">
-            Over the past 30 days {companyName}&apos;s short interest has{" "}
-            {trendWord(change30d)}
-            {change90d !== null
-              ? `, and over 90 days it has ${trendWord(change90d)}`
-              : ""}
-            . The current level is {latest.pct.toFixed(2)}% of shares on issue.
+            {thirty.change === null
+              ? comparisonNote(thirty.reason, "30-day")
+              : `Over the past 30 days ${companyName}'s short interest has ${describeShortMove(thirty.change)}.`}{" "}
+            {ninety.change !== null && `Over 90 days it has ${describeShortMove(ninety.change)}. `}
+            The current level is {current} of shares on issue as of{" "}
+            <time dateTime={latest.date}>{reportDate(latest).toLocaleDateString("en-AU", {
+              day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+            })}</time>.
           </p>
         </div>
         <div>
@@ -187,9 +134,9 @@ export async function ShortInterestHistory({
           </h3>
           <p className="mt-1 text-muted-foreground leading-relaxed">
             Since {firstYear}, {companyName}&apos;s short interest peaked at{" "}
-            {allTimeHigh.pct.toFixed(2)}% in {fmtMonthYear(allTimeHigh.date)} and
-            bottomed at {allTimeLow.pct.toFixed(2)}% in{" "}
-            {fmtMonthYear(allTimeLow.date)}.
+            {highLabel} in {fmtMonthYear(reportDate(high))} and
+            bottomed at {lowLabel} in{" "}
+            {fmtMonthYear(reportDate(low))}.
           </p>
         </div>
         <div>

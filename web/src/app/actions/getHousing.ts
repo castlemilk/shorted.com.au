@@ -1,9 +1,10 @@
 import { createConnectTransport } from "@connectrpc/connect-web";
 import { createClient } from "@connectrpc/connect";
 import { create, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
-import { GetCouncilProfileResponseSchema, ListCouncilsResponseSchema, type GetCouncilProfileResponse, type ListCouncilsResponse, GetDropIndexSeriesResponseSchema, GetHousingOverviewResponseSchema, GetPriceDropsOverviewResponseSchema, ListSuburbPriceDropsResponseSchema, type GetHousingOverviewResponse, type ListStateSuburbsResponse, type GetSuburbProfileResponse, type ListSuburbPriceDropsResponse, type GetPriceDropsOverviewResponse, type ListAgencyPriceStatsResponse, type ListAddressPriceDropsResponse, type GetDropIndexSeriesResponse } from "~/gen/shorts/v1alpha1/housing_pb";
+import { GetCouncilProfileResponseSchema, ListCouncilsResponseSchema, type GetCouncilProfileResponse, type ListCouncilsResponse, GetDropIndexSeriesResponseSchema, GetHousingOverviewResponseSchema, GetPriceDropsOverviewResponseSchema, GetSuburbProfileResponseSchema, ListSuburbPriceDropsResponseSchema, type GetHousingOverviewResponse, type ListStateSuburbsResponse, type GetSuburbProfileResponse, type ListSuburbPriceDropsResponse, type GetPriceDropsOverviewResponse, type ListAgencyPriceStatsResponse, type ListAddressPriceDropsResponse, type GetDropIndexSeriesResponse } from "~/gen/shorts/v1alpha1/housing_pb";
 import { HousingService } from "~/gen/shorts/v1alpha1/housing_pb";
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import {
   SERVER_SHORTS_API_URL,
   serverFetchOutsideNextCache,
@@ -112,14 +113,55 @@ export const listStateSuburbsOutsideNextCache = withRetryAndNotFound(
   },
 );
 
-/** Full per-suburb profile by ABS SAL code. */
+const SUBURB_PROFILE_CACHE_SECONDS = 604800; // 7d; busted on tag=housing (official refresh + takedown)
+
+class TransientSuburbProfileError extends Error {
+  constructor() {
+    super("Transient suburb profile failure");
+    this.name = "TransientSuburbProfileError";
+  }
+}
+
+const fetchSuburbProfileDirect = withRetryAndThrowNotFound(
+  async (salCode: string): Promise<GetSuburbProfileResponse> => {
+    const client = createHousingClient();
+    return client.getSuburbProfile({ salCode });
+  },
+);
+
+function isMissingIncrementalCacheError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    error.message.toLowerCase().includes("incrementalcache missing")
+  );
+}
+
+/** Full per-suburb profile by ABS SAL code, cached in Next Data Cache under tag=housing. */
 export const getSuburbProfile = cache(
-  withRetryAndThrowNotFound(
-    async (salCode: string): Promise<GetSuburbProfileResponse> => {
-      const client = createHousingClient();
-      return client.getSuburbProfile({ salCode });
-    },
-  ),
+  async (salCode: string): Promise<GetSuburbProfileResponse | undefined> => {
+    try {
+      const cachedJson = await unstable_cache(
+        async (): Promise<JsonValue> => {
+          const resp = await fetchSuburbProfileDirect(salCode);
+          if (!resp?.summary) {
+            throw new TransientSuburbProfileError();
+          }
+          return toJson(GetSuburbProfileResponseSchema, resp);
+        },
+        ["housing-suburb-profile", "v1", salCode],
+        { revalidate: SUBURB_PROFILE_CACHE_SECONDS, tags: ["housing"] },
+      )();
+      return fromJson(GetSuburbProfileResponseSchema, cachedJson);
+    } catch (error) {
+      if (error instanceof TransientSuburbProfileError) {
+        return undefined;
+      }
+      if (isMissingIncrementalCacheError(error)) {
+        return fetchSuburbProfileDirect(salCode);
+      }
+      throw error;
+    }
+  },
 );
 
 // The /price-drops board is static ISR (data changes ~once/day after the crawl).
@@ -278,18 +320,51 @@ export async function getDropIndexSeries(
   return resp ?? emptyDropIndexSeries();
 }
 
+function matchSuburbSlug(
+  suburbs: ReadonlyArray<{ salCode: string; salName: string; postcode: string }>,
+  canonicalSlug: string,
+): string | null {
+  const exact = suburbs.find((s) => suburbSlug(s.salName, s.postcode) === canonicalSlug);
+  if (exact) return exact.salCode;
+
+  // Last resort: a name-only slug, when exactly one suburb in the state bears
+  // that name. Keeps the ABS qualifier ("abbotsford-nsw", "ascot-ballarat-vic"):
+  // only a postcode comes off.
+  const nameOnly = canonicalSlug.replace(/-\d{4}$/, "");
+  const byName = suburbs.filter((s) => suburbSlug(s.salName, "") === nameOnly);
+  if (byName.length === 1) return byName[0]!.salCode;
+
+  return null;
+}
+
 /**
  * Resolve a suburb's SAL code from its URL slug + state — lets the clean
  * /housing/[state]/[suburb] URL render WITHOUT the ?sal= fast-path (so the
- * canonical we advertise to crawlers actually resolves). Cached per (state,slug).
+ * canonical we advertise to crawlers actually resolves).
+ *
+ * Reads from the cached per-state suburb index (`getStateSuburbIndex`, 7d
+ * `unstable_cache` under `tags: ["housing"]`) so suburb pages incur zero extra
+ * `ListStateSuburbs` RPCs. Falls back to the bounded name query only if the
+ * state index cache is unavailable (e.g., outside a Next render).
  */
 export const resolveSuburbSalCode = cache(
   async (stateCode: string, slug: string): Promise<string | null> => {
+    const canonicalSlug = slug.replace(/-+$/, "");
+
+    try {
+      const { getStateSuburbIndex } = await import("./getHousingStateIndex");
+      const indexedSuburbs = await getStateSuburbIndex(stateCode);
+      if (indexedSuburbs.length > 0) {
+        return matchSuburbSlug(indexedSuburbs, canonicalSlug);
+      }
+    } catch {
+      // Outside a Next render (unit tests) or transient state-index failure:
+      // fall through to the bounded name query below.
+    }
+
     // Strip the canonical postcode and optional ABS state qualifier before
-    // searching. This keeps the resolver response to a handful of rows instead
-    // of downloading the state's multi-megabyte suburb index on every ISR.
-    const normalizedSlug = slug
-      .replace(/-+$/, "")
+    // searching. This keeps the fallback response to a handful of rows.
+    const normalizedSlug = canonicalSlug
       .replace(/-\d{4}$/, "")
       .replace(new RegExp(`-${stateCode.toLowerCase()}$`), "");
     const query = normalizedSlug.replace(/-/g, " ");
@@ -297,7 +372,6 @@ export const resolveSuburbSalCode = cache(
     if (!res) {
       throw new Error(`Unable to resolve suburb slug while ${stateCode} suburb data is unavailable`);
     }
-    const canonicalSlug = slug.replace(/-+$/, "");
     let match = res.suburbs.find((s) => suburbSlug(s.salName, s.postcode) === canonicalSlug);
 
     // Names containing punctuation (for example O'Connor) do not match their
@@ -312,27 +386,8 @@ export const resolveSuburbSalCode = cache(
       match = res.suburbs.find((s) => suburbSlug(s.salName, s.postcode) === canonicalSlug);
     }
 
-    // Last resort: a name-only slug, when exactly one suburb in the state bears
-    // that name. No state currently publishes a postcode on this feed, so today
-    // the canonical slug IS name-only — but the moment one does, every existing
-    // name-only link (the similar-suburbs rail and the price-drops boards build
-    // them with an empty postcode, and so does anything already indexed) would
-    // start 404ing. The page permanent-redirects to the canonical URL from
-    // here, so the fallback costs one redirect and never guesses: two suburbs
-    // of the same name in one state resolve to nothing, as before.
-    //
-    // The name keeps its ABS qualifier ("abbotsford-nsw", "ascot-ballarat-vic"):
-    // only a postcode comes off. Matching the query form instead, qualifier
-    // stripped, could never find a qualified name, so a link carrying a crawl
-    // postcode the feed lacks ("abbotsford-nsw-2046", from the price-drops
-    // boards) 404ed instead of redirecting.
-    if (!match) {
-      const nameOnly = canonicalSlug.replace(/-\d{4}$/, "");
-      const byName = res.suburbs.filter((s) => suburbSlug(s.salName, "") === nameOnly);
-      if (byName.length === 1) match = byName[0];
-    }
-
-    return match?.salCode ?? null;
+    if (match) return match.salCode;
+    return matchSuburbSlug(res.suburbs, canonicalSlug);
   },
 );
 

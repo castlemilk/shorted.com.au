@@ -98,13 +98,18 @@ describe("SiteFooter socials", () => {
     }
   });
 
-  it("links Shorted's X account and the RSS feed", () => {
+  it("links Shorted's X account, YouTube channel and the RSS feed", () => {
     render(<SiteFooter copyrightYear={2026} />);
 
     const brand = screen.getByRole("list", { name: "Shorted on the web" });
     expect(
       within(brand).getByRole("link", { name: "Shorted on X (@shorted___)" }),
     ).toHaveAttribute("href", "https://twitter.com/shorted___");
+    const youtube = within(brand).getByRole("link", {
+      name: "Shorted on YouTube (@shorted-au)",
+    });
+    expect(youtube).toHaveAttribute("href", "https://www.youtube.com/@shorted-au");
+    expect(youtube).toHaveAttribute("target", "_blank");
     const rss = within(brand).getByRole("link", { name: "RSS feed" });
     expect(rss).toHaveAttribute("href", "/feed.xml");
     expect(rss).not.toHaveAttribute("target");

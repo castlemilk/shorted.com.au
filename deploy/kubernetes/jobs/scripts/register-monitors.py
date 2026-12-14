@@ -143,10 +143,10 @@ def desired_monitors(values: dict) -> dict[str, dict]:
     for name, job in sorted(values["jobs"].items()):
         timeout = int(job.get("timeoutSeconds", d["timeoutSeconds"]))
         retries = int(job.get("maxRetries", d["maxRetries"]))
-        # Mirrors templates/cronjobs.yaml: Job deadline = timeout x attempts + 300.
-        job_deadline = timeout * (retries + 1) + 300
+        # Mirrors templates/cronjobs.yaml: the queue shares the Job deadline with all attempts.
+        job_deadline = timeout * (retries + 1) + int(job.get("schedulingGraceSeconds", 300))
         out[name] = {
-            "schedule": {"cronExpression": job["schedule"], "timezone": "UTC"},
+            "schedule": {"cronExpression": job["schedule"], "timezone": job.get("timeZone", "UTC")},
             "gracePeriodSeconds": int(mon["graceSeconds"]),
             "maxRuntimeSeconds": job_deadline + int(mon["maxRuntimeSlackSeconds"]),
             "affectsServiceStatus": True,

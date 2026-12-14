@@ -11,6 +11,7 @@ jest.mock("next/navigation", () => ({
 // over (so jsdom never tries to navigate). `scroll` is exposed, not forwarded.
 jest.mock("next/link", () => ({
   __esModule: true,
+  useLinkStatus: () => ({ pending: false }),
   default: ({
     children,
     href,

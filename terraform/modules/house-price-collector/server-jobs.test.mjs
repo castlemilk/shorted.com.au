@@ -117,6 +117,11 @@ test("the residential pause selects only the residential producers and their sig
   }
 });
 
+test("a housing emergency pause requires withdrawing the Kubernetes cutover for affected modes", () => {
+  const guard = block(serverResource, "precondition");
+  assert.match(guard, /!lookup\(var\.server_schedule_on_kubernetes, each\.key, false\)\s*\|\|\s*!\(var\.server_schedules_paused\s*\|\|\s*\(var\.residential_crawl_schedules_paused && contains\(local\.residential_crawl_schedules, each\.key\)\)\)/);
+});
+
 test("the server schedules run in Sydney time, and the override body is the v1 :run shape", () => {
   assert.match(serverResource, /time_zone\s*=\s*"Australia\/Sydney"/);
   assert.match(serverResource, /\/apis\/run\.googleapis\.com\/v1\/namespaces\/\$\{var\.project_id\}\/jobs\/\$\{google_cloud_run_v2_job\.collector\.name\}:run/);
@@ -131,6 +136,23 @@ test("the job carries the server environment without changing the official inges
   }
   // The default -mode all must still be the entrypoint's default, with no args change.
   assert.doesNotMatch(job, /\bargs\s*=/, "the job's default command must stay -mode all");
+});
+
+test("the collector job inherits the shared catalog freshness TTL", () => {
+  const variable = block(variables, 'variable "crawl_delta_ttl_hours"');
+  assert.match(variable, /type\s*=\s*number/);
+  assert.match(variable, /default\s*=\s*24\b/);
+  assert.match(variable, /var\.crawl_delta_ttl_hours\s*>\s*0/);
+  assert.match(variable, /floor\(var\.crawl_delta_ttl_hours\)\s*==\s*var\.crawl_delta_ttl_hours/);
+  assert.match(
+    block(main, 'resource "google_cloud_run_v2_job" "collector"'),
+    /env\s*\{\s*name\s*=\s*"CRAWL_DELTA_TTL_HOURS"\s*value\s*=\s*tostring\(var\.crawl_delta_ttl_hours\)\s*\}/,
+    "the existing job must set the TTL for every mode, not just scheduler overrides",
+  );
+  assert.match(
+    block(prodMain, 'module "house_price_collector"'),
+    /crawl_delta_ttl_hours\s*=\s*local\.crawl_delta_ttl_hours\b/,
+  );
 });
 
 test("the dispatch TTL default matches the ingest service's default", () => {
@@ -151,5 +173,5 @@ test("the ABS council backup calls only its guarded mode on the existing officia
   assert.match(backup, /container_overrides\s*=\s*\[\{\s*args\s*=\s*\["-mode", "council-regional-backup"\]\s*\}\]/);
   assert.match(backup, /depends_on\s*=\s*\[[^\]]*google_cloud_run_v2_job_iam_member\.scheduler_developer/);
   assert.match(block(variables, 'variable "council_backup_scheduler_paused"'), /default\s*=\s*true/);
-  assert.match(block(prodMain, 'module "house_price_collector"'), /council_backup_scheduler_paused\s*=\s*false/);
+  assert.match(block(prodMain, 'module "house_price_collector"'), /council_backup_scheduler_paused\s*=\s*contains\(local\.jobs_on_vke, "house-price-collector-council-regional-backup"\)/);
 });

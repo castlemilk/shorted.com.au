@@ -76,7 +76,7 @@ describe("Chart section imports (matching page.tsx and short-interest/page.tsx)"
     expect(typeof PanelModule.StockChartPanel).toBe("function");
 
     // What a server page renders itself: the heading and the skeleton the
-    // dynamic import's `loading` and both loading.tsx files show.
+    // dynamic import's `loading` and both tab skeletons show.
     expect(typeof SectionModule.StockChartHeading).toBe("function");
     expect(typeof SectionModule.StockChartPanelSkeleton).toBe("function");
     expect(typeof SectionModule.CHART_BOX_HEIGHT_CLASS).toBe("string");
