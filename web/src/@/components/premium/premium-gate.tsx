@@ -1,9 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { useSession } from "next-auth/react";
 import { useSubscription } from "~/@/hooks/use-subscription";
-import { Lock, Sparkles, LoaderCircle } from "lucide-react";
+import { ArrowRight, Lock, LoaderCircle } from "lucide-react";
 import { Button } from "~/@/components/ui/button";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -29,6 +29,30 @@ export function PremiumGate({
   const { data: session, status: authStatus } = useSession();
   const { isPremium, isLoading } = useSubscription();
   const pathname = usePathname();
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+
+  const handleDirectCheckout = async () => {
+    setCheckoutLoading(true);
+    setCheckoutError(null);
+    try {
+      const response = await fetch("/api/stripe/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tier: "premium" }),
+      });
+      const data = (await response.json()) as { url?: string; error?: string };
+      if (response.ok && data.url) {
+        window.location.href = data.url;
+        return;
+      }
+      setCheckoutError(data.error ?? "Unable to start checkout.");
+      setCheckoutLoading(false);
+    } catch {
+      setCheckoutError("Unable to start checkout. Use View Plans below.");
+      setCheckoutLoading(false);
+    }
+  };
 
   // Loading state
   if (authStatus === "loading" || isLoading) {
@@ -47,49 +71,90 @@ export function PremiumGate({
     return <>{children}</>;
   }
 
-  // Not signed in
+  // Not signed in — step 1 of funnel: free account sign-in
   if (!session) {
+    const qs = typeof window !== "undefined" ? window.location.search : "";
+    const callbackUrl = qs ? `${pathname}${qs}` : pathname;
     return (
       <GateWrapper variant={variant} fallback={fallback}>
-        <div className="flex flex-col items-center gap-3 text-center">
-          <div className="p-3 rounded-full bg-muted">
-            <Lock className="h-5 w-5 text-muted-foreground" />
+        <div className="flex flex-col items-center gap-3 text-center max-w-sm">
+          <div className="flex h-10 w-10 items-center justify-center rounded-md border border-border bg-card">
+            <Lock className="h-4 w-4 text-primary" aria-hidden />
           </div>
           <div>
-            <p className="font-semibold text-sm">Sign in to unlock {feature}</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Create a free account to get started
+            <p className="font-serif text-base font-semibold text-foreground">
+              Sign in for {feature}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+              Start with a free account for saved dashboards, watchlists and
+              expanded exports, or add Premium ({planPricePerMonth("premium")})
+              for {feature}.
             </p>
           </div>
-          <Button size="sm" asChild>
-            <Link href={`/signin?callbackUrl=${encodeURIComponent(pathname)}`}>
-              Sign In
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Button size="sm" asChild>
+              <Link
+                href={`/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`}
+              >
+                Sign In
+                <ArrowRight className="h-3.5 w-3.5 ml-1.5" aria-hidden />
+              </Link>
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <Link href="/pricing">View Plans</Link>
+            </Button>
+          </div>
         </div>
       </GateWrapper>
     );
   }
 
-  // Signed in but free tier
+  // Signed in but free tier — step 2 of funnel: direct Stripe checkout or /pricing
   return (
     <GateWrapper variant={variant} fallback={fallback}>
-      <div className="flex flex-col items-center gap-3 text-center">
-        <div className="p-3 rounded-full bg-primary/10">
-          <Sparkles className="h-5 w-5 text-primary" />
+      <div className="flex flex-col items-center gap-3 text-center max-w-sm">
+        <div className="flex h-10 w-10 items-center justify-center rounded-md border border-primary/40 bg-primary/10">
+          <Lock className="h-4 w-4 text-primary" aria-hidden />
         </div>
         <div>
-          <p className="font-semibold text-sm">Upgrade to Premium</p>
-          <p className="text-xs text-muted-foreground mt-1">
-            {feature} is available on the Premium plan — {planPricePerMonth("premium")}
+          <p className="font-serif text-base font-semibold text-foreground">
+            Upgrade to Premium
+          </p>
+          <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+            {feature} is included on the Premium plan at{" "}
+            <span className="font-mono font-semibold text-foreground">
+              {planPricePerMonth("premium")}
+            </span>{" "}
+            — cancel anytime.
           </p>
         </div>
-        <Button size="sm" asChild>
-          <Link href="/pricing">
-            <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-            View Plans
-          </Link>
-        </Button>
+        {checkoutError && (
+          <p className="font-mono text-[11px] text-[var(--semantic-red-text)]">
+            {checkoutError}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Button
+            size="sm"
+            disabled={checkoutLoading}
+            onClick={() => void handleDirectCheckout()}
+          >
+            {checkoutLoading ? (
+              <>
+                <LoaderCircle className="h-3.5 w-3.5 mr-1.5 animate-spin" aria-hidden />
+                Opening checkout…
+              </>
+            ) : (
+              <>
+                Upgrade · {planPricePerMonth("premium")}
+                <ArrowRight className="h-3.5 w-3.5 ml-1.5" aria-hidden />
+              </>
+            )}
+          </Button>
+          <Button size="sm" variant="outline" asChild>
+            <Link href="/pricing">View Plans</Link>
+          </Button>
+        </div>
       </div>
     </GateWrapper>
   );
@@ -106,7 +171,7 @@ function GateWrapper({
 }) {
   if (variant === "card") {
     return (
-      <div className="rounded-lg border border-dashed border-border/60 bg-muted/30 p-8">
+      <div className="rounded-lg border border-border bg-card p-8 flex justify-center">
         {children}
       </div>
     );
@@ -122,7 +187,7 @@ function GateWrapper({
       <div
         className={cn(
           "absolute inset-0 z-10 flex items-center justify-center",
-          "bg-background/60 backdrop-blur-[2px] rounded-lg"
+          "bg-background/70 backdrop-blur-[2px] rounded-lg p-4",
         )}
       >
         {children}

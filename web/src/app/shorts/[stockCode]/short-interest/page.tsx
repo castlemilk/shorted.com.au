@@ -19,7 +19,8 @@ import { StockChartPanelLazy } from "~/@/components/charts/stock-chart-panel-laz
 import { PeerComparisonTable } from "~/@/components/company/peer-comparison-table-loader";
 import { StockSignals } from "~/@/components/company/stock-signals-loader";
 import { StockVerdict } from "~/@/components/company/stock-verdict-loader";
-import { ShortSqueezeSimulatorCard } from "~/@/components/shorts/squeeze-simulator-card";
+import { ShortSqueezeSimulatorCard } from "~/@/components/shorts/squeeze-simulator-card-loader";
+import { PeakShortReplayCard } from "~/@/components/shorts/peak-short-replay-card-loader";
 import { ShortRegimeDistributionCard } from "~/@/components/shorts/regime-distribution-card";
 import { computeShortRegimeDistribution } from "~/@/lib/shorts/regime-distribution";
 import { getDailyShortSeries } from "~/app/actions/getDailyShortSeries";
@@ -119,10 +120,17 @@ export default async function ShortInterestPage({ params }: PageProps) {
               />
             ) : null}
             {regimeDistribution ? (
-              <ShortRegimeDistributionCard
-                stockCode={code}
-                distribution={regimeDistribution}
-              />
+              <>
+                <ShortRegimeDistributionCard
+                  stockCode={code}
+                  distribution={regimeDistribution}
+                />
+                <PeakShortReplayCard
+                  stockCode={code}
+                  currentPct={regimeDistribution.currentPct}
+                  maxPct={regimeDistribution.maxPct}
+                />
+              </>
             ) : null}
           </>
         ) : (

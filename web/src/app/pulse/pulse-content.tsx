@@ -135,6 +135,12 @@ export function PulseContent({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="outline" size="sm">
+              <Link href="/pulse/divergence" prefetch={false}>
+                <Activity className="h-3.5 w-3.5 mr-1.5" aria-hidden />
+                Divergence feed
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
               <Link href="/alerts" prefetch={false}>
                 <Bell className="h-3.5 w-3.5 mr-1.5" aria-hidden />
                 Set alerts

@@ -61,6 +61,10 @@ export function TradesIsland({ runId, exitReasons }: TradesIslandProps) {
   const [loaded, setLoaded] = useState(false);
   const [serverSignedOut, setServerSignedOut] = useState(false);
   const [failure, setFailure] = useState<"unavailable" | TradesFilterError | null>(null);
+  const [exportNotice, setExportNotice] = useState<{
+    gate: "signin" | "premium";
+    message: string;
+  } | null>(null);
   const [pending, startTransition] = useTransition();
 
   const apply = (result: BacktestTradesResult, append: boolean) => {
@@ -134,6 +138,68 @@ export function TradesIsland({ runId, exitReasons }: TradesIslandProps) {
     load(next, "", false);
   };
 
+  const handleExportCsv = async () => {
+    if (rows.length === 0) return;
+    const { consumeWithResolvedTier } = await import("~/@/lib/funnel/usage-meter");
+    const { state, message } = await consumeWithResolvedTier("strategy_trades_export");
+    if (!state.allowed && state.gate !== "none") {
+      setExportNotice({ gate: state.gate, message });
+      return;
+    }
+    setExportNotice(null);
+    const csvCell = (val: string | number | null | undefined) => {
+      const raw = val === null || val === undefined ? "" : String(val);
+      const safe = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const header = [
+      "#",
+      "Stock",
+      "Company",
+      "Signal Date",
+      "Entry Date",
+      "Entry Price",
+      "Exit Date",
+      "Exit Reason",
+      "Exit Price",
+      "Sessions Held",
+      "Gross Return (%)",
+      "Net Return (%)",
+      "Flags",
+    ];
+    const lines = [header.map(csvCell).join(",")];
+    for (const t of rows) {
+      lines.push(
+        [
+          t.seq,
+          t.stockCode,
+          t.companyName,
+          t.signalDate,
+          t.entryDate,
+          t.entryPrice === null ? "" : t.entryPrice.toFixed(2),
+          t.open ? "Open" : t.exitDate,
+          exitReasonLabel(t.exitReason),
+          t.exitPrice === null ? "" : t.exitPrice.toFixed(2),
+          t.sessionsHeld,
+          t.grossReturnPct === null ? "" : t.grossReturnPct.toFixed(2),
+          t.netReturnPct === null ? "" : t.netReturnPct.toFixed(2),
+          t.flags.join("; "),
+        ]
+          .map(csvCell)
+          .join(","),
+      );
+    }
+    const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `shorted-strategy-trades-run-${runId}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <section aria-labelledby="trades-list-heading" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -167,8 +233,52 @@ export function TradesIsland({ runId, exitReasons }: TradesIslandProps) {
           <button type="submit" aria-busy={pending || undefined} className="rounded-sm border border-border/70 px-3 py-1 text-sm hover:bg-muted/40">
             Apply
           </button>
+          {rows.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => void handleExportCsv()}
+              className="rounded-sm border border-primary/50 bg-primary/10 px-3 py-1 font-mono text-xs font-medium text-foreground hover:bg-primary/20"
+            >
+              Export CSV ({rows.length})
+            </button>
+          ) : null}
         </form>
       </div>
+
+      {exportNotice ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-primary/40 bg-primary/10 px-3.5 py-2.5 text-xs"
+        >
+          <p className="text-foreground">{exportNotice.message}</p>
+          <div className="flex items-center gap-2 font-mono">
+            {exportNotice.gate === "signin" ? (
+              <Link
+                href={signInHref(pathname)}
+                prefetch={false}
+                className="rounded-sm bg-primary px-2.5 py-1 font-semibold text-primary-foreground hover:opacity-90"
+              >
+                Sign in free
+              </Link>
+            ) : (
+              <Link
+                href="/pricing"
+                prefetch={false}
+                className="rounded-sm bg-primary px-2.5 py-1 font-semibold text-primary-foreground hover:opacity-90"
+              >
+                Upgrade to Premium
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => setExportNotice(null)}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {failure ? (
         <p role="alert" className="text-sm text-muted-foreground">

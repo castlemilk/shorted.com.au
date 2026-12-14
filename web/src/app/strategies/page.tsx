@@ -274,6 +274,41 @@ export default async function PicksHubPage() {
           </dl>
         </section>
 
+        <section
+          aria-labelledby="custom-backtest-heading"
+          className="px-4 sm:px-8"
+        >
+          <div className="flex flex-col justify-between gap-4 rounded-md border border-border/60 bg-card p-5 sm:flex-row sm:items-center">
+            <div className="space-y-1">
+              <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-primary">
+                Interactive Sandbox · T+4 ASIC Lag
+              </p>
+              <h2 id="custom-backtest-heading" className={sectionTitle}>
+                Test your own short-interest rule
+              </h2>
+              <p className="max-w-2xl text-sm text-muted-foreground">
+                Backtest custom short-interest thresholds, 20-day surges, and
+                short-covering triggers on any ASX stock against historical
+                closes, with transaction costs and downloadable trade ledgers.
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2 font-mono text-xs">
+              <Link
+                href="/strategies/short-backtest"
+                className="inline-flex items-center rounded-sm bg-primary px-3.5 py-2 font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+              >
+                Open backtester →
+              </Link>
+              <Link
+                href="/pulse/divergence"
+                className="inline-flex items-center rounded-sm border border-border/70 bg-background px-3 py-2 font-medium text-foreground hover:border-primary/60"
+              >
+                Divergence signals
+              </Link>
+            </div>
+          </div>
+        </section>
+
         <section className="border-t border-border/40 px-4 pt-6 text-sm text-muted-foreground sm:px-8">
           <p>
             Not financial advice: these are mechanical readings of published

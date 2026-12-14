@@ -694,13 +694,13 @@ export function DigestPreviewClient({
 
         <CardContent>
           {mode === "desktop" || mode === "mobile" ? (
-            <div className="flex justify-center rounded-lg border bg-slate-950 p-4 overflow-x-auto">
+            <div className="flex justify-center rounded-lg border border-border bg-[#0d0d0d] p-4 overflow-x-auto">
               <iframe
                 title={`Rendered Short Digest (${mode})`}
                 sandbox=""
                 srcDoc={preview.html}
                 className={cn(
-                  "rounded-lg border border-slate-800 bg-[#0b0f16] shadow-lg transition-[width,height]",
+                  "rounded-lg border border-border bg-[#0d0d0d] shadow-lg transition-[width,height]",
                   mode === "mobile" ? "w-[375px] h-[820px]" : "w-[660px] h-[940px]",
                 )}
               />

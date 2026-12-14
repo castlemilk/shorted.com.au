@@ -21,7 +21,7 @@ import {
 import { formatAmount, formatPct } from "~/@/lib/fundamentals/format";
 import { cn } from "~/@/lib/utils";
 
-interface ReverseDcfCardProps {
+export interface ReverseDcfCardProps {
   seed: ReverseDcfSeed;
   /** Hide the link to the standalone calculator when already rendered on `/calculators`. */
   hideCalculatorLink?: boolean;
@@ -103,7 +103,7 @@ export function ReverseDcfCard({
   };
 
   return (
-    <Card role="region" aria-labelledby="reverse-dcf-heading">
+    <Card role="region" aria-labelledby="reverse-dcf-heading" className="min-w-0 overflow-hidden">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -331,7 +331,7 @@ export function ReverseDcfCard({
 
             {/* WACC x Terminal Growth Sensitivity Heatmap */}
             {sensitivityMatrix && (
-              <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+              <div className="min-w-0 space-y-2 rounded-lg border bg-muted/20 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-medium text-foreground">
                     Sensitivity Matrix (WACC × Terminal Growth)
@@ -341,7 +341,7 @@ export function ReverseDcfCard({
                     {growthRatePct.toFixed(1)}% CAGR — click any cell to apply
                   </p>
                 </div>
-                <div className="overflow-x-auto">
+                <div className="w-full max-w-full overflow-x-auto">
                   <table className="w-full text-[11px] tabular-nums border-collapse">
                     <thead>
                       <tr className="text-muted-foreground">

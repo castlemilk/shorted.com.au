@@ -388,6 +388,7 @@ export async function buildCoreSitemap(): Promise<SitemapEntry[]> {
     { url: `${baseUrl}/statistics`, lastModified: latestDataDate },
     { url: `${baseUrl}/top`, lastModified: latestDataDate },
     { url: `${baseUrl}/pulse`, lastModified: latestDataDate },
+    { url: `${baseUrl}/pulse/divergence`, lastModified: latestDataDate },
     { url: `${baseUrl}/calculators` },
     { url: `${baseUrl}/templates` },
     // Screener (query-param presets excluded, not indexable).
@@ -411,6 +412,7 @@ export async function buildCoreSitemap(): Promise<SitemapEntry[]> {
     // are driven by the daily PRICE sweep, whose date this builder does not
     // fetch, and stamping the ASIC date on them would be a fabricated signal.
     { url: `${baseUrl}/strategies` },
+    { url: `${baseUrl}/strategies/short-backtest` },
     ...STRATEGY_SLUGS.map((slug) => ({ url: `${baseUrl}/strategies/${slug}` })),
     // A profile tab is listed only once its page ships (its registry flag).
     ...(enabledStrategyTabs().some((tab) => tab.id === "rules")
