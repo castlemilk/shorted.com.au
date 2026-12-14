@@ -111,6 +111,9 @@ message ArchiveTarget {
   string identity_warning = 10;
   bool expect_photos = 11;
   bool expect_floorplan = 12;
+  // Target-local exact CDN hosts, normalized as a sorted unique set. This is a
+  // restriction within Exploration.allowed_media_hosts, not a replacement for it.
+  repeated string media_hosts = 13;
 }
 
 // FetchObservation is an immutable attempt record. All hashes apply to decoded

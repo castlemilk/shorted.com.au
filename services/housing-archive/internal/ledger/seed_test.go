@@ -51,7 +51,7 @@ func TestSeedPersistsExactlyTwoTargetsWithFixedCapsAndEmptyEvidence(t *testing.T
 
 	rows, err := db.Query(`SELECT t.target_id, t.source, t.listing_id, t.listing_pk,
 		t.address_key, t.requested_url, t.canonical_url, t.active, t.licence_warning,
-		t.identity_warning, t.expect_photos, t.expect_floorplan,
+		t.identity_warning, t.expect_photos, t.expect_floorplan, t.media_hosts_json,
 		m.photos_expected, m.floorplan_expected,
 		m.smoke_run_id, m.smoke_sequence, m.exact_identity, m.non_empty_body,
 		m.non_empty_metadata, m.media_discovery, m.photos_satisfied,
@@ -68,6 +68,7 @@ func TestSeedPersistsExactlyTwoTargetsWithFixedCapsAndEmptyEvidence(t *testing.T
 		members++
 		var targetID, source, listingID, addressKey, requestedURL, canonicalURL string
 		var licenceWarning, identityWarning, mediaDiscovery string
+		var mediaHostsJSON string
 		var listingPK sql.NullInt64
 		var smokeRunID sql.NullString
 		var smokeSequence sql.NullInt64
@@ -76,7 +77,7 @@ func TestSeedPersistsExactlyTwoTargetsWithFixedCapsAndEmptyEvidence(t *testing.T
 		var floorplanSatisfied, assetsTerminal, smokePassed bool
 		if err := rows.Scan(&targetID, &source, &listingID, &listingPK, &addressKey,
 			&requestedURL, &canonicalURL, &active, &licenceWarning, &identityWarning,
-			&expectPhotos, &expectFloorplan, &photosExpected, &floorplanExpected,
+			&expectPhotos, &expectFloorplan, &mediaHostsJSON, &photosExpected, &floorplanExpected,
 			&smokeRunID, &smokeSequence, &exactIdentity, &nonEmptyBody, &nonEmptyMetadata,
 			&mediaDiscovery, &photosSatisfied, &floorplanSatisfied, &assetsTerminal, &smokePassed); err != nil {
 			t.Fatal(err)
@@ -97,6 +98,13 @@ func TestSeedPersistsExactlyTwoTargetsWithFixedCapsAndEmptyEvidence(t *testing.T
 		if smokeRunID.Valid || smokeSequence.Valid || exactIdentity || nonEmptyBody || nonEmptyMetadata ||
 			mediaDiscovery != "uncertain" || photosSatisfied || floorplanSatisfied || assetsTerminal || smokePassed {
 			t.Fatalf("new %s member has smoke evidence", source)
+		}
+		var mediaHosts []string
+		if err := json.Unmarshal([]byte(mediaHostsJSON), &mediaHosts); err != nil {
+			t.Fatalf("decode %s target media hosts: %v", source, err)
+		}
+		if !reflect.DeepEqual(mediaHosts, want.GetMediaHosts()) {
+			t.Fatalf("persisted %s target media hosts = %v, want %v", source, mediaHosts, want.GetMediaHosts())
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -181,6 +189,9 @@ func TestSeedRefusesChangedMembershipWithoutMutatingExploration(t *testing.T) {
 		{name: "media hosts", mutate: func(e *housingarchivev1.Exploration) {
 			e.AllowedMediaHosts = append(e.AllowedMediaHosts, "other.invalid")
 		}},
+		{name: "target media hosts", mutate: func(e *housingarchivev1.Exploration) {
+			findSeedTarget(t, e, "rea").MediaHosts = []string{"photos.domain.invalid"}
+		}},
 		{name: "caps", mutate: func(e *housingarchivev1.Exploration) { e.Caps.DetailBytes++ }},
 	}
 
@@ -237,17 +248,35 @@ func TestSeedReplacementUsesNewExplorationWithoutEvidenceTransfer(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	replacement := validSeedExploration("synthetic-exploration-002", 10)
+	// Replace only Domain. REA must reuse the identical durable target row rather
+	// than requiring a new target ID or attempting a conflicting insert.
+	replacement := replacementSeedExploration(original)
 	if err := SeedExploration(context.Background(), db, replacement); err != nil {
-		t.Fatalf("explicit replacement exploration: %v", err)
+		t.Fatalf("explicit replacement exploration with unchanged REA target: %v", err)
+	}
+	// Re-seeding the replacement exploration remains a no-op.
+	if err := SeedExploration(context.Background(), db, cloneSeedExploration(replacement)); err != nil {
+		t.Fatalf("idempotent replacement exploration: %v", err)
 	}
 	var explorations, targets, members int
 	if err := db.QueryRow(`SELECT (SELECT count(*) FROM explorations), (SELECT count(*) FROM targets),
 		(SELECT count(*) FROM exploration_targets)`).Scan(&explorations, &targets, &members); err != nil {
 		t.Fatal(err)
 	}
-	if explorations != 2 || targets != 4 || members != 4 {
-		t.Fatalf("replacement counts explorations=%d targets=%d members=%d", explorations, targets, members)
+	if explorations != 2 || targets != 3 || members != 4 {
+		t.Fatalf("replacement counts explorations=%d targets=%d members=%d, want 2/3/4", explorations, targets, members)
+	}
+	var reusedTargets, reusedMemberships int
+	reaID := findSeedTarget(t, original, "rea").GetTargetId()
+	if err := db.QueryRow(`SELECT (SELECT count(*) FROM targets WHERE target_id = ?),
+		(SELECT count(*) FROM exploration_targets WHERE target_id = ?)`, reaID, reaID).Scan(&reusedTargets, &reusedMemberships); err != nil {
+		t.Fatal(err)
+	}
+	if reusedTargets != 1 || reusedMemberships != 2 {
+		t.Fatalf("unchanged REA target rows/memberships = %d/%d, want one row shared by two explorations", reusedTargets, reusedMemberships)
+	}
+	if findSeedTarget(t, replacement, "domain").GetTargetId() == findSeedTarget(t, original, "domain").GetTargetId() {
+		t.Fatal("replacement Domain target did not receive a new target ID")
 	}
 	var oldCompletion, newCompletion int64
 	var oldEvidence, newEvidence int
@@ -267,6 +296,65 @@ func TestSeedReplacementUsesNewExplorationWithoutEvidenceTransfer(t *testing.T) 
 	}
 }
 
+func TestSeedNewExplorationRefusesChangedReusedTargetWithoutMutation(t *testing.T) {
+	db, _, _ := newTestLedger(t)
+	original := validSeedExploration("synthetic-exploration-001", 0)
+	if err := SeedExploration(context.Background(), db, original); err != nil {
+		t.Fatal(err)
+	}
+	replacement := replacementSeedExploration(original)
+	findSeedTarget(t, replacement, "rea").IdentityWarning = "changed identity warning"
+	if err := SeedExploration(context.Background(), db, replacement); !errors.Is(err, ErrSeedChanged) {
+		t.Fatalf("changed reused target error = %v, want ErrSeedChanged", err)
+	}
+	var explorations, targets, members int
+	if err := db.QueryRow(`SELECT (SELECT count(*) FROM explorations), (SELECT count(*) FROM targets),
+		(SELECT count(*) FROM exploration_targets)`).Scan(&explorations, &targets, &members); err != nil {
+		t.Fatal(err)
+	}
+	if explorations != 1 || targets != 2 || members != 2 {
+		t.Fatalf("refused reused-target mutation changed counts to %d/%d/%d", explorations, targets, members)
+	}
+	var warning string
+	if err := db.QueryRow(`SELECT identity_warning FROM targets WHERE target_id = ?`, findSeedTarget(t, original, "rea").GetTargetId()).Scan(&warning); err != nil {
+		t.Fatal(err)
+	}
+	if warning != findSeedTarget(t, original, "rea").GetIdentityWarning() {
+		t.Fatal("refused new exploration changed the existing target")
+	}
+}
+
+func TestSeedNormalizesDistinctTargetMediaHostsAndValidatesStorage(t *testing.T) {
+	db, _, _ := newTestLedger(t)
+	exploration := validSeedExploration("synthetic-exploration-001", 0)
+	exploration.AllowedMediaHosts = append(exploration.AllowedMediaHosts, "floorplans.rea.invalid")
+	findSeedTarget(t, exploration, "rea").MediaHosts = []string{"photos.rea.invalid", "floorplans.rea.invalid"}
+	if err := SeedExploration(context.Background(), db, exploration); err != nil {
+		t.Fatal(err)
+	}
+	for source, wantJSON := range map[string]string{
+		"rea":    `["floorplans.rea.invalid","photos.rea.invalid"]`,
+		"domain": `["photos.domain.invalid"]`,
+	} {
+		var got string
+		if err := db.QueryRow(`SELECT media_hosts_json FROM targets WHERE source = ?`, source).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != wantJSON {
+			t.Fatalf("%s media_hosts_json = %s, want canonical %s", source, got, wantJSON)
+		}
+	}
+	// Reload/idempotence compares the normalized target-local set too.
+	if err := SeedExploration(context.Background(), db, cloneSeedExploration(exploration)); err != nil {
+		t.Fatalf("idempotent normalized target media hosts: %v", err)
+	}
+	for _, invalid := range []string{"not-json", `{}`, `null`} {
+		if _, err := db.Exec(`UPDATE targets SET media_hosts_json = ? WHERE source = 'rea'`, invalid); err == nil {
+			t.Fatalf("stored invalid target media hosts JSON %q", invalid)
+		}
+	}
+}
+
 func TestSeedRejectsInvalidExplorationBeforeWriting(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -282,6 +370,15 @@ func TestSeedRejectsInvalidExplorationBeforeWriting(t *testing.T) {
 		}},
 		{name: "inactive", mutate: func(e *housingarchivev1.Exploration) { findSeedTarget(t, e, "rea").Active = false }},
 		{name: "property PID", mutate: func(e *housingarchivev1.Exploration) { findSeedTarget(t, e, "rea").ListingPk = proto.Int64(42) }},
+		{name: "target media host outside global allowlist", mutate: func(e *housingarchivev1.Exploration) {
+			findSeedTarget(t, e, "rea").MediaHosts = []string{"other.invalid"}
+		}},
+		{name: "duplicate target media host", mutate: func(e *housingarchivev1.Exploration) {
+			findSeedTarget(t, e, "rea").MediaHosts = []string{"photos.rea.invalid", "photos.rea.invalid"}
+		}},
+		{name: "empty target media host", mutate: func(e *housingarchivev1.Exploration) {
+			findSeedTarget(t, e, "rea").MediaHosts = []string{""}
+		}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -331,6 +428,7 @@ func validSeedExploration(id string, offset int64) *housingarchivev1.Exploration
 				CanonicalUrl: "https://rea.portal.invalid/property/synthetic-rea-" + int64String(reaID),
 				Active:       true, LicenceWarning: "synthetic REA licence warning", IdentityWarning: "synthetic REA identity warning",
 				ExpectPhotos: true, ExpectFloorplan: true,
+				MediaHosts: []string{"photos.rea.invalid"},
 			},
 			{
 				TargetId: domainTargetID, Source: housingarchivev1.Source_SOURCE_DOMAIN,
@@ -339,9 +437,21 @@ func validSeedExploration(id string, offset int64) *housingarchivev1.Exploration
 				CanonicalUrl: "https://domain.portal.invalid/listing/synthetic-domain-" + int64String(domainID),
 				Active:       true, LicenceWarning: "synthetic Domain licence warning", IdentityWarning: "synthetic Domain identity warning",
 				ExpectPhotos: true, ExpectFloorplan: false,
+				MediaHosts: []string{"photos.domain.invalid"},
 			},
 		},
 	}
+}
+
+func replacementSeedExploration(original *housingarchivev1.Exploration) *housingarchivev1.Exploration {
+	replacement := cloneSeedExploration(original)
+	replacement.ExplorationId = "synthetic-exploration-002"
+	domain := replacement.GetTargets()[1]
+	domain.TargetId = "synthetic-domain-replacement"
+	domain.ListingId = "202012"
+	domain.RequestedUrl = "https://domain.portal.invalid/listing/synthetic-domain-202012"
+	domain.CanonicalUrl = domain.GetRequestedUrl()
+	return replacement
 }
 
 func cloneSeedExploration(exploration *housingarchivev1.Exploration) *housingarchivev1.Exploration {

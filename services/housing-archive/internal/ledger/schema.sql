@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS targets (
     identity_warning TEXT NOT NULL DEFAULT '',
     expect_photos INTEGER NOT NULL CHECK (expect_photos IN (0, 1)),
     expect_floorplan INTEGER NOT NULL CHECK (expect_floorplan IN (0, 1)),
+    media_hosts_json TEXT NOT NULL DEFAULT '[]' CHECK (
+        json_valid(media_hosts_json) AND json_type(media_hosts_json) = 'array'
+    ),
     UNIQUE (source, listing_id),
     UNIQUE (target_id, source, listing_id)
 );

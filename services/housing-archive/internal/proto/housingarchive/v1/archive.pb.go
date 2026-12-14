@@ -547,8 +547,11 @@ type ArchiveTarget struct {
 	IdentityWarning string                 `protobuf:"bytes,10,opt,name=identity_warning,json=identityWarning,proto3" json:"identity_warning,omitempty"`
 	ExpectPhotos    bool                   `protobuf:"varint,11,opt,name=expect_photos,json=expectPhotos,proto3" json:"expect_photos,omitempty"`
 	ExpectFloorplan bool                   `protobuf:"varint,12,opt,name=expect_floorplan,json=expectFloorplan,proto3" json:"expect_floorplan,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Target-local exact CDN hosts, normalized as a sorted unique set. This is a
+	// restriction within Exploration.allowed_media_hosts, not a replacement for it.
+	MediaHosts    []string `protobuf:"bytes,13,rep,name=media_hosts,json=mediaHosts,proto3" json:"media_hosts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ArchiveTarget) Reset() {
@@ -663,6 +666,13 @@ func (x *ArchiveTarget) GetExpectFloorplan() bool {
 		return x.ExpectFloorplan
 	}
 	return false
+}
+
+func (x *ArchiveTarget) GetMediaHosts() []string {
+	if x != nil {
+		return x.MediaHosts
+	}
+	return nil
 }
 
 // FetchObservation is an immutable attempt record. All hashes apply to decoded
@@ -2062,7 +2072,7 @@ var File_archive_proto protoreflect.FileDescriptor
 
 const file_archive_proto_rawDesc = "" +
 	"\n" +
-	"\rarchive.proto\x12\x11housingarchive.v1\"\xd8\x03\n" +
+	"\rarchive.proto\x12\x11housingarchive.v1\"\xf9\x03\n" +
 	"\rArchiveTarget\x12\x1b\n" +
 	"\ttarget_id\x18\x01 \x01(\tR\btargetId\x121\n" +
 	"\x06source\x18\x02 \x01(\x0e2\x19.housingarchive.v1.SourceR\x06source\x12\x1d\n" +
@@ -2079,7 +2089,9 @@ const file_archive_proto_rawDesc = "" +
 	"\x10identity_warning\x18\n" +
 	" \x01(\tR\x0fidentityWarning\x12#\n" +
 	"\rexpect_photos\x18\v \x01(\bR\fexpectPhotos\x12)\n" +
-	"\x10expect_floorplan\x18\f \x01(\bR\x0fexpectFloorplanB\r\n" +
+	"\x10expect_floorplan\x18\f \x01(\bR\x0fexpectFloorplan\x12\x1f\n" +
+	"\vmedia_hosts\x18\r \x03(\tR\n" +
+	"mediaHostsB\r\n" +
 	"\v_listing_pk\"\xb3\x05\n" +
 	"\x10FetchObservation\x12%\n" +
 	"\x0eobservation_id\x18\x01 \x01(\tR\robservationId\x12\x15\n" +

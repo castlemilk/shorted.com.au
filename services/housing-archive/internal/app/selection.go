@@ -154,18 +154,18 @@ func parseSelection(reader io.Reader, hosts selectionHostPolicy) (*housingarchiv
 		if err != nil {
 			return nil, err
 		}
-		targetMediaHosts := make(map[string]struct{}, len(selected.MediaHosts))
-		for _, host := range selected.MediaHosts {
+		targetMediaHosts := append([]string{}, selected.MediaHosts...)
+		sort.Strings(targetMediaHosts)
+		for index, host := range targetMediaHosts {
 			if !validSelectionMediaHost(host) {
 				return nil, ErrInvalidSelection
 			}
 			if _, predeclared := allowed[host]; !predeclared {
 				return nil, ErrInvalidSelection
 			}
-			if _, duplicate := targetMediaHosts[host]; duplicate {
+			if index > 0 && targetMediaHosts[index-1] == host {
 				return nil, ErrInvalidSelection
 			}
-			targetMediaHosts[host] = struct{}{}
 		}
 
 		exploration.Targets = append(exploration.Targets, &housingarchivev1.ArchiveTarget{
@@ -180,6 +180,7 @@ func parseSelection(reader io.Reader, hosts selectionHostPolicy) (*housingarchiv
 			IdentityWarning: selected.IdentityWarning,
 			ExpectPhotos:    *selected.ExpectPhotos,
 			ExpectFloorplan: *selected.ExpectFloorplan,
+			MediaHosts:      targetMediaHosts,
 		})
 	}
 	if len(sources) != 2 {

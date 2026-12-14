@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	housingarchivev1 "github.com/castlemilk/shorted.com.au/services/housing-archive/internal/proto/housingarchive/v1"
@@ -19,6 +20,10 @@ var (
 	// ErrSeedChanged refuses mutation of durable membership or its requirements.
 	ErrSeedChanged = errors.New("exploration selection is immutable")
 )
+
+const seedTargetColumns = `t.target_id, t.source, t.listing_id, t.listing_pk,
+	t.address_key, t.requested_url, t.canonical_url, t.active, t.licence_warning,
+	t.identity_warning, t.expect_photos, t.expect_floorplan, t.media_hosts_json`
 
 // SeedExploration durably imports exactly one REA and one Domain target. It is
 // transactional, performs no discovery or I/O beyond SQLite, and never copies
@@ -73,17 +78,26 @@ func SeedExploration(ctx context.Context, db *DB, exploration *housingarchivev1.
 			return fmt.Errorf("insert exploration seed: %w", err)
 		}
 		for _, target := range canonical.GetTargets() {
-			source := seedSourceName(target.GetSource())
-			if _, err := tx.ExecContext(ctx, `INSERT INTO targets (
-				target_id, source, listing_id, listing_pk, address_key, requested_url, canonical_url,
-				active, licence_warning, identity_warning, expect_photos, expect_floorplan
-			) VALUES (?, ?, ?, NULL, ?, ?, ?, 1, ?, ?, ?, ?)`,
-				target.GetTargetId(), source, target.GetListingId(), target.GetAddressKey(),
-				target.GetRequestedUrl(), target.GetCanonicalUrl(), target.GetLicenceWarning(),
-				target.GetIdentityWarning(), target.GetExpectPhotos(), target.GetExpectFloorplan(),
-			); err != nil {
-				return fmt.Errorf("insert exploration target: %w", err)
+			existing, loadErr := loadSeedTarget(tx, target.GetTargetId())
+			switch {
+			case loadErr == nil:
+				// A new exploration may retain an unchanged member, but all durable
+				// identity, warnings, expectations and target-local hosts must match.
+				if !proto.Equal(existing, target) {
+					return ErrSeedChanged
+				}
+			case errors.Is(loadErr, sql.ErrNoRows):
+				if err := requireUnusedSeedListing(tx, target); err != nil {
+					return err
+				}
+				if err := insertSeedTarget(ctx, tx, target); err != nil {
+					return err
+				}
+			default:
+				return loadErr
 			}
+			// Membership is always new for a new exploration. No smoke run, sequence,
+			// evidence, satisfaction or completion state is copied from another pair.
 			if _, err := tx.ExecContext(ctx, `INSERT INTO exploration_targets (
 				exploration_id, target_id, smoke_run_id, smoke_sequence, exact_identity,
 				non_empty_body, non_empty_metadata, media_discovery, photos_expected,
@@ -97,6 +111,37 @@ func SeedExploration(ctx context.Context, db *DB, exploration *housingarchivev1.
 		}
 		return nil
 	})
+}
+
+func requireUnusedSeedListing(tx *sql.Tx, target *housingarchivev1.ArchiveTarget) error {
+	var existingTargetID string
+	err := tx.QueryRow(`SELECT target_id FROM targets WHERE source = ? AND listing_id = ?`,
+		seedSourceName(target.GetSource()), target.GetListingId()).Scan(&existingTargetID)
+	if err == nil {
+		return ErrSeedChanged
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("inspect listing identity before seed: %w", err)
+	}
+	return nil
+}
+
+func insertSeedTarget(ctx context.Context, tx *sql.Tx, target *housingarchivev1.ArchiveTarget) error {
+	mediaHostsJSON, err := json.Marshal(target.GetMediaHosts())
+	if err != nil {
+		return ErrInvalidExploration
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO targets (
+		target_id, source, listing_id, listing_pk, address_key, requested_url, canonical_url,
+		active, licence_warning, identity_warning, expect_photos, expect_floorplan, media_hosts_json
+	) VALUES (?, ?, ?, NULL, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
+		target.GetTargetId(), seedSourceName(target.GetSource()), target.GetListingId(), target.GetAddressKey(),
+		target.GetRequestedUrl(), target.GetCanonicalUrl(), target.GetLicenceWarning(),
+		target.GetIdentityWarning(), target.GetExpectPhotos(), target.GetExpectFloorplan(), string(mediaHostsJSON),
+	); err != nil {
+		return fmt.Errorf("insert exploration target: %w", err)
+	}
+	return nil
 }
 
 type storedSeed struct {
@@ -119,10 +164,7 @@ func loadStoredSeed(tx *sql.Tx, explorationID string) (*storedSeed, error) {
 }
 
 func storedMembershipMatches(tx *sql.Tx, exploration *housingarchivev1.Exploration) (bool, error) {
-	rows, err := tx.Query(`SELECT t.target_id, t.source, t.listing_id, t.listing_pk,
-		t.address_key, t.requested_url, t.canonical_url, t.active, t.licence_warning,
-		t.identity_warning, t.expect_photos, t.expect_floorplan,
-		m.photos_expected, m.floorplan_expected
+	rows, err := tx.Query(`SELECT `+seedTargetColumns+`, m.photos_expected, m.floorplan_expected
 		FROM exploration_targets m JOIN targets t ON t.target_id = m.target_id
 		WHERE m.exploration_id = ?`, exploration.GetExplorationId())
 	if err != nil {
@@ -132,25 +174,12 @@ func storedMembershipMatches(tx *sql.Tx, exploration *housingarchivev1.Explorati
 
 	storedTargets := make([]*housingarchivev1.ArchiveTarget, 0, 2)
 	for rows.Next() {
-		target := &housingarchivev1.ArchiveTarget{}
-		var source string
-		var listingPK sql.NullInt64
 		var photosExpected, floorplanExpected bool
-		if err := rows.Scan(&target.TargetId, &source, &target.ListingId, &listingPK,
-			&target.AddressKey, &target.RequestedUrl, &target.CanonicalUrl, &target.Active,
-			&target.LicenceWarning, &target.IdentityWarning, &target.ExpectPhotos, &target.ExpectFloorplan,
-			&photosExpected, &floorplanExpected); err != nil {
-			return false, fmt.Errorf("decode exploration membership: %w", err)
+		target, err := scanSeedTarget(rows, &photosExpected, &floorplanExpected)
+		if err != nil {
+			return false, err
 		}
-		if listingPK.Valid || photosExpected != target.GetExpectPhotos() || floorplanExpected != target.GetExpectFloorplan() {
-			return false, nil
-		}
-		switch source {
-		case "rea":
-			target.Source = housingarchivev1.Source_SOURCE_REA
-		case "domain":
-			target.Source = housingarchivev1.Source_SOURCE_DOMAIN
-		default:
+		if photosExpected != target.GetExpectPhotos() || floorplanExpected != target.GetExpectFloorplan() {
 			return false, nil
 		}
 		storedTargets = append(storedTargets, target)
@@ -172,6 +201,62 @@ func storedMembershipMatches(tx *sql.Tx, exploration *housingarchivev1.Explorati
 	return true, nil
 }
 
+type seedRowScanner interface {
+	Scan(dest ...any) error
+}
+
+func loadSeedTarget(tx *sql.Tx, targetID string) (*housingarchivev1.ArchiveTarget, error) {
+	target, err := scanSeedTarget(tx.QueryRow(`SELECT `+seedTargetColumns+` FROM targets t WHERE t.target_id = ?`, targetID))
+	if err != nil {
+		return nil, err
+	}
+	return target, nil
+}
+
+func scanSeedTarget(scanner seedRowScanner, extra ...any) (*housingarchivev1.ArchiveTarget, error) {
+	target := &housingarchivev1.ArchiveTarget{}
+	var source, mediaHostsJSON string
+	var listingPK sql.NullInt64
+	destination := []any{
+		&target.TargetId, &source, &target.ListingId, &listingPK, &target.AddressKey,
+		&target.RequestedUrl, &target.CanonicalUrl, &target.Active, &target.LicenceWarning,
+		&target.IdentityWarning, &target.ExpectPhotos, &target.ExpectFloorplan, &mediaHostsJSON,
+	}
+	if err := scanner.Scan(append(destination, extra...)...); err != nil {
+		return nil, err
+	}
+	if listingPK.Valid {
+		target.ListingPk = proto.Int64(listingPK.Int64)
+	}
+	switch source {
+	case "rea":
+		target.Source = housingarchivev1.Source_SOURCE_REA
+	case "domain":
+		target.Source = housingarchivev1.Source_SOURCE_DOMAIN
+	default:
+		return nil, errors.New("invalid stored exploration target source")
+	}
+	mediaHosts, err := decodeStoredSeedMediaHosts(mediaHostsJSON)
+	if err != nil {
+		return nil, err
+	}
+	target.MediaHosts = mediaHosts
+	return target, nil
+}
+
+func decodeStoredSeedMediaHosts(raw string) ([]string, error) {
+	var hosts []string
+	if err := json.Unmarshal([]byte(raw), &hosts); err != nil || hosts == nil {
+		return nil, errors.New("invalid stored target media hosts")
+	}
+	for index, host := range hosts {
+		if !validSeedMediaHost(host) || (index > 0 && hosts[index-1] >= host) {
+			return nil, errors.New("invalid stored target media hosts")
+		}
+	}
+	return hosts, nil
+}
+
 func canonicalSeedExploration(exploration *housingarchivev1.Exploration) (*housingarchivev1.Exploration, error) {
 	if exploration == nil || exploration.GetExplorationId() == "" || exploration.GetCompletionRevision() != 0 ||
 		exploration.GetCreatedAtUnixMs() != 0 || len(exploration.GetSmokeEvidence()) != 0 ||
@@ -183,7 +268,7 @@ func canonicalSeedExploration(exploration *housingarchivev1.Exploration) (*housi
 	sort.Strings(canonical.AllowedMediaHosts)
 	hosts := make(map[string]struct{}, len(canonical.GetAllowedMediaHosts()))
 	for _, host := range canonical.GetAllowedMediaHosts() {
-		if host == "" {
+		if !validSeedMediaHost(host) {
 			return nil, ErrInvalidExploration
 		}
 		if _, duplicate := hosts[host]; duplicate {
@@ -215,6 +300,15 @@ func canonicalSeedExploration(exploration *housingarchivev1.Exploration) (*housi
 			return nil, ErrInvalidExploration
 		}
 		listingIdentities[identity] = struct{}{}
+
+		target.MediaHosts = append([]string{}, target.GetMediaHosts()...)
+		sort.Strings(target.MediaHosts)
+		for index, host := range target.GetMediaHosts() {
+			_, predeclared := hosts[host]
+			if !validSeedMediaHost(host) || !predeclared || (index > 0 && target.MediaHosts[index-1] == host) {
+				return nil, ErrInvalidExploration
+			}
+		}
 	}
 	if len(sources) != 2 {
 		return nil, ErrInvalidExploration
@@ -223,6 +317,28 @@ func canonicalSeedExploration(exploration *housingarchivev1.Exploration) (*housi
 		return canonical.Targets[i].GetSource() < canonical.Targets[j].GetSource()
 	})
 	return canonical, nil
+}
+
+func validSeedMediaHost(host string) bool {
+	if host == "" || len(host) > 253 || host != strings.ToLower(host) ||
+		host != strings.TrimSpace(host) || strings.Contains(host, "..") {
+		return false
+	}
+	labels := strings.Split(host, ".")
+	if len(labels) < 2 {
+		return false
+	}
+	for _, label := range labels {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, character := range label {
+			if (character < 'a' || character > 'z') && (character < '0' || character > '9') && character != '-' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func fixedSeedCaps(caps *housingarchivev1.ArchiveCaps) bool {

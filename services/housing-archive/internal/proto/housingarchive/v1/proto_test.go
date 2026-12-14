@@ -148,7 +148,7 @@ func TestArchiveProtoContract(t *testing.T) {
 	}
 
 	requiredFields := map[protoreflect.Name][]string{
-		"ArchiveTarget":          {"target_id", "source", "listing_id", "listing_pk", "address_key", "requested_url", "canonical_url", "active", "licence_warning", "identity_warning", "expect_photos", "expect_floorplan"},
+		"ArchiveTarget":          {"target_id", "source", "listing_id", "listing_pk", "address_key", "requested_url", "canonical_url", "active", "licence_warning", "identity_warning", "expect_photos", "expect_floorplan", "media_hosts"},
 		"FetchObservation":       {"observation_id", "run_id", "target_id", "request_correlation_id", "requested_url", "final_url", "started_at_unix_ms", "finished_at_unix_ms", "http_status", "outcome", "body_kind", "content_encoding", "cdp_base64_encoded", "cdp_from_cache", "decoded_sha256", "error_class"},
 		"ListingSnapshot":        {"snapshot_id", "source", "listing_id", "listing_pk", "parser_version", "detail_observation_id", "recognized_metadata", "raw_body_artifact_sha256", "metadata_artifact_sha256", "media_discovery", "observed_at_unix_ms"},
 		"RecognizedMetadata":     {"property_type", "bedrooms", "bathrooms", "car_spaces", "land_size_sqm", "building_size_sqm", "latitude", "longitude"},

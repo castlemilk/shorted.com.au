@@ -64,16 +64,35 @@ func TestSelectionSyntheticFixtureUsesOnlyInternalTestHostPolicy(t *testing.T) {
 		rea.GetCanonicalUrl() != rea.GetRequestedUrl() || !rea.GetActive() ||
 		rea.GetAddressKey() != "synthetic-address-rea" ||
 		rea.GetLicenceWarning() == "" || rea.GetIdentityWarning() == "" ||
-		!rea.GetExpectPhotos() || !rea.GetExpectFloorplan() {
+		!rea.GetExpectPhotos() || !rea.GetExpectFloorplan() ||
+		!reflect.DeepEqual(rea.GetMediaHosts(), []string{"photos.rea.invalid"}) {
 		t.Fatalf("unexpected REA target: %#v", rea)
 	}
 	if domain.GetTargetId() != "synthetic-domain-001" || domain.GetListingId() != "202002" ||
-		!domain.GetExpectPhotos() || domain.GetExpectFloorplan() {
+		!domain.GetExpectPhotos() || domain.GetExpectFloorplan() ||
+		!reflect.DeepEqual(domain.GetMediaHosts(), []string{"photos.domain.invalid"}) {
 		t.Fatalf("Domain target must independently be photos-only: %#v", domain)
 	}
 
 	if _, err := ParseSelection(bytes.NewReader(data)); !errors.Is(err, ErrInvalidSelection) {
 		t.Fatalf("production parser accepted synthetic portal hosts: %v", err)
+	}
+}
+
+func TestSelectionNormalizesExactTargetMediaHosts(t *testing.T) {
+	document := syntheticSelectionDocument(t)
+	document["allowed_media_hosts"] = []string{"photos.domain.invalid", "floorplans.rea.invalid", "photos.rea.invalid"}
+	selectionTargetMap(t, document, 0)["media_hosts"] = []string{"photos.rea.invalid", "floorplans.rea.invalid"}
+	exploration, err := parseSelection(bytes.NewReader(selectionJSONBytes(t, document)), syntheticSelectionHosts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rea := exploration.GetTargets()[0]
+	if got, want := rea.GetMediaHosts(), []string{"floorplans.rea.invalid", "photos.rea.invalid"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("REA media hosts = %v, want normalized %v", got, want)
+	}
+	if got, want := exploration.GetTargets()[1].GetMediaHosts(), []string{"photos.domain.invalid"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Domain media hosts = %v, want distinct set %v", got, want)
 	}
 }
 
@@ -318,10 +337,10 @@ func productionSelectionDocument(t *testing.T) map[string]any {
 	t.Helper()
 	document := syntheticSelectionDocument(t)
 	rea := selectionTargetMap(t, document, 0)
-	rea["requested_url"] = "https://www.realestate.com.au/property/synthetic-rea-101001"
+	rea["requested_url"] = "https://" + reaProductionHost + "/property/synthetic-rea-101001"
 	rea["canonical_url"] = rea["requested_url"]
 	domain := selectionTargetMap(t, document, 1)
-	domain["requested_url"] = "https://www.domain.com.au/listing/synthetic-domain-202002"
+	domain["requested_url"] = "https://" + domainProductionHost + "/listing/synthetic-domain-202002"
 	domain["canonical_url"] = domain["requested_url"]
 	return document
 }
