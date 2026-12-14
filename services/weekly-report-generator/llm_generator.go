@@ -118,6 +118,34 @@ func (g *LLMGenerator) generateMultiPass(ctx context.Context, data *ReportData, 
 	return gptNarrative, nil
 }
 
+// The temperatures the two GPT passes were tuned with; the amalgamation is the
+// creative-writing pass and runs slightly warmer.
+const (
+	draftTemperature      float32 = 0.2
+	amalgamateTemperature float32 = 0.4
+)
+
+// requestTemperature is the temperature actually put on a chat request: want,
+// or 0 (the field is then omitted and the API uses its default of 1) for the
+// reasoning model families.
+//
+// go-openai validates a request before sending it and, from v1.41, refuses any
+// "o1", "o3", "o4" or "gpt-5" model whose temperature is neither unset nor 1
+// (reasoning_validator.go). The refusal never reaches the network, so it
+// looked like a fast API failure: after the 1.40 to 1.43 bump on 2026-10-24
+// every narrative call failed in both response formats and every report was
+// stored as the data-only fallback. Omitting the field is the only form the
+// library sends for these models. The prefixes mirror the library's own list;
+// TestGPTRequestsReachTheAPI fails if the two drift apart for the model in use.
+func requestTemperature(model string, want float32) float32 {
+	for _, family := range []string{"o1", "o3", "o4", "gpt-5"} {
+		if strings.HasPrefix(model, family) {
+			return 0
+		}
+	}
+	return want
+}
+
 // narrativeResponseFormat is the strict structured-outputs format for
 // NarrativeResult. Used first; callers fall back to json_object if the
 // schema-constrained call errors.
@@ -136,7 +164,7 @@ func narrativeResponseFormat() *openai.ChatCompletionResponseFormat {
 // It requests structured outputs (json_schema); if that call errors it falls
 // back to json_object mode, and extractLikelyJSON remains the final safety net.
 func (g *LLMGenerator) gptGenerate(ctx context.Context, systemPrompt, userPrompt string) (*NarrativeResult, error) {
-	return g.gptChatJSON(ctx, systemPrompt, userPrompt, 0.2, "draft")
+	return g.gptChatJSON(ctx, systemPrompt, userPrompt, draftTemperature, "draft")
 }
 
 // gptChatJSON runs a chat completion expecting a NarrativeResult JSON payload,
@@ -148,7 +176,7 @@ func (g *LLMGenerator) gptChatJSON(ctx context.Context, systemPrompt, userPrompt
 
 	req := openai.ChatCompletionRequest{
 		Model:       g.openaiModel,
-		Temperature: temperature,
+		Temperature: requestTemperature(g.openaiModel, temperature),
 		Messages: []openai.ChatCompletionMessage{
 			{Role: openai.ChatMessageRoleSystem, Content: systemPrompt},
 			{Role: openai.ChatMessageRoleUser, Content: userPrompt},
@@ -271,8 +299,7 @@ func (g *LLMGenerator) amalgamate(ctx context.Context, data *ReportData, gpt, ge
 
 	sb.WriteString("Merge these two drafts into a single, polished weekly short selling report. Take the best from each. Return ONLY valid JSON.")
 
-	// Slightly higher temperature for the creative-writing pass.
-	result, err := g.gptChatJSON(ctx, amalgamationSystemPrompt, sb.String(), 0.4, "amalgamate")
+	result, err := g.gptChatJSON(ctx, amalgamationSystemPrompt, sb.String(), amalgamateTemperature, "amalgamate")
 	if err != nil {
 		return nil, fmt.Errorf("OpenAI amalgamation call failed: %w", err)
 	}
@@ -287,7 +314,7 @@ func buildUserPrompt(data *ReportData, feedback string) string {
 
 	sb.WriteString("TOP 10 MOST SHORTED STOCKS:\n")
 	for _, s := range data.TopShorted {
-		fmt.Fprintf(&sb, "%d. %s (%s): %.2f%% short (WoW change: %+.2f%%)",
+		fmt.Fprintf(&sb, "%d. %s (%s): %.2f%% short (WoW change: %+.2fpp)",
 			s.Rank, s.Name, s.Code, s.ShortPct, s.WoWChange)
 		if s.Industry != "" {
 			fmt.Fprintf(&sb, " | industry: %s", s.Industry)
@@ -314,7 +341,7 @@ func buildUserPrompt(data *ReportData, feedback string) string {
 		writeMoverLine(&sb, m)
 	}
 
-	fmt.Fprintf(&sb, "\nMARKET STATISTICS:\n- Total stocks shorted: %d\n- Average short %%: %.2f%%\n- Median short %%: %.2f%%\n- Max short %%: %.2f%% (%s)\n- WoW average change: %+.2f%%\n- Stocks above 10%% short: %d\n- Stocks above 5%% short: %d\n- Market breadth: %d risers vs %d fallers (moves >0.01pp)\n",
+	fmt.Fprintf(&sb, "\nMARKET STATISTICS:\n- Total stocks shorted: %d\n- Average short %%: %.2f%%\n- Median short %%: %.2f%%\n- Max short %%: %.2f%% (%s)\n- WoW average change: %+.2fpp\n- Stocks above 10%% short: %d\n- Stocks above 5%% short: %d\n- Market breadth: %d risers vs %d fallers (moves >0.01pp)\n",
 		data.MarketStats.TotalStocksShorted, data.MarketStats.AvgShortPct,
 		data.MarketStats.MedianShortPct,
 		data.MarketStats.MaxShortPct, data.MarketStats.MaxShortCode, data.MarketStats.WoWAvgChange,
@@ -325,7 +352,7 @@ func buildUserPrompt(data *ReportData, feedback string) string {
 	if len(data.IndustryBreakdown) > 0 {
 		sb.WriteString("\nINDUSTRY BREAKDOWN (aggregate short interest by industry — the ONLY valid basis for industry_analysis):\n")
 		for _, ind := range data.IndustryBreakdown {
-			fmt.Fprintf(&sb, "- %s: avg %.2f%% short (WoW %+.2f%%), %d stocks, most shorted: %s at %.2f%%\n",
+			fmt.Fprintf(&sb, "- %s: avg %.2f%% short (WoW %+.2fpp), %d stocks, most shorted: %s at %.2f%%\n",
 				ind.Industry, ind.AvgShortPct, ind.WoWChange, ind.StockCount, ind.TopStockCode, ind.TopStockPct)
 		}
 	}
@@ -449,7 +476,7 @@ func buildUserPrompt(data *ReportData, feedback string) string {
 	if len(data.TrendInsights) > 0 {
 		sb.WriteString("\nTREND INSIGHTS (use these structured signals to explain WHY short interest changed — cite the pattern, announcements, and financial data in your analysis):\n")
 		for code, ti := range data.TrendInsights {
-			fmt.Fprintf(&sb, "\n%s [%s] — short change: %+.2f%%\n", code, ti.Direction, ti.ShortChange)
+			fmt.Fprintf(&sb, "\n%s [%s] — short change: %+.2fpp\n", code, ti.Direction, ti.ShortChange)
 			if ti.PriceCorrelation != nil {
 				fmt.Fprintf(&sb, "  Pattern: %s (weekly price: %+.1f%%, monthly: %+.1f%%)\n",
 					ti.PriceCorrelation.Pattern, ti.PriceCorrelation.WeeklyPriceChange, ti.PriceCorrelation.MonthlyPriceChange)
@@ -514,7 +541,7 @@ func buildUserPrompt(data *ReportData, feedback string) string {
 
 // writeMoverLine renders a riser/faller with its full signal set.
 func writeMoverLine(sb *strings.Builder, m Mover) {
-	fmt.Fprintf(sb, "- %s (%s): %.2f%% → %.2f%% (change: %+.2f%%)",
+	fmt.Fprintf(sb, "- %s (%s): %.2f%% → %.2f%% (change: %+.2fpp)",
 		m.Name, m.Code, m.PreviousPct, m.CurrentPct, m.Change)
 	if m.Industry != "" {
 		fmt.Fprintf(sb, " | industry: %s", m.Industry)

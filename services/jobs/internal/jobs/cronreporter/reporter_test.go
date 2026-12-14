@@ -2,6 +2,7 @@ package cronreporter
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -97,7 +99,7 @@ func newJob(name, cron string, start *time.Time, conds ...kjobCondition) kjob {
 	return j
 }
 
-func testReporter(k *fakeCluster, s *fakeSender, urls map[string]string) *reporter {
+func testReporter(k *fakeCluster, s sender, urls map[string]string) *reporter {
 	r := newReporter(k, s, staticURLs(urls), config{
 		interval: 30 * time.Second, maxReportAge: 3 * time.Hour, logTailLines: 40, heartbeatInterval: 5 * time.Minute,
 	})
@@ -240,10 +242,90 @@ func TestTransientErrorRetriesPermanentErrorIsRecorded(t *testing.T) {
 		t.Fatalf("a transient failure must leave the Job unmarked for retry")
 	}
 
+	r.now = func() time.Time { return t0.Add(11 * time.Minute) }
 	s.err = &permanentError{Status: 404, Body: "unknown monitor"}
 	r.tick(context.Background())
 	if got := k.annotations["n-1"][annEnd]; got != "rejected-404" {
 		t.Fatalf("annotation = %q, want rejected-404", got)
+	}
+}
+
+func TestHTTPOutageBacksOffPerEventAndRecovers(t *testing.T) {
+	// Exercise the real HTTP sender and run 35 minutes of the default 30s polls.
+	var failedStarts atomic.Int32
+	var recovering atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("Idempotency-Key") == "uid-late:start" {
+			failedStarts.Add(1)
+		}
+		if !recovering.Load() && req.URL.Path == "/bad/start" {
+			http.Error(w, "storage unavailable", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+
+	k := &fakeCluster{jobs: []kjob{
+		newJob("late", "bad", new(t0)), newJob("moves", "bad", new(t0)), newJob("healthy", "good", new(t0)),
+	}}
+	r := testReporter(k, newHTTPSender(), map[string]string{"bad": srv.URL + "/bad", "good": srv.URL + "/good"})
+	now := t0
+	r.now = func() time.Time { return now }
+	r.tick(context.Background())
+	k.jobs[1].Status.Conditions = []kjobCondition{{Type: "Complete", Status: "True", LastTransitionTime: t0}}
+	for i := 0; i < 70; i++ {
+		now = now.Add(30 * time.Second)
+		r.tick(context.Background())
+		if i == 0 && k.annotations["moves"][annEnd] != endComplete {
+			t.Fatal("terminal outcome was held behind a failed start")
+		}
+	}
+	// Attempts at minutes 0, 1, 3, 7, 12, 17, 22, 27, 32.
+	if failedStarts.Load() != 9 || k.annotations["healthy"][annStart] == "" || k.annotations["late"][annStart] != "" {
+		t.Fatalf("starts=%d, annotations=%v", failedStarts.Load(), k.annotations)
+	}
+	rec := httptest.NewRecorder()
+	r.healthHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	var health struct {
+		Pending *int           `json:"kubernetes_jobs_pending_retry"`
+		Totals  map[string]int `json:"checkins_since_boot"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &health); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusOK || health.Pending == nil || *health.Pending != 1 || health.Totals["retryable_errors"] != 10 {
+		t.Fatalf("unexpected reporter health during the outage: %s", rec.Body.String())
+	}
+	recovering.Store(true)
+	now = now.Add(2 * time.Minute)
+	r.tick(context.Background())
+	if k.annotations["late"][annStart] == "" || len(r.retries) != 0 {
+		t.Fatalf("successful recovery did not clear retry state: %v", r.retries)
+	}
+}
+
+func TestRetryStateDropsRemovedJobsAndKeepsTerminalAgeLimit(t *testing.T) {
+	failed := kjobCondition{Type: "Failed", Status: "True", LastTransitionTime: t0}
+	k := &fakeCluster{jobs: []kjob{newJob("old", "x", new(t0), failed), newJob("deleted", "x", new(t0), failed)}}
+	s := &fakeSender{err: errors.New("temporarily unavailable")}
+	r := testReporter(k, s, map[string]string{"x": url1})
+	now := t0.Add(r.cfg.maxReportAge - 30*time.Second)
+	r.now = func() time.Time { return now }
+	r.tick(context.Background())
+	if len(r.retries) != 2 {
+		t.Fatalf("expected both failures to be retried, got %d", len(r.retries))
+	}
+	k.jobs = k.jobs[:1]
+	r.tick(context.Background())
+	if len(r.retries) != 1 {
+		t.Fatalf("deleted job kept a retry: %v", r.retries)
+	}
+	s.err = nil
+	now = now.Add(time.Minute)
+	r.tick(context.Background())
+	if k.annotations["old"][annEnd] != endStale || len(s.sent) != 0 || len(r.retries) != 0 {
+		t.Fatal("expired terminal event should be marked stale without being replayed")
 	}
 }
 

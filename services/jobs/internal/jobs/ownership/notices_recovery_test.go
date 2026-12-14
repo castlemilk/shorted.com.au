@@ -214,8 +214,8 @@ func TestResolveUnavailableDryRunWritesNothing(t *testing.T) {
 // stale-version rule re-reads only the outcomes a version changed: a bump does
 // not re-download every refusal.
 func TestPendingSelectionSetsAsideUnavailable(t *testing.T) {
-	if !slices.Contains(staleOutcomes(noticeParserVersion), outcomeAmbiguousTarget) {
-		t.Error("an ambiguous target is not re-read when the parser changes")
+	if !slices.Contains(staleOutcomes(4), outcomeAmbiguousTarget) {
+		t.Error("an ambiguous target is not re-read by the version that changed its rule")
 	}
 	if len(staleOutcomes(noticeParserVersion+1)) != 0 {
 		t.Error("a version with no entry re-reads refusals")
@@ -474,17 +474,15 @@ func TestNoListedCodeIsNoAPIAnswer(t *testing.T) {
 // inconsistent votes checked against the holder's count, the ambiguous targets), and
 // no other outcome: a refusal the rule cannot touch is not downloaded again.
 func TestVersionFourRereadsWhatTheSubjectRuleChanges(t *testing.T) {
-	if noticeParserVersion != 4 {
-		t.Fatalf("noticeParserVersion = %d; this test pins version 4's re-reads", noticeParserVersion)
-	}
+	const version = 4
 	for _, o := range []string{outcomeAmbiguousTarget, string(outcomeNoVotingPower), outcomeInconsistentVotes} {
-		if !slices.Contains(staleOutcomes(noticeParserVersion), o) {
-			t.Errorf("version %d does not re-read %s", noticeParserVersion, o)
+		if !slices.Contains(staleOutcomes(version), o) {
+			t.Errorf("version %d does not re-read %s", version, o)
 		}
 	}
 	for _, o := range []string{string(outcomeNoText), outcomeNoHolder, string(outcomeNotNotice)} {
-		if slices.Contains(staleOutcomes(noticeParserVersion), o) {
-			t.Errorf("version %d re-reads %s, which the subject rule does not change", noticeParserVersion, o)
+		if slices.Contains(staleOutcomes(version), o) {
+			t.Errorf("version %d re-reads %s, which the subject rule does not change", version, o)
 		}
 	}
 }

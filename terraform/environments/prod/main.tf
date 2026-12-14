@@ -350,6 +350,10 @@ locals {
     "shorted-news-digest",
     "shorted-economy",
     "shorted-ownership",
+    "shorted-price-sync",
+    "shorted-announcements",
+    "shorted-picks",
+    "shorted-picks-fundamentals",
   ]
 }
 
@@ -462,6 +466,11 @@ module "short_data_sync" {
   ]
 }
 
+# One catalog freshness boundary for collector delta selection and API status.
+locals {
+  crawl_delta_ttl_hours = 24
+}
+
 # House-price collector (ABS/RBA quarterly ingest + MV refresh)
 module "house_price_collector" {
   source = "../../modules/house-price-collector"
@@ -472,6 +481,7 @@ module "house_price_collector" {
   environment           = "production"
   image_url             = var.house_price_collector_image
   official_max_failures = var.house_price_collector_official_max_failures
+  crawl_delta_ttl_hours = local.crawl_delta_ttl_hours
 
   council_backup_scheduler_paused = false
   monthly_scheduler_paused        = contains(local.jobs_on_vke, "house-price-collector-monthly")
@@ -811,6 +821,48 @@ module "shorted_job_economy_freshness" {
 
   # Two aggregate queries and a printed report; the ingest's 30-minute ceiling
   # would only delay the verdict.
+  timeout_seconds = 600
+  max_retries     = 0
+  cpu             = "1"
+  memory          = "512Mi"
+
+  depends_on = [
+    google_project_service.required_apis,
+    google_artifact_registry_repository.shorted
+  ]
+}
+
+# `shorted influence -mode register-freshness` — the read-only APH register
+# staleness sentinel, on its OWN Cloud Run Job.
+#
+# Mirrors module.shorted_job_economy_freshness: .github/workflows/
+# register-freshness.yml previously executed module.influence_collector with
+# overridden args, so an expected aph-staleness verdict (issue #1012) surfaced
+# in Cloud Run and jobmonitor as "the monthly influence ingest failed". Keeping
+# the sentinel on its own job separates the weekly staleness check from the
+# monthly ATO/CER/AusTender/AEC ingest.
+module "shorted_job_register_freshness" {
+  source = "../../modules/shorted-job"
+
+  name        = "shorted-register-freshness"
+  description = "APH parliamentary register freshness sentinel (read-only; invoked by register-freshness.yml)"
+  project_id  = var.project_id
+  region      = var.region
+  environment = "production"
+  image_url   = var.shorted_jobs_image
+
+  args     = ["influence", "-mode", "register-freshness"]
+  schedule = "" # no Cloud Scheduler trigger — GitHub Actions executes it
+
+  env = {
+    ENVIRONMENT = "production"
+    GCP_PROJECT = var.project_id
+  }
+
+  secret_env = {
+    DATABASE_URL = "DATABASE_URL"
+  }
+
   timeout_seconds = 600
   max_retries     = 0
   cpu             = "1"
@@ -1373,6 +1425,7 @@ module "shorts_api" {
   postgres_username        = "shorted_api_runtime.xivfykscsdagwsreyqgf"
   postgres_password_secret = "shorts-api-db-password"
   postgres_root_ca_pem     = file("${path.module}/shorted-supabase-root.crt")
+  crawl_delta_ttl_hours    = local.crawl_delta_ttl_hours
 
   # App-layer rate limiting. The first-party class must exist before this can be
   # true at all, or our own SSR shares one anonymous bucket.
@@ -1500,6 +1553,8 @@ locals {
     (module.influence_collector.job_name)                 = var.region
     (module.shorted_job_announcements.job_name)           = var.region
     (module.shorted_job_economy.job_name)                 = var.region
+    (module.shorted_job_index_sync.job_name)              = var.region
+    (module.shorted_job_price_sync.job_name)              = var.region
     (module.shorted_job_weekly_report.job_name)           = var.region
     (module.shorted_job_news.job_name)                    = var.region
     (module.shorted_job_picks.job_name)                   = var.region
@@ -1872,13 +1927,16 @@ module "job_monitoring" {
   project_id            = var.project_id
   alert_recipient_email = var.alert_recipient_email
 
-  # The freshness sentinel's exit code IS its verdict, and
-  # .github/workflows/economy-freshness.yml already turns a non-zero run into a
-  # tracking issue with the per-source report attached. A parallel email saying
-  # only "a Cloud Run Job failed" adds no information and reads as an ingest
-  # outage. Any other failure of that job (crash, OOM, timeout) also fails the
-  # workflow, so nothing loses coverage by being excluded here.
-  excluded_job_names = [module.shorted_job_economy_freshness.job_name]
+  # The freshness sentinels' exit codes ARE their verdicts, and
+  # .github/workflows/{economy,register}-freshness.yml already turn a non-zero
+  # run into a tracking issue with the per-source report attached. A parallel
+  # email saying only "a Cloud Run Job failed" adds no information and reads as
+  # an ingest outage. Any other failure of those jobs (crash, OOM, timeout) also
+  # fails the workflow, so nothing loses coverage by being excluded here.
+  excluded_job_names = [
+    module.shorted_job_economy_freshness.job_name,
+    module.shorted_job_register_freshness.job_name,
+  ]
 
   depends_on = [google_project_service.required_apis]
 }
@@ -1914,14 +1972,20 @@ module "edge" {
   dns_security_enabled = true
   manage_dnssec        = true
 
-  cache_ttl_seconds    = 60
-  top_shorts_cache_ttl = 300
-  stock_data_cache_ttl = 120
-  news_cache_ttl       = 300
+  # Daily-updated ASIC/market data (busted on sync via /api/cache/purge).
+  cache_ttl_seconds    = 300
+  top_shorts_cache_ttl = 1800
+  stock_data_cache_ttl = 900
+  news_cache_ttl       = 600
 
   rate_limit_enabled         = true
   api_rate_limit_requests    = 60
   search_rate_limit_requests = 20
+
+  browser_smoke_verifier = {
+    sha256     = "4b4ddb7c264ccb501d023b673c6edc0c20bd924c22313bbb64a50686481335e2"
+    expires_at = 1804216860
+  }
 
   rate_limit_testing_bypass_secret      = var.rate_limit_testing_bypass_secret
   rate_limit_testing_bypass_header_name = var.rate_limit_testing_bypass_header_name

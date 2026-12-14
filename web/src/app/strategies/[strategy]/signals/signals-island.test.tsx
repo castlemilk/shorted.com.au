@@ -19,8 +19,9 @@ import { getSignalsForViewer } from "~/app/actions/strategies/viewer";
 
 // Rendering 100 to 120 signal rows takes about half a second alone and several times
 // that on a loaded runner, past Testing Library's one-second default. The wait still
-// ends as soon as the rows are drawn.
+// ends as soon as the rows are drawn. Keep Jest's test timeout above LIST_WAIT.
 const LIST_WAIT = { timeout: 5000 };
+jest.setTimeout(20000);
 
 const mockUseSession = useSession as unknown as jest.Mock;
 const mockGetSignalsForViewer = getSignalsForViewer as unknown as jest.Mock;
@@ -838,13 +839,24 @@ describe("SignalsIsland", () => {
         statusCounts: counts,
         snapshot: SNAPSHOT,
       });
+    // Locate each button by text before running accessibility checks, avoiding
+    // five full-table accessible-name recomputations across 120 rows.
+    const buttonText = { selector: "button" };
+    const accessibleButton = (button: HTMLElement, name: string) => {
+      expect(button).toHaveRole("button");
+      expect(button).toHaveAccessibleName(name);
+      expect(isInaccessible(button)).toBe(false);
+      return button;
+    };
     render(<SignalsIsland {...props()} />);
-    await screen.findByRole("button", { name: "R0" }, LIST_WAIT);
+    accessibleButton(await screen.findByText("R0", buttonText, LIST_WAIT), "R0");
+    const firstMore = "Show 50 more · 70 left";
     fireEvent.click(
-      screen.getByRole("button", { name: "Show 50 more · 70 left" }),
+      accessibleButton(screen.getByText(firstMore, buttonText), firstMore),
     );
+    const finalMore = "Show 20 more · 20 left";
     fireEvent.click(
-      screen.getByRole("button", { name: "Show 20 more · 20 left" }),
+      accessibleButton(screen.getByText(finalMore, buttonText), finalMore),
     );
     expect(
       await screen.findByText(
@@ -856,10 +868,13 @@ describe("SignalsIsland", () => {
     expect(mockGetSignalsForViewer).toHaveBeenCalledTimes(2);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Show 20 more · 20 left" }),
+      accessibleButton(screen.getByText(finalMore, buttonText), finalMore),
     );
     expect(
-      await screen.findByRole("button", { name: "R110" }, LIST_WAIT),
+      accessibleButton(
+        await screen.findByText("R110", buttonText, LIST_WAIT),
+        "R110",
+      ),
     ).toBeInTheDocument();
     expect(mockGetSignalsForViewer).toHaveBeenCalledTimes(3);
     expect(mockGetSignalsForViewer).toHaveBeenLastCalledWith(

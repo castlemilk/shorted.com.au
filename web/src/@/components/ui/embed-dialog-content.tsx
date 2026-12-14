@@ -1,9 +1,10 @@
 "use client";
 
 import React, { forwardRef, useEffect, useMemo, useRef, useState } from "react";
-import { Check, CodeXml, Copy, Download, FileCode, Share2 } from "lucide-react";
+import { Check, CodeXml, Copy, Download, FileCode, Pin, Share2 } from "lucide-react";
 
 import { cn } from "~/@/lib/utils";
+import { sydneyDay, type ChartAnchor } from "~/@/components/charts/chart-anchor";
 import { embedNoun, type EmbedTarget } from "~/@/lib/embed/snippet";
 import {
   buildShareKit,
@@ -177,8 +178,35 @@ export function EmbedDialogContent({
   open,
   onOpenChange,
 }: EmbedDialogContentProps) {
-  const kit = useMemo(() => buildShareKit(target), [target]);
-  const noun = embedNoun(target);
+  const isChartTarget = target.kind === "chart";
+  const initialPinned = isChartTarget && Boolean(target.anchor);
+  const [pinSnapshot, setPinSnapshot] = useState(initialPinned);
+  const [snapshotDay, setSnapshotDay] = useState<string>(() =>
+    isChartTarget && target.anchor?.day ? target.anchor.day : sydneyDay(new Date()),
+  );
+
+  const effectiveTarget = useMemo<EmbedTarget>(() => {
+    if (target.kind !== "chart") return target;
+    if (!pinSnapshot) {
+      return { kind: "chart", code: target.code, view: target.view, period: target.period };
+    }
+    const day = snapshotDay || sydneyDay(new Date());
+    const anchor: ChartAnchor = {
+      day,
+      shorts:
+        target.anchor?.shorts && target.anchor.shorts <= day
+          ? target.anchor.shorts
+          : day,
+      prices:
+        target.anchor?.prices && target.anchor.prices <= day
+          ? target.anchor.prices
+          : day,
+    };
+    return { ...target, anchor };
+  }, [target, pinSnapshot, snapshotDay]);
+
+  const kit = useMemo(() => buildShareKit(effectiveTarget), [effectiveTarget]);
+  const noun = embedNoun(effectiveTarget);
   const [channel, setChannel] = useState<ShareChannelId>("discord");
   const [canShare, setCanShare] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
@@ -215,8 +243,49 @@ export function EmbedDialogContent({
       >
         <DialogHeader>
           <DialogTitle>Share or embed this {noun}</DialogTitle>
-          <DialogDescription>{kit.headline}. Updated daily.</DialogDescription>
+          <DialogDescription>
+            {kit.headline}.{" "}
+            {pinSnapshot && isChartTarget
+              ? "Pinned snapshot — fixed to the selected date."
+              : "Live view — updates as new ASIC reports land."}
+          </DialogDescription>
         </DialogHeader>
+
+        {isChartTarget && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs">
+            <label className="inline-flex items-center gap-2 font-medium text-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={pinSnapshot}
+                onChange={(e) => setPinSnapshot(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-border accent-primary"
+              />
+              <Pin aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+              <span>Pin to dated snapshot</span>
+            </label>
+            {pinSnapshot ? (
+              <div className="flex items-center gap-2">
+                <label htmlFor="snapshot-asof-date" className="text-muted-foreground">
+                  As of
+                </label>
+                <input
+                  id="snapshot-asof-date"
+                  type="date"
+                  value={snapshotDay}
+                  max={sydneyDay(new Date())}
+                  onChange={(e) => {
+                    if (e.target.value) setSnapshotDay(e.target.value);
+                  }}
+                  className="h-7 rounded border bg-background px-2 font-mono text-xs text-foreground"
+                />
+              </div>
+            ) : (
+              <span className="text-muted-foreground">
+                Live link updates daily
+              </span>
+            )}
+          </div>
+        )}
 
         {kit.imageUrl && !imageFailed && (
           <figure className="space-y-1.5">

@@ -138,6 +138,7 @@ pass "shorted-strategies-daily: writes only on STRATEGIES_DRY_RUN=false, one att
 # dry run), one attempt, a 5400-second deadline, a 896Mi request and a 3Gi limit (the whole history of a
 # batch is held in memory), VKE-native, no GCS identity.
 bt=shorted-strategies-backtest
+[[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.activeDeadlineSeconds')" == "9300" ]] || fail "backtest needs 65 minutes to schedule before its 90-minute execution budget"
 [[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "STRATEGIES_DRY_RUN") | .value')" == "false" ]] \
   || fail "shorted-strategies-backtest: STRATEGIES_DRY_RUN must be \"false\" in the chart"
 [[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.backoffLimitPerIndex')" == "0" ]] || fail "shorted-strategies-backtest: backoffLimitPerIndex must be 0"

@@ -332,11 +332,12 @@ export const THEMES: Record<string, ThemeDefinition> = {
   banks: {
     slug: "banks",
     name: "Banks",
-    title: "ASX Bank Stocks — Short Interest Tracker",
+    title: "Shorting Australian Banking Stocks — ASX Bank Short Interest",
     h1: "ASX Bank Stocks",
     description:
-      "Short interest across ASX-listed banks — CBA, NAB, Westpac, ANZ and the regionals. Official ASIC short position data, updated daily.",
+      "Shorting Australian banking stocks: track daily ASIC short interest across CBA, NAB, Westpac, ANZ and regional banks, plus the big-four bank short basket.",
     keywords: [
+      "shorting australian banking stocks",
       "asx bank stocks",
       "bank short interest australia",
       "cba short interest",

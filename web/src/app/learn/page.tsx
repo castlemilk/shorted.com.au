@@ -200,6 +200,24 @@ const articles = [
     level: "Intermediate",
     topics: ["Covered Short Selling", "Stock Borrowing", "Retail Brokers", "Borrow Fees"],
   },
+  {
+    slug: "shorting-australian-banking-stocks",
+    title: "Shorting Australian Banking Stocks — ASX Bank Short Data",
+    description:
+      "How investors analyse and short Australian bank stocks (CBA, NAB, WBC, ANZ, regionals): mortgage-cycle drivers, franking-dividend carry costs, and live ASIC bank basket short interest.",
+    readTime: "9 min read",
+    level: "Intermediate",
+    topics: ["Australian Banks", "Big Four Short Basket", "Dividend Carry", "ASIC Data"],
+  },
+  {
+    slug: "asx-short-interest-trackers-compared",
+    title: "ASX Short Interest Trackers: ASIC, Shorted & Shortman",
+    description:
+      "A factual comparison of how Australian investors inspect ASIC T+4 short position data — raw ASIC CSV reports, Shortman, and Shorted.com.au.",
+    readTime: "7 min read",
+    level: "Beginner",
+    topics: ["ASIC Data", "Shortman", "Shorted", "ASX Tools"],
+  },
 ];
 
 const levelColors = {

@@ -214,8 +214,8 @@ API access (programmatic, via API tokens):
 | Tier | Per Minute | Per Month |
 |------|-----------|-----------|
 | Anonymous (IP) | 30 | 500 |
-| Free (authenticated) | 60 | 1,000 |
-| Paid | 120 | 10,000 |
+| Free and Premium (authenticated) | 60 | 1,000 |
+| API Access | 120 | 10,000 |
 | Enterprise | 300 | 50,000 |
 
 Rate limit headers are included in all API responses:

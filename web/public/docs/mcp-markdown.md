@@ -190,7 +190,8 @@ tool calls; a larger one is refused with a 400 and none of its calls run:
 |---|---|---|
 | Anonymous (by IP) | 30 | 500 |
 | Signed in, free | 60 | 1,000 |
-| Signed in, paid | 120 | 10,000 |
+| Signed in, Premium | 60 | 1,000 |
+| Signed in, API Access | 120 | 10,000 |
 
 `GET /mcp/catalog.json` reports which of these is true for the deployment you
 are talking to (`authentication.rateLimits.enforced`); it is read from the

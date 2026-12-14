@@ -133,6 +133,23 @@ test("the job carries the server environment without changing the official inges
   assert.doesNotMatch(job, /\bargs\s*=/, "the job's default command must stay -mode all");
 });
 
+test("the collector job inherits the shared catalog freshness TTL", () => {
+  const variable = block(variables, 'variable "crawl_delta_ttl_hours"');
+  assert.match(variable, /type\s*=\s*number/);
+  assert.match(variable, /default\s*=\s*24\b/);
+  assert.match(variable, /var\.crawl_delta_ttl_hours\s*>\s*0/);
+  assert.match(variable, /floor\(var\.crawl_delta_ttl_hours\)\s*==\s*var\.crawl_delta_ttl_hours/);
+  assert.match(
+    block(main, 'resource "google_cloud_run_v2_job" "collector"'),
+    /env\s*\{\s*name\s*=\s*"CRAWL_DELTA_TTL_HOURS"\s*value\s*=\s*tostring\(var\.crawl_delta_ttl_hours\)\s*\}/,
+    "the existing job must set the TTL for every mode, not just scheduler overrides",
+  );
+  assert.match(
+    block(prodMain, 'module "house_price_collector"'),
+    /crawl_delta_ttl_hours\s*=\s*local\.crawl_delta_ttl_hours\b/,
+  );
+});
+
 test("the dispatch TTL default matches the ingest service's default", () => {
   const collectorTTL = block(variables, 'variable "ingest_dispatch_ttl"').match(/default\s*=\s*"([^"]+)"/)?.[1];
   const ingestVars = readFileSync(join(repoRoot, "terraform/modules/housing-ingest/variables.tf"), "utf8");

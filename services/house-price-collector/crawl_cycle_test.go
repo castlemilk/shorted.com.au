@@ -1523,5 +1523,53 @@ func TestFetchEventIsAllowlistedAndClamped(t *testing.T) {
 	}
 }
 
+func TestCycle_RewarmBudgetHealsAfterCleanProductiveRound(t *testing.T) {
+	// rewarmBudget=2: hit 2 re-warms, then a clean productive round heals the
+	// budget so 2 later transient re-warms still recover instead of stopping.
+	h := newCycleHarness(t, []fakeStep{
+		{Claims: 1, Processed: 1, Failed: 1, Blocked: 1, Exit: 3},
+		{Claims: 1, Processed: 1, Failed: 1, Blocked: 1, Exit: 3},
+		{Claims: 3, Processed: 3, Succeeded: 3, Blocked: 0, Exit: 0}, // heals rewarm budget
+		{Claims: 1, Processed: 1, Failed: 1, Blocked: 1, Exit: 3},
+		{Claims: 1, Processed: 1, Failed: 1, Blocked: 1, Exit: 3},
+		{Exit: 0},
+	})
+	h.cfg.rewarmBudget = 2
+	code := h.runGuarded(20 * time.Second)
+	s := h.summary()
+	if code != 0 || s.Outcome != outQueueEmpty || s.Rounds != 6 {
+		t.Fatalf("exit=%d outcome=%q rounds=%d, want 0 queue_empty after 6 rounds (budget healed)", code, s.Outcome, s.Rounds)
+	}
+}
+
+func TestCycle_CircuitCooldownAlignsToEarliestPortalOpenUntil(t *testing.T) {
+	now := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	c := newCycleRunner(cycleConfig{rewarmCooldown: 15 * time.Minute}, cycleDeps{now: func() time.Time { return now }})
+
+	// Without portal open_until, falls back to fixed rewarmCooldown.
+	if got := c.rewarmCooldownFor(now); got != 15*time.Minute {
+		t.Fatalf("fallback cooldown = %s, want 15m", got)
+	}
+
+	// Domain open for 25m, REA open for 6m -> wakes up at 6m + 5s (earliest half-open).
+	c.absorbPortal(map[string]any{"source": "domain", "state": "open", "open_until": now.Add(25 * time.Minute).Format(time.RFC3339)})
+	c.absorbPortal(map[string]any{"source": "rea", "state": "open", "open_until": now.Add(6 * time.Minute).Format(time.RFC3339)})
+	if got := c.rewarmCooldownFor(now); got != 6*time.Minute+portalProbeMargin {
+		t.Fatalf("earliest portal cooldown = %s, want %s", got, 6*time.Minute+portalProbeMargin)
+	}
+
+	// Once REA closes, Domain's 25m + 5s governs.
+	c.absorbPortal(map[string]any{"source": "rea", "state": "closed"})
+	if got := c.rewarmCooldownFor(now); got != 25*time.Minute+portalProbeMargin {
+		t.Fatalf("after rea closed, cooldown = %s, want %s", got, 25*time.Minute+portalProbeMargin)
+	}
+
+	// Once Domain closes, reverts to fixed rewarmCooldown.
+	c.absorbPortal(map[string]any{"source": "domain", "state": "closed"})
+	if got := c.rewarmCooldownFor(now); got != 15*time.Minute {
+		t.Fatalf("after all closed, cooldown = %s, want 15m", got)
+	}
+}
+
 // keep io referenced for the blockingWriter's contract with crawlEvents.
 var _ io.Writer = (*blockingWriter)(nil)

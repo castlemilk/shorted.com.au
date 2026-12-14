@@ -411,6 +411,12 @@ resource "google_cloud_run_v2_service" "shorts_api" {
         value = var.project_id
       }
 
+      # The same catalog freshness boundary used by every collector invocation.
+      env {
+        name  = "CRAWL_DELTA_TTL_HOURS"
+        value = tostring(var.crawl_delta_ttl_hours)
+      }
+
       # Job-status monitor (/api/admin/jobs): which project/regions to inspect.
       # Cloud Run Jobs live in this service's region; Cloud Scheduler is in
       # australia-southeast1 (scheduler is unavailable in -southeast2).
@@ -524,7 +530,7 @@ resource "google_cloud_run_v2_service" "shorts_api" {
 
       env {
         name  = "SHORTS_DB_MAX_CONNS"
-        value = "3"
+        value = "8"
       }
 
       env {
@@ -859,7 +865,7 @@ resource "google_cloud_run_v2_service" "shorts_api" {
       }
     }
 
-    max_instance_request_concurrency = 8
+    max_instance_request_concurrency = 32
 
     scaling {
       min_instance_count = var.min_instances

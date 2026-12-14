@@ -1,3 +1,4 @@
+import { ASIC_REPORTS_URL } from "~/@/lib/seo/asic-source";
 import { type Metadata } from "next";
 import { pageTitle } from "~/@/lib/typography";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
   keywords: [
     "ASX dataset",
     "short selling data",
-    "ASIC data download",
+    "ASIC data sources",
     "Australian stock data",
     "open finance data",
     "Dataset Search",
@@ -64,7 +65,7 @@ interface DatasetSource {
 const ASIC_REPORTS: DatasetSource = {
   label: "ASIC daily short position reports",
   organization: "Australian Securities and Investments Commission",
-  url: "https://www.asic.gov.au/short-position-reports",
+  url: ASIC_REPORTS_URL,
 };
 
 interface DatasetEntry {
@@ -398,7 +399,11 @@ export default async function DataHubPage() {
           Research enquiries
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          For reuse, see the linked sources and{" "}
+          Check each source’s conditions and the{" "}
+          <Link href="/docs/data-licence" className="underline hover:no-underline">
+            data licence guide
+          </Link>{" "}
+          before reuse. Programmatic access requires an API token under{" "}
           <Link href="/terms" className="underline hover:no-underline">
             Shorted’s terms
           </Link>

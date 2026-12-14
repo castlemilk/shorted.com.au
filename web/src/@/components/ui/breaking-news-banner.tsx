@@ -8,6 +8,7 @@ import { TriangleAlert, ExternalLink } from "lucide-react";
 import { NewsSourceBadge } from "~/@/components/ui/news-source-badge";
 import Link from "next/link";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
+import { isLinkableStockCode } from "~/@/lib/stock-code";
 
 export function BreakingNewsBanner() {
   const { data } = useQuery({
@@ -39,37 +40,45 @@ export function BreakingNewsBanner() {
           </span>
         </div>
         <div className="space-y-2">
-          {data.articles.map((article) => (
-            <a
-              key={article.id}
-              href={safeExternalHref(article.url)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-between gap-2 group"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                {/* Row is already an <a>; badge must not nest an anchor */}
-                <NewsSourceBadge
-                  source={article.source}
-                  showLogo={true}
-                  interactive={false}
-                />
-                {article.stockCode && article.stockCode !== "MARKET" && (
-                  <Link
-                    href={`/shorts/${article.stockCode}`}
-                    className="text-xs font-mono font-bold text-primary hover:underline flex-shrink-0"
-                    onClick={(e) => e.stopPropagation()}
+          {data.articles.map((article) => {
+            const linkableCode = isLinkableStockCode(article.stockCode)
+              ? article.stockCode.trim().toUpperCase()
+              : null;
+            return (
+              <div
+                key={article.id}
+                className="flex items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <NewsSourceBadge
+                    source={article.source}
+                    showLogo={true}
+                    interactive={false}
+                  />
+                  {linkableCode && (
+                    <Link
+                      href={`/shorts/${linkableCode}`}
+                      prefetch={false}
+                      className="text-xs font-mono font-bold text-primary hover:underline flex-shrink-0"
+                    >
+                      {linkableCode}
+                    </Link>
+                  )}
+                  <a
+                    href={safeExternalHref(article.url)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-between gap-2 min-w-0 flex-1 group"
                   >
-                    {article.stockCode}
-                  </Link>
-                )}
-                <span className="text-sm truncate group-hover:text-primary transition-colors">
-                  {article.headline}
-                </span>
+                    <span className="text-sm truncate group-hover:text-primary transition-colors">
+                      {article.headline}
+                    </span>
+                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" />
+                  </a>
+                </div>
               </div>
-              <ExternalLink className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" />
-            </a>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

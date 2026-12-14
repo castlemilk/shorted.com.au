@@ -2,11 +2,15 @@ package main
 
 import (
 	"context"
+	"log"
+	"os"
 	"sort"
-	"strings"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/castlemilk/shorted.com.au/services/pkg/housingcrawl"
 )
 
 // crawl_delta.go implements the DEMAND-RIGHT-SIZING delta selection for
@@ -22,12 +26,7 @@ import (
 // catalog Display) has LastCrawled==nil — the safe default, because "never crawled"
 // ⇒ always selected: the delta over-crawls a name/casing mismatch slightly rather
 // than silently skipping it forever.
-type suburbFreshness struct {
-	Target      CrawlTarget
-	LastCrawled *time.Time // nil = never crawled (no matching property_listings row)
-	Active      int        // currently-active listings for this suburb
-	Churn7d     int        // property_price_events in the churn window (default 7d)
-}
+type suburbFreshness = housingcrawl.FreshnessRow
 
 // deltaConfig knobs the delta selection. All are env-overridable with the defaults
 // noted; loadDeltaConfig reads them.
@@ -38,9 +37,22 @@ type deltaConfig struct {
 	maxSuburbs int           // CRAWL_DELTA_MAX_SUBURBS(default 120): per-run selection cap
 }
 
+// loadDeltaTTL keeps the shared parser pure while retaining the collector's
+// existing warning for a set-but-unparseable environment value.
+func loadDeltaTTL() time.Duration {
+	const key = "CRAWL_DELTA_TTL_HOURS"
+	raw := os.Getenv(key)
+	if raw != "" {
+		if _, err := strconv.Atoi(raw); err != nil {
+			log.Printf("[config] %s=%q is not a valid integer — using default %d", key, raw, 24)
+		}
+	}
+	return housingcrawl.DeltaTTL(raw)
+}
+
 func loadDeltaConfig() deltaConfig {
 	return deltaConfig{
-		ttl:        time.Duration(envInt("CRAWL_DELTA_TTL_HOURS", 24)) * time.Hour,
+		ttl:        loadDeltaTTL(),
 		churnMin:   envInt("CRAWL_DELTA_CHURN_MIN", 1),
 		churnDays:  envInt("CRAWL_DELTA_CHURN_DAYS", 7),
 		maxSuburbs: envInt("CRAWL_DELTA_MAX_SUBURBS", 120),
@@ -127,18 +139,6 @@ func selectDeltaSuburbs(rows []suburbFreshness, cfg deltaConfig, now time.Time) 
 	return sel
 }
 
-// freshnessKey is the case/space-insensitive join key between a catalog CrawlTarget
-// (Display/State/Postcode) and a property_listings row (suburb/state_code/postcode).
-// Both sides are lower/upper/trim-normalised so "St Kilda" vs "ST KILDA" and a
-// padded/space-padded postcode still match. The DB side lowers/uppers/trims in SQL
-// and this re-normalises the catalog side identically (all ASCII, so Go and
-// Postgres case-folding agree).
-func freshnessKey(suburb, state, postcode string) string {
-	return strings.ToLower(strings.TrimSpace(suburb)) + "|" +
-		strings.ToUpper(strings.TrimSpace(state)) + "|" +
-		strings.TrimSpace(postcode)
-}
-
 // queryCatalogFreshness reads (READ-ONLY) the current per-suburb freshness + churn
 // from prod and aligns it to the catalog. Two cheap aggregate SELECTs — one over
 // property_listings (max last_seen_at + active count, grouped by the normalised
@@ -146,75 +146,5 @@ func freshnessKey(suburb, state, postcode string) string {
 // key (recent event count) — merged onto the catalog in Go. A catalog suburb with
 // no matching rows keeps LastCrawled==nil (never crawled). Writes NOTHING.
 func queryCatalogFreshness(ctx context.Context, pool *pgxpool.Pool, targets []CrawlTarget, churnDays int) ([]suburbFreshness, error) {
-	type agg struct {
-		last   *time.Time
-		active int
-	}
-	byKey := map[string]agg{}
-
-	frows, err := pool.Query(ctx, `
-		SELECT lower(suburb) AS s, upper(state_code) AS st, trim(postcode) AS pc,
-		       max(last_seen_at) AS last_crawled,
-		       count(*) FILTER (WHERE is_active) AS active
-		FROM property_listings
-		WHERE suburb IS NOT NULL AND state_code IS NOT NULL AND postcode IS NOT NULL
-		GROUP BY 1, 2, 3`)
-	if err != nil {
-		return nil, err
-	}
-	for frows.Next() {
-		var s, st, pc string
-		var last *time.Time
-		var active int
-		if err := frows.Scan(&s, &st, &pc, &last, &active); err != nil {
-			frows.Close()
-			return nil, err
-		}
-		byKey[freshnessKey(s, st, pc)] = agg{last: last, active: active}
-	}
-	frows.Close()
-	if err := frows.Err(); err != nil {
-		return nil, err
-	}
-
-	churnByKey := map[string]int{}
-	if churnDays > 0 {
-		crows, err := pool.Query(ctx, `
-			SELECT lower(pl.suburb) AS s, upper(pl.state_code) AS st, trim(pl.postcode) AS pc,
-			       count(*) AS churn
-			FROM property_price_events e
-			JOIN property_listings pl ON pl.id = e.listing_pk
-			WHERE e.observed_at >= now() - ($1 * interval '1 day')
-			  AND pl.suburb IS NOT NULL AND pl.state_code IS NOT NULL AND pl.postcode IS NOT NULL
-			GROUP BY 1, 2, 3`, churnDays)
-		if err != nil {
-			return nil, err
-		}
-		for crows.Next() {
-			var s, st, pc string
-			var churn int
-			if err := crows.Scan(&s, &st, &pc, &churn); err != nil {
-				crows.Close()
-				return nil, err
-			}
-			churnByKey[freshnessKey(s, st, pc)] = churn
-		}
-		crows.Close()
-		if err := crows.Err(); err != nil {
-			return nil, err
-		}
-	}
-
-	out := make([]suburbFreshness, 0, len(targets))
-	for _, t := range targets {
-		k := freshnessKey(t.Display, t.State, t.Postcode)
-		f := suburbFreshness{Target: t}
-		if a, ok := byKey[k]; ok {
-			f.LastCrawled = a.last
-			f.Active = a.active
-		}
-		f.Churn7d = churnByKey[k]
-		out = append(out, f)
-	}
-	return out, nil
+	return housingcrawl.QueryCatalogFreshness(ctx, pool, targets, churnDays)
 }

@@ -16,7 +16,7 @@ const Page = () => {
       <div className="space-y-4 mb-12">
         <h1 className="text-4xl font-bold tracking-tight">Terms of Service</h1>
         <p className="text-lg text-muted-foreground">
-          Last updated: 12 October 2024
+          Last updated: 13 December 2026
         </p>
         <Separator className="my-6" />
       </div>
@@ -29,9 +29,10 @@ const Page = () => {
             1. Introduction
           </h2>
           <p className="text-base leading-7">
-            Welcome to Shorted Pty Ltd ("Company", "we", "our", "us"). These
-            Terms of Service ("Terms") govern your use of our website located at
-            shorted.com.au ("Website") operated by the Company.
+            Welcome to Shorted, operated by Gamma Systems Pty Ltd ("Company",
+            "we", "our", "us"). These Terms of Service ("Terms") govern your use
+            of our website located at shorted.com.au ("Website") operated by the
+            Company.
           </p>
         </section>
 
@@ -244,15 +245,39 @@ const Page = () => {
           </p>
         </section>
 
+        {/* Section 14 - YouTube */}
+        <section className="space-y-4">
+          <h2 className="text-2xl font-semibold tracking-tight">14. YouTube</h2>
+          <p className="text-base leading-7">
+            Our videos are published on YouTube. Our YouTube publishing tool,
+            Planck, uses YouTube API Services. By using it, you agree to be
+            bound by the{" "}
+            <a
+              href="https://www.youtube.com/t/terms"
+              className="text-primary hover:underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              YouTube Terms of Service
+            </a>
+            . How we handle YouTube API data is described in our{" "}
+            <a href="/privacy" className="text-primary hover:underline">
+              Privacy Policy
+            </a>
+            .
+          </p>
+        </section>
+
         {/* Privacy Policy Section */}
         <Separator className="my-8" />
 
         <section className="space-y-4">
           <h2 className="text-3xl font-bold tracking-tight">Privacy Policy</h2>
           <p className="text-base leading-7">
-            At Shorted Pty Ltd, we are committed to protecting your privacy.
-            This Privacy Policy explains how we collect, use, and safeguard your
-            information when you use our Website.
+            At Gamma Systems Pty Ltd, which operates Shorted, we are committed
+            to protecting your privacy. This Privacy Policy explains how we
+            collect, use, and safeguard your information when you use our
+            Website.
           </p>
         </section>
 
@@ -311,7 +336,8 @@ const Page = () => {
       {/* Footer */}
       <div className="mt-16 pt-8 border-t border-border">
         <p className="text-sm text-muted-foreground text-center">
-          © {new Date().getFullYear()} Shorted Pty Ltd. All rights reserved.
+          © {new Date().getFullYear()} Gamma Systems Pty Ltd. All rights
+          reserved.
         </p>
       </div>
     </div>

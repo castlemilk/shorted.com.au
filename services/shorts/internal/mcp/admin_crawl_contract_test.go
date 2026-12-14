@@ -235,6 +235,169 @@ func TestAMissingServerTimeLeavesBlockedUnknown(t *testing.T) {
 	assert.Contains(t, strings.Join(out.Notes, " | "), "carries no server_time")
 }
 
+func projectRigStatusFixture(t *testing.T, body string) (brandbrain.HousingCrawl, CrawlRigStatus, map[string]any) {
+	t.Helper()
+	var hc brandbrain.HousingCrawl
+	require.NoError(t, json.Unmarshal([]byte(body), &hc))
+	st := rigStatus(brandbrain.Rig{ID: "rig-fixture", Liveness: "online", Resources: brandbrain.RigResources{HousingCrawl: &hc}}, &fixedNow)
+	raw, err := json.Marshal(st)
+	require.NoError(t, err)
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(raw, &out))
+	return hc, st, out
+}
+
+func TestRigStatusPreservesOptionalCollectorAndDrainFields(t *testing.T) {
+	_, st, out := projectRigStatusFixture(t, `{
+		"state":"running",
+		"collector":{"revision":"rev_2026_10_31","modified":false,"app_version":"1.4.0","drift":"behind"},
+		"jobs":{"drain":{"enabled":true,"held":"circuit","last":{
+			"outcome":"succeeded","dry_run":true,"counts":{"succeeded":9},"alarm":"stale_suburbs"
+		}}},
+		"in_flight":{"job":"drain","phase":"sweeping","round":3,"last_progress_at":"2026-10-31T08:58:00Z","counts":{"listings":512}},
+		"portals":[{"source":"rea","state":"closed"}],
+		"ingest":{"probe":"ok","last_ok_at":"2026-10-31T08:57:00Z"}
+	}`)
+
+	collector, ok := out["collector"].(map[string]any)
+	require.True(t, ok, "collector presence must survive DTO decoding and projection")
+	assert.Equal(t, "rev_2026_10_31", collector["revision"])
+	modified, present := collector["modified"]
+	require.True(t, present, "explicit false must not become an omitted modified flag")
+	assert.Equal(t, false, modified)
+	assert.Equal(t, "behind", collector["drift"])
+	assert.Equal(t, "circuit", out["drain_hold"])
+	assert.Equal(t, true, out["drain_enabled"])
+	lastDrain, ok := out["last_drain"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, true, lastDrain["dry_run"])
+
+	require.NotNil(t, st.InFlight)
+	assert.Equal(t, 512, st.InFlight.Counts.Listings, "existing live counts must remain projected")
+	assert.Len(t, st.Portals, 1, "existing portal breakers must remain projected")
+	alarm, ok := st.Alarm.(map[string]string)
+	require.True(t, ok)
+	assert.Equal(t, "stale_suburbs", alarm["drain"], "existing alarms must remain projected")
+	assert.Equal(t, "ok", st.Ingest.Probe, "existing ingest state must remain projected")
+}
+
+func TestDryRunProjectionDistinguishesTrueFalseAndOmitted(t *testing.T) {
+	tests := []struct {
+		name    string
+		payload string
+		present bool
+		value   bool
+	}{
+		{name: "true", payload: `{"outcome":"succeeded","dry_run":true}`, present: true, value: true},
+		{name: "false", payload: `{"outcome":"succeeded","dry_run":false}`, present: true, value: false},
+		{name: "omitted", payload: `{"outcome":"succeeded"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, out := projectRigStatusFixture(t, `{"jobs":{"drain":{"enabled":false,"last":`+tt.payload+`}}}`)
+			lastDrain, ok := out["last_drain"].(map[string]any)
+			require.True(t, ok)
+			value, present := lastDrain["dry_run"]
+			assert.Equal(t, tt.present, present, "omitted dry-run must remain unknown")
+			if tt.present {
+				assert.Equal(t, tt.value, value)
+			}
+			assert.Equal(t, false, out["drain_enabled"], "a known disabled drain still serializes as false")
+		})
+	}
+}
+
+func TestDrainStatusWithoutDrainLeavesEnablementAndLastDrainUnknown(t *testing.T) {
+	_, st, out := projectRigStatusFixture(t, `{"state":"idle","jobs":{"repair":{"enabled":true}}}`)
+	assert.Nil(t, st.LastDrain)
+	_, present := out["drain_enabled"]
+	assert.False(t, present, "a missing drain is unknown, not disabled")
+	_, present = out["drain_hold"]
+	assert.False(t, present)
+	_, present = out["last_drain"]
+	assert.False(t, present)
+}
+
+func TestCollectorStatusDoesNotInventModifiedOrDrift(t *testing.T) {
+	tests := []struct {
+		name            string
+		collector       string
+		expectCollector bool
+		expectModified  bool
+	}{
+		{name: "collector absent", expectCollector: false},
+		{name: "revision only", collector: `,"collector":{"revision":"rev_legacy","app_version":"1.3.0"}`, expectCollector: true},
+		{name: "explicit unmodified without drift", collector: `,"collector":{"revision":"rev_legacy","modified":false}`, expectCollector: true, expectModified: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, out := projectRigStatusFixture(t, `{"state":"idle"`+tt.collector+`}`)
+			value, present := out["collector"]
+			require.Equal(t, tt.expectCollector, present)
+			if !tt.expectCollector {
+				return
+			}
+			collector := value.(map[string]any)
+			assert.Equal(t, "rev_legacy", collector["revision"])
+			modified, modifiedPresent := collector["modified"]
+			require.Equal(t, tt.expectModified, modifiedPresent)
+			if tt.expectModified {
+				assert.Equal(t, false, modified)
+			}
+			drift, driftPresent := collector["drift"]
+			assert.False(t, driftPresent, "drift is reported only when the collector supplies it")
+			assert.NotContains(t, []any{"current", "behind"}, drift)
+		})
+	}
+}
+
+func TestRigStatusClosedRuntimeValuesDropFreeText(t *testing.T) {
+	_, _, out := projectRigStatusFixture(t, `{
+		"collector":{"revision":"rev; rm -rf","drift":"behind revision abc with detail"},
+		"jobs":{"drain":{"held":"circuit because raw heartbeat error","last":{"outcome":"succeeded"}}},
+		"error":"raw heartbeat error must never escape"
+	}`)
+	collector, ok := out["collector"].(map[string]any)
+	require.True(t, ok)
+	_, present := collector["revision"]
+	assert.False(t, present)
+	_, present = collector["drift"]
+	assert.False(t, present)
+	_, present = out["drain_hold"]
+	assert.False(t, present)
+	raw, err := json.Marshal(out)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "raw heartbeat error")
+	assert.NotContains(t, string(raw), "rm -rf")
+	assert.NotContains(t, string(raw), "behind revision abc")
+}
+
+func TestRigStatusLastProgressAtAbsentNullAndZeroIsUnknown(t *testing.T) {
+	tests := []struct {
+		name     string
+		progress string
+	}{
+		{name: "absent"},
+		{name: "null", progress: `,"last_progress_at":null`},
+		{name: "legacy zero", progress: `,"last_progress_at":"0001-01-01T00:00:00Z"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hc, st, out := projectRigStatusFixture(t, `{"in_flight":{"job":"drain","phase":"sweeping","round":2,"counts":{"listings":7}`+tt.progress+`}}`)
+			require.NotNil(t, st.InFlight)
+			assert.Empty(t, st.InFlight.LastProgressAt)
+			assert.Equal(t, 7, st.InFlight.Counts.Listings)
+			inFlight := out["in_flight"].(map[string]any)
+			_, present := inFlight["last_progress_at"]
+			assert.False(t, present, "missing and legacy-zero progress are both unknown")
+			assert.NotContains(t, inFlight, "0001-01-01T00:00:00Z")
+
+			fleet := &fakeFleet{rigs: []brandbrain.Rig{{ID: "rig-fixture", Liveness: "online", Resources: brandbrain.RigResources{HousingCrawl: &hc}}}}
+			assert.Equal(t, "idle", rigDrainState(context.Background(), fleet, "rig-fixture", fixedNow), "unknown progress is never fresh drain evidence")
+		})
+	}
+}
+
 // --- versions and alarms ------------------------------------------------------------
 
 func TestVersionsAcceptSemverAndRefuseText(t *testing.T) {

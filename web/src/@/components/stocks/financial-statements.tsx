@@ -257,7 +257,11 @@ export function FinancialStatements({
       : "Reporting currency not stated";
 
   return (
-    <Card role="region" aria-labelledby="financial-statements-heading">
+    <Card
+      role="region"
+      aria-labelledby="financial-statements-heading"
+      className="min-w-0 overflow-hidden"
+    >
       <CardHeader className="pb-3">
         <CardTitle
           id="financial-statements-heading"

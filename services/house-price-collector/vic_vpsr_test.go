@@ -135,6 +135,72 @@ func TestParseVICSuburbMedians(t *testing.T) {
 	}
 }
 
+func TestVICCheckCurrentAndLocalFileOverride(t *testing.T) {
+	const catalogue = `{"success":true,"result":{"license_id":"cc-by","resources":[
+      {"url":"https://www.land.vic.gov.au/houses-by-suburb-2014-2024.xlsx"},
+      {"url":"https://www.land.vic.gov.au/houses-by-suburb-2015-2025.xlsx"}]}}`
+
+	calls := 0
+	client := &http.Client{Transport: vicTransport(func(req *http.Request) (*http.Response, error) {
+		calls++
+		if req.URL.String() != vicCatalogueURL {
+			return nil, fmt.Errorf("unexpected workbook download to %s", req.URL)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(catalogue)), Header: make(http.Header)}, nil
+	})}
+
+	p2025 := time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)
+	if ok, detail := checkVICCurrentWithClient(context.Background(), client, &p2025); !ok || !strings.Contains(detail, "2025-12-31") {
+		t.Fatalf("2025 cursor: got ok=%v detail=%q, want current", ok, detail)
+	}
+	if calls != 1 {
+		t.Fatalf("expected 1 CKAN call, got %d", calls)
+	}
+
+	p2024 := time.Date(2024, 12, 31, 0, 0, 0, 0, time.UTC)
+	if ok, _ := checkVICCurrentWithClient(context.Background(), client, &p2024); ok {
+		t.Fatalf("2024 cursor should not be considered current when 2025 is published")
+	}
+	if ok, _ := checkVICCurrentWithClient(context.Background(), client, nil); ok {
+		t.Fatalf("nil cursor should not be considered current")
+	}
+
+	// Verify runOfficialJobOutcome honors checkCurrent and records status="ok" without calling fn.
+	fnCalled := false
+	recordedStatus, recordedDetail := "", ""
+	ok, _ := runOfficialJobOutcome(context.Background(), officialJob{
+		name: vicSource,
+		fn: func(context.Context) ([]Observation, error) {
+			fnCalled = true
+			return nil, fmt.Errorf("should not fetch when already current")
+		},
+		checkCurrent: func(ctx context.Context, p *time.Time) (bool, string) {
+			return checkVICCurrentWithClient(ctx, client, p)
+		},
+	}, officialJobIO{
+		lockSource:     func(context.Context, string) (func(), error) { return func() {}, nil },
+		loadLastPeriod: func(context.Context, string) (*time.Time, error) { return &p2025, nil },
+		updateRun: func(_ context.Context, _ string, _ *time.Time, _ int, status, detail string) error {
+			recordedStatus, recordedDetail = status, detail
+			return nil
+		},
+	})
+	if !ok || fnCalled || recordedStatus != "ok" || !strings.Contains(recordedDetail, "2025-12-31") {
+		t.Fatalf("runOfficialJobOutcome: ok=%v fnCalled=%v status=%q detail=%q", ok, fnCalled, recordedStatus, recordedDetail)
+	}
+
+	// Verify VIC_VPSR_FILE override parses local workbook without any HTTP call.
+	tmpFile := t.TempDir() + "/houses-by-suburb-2015-2025.xlsx"
+	if err := os.WriteFile(tmpFile, vicFixture(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VIC_VPSR_FILE", tmpFile)
+	obs, err := ingestVICSuburbMedians(context.Background())
+	if err != nil || len(obs) != 3 {
+		t.Fatalf("local VIC_VPSR_FILE ingest: err=%v rows=%d", err, len(obs))
+	}
+}
+
 // TestLiveVICSmoke downloads the published annual workbook over standard HTTP.
 // Gated behind RUN_LIVE=1.
 func TestLiveVICSmoke(t *testing.T) {

@@ -265,3 +265,38 @@ func TestCAJumpAcrossUnpricedRow(t *testing.T) {
 		t.Fatalf("suspects = %+v, want one upjump on %v", got, bars[6].Date)
 	}
 }
+
+func TestCASuspectsComparesAcrossMissingCloses(t *testing.T) {
+	bars := jumpAt(t, "2026-10-05", 10, 5, 0.1)
+	bars[0].Close = 0
+	bars[3].Close = math.NaN()
+	bars[4].Close = 0
+	rows := []ASICRow{
+		{ReportDate: bars[5].Date, Issued: 1_000},
+		{ReportDate: bars[2].Date, Issued: 100},
+	}
+	got := suspectsOf(t, bars, rows)
+	if len(got) != 1 || got[0].Kind != CACorroborated || got[0].Date != bars[5].Date {
+		t.Fatalf("suspects = %+v, want one corroborated split on %s", got, bars[5].Date)
+	}
+	if rows[0].Issued != 1_000 {
+		t.Fatal("sorting the corroborating reports changed the caller’s input")
+	}
+}
+
+func TestCASuspectsFlatHistoryAllocations(t *testing.T) {
+	bars := barsFrom(t, "2026-09-01", 500)
+	rows := make([]ASICRow, len(bars))
+	for i := range bars {
+		rows[i] = ASICRow{ReportDate: bars[i].Date, Issued: 100}
+	}
+	cal := testCalendar(t)
+	allocs := testing.AllocsPerRun(10, func() {
+		if got := CASuspects(bars, rows, cal, bars[0].Date); len(got) != 0 {
+			t.Fatalf("flat history produced %+v", got)
+		}
+	})
+	if allocs != 0 {
+		t.Errorf("flat history allocated %.0f times, want zero", allocs)
+	}
+}

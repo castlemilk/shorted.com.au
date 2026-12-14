@@ -7,11 +7,18 @@ import {
 } from "~/@/components/company/financial-reports-section";
 import { FinancialsTab } from "~/@/components/stocks/financials-tab";
 import { latestResultSourceDocument } from "~/@/components/stocks/fundamentals-model";
-import { cleanCompanyName } from "~/@/lib/company-name";
+import { financialResultsCopy, financialResultsEnabled } from "~/@/lib/seo/financial-results";
+import { cleanCompanyName, formatCompanyName } from "~/@/lib/company-name";
 import { stockTabMetadata } from "~/@/lib/seo/stock-tab-metadata";
 import { stockTabTitle } from "~/@/lib/seo/stock-tab-title";
 import { stockTabHref, stockTabLabel } from "~/@/lib/stocks/stock-tabs";
 import { getStockFundamentals } from "~/app/actions/getStockFundamentals";
+import { getLatestRbaCashRate } from "~/app/actions/getLatestRbaCashRate";
+import { extractReverseDcfSeed } from "~/@/lib/valuation/reverse-dcf";
+import { computeCashRunway } from "~/@/lib/valuation/cash-runway";
+import { ReverseDcfCard } from "~/@/components/valuation/reverse-dcf-card-loader";
+import { CashRunwayCard } from "~/@/components/valuation/cash-runway-card";
+import { AnalystTearSheetExport } from "~/@/components/valuation/analyst-tear-sheet-export";
 import { loadStockOrFail } from "../stock-page-data";
 import { STOCK_CODE_PATTERN } from "../stock-page-shared";
 
@@ -38,11 +45,16 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const code = (await params).stockCode.toUpperCase();
+  // React cache shares this read with the page. No additional read for controls.
+  const data = STOCK_CODE_PATTERN.test(code) && financialResultsEnabled(code)
+    ? await getStockFundamentals(code).catch(() => null)
+    : null;
+  const copy = (company: string) => financialResultsCopy(company, code, data);
   return stockTabMetadata({
     code,
     tab: "financials",
-    title: (company) => stockTabTitle(code, "Financials: Results, Ratios & Statements", company),
-    description: (company) =>
+    title: (company) => copy(company)?.title ?? stockTabTitle(code, "Financials: Results, Ratios & Statements", company),
+    description: (company) => copy(company)?.description ??
       `${company} (ASX:${code}) latest result, key ratios, income statement, balance sheet, cash flow, dividends and ATO tax transparency data.`,
     keywords: [`${code} financials`, `${code} results`, `${code} revenue`, `${code} dividend history`, `${code} annual report`],
   });
@@ -56,12 +68,29 @@ export default async function FinancialsPage({ params }: PageProps) {
   const fundamentalsPromise = getStockFundamentals(code).catch(
     (): Awaited<ReturnType<typeof getStockFundamentals>> => null,
   );
+  const rbaPromise = getLatestRbaCashRate().catch(() => null);
   // 404s an unknown code and FAILS the render on a transient read, so a
   // degraded page is never baked into the ISR cache (see stock-page-data.ts).
   const stock = await loadStockOrFail(code);
-  const fundamentals = await fundamentalsPromise;
+  const [fundamentals, rba] = await Promise.all([
+    fundamentalsPromise,
+    rbaPromise,
+  ]);
   const sourceDocument = latestResultSourceDocument(fundamentals);
   const companyName = cleanCompanyName(stock.name || code, code);
+  const pilot = financialResultsEnabled(code)
+    ? financialResultsCopy(formatCompanyName(stock.name ?? "", code), code, fundamentals)
+    : null;
+  const dcfSeed = fundamentals
+    ? extractReverseDcfSeed({
+        stockCode: code,
+        fundamentals,
+        stock,
+        rbaCashRatePct: rba?.ratePct ?? null,
+        rbaAsOf: rba?.asOf ?? null,
+      })
+    : null;
+  const cashRunway = computeCashRunway(fundamentals);
 
   return (
     <>
@@ -72,7 +101,11 @@ export default async function FinancialsPage({ params }: PageProps) {
           { label: stockTabLabel("financials"), href: stockTabHref(code, "financials") },
         ]}
       />
-      <h1 className="sr-only">{companyName} ({code}) financials</h1>
+      {pilot ? (
+        <h1 className="mb-3 text-xl font-semibold tracking-tight">{pilot.title}</h1>
+      ) : (
+        <h1 className="sr-only">{companyName} ({code}) financials</h1>
+      )}
       {/* Every card here prints its title through CardTitle, an h3, and the
           first follows the h1 directly: this h2 keeps the outline from jumping
           a level. sr-only, and it names the group rather than a card, so no
@@ -83,6 +116,31 @@ export default async function FinancialsPage({ params }: PageProps) {
       <FinancialsTab
         stockCode={code}
         fundamentals={fundamentals}
+        models={
+          dcfSeed !== null || cashRunway !== null ? (
+            <>
+              <AnalystTearSheetExport
+                data={{
+                  stockCode: code,
+                  companyName,
+                  industry: stock.industry || stock.gicsSector || null,
+                  lastReportedDate: stock.lastReportedDate || null,
+                  percentageShorted: stock.percentageShorted ?? null,
+                  reportedShortPositions: stock.reportedShortPositions ?? null,
+                  daysToCover: stock.daysToCover ?? null,
+                  sharePriceAud: dcfSeed?.sharePriceAud ?? stock.finalClose ?? null,
+                  marketCapAud: dcfSeed?.marketCapAud ?? stock.marketCap ?? null,
+                  dcfSeed,
+                  cashRunway,
+                }}
+              />
+              {dcfSeed ? <ReverseDcfCard seed={dcfSeed} /> : null}
+              {cashRunway ? (
+                <CashRunwayCard stockCode={code} summary={cashRunway} />
+              ) : null}
+            </>
+          ) : null
+        }
         filingsNote={<FilingsListedNote stockCode={code} />}
         reports={
           <FinancialReportsSection
