@@ -58,7 +58,7 @@ describe("/data Dataset JSON-LD", () => {
     const { container, getAllByRole } = render(await DataHubPage());
     const browseLinks = getAllByRole("link", { name: "Explore data" });
     expect(browseLinks.map((link) => link.getAttribute("href"))).toEqual([
-      "/top", "/shorts/BHP", "/treemap", "/shorts/BHP", "/insider-trading",
+      "/top", "/shorts/BHP", "/industry", "/shorts/BHP", "/insider-trading",
     ]);
     const docs = getAllByRole("link", { name: "API documentation" });
     expect(docs).toHaveLength(5);
