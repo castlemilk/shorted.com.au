@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"math/rand"
 	"os"
@@ -9,32 +10,19 @@ import (
 	"time"
 )
 
-// The Tier-3 crawl. SUPPLEMENTARY and OPTIONAL: realestate.com.au (Kasada) and
-// domain.com.au (Akamai) actively block and — in REA's case — feed false data to
-// suspected bots. The stealth native/chromedp waterfall this tier originally used
-// is reliably DETECTED and blocked/poisoned from a residential IP, so the page
-// FETCH is now done with a real, HEADED, persistent-profile browser (see
-// crawl_playwright.go) — the only client that survives Kasada/Akamai from a
-// residential egress. An allowlisted counts/aggregate-only projection of the
-// rendered HTML is then handed to brandbrain's ExtractRealEstate LLM
-// (crawl_brandbrain.go) for the suburb-aggregate fields; listing rows stay local.
-//
-// This tier is built to FAIL SAFE: it never blocks the pipeline, never stores a
-// value that fails validation, and self-throttles via a per-site circuit breaker.
-// The official ABS/RBA backbone is the source of truth; the crawl only ever adds
-// licence-gated suburb detail on top.
+// The Tier-3 crawl is supplementary. The official ABS/RBA backbone is the
+// source of truth. Publisher access denials stop requests to that source;
+// nothing in this tier attempts to clear a challenge or switch fetch services.
 
 // htmlFetcher fetches a fully-rendered page and returns its HTML, the final URL
 // after any redirects, and an error. The orchestration depends only on this seam
-// (not on any concrete engine), which keeps the crawl flow unit-testable with a
-// fake fetcher and lets the real fetch be a headed Playwright browser.
+// (not on any concrete engine), which keeps the crawl flow unit-testable.
 type htmlFetcher interface {
 	fetch(ctx context.Context, url string) (html []byte, finalURL string, err error)
 }
 
 // crawlFetcher is the lifecycle-owning fetcher returned by newCrawlFetcher: a
-// concrete browser-backed fetcher that the run owns and must Close(). Both
-// fetchers (CDP-to-host-Chrome and self-launched persistent Chromium) satisfy it.
+// concrete browser-backed fetcher that the run owns and must Close().
 type crawlFetcher interface {
 	htmlFetcher
 	Close()
@@ -44,67 +32,39 @@ type crawlFetcher interface {
 type fetcherMode int
 
 const (
-	// fetcherModePlaywright launches a self-contained, headed persistent
-	// Chromium inside this process (native/launchd fallback).
+	// fetcherModePlaywright launches an isolated background Chromium.
 	fetcherModePlaywright fetcherMode = iota
-	// fetcherModeCDP connects over CDP to an already-running Chrome — in
-	// option (b), the HOST's macOS Chrome reached via host.docker.internal.
+	// fetcherModeCDP denotes the retired host Chrome mode.
 	fetcherModeCDP
-	// fetcherModeGateway POSTs each URL to a brandbrain macOS-agent residential
-	// fetch gateway (CRAWL_GATEWAY_URL), which drives a warm host Chrome and
-	// returns HTML. No browser in this process; residential egress is the agent's.
-	fetcherModeGateway
+	fetcherModeUnsupported
 )
 
-// selectFetcherMode is the pure, testable selection rule. CRAWL_FETCH_MODE, when
-// set, is an explicit override (gateway|cdp|playwright) and wins outright.
-// Otherwise the precedence is gateway > cdp > playwright: CRAWL_GATEWAY_URL set
-// -> POST to the brandbrain agent gateway; else CRAWL_CDP_URL set -> drive the
-// host Chrome over CDP; else self-launch a persistent Chromium.
+var errUnsupportedCrawlBrowser = errors.New("unsupported crawl browser configuration: remove the gateway setting or use CRAWL_FETCH_MODE=playwright for isolated headless Chromium")
+
+// Check legacy configuration before any browser preflight, including cycle
+// paths which used to launch or probe a desktop Chrome before creating a fetcher.
 func selectFetcherMode(cfg crawlConfig) fetcherMode {
-	switch cfg.fetchModeOverride {
-	case "gateway":
-		return fetcherModeGateway
-	case "cdp":
-		return fetcherModeCDP
-	case "playwright":
-		return fetcherModePlaywright
-	}
-	if cfg.gatewayURL != "" {
-		return fetcherModeGateway
-	}
-	if cfg.cdpURL != "" {
-		return fetcherModeCDP
+	if cfg.gatewayURL != "" || (cfg.fetchModeOverride != "" && cfg.fetchModeOverride != "playwright") {
+		return fetcherModeUnsupported
 	}
 	return fetcherModePlaywright
 }
 
 func crawlFetcherMode(cfg crawlConfig) string {
-	switch selectFetcherMode(cfg) {
-	case fetcherModeGateway:
-		return "gateway-residential"
-	case fetcherModeCDP:
-		return "cdp-host-chrome"
-	default:
-		return "headed-playwright"
+	if selectFetcherMode(cfg) == fetcherModeUnsupported {
+		return "unsupported-browser-config"
 	}
+	return "headless-playwright"
 }
 
-// newCrawlFetcher constructs the fetcher for the run, branching on the selected
-// fetcherMode. Errors are returned (never panics) so runCrawl can fail
-// non-fatally — the official ABS/RBA backbone is unaffected either way.
 func newCrawlFetcher(cfg crawlConfig) (crawlFetcher, error) {
-	if o := cfg.fetchModeOverride; o != "" && o != "gateway" && o != "cdp" && o != "playwright" {
-		log.Printf("[crawl] ignoring unrecognized CRAWL_FETCH_MODE=%q (want gateway|cdp|playwright) — auto-selecting %s", o, crawlFetcherMode(cfg))
+	if selectFetcherMode(cfg) == fetcherModeUnsupported {
+		return nil, errUnsupportedCrawlBrowser
 	}
-	switch selectFetcherMode(cfg) {
-	case fetcherModeGateway:
-		return newGatewayFetcher(cfg)
-	case fetcherModeCDP:
-		return newCDPFetcher(cfg)
-	default:
-		return newPlaywrightFetcher(cfg)
+	if cfg.cdpURL != "" || cfg.profileDir != "" || os.Getenv("HOUSING_CRAWL_CHROME_PROFILE") != "" {
+		log.Print("[crawl] legacy CDP endpoint and profile settings are deprecated and ignored; using isolated headless Chromium")
 	}
+	return newPlaywrightFetcher(cfg)
 }
 
 type crawlConfig struct {
@@ -114,37 +74,24 @@ type crawlConfig struct {
 	dryRun          bool
 	maxConsecBlocks int
 	fetchTimeout    time.Duration
-	profileDir      string
-	// cdpURL, when set, selects the "option (b)" local-agent execution model:
-	// instead of the container rendering pages itself, the collector drives the
-	// HOST's macOS-native Chrome over CDP (the only browser proven to beat
-	// Kasada/Akamai). The container reaches the host via host.docker.internal.
-	// Empty -> launch a self-contained persistent Chromium (native/launchd
-	// fallback). See newCDPFetcher / newPlaywrightFetcher.
-	cdpURL string
+	profileDir      string // legacy profile setting; ignored by the background browser
+	cdpURL          string // legacy endpoint retained for the deprecation notice
 	// Static sharding for multi-rig distribution: each residential Mac runs a
 	// disjoint modulo-slice of crawlTargets (shardIndex of shardCount). The
 	// partition stays balanced as the list grows. shardCount<=1 disables it.
-	shardIndex int
-	shardCount int
-	// gatewayURL, when set, selects the gateway-residential execution model:
-	// each URL is POSTed to a brandbrain macOS-agent residential fetch gateway
-	// (a warm host Chrome living behind this HTTP endpoint) instead of this
-	// process driving a browser itself. See newGatewayFetcher.
-	gatewayURL    string // CRAWL_GATEWAY_URL  e.g. http://<mac-lan-ip>:7799
-	gatewayToken  string // CRAWL_GATEWAY_TOKEN
-	gatewayWaitMS int    // CRAWL_GATEWAY_WAIT_MS (challenge-settle budget)
-	// fetchModeOverride, when non-empty, forces a specific fetcherMode
-	// regardless of gatewayURL/cdpURL (gateway|cdp|playwright). See
-	// selectFetcherMode.
-	fetchModeOverride string // CRAWL_FETCH_MODE = gateway|cdp|playwright (optional)
+	shardIndex        int
+	shardCount        int
+	gatewayURL        string // rejected legacy route
+	gatewayToken      string // used only by the legacy gateway adapter's tests
+	gatewayWaitMS     int
+	fetchModeOverride string // empty or playwright
+
 }
 
 func loadCrawlConfig() crawlConfig {
 	return crawlConfig{
 		maxSuburbs: envInt("CRAWL_MAX_SUBURBS", len(crawlTargets)),
-		// HEAVIER pacing than the old stealth tier: a headed browser hitting a
-		// Kasada/Akamai-protected site must look human (20–45s between suburbs).
+		// Retain existing limits on request frequency for permitted sources.
 		minDelay: time.Duration(envInt("CRAWL_MIN_DELAY_MS", 20000)) * time.Millisecond,
 		maxDelay: time.Duration(envInt("CRAWL_MAX_DELAY_MS", 45000)) * time.Millisecond,
 		// Default to dry-run ON for this ToS-restricted tier: it only WRITES to
@@ -154,8 +101,8 @@ func loadCrawlConfig() crawlConfig {
 		dryRun:            os.Getenv("CRAWL_DRY_RUN") != "false",
 		maxConsecBlocks:   envInt("CRAWL_MAX_CONSEC_BLOCKS", 3),
 		fetchTimeout:      time.Duration(envInt("CRAWL_FETCH_TIMEOUT_S", 60)) * time.Second,
-		profileDir:        envStr("CRAWL_PROFILE_DIR", "/data/pw-profile"),
-		cdpURL:            os.Getenv("CRAWL_CDP_URL"), // e.g. http://host.docker.internal:9222
+		profileDir:        os.Getenv("CRAWL_PROFILE_DIR"),
+		cdpURL:            os.Getenv("CRAWL_CDP_URL"),
 		shardIndex:        envInt("CRAWL_SHARD_INDEX", 0),
 		shardCount:        envInt("CRAWL_SHARD_COUNT", 1),
 		gatewayURL:        os.Getenv("CRAWL_GATEWAY_URL"),
@@ -218,7 +165,7 @@ const (
 )
 
 type crawler struct {
-	fetcher   htmlFetcher        // headed Playwright in prod; a fake in tests
+	fetcher   htmlFetcher
 	baselines map[string]float64 // capital GCCSA region_code -> trusted ABS median
 	cfg       crawlConfig
 }

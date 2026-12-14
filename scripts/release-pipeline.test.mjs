@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
+import { pageScenarios } from "../web/e2e/helpers/release-smoke-checks.mjs";
 
 function read(path) {
   return readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -53,7 +54,7 @@ test("both prebuilt release paths generate and verify the deployment identity be
   const production = workflow.slice(workflow.indexOf("- name: Build and upload production deployment"));
   const local = read("scripts/release-web.sh");
   for (const [name, script, build, upload] of [
-    ["CI", production, "vercel@54.10.2 vercel build", "vercel deploy --prebuilt"],
+    ["CI", production, "vercel@65.8.0 vercel build", "vercel deploy --prebuilt"],
     ["local", local, "vercel build", "vercel deploy"],
   ]) {
     const generate = script.indexOf("scripts/vercel-deployment-identity.mjs\" new");
@@ -84,7 +85,7 @@ test("bundle CI remains blocking without a browser or Lighthouse server", () => 
   assert.match(workflow, /set -(?:euo|o) pipefail/);
   assert.match(workflow, /npx next build 2>&1 \| tee perf-results\/build\.log/);
   assert.match(workflow, /node scripts\/bundle-budget\.mjs --build-log perf-results\/build\.log --compare \.\.\/docs\/perf\/bundle-baseline\.json/);
-  assert.doesNotMatch(workflow, /continue-on-error|lighthouse-bench|playwright install|next start|Start production server/);
+  assert.doesNotMatch(workflow, /continue-on-error|lighthouse-bench|playwright install|playwright\.mjs install|next start|Start production server/);
   assert.match(workflow, /path: web\/perf-results\/bundle-\*\.json/);
   assert.ok(workflow.indexOf("Production build") < workflow.indexOf("Bundle budget vs baseline"));
 });
@@ -99,16 +100,19 @@ test("post-deploy smoke uses trusted-test headers and full production release sm
   assert.match(workflow, /\[\s*"\$status"\s*-ge 400\s*\]/);
   assert.doesNotMatch(workflow, /\[\s*"\$status"\s*-ge 500\s*\]/);
   assert.match(workflow, /actions\/checkout@v5/);
-  assert.match(workflow, /node-version:\s*"24"/);
+  assert.match(workflow, /node-version:\s*"26\.13\.1"/);
   assert.match(workflow, /npm ci/);
-  assert.match(workflow, /npx playwright install --with-deps chromium/);
+  assert.match(workflow, /node scripts\/playwright\.mjs install --with-deps chromium/);
   assert.match(workflow, /timeout-minutes:\s*25/);
   assert.match(workflow, /timeout-minutes:\s*12/);
   assert.match(workflow, /BASE_URL:\s*https:\/\/shorted\.com\.au/);
   assert.match(workflow, /RELEASE_API_BASE_URL:\s*https:\/\/api\.shorted\.com\.au/);
   assert.match(workflow, boundedReleaseSmokePattern);
   assert.match(workflow, /CLOUDFLARE_TESTING_BYPASS_SECRET is required/);
-  assert.match(workflow, /post-deploy-smoke-playwright-report/);
+  assert.match(workflow, /RELEASE_SMOKE_REPORT: release-smoke-evidence\.json/);
+  assert.match(workflow, /name: post-deploy-smoke-evidence/);
+  assert.match(workflow, /path: web\/release-smoke-evidence\.json/);
+  assert.match(workflow, /retention-days: 7/);
 });
 
 test("production web deploy preserves preflights, artifact promotion and test gates without preview smoke", () => {
@@ -132,7 +136,7 @@ test("production web deploy preserves preflights, artifact promotion and test ga
   assert.match(prodJob, /NPM_CONFIG_FETCH_RETRIES:\s*"5"/);
   // Preview smoke remains excluded, but the promoted release must be tested.
   const beforePromotion = prodJob.slice(0, prodJob.indexOf("Promote Vercel deployment to production"));
-  assert.doesNotMatch(beforePromotion, /Smoke release candidate preview|release-smoke-ci\.mjs|playwright install/);
+  assert.doesNotMatch(beforePromotion, /Smoke release candidate preview|release-smoke-ci\.mjs|playwright install|playwright\.mjs install/);
   assert.doesNotMatch(prodJob, /Smoke release candidate preview/);
   const smokeIndex = prodJob.indexOf("Verify promoted production release");
   const summaryIndex = prodJob.indexOf("Production Deployment Summary");
@@ -174,7 +178,7 @@ test("production web deploy preserves preflights, artifact promotion and test ga
   const gate = prodJob.slice(0, prodJob.indexOf("    steps:"));
   assert.match(gate, /needs:[^\n]*run-tests/);
   assert.match(gate, /needs\.run-tests\.result == 'success'/);
-  assert.match(gate, /needs\.validate-secrets\.result == 'success'/);
+  assert.match(gate, /needs\.determine-environment\.result == 'success'/);
   assert.match(gate, /github\.event_name != 'pull_request'/);
   assert.match(gate, /github\.event\.inputs\.plan_only != 'true'/);
 });
@@ -183,7 +187,8 @@ test("production promotion condition rejects PRs, failed checks, failed applies 
   const workflow = read(".github/workflows/terraform-deploy.yml");
   const job = workflow.slice(workflow.indexOf("  deploy-vercel-prod:"));
   const expression = job.match(/    if: \|\n([\s\S]*?)    environment: prod/)[1]
-    .trim().replace(/\bneeds\.([\w-]+)/g, 'needs["$1"]');
+    .trim().replace(/\bneeds\.([\w-]+)/g, 'needs["$1"]')
+    .replace(/\.((?:services-tested|commit)-sha)\b/g, '["$1"]');
   // Evaluate the actual simple GitHub condition with completed job results.
   const eligible = new Function("github", "needs", "always", `return (${expression});`);
   // The web release ships only against infrastructure that applied: a failed,
@@ -203,8 +208,8 @@ test("production promotion condition rejects PRs, failed checks, failed applies 
   ];
   for (const [name, event, tests, secrets, apply, planOnly, expected] of cases) {
     assert.equal(eligible({ event_name: event, event: { inputs: { plan_only: String(planOnly) } } }, {
-      "determine-environment": { outputs: { environment: "prod" } },
-      "run-tests": { result: tests }, "validate-secrets": { result: secrets },
+      "determine-environment": { result: secrets, outputs: { environment: "prod", "commit-sha": "a".repeat(40) } },
+      "run-tests": { result: tests, outputs: { "services-tested-sha": "a".repeat(40) } },
       "terraform-apply": { result: apply },
     }, () => true), expected, name);
   }
@@ -212,9 +217,12 @@ test("production promotion condition rejects PRs, failed checks, failed applies 
 
 test("release smoke covers prior regression surfaces and Cloudflare API checks", () => {
   const spec = read("web/e2e/release-smoke.spec.ts");
+  const ciRunner = read("web/e2e/release-smoke-ci.mjs");
+  const checks = read("web/e2e/helpers/release-smoke-checks.mjs");
   const helper = read("web/e2e/helpers/cloudflare-testing-bypass.ts");
   const firebaseAuthHelper = read("web/e2e/helpers/firebase-google-auth-bootstrap.mjs");
 
+  const scenarioPaths = new Set(pageScenarios.map(({ path }) => path));
   for (const path of [
     "/shorts/LOT",
     "/housing",
@@ -224,31 +232,40 @@ test("release smoke covers prior regression surfaces and Cloudflare API checks",
     "/reports/weekly/2026-W25",
     "/reports/monthly/2026-06",
     "/reports/yearly/2025",
+    "/industry-intelligence",
   ]) {
-    assert.match(spec, new RegExp(path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.ok(scenarioPaths.has(path), `missing release smoke scenario for ${path}`);
+  }
+
+  for (const [name, adapter] of [["Playwright", spec], ["standalone", ciRunner]]) {
+    assert.match(adapter, /from "\.\/helpers\/release-smoke-checks\.mjs"/, name);
+    assert.match(adapter, /for \(const scenario of pageScenarios\)/, name);
+    assert.match(adapter, /await checkPage\(page, scenario\)/, name);
+    assert.match(adapter, /await checkNavigation\(page\)/, name);
+    assert.match(adapter, /await checkApiEdge\(/, name);
+    assert.match(adapter, /await checkSitemap\(/, name);
+    assert.match(adapter, /await checkFirebaseGoogleAuthBootstrap\(/, name);
+    assert.match(adapter, /await scopeReleaseBrowserHeaders\(/, name);
+    assert.match(adapter, /await isolateBrowserAnalytics\(/, name);
   }
 
   assert.match(spec, /api\.shorted\.com\.au/);
   assert.match(spec, /cloudflareTestingBypassHeaders/);
   assert.match(spec, /setExtraHTTPHeaders\(releaseHeaders\(\)\)/);
-  const ciRunner = read("web/e2e/release-smoke-ci.mjs");
   assert.match(ciRunner, /release smoke passed/);
-  assert.match(ciRunner, /GetCompanyTaxProfile/);
-  assert.match(ciRunner, /checkFirebaseGoogleAuthBootstrap/);
   assert.match(ciRunner, /check Firebase Google auth bootstrap/);
-  assert.match(spec, /checkFirebaseGoogleAuthBootstrap/);
   assert.match(spec, /Firebase Google sign-in bootstrap creates an auth URI with valid API key/);
-  assert.match(ciRunner, /cdn-cgi\/rum/);
-  assert.match(spec, /GetCompanyTaxProfile/);
-  assert.match(spec, /isIgnorableAppApiFailure/);
-  assert.match(spec, /cdn-cgi\/rum/);
-  assert.match(spec, /Element type is invalid/);
-  assert.match(spec, /Page changed from static to dynamic/);
-  assert.match(spec, /cf-mitigated/);
-  assert.match(spec, /GetStockData/);
-  assert.match(spec, /GetTopShorts/);
-  assert.match(spec, /cloudflareinsights\.com/);
-  assert.match(spec, /isIgnorableConsoleError/);
+
+  assert.match(checks, /GetCompanyTaxProfile/);
+  assert.match(checks, /isIgnorableAppApiFailure/);
+  assert.match(checks, /cdn-cgi\/rum/);
+  assert.match(checks, /Element type is invalid/);
+  assert.match(checks, /Page changed from static to dynamic/);
+  assert.match(checks, /cf-mitigated/);
+  assert.match(checks, /GetStockData/);
+  assert.match(checks, /GetTopShorts/);
+  assert.match(checks, /cloudflareinsights\.com/);
+  assert.match(checks, /isIgnorableConsoleError/);
 
   assert.match(helper, /X-Shorted-Testing-Bypass/);
   assert.match(helper, /Shorted-E2E\/1\.0/);

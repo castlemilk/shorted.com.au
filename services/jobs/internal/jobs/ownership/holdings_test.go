@@ -3,6 +3,7 @@ package ownership
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -166,6 +167,15 @@ func TestParsePHDLayouts(t *testing.T) {
 			asAt: "2026-06-30",
 		},
 		{
+			name: "Cbus Growth accumulation: SEDOL and percentage weights",
+			rows: [][]string{
+				{"Section", "Table Order", "Security Name", "Portfolio Name", "Manager Name", "Issuer", "Institution", "Security Identifier", "Ownership%", "Address", "Local Currency", "Units Held", "Market Value", "Weight"},
+				{"Listed equities", "04", "BHP GROUP (AU)", "", "", "", "", "6144690", "", "", "", "33085890.37", "1965301888.1", "2.3092 %"},
+			},
+			want: map[string][3]float64{"BHP": {33085890.37, 1965301888.1, 2.3092}},
+			asAt: "2026-06-30",
+		},
+		{
 			name: "HESTA: ISINs, weights as fractions, a date column",
 			rows: [][]string{
 				{"Effective Date", "Option", "Asset Class", "Internal/External", "Name/kind of investment item", "Units", "Value (AUD)", "Weighting", "% Ownership / Property Held", "Address", "Currency", "Security Identifier"},
@@ -198,7 +208,13 @@ func TestParsePHDLayouts(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			snap, err := parsePHD(phdSource{Institution: "x", Option: "y"}, "u", tc.rows, testCodes, ids, period)
+			var body bytes.Buffer
+			if err := csv.NewWriter(&body).WriteAll(tc.rows); err != nil {
+				t.Fatal(err)
+			}
+			reader := holdingsCSV(body.Bytes())
+			reader.ReuseRecord = true
+			snap, err := parsePHD(phdSource{Institution: "x", Option: "y"}, "u", reader.Read, testCodes, ids, period)
 			if err != nil {
 				t.Fatal(err)
 			}

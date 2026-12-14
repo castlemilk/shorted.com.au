@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -828,60 +827,12 @@ func runAgentRound(ctx context.Context, pool *pgxpool.Pool, acfg agentConfig, lo
 	runID := crawlRunID(runType)
 	host := crawlHost()
 
-	// The per-source circuit breaker (crawl_circuit.go) is loaded BEFORE the warm check: the warm
-	// check fetches REA, and a persisted cooldown has to decide whether it may. The state is saved to
-	// the file (crawl_circuit_state.go), so a streak and its backoff carry across the rounds and
-	// cycles of one crawl. A dry run never reads or writes it.
-	cb := newPersistentCircuitBreaker(cfg.circuitTrip, cfg.circuitBase, cfg.circuitMax, circuitPathForRun(cfg.dryRun), time.Now().UTC())
+	// A dry run never reads or writes the per-source cooldown state.
+	cb := newPersistentCircuitBreaker(cfg.circuitTrip, cfg.circuitBase, cfg.circuitMax, circuitPathForRun(cfg.dryRun), time.Now().UTC()).
+		withCloseProbes(envInt("CRAWL_CIRCUIT_CLOSE_PROBES", 1))
 	circuitSources := []string{"rea", "domain"}
 	cb.events = events
 	cb.announceAll(circuitSources, time.Now().UTC())
-
-	// Self-warm the dedicated Chrome before crawling (in-process port of
-	// run-housing-agent.sh). Only when the run will ACTUALLY drive the host Chrome
-	// over CDP: selectFetcherMode mirrors newCrawlFetcher's precedence
-	// (gateway > cdp > playwright), so a gateway or self-launched-playwright run —
-	// which never touches our dedicated Chrome — won't waste ~60s warming one.
-	// Skipped for FIXTURE runs and when CRAWL_AUTO_WARM=false. On failure, exit 4
-	// so an unattended scheduler re-runs after a cooldown.
-	if cfg.fixtureDir == "" && selectFetcherMode(cfg.crawlConfig) == fetcherModeCDP {
-		// Both sources persisted-open and not yet due: the round would claim nothing, so the warm
-		// check (which fetches REA) is skipped. The round loop below exits on the same condition.
-		if ccfg := loadChromeConfig(cfg.cdpURL); ccfg.autoWarm && !warmBlockedByCircuit(cb, circuitSources, time.Now().UTC()) {
-			deps := chromeDepsForDefaults()
-			deps.reachable = chromeReachable
-			deps.launch = launchDedicatedChrome
-			deps.recover = recoverWedgedChrome
-			deps.warmProbe = func() int {
-				events.startup("warm_probe", "start", "")
-				rc := runWarmCheck(ctx, pool)
-				events.startup("warm_probe", "done", warmProbeOutcome(rc))
-				return rc
-			}
-			if err := ensureChromeWarm(ccfg, deps); err != nil {
-				rc := agentExitForWarmFailure(err)
-				if rc == exitCrawlEnvBroken {
-					// Not a re-warm situation — the driver is missing and no scheduler
-					// re-run will fix it. Say so, so the log does not send the operator
-					// to the Chrome runbook (the 2026-08-13 outage).
-					log.Printf("[agent] self-warm impossible (%v) — exiting %d for OPERATOR action", err, rc)
-				} else {
-					log.Printf("[agent] self-warm failed (%v) — exiting for re-warm (exit %d)", err, rc)
-				}
-				if !cfg.dryRun {
-					persistRunRecord(ctx, pool, crawlRunStatusRecord{
-						RunType: runType, Host: host, RunID: runID, StartedAt: runStart,
-						Status: "error", Detail: runRecordDetail("self-warm failed: ", err),
-					}, rc)
-				}
-				return rc
-			}
-			log.Printf("[agent] dedicated Chrome warm (self-managed)")
-			// The warm check just proved REA's session. A persisted REA cooldown no longer describes
-			// it, so one probe goes through. The streak and backoff are kept.
-			cb.reopenProbe("rea")
-		}
-	}
 
 	var fetcher crawlFetcher
 	if cfg.fixtureDir != "" {
@@ -890,47 +841,15 @@ func runAgentRound(ctx context.Context, pool *pgxpool.Pool, acfg agentConfig, lo
 	} else {
 		f, err := newCrawlFetcher(cfg.crawlConfig)
 		if err != nil {
-			// A missing driver fails here identically to a lost Chrome context, but
-			// hard-recovering would KILL a healthy warm Chrome to fix a fault that is
-			// not Chrome's. Bail before touching the browser.
-			if warmCheckInitExitCode(err) == exitCrawlEnvBroken {
-				log.Printf("[agent] %v (underlying: %v) — exiting %d for OPERATOR action", errCrawlEnvBroken, err, exitCrawlEnvBroken)
-				if !cfg.dryRun {
-					persistRunRecord(ctx, pool, crawlRunStatusRecord{
-						RunType: runType, Host: host, RunID: runID, StartedAt: runStart,
-						Status: "error", Detail: "crawl environment broken: " + err.Error(),
-					}, exitCrawlEnvBroken)
-				}
-				return exitCrawlEnvBroken
+			rc := warmCheckInitExitCode(err)
+			log.Printf("[agent] background browser startup failed (%v) — exit %d", err, rc)
+			if !cfg.dryRun {
+				persistRunRecord(ctx, pool, crawlRunStatusRecord{
+					RunType: runType, Host: host, RunID: runID, StartedAt: runStart,
+					Status: "error", Detail: "background browser startup failed: " + err.Error(),
+				}, rc)
 			}
-			// The warm preflight passed but the host Chrome lost its context between
-			// probe and crawl (a closed tab). Hard-recover once, then retry — mirrors
-			// the shell runner's agent-rc4 retry so an unattended run self-heals.
-			log.Printf("[agent] crawl fetcher init failed (%v) — hard-recovering Chrome and retrying", err)
-			if selectFetcherMode(cfg.crawlConfig) == fetcherModeCDP {
-				if rerr := recoverWedgedChrome(loadChromeConfig(cfg.cdpURL)); errors.Is(rerr, errChromePortConflict) {
-					// A foreign holder is an operator fault, not a Chrome one: no relaunch and no retry.
-					log.Printf("[agent] %v — exiting %d for OPERATOR action", rerr, exitCrawlEnvBroken)
-					if !cfg.dryRun {
-						persistRunRecord(ctx, pool, crawlRunStatusRecord{
-							RunType: runType, Host: host, RunID: runID, StartedAt: runStart,
-							Status: "error", Detail: runRecordDetail("", rerr),
-						}, exitCrawlEnvBroken)
-					}
-					return exitCrawlEnvBroken
-				}
-			}
-			f, err = newCrawlFetcher(cfg.crawlConfig)
-			if err != nil {
-				log.Printf("[agent] crawl fetcher init failed after recovery (%v) — exit 4", err)
-				if !cfg.dryRun {
-					persistRunRecord(ctx, pool, crawlRunStatusRecord{
-						RunType: runType, Host: host, RunID: runID, StartedAt: runStart,
-						Status: "error", Detail: "crawl fetcher init failed: " + err.Error(),
-					}, 4)
-				}
-				return 4
-			}
+			return rc
 		}
 		fetcher = f
 	}
@@ -1143,11 +1062,16 @@ func (r roundIO) run(ctx context.Context) roundResult {
 		startPPID = ppid()
 	}
 
-	for i := 0; i < r.maxJobs; i++ {
+	attempted := 0
+	consecDeferred := 0
+	lastDeferred := false
+	maxConsecDeferred := max(r.maxJobs, 20)
+	for attempted < r.maxJobs {
 		// Pause between suburbs BEFORE claiming, so the lease is not held through
 		// the jitter, and a stop that lands during the pause is seen below before
-		// another job is taken.
-		if res.processed > 0 {
+		// another job is taken. A deferred job never touched a portal, so skip the
+		// full browser inter-suburb jitter after a defer to reach healthy work fast.
+		if res.processed > 0 && !lastDeferred {
 			r.pause(ctx, stop.Done())
 		}
 		if reason := stopReason(stop, ppid, startPPID, r.events); reason != "" {
@@ -1159,10 +1083,12 @@ func (r roundIO) run(ctx context.Context) roundResult {
 		// If EVERY source is circuit-open, the whole session is blocked: stop
 		// claiming (leaving those suburbs pending for the next warm run) rather
 		// than burn the queue on jobs that would crawl nothing.
-		if allOpen, rem := r.allOpen(); allOpen {
-			log.Printf("[agent] all sources circuit-open (session blocked) — stopping to protect the queue; longest backoff %s", rem.Round(time.Second))
-			res.anyRewarm = true
-			break
+		if r.allOpen != nil {
+			if allOpen, rem := r.allOpen(); allOpen {
+				log.Printf("[agent] all sources circuit-open (session blocked) — stopping to protect the queue; earliest backoff %s", rem.Round(time.Second))
+				res.anyRewarm = true
+				break
+			}
 		}
 		job, err := r.claim(ctx)
 		if err != nil {
@@ -1193,7 +1119,14 @@ func (r roundIO) run(ctx context.Context) roundResult {
 		default:
 			res.failed++
 		}
-		if summary.NeedsRewarm {
+		singleSource := isSingleSource(job.Source)
+		otherSourceHealthy := singleSource && r.allOpen != nil
+		if otherSourceHealthy {
+			if allOpen, _ := r.allOpen(); allOpen {
+				otherSourceHealthy = false
+			}
+		}
+		if summary.NeedsRewarm && !otherSourceHealthy {
 			res.anyRewarm = true
 		}
 		// A DRY run must NOT submit: submit is terminal in the queue, so a dry run
@@ -1216,6 +1149,24 @@ func (r roundIO) run(ctx context.Context) roundResult {
 				log.Printf("[agent] ingest ended the round with exit %d — not claiming another job", code)
 				break
 			}
+		}
+		if status == "deferred" {
+			consecDeferred++
+			lastDeferred = true
+			if consecDeferred >= maxConsecDeferred {
+				log.Printf("[agent] %d consecutive deferred jobs (portal circuit open) — ending round so cycle can cool down", consecDeferred)
+				break
+			}
+			continue
+		}
+		attempted++
+		consecDeferred = 0
+		lastDeferred = false
+		// When a single-source job blocks while the sibling portal's circuit is
+		// still closed, let the per-source circuit breaker isolate the blocked
+		// portal and keep draining the healthy portal instead of halting the round.
+		if otherSourceHealthy {
+			continue
 		}
 		// A job that wrote no events off a blocked/poisoned sweep means the browser
 		// session has gone cold — Kasada/Akamai serving stubs or poison, or an IP
@@ -1361,10 +1312,16 @@ func crawlAgentJob(ctx context.Context, pool *pgxpool.Pool, fetcher htmlFetcher,
 		cooldownRea = rem
 		log.Printf("[agent] %s rea: SKIPPED — circuit open (portal blocking), backing off %s", t.Display, rem.Round(time.Second))
 	} else {
+		wasHalfOpen := cb.state("rea", runTs) == circuitHalfOpen
+		if wasHalfOpen {
+			log.Printf("[agent] %s rea: HALF-OPEN recovery probe (backoff %s)", t.Display, cb.circuit("rea").backoff.Round(time.Second))
+		}
 		ev.page(job.ID, "rea")
-		reaEvents, reaErr = lc.crawlSuburbSource(ctx, pool, t, "rea", t.reaSearchURL, &lc.reaBlocks, runTs)
+		reaEvents, reaErr = lc.crawlSuburbSource(ctx, pool, t, "rea", func(page int) string { return reaSearchURL(t, page) }, &lc.reaBlocks, runTs)
 		if opened, cd := cb.record("rea", lc.reaBlocks > 0, runTs); opened {
 			log.Printf("[agent] rea circuit OPEN after %d consecutive blocked sweep(s) — backing off %s before probing again", cb.circuit("rea").consec, cd.Round(time.Second))
+		} else if wasHalfOpen && cb.state("rea", runTs) == circuitClosed {
+			log.Printf("[agent] %s rea: circuit CLOSED — recovery probe succeeded", t.Display)
 		}
 	}
 	if !wantSource("domain", job.Source) {
@@ -1377,13 +1334,19 @@ func crawlAgentJob(ctx context.Context, pool *pgxpool.Pool, fetcher htmlFetcher,
 		cooldownDomain = rem
 		log.Printf("[agent] %s domain: SKIPPED — circuit open (portal blocking), backing off %s", t.Display, rem.Round(time.Second))
 	} else {
+		wasHalfOpen := cb.state("domain", runTs) == circuitHalfOpen
+		if wasHalfOpen {
+			log.Printf("[agent] %s domain: HALF-OPEN recovery probe (backoff %s)", t.Display, cb.circuit("domain").backoff.Round(time.Second))
+		}
 		ev.page(job.ID, "domain")
-		domEvents, domErr = lc.crawlSuburbSource(ctx, pool, t, "domain", t.domainSearchURL, &lc.domBlocks, runTs)
+		domEvents, domErr = lc.crawlSuburbSource(ctx, pool, t, "domain", func(page int) string { return domainSearchURL(t, page) }, &lc.domBlocks, runTs)
 		if opened, cd := cb.record("domain", lc.domBlocks > 0, runTs); opened {
 			log.Printf("[agent] domain circuit OPEN after %d consecutive blocked sweep(s) — backing off %s before probing again", cb.circuit("domain").consec, cd.Round(time.Second))
 			if !cfg.dryRun {
 				resetDomainSessionOnTrip(fetcher, cfg.cdpURL)
 			}
+		} else if wasHalfOpen && cb.state("domain", runTs) == circuitClosed {
+			log.Printf("[agent] %s domain: circuit CLOSED — recovery probe succeeded", t.Display)
 		}
 	}
 
@@ -1463,6 +1426,12 @@ func crawlAgentJob(ctx context.Context, pool *pgxpool.Pool, fetcher htmlFetcher,
 		return summary, "failed", errMsg, !cfg.dryRun && summary.Events > 0, 0
 	}
 	return summary, "succeeded", "", !cfg.dryRun && s.seen > 0, 0
+}
+
+// isSingleSource reports whether a job targets a single portal ("rea" or "domain")
+// rather than a combined ("both" / "") legacy job.
+func isSingleSource(source string) bool {
+	return strings.EqualFold(source, "rea") || strings.EqualFold(source, "domain")
 }
 
 // maxDuration returns the larger of two durations.
@@ -1572,6 +1541,7 @@ type crawlPurgeRequest struct {
 	Kind     string   `json:"kind,omitempty"`
 	Source   string   `json:"source,omitempty"`
 	Tier     string   `json:"tier,omitempty"`
+	JobIDs   []string `json:"job_ids,omitempty"`
 	Statuses []string `json:"statuses"`
 	DryRun   bool     `json:"dry_run"`
 }

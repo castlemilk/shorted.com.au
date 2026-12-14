@@ -11,6 +11,8 @@ shorted -verbose reports sync -limit 10
 shorted market-data serve        # a long-running HTTP surface, not a batch run
 ```
 
+Use the [local job harness](local/README.md) to run fixture suites, replay a job against disposable PostgreSQL, and compare CPU, memory, contention and output across revisions.
+
 ## Layout
 
 ```
@@ -114,6 +116,14 @@ forced a change. The deliberate divergences:
   to `RevalidateRequest` for it), but the shared helper adds a 45s deadline on a
   detached context and REDACTS the URL from error logs; the original logged the
   raw `*url.Error`, which contains `?secret=`.
+- **`weekly-report`: a run with no narrative exits 10 (DEGRADED).** With no
+  `OPENAI_API_KEY`, or when generation fails, the figures are still stored and
+  published as a data-only report, and the run then fails so the cron monitor
+  alerts (exit 0 hid five weeks of narrative-free reports in 2026-11). A
+  fallback row is the one with `llm_model IS NULL` and `narrative = '{}'`; the
+  fallback's upsert updates only such a row, so it never overwrites a narrated
+  report, and a later narrated run replaces it whole. A dry run writes nothing
+  and exits 0. `make test-weeklyreport-pg` holds the two upsert rules.
 - **`signals` is a Python→Go rewrite.** Same flags, same SQL, same
   `sha1(code|polarity|headline)` content hash, same 1s/3s 5xx backoff. It writes
   through the shared pgx pool inside a per-stock transaction instead of one
@@ -1088,16 +1098,16 @@ that. It exits 10 when a conclusive run disagrees.
 unchanged. Any mismatch is fixed before the daily snapshot job is built on it.
 
 **Strategy backtest** (`shorted strategies -mode backtest`, `services/jobs/internal/jobs/strategies/backtest.go`,
-migration 000158). Runs as `shorted-strategies-backtest` (VKE CronJob, hourly at :20; 500m CPU and 1536Mi memory requested, 3Gi limit, `GOMEMLIMIT` 1400MiB, pinned to the `core-large` node pool; its peak RSS of ~1.6 GiB (a ~1.1 GiB live heap since #935) needs more free memory than the 4 GB `core` nodes reliably have). It
+migration 000158). Runs as `shorted-strategies-backtest` (VKE CronJob, hourly at :20; 200m CPU and 960Mi memory requested, 3Gi limit, `GOMEMLIMIT` 780MiB, pinned to the 8 GB `core-large` node pool). It
 idles, exiting 0 in milliseconds, until a live canonical version other than v0 has a recipe. Each run takes the
 `strategies-backtest` lease, queues each live version's weekly publish request (keyed by ISO week), queues one
 immediately (keyed by day) for a key with no succeeded run and no request queued or running, fails any request a
 SIGKILLed execution left running (error "the execution that claimed it did not finish"), and processes at most five
-requests or 20 minutes of work over one `REPEATABLE READ, READ ONLY` read of the stored history. A publish's first
+requests or 45 minutes of new work over one `REPEATABLE READ, READ ONLY` read of the stored history. A publish's first
 attempt for a given input and output runs a verify pass in the same transaction: a second read must reproduce the input
 hash and the output hash, or the publish fails as a determinism failure (exit 10). A request an execution was
 SIGKILLed on (an out-of-memory kill, or a kill after its deadline) is failed, not requeued: requeueing it would rerun it
-every hour. A SIGTERM (a drain, or the 3300 s deadline) is different: the run unwinds and requeues the batch's open
+every hour. A SIGTERM (a drain, or the 5400 s deadline) is different: the run unwinds and requeues the batch's open
 requests, the one that was running included, so a request that always runs past its deadline is taken again each hour.
 Nothing bounds that loop yet. A key with no succeeded run gets the day's immediate request once its weekly request has
 failed, and one each UTC day while it keeps failing; a key that has one waits for the next ISO week's. A batch that
@@ -1675,6 +1685,35 @@ Tables: migration `000137_add_ownership` (in the deploy allowlist, replay-safe).
   the list cannot download (no document key, or no date) withholds it
   (`ErrASXUnreadable`), since that item may be the notice. Both are recorded
   at version 2.
+- **Every Australian notice announced from 4 December 2026 is held (issue
+  #971).** The substantial holding regime changed on that date (the new
+  Substantial Holding Notice; transitional Forms 603/604/605 until 3 June
+  2027), and the legacy reader can read a new notice WRONG with exit 0: an SHN
+  whose "(4)" footnote marker is not in the text layer has its "Total votes ...
+  100%" row stored as a 100% holder, and a transitional 604 whose voting power
+  falls under 5% is stored as ceased though derivatives can keep the holder
+  substantial. Two guards record `unsupported_format` and write no holding: the
+  layout guard (`unsupportedNoticeFormat`, `notice_format.go`) for the new
+  layouts it recognises, on any date, and the commencement belt
+  (`reformCommencement`, `notice_commencement.go`) for every notice with a text
+  layer whose `asx_announcements.announcement_date` is on or after 2026-12-04,
+  whatever its layout and whatever the legacy reader made of it (a legacy
+  "parsed", a refusal, or "not a notice"). That date is the one ASX prints on
+  its announcements page (Sydney), compared as a date: no clock or time zone is
+  involved. A date that cannot be read is held. Not held: an NZ disclosure
+  (`FormNZ`, outside the Australian reform, read as before) and a scan, which
+  stays `no_text` because nothing in it says what it is. A held notice is not
+  read again: `unsupported_format` is in no `staleRereads` entry, is not
+  selected by `resolve-unavailable`, and is not offered to the model reader
+  (which has the same bound, `notice_direct.py`). The belt bumps no parser
+  version. The reader for the new forms removes the belt and reopens the
+  backlog by bumping `noticeParserVersion` and listing `unsupported_format`
+  under the new version in `staleRereads`; the legacy outcome each held notice
+  would have had is in its attempt's detail. A notice parsed by a build without
+  the belt is never read again, so the belt must be deployed before the first
+  notice of 4 December is read; check with `SELECT count(*) FROM
+  substantial_holder_notices WHERE announced_on >= '2026-12-04' AND form <>
+  'nz'` (want 0).
 - **A notice is withheld rather than guessed.** Every refusal is an attempt row
   with an outcome: `no_text` (scanned, retried after 7 days, at most 3 times),
   `fetch_error` (the display page gave neither a PDF nor ASX's refusal; retried

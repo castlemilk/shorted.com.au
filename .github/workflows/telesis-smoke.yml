@@ -1,0 +1,60 @@
+name: Telesis production smoke
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      TELESIS_SMOKE_TOKEN:
+        required: true
+
+permissions: {}
+
+jobs:
+  smoke:
+    environment: prod
+    runs-on: [self-hosted, cuttlefish, linux]
+    timeout-minutes: 4
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26.13.1"
+          package-manager-cache: false
+      - name: Prepare verified Telesis client and suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "Production smoke requires main" >&2
+            exit 1
+          fi
+          client_dir=$(mktemp -d "$RUNNER_TEMP/telesis-smoke.XXXXXXXX")
+          echo "SMOKE_DIR=$client_dir" >> "$GITHUB_ENV"
+          curl --fail --silent --show-error --proto '=https' --max-time 15 --retry 2 \
+            https://api.telesis.dev/v1/ci/smoke-v1.mjs --output "$client_dir/run.mjs"
+          cd "$client_dir"
+          echo 'fbd3f6b2aea1eaa3061b4694259d7b40324890527ad2ad6e81310d553d1eab2f  run.mjs' | sha256sum --check
+          node --input-type=module - <<'JS'
+          import { writeFileSync } from "node:fs";
+          const checks = [
+            { name: "Shorted stock API returns BHP data", id: "ca8922ca-d93d-4f21-a983-2a0078b45fd0" },
+            { name: "Shorted stock page renders BHP data", id: "49e97f65-849b-4d7e-8a9f-cd911c798c68" }
+          ];
+          writeFileSync("suite.json", JSON.stringify({ checks }));
+          JS
+
+      - name: Run saved API and browser checks
+        shell: bash
+        env:
+          TELESIS_SMOKE_TOKEN: ${{ secrets.TELESIS_SMOKE_TOKEN }}
+        run: |
+          set -euo pipefail
+          node "$SMOKE_DIR/run.mjs" "$SMOKE_DIR/suite.json" | tee "$SMOKE_DIR/receipt.json"
+
+      - name: Publish check timings
+        if: always() && env.SMOKE_DIR != ''
+        shell: bash
+        run: |
+          if [[ -s "$SMOKE_DIR/receipt.json" ]]; then
+            jq -r '"Gate elapsed \(.elapsedMs) ms", "", "| Check | Result | Queue ms | Execution ms | Elapsed ms |", "|---|---|---:|---:|---:|", (.checks[] | "| \(.name) | \(.status) | \(.queueDelayMs // "—") | \(.executionMs // "—") | \(.elapsedMs) |")' \
+              "$SMOKE_DIR/receipt.json" >> "$GITHUB_STEP_SUMMARY"
+          fi

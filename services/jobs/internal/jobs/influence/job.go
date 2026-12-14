@@ -30,6 +30,7 @@
 // See docs/feature/politicians/architecture.md §5.2.
 //
 //	-mode register-discover         scrape the listing pages into the manifest; downloads nothing
+//	-mode register-refresh          recheck a bounded batch of previously listed public statements
 //	-mode register-fetch            drain the fetch queue, streaming PDFs to the content-addressed sink
 //	-mode register-load             load extracted artifacts into politicians / statements / declared items
 //	-mode register-resolve          securities + locations + the holding-interval fold + MV refresh
@@ -91,8 +92,9 @@ func Job() runner.Job {
 // message text, same non-zero exit, no panic-as-control-flow.
 func Run(parent context.Context, args []string) error {
 	fs := flag.NewFlagSet("influence", flag.ContinueOnError)
-	mode := fs.String("mode", "tax", "tax | match | sources | source-registry | source-probe | tax-records | emissions | austender | aec | lobbyists | trade | aec-donations | public-records | all | register-discover | register-fetch | register-load | register-resolve | register-freshness | register-propose-aliases | register-promote-aliases | register-index | register-photos | register-handbook | register-senators")
-	registerLimit := fs.Int("register-limit", 0, "cap documents processed per register mode (0 = no cap); the fetch queue is ordered parliament DESC so a cap lands on a parliament boundary")
+	mode := fs.String("mode", "tax", "tax | match | sources | source-registry | source-probe | tax-records | emissions | austender | aec | lobbyists | trade | aec-donations | public-records | all | register-discover | register-refresh | register-fetch | register-load | register-resolve | register-freshness | register-propose-aliases | register-promote-aliases | register-index | register-photos | register-handbook | register-senators")
+	registerURL := fs.String("register-document-url", "", "for register-refresh, select a previously listed public statement URL")
+	registerLimit := fs.Int("register-limit", 0, "document cap (register-refresh defaults to 1, maximum 32; other modes use 0 for no cap)")
 	sourceLimit := fs.Int("source-limit", defaultAusTenderResourceCap, "maximum downloadable resources per source for archive-backed collectors")
 	dry := fs.Bool("dry", false, "aec-donations: parse and report counts without writing, resolving or refreshing")
 	if err := fs.Parse(args); err != nil {
@@ -109,7 +111,11 @@ func Run(parent context.Context, args []string) error {
 	// operator runbook is literally --args="influence,-mode,register-fetch", so
 	// losing one token does it. discovery and news already guard this way.
 	if fs.NArg() > 0 {
-		return fmt.Errorf("unexpected argument %q (influence takes only -mode, -register-limit, -source-limit and -dry)", fs.Arg(0))
+		return fmt.Errorf("unexpected argument %q (influence takes named flags; see -help)", fs.Arg(0))
+	}
+
+	if *registerURL != "" && *mode != "register-refresh" {
+		return fmt.Errorf("-register-document-url requires -mode register-refresh")
 	}
 
 	// 15-minute ceiling for the public-records collectors, same as the standalone
@@ -198,6 +204,8 @@ func Run(parent context.Context, args []string) error {
 	// One step each, and NEVER added to "all" above.
 	case "register-discover":
 		add(func(ctx context.Context) error { return runRegisterDiscover(ctx, pool, *registerLimit) })
+	case "register-refresh":
+		add(func(ctx context.Context) error { return runRegisterRefresh(ctx, pool, *registerLimit, *registerURL) })
 	case "register-fetch":
 		add(func(ctx context.Context) error { return runRegisterFetch(ctx, pool, *registerLimit) })
 	case "register-load":
@@ -220,7 +228,7 @@ func Run(parent context.Context, args []string) error {
 		add(func(ctx context.Context) error { return runRegisterPhotosMode(ctx, pool) })
 
 	default:
-		return fmt.Errorf("unknown -mode %q (want tax|match|sources|source-registry|source-probe|tax-records|emissions|austender|aec|lobbyists|trade|aec-donations|public-records|all|register-discover|register-fetch|register-load|register-resolve|register-freshness|register-propose-aliases|register-promote-aliases|register-index|register-photos|register-handbook|register-senators)", *mode)
+		return fmt.Errorf("unknown -mode %q (want tax|match|sources|source-registry|source-probe|tax-records|emissions|austender|aec|lobbyists|trade|aec-donations|public-records|all|register-discover|register-refresh|register-fetch|register-load|register-resolve|register-freshness|register-propose-aliases|register-promote-aliases|register-index|register-photos|register-handbook|register-senators)", *mode)
 	}
 
 	for _, step := range steps {

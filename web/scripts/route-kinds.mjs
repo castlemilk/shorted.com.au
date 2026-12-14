@@ -69,7 +69,7 @@ export const STOCK_ROUTES = [
 // on, so a slug, code or fund Next cannot prerender renders on its first request
 // and is cached for its revalidate, as the stock tabs are.
 export const OWNERSHIP_ROUTES = [
-  "/ownership/[slug]", "/ownership/stocks/[code]", "/ownership/funds/[fund]",
+  "/ownership/[slug]", "/ownership/connections/explore/[[...node]]", "/ownership/stocks/[code]", "/ownership/funds/[fund]",
   "/ownership/traders/[slug]", "/ownership/traders/asx/[code]", "/ownership/traders/australia/[slug]", "/ownership/traders/asx/[code]/holders",
 ];
 
@@ -109,7 +109,11 @@ export const STRATEGY_ROUTES = [
 
 // The strategies hub is a static ISR page with no dynamic segment, so the gate
 // reads its revalidate under `routes` as it does the ownership pages.
-export const STRATEGY_STATIC_ROUTES = ["/strategies", "/strategies/changelog"];
+export const STRATEGY_STATIC_ROUTES = [
+  "/strategies",
+  "/strategies/changelog",
+  "/strategies/short-backtest",
+];
 
 export function missingIsrRoutes(manifest, expected = STOCK_ROUTES) {
   const dynamicRoutes = manifest?.dynamicRoutes ?? {};

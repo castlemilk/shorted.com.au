@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -21,6 +22,40 @@ const (
 	absCSVAccept = "application/vnd.sdmx.data+csv;labels=both"
 	absLicence   = "CC-BY-4.0"
 )
+
+// Each scheduled run shares the two ABS tables used by multiple derived series.
+// Failed or empty reads stay retryable for later sources in the same run.
+type officialABSInputs struct {
+	dwelling func(context.Context) ([][]string, error)
+	wages    func(context.Context) ([][]string, error)
+}
+
+func newOfficialABSInputs(fetch func(context.Context, string, string, string) ([][]string, error)) officialABSInputs {
+	return officialABSInputs{
+		dwelling: sharedABSTable(fetch, "RES_DWELL_ST", "1+5..Q", "2011-Q3"),
+		wages:    sharedABSTable(fetch, "WPI", "1.THRPEB.7.TOT.20.AUS.Q", "2011-Q3"),
+	}
+}
+
+func sharedABSTable(fetch func(context.Context, string, string, string) ([][]string, error), flow, key, start string) func(context.Context) ([][]string, error) {
+	var mu sync.Mutex
+	var rows [][]string
+	return func(ctx context.Context) ([][]string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if rows != nil {
+			return rows, nil
+		}
+		result, err := fetch(ctx, flow, key, start)
+		if err == nil && len(result) > 1 {
+			rows = result
+		}
+		return result, err
+	}
+}
 
 // ABS state dimension code → abbreviation (RES_DWELL_ST + GCCSA leading digit).
 var absStateAbbrev = map[string]string{
@@ -118,8 +153,8 @@ func isPrelim(statusCell string) bool {
 }
 
 // ── RES_DWELL_ST: national + state mean price (5) and total value (1) ────────
-func ingestRESDWELLST(ctx context.Context) ([]Observation, error) {
-	rows, err := fetchABSCSV(ctx, "RES_DWELL_ST", "1+5..Q", "2011-Q3")
+func (inputs officialABSInputs) ingestRESDWELLST(ctx context.Context) ([]Observation, error) {
+	rows, err := inputs.dwelling(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -369,8 +404,8 @@ func parseLENDHOUSING(rows [][]string) []Observation {
 // region's earliest quarter. The hedonic RPPI is frozen at 2021-Q4 with no
 // successor dataflow, so this gives /housing a current-quarter index line.
 // Labelled "derived" — a mean-price rebase, NOT the RPPI hedonic methodology.
-func ingestDerivedPriceIndex(ctx context.Context) ([]Observation, error) {
-	rows, err := fetchABSCSV(ctx, "RES_DWELL_ST", "5..Q", "2011-Q3") // MEASURE=5 mean_price
+func (inputs officialABSInputs) ingestDerivedPriceIndex(ctx context.Context) ([]Observation, error) {
+	rows, err := inputs.dwelling(ctx) // MEASURE=5 mean_price
 	if err != nil {
 		return nil, err
 	}

@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -85,7 +86,7 @@ type JobStatus struct {
 	Name           string `json:"name"`
 	DisplayName    string `json:"displayName"`
 	Category       string `json:"category"`
-	Type           string `json:"type"`   // "job" (Cloud Run Job) | "service" (scheduler-triggered HTTP service) | "rig"
+	Type           string `json:"type"`   // "job" (Cloud Run Job) | "service" (scheduler-triggered HTTP service) | "rig" | "scheduler" (server enqueue receipt)
 	Region         string `json:"region"` // Cloud Run region the job is deployed in
 	Schedule       string `json:"schedule"`
 	ScheduleHuman  string `json:"scheduleHuman"`
@@ -327,7 +328,7 @@ func collectWith(ctx context.Context, cfg Config, cron CronSource, authOpts ...o
 
 		jobsParent := fmt.Sprintf("projects/%s/locations/%s", cfg.ProjectID, region)
 		jobsResp := &run.GoogleCloudRunV2ListJobsResponse{}
-		err = runSvc.Projects.Locations.Jobs.List(jobsParent).PageSize(200).Pages(ctx, func(page *run.GoogleCloudRunV2ListJobsResponse) error {
+		err = runSvc.Projects.Locations.Jobs.List(jobsParent).Fields("nextPageToken,jobs(name,latestCreatedExecution(name,createTime,completionTime))").PageSize(200).Pages(ctx, func(page *run.GoogleCloudRunV2ListJobsResponse) error {
 			jobsResp.Jobs = append(jobsResp.Jobs, page.Jobs...)
 			return nil
 		})
@@ -358,13 +359,25 @@ func collectWith(ctx context.Context, cfg Config, cron CronSource, authOpts ...o
 
 			// Scan every page so an older in-flight execution cannot disappear
 			// behind 20 newer completed runs. The caller's deadline bounds I/O.
-			var executions []*run.GoogleCloudRunV2Execution
-			execErr := runSvc.Projects.Locations.Jobs.Executions.List(job.Name).PageSize(200).Pages(ctx, func(page *run.GoogleCloudRunV2ListExecutionsResponse) error {
-				executions = append(executions, page.Executions...)
+			var history, fallback executionHistory
+			listCall := runSvc.Projects.Locations.Jobs.Executions.List(job.Name).Fields(executionListFields)
+			if name == "influence-collector" {
+				listCall = runSvc.Projects.Locations.Jobs.Executions.List(job.Name).Fields(influenceExecutionListFields)
+			}
+			execErr := listCall.PageSize(200).Pages(ctx, func(page *run.GoogleCloudRunV2ListExecutionsResponse) error {
+				now := time.Now()
+				fallback.addPage(page.Executions, now)
+				if name == "influence-collector" {
+					history.addPage(dropSentinelOverrides(page.Executions, "register-freshness"), now)
+				} else {
+					history.addPage(page.Executions, now)
+				}
 				return nil
 			})
-			if len(executions) > 0 {
-				applyExecutions(st, executions)
+			if history.latest != nil {
+				history.apply(st)
+			} else if fallback.latest != nil {
+				fallback.apply(st)
 			} else if job.LatestCreatedExecution != nil {
 				st.ExecutionName = basename(job.LatestCreatedExecution.Name)
 				st.LastRunAt = firstNonEmpty(job.LatestCreatedExecution.CompletionTime, job.LatestCreatedExecution.CreateTime)
@@ -392,7 +405,7 @@ func collectWith(ctx context.Context, cfg Config, cron CronSource, authOpts ...o
 	if schedErr == nil {
 		schedParent := fmt.Sprintf("projects/%s/locations/%s", cfg.ProjectID, cfg.SchedulerRegion)
 		var triggers []*cloudscheduler.Job
-		schedErr = schedSvc.Projects.Locations.Jobs.List(schedParent).PageSize(200).Pages(ctx, func(page *cloudscheduler.ListJobsResponse) error {
+		schedErr = schedSvc.Projects.Locations.Jobs.List(schedParent).Fields("nextPageToken,jobs(name,schedule,state,lastAttemptTime,status(code,message),httpTarget(uri))").PageSize(200).Pages(ctx, func(page *cloudscheduler.ListJobsResponse) error {
 			triggers = append(triggers, page.Jobs...)
 			return nil
 		})
@@ -432,49 +445,115 @@ func collectWith(ctx context.Context, cfg Config, cron CronSource, authOpts ...o
 	return out, clusterErr, errors.Join(warnings...)
 }
 
+// Cloud Run can retain hundreds of executions. Only active executions are listed
+// in the fleet response; completed history supplies the latest run and success.
+type executionHistory struct {
+	latest, lastSuccess       *run.GoogleCloudRunV2Execution
+	latestStart, successStart time.Time
+	running                   []ExecutionSummary
+}
+
 // applyExecutions picks the newest execution for last-run status and scans for
 // the most recent successful one for the "last success" timestamp.
 func applyExecutions(st *JobStatus, execs []*run.GoogleCloudRunV2Execution) {
-	sort.SliceStable(execs, func(i, j int) bool {
-		return execStart(execs[i]) > execStart(execs[j]) // newest first
-	})
+	execs = scheduledExecutions(st.Name, execs)
+	if len(execs) == 0 {
+		return
+	}
+	var history executionHistory
+	history.addPage(execs, time.Now())
+	if history.latest != nil {
+		history.apply(st)
+	}
+}
 
-	latest := execs[0]
+func (h *executionHistory) addPage(execs []*run.GoogleCloudRunV2Execution, now time.Time) {
+	for _, e := range execs {
+		if e == nil {
+			continue
+		}
+		start := parseTime(execStart(e))
+		if h.latest == nil || start.After(h.latestStart) {
+			h.latest, h.latestStart = e, start
+		}
+		status := execStatus(e)
+		if status == "succeeded" && (h.lastSuccess == nil || start.After(h.successStart)) {
+			h.lastSuccess, h.successStart = e, start
+		}
+		if summaryStatus(e, status) == "running" {
+			h.running = append(h.running, summarizeExecution(e, now))
+		}
+	}
+}
+
+func (h *executionHistory) apply(st *JobStatus) {
+	latest := h.latest
 	st.ExecutionName = basename(latest.Name)
-	st.LastRunAt = firstNonEmpty(latest.StartTime, latest.CreateTime)
+	st.LastRunAt = execStart(latest)
 	st.SucceededCount = latest.SucceededCount
 	st.FailedCount = latest.FailedCount
 	st.RunningCount = latest.RunningCount
 	st.LogUri = latest.LogUri
 	st.LastRunStatus = execStatus(latest)
 	if latest.CompletionTime != "" && latest.StartTime != "" {
-		if d := parseTime(latest.CompletionTime).Sub(parseTime(latest.StartTime)); d > 0 {
+		if d := parseTime(latest.CompletionTime).Sub(h.latestStart); d > 0 {
 			st.DurationSeconds = d.Seconds()
 		}
 	}
 	if msg := failureMessage(latest); msg != "" {
 		st.Message = msg
 	}
-
-	for _, e := range execs {
-		if execStatus(e) == "succeeded" {
-			st.LastSuccessAt = firstNonEmpty(e.CompletionTime, e.StartTime, e.CreateTime)
-			break
-		}
+	if e := h.lastSuccess; e != nil {
+		st.LastSuccessAt = firstNonEmpty(e.CompletionTime, e.StartTime, e.CreateTime)
 	}
+	if len(h.running) > 0 {
+		sort.SliceStable(h.running, func(i, j int) bool {
+			return parseTime(h.running[i].StartedAt).After(parseTime(h.running[j].StartedAt))
+		})
+		st.RunningExecutions = h.running
+		st.RunningExecution = h.running[0].ExecutionName
+		st.RunningStartedAt = h.running[0].StartedAt
+	}
+}
 
-	// Every in-flight execution, including ones older than the latest run.
+// scheduledExecutions drops read-only sentinel override runs that previously
+// shared a scheduled ingest job (e.g. `influence-collector` invoked with
+// `-mode register-freshness` before `shorted-register-freshness` was split out),
+// so a sentinel alarm does not mask the scheduled ingest's own run status.
+func scheduledExecutions(jobName string, execs []*run.GoogleCloudRunV2Execution) []*run.GoogleCloudRunV2Execution {
+	if jobName != "influence-collector" || len(execs) == 0 {
+		return execs
+	}
+	filtered := dropSentinelOverrides(execs, "register-freshness")
+	if len(filtered) == 0 {
+		return execs
+	}
+	return filtered
+}
+
+func dropSentinelOverrides(execs []*run.GoogleCloudRunV2Execution, mode string) []*run.GoogleCloudRunV2Execution {
+	filtered := make([]*run.GoogleCloudRunV2Execution, 0, len(execs))
 	for _, e := range execs {
-		summary := summarizeExecution(e, time.Now())
-		if summary.Status == "running" {
-			st.RunningExecutions = append(st.RunningExecutions, summary)
-			if st.RunningExecution == "" {
-				st.RunningExecution = summary.ExecutionName
-				st.RunningStartedAt = summary.StartedAt
+		if isSentinelOverride(e, mode) {
+			continue
+		}
+		filtered = append(filtered, e)
+	}
+	return filtered
+}
+
+func isSentinelOverride(e *run.GoogleCloudRunV2Execution, mode string) bool {
+	if e == nil || e.Template == nil {
+		return false
+	}
+	for _, c := range e.Template.Containers {
+		for _, arg := range c.Args {
+			if arg == mode || arg == "-mode="+mode || arg == "--mode="+mode {
+				return true
 			}
 		}
 	}
-
+	return false
 }
 
 // mergeSchedulers attaches schedule/state to matching Cloud Run jobs and adds a
@@ -757,7 +836,7 @@ func finalizeHealth(st *JobStatus) {
 	// warning rather than paging: nothing depends on it any more.
 	if st.Retired {
 		switch st.Health {
-		case HealthOverdue, HealthWarning:
+		case HealthOverdue, HealthWarning, HealthUnknown:
 			st.Health = HealthOK
 			st.Message = ""
 		case HealthCritical:
@@ -825,6 +904,13 @@ func expectedMaxGap(cron string) time.Duration {
 		}
 		return 8 * 24 * time.Hour // weekly
 	}
+	// A stepped hour can legitimately leave several hours between runs.
+	// Allow half an interval for completion, with the existing 3h floor.
+	if step, ok := strings.CutPrefix(hour, "*/"); ok {
+		if hours, err := strconv.Atoi(step); err == nil && hours >= 1 && hours <= 23 {
+			return max(3*time.Hour, time.Duration(hours)*90*time.Minute)
+		}
+	}
 	// Sub-hourly/hourly cadence: minute or hour contains a step, or the hour
 	// field is a bare "*" (runs every hour at a fixed minute).
 	if strings.Contains(hour, "/") || strings.Contains(minute, "/") ||
@@ -866,6 +952,17 @@ func humanizeCron(cron string) string {
 		return "Every " + strings.TrimPrefix(hour[strings.Index(hour, "/"):], "/") + "h"
 	case strings.Contains(minute, "/"):
 		return "Every " + strings.TrimPrefix(minute[strings.Index(minute, "/"):], "/") + "m"
+	case hour == "*":
+		if fields[3] != "*" || (dow != "*" && dow != "?") {
+			return cron
+		}
+		if minute == "*" {
+			return "Every minute"
+		}
+		if m, err := strconv.Atoi(minute); err == nil && m >= 0 && m < 60 {
+			return fmt.Sprintf("Hourly at minute %02d", m)
+		}
+		return cron
 	default:
 		return "Daily" + atTime()
 	}

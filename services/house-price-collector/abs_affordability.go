@@ -14,8 +14,8 @@ import (
 // columns read by name (absColIndex) so they survive SDMX reordering.
 
 // ── WPI: seasonally-adjusted, all-industries total hourly wage index ─────────
-func ingestWPI(ctx context.Context) ([]Observation, error) {
-	rows, err := fetchABSCSV(ctx, "WPI", "1.THRPEB.7.TOT.20.AUS.Q", "2011-Q3")
+func (inputs officialABSInputs) ingestWPI(ctx context.Context) ([]Observation, error) {
+	rows, err := inputs.wages(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -81,12 +81,12 @@ func nationalIndexPoints(rows [][]string) []idxPoint {
 // ── Derived price-to-income index ────────────────────────────────────────────
 // (mean dwelling price ÷ wage index), rebased to 100 at the 2015 base, so it is
 // directly comparable to the feature's baked OECD price-to-income (2015=100).
-func ingestPriceToIncome(ctx context.Context) ([]Observation, error) {
-	priceRows, err := fetchABSCSV(ctx, "RES_DWELL_ST", "5..Q", "2011-Q3") // MEASURE=5 mean_price
+func (inputs officialABSInputs) ingestPriceToIncome(ctx context.Context) ([]Observation, error) {
+	priceRows, err := inputs.dwelling(ctx) // MEASURE=5 mean_price
 	if err != nil {
 		return nil, err
 	}
-	wageRows, err := fetchABSCSV(ctx, "WPI", "1.THRPEB.7.TOT.20.AUS.Q", "2011-Q3")
+	wageRows, err := inputs.wages(ctx)
 	if err != nil {
 		return nil, err
 	}

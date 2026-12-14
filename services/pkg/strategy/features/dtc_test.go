@@ -4,6 +4,8 @@ import (
 	"math"
 	"testing"
 
+	"cloud.google.com/go/civil"
+
 	"github.com/castlemilk/shorted.com.au/services/pkg/strategy/spec"
 )
 
@@ -174,5 +176,23 @@ func TestUnpricedRowsSplitTheTwoDaysToCover(t *testing.T) {
 	got, reason := DaysToCover(window, last, 5_000)
 	if reason != "" || math.Abs(got-5) > 1e-9 {
 		t.Errorf("DaysToCover = %v (reason %q), want 5: the unpriced zero-volume row is no session", got, reason)
+	}
+}
+
+func BenchmarkDaysToCoverHistory(b *testing.B) {
+	first := civil.Date{Year: 2018, Month: 1, Day: 1}
+	bars := make([]Bar, 2048)
+	for i := range bars {
+		bars[i] = Bar{Date: first.AddDays(i), Close: 20, Volume: float64(i + 100)}
+		if i%7 == 0 {
+			bars[i].Close = math.NaN()
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, reason := DaysToCover(bars, bars[64+i%(len(bars)-64)].Date, 5000); reason != "" {
+			b.Fatal(reason)
+		}
 	}
 }

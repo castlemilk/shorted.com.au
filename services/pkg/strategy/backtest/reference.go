@@ -41,45 +41,35 @@ type refPosition struct {
 	missing int     // consecutive sessions without a priced bar
 }
 
-// refTrack is one code's P&L-basis path over the recorded sessions: the price
-// (zero where the code has no priced bar), the multiplier it was priced on, and
-// the cash dividend per share credited on the session.
-type refTrack struct {
-	pl   []float64
-	mult []float64
-	div  []float64
+// refPath carries a code's pricing basis from one recorded session to the next.
+type refPath struct {
+	prev *features.Bar
+	mult float64
 }
 
-// trackOf walks a code's bars over sessions with the simulator's per-bar rule
-// (ClassifyBar): the multiplier steps on a total-return bar, except the bar a cash
-// dividend is credited on. The reference therefore reads the same returns the
-// strategy does, from the same rows.
-func trackOf(bars []features.Bar, sessions []civil.Date, divAt []float64, price4dp civil.Date) refTrack {
-	n := len(sessions)
-	tr := refTrack{pl: make([]float64, n), mult: make([]float64, n), div: make([]float64, n)}
-	mult := 1.0
-	var prev features.Bar
-	hasPrev := false
-	for k, t := range sessions {
-		b := barOn(bars, t)
-		if b == nil {
-			continue
-		}
-		cur := *b
-		cur.Date = t
-		basis := ClassifyBar(prev, cur, hasPrev, t, price4dp)
-		credited := divAt[k] > 0 && basis.Unadjusted
-		if basis.TotalReturn && !credited {
-			mult *= math.Exp(basis.RK)
-		}
-		if credited {
-			tr.div[k] = divAt[k]
-		}
-		tr.pl[k] = cur.Close * mult
-		tr.mult[k] = mult
-		prev, hasPrev = cur, true
+type refQuote struct {
+	pl, mult, div float64
+}
+
+func (p *refPath) advance(bar *features.Bar, dividend float64, price4dp civil.Date) refQuote {
+	if bar == nil {
+		return refQuote{}
 	}
-	return tr
+	var prev features.Bar
+	if p.prev != nil {
+		prev = *p.prev
+	}
+	basis := ClassifyBar(prev, *bar, p.prev != nil, bar.Date, price4dp)
+	credited := dividend > 0 && basis.Unadjusted
+	if basis.TotalReturn && !credited {
+		p.mult *= math.Exp(basis.RK)
+	}
+	quote := refQuote{pl: bar.Close * p.mult, mult: p.mult}
+	if credited {
+		quote.div = dividend
+	}
+	p.prev = bar
+	return quote
 }
 
 // Reference is the same-data reference of recipe r: equal weight across the
@@ -112,15 +102,36 @@ func referenceFrom(rs *reportSet, s spec.Spec, r spec.Recipe, sessions []civil.D
 	if err != nil || price4dp.IsZero() {
 		return Series{}, errors.New("backtest: the version has no price_4dp_from")
 	}
-	tracks := make(map[string]refTrack, len(pin.Codes))
+	// Only today's quotes and the previous pricing basis are needed to mark a
+	// holding. Keep dividends on their effective session, including ex-dates
+	// before the window that the existing rule assigns to its first session.
+	dividends := make(map[int]map[string]float64)
 	for _, code := range pin.Codes {
-		tracks[code] = trackOf(pin.Bars[code], sessions, dividendsBySession(pin.Dividends[code], sessions), price4dp)
+		for _, div := range pin.Dividends[code] {
+			k := sort.Search(len(sessions), func(i int) bool { return !sessions[i].Before(div.ExDate) })
+			if k < len(sessions) {
+				if dividends[k] == nil {
+					dividends[k] = make(map[string]float64)
+				}
+				dividends[k][code] += div.AmountPerShare
+			}
+		}
 	}
-
-	members := func(k int, t civil.Date) []string {
-		return referenceMembers(rs, s, r, t, k, tracks)
+	paths := make([]refPath, len(pin.Codes))
+	for i := range paths {
+		paths[i].mult = 1
 	}
-	return Series{Basis: BasisTotal, Curve: referenceCurve(r.Capital, sessions, tracks, members)}, nil
+	quotes := make(map[string]refQuote, len(pin.Codes))
+	advance := func(k int, t civil.Date) map[string]refQuote {
+		for i, code := range pin.Codes {
+			quotes[code] = paths[i].advance(barOn(pin.Bars[code], t), dividends[k][code], price4dp)
+		}
+		return quotes
+	}
+	members := func(_ int, t civil.Date) []string {
+		return referenceMembers(rs, s, r, t, quotes)
+	}
+	return Series{Basis: BasisTotal, Curve: referenceCurve(r.Capital, sessions, advance, members)}, nil
 }
 
 // referenceCurve is the equal-weight holding of the reference over the recorded
@@ -130,20 +141,21 @@ func referenceFrom(rs *reportSet, s spec.Spec, r spec.Recipe, sessions []civil.D
 // for the stale-exit run is sold at its last mark into cash, which stays there
 // until the next rebalance. A rebalance sells everything at the close and buys the
 // members in equal weight at it, so the equity is unchanged by the trade.
-func referenceCurve(capital float64, sessions []civil.Date, tracks map[string]refTrack,
+func referenceCurve(capital float64, sessions []civil.Date, advance func(int, civil.Date) map[string]refQuote,
 	members func(k int, t civil.Date) []string) Curve {
 	cash := capital
 	holdings := map[string]*refPosition{}
 	out := Curve{Dates: make([]civil.Date, 0, len(sessions)), Values: make([]float64, 0, len(sessions))}
 	for k, t := range sessions {
+		quotes := advance(k, t)
 		for _, code := range sortedKeys(holdings) {
 			pos := holdings[code]
-			tr := tracks[code]
-			if tr.pl[k] > 0 {
-				pos.lastPL = tr.pl[k]
+			tr := quotes[code]
+			if tr.pl > 0 {
+				pos.lastPL = tr.pl
 				pos.missing = 0
-				if tr.div[k] > 0 {
-					cash += tr.div[k] * pos.units * tr.mult[k]
+				if tr.div > 0 {
+					cash += tr.div * pos.units * tr.mult
 				}
 				continue
 			}
@@ -163,7 +175,7 @@ func referenceCurve(capital float64, sessions []civil.Date, tracks map[string]re
 			if codes := members(k, t); len(codes) > 0 {
 				per := equity / float64(len(codes))
 				for _, code := range codes {
-					pl := tracks[code].pl[k]
+					pl := quotes[code].pl
 					holdings[code] = &refPosition{units: per / pl, lastPL: pl}
 				}
 				cash = equity - per*float64(len(codes))
@@ -184,7 +196,7 @@ func referenceCurve(capital float64, sessions []civil.Date, tracks map[string]re
 // the session's 20-session dollar volume, and, for the Crowded-Short reference,
 // reporting at least the qualifying short position in R*(t). The result is sorted,
 // so equal weight never depends on map order.
-func referenceMembers(rs *reportSet, s spec.Spec, r spec.Recipe, t civil.Date, k int, tracks map[string]refTrack) []string {
+func referenceMembers(rs *reportSet, s spec.Spec, r spec.Recipe, t civil.Date, quotes map[string]refQuote) []string {
 	pin := rs.pin
 	var qual map[string]bool
 	if r.Reference == spec.ReferenceCrowdedShorts {
@@ -195,7 +207,7 @@ func referenceMembers(rs *reportSet, s spec.Spec, r spec.Recipe, t civil.Date, k
 	}
 	var out []string
 	for _, code := range pin.Codes {
-		if tracks[code].pl[k] <= 0 {
+		if quotes[code].pl <= 0 {
 			continue
 		}
 		if qual != nil && !qual[code] {

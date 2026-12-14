@@ -11,6 +11,7 @@ import worker, {
   isPublicReadEndpoint,
   publicReadPaths,
   resolvePublicEdgeReadRoute,
+  resolveShortsTtl,
 } from "./worker.js";
 import { PREWARM_ENDPOINTS, buildKvKey } from "./prewarm.js";
 
@@ -47,6 +48,7 @@ async function withEdge(originReply, fn) {
     cacheStore: new Map(),
     cacheWrites: [],
     kvStore: new Map(),
+    kvMetadata: new Map(),
     kvReads: [],
     kvWrites: [],
     pending: [],
@@ -83,7 +85,11 @@ async function withEdge(originReply, fn) {
         state.kvReads.push(key);
         return state.kvStore.get(key) ?? null;
       },
-      async put(key, value) {
+      async getWithMetadata(key) {
+        return { value: await this.get(key), metadata: state.kvMetadata.get(key) ?? null };
+      },
+      async put(key, value, options) {
+        state.kvMetadata.set(key, options?.metadata);
         state.kvWrites.push(key);
         state.kvStore.set(key, value);
       },
@@ -98,8 +104,8 @@ async function withEdge(originReply, fn) {
   try {
     // Background cache and KV writes are flushed before each response is
     // inspected, so assertions see what a real request would have stored.
-    const send = async (request) => {
-      const response = await worker.fetch(request, env, ctx);
+    const send = async (request, isolate = worker) => {
+      const response = await isolate.fetch(request, env, ctx);
       await Promise.all(state.pending);
       return response;
     };
@@ -132,6 +138,45 @@ const probeBody = JSON.stringify({ item: "probe" });
 function isPrewarmKey(key) {
   return typeof key === "string" && key.startsWith(KV_PREFIX);
 }
+
+test("anonymous website charts reuse the API's public cache without a Vercel request", async () => {
+  const website = "https://shorted.com.au";
+  const path = "/edge/v1/stock/SHR9/data?period=1m";
+  await withEdge(jsonOrigin, async ({ send, state }) => {
+    const direct = await send(new Request(API + path));
+    assert.equal(direct.status, 200);
+    const chart = await send(new Request(website + path));
+    assert.equal(await chart.text(), await direct.text());
+    assert.ok(["HOT", "HIT", "KV"].includes(chart.headers.get("X-Shorted-Cache")));
+    assert.equal(state.originCalls.length, 1);
+    assert.ok(state.originCalls[0].url.startsWith(ORIGIN + "/"));
+    for (const original of [
+      new Request(website + path, { headers: { cookie: "session=fixture" } }),
+      new Request(website + path, { headers: { authorization: "Bearer fixture" } }),
+      new Request(website + path, { headers: { range: "bytes=0-9" } }),
+      new Request(website + path, { method: "HEAD" }),
+      new Request(website + path + "&asOf=2025-03-01"),
+      new Request(website + "/edge/v1/stock/SHR9/news"),
+    ]) {
+      await send(original);
+      assert.equal(state.originCalls.at(-1).url, original.url);
+    }
+  });
+});
+
+test("website chart reads enforce browser and API limits before reading the cache", async () => {
+  await withEdge(jsonOrigin, async ({ send, state, env }) => {
+    const checks = [];
+    env.EDGE_RATE_LIMIT_ENABLED = "true";
+    env.BROWSER_ANON_BURST_RATE_LIMITER = { limit() { checks.push("browser"); return { success: true }; } };
+    env.ANON_BURST_RATE_LIMITER = { limit() { checks.push("api"); return { success: false }; } };
+    const response = await send(new Request("https://shorted.com.au/edge/v1/stock/BHP/data?period=1m"));
+    assert.equal(response.status, 429);
+    assert.deepEqual(checks, ["browser", "api"]);
+    assert.equal(state.originCalls.length, 0);
+    assert.equal(state.kvReads.length, 0);
+  });
+});
 
 test("non-allowlisted paths pass through every tier, whatever headers they carry", async () => {
   const path = "/shorts.v1alpha1.ExampleService/UpdateExample";
@@ -175,6 +220,23 @@ test("a repeated identical mutation reaches the origin every time", async () => 
   });
 });
 
+test("a cold public RPC reads and hashes its POST body once for all cache tiers", async (t) => {
+  const path = `${SHORTS}/GetStock`;
+  const body = '{ "product_code": "ONE" }';
+  const request = rpc(path, body);
+  const clone = t.mock.method(request, "clone");
+  const digest = t.mock.method(crypto.subtle, "digest");
+  await withEdge(jsonOrigin, async ({ send, state }) => {
+    const response = await send(request);
+    assert.equal(response.headers.get("X-Shorted-Cache"), "MISS");
+    assert.deepEqual(await response.json(), { call: 1, echoed: body });
+    assert.equal(state.cacheWrites.length, 1);
+    assert.equal(state.kvWrites.length, 1);
+    assert.equal(digest.mock.callCount(), 1, "one SHA-256 across hot, Cache API and KV keys");
+    assert.ok(clone.mock.callCount() <= 1, "read at most one request clone");
+  });
+});
+
 test("allowlisted reads share one entry across callers", async () => {
   const path = `${SHORTS}/GetStock`;
   const body = JSON.stringify({ product_code: "SHR1" });
@@ -194,6 +256,96 @@ test("allowlisted reads share one entry across callers", async () => {
 
     assert.equal(state.originCalls.length, 1);
   });
+});
+
+test("housing caches populated website renders per region and sends other callers to origin", async () => {
+  const path = "/shorts.v1alpha1.HousingService/GetHousingOverview";
+  const headers = { "user-agent": "shorted-web-ssr", "x-shorted-ssr-bypass": "website-fixture", "connect-protocol-version": "1" };
+  const stateBody = JSON.stringify({ regionType: "state" });
+  let empty = true;
+  await withEdge((call) => {
+    const metrics = empty ? [] : [{ regionType: JSON.parse(call.body).regionType }];
+    return Response.json({ metrics }, { headers: { vary: "Origin, Accept-Encoding" } });
+  }, async ({ env, send, state }) => {
+    env.RATE_LIMIT_SSR_BYPASS_SECRET = "website-fixture";
+    const read = (body, identity) => send(rpc(path, body, identity));
+    assert.equal((await read(stateBody, headers)).headers.get("X-Shorted-Cache"), "BYPASS");
+    empty = false;
+    const first = await read(stateBody, headers);
+    assert.equal(first.headers.get("X-Shorted-Cache"), "MISS");
+    const repeat = await read(stateBody, headers);
+    assert.equal(repeat.headers.get("X-Shorted-Cache"), "HOT");
+    assert.deepEqual(await repeat.json(), await first.json());
+    const city = await read(JSON.stringify({ regionType: "gccsa" }), headers);
+    assert.equal(city.headers.get("X-Shorted-Cache"), "MISS");
+    assert.deepEqual(await city.json(), { metrics: [{ regionType: "gccsa" }] });
+    assert.equal(state.originCalls.length, 3);
+    for (const caller of [{}, { ...headers, "x-shorted-ssr-bypass": "expired" }, { ...headers, authorization: "Bearer member" }, { ...headers, cookie: "session=member" }, { ...headers, origin: "https://shorted.com.au" }]) {
+      assert.equal((await read(stateBody, caller)).headers.get("X-Shorted-Cache"), "BYPASS");
+    }
+    assert.equal(state.originCalls.length, 8);
+    assert.equal(state.cacheWrites.length, 2);
+  });
+});
+
+test("a cold PoP reuses a verified housing fill until its original deadline", async () => {
+  const path = "/shorts.v1alpha1.HousingService/GetHousingOverview";
+  const headers = { "user-agent": "shorted-web-ssr", "x-shorted-ssr-bypass": "website-fixture" };
+  const body = JSON.stringify({ regionType: "cold-pop" });
+  const data = { metrics: [{ count: 31 }] };
+  await withEdge(() => Response.json(data), async ({ state, env, send }) => {
+    env.RATE_LIMIT_SSR_BYPASS_SECRET = "website-fixture";
+    const fetchAt = async label => {
+      state.cacheStore.clear();
+      const { default: isolate } = await import("./worker.js?location=" + label);
+      return send(rpc(path, body, headers), isolate);
+    };
+    assert.equal((await fetchAt("first")).headers.get("X-Shorted-Cache"), "MISS");
+    assert.equal(state.kvWrites.length, 1);
+    const key = state.kvWrites[0];
+    assert.ok(state.kvMetadata.get(key).expiresAt > Date.now());
+    state.kvMetadata.set(key, { expiresAt: Date.now() + 30_000 });
+    for (let i = 0; i < 5; i++) {
+      const response = await fetchAt("warm" + i);
+      assert.equal(response.headers.get("X-Shorted-Cache"), "KV");
+      assert.deepEqual(await response.json(), data);
+      const local = [...state.cacheStore.values()][0];
+      const seconds = Number(local.headers.get("Cache-Control").match(/^s-maxage=(\d+)$/)[1]);
+      assert.ok(seconds > 0 && seconds <= 30);
+    }
+    assert.equal(state.originCalls.length, 1);
+    state.kvMetadata.set(key, { expiresAt: Date.now() - 1 });
+    assert.equal((await fetchAt("expired")).headers.get("X-Shorted-Cache"), "MISS");
+    state.kvMetadata.delete(key);
+    assert.equal((await fetchAt("missing-metadata")).headers.get("X-Shorted-Cache"), "MISS");
+    assert.equal(state.originCalls.length, 3);
+  });
+});
+
+test("housing leaves failed, private and malformed origin responses out of both caches", async () => {
+  const path = "/shorts.v1alpha1.HousingService/GetHousingOverview";
+  const headers = { "user-agent": "shorted-web-ssr", "x-shorted-ssr-bypass": "website-fixture" };
+  const populated = JSON.stringify({ metrics: [{ regionType: "national" }] });
+  for (const [body, status, policy] of [
+    [null, 204, {}],
+    [populated, 200, { "cache-control": "private, no-store" }],
+    [populated, 200, { "set-cookie": "example=1" }],
+    [populated, 200, { vary: "Authorization" }],
+    ["invalid", 200, {}],
+    ["unavailable", 503, {}],
+  ]) {
+    await withEdge(() => new Response(body, { status, headers: { "content-type": "application/json", ...policy } }), async ({ env, send, state }) => {
+      env.RATE_LIMIT_SSR_BYPASS_SECRET = "website-fixture";
+      for (let i = 0; i < 2; i++) {
+        const response = await send(rpc(path, "{}", headers));
+        assert.equal(response.status, status);
+        assert.equal(response.headers.get("X-Shorted-Cache"), "BYPASS");
+      }
+      assert.equal(state.originCalls.length, 2);
+      assert.equal(state.cacheWrites.length, 0);
+      assert.equal(state.kvWrites.length, 0);
+    });
+  }
 });
 
 test("an ownership read shares one entry across callers and keeps feed pages apart", async () => {
@@ -405,13 +557,18 @@ const REVIEWED_PUBLIC_READS = [
   "/marketdata.v1.MarketDataService/GetMultipleStockPrices",
   "/marketdata.v1.MarketDataService/GetStockCorrelations",
   "/marketdata.v1.MarketDataService/GetStockPrice",
+  "/shorts.v1alpha1.HousingService/GetHousingOverview",
+  "/shorts.v1alpha1.HousingService/ListCouncils",
+  "/shorts.v1alpha1.HousingService/ListStateSuburbs",
   "/shorts.v1alpha1.IndustryIntelligenceService/GetIndustryIntelligence",
   "/shorts.v1alpha1.MarketService/GetAvailableDates",
   "/shorts.v1alpha1.MarketService/GetIndustryTreeMap",
   "/shorts.v1alpha1.MarketService/GetMarketByDate",
   "/shorts.v1alpha1.MarketService/GetTopShorts",
+  "/shorts.v1alpha1.MarketService/ListMarketMoves",
   "/shorts.v1alpha1.NewsService/GetMarketNews",
   "/shorts.v1alpha1.NewsService/GetStockNews",
+  "/shorts.v1alpha1.NewsService/ListEditorialTakes",
   "/shorts.v1alpha1.OwnershipService/CompareFundSnapshots",
   "/shorts.v1alpha1.OwnershipService/GetFundPortfolio",
   "/shorts.v1alpha1.OwnershipService/GetInstitution",
@@ -426,6 +583,8 @@ const REVIEWED_PUBLIC_READS = [
   "/shorts.v1alpha1.OwnershipService/ListInstitutions",
   "/shorts.v1alpha1.OwnershipService/ListStockRegisters",
   "/shorts.v1alpha1.OwnershipService/ListSubstantialNotices",
+  "/shorts.v1alpha1.PoliticiansService/ListPoliticianStocks",
+  "/shorts.v1alpha1.PoliticiansService/ListStockPoliticians",
   "/shorts.v1alpha1.ReportsService/GetWeeklyReport",
   "/shorts.v1alpha1.ShortedStocksService/CompareFundSnapshots",
   "/shorts.v1alpha1.ShortedStocksService/GetAnnouncement",
@@ -450,18 +609,28 @@ const REVIEWED_PUBLIC_READS = [
   "/shorts.v1alpha1.ShortedStocksService/GetStockDetails",
   "/shorts.v1alpha1.ShortedStocksService/GetStockFinancialHighlights",
   "/shorts.v1alpha1.ShortedStocksService/GetStockFundSeries",
+  "/shorts.v1alpha1.ShortedStocksService/GetStockFundamentals",
+  "/shorts.v1alpha1.ShortedStocksService/GetStockGraph",
   "/shorts.v1alpha1.ShortedStocksService/GetStockNews",
   "/shorts.v1alpha1.ShortedStocksService/GetStockOwnership",
   "/shorts.v1alpha1.ShortedStocksService/GetStockPrices",
+  "/shorts.v1alpha1.ShortedStocksService/GetStockSignals",
   "/shorts.v1alpha1.ShortedStocksService/GetStockStrategyFit",
+  "/shorts.v1alpha1.ShortedStocksService/GetStockVerdict",
   "/shorts.v1alpha1.ShortedStocksService/GetStrategyDataStatus",
   "/shorts.v1alpha1.ShortedStocksService/GetStrategyPicks",
   "/shorts.v1alpha1.ShortedStocksService/GetStrategyVersion",
   "/shorts.v1alpha1.ShortedStocksService/GetTopShorts",
   "/shorts.v1alpha1.ShortedStocksService/GetWeeklyReport",
+  "/shorts.v1alpha1.ShortedStocksService/ListCouncils",
+  "/shorts.v1alpha1.ShortedStocksService/ListEditorialTakes",
   "/shorts.v1alpha1.ShortedStocksService/ListFundPositionChanges",
   "/shorts.v1alpha1.ShortedStocksService/ListFunds",
   "/shorts.v1alpha1.ShortedStocksService/ListInstitutions",
+  "/shorts.v1alpha1.ShortedStocksService/ListMarketMoves",
+  "/shorts.v1alpha1.ShortedStocksService/ListPoliticianStocks",
+  "/shorts.v1alpha1.ShortedStocksService/ListStateSuburbs",
+  "/shorts.v1alpha1.ShortedStocksService/ListStockPoliticians",
   "/shorts.v1alpha1.ShortedStocksService/ListStockRegisters",
   "/shorts.v1alpha1.ShortedStocksService/ListStrategies",
   "/shorts.v1alpha1.ShortedStocksService/ListStrategyEvidence",
@@ -474,7 +643,11 @@ const REVIEWED_PUBLIC_READS = [
   "/shorts.v1alpha1.StockService/GetStockData",
   "/shorts.v1alpha1.StockService/GetStockDetails",
   "/shorts.v1alpha1.StockService/GetStockFinancialHighlights",
+  "/shorts.v1alpha1.StockService/GetStockFundamentals",
+  "/shorts.v1alpha1.StockService/GetStockGraph",
   "/shorts.v1alpha1.StockService/GetStockPrices",
+  "/shorts.v1alpha1.StockService/GetStockSignals",
+  "/shorts.v1alpha1.StockService/GetStockVerdict",
   "/shorts.v1alpha1.StrategyService/GetBacktestRun",
   "/shorts.v1alpha1.StrategyService/GetStockStrategyFit",
   "/shorts.v1alpha1.StrategyService/GetStrategyDataStatus",
@@ -606,4 +779,95 @@ test("a backtest read is cached for every caller, and a private one is bypassed 
   const privatePath = "/shorts.v1alpha1.StrategyService/ListBacktestTrades";
   assert.equal(isCacheableRpc(request({ "x-user-id": "u1" }), privatePath), false);
   assert.equal(isCacheableRpc(request({ "x-internal-secret": "s" }), privatePath), false);
+});
+
+test("public stock detail, politicians, market moves, and editorial reads share one cache entry across callers with expected TTLs", async () => {
+  const defaults = {
+    cacheTtlDefault: 60,
+    cacheTtlTopShorts: 300,
+    cacheTtlStockData: 180,
+    cacheTtlNews: 300,
+    cacheTtlPublicDaily: 86400,
+  };
+  const cases = [
+    ["/shorts.v1alpha1.StockService/GetStockVerdict", JSON.stringify({ productCode: "BHP" }), 180],
+    ["/shorts.v1alpha1.StockService/GetStockSignals", JSON.stringify({ stockCode: "BHP", limit: 10 }), 180],
+    ["/shorts.v1alpha1.StockService/GetStockGraph", JSON.stringify({ stockCode: "BHP", limit: 20 }), 180],
+    ["/shorts.v1alpha1.PoliticiansService/ListStockPoliticians", JSON.stringify({ stockCode: "BHP", currentOnly: true }), 300],
+    ["/shorts.v1alpha1.PoliticiansService/ListPoliticianStocks", JSON.stringify({ limit: 50, currentOnly: true }), 300],
+    ["/shorts.v1alpha1.MarketService/ListMarketMoves", JSON.stringify({ limit: 20 }), 300],
+    ["/shorts.v1alpha1.NewsService/ListEditorialTakes", JSON.stringify({ limit: 20 }), 300],
+  ];
+
+  for (const [path, body, expectedTtl] of cases) {
+    assert.equal(resolveShortsTtl(path, defaults), expectedTtl, path);
+    await withEdge(jsonOrigin, async ({ send, state }) => {
+      const first = await send(rpc(path, body, { Authorization: "Bearer caller-a" }));
+      assert.equal(first.headers.get("X-Shorted-Cache"), "MISS", path);
+      const firstBody = await first.text();
+
+      const second = await send(rpc(path, body));
+      assert.equal(second.headers.get("X-Shorted-Cache"), "HOT", path);
+      assert.equal(await second.text(), firstBody, path);
+      assert.equal(state.originCalls.length, 1, path);
+      assert.equal(state.cacheWrites.length, 1, path);
+      assert.ok(!state.cacheWrites[0].includes("caller-a"), path);
+    });
+  }
+});
+
+test("unary Connect-Web JSON POSTs hit cache on allowlisted reads while streaming and non-allowlisted bypass", async () => {
+  const path = `${SHORTS}/GetTopShorts`;
+  const body = JSON.stringify({ period: "3m", limit: 10, summary_only: true });
+  await withEdge(jsonOrigin, async ({ send, state }) => {
+    const first = await send(rpc(path, body, { "connect-protocol-version": "1" }));
+    assert.equal(first.headers.get("X-Shorted-Cache"), "MISS");
+    const second = await send(rpc(path, body, { "connect-protocol-version": "1" }));
+    assert.equal(second.headers.get("X-Shorted-Cache"), "HOT");
+    assert.equal(await second.text(), await first.text());
+    assert.equal(state.originCalls.length, 1);
+
+    // Connect streaming envelope (application/connect+json) must bypass.
+    const streaming = await send(new Request(`${API}${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/connect+json",
+        "connect-protocol-version": "1",
+      },
+      body,
+    }));
+    assert.equal(streaming.headers.get("X-Shorted-Cache"), "BYPASS");
+
+    // Non-allowlisted RPC with connect-protocol-version: 1 must still bypass.
+    const unlisted = await send(
+      rpc("/shorts.v1alpha1.ExampleService/PrivateRead", body, { "connect-protocol-version": "1" }),
+    );
+    assert.equal(unlisted.headers.get("X-Shorted-Cache"), "BYPASS");
+    assert.equal(state.originCalls.length, 3);
+  });
+});
+
+test("fundamentals, state suburb index, and council list reads are allowlisted with daily TTLs", async () => {
+  const defaults = {
+    cacheTtlDefault: 300,
+    cacheTtlTopShorts: 1800,
+    cacheTtlStockData: 900,
+    cacheTtlNews: 600,
+    cacheTtlPublicDaily: 3600,
+  };
+  const cases = [
+    ["/shorts.v1alpha1.StockService/GetStockFundamentals", JSON.stringify({ productCode: "BHP" }), 1800],
+    ["/shorts.v1alpha1.HousingService/ListStateSuburbs", JSON.stringify({ stateCode: "NSW", limit: 5000 }), 3600],
+    ["/shorts.v1alpha1.HousingService/ListCouncils", JSON.stringify({ stateCode: "NSW" }), 3600],
+  ];
+  for (const [path, body, expectedTtl] of cases) {
+    assert.equal(resolveShortsTtl(path, defaults), expectedTtl, path);
+    await withEdge(jsonOrigin, async ({ send, state }) => {
+      const first = await send(rpc(path, body, { "connect-protocol-version": "1" }));
+      assert.equal(first.headers.get("X-Shorted-Cache"), "MISS", path);
+      const second = await send(rpc(path, body, { "connect-protocol-version": "1" }));
+      assert.equal(second.headers.get("X-Shorted-Cache"), "HOT", path);
+      assert.equal(state.originCalls.length, 1, path);
+    });
+  }
 });

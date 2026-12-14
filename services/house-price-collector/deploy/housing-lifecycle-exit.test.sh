@@ -340,39 +340,61 @@ test_common_names_the_driver_fix_on_broken_env() {
 	fi
 }
 
-# The wrapper tests pin CRAWL_AGENT_WAIT_S=0: the wrappers now poll the
-# brandbrain agent's control port before enqueueing, and under a fake HOME that
-# port never appears, so the real 120s budget would add ~2 min per wrapper test
-# (~8 min to this suite) to prove nothing. hc_wait_for_agent's timeout path has
-# its own dedicated test below.
-test_wrapper_preserves_fatal_zero_processed() {
-	local wrapper="$1"
-	apply_fake 7 0
-	run_expect_rc 7 env \
-		HOME="$FAKE_HOME" \
-		DATABASE_URL="postgresql://example.invalid/test" \
-		CRAWL_CDP_URL="http://127.0.0.1:9222" \
-		HOUSING_CRAWL_BIN="$FAKE_COLLECTOR" \
-		HOUSING_CRAWL_LOG="$TMP_ROOT/${wrapper}.log" \
-		HOUSING_CRAWL_LOCKDIR="$TMP_ROOT/${wrapper}.lock" \
-		CRAWL_DRAIN_MAX_ROUNDS=1 \
-		CRAWL_AGENT_WAIT_S=0 \
-		bash "$DIR/$wrapper"
+# These are the actual scheduled entry points, including files that can
+# still exist as stable copies on a rig running an old launchd schedule.
+test_retired_wrappers_are_inert() {
+	local retired_home="$TMP_ROOT/retired-home"
+	local called="$TMP_ROOT/retired-touched"
+	local profile="$retired_home/.shorted-housing-crawl-chrome"
+	local lock="$retired_home/.shorted-housing-crawl.lockdir"
+	local wrapper output
+	mkdir -p "$profile"
+	printf 'keep\n' >"$profile/marker"
+	cat >"$retired_home/.shorted-housing-crawl.env" <<EOF
+: >"$called"
+EOF
+	cp "$retired_home/.shorted-housing-crawl.env" "$retired_home/.shorted-housing-property-resolve.env"
+	cat >"$TMP_ROOT/retired-child" <<EOF
+#!/bin/bash
+: >"$called"
+exit 0
+EOF
+	chmod +x "$TMP_ROOT/retired-child"
+
+	for wrapper in agent crawl delta full rescan property property-resolve; do
+		output="$TMP_ROOT/retired-$wrapper.out"
+		run_expect_rc 8 env -i PATH=/usr/bin:/bin HOME="$retired_home" \
+			DATABASE_URL=postgresql://example.invalid/test \
+			CRAWL_CDP_URL=http://127.0.0.1:9222 \
+			HOUSING_CRAWL_BIN="$TMP_ROOT/retired-child" \
+			HOUSING_CRAWL_CHROME_BIN="$TMP_ROOT/retired-child" \
+			HOUSING_CRAWL_CHROME_PROFILE="$profile" \
+			HOUSING_CRAWL_ENV="$retired_home/.shorted-housing-crawl.env" \
+			HOUSING_CRAWL_LOG="$TMP_ROOT/retired-$wrapper.log" \
+			HC_LOCK_DIR="$lock" HOUSING_CRAWL_LOCKDIR="$lock" \
+			/bin/bash "$DIR/run-housing-$wrapper.sh" >"$output" 2>&1 || return 1
+		if [[ "$(cat "$output")" != *"Residential portal collection is retired."* ||
+			-e "$called" || -e "$lock" || -e "$TMP_ROOT/retired-$wrapper.log" ||
+			"$(ls -A "$profile")" != marker || "$(cat "$profile/marker")" != keep ]]; then
+			echo "FAIL: retired $wrapper touched runtime state or omitted the refusal" >&2
+			return 1
+		fi
+	done
 }
 
-test_wrapper_preserves_enqueue_failure() {
-	local wrapper="$1"
-	apply_fake 0 7
-	run_expect_rc 7 env \
-		HOME="$FAKE_HOME" \
-		DATABASE_URL="postgresql://example.invalid/test" \
-		CRAWL_CDP_URL="http://127.0.0.1:9222" \
-		HOUSING_CRAWL_BIN="$FAKE_COLLECTOR" \
-		HOUSING_CRAWL_LOG="$TMP_ROOT/${wrapper}-enqueue.log" \
-		HOUSING_CRAWL_LOCKDIR="$TMP_ROOT/${wrapper}-enqueue.lock" \
-		CRAWL_DRAIN_MAX_ROUNDS=1 \
-		CRAWL_AGENT_WAIT_S=0 \
-		bash "$DIR/$wrapper"
+# The dedicated public NSW collector must still run with a synthetic input.
+test_official_nsw_wrapper_invokes_only_vg_nsw() {
+	local modefile="$TMP_ROOT/official-nsw-mode"
+	cat >"$TMP_ROOT/official-collector" <<EOF
+#!/bin/bash
+printf '%s\n' "\$*" >"$modefile"
+EOF
+	chmod +x "$TMP_ROOT/official-collector"
+	run_expect_rc 0 env -i PATH=/usr/bin:/bin HOME="$FAKE_HOME" \
+		DATABASE_URL=postgresql://example.invalid/test \
+		HOUSING_VG_BIN="$TMP_ROOT/official-collector" HOUSING_VG_LOG="$TMP_ROOT/official-nsw.log" \
+		/bin/bash "$DIR/run-housing-vg-nsw.sh" || return 1
+	[[ "$(cat "$modefile")" == "-mode vg-nsw" ]]
 }
 
 # hc_alert must reach BOTH channels: the macOS notification (existing hc_notify)
@@ -636,10 +658,8 @@ test_common_revalidates_when_a_round_ends_the_drain || failures=$((failures + 1)
 test_common_does_not_revalidate_without_writes || failures=$((failures + 1))
 test_common_revalidate_failure_keeps_the_drain_result || failures=$((failures + 1))
 test_common_revalidates_at_most_once_per_interval || failures=$((failures + 1))
-test_wrapper_preserves_fatal_zero_processed run-housing-delta.sh || failures=$((failures + 1))
-test_wrapper_preserves_fatal_zero_processed run-housing-full.sh || failures=$((failures + 1))
-test_wrapper_preserves_enqueue_failure run-housing-delta.sh || failures=$((failures + 1))
-test_wrapper_preserves_enqueue_failure run-housing-full.sh || failures=$((failures + 1))
+test_retired_wrappers_are_inert || failures=$((failures + 1))
+test_official_nsw_wrapper_invokes_only_vg_nsw || failures=$((failures + 1))
 test_hc_alert_posts_webhook_when_configured || failures=$((failures + 1))
 test_hc_alert_escapes_json_quotes || failures=$((failures + 1))
 test_hc_alert_noops_without_webhook || failures=$((failures + 1))

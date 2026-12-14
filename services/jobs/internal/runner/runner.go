@@ -50,8 +50,9 @@ type Dispatcher interface {
 // them from the context (FromContext) — typically as the DEFAULT for their own
 // -dry-run / -verbose flags, so per-job flags keep their existing semantics.
 type Globals struct {
-	DryRun  bool
-	Verbose bool
+	MaxWorkers int
+	DryRun     bool
+	Verbose    bool
 }
 
 type globalsKey struct{}
@@ -69,6 +70,14 @@ func FromContext(ctx context.Context) Globals {
 	return Globals{}
 }
 
+// Workers applies the run-wide ceiling to a phase's own positive worker count.
+func Workers(ctx context.Context, requested int) int {
+	if ceiling := FromContext(ctx).MaxWorkers; ceiling > 0 {
+		return min(requested, ceiling)
+	}
+	return requested
+}
+
 // ErrUsage signals that the caller asked for help (or got the invocation wrong)
 // and usage has ALREADY been printed by the runner. Main maps it to exit code 2
 // and must not print anything itself — usage errors are reported exactly once.
@@ -84,6 +93,9 @@ var ErrUsage = errors.New("usage")
 // outage (Cloud Run reports both as "failed"):
 //
 //	10 = DEGRADED — some sources collected, some failed (exit 1 = none did)
+//
+// `shorted weekly-report` uses 10 the same way: the period's figures were
+// stored, the narrative was not.
 //
 // Codes 3-7 are reserved: they were the residential-rig contract of the
 // `shorted house-prices` port, retired on 2026-09-24. That contract lives on

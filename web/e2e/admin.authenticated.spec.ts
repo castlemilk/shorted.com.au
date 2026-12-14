@@ -23,59 +23,70 @@ test.describe("Admin Dashboard - Authenticated Admin", () => {
     });
   });
 
-  test("displays system status card", async ({ page }) => {
+  test("displays jobs, housing and market-data status cards", async ({ page }) => {
     await page.goto("/admin", { timeout: 15000 });
     await page.waitForLoadState("domcontentloaded", { timeout: 5000 });
 
-    // Should show status card with "Last Sync" heading
-    await expect(page.getByRole("heading", { name: /last sync/i })).toBeVisible(
-      { timeout: 5000 },
-    );
-
-    // Should show success rate card
     await expect(
-      page.getByRole("heading", { name: /success rate/i }),
-    ).toBeVisible({ timeout: 3000 });
-
-    // Should show records updated card
+      page.getByRole("heading", { name: "All Async Jobs" }),
+    ).toBeVisible({ timeout: 5000 });
     await expect(
-      page.getByRole("heading", { name: /records updated/i }),
-    ).toBeVisible({ timeout: 3000 });
+      page.getByRole("heading", { name: "Housing crawl", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Market Data Sync — record detail" }),
+    ).toBeVisible();
   });
 
   test("displays sync history table", async ({ page }) => {
     await page.goto("/admin", { timeout: 15000 });
     await page.waitForLoadState("domcontentloaded", { timeout: 5000 });
 
-    // Table should be present
-    const table = page.locator("table");
+    // Scope to the market-data table; the jobs and housing cards have their
+    // own tables on the same page.
+    const table = page.locator("table").filter({
+      has: page.locator("th").filter({ hasText: /^Shorts$/ }),
+    });
     await expect(table).toBeVisible({ timeout: 5000 });
 
     // Table should have expected headers (case-insensitive text matching)
     await expect(
-      page.locator("th").filter({ hasText: /Status/i }),
+      table.locator("th").filter({ hasText: /Status/i }),
     ).toBeVisible();
     await expect(
-      page.locator("th").filter({ hasText: /Started/i }),
+      table.locator("th").filter({ hasText: /Started/i }),
     ).toBeVisible();
     await expect(
-      page.locator("th").filter({ hasText: /Duration/i }),
+      table.locator("th").filter({ hasText: /Duration/i }),
     ).toBeVisible();
   });
 
-  test("shows no data message when no sync history", async ({ page }) => {
+  test("shows market-data rows or its explicit empty state", async ({ page }) => {
     await page.goto("/admin", { timeout: 15000 });
     await page.waitForLoadState("domcontentloaded", { timeout: 5000 });
 
-    // Either shows sync history rows OR "No sync history available" message
-    const noDataMessage = page.getByText(/no sync history available/i);
-    const tableRows = page.locator("table tbody tr");
+    const table = page.locator("table").filter({
+      has: page.locator("th").filter({ hasText: /^Shorts$/ }),
+    });
+    await expect(table).toBeVisible({ timeout: 5000 });
+    const rows = table.locator("tbody tr");
+    await expect(rows.first()).toBeVisible();
+    const emptyState = table.getByText("No market-data sync runs recorded.", {
+      exact: true,
+    });
 
-    // One of these conditions should be true
-    const hasData = (await tableRows.count()) > 0;
-    const hasNoDataMessage = await noDataMessage.isVisible().catch(() => false);
+    if ((await emptyState.count()) > 0) {
+      await expect(emptyState).toBeVisible();
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first().locator("td")).toHaveAttribute("colspan", "8");
+      return;
+    }
 
-    expect(hasData || hasNoDataMessage).toBeTruthy();
+    // A real market-data row has all eight columns. Other cards' rows and an
+    // unrecognised one-cell empty row cannot make this assertion pass.
+    for (const row of await rows.all()) {
+      await expect(row.locator("td")).toHaveCount(8);
+    }
   });
 
   test("does not show error state", async ({ page }) => {

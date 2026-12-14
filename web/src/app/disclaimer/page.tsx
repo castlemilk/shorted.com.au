@@ -213,6 +213,38 @@ export default function DisclaimerPage() {
             </li>
           </ul>
 
+          <h2 id="report-corrections" className="mt-10 text-2xl font-semibold">
+            Report authorship, AI-assisted narratives &amp; corrections
+          </h2>
+          <p>
+            Weekly, monthly, and annual short-selling reports are compiled from
+            official ASIC daily aggregate short position disclosures (T+4
+            trading-day delay) and ASX market announcements. Narrative
+            commentary is AI-assisted and anchored to the underlying dated
+            tables and footnotes.
+          </p>
+          <ul>
+            <li>
+              <strong>Primary data supersedes prose:</strong> where narrative
+              text and an ASIC table differ, always rely on the underlying
+              dated ASIC figures and linked announcements.
+            </li>
+            <li>
+              <strong>Corporate actions &amp; ticker transitions:</strong>{" "}
+              consolidations, splits, and deferred-settlement codes (such as{" "}
+              <code>*DC</code>) can disrupt short-interest continuity across a
+              transition window. Affected weekly deltas are withheld rather
+              than stitched synthetically.
+            </li>
+            <li>
+              <strong>Reporting an error:</strong> email{" "}
+              <a href="mailto:support@shorted.com.au">support@shorted.com.au</a>{" "}
+              with the report URL, stock code, and ASIC position date. Verified
+              data or citation corrections are regenerated and noted against the
+              report period.
+            </li>
+          </ul>
+
           <h2 className="mt-10 text-2xl font-semibold">
             AI-generated content
           </h2>

@@ -21,7 +21,7 @@ export const EXPECTED_LIMITS = {
   'api/internal/paid-probe': 120,
 };
 
-async function* builtFunctions(directory, prefix = '') {
+export async function* builtFunctions(directory, prefix = '') {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
     if (entry.name.endsWith('.func')) yield relative.slice(0, -5);

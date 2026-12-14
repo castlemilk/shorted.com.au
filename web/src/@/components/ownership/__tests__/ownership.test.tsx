@@ -189,7 +189,7 @@ describe("OwnershipMethodology", () => {
     render(<OwnershipMethodology />);
     expect(
       screen.getByText(
-        "Substantial holdings are the voting power stated in each holder's latest ASX notice (Corporations Act s671B, Forms 603, 604 and 605), read from the notice PDF. A holding is shown until a later notice read says it changed or ceased; the date is the notice's, and \"current\" means the newest notice we could read. A notice whose voting power cannot be read unambiguously (a scanned form, a figure only in an annexure) is withheld, never estimated.",
+        "Substantial holdings are the voting power stated in each holder's latest ASX notice (Corporations Act s671B, Forms 603, 604 and 605), read from the notice PDF. A holding is shown until a later notice read says it changed or ceased; the date is the notice's, and \"current\" means the newest notice we could read. A notice whose voting power cannot be read unambiguously (a scanned form, a figure only in an annexure) is withheld, never estimated. Australian notices lodged from 4 December 2026, under the new substantial holding regime, are not read yet: each is withheld, so a holding shown may have changed in a notice we have not read.",
       ),
     ).toBeInTheDocument();
     expect(

@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/castlemilk/shorted.com.au/services/jobs/internal/runner"
 )
 
 func TestRowsFromSignalsMapsPayload(t *testing.T) {
@@ -432,5 +434,21 @@ func TestSweepStopsOnCancellation(t *testing.T) {
 	}
 	if len(res.calls) > 2 {
 		t.Errorf("kept working after cancellation: %d calls", len(res.calls))
+	}
+}
+
+func TestSweepHonoursRunWorkerCeiling(t *testing.T) {
+	st := &fakeStore{}
+	r := &fakeResolver{byName: map[string]*signalsPayload{"company": payloadWith(1, 1)}}
+	var stocks []stock
+	for i := range 12 {
+		stocks = append(stocks, stock{Code: fmt.Sprint(i), CompanyName: "company"})
+	}
+	ctx := runner.WithGlobals(t.Context(), runner.Globals{MaxWorkers: 1})
+	if err := sweep(ctx, r, st, stocks, config{workers: 8}); err != nil {
+		t.Fatal(err)
+	}
+	if r.peak != 1 || len(st.stored) != len(stocks) {
+		t.Fatalf("peak %d, completed %d/%d", r.peak, len(st.stored), len(stocks))
 	}
 }

@@ -42,12 +42,9 @@ A corollary that bit once: `/politicians` JSON-LD declared `creator: Shorted` an
 an NC-ND grant that is not ours to make. Fixed — the source relationship belongs
 in `sourceOrganization`, never `license`.
 
-### handbookapi is not WAF-walled
+### Directory and document availability
 
-`www.aph.gov.au` blocks a normal request and needs the nil-UA technique
-(architecture.md §1.1, "the WAF is inverted"). **`handbookapi.aph.gov.au` does
-not** — a plain request with an honest User-Agent returns 200. Do not reach for
-the nil-UA trick there.
+The register client identifies Shorted on each request. A denied directory read leaves its discovery timestamp unchanged. A linked public statement can still be fetched and verified independently.
 
 ### The interests API host (2026)
 
@@ -75,8 +72,7 @@ If APH ever publishes separate terms for this host, they govern and this entry i
 wrong. Nothing about the posture changes: facts only, verbatim atoms, deep-link
 the source, never rehost.
 
-**Fetch posture is the same as `www`:** no User-Agent header, `From:` and
-`X-Crawler-Contact:` set, returns `application/pdf` (200). The API member id is
+The statement endpoint accepts an identified Shorted client. The API member id is
 **not** an identity key — it is sometimes numeric (`316915`), sometimes
 alphanumeric (`DZS`), and only 5 of 147 coincide with a stored `aph_phid` (one of
 those names a different person). Identity for these rows comes from document

@@ -26,6 +26,19 @@ func weekday(d civil.Date) time.Weekday {
 	return time.Date(d.Year, time.Month(d.Month), d.Day, 0, 0, 0, 0, time.UTC).Weekday()
 }
 
+type refTrack struct{ pl, mult, div []float64 }
+
+// quotesAt adapts known daily prices to the streaming portfolio.
+func quotesAt(tracks map[string]refTrack) func(int, civil.Date) map[string]refQuote {
+	return func(k int, _ civil.Date) map[string]refQuote {
+		out := make(map[string]refQuote, len(tracks))
+		for code, tr := range tracks {
+			out[code] = refQuote{pl: tr.pl[k], mult: tr.mult[k], div: tr.div[k]}
+		}
+		return out
+	}
+}
+
 // flatTrack is a code priced at prices on the sessions, with no dividends and the
 // multiplier at one.
 func flatTrack(prices ...float64) refTrack {
@@ -80,7 +93,7 @@ func TestReferenceIsMonthlyEqualWeight(t *testing.T) {
 		}
 		return []string{"C", "D"}
 	}
-	curve := referenceCurve(100000, sessions, tracks, members)
+	curve := referenceCurve(100000, sessions, quotesAt(tracks), members)
 
 	// The first session: equal weight at the close, equity unchanged.
 	if got := curve.Values[jan[0]]; math.Abs(got-100000) > 1e-6 {
@@ -123,7 +136,7 @@ func TestReferenceExitsADelistedMemberAtItsLastMark(t *testing.T) {
 		}
 		return nil
 	}
-	curve := referenceCurve(100000, sessions, tracks, members)
+	curve := referenceCurve(100000, sessions, quotesAt(tracks), members)
 	// A is 5000 units at 10 and B is 5000 units at its price. Its last mark is 14.
 	for k := 0; k < n; k++ {
 		want := 50000 + 5000*b[k]
@@ -149,7 +162,7 @@ func TestReferenceCreditsCashDividendsOnItsHoldings(t *testing.T) {
 		}
 		return nil
 	}
-	curve := referenceCurve(100000, sessions, map[string]refTrack{"A": a}, members)
+	curve := referenceCurve(100000, sessions, quotesAt(map[string]refTrack{"A": a}), members)
 	// 100000 at 10 is 10000 shares; a 0.5 dividend is 5000 in cash from session 2.
 	if got := curve.Values[2]; math.Abs(got-105000) > 1e-6 {
 		t.Fatalf("equity after the dividend %v, want 105000", got)
@@ -168,22 +181,21 @@ func TestTrackOfStepsOnTotalReturnBarsOnly(t *testing.T) {
 
 	// A 2% total-return step on session 1, none on session 2.
 	steps := []features.Bar{bar(0, 10, 10), bar(1, 10, 10.2), bar(2, 10, 10.2)}
-	tr := trackOf(steps, sessions, []float64{0, 0, 0}, price4dp)
-	if math.Abs(tr.mult[1]-1.02) > 1e-9 || math.Abs(tr.mult[2]-1.02) > 1e-9 {
-		t.Fatalf("multipliers %v, want the 2%% step held from session 1", tr.mult)
+	path := refPath{mult: 1}
+	path.advance(&steps[0], 0, price4dp)
+	for _, i := range []int{1, 2} {
+		if q := path.advance(&steps[i], 0, price4dp); math.Abs(q.mult-1.02) > 1e-9 {
+			t.Fatalf("session %d multiplier %v, want 1.02", i, q.mult)
+		}
 	}
 
-	// An unadjusted bar on session 1 carries a 0.2 dividend in cash; the 2% step
-	// on session 2 is still applied.
 	cash := []features.Bar{bar(0, 10, 10), bar(1, 10, 10), bar(2, 10, 10.2)}
-	tr = trackOf(cash, sessions, []float64{0, 0.2, 0}, price4dp)
-	if math.Abs(tr.mult[1]-1) > 1e-9 {
-		t.Fatalf("a cash-credited bar stepped the multiplier to %v", tr.mult[1])
+	path = refPath{mult: 1}
+	path.advance(&cash[0], 0, price4dp)
+	if q := path.advance(&cash[1], 0.2, price4dp); q.mult != 1 || q.div != 0.2 {
+		t.Fatalf("cash dividend quote %+v", q)
 	}
-	if tr.div[1] != 0.2 {
-		t.Fatalf("cash credited on session 1 is %v, want 0.2", tr.div[1])
-	}
-	if math.Abs(tr.mult[2]-1.02) > 1e-9 {
-		t.Fatalf("the following step gave multiplier %v, want 1.02", tr.mult[2])
+	if q := path.advance(&cash[2], 0, price4dp); math.Abs(q.mult-1.02) > 1e-9 {
+		t.Fatalf("multiplier after cash dividend %v, want 1.02", q.mult)
 	}
 }

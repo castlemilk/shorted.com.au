@@ -17,7 +17,10 @@ import { deriveSuburbContext, type SuburbContext } from "@/lib/housing/suburb-st
 import { getSuburbGeometry } from "@/lib/housing/suburb-geometry.server";
 import { isSuburbIndexable, suburbMetaCopy } from "@/lib/seo/suburb-indexability";
 
-export const revalidate = 86400;
+// Official ABS/Valuer-General suburb data updates quarterly/monthly; 7d ISR
+// avoids daily crawler regeneration storms while tag=housing busts immediately
+// on official refreshes and takedowns.
+export const revalidate = 604800;
 
 interface PageProps {
   params: Promise<{ state: string; suburb: string }>;

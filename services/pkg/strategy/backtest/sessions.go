@@ -12,5 +12,8 @@ func Sessions(in Inputs, s spec.Spec, r spec.Recipe) ([]Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	for k := range p.sessions {
+		p.sessions[k].Codes = p.fill(k, []CodeSession{})
+	}
 	return p.sessions, nil
 }

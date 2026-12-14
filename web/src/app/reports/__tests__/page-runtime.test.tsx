@@ -1,5 +1,7 @@
 /// <reference types="jest" />
 
+import { render } from "@testing-library/react";
+
 const mockWeeklyData = jest.fn();
 const mockMonthlyData = jest.fn();
 const mockNarrative = jest.fn();
@@ -17,6 +19,10 @@ jest.mock("next/navigation", () => ({
   ...jest.requireActual("next/navigation"),
   notFound: () => { throw new Error("NEXT_NOT_FOUND"); },
   permanentRedirect: (path: string) => { throw new Error(`NEXT_REDIRECT:${path}`); },
+}));
+
+jest.mock("~/@/components/layouts/dashboard-sidebar-loader", () => ({
+  Sidebar: () => null,
 }));
 
 import * as weekly from "../weekly/[slug]/page";
@@ -99,6 +105,62 @@ describe("report ISR generation", () => {
   ])("renders a published %s narrative while ASIC snapshots legitimately lag", async (_name, route, slug) => {
     await expect(route.generateMetadata(props(slug))).resolves.toHaveProperty("description");
     await expect(route.default(props(slug))).resolves.toBeTruthy();
+  });
+
+  it("renders the weekly coverage and source dates without inventing publication dates", async () => {
+    const holidayWeek = props("10-most-shorted-asx-stocks-week-14-2026");
+    mockWeeklyData.mockResolvedValue({
+      ...emptyWeekly,
+      weekSlug: "2026-W14",
+      startDate: "2026-03-30",
+      endDate: "2026-04-03",
+      dates: ["2026-04-02"],
+    });
+    mockNarrative.mockResolvedValue({
+      ...narrative,
+      headline: "Short interest in a holiday week",
+      reportDate: "2026-04-02",
+      citations: [{
+        id: "ref-1",
+        source: "Later ASX filing",
+        date: "2026-04-07",
+        url: "https://www.asx.com.au/",
+        type: "announcement",
+      }],
+    });
+
+    const { container, getByRole, getByText } = render(await weekly.default(holidayWeek));
+    expect(getByText(/Reporting period/)).toHaveTextContent(
+      "Reporting period: 30 Mar 2026 — 3 Apr 2026",
+    );
+    expect(container.querySelector('time[datetime="2026-04-03"]')).toHaveTextContent(
+      "3 Apr 2026",
+    );
+    expect(getByRole("link", { name: "Later ASX filing" })).toHaveAttribute(
+      "href",
+      "https://www.asx.com.au/",
+    );
+    expect(container).toHaveTextContent("2026-04-07");
+    expect(container).not.toHaveTextContent("Published 3 Apr 2026");
+
+    const schemas = [...container.querySelectorAll('script[type="application/ld+json"]')]
+      .map((script) => JSON.parse(script.textContent ?? ""));
+    const article = schemas.find((schema) => schema["@type"] === "NewsArticle");
+    expect(article).toMatchObject({ headline: "Short interest in a holiday week" });
+    expect(article?.author).toEqual([
+      { "@type": "Organization", name: "Shorted", url: "https://shorted.com.au" },
+    ]);
+    expect(schemas.find((schema) => schema["@type"] === "Dataset")).toMatchObject({
+      temporalCoverage: "2026-03-30/2026-04-03",
+    });
+    for (const schema of schemas) {
+      expect(schema).not.toHaveProperty("datePublished");
+      expect(schema).not.toHaveProperty("dateModified");
+    }
+
+    const metadata = await weekly.generateMetadata(holidayWeek);
+    expect(metadata.openGraph).not.toHaveProperty("publishedTime");
+    expect(metadata.openGraph).not.toHaveProperty("modifiedTime");
   });
 
   it("aborts weekly generation when cached navigation cannot be loaded", async () => {

@@ -6,7 +6,7 @@ import { SentimentBadge } from "~/@/components/ui/sentiment-badge";
 import { cn } from "~/@/lib/utils";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { formatRelativeTime } from "~/@/lib/relative-time";
-import { isValidStockCode } from "~/@/lib/stock-code";
+import { isLinkableStockCode } from "~/@/lib/stock-code";
 import { stockChipPalette } from "~/@/lib/stock-color";
 
 export interface NewsCardArticle {
@@ -116,15 +116,16 @@ export function NewsCard({ article, variant = "default", showStockChip = true, c
               Price sensitive
             </span>
           )}
-          {showStockChip && isValidStockCode(article.stockCode) && (
+          {showStockChip && isLinkableStockCode(article.stockCode) && (
             <Link
-              href={`/shorts/${article.stockCode}`}
+              href={`/shorts/${article.stockCode.trim().toUpperCase()}`}
+              prefetch={false}
               className={cn(
                 "inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide transition-opacity hover:opacity-80",
                 stockChipPalette(article.stockCode).onCard,
               )}
             >
-              ${article.stockCode}
+              ${article.stockCode.trim().toUpperCase()}
             </Link>
           )}
           {article.sentiment && <SentimentBadge sentiment={article.sentiment} />}

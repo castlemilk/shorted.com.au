@@ -119,18 +119,15 @@ type announcementAPI struct {
 
 	pace time.Duration // least gap between two requests (asxAPIPace)
 
-	mu       sync.Mutex
-	lists    map[string]apiListing // a code's list, once read
-	inflight map[string]*listFetch // a code's list request, while it is under way
-	gone     map[string]bool       // a code the API does not know
-	requests int                   // requests made so far this run
-	nextAt   time.Time             // the earliest start of the next request
-	refused  error                 // the first refusal (401, 403, 429): no request is made after it
+	lists    sync.Map   // normalized code -> *listFetch; scoped to this run's request budget
+	mu       sync.Mutex // protects the shared request budget, pace and refusal
+	requests int        // requests made so far this run
+	nextAt   time.Time  // the earliest start of the next request
+	refused  error      // the first refusal (401, 403, 429): no request is made after it
 }
 
 func newAnnouncementAPI(client *http.Client, base string) *announcementAPI {
-	return &announcementAPI{client: client, base: base, runCap: asxAPIRunCap, pace: asxAPIPace,
-		lists: map[string]apiListing{}, inflight: map[string]*listFetch{}, gone: map[string]bool{}}
+	return &announcementAPI{client: client, base: base, runCap: asxAPIRunCap, pace: asxAPIPace}
 }
 
 // AnnouncementPDF returns the PDF of the announcement a company lists on day
@@ -204,41 +201,37 @@ func (a *announcementAPI) pdf(ctx context.Context, codes []string, day, headline
 // need the same code cost one request.
 func (a *announcementAPI) list(ctx context.Context, code string) (apiListing, error) {
 	code = strings.ToUpper(strings.TrimSpace(code))
+	if cached, ok := a.lists.Load(code); ok {
+		return cached.(*listFetch).wait(ctx)
+	}
 	if !asxCodeRe.MatchString(code) {
 		return apiListing{}, ErrASXNoCode
 	}
-	a.mu.Lock()
-	if l, ok := a.lists[code]; ok {
-		a.mu.Unlock()
-		return l, nil
-	}
-	if a.gone[code] {
-		a.mu.Unlock()
-		return apiListing{}, ErrASXCodeUnknown
-	}
-	if f, ok := a.inflight[code]; ok {
-		a.mu.Unlock()
-		select {
-		case <-f.done:
-			return f.listing, f.err
-		case <-ctx.Done():
-			return apiListing{}, ctx.Err()
-		}
-	}
 	f := &listFetch{done: make(chan struct{})}
-	a.inflight[code] = f
-	a.mu.Unlock()
-
-	f.listing, f.err = a.fetchList(ctx, code)
-
-	a.mu.Lock()
-	if f.err == nil {
-		a.lists[code] = f.listing
+	if cached, loaded := a.lists.LoadOrStore(code, f); loaded {
+		return cached.(*listFetch).wait(ctx)
 	}
-	delete(a.inflight, code)
-	a.mu.Unlock()
+	f.listing, f.err = a.fetchList(ctx, code)
+	if f.err != nil && !errors.Is(f.err, ErrASXCodeUnknown) {
+		a.lists.Delete(code) // a later notice can retry this transient failure
+	}
 	close(f.done)
 	return f.listing, f.err
+}
+
+func (f *listFetch) wait(ctx context.Context) (apiListing, error) {
+	// A completed cache hit is immediately available even if ctx has since expired.
+	select {
+	case <-f.done:
+		return f.listing, f.err
+	default:
+	}
+	select {
+	case <-f.done:
+		return f.listing, f.err
+	case <-ctx.Done():
+		return apiListing{}, ctx.Err()
+	}
 }
 
 // fetchList asks the API for a code's list once.
@@ -249,9 +242,6 @@ func (a *announcementAPI) fetchList(ctx context.Context, code string) (apiListin
 		return apiListing{}, err
 	}
 	if bytes.Contains(body, []byte("Symbol not found")) {
-		a.mu.Lock()
-		a.gone[code] = true
-		a.mu.Unlock()
 		return apiListing{}, ErrASXCodeUnknown
 	}
 	if status != http.StatusOK {

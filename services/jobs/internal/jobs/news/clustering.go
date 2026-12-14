@@ -108,44 +108,15 @@ func ClusterNews(ctx context.Context, db *pgxpool.Pool, opts ClusterNewsOpts) er
 		}
 	}
 
-	const maxTimeGap = 12 * time.Hour
-	for key, group := range byStock {
-		isMarket := key == "_MARKET"
-		// Within each stock-code bucket, compare each pair within the
-		// time window for shingle overlap.
-		for i := range group {
-			a := group[i]
-			for j := i + 1; j < len(group); j++ {
-				b := group[j]
-				dt := a.publishedAt.Sub(b.publishedAt)
-				if dt < 0 {
-					dt = -dt
-				}
-				if dt > maxTimeGap {
-					continue
-				}
-				var matched bool
-				if isMarket {
-					matched = sameStoryMarket(a.shingles, b.shingles, opts.MinShingleOverlap)
-				} else {
-					matched = shingleOverlap(a.shingles, b.shingles) >= opts.MinShingleOverlap
-				}
-				if matched {
-					union(a.id, b.id)
-				}
-			}
+	for stock, group := range byStock {
+		if err := visitMatchingPairs(ctx, group, stock == "_MARKET", opts.MinShingleOverlap, union); err != nil {
+			return err
 		}
 	}
-
-	// Materialise clusters from union-find roots.
-	clusterMembers := map[string][]*clusterCandidate{}
-	idLookup := map[string]*clusterCandidate{}
+	clusterMembers := make(map[string][]*clusterCandidate)
 	for _, c := range candidates {
-		idLookup[c.id] = c
-	}
-	for id := range parent {
-		root := find(id)
-		clusterMembers[root] = append(clusterMembers[root], idLookup[id])
+		root := find(c.id)
+		clusterMembers[root] = append(clusterMembers[root], c)
 	}
 
 	updated := 0
@@ -202,6 +173,57 @@ func ClusterNews(ctx context.Context, db *pgxpool.Pool, opts ClusterNewsOpts) er
 	return nil
 }
 
+// visitMatchingPairs receives one stock bucket in descending publication order.
+// Its posting lists contain only later indices, so pairs sharing no triples
+// cost no comparison. Emit matches in the original i,j order: union order
+// determines the persisted cluster UUID.
+func visitMatchingPairs(ctx context.Context, group []*clusterCandidate, market bool, minimum int, visit func(string, string)) error {
+	if len(group) < 2 {
+		return nil
+	}
+	postings := make(map[string][]int)
+	for i, article := range group {
+		for triple := range article.shingles {
+			postings[triple] = append(postings[triple], i)
+		}
+	}
+	counts := make([]int, len(group))
+	var touched []int
+	for i, a := range group {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		touched = touched[:0]
+		for triple := range a.shingles {
+			// This article is the first remaining posting for each of its triples.
+			remaining := postings[triple][1:]
+			postings[triple] = remaining
+			for _, j := range remaining {
+				if a.publishedAt.Sub(group[j].publishedAt) > 12*time.Hour {
+					break
+				}
+				if counts[j] == 0 {
+					touched = append(touched, j)
+				}
+				counts[j]++
+			}
+		}
+		matches := touched[:0]
+		for _, j := range touched {
+			shared := counts[j]
+			counts[j] = 0
+			if shared >= minimum && (!market || marketOverlap(shared, len(a.shingles), len(group[j].shingles))) {
+				matches = append(matches, j)
+			}
+		}
+		sort.Ints(matches)
+		for _, j := range matches {
+			visit(group[i].id, group[j].id)
+		}
+	}
+	return nil
+}
+
 // makeShingles returns the set of n-character word n-grams in a headline.
 // Lowercases, drops punctuation, drops stopwords. n=3 catches most
 // near-duplicate headlines without overfitting to short ones.
@@ -251,33 +273,8 @@ func makeShingles(headline string, n int) map[string]struct{} {
 	return shingles
 }
 
-// shingleOverlap returns the size of the intersection of two shingle sets.
-func shingleOverlap(a, b map[string]struct{}) int {
-	if len(a) > len(b) {
-		a, b = b, a
-	}
-	count := 0
-	for k := range a {
-		if _, ok := b[k]; ok {
-			count++
-		}
-	}
-	return count
-}
-
-// sameStoryMarket reports whether two headline shingle sets are near-identical
-// for market-wide (no stock code) candidates. Templated headlines about
-// different companies share boilerplate 3-grams (e.g. "insider just sold"),
-// so a flat count threshold falsely merges them. We additionally require that
-// shared shingles cover ≥ 60% of the smaller shingle set — genuine same-story
-// pairs (one word changed, or a syndication suffix added) will easily clear
-// this bar, while template variants won't.
-func sameStoryMarket(a, b map[string]struct{}, minOverlap int) bool {
-	shared := shingleOverlap(a, b)
-	if shared < minOverlap {
-		return false
-	}
-	smaller := min(len(b), len(a))
+func marketOverlap(shared, a, b int) bool {
+	smaller := min(a, b)
 	if smaller == 0 {
 		return false
 	}

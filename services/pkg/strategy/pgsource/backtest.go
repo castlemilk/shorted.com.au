@@ -3,6 +3,7 @@ package pgsource
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"cloud.google.com/go/civil"
@@ -141,20 +142,11 @@ func BacktestStatements(ctx context.Context, db DB, to civil.Date) (map[string][
 func LoadBacktestInputs(ctx context.Context, db DB, to civil.Date) (*backtest.MemoryInputs, error) {
 	ctx = withQueryBudget(ctx, backtestBulkQueryTimeout)
 	from := BacktestHistoryFrom
-	codes, err := BarCodes(ctx, db, from, to)
+	bars, err := backtestBars(ctx, db, from, to)
 	if err != nil {
-		return nil, fmt.Errorf("list the priced codes: %w", err)
+		return nil, err
 	}
-	m := &backtest.MemoryInputs{
-		BarsByCode: make(map[string][]features.Bar, len(codes)),
-	}
-	for _, code := range codes {
-		bars, err := Bars(ctx, db, code, from, to)
-		if err != nil {
-			return nil, fmt.Errorf("read the bars of %s: %w", code, err)
-		}
-		m.BarsByCode[code] = bars
-	}
+	m := &backtest.MemoryInputs{BarsByCode: bars}
 	xjo, err := IndexBars(ctx, db, "XJO", from, to)
 	if err != nil {
 		return nil, fmt.Errorf("read the XJO bars: %w", err)
@@ -163,7 +155,16 @@ func LoadBacktestInputs(ctx context.Context, db DB, to civil.Date) (*backtest.Me
 	if err != nil {
 		return nil, fmt.Errorf("read the XJT bars: %w", err)
 	}
-	asic, err := ASICRows(ctx, db, from, to)
+	// Reserve the long-lived slice once. Growing it while scanning millions
+	// of rows briefly retains both backing arrays alongside the price history.
+	countCtx, cancel := queryContext(ctx)
+	var n int
+	err = db.QueryRow(countCtx, `SELECT count(*) FROM shorts `+asicRowsFilter, from.String(), to.String()).Scan(&n)
+	cancel()
+	if err != nil {
+		return nil, fmt.Errorf("count short positions: %w", err)
+	}
+	asic, err := asicRows(ctx, db, from, to, n)
 	if err != nil {
 		return nil, fmt.Errorf("read the short positions: %w", err)
 	}
@@ -222,4 +223,66 @@ func LoadBacktestInputs(ctx context.Context, db DB, to civil.Date) (*backtest.Me
 		ETPs: etp, Names: names, Industry: industry, CashRate: rates,
 	}
 	return m, nil
+}
+
+// backtestBars sizes each series from the same snapshot, then streams groups of
+// codes sequentially. The query budget applies separately to each group.
+func backtestBars(ctx context.Context, db DB, from, to civil.Date) (map[string][]features.Bar, error) {
+	countCtx, cancel := queryContext(ctx)
+	defer cancel()
+	rows, err := db.Query(countCtx, `SELECT stock_code, count(*) FROM stock_prices
+		WHERE date BETWEEN $1::date AND $2::date GROUP BY stock_code ORDER BY stock_code`, from.String(), to.String())
+	if err != nil {
+		return nil, fmt.Errorf("count price history by code: %w", err)
+	}
+	defer rows.Close()
+	bars := make(map[string][]features.Bar)
+	var codes []string
+	for rows.Next() {
+		var code string
+		var count int
+		if err := rows.Scan(&code, &count); err != nil {
+			return nil, err
+		}
+		bars[code] = make([]features.Bar, 0, count)
+		codes = append(codes, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for batch := range slices.Chunk(codes, 32) {
+		if err := loadBarBatch(ctx, db, batch, from, to, bars); err != nil {
+			return nil, fmt.Errorf("read price history: %w", err)
+		}
+	}
+	return bars, nil
+}
+
+func loadBarBatch(ctx context.Context, db DB, codes []string, from, to civil.Date, bars map[string][]features.Bar) error {
+	ctx, cancel := queryContext(ctx)
+	defer cancel()
+	// Match Bars' nullable-price and volume semantics without a nullable
+	// allocation per price field on every row in the bulk stream.
+	rows, err := db.Query(ctx, `SELECT stock_code, date::date,
+		COALESCE(open::float8, 'NaN'::float8), COALESCE(high::float8, 'NaN'::float8),
+		COALESCE(low::float8, 'NaN'::float8), COALESCE(close::float8, 'NaN'::float8),
+		COALESCE(adjusted_close::float8, 'NaN'::float8), COALESCE(volume, 0)::float8 FROM stock_prices
+		WHERE stock_code = ANY($1) AND date BETWEEN $2::date AND $3::date
+		ORDER BY stock_code, date`, codes, from.String(), to.String())
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var code string
+	var day time.Time
+	var b features.Bar
+	for rows.Next() {
+		if err := rows.Scan(&code, &day, &b.Open, &b.High, &b.Low, &b.Close, &b.AdjClose, &b.Volume); err != nil {
+			return err
+		}
+		b.Date = dateOf(day)
+		bars[code] = append(bars[code], b)
+	}
+	return rows.Err()
 }

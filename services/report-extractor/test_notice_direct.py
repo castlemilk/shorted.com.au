@@ -936,12 +936,26 @@ def test_the_selection_and_writes_run_against_postgres(monkeypatch):
                         " VALUES (%s, %s, 'no_voting_power', '')", (url, "ZIP"))
             cur.execute('INSERT INTO shorts ("DATE", "PRODUCT_CODE", "TOTAL_PRODUCT_IN_ISSUE") VALUES (%s, %s, %s)',
                         (ANNOUNCED, "ZIP", 664_000_000.0))
-            cur.execute(nd.SELECT_SQL, {"since": None, "limit": 10})
+            # Three notices on the other side of the commencement (REFORM_COMMENCEMENT, #971): one
+            # announced on the day, one after it, and one PDF listed on both sides of it, which
+            # is dated by its newest row. None is ever selected.
+            for held, dates in (("pg-held-1", ["2026-12-04"]), ("pg-held-2", ["2027-03-01"]),
+                                ("pg-both", ["2026-12-03", "2026-12-04"])):
+                held_url = f"https://www.asx.com.au/asxpdf/{held}.pdf"
+                for i, day in enumerate(dates):
+                    cur.execute("INSERT INTO asx_announcements VALUES (%s, %s, %s, %s)",
+                                (held_url, day, HEADLINE_604, "ZIP" if i == 0 else "VGI"))
+                cur.execute("INSERT INTO substantial_holder_notice_attempts (announcement_url, stock_code, outcome, detail)"
+                            " VALUES (%s, %s, 'no_voting_power', '')", (held_url, "ZIP"))
+            until = nd.LAST_LEGACY_DAY
+            cur.execute(nd.SELECT_SQL, {"since": None, "until": until, "limit": 10})
             assert [r[0] for r in cur.fetchall()] == [url]
-            cur.execute(nd.SELECT_SQL, {"since": "2020-01-01", "limit": 10})
+            cur.execute(nd.SELECT_SQL, {"since": "2020-01-01", "until": until, "limit": 10})
             assert [r[0] for r in cur.fetchall()] == [url]
-            cur.execute(nd.SELECT_SQL, {"since": "2030-01-01", "limit": 10})
+            cur.execute(nd.SELECT_SQL, {"since": "2030-01-01", "until": until, "limit": 10})
             assert cur.fetchall() == []
+            cur.execute(nd.SELECT_SQL, {"since": None, "until": "2026-10-15", "limit": 10})
+            assert cur.fetchall() == [], "a notice announced after --until is not selected"
         counts = nd.run(conn, extractor({"P": answer_604(), "C": answer_604()}), limit=0, workers=1,
                         budget_min=10, since="", dry_run=True)
         assert counts["selected"] == 1 and counts["recovered:agree"] == 1

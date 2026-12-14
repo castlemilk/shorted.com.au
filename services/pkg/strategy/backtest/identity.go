@@ -46,18 +46,39 @@ func InSampleUntil(liveFrom civil.Date) civil.Date { return liveFrom.AddDays(-1)
 // fmtFloat is the canonical text of a float: the shortest form that round-trips.
 func fmtFloat(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
 
-// fmtOptFloat is fmtFloat, with a nil value written as "-", the SQL NULL.
-func fmtOptFloat(v *float64) string {
-	if v == nil {
-		return "-"
+// appendBarLine appends the canonical price row directly into the caller's
+// scratch buffer. The full hash and the cutoff digest use the same encoding.
+func appendBarLine(dst []byte, code string, b features.Bar) []byte {
+	dst = append(dst, "bar|"...)
+	dst = append(dst, code...)
+	dst = append(dst, '|')
+	dst = append(dst, b.Date.String()...)
+	for _, value := range [...]float64{b.Open, b.High, b.Low, b.Close, b.AdjClose, b.Volume} {
+		dst = append(dst, '|')
+		dst = strconv.AppendFloat(dst, value, 'g', -1, 64)
 	}
-	return fmtFloat(*v)
+	return append(dst, '\n')
 }
 
-// barLine is a bar's canonical row: code|date|open|high|low|close|adj|volume.
-func barLine(code string, b features.Bar) string {
-	return fmt.Sprintf("bar|%s|%s|%s|%s|%s|%s|%s|%s\n", code, b.Date,
-		fmtFloat(b.Open), fmtFloat(b.High), fmtFloat(b.Low), fmtFloat(b.Close), fmtFloat(b.AdjClose), fmtFloat(b.Volume))
+// appendASICLine uses the same canonical field order and NULL marker as published runs.
+func appendASICLine(dst []byte, date string, r features.ASICRow) []byte {
+	dst = append(dst, "asic|"...)
+	dst = append(dst, date...)
+	dst = append(dst, '|')
+	dst = append(dst, r.Code...)
+	dst = append(dst, '|')
+	dst = append(dst, r.Product...)
+	for _, value := range [...]float64{r.Positions, r.Issued} {
+		dst = append(dst, '|')
+		dst = strconv.AppendFloat(dst, value, 'g', -1, 64)
+	}
+	dst = append(dst, '|')
+	if r.Percent == nil {
+		dst = append(dst, '-')
+	} else {
+		dst = strconv.AppendFloat(dst, *r.Percent, 'g', -1, 64)
+	}
+	return append(dst, '\n')
 }
 
 // divLine is a dividend row: code|ex-date|amount per share.
@@ -71,12 +92,14 @@ func divLine(code string, d features.Dividend) string {
 // rate series. The calendar is derived from the index and ASIC dates, so it is
 // covered by them. Floats are written in their shortest round-trip form.
 func InputHash(in Inputs) (string, error) {
+	var line []byte
 	h := sha256.New()
 	codes := append([]string(nil), in.Codes()...)
 	sort.Strings(codes)
 	for _, code := range codes {
 		for _, b := range in.Bars(code) {
-			writeTo(h, barLine(code, b))
+			line = appendBarLine(line[:0], code, b)
+			_, _ = h.Write(line)
 		}
 		ds := append([]features.Dividend(nil), in.Dividends(code)...)
 		sort.SliceStable(ds, func(i, j int) bool { return ds[i].ExDate.Before(ds[j].ExDate) })
@@ -91,16 +114,26 @@ func InputHash(in Inputs) (string, error) {
 	m := in.Market()
 	writeIndex(h, "xjo", m.XJO)
 	writeIndex(h, "xjt", m.XJT)
-	asic := append([]features.ASICRow(nil), m.ASIC...)
-	sort.SliceStable(asic, func(i, j int) bool {
+	asic := m.ASIC
+	less := func(i, j int) bool {
 		if asic[i].ReportDate != asic[j].ReportDate {
 			return asic[i].ReportDate.Before(asic[j].ReportDate)
 		}
 		return asic[i].Code < asic[j].Code
-	})
-	for _, r := range asic {
-		writeTo(h, fmt.Sprintf("asic|%s|%s|%s|%s|%s|%s\n", r.ReportDate, r.Code, r.Product,
-			fmtFloat(r.Positions), fmtFloat(r.Issued), fmtOptFloat(r.Percent)))
+	}
+	// PostgreSQL streams date/code order. Only an unordered caller needs a
+	// private sorted copy, and ties retain their original order.
+	if !sort.SliceIsSorted(asic, less) {
+		asic = append([]features.ASICRow(nil), asic...)
+		sort.SliceStable(asic, less)
+	}
+	var date string
+	for i, r := range asic {
+		if i == 0 || r.ReportDate != asic[i-1].ReportDate {
+			date = r.ReportDate.String()
+		}
+		line = appendASICLine(line[:0], date, r)
+		_, _ = h.Write(line)
 	}
 	ingests := append([]features.ReportIngest(nil), m.Ingests...)
 	sort.SliceStable(ingests, func(i, j int) bool { return ingests[i].ReportDate.Before(ingests[j].ReportDate) })
@@ -147,6 +180,7 @@ func writeIndex(h interface{ Write([]byte) (int, error) }, name string, bars []f
 // and ASIC rows are not in a digest: the first is undated, and the diff note lists
 // ASIC changes from the revisions table, not from digests.
 func CodeDigests(in Inputs, cutoff civil.Date) map[string]Digest {
+	var line []byte
 	out := map[string]Digest{}
 	codes := append([]string(nil), in.Codes()...)
 	sort.Strings(codes)
@@ -157,7 +191,8 @@ func CodeDigests(in Inputs, cutoff civil.Date) map[string]Digest {
 			if b.Date.After(cutoff) {
 				continue
 			}
-			writeTo(h, barLine(code, b))
+			line = appendBarLine(line[:0], code, b)
+			_, _ = h.Write(line)
 			rows++
 		}
 		for _, d := range in.Dividends(code) {

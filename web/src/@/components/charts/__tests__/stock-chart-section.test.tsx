@@ -29,7 +29,7 @@ describe("StockChartHeading", () => {
 
   // The hint needs about 610px beside the title. From sm the content has less
   // than that between 640px and about 740px, so it wrapped the heading to two
-  // lines there, 20px taller than the one h-7 line the routes' loading.tsx
+  // lines there, 20px taller than the one h-7 line the tab skeletons
   // holds for it. From xl, where the panel's controls are on one row too, the
   // content is at least 960px wide.
   it("shows its hint from xl up, on the row the heading is on", () => {

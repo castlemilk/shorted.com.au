@@ -22,8 +22,28 @@ ACCOUNT_ID="2132ccf47ceb5fff234c34d85490470a"
 # placeholder fallbacks — values do not affect the imported resources.
 GRAFANA_AUTH_VALUE="${GRAFANA_AUTH:-placeholder}"
 
+# The state's addresses, read once. Each `terraform state show` is a full read
+# of the remote state (about 7 seconds), and this script asks about 19
+# addresses: 2m23s of every deploy went on answering "already in state". The
+# list is read again after anything changes the state. If it cannot be read,
+# STATE_ADDRS stays unset and each question falls back to its own state read.
+unset STATE_ADDRS
+load_state_addrs() {
+  local listed
+  if listed="$(terraform state list 2>/dev/null)"; then
+    STATE_ADDRS="$listed"
+  else
+    unset STATE_ADDRS
+    echo "  ⚠ terraform state list failed; checking each address on its own" >&2
+  fi
+}
+
 tf_state_has_addr() {
   local addr="$1"
+  if [ -n "${STATE_ADDRS+set}" ]; then
+    grep -Fxq -- "$addr" <<<"$STATE_ADDRS"
+    return
+  fi
   terraform state show -no-color "$addr" >/dev/null 2>&1
 }
 
@@ -40,6 +60,7 @@ tf_import() {
        -var="grafana_auth=${GRAFANA_AUTH_VALUE}" \
        "$addr" "$id"; then
     echo "  ✓ imported: $addr"
+    load_state_addrs
   else
     echo "  ⚠ import failed for $addr (continuing)" >&2
     return 0
@@ -53,8 +74,11 @@ tf_state_rm() {
   if tf_state_has_addr "$addr"; then
     echo "  ✂ removing wrong-addressed state entry: $addr"
     terraform state rm "$addr" || true
+    load_state_addrs
   fi
 }
+
+load_state_addrs
 
 echo "=== Cleaning up stale state entries from prior runs ==="
 # Earlier import attempts placed some resources at non-indexed addresses

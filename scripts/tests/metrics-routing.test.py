@@ -36,7 +36,8 @@ class MetricsRoutingTest(unittest.TestCase):
         events = workflow.get("on", workflow.get(True))
         self.assertIn("terraform/environments/prod/metrics-routing.auto.tfvars", events["pull_request"]["paths"])
         job = workflow["jobs"]["vke-jobs-chart"]
-        self.assertNotIn("if", job, "Production profile changes must not skip routing validation")
+        self.assertEqual(job["needs"], "select-checks")
+        self.assertIn("needs.select-checks.outputs.chart != 'false'", job["if"])
         checks = [step for step in job["steps"] if "terraform/tests/metrics-routing/run.py" in step.get("run", "")]
         self.assertEqual(len(checks), 1)
         self.assertNotIn("if", checks[0])
@@ -86,7 +87,7 @@ class MetricsRoutingTest(unittest.TestCase):
                 if not original["spec"]["suspend"]:
                     active.append(name)
             self.assertEqual(actual, original, name + ": traces, scheduling, images and other configuration must remain unchanged")
-        self.assertEqual(set(active), {"shorted-news-cluster", "shorted-index-sync", "shorted-news", "shorted-news-backfill-images", "shorted-news-resolve-googlenews", "shorted-news-digest"})
+        self.assertEqual(set(active), {"shorted-news-cluster", "shorted-index-sync", "shorted-news", "shorted-news-backfill-images", "shorted-news-resolve-googlenews", "shorted-news-digest", "shorted-announcements", "shorted-price-sync"})
 
     def test_enabled_requires_https_exact_path_and_dedicated_secret_key(self):
         for override in [{"endpoint": ""}, {"endpoint": "http://metrics.test/v1/metrics"}, {"endpoint": "https://user:secret@metrics.test/v1/metrics"}, {"endpoint": "https://metrics.test/v1/traces"}, {"headersSecretKey": ""}, {"headersSecretKey": "OTEL_EXPORTER_OTLP_HEADERS"}]:

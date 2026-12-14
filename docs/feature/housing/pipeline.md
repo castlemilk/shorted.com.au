@@ -165,6 +165,35 @@ Anti-poisoning detail (validation gates, sweep-poison vs broadening, Kasada
 warm mechanics) lives in [architecture.md](architecture.md); day-to-day rig
 recovery in [operations.md](operations.md).
 
+## Server enqueue and expired dispatch recovery
+
+All real server enqueue selections — `delta`, `full` and `smoke` — share one
+transaction-scoped PostgreSQL advisory lock. The lock is acquired before target selection and
+the read of expired open `crawl_dispatch` IDs, then held through the remote prune, BrandBrain
+enqueue and dispatch-ledger commit. Delta/full retain their existing per-batch dispatch commits
+on separate pool transactions; smoke retains its single write transaction under the same lock.
+
+Before enqueueing, the collector prunes the expired IDs in batches of 500 through BrandBrain's
+existing purge endpoint. The request combines the exact IDs with `statuses=["pending"]`,
+`kind="housing"` and `dry_run=false`, so only expired open ledger IDs that remain pending in
+BrandBrain are deleted. Live pending work, active claims and terminal jobs are not candidates.
+An empty delta still prunes before recording its empty successful run. Dry-run and auth-check
+are read-only, never prune and do not take the enqueue lock.
+
+The order on failure is lock → select/read expiry → prune every batch → enqueue and commit.
+A read or purge failure exits 7 without enqueueing new work; already-pruned batches remain
+idempotently deleted and later purge batches stop. Delta/full record that preflight failure as
+an `error`, even when selection was empty. After successful pruning, a later enqueue refusal
+does not roll back earlier accepted batches: their existing committed dispatch rows remain
+valid for ingest.
+
+BrandBrain's pending predicate protects a job claimed while pruning is in flight. If that active
+claim later pushes an expired dispatch, the existing `dispatch_expired` terminal, no-retry
+fallback still applies. Cleanup needs only a normal delta: its expiry read covers every expired
+open ID regardless of delta target selection, so a full enqueue would add catalog-wide work
+without improving recovery. Operator detail and rollout checks are in
+[operations.md](operations.md#expired-dispatch-recovery).
+
 ## Timeouts and exit codes
 
 `CRAWL_TIMEOUT_MIN` sets the whole-process deadline. Default **15 min**;

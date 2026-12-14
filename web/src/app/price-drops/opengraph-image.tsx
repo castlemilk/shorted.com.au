@@ -10,7 +10,7 @@ import {
 
 export const maxDuration = 15;
 
-export const alt = 'Australian house price drops';
+export const alt = "Historical Australian house price drops";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
@@ -22,9 +22,9 @@ export default async function Image() {
   return new ImageResponse(
     (
       <OgCard
-        eyebrow={'Property'}
-        title={'Where asking prices are being cut'}
-        subtitle={'Live price reductions across Australian residential listings, by state, suburb and agency.'}
+        eyebrow="Property"
+        title="Historical asking-price cuts"
+        subtitle="Explore past Australian listing reductions by state, suburb and agency. New listing collection is paused."
         logoSrc={await getOgLogo()}
       />
     ),

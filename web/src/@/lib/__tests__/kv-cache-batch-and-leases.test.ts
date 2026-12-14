@@ -47,6 +47,86 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+describe("production cache configuration", () => {
+  it.each(["[SENSITIVE]", "redis://[SENSITIVE]"])(
+    "starts without a cache when the build receives %s",
+    async (redisUrl) => {
+      process.env = {
+        ...originalEnv,
+        NODE_ENV: "production",
+        REDIS_URL: redisUrl,
+        KV_REST_API_URL: "https://cache.example.test",
+        KV_REST_API_TOKEN: "[SENSITIVE]",
+      };
+      const cache = require("../kv-cache") as CacheModule;
+      expect(cache.isCacheAvailable()).toBe(false);
+      expect(await cache.getCached("fixture")).toBeNull();
+      expect(mockIo.on).not.toHaveBeenCalled();
+    },
+  );
+
+  it("uses the configured REST cache when only the TCP URL was withheld", async () => {
+    process.env = {
+      ...originalEnv,
+      NODE_ENV: "production",
+      REDIS_URL: "[SENSITIVE]",
+      KV_REST_API_URL: "https://cache.example.test",
+      KV_REST_API_TOKEN: "test-token",
+    };
+    const cache = require("../kv-cache") as CacheModule;
+    await cache.getCached("fixture");
+    expect(mockRest.get).toHaveBeenCalledWith("fixture");
+    expect(mockIo.on).not.toHaveBeenCalled();
+  });
+
+  // The real client, not the mock: what throws is ioredis's own URL parsing.
+  describe.each([
+    ["an escaped newline suffix", "redis://default:hunter2-fixture@cache.example.test:6379\\n"],
+    ["a leading space", " redis://default:hunter2-fixture@cache.example.test:6379"],
+  ])("a REDIS_URL with %s", (_name, redisUrl) => {
+    function loadWithRealClient(env: Record<string, string>): CacheModule {
+      const actual = jest.requireActual<{ default: new (...args: unknown[]) => unknown }>("ioredis");
+      const mocked = jest.requireMock<{ default: jest.Mock }>("ioredis");
+      mocked.default.mockImplementationOnce((...args: unknown[]) => new actual.default(...args));
+      process.env = { ...originalEnv, NODE_ENV: "production", REDIS_URL: redisUrl };
+      delete process.env.KV_REST_API_URL;
+      delete process.env.KV_REST_API_TOKEN;
+      Object.assign(process.env, env);
+      const cache = require("../kv-cache") as CacheModule;
+      expect(mocked.default).toHaveBeenCalledTimes(1);
+      return cache;
+    }
+
+    function expectSecretNotLogged() {
+      const logged = JSON.stringify([
+        ...(console.error as jest.Mock).mock.calls,
+        ...(console.warn as jest.Mock).mock.calls,
+      ]);
+      expect(logged).toContain("REDIS_URL could not be parsed");
+      expect(logged).not.toContain("hunter2-fixture");
+      expect(logged).not.toContain("cache.example.test");
+    }
+
+    it("falls back to the REST cache without throwing at import", async () => {
+      const cache = loadWithRealClient({
+        KV_REST_API_URL: "https://cache.example.test",
+        KV_REST_API_TOKEN: "test-token",
+      });
+      expect(cache.isCacheAvailable()).toBe(true);
+      await cache.getCached("fixture");
+      expect(mockRest.get).toHaveBeenCalledWith("fixture");
+      expectSecretNotLogged();
+    });
+
+    it("starts without a cache when there is no REST cache either", async () => {
+      const cache = loadWithRealClient({});
+      expect(cache.isCacheAvailable()).toBe(false);
+      expect(await cache.getCached("fixture")).toBeNull();
+      expectSecretNotLogged();
+    });
+  });
+});
+
 describe.each(["redis", "upstash"] as const)("%s batched cache", (mode) => {
   function store() { return mode === "redis" ? mockIo : mockRest; }
   function pipeline() { return mode === "redis" ? mockIoPipeline : mockRestPipeline; }

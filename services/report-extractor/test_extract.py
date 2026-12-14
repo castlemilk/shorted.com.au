@@ -177,6 +177,13 @@ def test_production_run_budget_matches_terraform():
         assert extract.resolve_gemini_run_budget(120, 4, 10, 2) == (120, 4)
 
 
+def test_fleet_worker_ceiling_only_reduces_vendor_budget():
+    with _patched_env(GEMINI_MAX_RUN_WORKERS="4", SHORTED_MAX_WORKERS="2"):
+        assert extract.resolve_gemini_run_budget(10, 8, 10, 2) == (10, 2)
+    with _patched_env(GEMINI_MAX_RUN_WORKERS="1", SHORTED_MAX_WORKERS="6"):
+        assert extract.resolve_gemini_run_budget(10, 8, 10, 2) == (10, 1)
+
+
 def test_max_pages_default_is_eight():
     assert extract.DEFAULT_MAX_PAGES == 8
 

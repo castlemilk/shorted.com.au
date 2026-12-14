@@ -711,7 +711,7 @@ func runWorkers(ctx context.Context, workers, total int, queue func(*errgroup.Gr
 	counts := newTally(total)
 
 	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(workers)
+	g.SetLimit(runner.Workers(ctx, workers))
 	queueErr := queue(g, gctx, counts)
 	err := g.Wait()
 	if err == nil {

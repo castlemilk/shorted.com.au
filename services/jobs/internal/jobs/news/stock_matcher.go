@@ -11,10 +11,35 @@ import (
 
 // StockMatcher matches headline text to ASX stock codes
 type StockMatcher struct {
-	// Map of company name (lowercase) -> stock code
-	nameToCode map[string]string
+	// Lowercase aliases grouped by their first prefixBytes bytes. Built once per run.
+	byPrefix    map[string][]stockAlias
+	prefixBytes int
 	// Map of stock code (uppercase) -> company name
 	codeToName map[string]string
+}
+
+type stockAlias struct {
+	name, code string
+}
+
+func newStockMatcher(codes, aliases map[string]string) *StockMatcher {
+	// A shared prefix width lets Match look up one bucket per headline offset.
+	// Short names still have their original substring semantics.
+	width := 3
+	for name := range aliases {
+		if name != "" {
+			width = min(width, len(name))
+		}
+	}
+	m := &StockMatcher{codeToName: codes, prefixBytes: width, byPrefix: make(map[string][]stockAlias)}
+	for name, code := range aliases {
+		if name == "" {
+			continue
+		}
+		prefix := name[:width]
+		m.byPrefix[prefix] = append(m.byPrefix[prefix], stockAlias{name, code})
+	}
+	return m
 }
 
 // NewStockMatcher creates a stock matcher loaded from the database
@@ -29,10 +54,8 @@ func NewStockMatcher(ctx context.Context, db *pgxpool.Pool) (*StockMatcher, erro
 	}
 	defer rows.Close()
 
-	m := &StockMatcher{
-		nameToCode: make(map[string]string),
-		codeToName: make(map[string]string),
-	}
+	codes := make(map[string]string)
+	aliases := make(map[string]string)
 
 	for rows.Next() {
 		var code, name string
@@ -45,21 +68,21 @@ func NewStockMatcher(ctx context.Context, db *pgxpool.Pool) (*StockMatcher, erro
 			continue
 		}
 
-		m.codeToName[strings.ToUpper(code)] = name
+		codes[strings.ToUpper(code)] = name
 
 		if name != "" {
 			// Index by full name
-			m.nameToCode[strings.ToLower(name)] = code
+			aliases[strings.ToLower(name)] = code
 
 			// Index by first word of company name (e.g., "Commonwealth" -> CBA)
 			words := strings.Fields(name)
 			if len(words) > 0 && len(words[0]) > 3 {
-				m.nameToCode[strings.ToLower(words[0])] = code
+				aliases[strings.ToLower(words[0])] = code
 			}
 		}
 	}
 
-	return m, rows.Err()
+	return newStockMatcher(codes, aliases), rows.Err()
 }
 
 // Count returns the number of loaded stock codes
@@ -109,26 +132,25 @@ func (m *StockMatcher) Match(headline string) string {
 		if len(clean) < 3 || len(clean) > 5 {
 			continue
 		}
-		// Bare ticker → must be an exact UPPERCASE word in the original.
-		if clean != strings.ToUpper(clean) {
-			continue
-		}
+		// Keys are uppercase, so a case-sensitive lookup also enforces casing.
 		if _, ok := m.codeToName[clean]; ok {
 			return clean
 		}
 	}
 
-	// Second pass: look for company names in headline
+	// Look for the longest alias anywhere, taking the earliest on equal length.
+	if len(m.byPrefix) == 0 {
+		return ""
+	}
 	lowerHeadline := strings.ToLower(headline)
-	bestMatch := ""
-	bestMatchLen := 0
-
-	for name, code := range m.nameToCode {
-		if len(name) > bestMatchLen && strings.Contains(lowerHeadline, name) {
-			bestMatch = code
-			bestMatchLen = len(name)
+	var best stockAlias
+	for i := 0; i+m.prefixBytes <= len(lowerHeadline); i++ {
+		rest := lowerHeadline[i:]
+		for _, alias := range m.byPrefix[rest[:m.prefixBytes]] {
+			if len(alias.name) > len(best.name) && strings.HasPrefix(rest, alias.name) {
+				best = alias
+			}
 		}
 	}
-
-	return bestMatch
+	return best.code
 }

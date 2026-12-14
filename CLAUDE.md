@@ -879,7 +879,7 @@ recipe fields on the wire (PR-12a).
   to be one session and the after recording to be the snapshot's).
 
 - **Backtest job (PR-16a, migration 000158, `shorted strategies -mode backtest`).**
-  A VKE CronJob (`shorted-strategies-backtest`, hourly at :20, 1536Mi request and
+  A VKE CronJob (`shorted-strategies-backtest`, hourly at :20, 1120Mi request and
   3Gi limit, `vkeNative`, `clusterOnlyJobs`). It idles, exit 0 in milliseconds
   without touching the database, until a live canonical version other than v0 has
   a recipe. Each execution takes the `strategies-backtest` lease, fails any request
@@ -888,7 +888,7 @@ recipe fields on the wire (PR-12a).
   every hour), queues the ISO-week publish request of each key, and runs at most
   five requests (publish before variant) over one REPEATABLE READ, READ ONLY
   snapshot, holding the batch while an XJO or XJT row is dated on a weekend. A
-  SIGTERM (a drain, or the 3300 s deadline) instead cancels the run and requeues its
+  SIGTERM (a drain, or the 5400 s deadline) instead cancels the run and requeues its
   open requests, the one that was running included. A version or recipe the daily
   snapshot has not recorded yet is requeued by each run, and each run loads the
   whole history before it finds that out: until the daily snapshot records v1, the
@@ -1433,8 +1433,18 @@ remain specified and unbuilt).
   `bank_broker`: ATH's 58% "crowded" register was 74% a lending desk. Banks and
   brokers stay in the register sums and the lending view; their notices are
   "often" securities lending, one word, everywhere.
-- **"Withheld" is eight outcomes, reported apart.** The overview carries
+- **"Withheld" is nine outcomes, reported apart.** The overview carries
   `withheld_by_outcome`; `not_a_notice` and `fetch_error` are never "unread".
+  Seven withhold a notice (`withholdingOutcomes` in `ownership_universe.go` and
+  the web's `WITHHOLDING_OUTCOMES`, one list, pinned by `kinds.test.ts`).
+  The seventh, `unsupported_format`, is the new substantial holding regime
+  (issue #971): the notices job holds every Australian notice announced on or
+  after 2026-12-04 (`reformCommencement`, `notice_commencement.go`) and every
+  new layout it recognises, and the model reader stops at 2026-12-03
+  (`notice_direct.py`). The legacy reader reads those notices WRONG with exit 0,
+  so neither bound moves until a reader for the new forms exists; that reader
+  reopens the held backlog by listing `unsupported_format` under its own parser
+  version in `staleRereads`.
   `GetStockOwnership.withheld_listed` is "listed under" the code (a notice
   under several codes is counted under one) and is never printed beside a sum.
   `history_total` says when the 100-notice `history` is capped.
@@ -3404,6 +3414,23 @@ running deploy, as soon as that one finishes. If none ever starts,
 `cuttle gha dispatch castlemilk/shorted.com.au terraform-deploy.yml --ref main --project shorted`
 deploys `main` without another push. A deploy still waiting its turn needs
 nothing; pushing again only replaces it in the queue.
+
+### What a deploy builds and rolls
+
+- **Go binaries are compiled once, on the runner**, by `services/build-binaries.sh`
+  (the Dockerfile's `builder` stage runs the same script for a laptop build). A
+  new binary goes in that script AND in a final stage of `images.Dockerfile`.
+- **An image whose inputs did not change is not rebuilt**: `publish-images.py`
+  fingerprints each target and reuses the published image (`src-<fingerprint>`
+  tag). A Go image's inputs are read from its Dockerfile stage: keep final
+  stages to `COPY --from=binaries /out/<binary>` and named context files, or
+  the reader falls back to the whole `services/` tree (still correct, slower).
+  Put a file on top of a heavy cached layer with `COPY --link`.
+- **Terraform deploys by digest**, so a service whose image did not change gets
+  no new Cloud Run revision. The API (`shorts`) stays on its tag: its module
+  reads `SERVICE_VERSION` (the `X-Shorted-Build` header) from it. A new image
+  variable goes in the workflow's `-var` lines AND in `IMAGE_VARIABLES`
+  (`scripts/ci/release-image-digests.py`); a test holds the two together.
 
 ## Versioning
 

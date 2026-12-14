@@ -19,7 +19,7 @@
 // Run: node --test terraform/modules/cloudflare-edge/security-skip-expression.test.mjs
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const mainTf = readFileSync(new URL("./main.tf", import.meta.url), "utf8");
@@ -258,6 +258,101 @@ test("public listing pages exempt only GET and HEAD", () => {
     for (const path of ["/privacy", "/privacy/", "/terms", "/terms/", "/faq", "/faq/"]) {
       for (const method of ["GET", "HEAD"]) assert.equal(skips({ host, path, method }), true);
       for (const method of ["POST", "PUT", "PATCH", "DELETE"]) assert.equal(skips({ host, path, method }), false);
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Child sitemaps. /sitemap.xml is a sitemapindex; a crawler that reads it and
+// is then challenged on every child has no sitemap at all (each child answered
+// 403 cf-mitigated: challenge on 2026-12-02 while the index answered 200).
+// The rule names each child by exact path, and the list is held equal to the
+// web app's registry, so a new child cannot ship without its line in the rule
+// and a line cannot outlive the child it was written for.
+// ---------------------------------------------------------------------------
+
+const WEB_ROOT = new URL("../../../web/src/", import.meta.url);
+
+function registeredSitemapChildren() {
+  const source = readFileSync(new URL("@/lib/seo/sitemap-xml.ts", WEB_ROOT), "utf8");
+  const registry = source.match(/export const SITEMAP_CHILDREN = \[([^\]]*)\] as const;/);
+  assert.ok(registry, "SITEMAP_CHILDREN should be a literal array in sitemap-xml.ts");
+  const names = [...registry[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  assert.ok(names.length > 0, "SITEMAP_CHILDREN should not be empty");
+  return names.map((name) => `/${name}`).sort();
+}
+
+function sitemapChildRouteDirs() {
+  return readdirSync(new URL("app/", WEB_ROOT), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && /^sitemap-.+\.xml$/.test(entry.name))
+    .map((entry) => `/${entry.name}`)
+    .sort();
+}
+
+const skipExpression = skipExpressionForDescription(SKIP_RULE_DESCRIPTION_PREFIX);
+
+// Every string literal in the rule that mentions a sitemap, whatever operator
+// it sits under.
+const sitemapLiterals = tokenize(skipExpression)
+  .filter((token) => token.type === "string" && token.value.includes("sitemap"))
+  .map((token) => token.value)
+  .sort();
+
+test("the skipped child sitemaps are exactly the web app's registered children", () => {
+  const registered = registeredSitemapChildren();
+  assert.deepEqual(sitemapChildRouteDirs(), registered, "registry and route directories disagree");
+  assert.deepEqual(
+    sitemapLiterals,
+    ["/sitemap.xml", ...registered].sort(),
+    "the SBFM skip rule and SITEMAP_CHILDREN disagree: add or remove the child's line in main.tf",
+  );
+});
+
+test("sitemaps are matched by exact path, never by prefix or substring", () => {
+  for (const literal of sitemapLiterals) {
+    assert.match(
+      skipExpression,
+      new RegExp(`http\\.request\\.uri\\.path eq "${literal.replaceAll(".", "\\.")}"`),
+      `${literal} must be an exact path match`,
+    );
+  }
+  assert.doesNotMatch(skipExpression, /(starts_with|ends_with|contains|matches|wildcard)[^\n]*sitemap/);
+});
+
+test("each child sitemap is skipped on GET and HEAD only, on the frontend hosts only", () => {
+  for (const path of registeredSitemapChildren()) {
+    for (const host of FRONTEND_HOSTS) {
+      for (const method of ["GET", "HEAD"]) {
+        assert.equal(skips({ host, path, method }), true, `${method} ${path}`);
+      }
+      for (const method of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+        assert.equal(skips({ host, path, method }), false, `${method} ${path}`);
+      }
+    }
+    for (const host of ["api.shorted.com.au", "evil.example.com"]) {
+      assert.equal(skips({ host, path }), false, `${host}${path}`);
+    }
+  }
+});
+
+test("no sitemap lookalike gains the skip", () => {
+  for (const path of [
+    "/sitemap-core.xml/",
+    "/sitemap-core.xml.bak",
+    "/sitemap-core",
+    "/sitemap-core.XML",
+    "/sitemap-admin.xml",
+    "/sitemap-0.xml",
+    "/sitemap-.xml",
+    "/sitemap",
+    "/sitemap/",
+    "/sitemap.xml/",
+    "/admin/sitemap-core.xml",
+    "/api/sitemap-core.xml",
+    "//sitemap-core.xml",
+  ]) {
+    for (const host of FRONTEND_HOSTS) {
+      assert.equal(skips({ host, path }), false, path);
     }
   }
 });

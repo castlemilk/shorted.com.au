@@ -61,7 +61,7 @@ describe("ShortInterestSummary", () => {
     const bare = render(<ShortInterestSummary {...props} variant="bare" />);
     expect(bare.container.textContent).toBe(cardText);
     expect(cardText).toContain(
-      "BHP Group (ASX:BHP) has 1.58% of its shares on issue reported as short positions as of 2 Oct 2026, or about 80,000,000 shares.",
+      "BHP Group (ASX:BHP) has 1.58% of its shares on issue reported as short positions as of 2 Oct 2026, or 80,000,000 shares.",
     );
     expect(cardText).toContain("Over the past 30 days that figure has risen 0.42 percentage points");
   });
@@ -79,7 +79,7 @@ describe("ShortInterestSummary", () => {
       />,
     );
     expect(container.textContent).toContain(
-      "Arcadia Minerals (ASX:ANT) has <0.01% of its shares on issue reported as short positions as of 2 Oct 2026, or about 164 shares.",
+      "Arcadia Minerals (ASX:ANT) has <0.01% of its shares on issue reported as short positions as of 2 Oct 2026, or 164 shares.",
     );
     expect(container.textContent).not.toContain("0.00%");
   });
@@ -87,7 +87,7 @@ describe("ShortInterestSummary", () => {
   it("says there is no reportable position for a true zero", () => {
     const { container } = render(<ShortInterestSummary {...props} shortPct={0} shortPositions={0} />);
     expect(container.textContent).toContain(
-      "BHP Group (ASX:BHP) has no reportable short positions as of 2 Oct 2026.",
+      "BHP Group (ASX:BHP) had no reportable short positions as of 2 Oct 2026.",
     );
   });
 });

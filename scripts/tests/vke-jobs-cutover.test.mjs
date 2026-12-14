@@ -217,22 +217,19 @@ test("every scheduler monitor names a Cloud Scheduler trigger Terraform defines"
   for (const n of names) assert.match(tf, new RegExp(`name\\s+=\\s+"${n}"`), `scheduler "${n}" not found in Terraform`);
 });
 
-test("only the strategies backtest pins its pod to the core-large node pool", () => {
-  // 2026-11-07: a ~2.5 GiB run on a 4 GB `core` node took it NotReady for 17
-  // minutes. The backtest pins itself to core-large; no other job may pin a node.
-  const backtest = chartJobBlock("shorted-strategies-backtest");
-  assert.match(
-    backtest,
-    /^ {4}nodeSelector:\s*\{\s*"?vke\.vultr\.com\/node-pool"?:\s*core-large\s*\}\s*$/m,
-    "shorted-strategies-backtest must set nodeSelector vke.vultr.com/node-pool: core-large",
-  );
+const largeWorkerJobs = ["shorted-ownership", "shorted-strategies-backtest"];
+
+test("only ownership and the strategies backtest require core-large workers", () => {
   for (const name of chartJobs()) {
-    if (name === "shorted-strategies-backtest") continue;
-    assert.doesNotMatch(chartJobBlock(name), /^ {4}nodeSelector:/m, `CronJob "${name}" must not set nodeSelector`);
+    if (largeWorkerJobs.includes(name)) {
+      assert.match(chartJobBlock(name), /^ {4}nodeSelector:\s*\{\s*"?vke\.vultr\.com\/node-pool"?:\s*core-large\s*\}\s*$/m, name);
+    } else {
+      assert.doesNotMatch(chartJobBlock(name), /^ {4}nodeSelector:/m, name);
+    }
   }
 });
 
-test("helm renders the backtest nodeSelector onto its pod spec and no other CronJob", (t) => {
+test("helm renders the core-large selector onto both designated pod specs", (t) => {
   const helm = spawnSync("helm", ["template", "x", join(repoRoot, "deploy/kubernetes/jobs/chart")], {
     encoding: "utf8",
   });
@@ -244,9 +241,10 @@ test("helm renders the backtest nodeSelector onto its pod spec and no other Cron
   for (const doc of docs) {
     const name = doc.match(/^ {2}name: (\S+)$/m)[1];
     // Pod-spec level is ten spaces deep in the rendered template.
-    if (/^ {10}nodeSelector:/m.test(doc)) pinned.push(name);
+    if (/^ {10}nodeSelector:/m.test(doc)) {
+      assert.match(doc, /^ {10}nodeSelector:\n {12}vke\.vultr\.com\/node-pool: core-large$/m, name);
+      pinned.push(name);
+    }
   }
-  assert.deepEqual(pinned, ["shorted-strategies-backtest"]);
-  const backtest = docs.find((d) => /^ {2}name: shorted-strategies-backtest$/m.test(d));
-  assert.match(backtest, /^ {10}nodeSelector:\n {12}vke\.vultr\.com\/node-pool: core-large$/m);
+  assert.deepEqual(pinned.sort(), largeWorkerJobs);
 });

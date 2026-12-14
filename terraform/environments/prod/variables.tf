@@ -25,7 +25,7 @@ variable "house_price_collector_image" {
 variable "house_price_collector_official_max_failures" {
   description = "Maximum official housing sources that may fail before the collector job exits non-zero"
   type        = number
-  default     = 15
+  default     = 0
 
   validation {
     condition = (

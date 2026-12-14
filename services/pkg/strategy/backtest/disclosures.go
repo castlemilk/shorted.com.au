@@ -48,18 +48,14 @@ func Disclose(in Inputs, s spec.Spec, r spec.Recipe, liveFrom civil.Date, paper 
 	if err != nil {
 		return Disclosures{}, Result{}, err
 	}
-	base, err := simulate(p)
+	base, sensitivity, err := simulateSensitivities(in, s, r, p)
 	if err != nil {
 		return Disclosures{}, Result{}, err
 	}
 	if len(base.Sessions) == 0 {
 		return Disclosures{}, Result{}, fmt.Errorf("backtest: the run recorded no sessions")
 	}
-	var d Disclosures
-	d.Sensitivity, err = sensitivitiesOf(in, s, r, p, base)
-	if err != nil {
-		return Disclosures{}, Result{}, err
-	}
+	d := Disclosures{Sensitivity: sensitivity}
 	// The report set is built once and shared by the coverage and the reference.
 	rs, err := newReportSet(in, s)
 	if err != nil {

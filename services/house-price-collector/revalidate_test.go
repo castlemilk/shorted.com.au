@@ -132,7 +132,7 @@ func TestCrawlFinalizeSendsTheCrawlScope(t *testing.T) {
 	assertCrawlScope(t, captureRevalidate(t, func() { ops.revalidate("crawl-finalize") }))
 }
 
-// The housing tag is sent from exactly one place: refresh(), the official data
+// The housing tag is sent from exactly one place: refreshWithViews(), the official data
 // refresh. Every other path in this package that writes housing data is a crawl
 // write and must use pingCrawlRevalidate. A function value passed rather than
 // called (finalizeOps.revalidate) is a reference too, so both are counted.
@@ -164,8 +164,8 @@ func TestOnlyRefreshSendsTheHousingTag(t *testing.T) {
 			})
 		}
 	}
-	if len(refs) != 1 || !strings.HasPrefix(refs[0], "refresh ") {
-		t.Fatalf("pingRevalidate (the housing tag) is referenced from %v; want refresh() alone. "+
+	if len(refs) != 1 || !strings.HasPrefix(refs[0], "refreshWithViews ") {
+		t.Fatalf("pingRevalidate (the housing tag) is referenced from %v; want refreshWithViews() alone. "+
 			"A crawl write uses pingCrawlRevalidate.", refs)
 	}
 }

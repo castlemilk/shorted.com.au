@@ -48,7 +48,7 @@ describe("robots.txt strategy private paths", () => {
 
   it("disallows exactly the three private strategy paths", () => {
     const strategyDisallows = [
-      ...new Set(disallows.filter((p) => p.startsWith("/strategies"))),
+      ...new Set(disallows.filter((p) => p.startsWith("/strategies") && !p.includes("?"))),
     ].sort();
     expect(strategyDisallows).toEqual(EXPECTED_PRIVATE_STRATEGY_PATHS);
   });

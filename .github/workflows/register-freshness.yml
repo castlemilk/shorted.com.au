@@ -7,10 +7,8 @@
 #
 # Alarms, each for a failure that is otherwise SILENT:
 #
-#   aph-waf              a 403 means APH may have revoked the no-User-Agent
-#                        posture the crawl depends on. NEVER work around this by
-#                        spoofing a browser UA — that is WAF evasion. Re-probe by
-#                        hand and, if it is genuinely revoked, stop crawling.
+#   aph-waf              APH declined a document request. Stop the crawl and
+#                        check access with the publisher.
 #   aph-staleness        listing not read for 28 days = the crawl stopped.
 #                        The register crawl modes are OPERATOR-RUN and never
 #                        scheduled (see the influence-collector module header),
@@ -51,7 +49,10 @@ permissions:
 
 env:
   GCP_PROJECT_ID: rosy-clover-477102-t5
-  JOB_NAME: influence-collector
+  # Dedicated sentinel job (module.shorted_job_register_freshness), separate
+  # from the monthly `influence-collector` ingest so staleness verdicts never
+  # surface as a failed monthly ingest.
+  JOB_NAME: shorted-register-freshness
   JOB_REGION: australia-southeast2
 
 jobs:
@@ -73,7 +74,6 @@ jobs:
           gcloud run jobs execute "$JOB_NAME" \
             --project "$GCP_PROJECT_ID" \
             --region "$JOB_REGION" \
-            --args="influence,-mode,register-freshness" \
             --wait
 
       # Pull the report out of Cloud Logging and into the step log, so

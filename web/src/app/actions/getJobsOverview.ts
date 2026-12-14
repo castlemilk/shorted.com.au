@@ -41,7 +41,7 @@ export interface JobStatus {
   // "job" = Cloud Run Job, "service" = Cloud Scheduler-triggered HTTP service,
   // "rig" = Mac-based residential housing crawl (self-reported via crawl_run_status,
   // migration 000089 — jobmonitor is GCP-only and can't see an off-Cloud-Run job).
-  type: "job" | "service" | "rig";
+  type: "job" | "service" | "rig" | "scheduler";
   /** Cloud Run region ("" for rig/service rows). */
   region?: string;
   schedule: string;
@@ -80,11 +80,17 @@ export interface JobsOverview {
   stale: boolean;
   /** true if the request failed entirely (auth/network) */
   errored: boolean;
+  /** true if one source failed while other job rows remain available. */
+  incomplete: boolean;
+  /** Fixed, source-safe explanations for incomplete data. */
+  notes: string[];
 }
 
 interface JobsResponse {
   jobs?: JobStatus[];
   stale?: boolean;
+  incomplete?: boolean;
+  notes?: string[];
 }
 
 // Internal service secret for admin endpoints (same var used by subscription.ts).
@@ -128,9 +134,11 @@ export const getJobsOverview = cache(async (): Promise<JobsOverview> => {
       jobs: data.jobs ?? [],
       stale: data.stale ?? false,
       errored: false,
+      incomplete: data.incomplete ?? false,
+      notes: data.notes ?? [],
     };
   } catch (err) {
     console.error("Failed to get jobs overview:", err);
-    return { jobs: [], stale: false, errored: true };
+    return { jobs: [], stale: false, errored: true, incomplete: false, notes: [] };
   }
 });

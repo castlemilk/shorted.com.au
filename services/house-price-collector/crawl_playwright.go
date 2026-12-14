@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
+	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -11,83 +14,163 @@ import (
 	"github.com/mxschmitt/playwright-go"
 )
 
-// crawl_playwright.go is the SELF-LAUNCHED real-browser FETCH for the Tier-3
-// crawl: it launches its OWN headed, persistent-profile Chromium via playwright-go.
-// This is the native/launchd FALLBACK path (used when CRAWL_CDP_URL is NOT set).
-// The primary, "option (b)" path is crawl_cdp.go, which instead drives the HOST
-// macOS Chrome over CDP — empirically the only client that survives
-// realestate.com.au's Kasada and domain.com.au's Akamai from a residential IP
-// (headless Chromium and chromedp are both detected and blocked/poisoned).
-//
-// Persistence is the whole point of this fallback: the user-data-dir
-// (CRAWL_PROFILE_DIR) lets the Kasada clearance cookie survive across runs, so a
-// warm profile rarely re-triggers the JS challenge. We reuse ONE browser context
-// for the whole run and open a fresh page per suburb — the SAME fetch/settle logic
-// (fetchInContext, below) that the CDP fetcher reuses.
-//
-// This file is compiled everywhere but only does real work when the Playwright
-// driver + chromium browser are present. We NEVER call playwright.Install() here —
-// that would download browsers at runtime. A missing driver yields a clear error
-// so runCrawl can fail non-fatally and tests can verify the build without any
-// browser.
+// The collector owns one headless Chromium process. Each fetch uses a new
+// context, with no browser profile, reusable clearance or signing into a page.
+// Source extractors read the HTML and embedded data. Publisher scripts do not
+// need to run, including scripts that attempt to resolve a challenge.
+const settleCap = 12 * time.Second // legacy CDP tests use fetchInContext
 
-// realistic, current desktop Chrome on Windows UA (matches the headed Chromium we
-// launch closely enough to avoid trivial UA/engine mismatch heuristics).
-const crawlUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+var errPublisherAccessDenied = errors.New("publisher access denied")
+var errCrawlBrowserUnavailable = errors.New("bundled Playwright Chromium unavailable")
 
-// settleCap bounds the post-navigation "network idle" settle wait. Kasada/Akamai
-// pages keep beacons alive, so networkidle often never fires — we tolerate the
-// timeout and return whatever DOM we have.
-const settleCap = 12 * time.Second
-
-// playwrightFetcher is a headed, persistent-context Chromium fetcher. It is NOT
-// safe for concurrent fetches (one shared context); the crawl loop is serial by
-// design (heavy human-like pacing), so a mutex is sufficient belt-and-braces.
 type playwrightFetcher struct {
 	pw      *playwright.Playwright
-	ctx     playwright.BrowserContext
+	browser playwright.Browser
 	cfg     crawlConfig
+	denied  map[string]error
 	mu      sync.Mutex
 	closeMu sync.Once
 }
 
-// newPlaywrightFetcher starts the Playwright driver (already installed in the
-// image) and launches a headed, persistent Chromium context with an AU locale /
-// timezone, a realistic UA and a 1440x900 viewport. Returns a clear error if the
-// driver or browser is missing (so the build is verifiable without browsers).
 func newPlaywrightFetcher(cfg crawlConfig) (*playwrightFetcher, error) {
 	pw, err := playwright.Run(crawlDriverRunOptions())
 	if err != nil {
-		return nil, fmt.Errorf("playwright driver/browsers unavailable (not installed in this environment — expected only inside Dockerfile.crawl): %w: %w", errPlaywrightDriverMissing, err)
+		return nil, fmt.Errorf("playwright driver unavailable: %w: %w", errPlaywrightDriverMissing, err)
 	}
-
-	bctx, err := pw.Chromium.LaunchPersistentContext(cfg.profileDir, playwright.BrowserTypeLaunchPersistentContextOptions{
-		Headless:   new(false), // headed: the only posture Kasada/Akamai don't block from a residential IP
-		Locale:     new("en-AU"),
-		TimezoneId: new("Australia/Sydney"),
-		UserAgent:  new(crawlUserAgent),
-		Viewport:   &playwright.Size{Width: 1440, Height: 900},
-		Args: []string{
-			// reduce the most obvious automation tells without faking a headless flag
-			"--disable-blink-features=AutomationControlled",
-		},
-	})
+	browser, err := pw.Chromium.Launch(playwright.BrowserTypeLaunchOptions{Headless: new(true)})
 	if err != nil {
 		_ = pw.Stop()
-		return nil, fmt.Errorf("launch headed persistent chromium (profile=%s): %w", cfg.profileDir, err)
+		return nil, fmt.Errorf("%w; install the matching Playwright headless shell: %w", errCrawlBrowserUnavailable, err)
 	}
-
-	return &playwrightFetcher{pw: pw, ctx: bctx, cfg: cfg}, nil
+	return &playwrightFetcher{pw: pw, browser: browser, cfg: cfg, denied: make(map[string]error)}, nil
 }
 
-// fetch navigates to url in a fresh page on the shared persistent context, waits
-// for DOMContentLoaded then a bounded network-idle settle, and returns the fully
-// rendered DOM plus the final URL. Everything is bounded by the page timeout and
-// the caller's context; it never hangs.
-func (f *playwrightFetcher) fetch(ctx context.Context, url string) ([]byte, string, error) {
+func (f *playwrightFetcher) fetch(ctx context.Context, rawURL string) ([]byte, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return fetchInContext(ctx, f.ctx, f.cfg, url)
+	if err := ctx.Err(); err != nil {
+		return nil, "", err
+	}
+
+	target, err := url.Parse(rawURL)
+	if err != nil || target.Host == "" || target.User != nil ||
+		(target.Scheme != "http" && target.Scheme != "https") {
+		return nil, "", errors.New("crawl requires a valid HTTP(S) publisher URL")
+	}
+	host := strings.ToLower(target.Host)
+	if denied := f.denied[host]; denied != nil {
+		return nil, "", denied
+	}
+	if restrictedConsumerPublisher(target.Hostname()) {
+		return nil, "", f.deny(host, "consumer-site conditions prohibit automated collection; a licensed source is required")
+	}
+
+	bctx, err := f.browser.NewContext(playwright.BrowserNewContextOptions{
+		JavaScriptEnabled: new(false),
+		Locale:            new("en-AU"),
+		TimezoneId:        new("Australia/Sydney"),
+	})
+	if err != nil {
+		return nil, "", fmt.Errorf("new isolated browser context: %w", err)
+	}
+	defer func() { _ = bctx.Close() }()
+
+	page, err := bctx.NewPage()
+	if err != nil {
+		return nil, "", fmt.Errorf("new page: %w", err)
+	}
+	if err := blockPublisherHosts(bctx, page, restrictedConsumerHosts); err != nil {
+		return nil, "", fmt.Errorf("apply browser request policy: %w", err)
+	}
+	timeout := f.cfg.fetchTimeout
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < timeout {
+		timeout = time.Until(deadline)
+	}
+	if timeout <= 0 {
+		return nil, "", context.DeadlineExceeded
+	}
+	response, err := page.Goto(rawURL, playwright.PageGotoOptions{
+		WaitUntil: playwright.WaitUntilStateDomcontentloaded,
+		Timeout:   new(float64(timeout) / float64(time.Millisecond)),
+	})
+	if err != nil {
+		if isBlockError(err) {
+			return nil, page.URL(), f.deny(host, "navigation denied")
+		}
+		return nil, "", fmt.Errorf("navigate to publisher: %w", err)
+	}
+	finalURL := page.URL()
+	if response == nil {
+		return nil, finalURL, errors.New("publisher returned no main document response")
+	}
+	status := response.Status()
+	switch status {
+	case 401, 403, 407, 429, 451:
+		return nil, finalURL, f.deny(host, fmt.Sprintf("HTTP %d", status))
+	}
+	if value, _ := response.HeaderValue("cf-mitigated"); strings.EqualFold(value, "challenge") {
+		return nil, finalURL, f.deny(host, "challenge response")
+	}
+	html, err := page.Content()
+	if err != nil {
+		return nil, finalURL, fmt.Errorf("content: %w", err)
+	}
+	if looksBlocked([]byte(html), finalURL) {
+		return nil, finalURL, f.deny(host, "challenge or access-denied document")
+	}
+	if status < 200 || status >= 300 {
+		return nil, finalURL, fmt.Errorf("publisher HTTP %d", status)
+	}
+	return []byte(html), finalURL, nil
+}
+
+// These are the exact consumer hosts used by the listings and property
+// extractors, including the consumer address-suggestion endpoint. The
+// published REA Group and Domain conditions restrict automated collection:
+// https://about.realestate.com.au/terms-use/
+// https://www.domain.com.au/group/conditions-of-use/
+// Licensed API hosts have separate terms; this is not a suffix wildcard.
+var restrictedConsumerHosts = []string{
+	"realestate.com.au", "www.realestate.com.au", "suggest.realestate.com.au",
+	"domain.com.au", "www.domain.com.au", "property.com.au", "www.property.com.au",
+}
+
+func restrictedConsumerPublisher(host string) bool {
+	return slices.Contains(restrictedConsumerHosts, strings.ToLower(strings.TrimSuffix(host, ".")))
+}
+
+func blockPublisherHosts(bctx playwright.BrowserContext, page playwright.Page, hosts []string) error {
+	// Use the Chromium network stack on the collector-owned page so the
+	// restriction also applies after redirects. Playwright route handlers
+	// see only the first URL of a redirect chain.
+	session, err := bctx.NewCDPSession(page)
+	if err != nil {
+		return err
+	}
+	patterns := make([]map[string]string, 0, 4*len(hosts))
+	for _, host := range hosts {
+		for _, authority := range []string{host, host + ":*", host + ".", host + ".:*"} {
+			patterns = append(patterns, map[string]string{"urlPattern": "*://" + authority + "/*"})
+		}
+	}
+	session.On("Fetch.requestPaused", func(event map[string]any) {
+		// Send asynchronously so the Playwright event receiver can process
+		// the command reply. A paused request never continues on an error.
+		go func() {
+			_, _ = session.Send("Fetch.failRequest", map[string]any{
+				"requestId": event["requestId"], "errorReason": "BlockedByClient",
+			})
+		}()
+	})
+	_, err = session.Send("Fetch.enable", map[string]any{"patterns": patterns})
+	return err
+}
+
+func (f *playwrightFetcher) deny(host, reason string) error {
+	err := fmt.Errorf("%w at %s (%s); no further requests to this publisher in this run", errPublisherAccessDenied, host, reason)
+	f.denied[host] = err
+	log.Printf("[crawl] %v", err)
+	return err
 }
 
 // fetchInContext is the SHARED page-fetch/settle logic used by BOTH browser
@@ -134,11 +217,14 @@ func fetchInContext(ctx context.Context, bctx playwright.BrowserContext, cfg cra
 	return []byte(html), page.URL(), nil
 }
 
-// Close tears down the browser context and the driver. Idempotent.
+// Close tears down the owned browser process and driver once. Serialize
+// teardown with an in-flight page so its context can close first.
 func (f *playwrightFetcher) Close() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.closeMu.Do(func() {
-		if f.ctx != nil {
-			_ = f.ctx.Close()
+		if f.browser != nil {
+			_ = f.browser.Close()
 		}
 		if f.pw != nil {
 			_ = f.pw.Stop()
@@ -159,7 +245,7 @@ func isBlockError(err error) bool {
 	}
 	// A gateway-reported block/poison, and a lost warm-Chrome clearance, both
 	// back off the per-site circuit breaker (repeated needs_rewarm → exit-3 rewarm).
-	if errors.Is(err, errGatewayBlocked) || errors.Is(err, errGatewayNeedsRewarm) {
+	if errors.Is(err, errPublisherAccessDenied) || errors.Is(err, errGatewayBlocked) || errors.Is(err, errGatewayNeedsRewarm) {
 		return true
 	}
 	msg := strings.ToLower(err.Error())
@@ -182,6 +268,8 @@ func isBlockError(err error) bool {
 // challenge/denied interstitial markers; a genuine block is also caught downstream
 // by "no listings/medians extracted".
 var blockMarkers = []string{
+	`"status":"kpsdk_init"`,
+	"challenge-platform/",
 	"px-captcha",
 	"/_incapsula_",
 	"access denied",

@@ -48,7 +48,7 @@ public interface DirectorTradeOrBuilder extends
 
   /**
    * <pre>
-   * 'buy', 'sell', 'exercise_options'
+   * 'buy', 'sell', 'exercise_options', or 'other'
    * </pre>
    *
    * <code>string trade_type = 4 [json_name = "tradeType"];</code>
@@ -57,7 +57,7 @@ public interface DirectorTradeOrBuilder extends
   java.lang.String getTradeType();
   /**
    * <pre>
-   * 'buy', 'sell', 'exercise_options'
+   * 'buy', 'sell', 'exercise_options', or 'other'
    * </pre>
    *
    * <code>string trade_type = 4 [json_name = "tradeType"];</code>
@@ -67,6 +67,10 @@ public interface DirectorTradeOrBuilder extends
       getTradeTypeBytes();
 
   /**
+   * <pre>
+   * quantity of the disclosed security
+   * </pre>
+   *
    * <code>int64 shares_traded = 5 [json_name = "sharesTraded"];</code>
    * @return The sharesTraded.
    */
@@ -115,4 +119,46 @@ public interface DirectorTradeOrBuilder extends
    */
   com.google.protobuf.ByteString
       getAnnouncementUrlBytes();
+
+  /**
+   * <code>string security_class = 10 [json_name = "securityClass"];</code>
+   * @return The securityClass.
+   */
+  java.lang.String getSecurityClass();
+  /**
+   * <code>string security_class = 10 [json_name = "securityClass"];</code>
+   * @return The bytes for securityClass.
+   */
+  com.google.protobuf.ByteString
+      getSecurityClassBytes();
+
+  /**
+   * <code>string change_description = 11 [json_name = "changeDescription"];</code>
+   * @return The changeDescription.
+   */
+  java.lang.String getChangeDescription();
+  /**
+   * <code>string change_description = 11 [json_name = "changeDescription"];</code>
+   * @return The bytes for changeDescription.
+   */
+  com.google.protobuf.ByteString
+      getChangeDescriptionBytes();
+
+  /**
+   * <code>string filing_id = 12 [json_name = "filingId"];</code>
+   * @return The filingId.
+   */
+  java.lang.String getFilingId();
+  /**
+   * <code>string filing_id = 12 [json_name = "filingId"];</code>
+   * @return The bytes for filingId.
+   */
+  com.google.protobuf.ByteString
+      getFilingIdBytes();
+
+  /**
+   * <code>int32 form_page = 13 [json_name = "formPage"];</code>
+   * @return The formPage.
+   */
+  int getFormPage();
 }

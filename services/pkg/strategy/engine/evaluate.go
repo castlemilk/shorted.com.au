@@ -179,6 +179,33 @@ func EvaluateWithEnv(strategy Strategy, cands []Candidate, env *Env) []Pick {
 	return picks
 }
 
+// IsTriggered reports whether EvaluateOne would return a triggered pick.
+// Both ladder versions require every core rule to pass. A backtest screening
+// its universe can stop at a failed or unknown core rule without scoring a pick.
+func IsTriggered(strategy Strategy, c Candidate, env *Env) bool {
+	if env == nil {
+		env = &evalEnv{}
+	}
+	hasStockCore := false
+	for _, rule := range strategy.Rules {
+		if !rule.Core {
+			continue
+		}
+		if evaluateRule(rule.ID, &c, env).Status != RulePass {
+			return false
+		}
+		if rule.ID != RuleRegime {
+			hasStockCore = true
+		}
+	}
+	if hasStockCore {
+		return true
+	}
+	// Without a stock-specific core rule, an optional rule decides pick eligibility.
+	pick, ok := EvaluateOne(strategy, c, env)
+	return ok && pick.Status == StatusTriggered
+}
+
 // EvaluateOne runs every rule of strategy against one candidate: the body of
 // the Evaluate loop. The Pick has no rank (0). ok reports whether the stock is
 // a pick at all, that is whether a stock-specific rule passed; the market

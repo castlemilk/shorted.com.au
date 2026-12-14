@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { Suspense } from "react";
-import { Sparkles } from "lucide-react";
+import { Bell, Sparkles } from "lucide-react";
+import { type DailyShortPoint } from "~/app/actions/getDailyShortSeries";
 import { getStockDetails } from "~/app/actions/getStockDetails";
 import { Badge } from "~/@/components/ui/badge";
 import { CompanyLogo } from "~/@/components/ui/company-logo";
@@ -7,6 +9,7 @@ import { Skeleton } from "~/@/components/ui/skeleton";
 import { cleanCompanyName } from "~/@/lib/company-name";
 import { industryLabel } from "~/@/lib/industry-placeholder";
 import { formatAsOfDate } from "~/@/lib/stocks/as-of-date";
+import { comparisonNote, type ComparisonReason } from "~/@/lib/stocks/short-comparison";
 import { shortPercentFigure } from "~/@/lib/stocks/short-percent";
 import { formatNumber } from "~/@/lib/utils";
 import { type Stock, type StockDetails } from "~/gen/stocks/v1alpha1/stocks_pb";
@@ -49,8 +52,10 @@ export interface StockHeaderProps {
   stock: Stock;
   /** Change in the short percentage over 30 days, in percentage points. Null when unknown. */
   change30d: number | null;
+  withheld30d?: ComparisonReason;
   /** The ASIC report date the figures are as of. Null when unknown. */
   asOf: Date | null;
+  observation?: DailyShortPoint;
 }
 
 /**
@@ -62,17 +67,16 @@ export interface StockHeaderProps {
  * CompanyLogo, so nothing here puts Connect-RPC in a client bundle. Keep it
  * free of "use client" and of any @connectrpc/connect import of its own.
  *
- * A missing value is left out, never stood in for by "undefined", a
- * placeholder dash or a zero. The API sends a figure it does not hold as 0 (a
- * proto3 number has no unset), so "Shares on issue" is drawn only when it is
- * above 0, and "Reported shorts" only when it is above 0 or the short
- * percentage is itself 0, a true zero.
+ * Counts come from the dated historical observation, whose API retains
+ * integer precision. A missing count is left out.
  */
 export function StockHeader({
   stockCode,
   stock,
   change30d,
+  withheld30d,
   asOf,
+  observation,
 }: StockHeaderProps) {
   // The backend title-caser mangles ticker acronyms ("BHP GROUP LIMITED" would
   // read "Bhp Group"); repair at display time. See lib/company-name.ts.
@@ -80,10 +84,8 @@ export function StockHeader({
   // The ASX's "Not Applic" of an ETF or a trust is a placeholder, not an
   // industry: it gets no badge, as an empty one does not.
   const industry = industryLabel(stock.industry);
-  const sharesOnIssue = stock.totalProductInIssue ?? 0;
-  const reportedShorts = stock.reportedShortPositions ?? 0;
-  const showSharesOnIssue = sharesOnIssue > 0;
-  const showReportedShorts = reportedShorts > 0 || stock.percentageShorted === 0;
+  const { totalProductInIssue, reportedShortPositions } = observation ?? {};
+  const pct = observation?.pct ?? (stock.percentageShorted > 0 ? stock.percentageShorted : undefined);
   const change =
     change30d !== null && Number.isFinite(change30d)
       ? describeChange(change30d)
@@ -113,18 +115,35 @@ export function StockHeader({
         </div>
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 font-mono text-sm font-semibold leading-4">
-              {stockCode}
-            </span>
-            {industry ? (
-              <Badge
-                variant="outline"
-                title={industry}
-                className="min-w-0 py-0 text-[10px] leading-4"
-              >
-                <span className="truncate">{industry}</span>
-              </Badge>
-            ) : null}
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 font-mono text-sm font-semibold leading-4">
+                {stockCode}
+              </span>
+              {industry ? (
+                <Badge
+                  variant="outline"
+                  title={industry}
+                  className="min-w-0 py-0 text-[10px] leading-4"
+                >
+                  <span className="truncate">{industry}</span>
+                </Badge>
+              ) : null}
+            </div>
+            <Link
+              href={`/alerts?stock=${encodeURIComponent(stockCode)}&threshold=${encodeURIComponent(
+                String(
+                  pct !== undefined && pct > 0
+                    ? Math.min(95, Math.ceil(pct + 1))
+                    : 5,
+                ),
+              )}`}
+              prefetch={false}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/70 bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary"
+              title={`Set a short-interest alert for ${stockCode}`}
+            >
+              <Bell className="h-2.5 w-2.5" aria-hidden="true" />
+              Alert
+            </Link>
           </div>
           {/* h2: the page's h1 is the sr-only crawler summary in page.tsx */}
           <h2
@@ -144,9 +163,7 @@ export function StockHeader({
         <div className="row-span-2">
           <dt className={LABEL}>Short interest</dt>
           <dd className="font-mono text-2xl font-bold leading-none tabular-nums">
-            {/* "<0.01%" for a position too small to state; "0.00%" only for
-                a true zero (an absent field is one: protojson drops a zero). */}
-            {shortPercentFigure(stock.percentageShorted) ?? "0.00%"}
+            {shortPercentFigure(pct) ?? (pct === 0 ? "0.00%" : "Unavailable")}
           </dd>
           {change ? (
             <dd
@@ -155,6 +172,10 @@ export function StockHeader({
             >
               {/* The sign says which way it went; the arrow only shows it. */}
               <span aria-hidden="true">{change.arrow}</span> {change.text} 30d
+            </dd>
+          ) : withheld30d ? (
+            <dd className="max-w-40 text-xs text-muted-foreground">
+              {comparisonNote(withheld30d, "30-day")}
             </dd>
           ) : null}
           {asOf ? (
@@ -167,17 +188,21 @@ export function StockHeader({
           ) : null}
         </div>
 
-        {showReportedShorts ? (
+        {reportedShortPositions !== undefined ? (
           <div>
             <dt className={LABEL}>Reported shorts</dt>
-            <dd className={FIGURE}>{formatNumber(reportedShorts)}</dd>
+            <dd className={FIGURE} title={reportedShortPositions.toLocaleString("en-AU")}>
+              {formatNumber(reportedShortPositions)}
+            </dd>
           </div>
         ) : null}
 
-        {showSharesOnIssue ? (
+        {totalProductInIssue !== undefined ? (
           <div>
             <dt className={LABEL}>Shares on issue</dt>
-            <dd className={FIGURE}>{formatNumber(sharesOnIssue, 3)}</dd>
+            <dd className={FIGURE} title={totalProductInIssue.toLocaleString("en-AU")}>
+              {formatNumber(totalProductInIssue, 3)}
+            </dd>
           </div>
         ) : null}
       </dl>

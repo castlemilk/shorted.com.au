@@ -23,7 +23,8 @@ const substantialHeadlineSQL = `a.headline ILIKE '%substantial%'
     OR a.headline ILIKE '%change in substantial holding%'
     OR a.headline ILIKE '%ceasing to be a substantial holder%'
     OR a.headline ILIKE '%change of interests of substantial%'
-    OR a.headline ILIKE '%initial substantial holder%')`
+    OR a.headline ILIKE '%initial substantial holder%'
+    OR a.headline ILIKE '%substantial holding notice%')`
 
 // liveCodesSQL is the codes ASIC's short position report carries now: a code
 // with a row in the last 30 days. A live code is one ASX still lists in
@@ -39,6 +40,7 @@ var staleRereads = map[int][]string{
 	2: {outcomeAmbiguousTarget},
 	3: {outcomeAmbiguousTarget},
 	4: {outcomeAmbiguousTarget, string(outcomeNoVotingPower), outcomeInconsistentVotes},
+	5: {string(outcomeUnsupportedFormat)},
 }
 
 // staleOutcomes is staleRereads[parserVersion], never nil (an empty array
@@ -210,6 +212,16 @@ const (
 	SharesWindowAfter  = 60
 )
 
+const sharesOnIssueSQL = `
+		SELECT "TOTAL_PRODUCT_IN_ISSUE"
+		FROM shorts
+		WHERE "PRODUCT_CODE" = $1
+		  AND "DATE" <= $2::date + $4::int AND "DATE" >= $2::date - $3::int
+		  AND "TOTAL_PRODUCT_IN_ISSUE" > 0
+		ORDER BY CASE WHEN "DATE" <= $2::date + 3 THEN 0 ELSE 1 END,
+		         abs("DATE"::date - $2::date)
+		LIMIT 1`
+
 // SharesOnIssue is a code's total product in issue from ASIC's short position
 // report as at a date: the latest report on or before it (three days later for
 // ASIC's lag, up to SharesWindowBefore days earlier), else the earliest report
@@ -219,15 +231,7 @@ const (
 // against.
 func (s *pgStore) SharesOnIssue(ctx context.Context, code, on string) (float64, error) {
 	var issued float64
-	err := s.db.QueryRow(ctx, `
-		SELECT "TOTAL_PRODUCT_IN_ISSUE"
-		FROM shorts
-		WHERE "PRODUCT_CODE" = $1
-		  AND "DATE" <= $2::date + $4 AND "DATE" >= $2::date - $3
-		  AND "TOTAL_PRODUCT_IN_ISSUE" > 0
-		ORDER BY CASE WHEN "DATE" <= $2::date + 3 THEN 0 ELSE 1 END,
-		         abs("DATE"::date - $2::date)
-		LIMIT 1`, code, on, SharesWindowBefore, SharesWindowAfter).Scan(&issued)
+	err := s.db.QueryRow(ctx, sharesOnIssueSQL, code, on, SharesWindowBefore, SharesWindowAfter).Scan(&issued)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}

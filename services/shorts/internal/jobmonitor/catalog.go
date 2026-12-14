@@ -60,10 +60,30 @@ var catalog = map[string]catalogEntry{
 		Category:    "Filings & reports",
 		Note:        "`shorted announcements` — consolidated jobs binary",
 	},
+	"shorted-price-sync": {
+		DisplayName: "ASX Price Sync",
+		Category:    "Market data",
+		Note:        "`shorted market-data sync` — daily ASX price sweep (stalest first, 10y backfill for new stocks); replaced market-data-sync-daily",
+	},
+	"shorted-index-sync": {
+		DisplayName: "ASX Index Sync",
+		Category:    "Market data",
+		Note:        "`shorted market-data index-sync -years 2` — daily benchmark index history",
+	},
 	"shorted-economy": {
 		DisplayName: "Economy Collector",
 		Category:    "Economy",
 		Note:        "`shorted economy -mode all` — 11 ABS/RBA sources; replaced economy-collector",
+	},
+	"shorted-economy-freshness": {
+		DisplayName: "Economy Freshness Sentinel",
+		Category:    "Economy",
+		Note:        "`shorted economy -mode freshness` — monthly read-only staleness check (invoked by economy-freshness.yml)",
+	},
+	"shorted-register-freshness": {
+		DisplayName: "APH Register Freshness Sentinel",
+		Category:    "Influence",
+		Note:        "`shorted influence -mode register-freshness` — weekly read-only APH register staleness check (invoked by register-freshness.yml)",
 	},
 	"shorted-news": {
 		DisplayName: "News Aggregator",
@@ -188,9 +208,10 @@ var catalog = map[string]catalogEntry{
 	// They have no execution history, so their status is trigger-level only
 	// ("the request was accepted"), not "the work succeeded".
 	"market-data-sync-daily": {
-		DisplayName: "Market Data Sync",
+		DisplayName: "Market Data Sync (legacy)",
 		Category:    "Market data",
-		Note:        "Scheduler → market-data service; status is trigger-level only",
+		Note:        "Retired — superseded by shorted-price-sync; service stays up for /api/gaps and /api/sync/stock",
+		Retired:     true,
 	},
 	"stock-price-daily-sync": {
 		DisplayName: "Stock Prices — Daily",

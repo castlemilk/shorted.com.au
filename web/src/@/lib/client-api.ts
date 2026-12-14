@@ -1,5 +1,6 @@
 "use client";
 
+import { fromJson, type JsonValue } from "@bufbuild/protobuf";
 import { createConnectTransport } from "@connectrpc/connect-web";
 import { createClient } from "@connectrpc/connect";
 import { StockService } from "~/gen/shorts/v1alpha1/stock_pb";
@@ -9,6 +10,7 @@ import {
   type IndustryTreeMap,
   type Stock,
   type StockDetails,
+  TimeSeriesDataSchema,
   type TimeSeriesData,
 } from "~/gen/stocks/v1alpha1/stocks_pb";
 import { formatPeriodForAPI } from "~/lib/period-utils";
@@ -143,8 +145,8 @@ export async function fetchStockClient(
 }
 
 /**
- * Fetch stock time series data on the client side (not cached)
- * Use this for interactive components like tooltips
+ * The public chart GET shares the Worker cache with server renders and has a
+ * browser TTL. Windowed and full-resolution reads use their own RPCs.
  */
 export async function fetchStockDataClient(
   productCode: string,
@@ -156,6 +158,17 @@ export async function fetchStockDataClient(
   }
 
   try {
+    // Development can point directly at a local Go server without an edge Worker.
+    if (typeof window !== "undefined" && process.env.NODE_ENV !== "development" && /^[a-z0-9]+$/i.test(period)) {
+      const response = await fetch(`/edge/v1/stock/${productCode.toUpperCase()}/data?period=${period.toLowerCase()}`, {
+        headers: { Accept: "application/json" },
+        credentials: "omit",
+      });
+      if (response.status === 404) return undefined;
+      if (!response.ok) throw new Error(`Stock chart returned HTTP ${response.status}`);
+      return fromJson(TimeSeriesDataSchema, (await response.json()) as JsonValue, { ignoreUnknownFields: true });
+    }
+
     const transport = getTransport();
     const client = createClient(StockService, transport);
     const response = await client.getStockData({

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/castlemilk/shorted.com.au/services/jobs/internal/runner"
 	"github.com/castlemilk/shorted.com.au/services/pkg/stealthhttp"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -74,6 +75,7 @@ func BackfillImages(ctx context.Context, db *pgxpool.Pool, opts BackfillImagesOp
 	if opts.Concurrency <= 0 {
 		opts.Concurrency = 4
 	}
+	opts.Concurrency = runner.Workers(ctx, opts.Concurrency)
 	if opts.Limit <= 0 {
 		opts.Limit = 1000
 	}

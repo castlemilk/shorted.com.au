@@ -165,11 +165,21 @@ export interface WidgetProps {
   isVisible?: boolean;
 }
 
+export interface DashboardVariables {
+  /** Global ASX ticker symbol (e.g. "BHP") resolving `$ticker` tokens in widgets. */
+  ticker?: string;
+  /** Optional sector / industry name resolving `$sector` tokens. */
+  sector?: string;
+  /** Optional global period override ("1m" | "3m" | "6m" | "1y" | "2y" | "max"). */
+  period?: string;
+}
+
 export interface DashboardConfig {
   id: string;
   name: string;
   description?: string;
   widgets: WidgetConfig[];
+  variables?: DashboardVariables;
   isDefault?: boolean;
   createdAt: Date;
   updatedAt: Date;

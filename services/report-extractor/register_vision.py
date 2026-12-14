@@ -255,9 +255,12 @@ Items 1-14; each is a table with rows Self, Spouse/partner, Dependent children.
 Item 2 has sub-tables 2.i and 2.ii - emit every holder row of both.
 IGNORE explanatory notes/instructions. Never create a numeric field.
 Output compact JSON only, no whitespace:
-{"r":[{"p":page,"i":item_no,"h":"s"|"p"|"c","d":declared_text,"e":secondary_text}]}
-h: s=Self p=Spouse/partner c=Dependent children.
-If a cell says Not Applicable/Nil/N/A, emit {"p":..,"i":..,"h":..,"n":1} and OMIT d and e.
+{"r":[{"p":page,"i":item_no,"h":"s"|"p"|"c"|"u","k":"b"|"a"|"d","d":declared_text,"e":secondary_text}]}
+h: s=Self p=Spouse/partner c=Dependent children u=holder unspecified.
+When the alteration table has no holder column, use u. Never infer Self from an unlabelled row.
+k is required on every row. Use b for a base declaration, a under ADDITION and d under DELETION.
+Keep the change type even when a cell is nil.
+If a cell says Not Applicable/Nil/N/A, emit {"p":..,"i":..,"h":..,"k":..,"n":1} and OMIT d and e.
 Omit "e" entirely when the second column is empty. Transcribe other cells VERBATIM."""
 
 
@@ -268,6 +271,9 @@ def _expand_compact(rows: list[dict]) -> list[dict]:
     for r in rows:
         if not isinstance(r, dict):
             continue
+        change = {"b": "declared", "a": "addition", "d": "deletion"}.get(str(r.get("k", "")).lower())
+        if change is None:
+            raise VisionError("Gemini row has a missing or unknown declaration change type")
         holder = _COMPACT_HOLDER.get(str(r.get("h", "")).lower(), "")
         # A nil marker becomes the literal the parser and is_nil_value expect;
         # the row is kept, never dropped.
@@ -276,7 +282,7 @@ def _expand_compact(rows: list[dict]) -> list[dict]:
             "page_no": r.get("p", 1),
             "item_no": r.get("i"),
             "holder": holder,
-            "change_type": "declared",
+            "change_type": change,
             "declared_text": declared,
             "secondary_text": "" if r.get("n") else str(r.get("e", "") or ""),
         })

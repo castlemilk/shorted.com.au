@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/castlemilk/shorted.com.au/services/jobs/internal/jobs/reportextract"
+	"github.com/castlemilk/shorted.com.au/services/jobs/internal/runner"
 	"github.com/castlemilk/shorted.com.au/services/pkg/extractiontrust"
 )
 
@@ -464,8 +465,8 @@ func (p *noticePass) process(ctx context.Context, pending []pendingNotice, resol
 		}
 	}
 	recordAt := func(n pendingNotice, code, outcome, detail string, version int) {
-		tally(outcome)
 		if p.dryRun {
+			tally(outcome)
 			if outcome != string(outcomeParsed) {
 				p.logf("DRY-RUN notice %s (%s): %s %s", n.URL, n.Headline, outcome, detail)
 			}
@@ -476,7 +477,10 @@ func (p *noticePass) process(ctx context.Context, pending []pendingNotice, resol
 		}
 		if err := p.store.RecordAttempt(ctx, noticeAttempt{URL: n.URL, StockCode: code, Outcome: outcome, Detail: detail}, version); err != nil {
 			p.logf("notice %s: recording outcome %s failed: %v", n.URL, outcome, err) // re-selected next run
+			tally("store_error")
+			return
 		}
+		tally(outcome)
 	}
 	record := func(n pendingNotice, code, outcome, detail string) {
 		recordAt(n, code, outcome, detail, noticeParserVersion)
@@ -499,6 +503,22 @@ func (p *noticePass) process(ctx context.Context, pending []pendingNotice, resol
 			return
 		}
 		notice, parsed, parseDetail := parseSubstantialNotice(text, n.Headline)
+		if parsed == outcomeParsed && notice.Transitional {
+			if why := transitionalAnnouncementHold(notice, n.AnnouncedOn); why != "" {
+				code, _ := resolveTarget(n, notice.CompanyName, companies, live)
+				record(n, code, string(outcomeUnsupportedFormat), "identified transitional form; not read: "+why+"; source reference retained for review")
+				return
+			}
+		}
+		if held, why := commencementHold(n.AnnouncedOn, text, notice, parsed); held {
+			// The commencement belt (reformCommencement, #971): an Australian notice
+			// announced under the new regime is never turned into a holding by the
+			// legacy reader, even one it read without complaint. It is filed under the
+			// company its target names, as every refusal is.
+			code, _ := resolveTarget(n, notice.CompanyName, companies, live)
+			record(n, code, string(outcomeUnsupportedFormat), why)
+			return
+		}
 		if parsed != outcomeParsed {
 			// A refusal is filed under the company its target names, as a parsed notice
 			// is. Without this a listed holder's notice about another company (CBA's
@@ -557,7 +577,7 @@ func (p *noticePass) process(ctx context.Context, pending []pendingNotice, resol
 
 	work := make(chan pendingNotice)
 	var wg sync.WaitGroup
-	workers := max(p.workers, 1)
+	workers := runner.Workers(ctx, max(p.workers, 1))
 	for range workers {
 		wg.Go(func() {
 			for n := range work {
@@ -586,7 +606,13 @@ func (p *noticePass) process(ctx context.Context, pending []pendingNotice, resol
 		}
 	}()
 	wg.Wait()
-	return res, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
+	if n := res.Outcomes["store_error"]; n > 0 {
+		return res, fmt.Errorf("database operations failed for %d notices", n)
+	}
+	return res, nil
 }
 
 // fetch returns a notice's PDF, or the outcome and detail to record when it

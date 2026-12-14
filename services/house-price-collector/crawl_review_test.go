@@ -210,7 +210,7 @@ func TestQueueLostAnswerRetriesWithANewAttemptAndKey(t *testing.T) {
 	}
 
 	ir2 := newStubIngestRound(crawlSinkIngest, ingestSrv.URL, bbSrv.URL, stubTokens("tok-2"), nil)
-	runStubRound(context.Background(), ir2, pagedFetcherFor(bondi.domainSearchURL(1), domainPageHTML([]string{"f", "g", "h", "i", "j"}, "2026")), stubListingsConfig())
+	runStubRound(context.Background(), ir2, pagedFetcherFor(domainSearchURL(bondi, 1), domainPageHTML([]string{"f", "g", "h", "i", "j"}, "2026")), stubListingsConfig())
 
 	_, terminal, attempts, submits = q.state()
 	if !terminal || attempts != 2 {
@@ -439,7 +439,13 @@ func TestCrawlSinkIsIgnoredOutsideAgent(t *testing.T) {
 			}
 			t.Run(sink+"/"+mode, func(t *testing.T) {
 				code := runCollector(t, mode, "CRAWL_SINK="+sink, "SHORTED_INGEST_URL=https://api.shorted.com.au", "CRAWL_DRY_RUN=true")
-				if code == exitCrawlEnvBroken {
+				if mode == "warmcheck" {
+					// With no browser driver in the child HOME, readiness can
+					// itself return 8. The sink must not change that outcome.
+					if baseline := runCollector(t, mode); code != baseline {
+						t.Fatalf("warmcheck with CRAWL_SINK=%s exited %d; default exited %d", sink, code, baseline)
+					}
+				} else if code == exitCrawlEnvBroken {
 					t.Fatalf("-mode %s with CRAWL_SINK=%s exited 8", mode, sink)
 				}
 			})
@@ -762,7 +768,7 @@ func TestBlockedSweepEmitsSuburbDoneOnceUnderASink(t *testing.T) {
 	rec := &recordingSink{}
 	lc.sink = rec
 	blocks := 0
-	if _, err := lc.crawlSuburbSource(context.Background(), nil, bondi, "domain", bondi.domainSearchURL, &blocks, time.Now()); err != nil {
+	if _, err := lc.crawlSuburbSource(context.Background(), nil, bondi, "domain", func(page int) string { return domainSearchURL(bondi, page) }, &blocks, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	tel.Close()
@@ -778,11 +784,11 @@ func TestBlockedSweepEmitsSuburbDoneOnceUnderASink(t *testing.T) {
 func TestSinkTelemetryCarriesNoListingEvents(t *testing.T) {
 	tel, path := telemetryToFile(t)
 	lc := testLC()
-	lc.fetcher = &pagedFetcher{pages: map[string]string{bondi.domainSearchURL(1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026")}}
+	lc.fetcher = &pagedFetcher{pages: map[string]string{domainSearchURL(bondi, 1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026")}}
 	lc.tel = tel
 	lc.sink = &recordingSink{}
 	blocks := 0
-	if _, err := lc.crawlSuburbSource(context.Background(), nil, bondi, "domain", bondi.domainSearchURL, &blocks, time.Now()); err != nil {
+	if _, err := lc.crawlSuburbSource(context.Background(), nil, bondi, "domain", func(page int) string { return domainSearchURL(bondi, page) }, &blocks, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	tel.Close()
@@ -803,11 +809,11 @@ func TestSinkDryRunPrintsNoListingRows(t *testing.T) {
 
 	lc := testLC()
 	lc.cfg.dryRun = true
-	lc.fetcher = &pagedFetcher{pages: map[string]string{bondi.domainSearchURL(1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026")}}
+	lc.fetcher = &pagedFetcher{pages: map[string]string{domainSearchURL(bondi, 1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026")}}
 	rec := &recordingSink{}
 	lc.sink = rec
 	blocks := 0
-	if _, err := lc.crawlSuburbSource(context.Background(), nil, bondi, "domain", bondi.domainSearchURL, &blocks, time.Now()); err != nil {
+	if _, err := lc.crawlSuburbSource(context.Background(), nil, bondi, "domain", func(page int) string { return domainSearchURL(bondi, page) }, &blocks, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(buf.String(), "[listings] DRY") {
@@ -930,8 +936,8 @@ func TestIngestSinkNeedsAnExplicitDryRun(t *testing.T) {
 	}
 }
 
-// M2c: gateway routes and a non-loopback CDP endpoint are refused under ingest and shadow.
-func TestSinkRefusesGatewayAndRemoteCDP(t *testing.T) {
+// M2c: gateways are refused. The unused legacy endpoint has no bearing on ingest.
+func TestSinkRefusesGatewayAndIgnoresLegacyCDP(t *testing.T) {
 	base := func(extra map[string]string) func(string) string {
 		m := map[string]string{"CRAWL_SINK": "ingest", "SHORTED_INGEST_URL": "https://api.shorted.com.au", "CRAWL_DRY_RUN": "false"}
 		for k, v := range extra {
@@ -940,18 +946,18 @@ func TestSinkRefusesGatewayAndRemoteCDP(t *testing.T) {
 		return func(k string) string { return m[k] }
 	}
 	refuse := map[string]map[string]string{
-		"gateway URL":         {"CRAWL_GATEWAY_URL": "http://192.168.1.5:7799"},
-		"gateway fetch mode":  {"CRAWL_FETCH_MODE": "gateway"},
-		"remote CDP":          {"CRAWL_CDP_URL": "http://host.docker.internal:9222"},
-		"remote CDP over TLS": {"CRAWL_CDP_URL": "https://browser.example:9222"},
+		"gateway URL":        {"CRAWL_GATEWAY_URL": "http://192.168.1.5:7799"},
+		"gateway fetch mode": {"CRAWL_FETCH_MODE": "gateway"},
 	}
 	for name, extra := range refuse {
 		if _, refusal := resolveCrawlSink("agent", base(extra)); refusal == "" {
 			t.Errorf("%s was accepted under ingest", name)
 		}
 	}
-	if sink, refusal := resolveCrawlSink("agent", base(map[string]string{"CRAWL_CDP_URL": "http://127.0.0.1:9222"})); refusal != "" || sink != crawlSinkIngest {
-		t.Errorf("a loopback CDP endpoint was refused: %s", refusal)
+	for _, endpoint := range []string{"http://127.0.0.1:9222", "https://browser.example:9222"} {
+		if sink, refusal := resolveCrawlSink("agent", base(map[string]string{"CRAWL_CDP_URL": endpoint})); refusal != "" || sink != crawlSinkIngest {
+			t.Errorf("unused CDP setting caused refusal: %s", refusal)
+		}
 	}
 }
 

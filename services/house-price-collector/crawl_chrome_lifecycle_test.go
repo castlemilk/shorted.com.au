@@ -138,16 +138,6 @@ func indexOfCall(calls []string, s string) int {
 	return slices.Index(calls, s)
 }
 
-func countCall(calls []string, s string) int {
-	n := 0
-	for _, c := range calls {
-		if c == s {
-			n++
-		}
-	}
-	return n
-}
-
 // The graceful Browser.close is taken when lsof read the port and every listener is dedicated. The
 // SIGKILL is not needed then.
 func TestCycleEndQuitsGracefullyBeforeAnyKill(t *testing.T) {
@@ -433,18 +423,17 @@ func TestPersistentModeLeavesChromeAndCachesAlone(t *testing.T) {
 	}
 }
 
-// The positive control for the test above: the same wiring in cycle mode does reach Chrome, so the
-// persistent result is the mode's doing and not a broken fixture.
-func TestCycleModeReachesChromeThroughDefaultCycleEnd(t *testing.T) {
+// Stale CDP configuration must never make collector cleanup touch Chrome.
+func TestCycleEndLeavesLegacyChromeAlone(t *testing.T) {
 	cfg := quitCfg(t)
 	withCycleEndEnv(t, "cycle", cfg)
 	f := &quitFake{reach: false}
 	prev := chromeDepsForDefaults
 	chromeDepsForDefaults = func() chromeDeps { return f.deps(cfg.profileDir) }
 	t.Cleanup(func() { chromeDepsForDefaults = prev })
-	defaultCycleEndChrome(func(string) {})
-	if got := f.snapshot(); countCall(got, "dedicated") == 0 {
-		t.Fatalf("cycle mode must look at the dedicated Chrome: %v", got)
+	defaultCycleEndChrome(func(string) { t.Fatal("unexpected Chrome cleanup phase") })
+	if got := f.snapshot(); len(got) != 0 {
+		t.Fatalf("cleanup touched legacy Chrome: %v", got)
 	}
 }
 

@@ -31,6 +31,7 @@ jest.mock("~/app/actions/getRelatedStocks", () => ({
 
 import { getStockOrNotFound } from "~/app/actions/getStock";
 import { getLatestShortDate } from "~/app/actions/getLatestShortDate";
+import { getDailyShortSeries } from "~/app/actions/getDailyShortSeries";
 import { siteConfig } from "~/@/config/site";
 import { generateMetadata } from "../page";
 
@@ -72,6 +73,23 @@ describe("stock Overview metadata", () => {
       expect(meta.twitter?.images).toEqual([card(version)]);
     },
   );
+
+  it("versions the social metadata and titles from the same dated report as the body", async () => {
+    const report = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+    mockGetStock.mockResolvedValue(stock(2.68));
+    mockLatestDate.mockResolvedValueOnce(new Date(report));
+    jest.mocked(getDailyShortSeries).mockResolvedValueOnce([{ date: report, pct: 1.34116659 }]);
+
+    const meta = await generateMetadata({ params: Promise.resolve({ stockCode: "BHP" }) });
+
+    expect(meta.title).toContain("1.34%");
+    expect(meta.description).toContain("short interest is 1.34% as of");
+    expect(meta.openGraph?.title).toBe(meta.title);
+    expect(meta.openGraph?.images).toEqual([card("1.34")]);
+    expect(meta.twitter?.title).toBe(meta.title);
+    expect(meta.twitter?.images).toEqual([card("1.34")]);
+    expect(JSON.stringify(meta)).not.toContain("2.68");
+  });
 
   // Next 14.2 merges metadata with `for (key in source)`: an own `robots` key
   // holding undefined replaces the root layout's robots (and its googleBot

@@ -32,12 +32,11 @@ function links() {
 }
 
 describe("Breadcrumbs prefetch", () => {
-  // The component is shared by ~50 pages. Its default must stay Next's own, so
-  // none of them changes behaviour; a page opts out for itself.
-  it("leaves Link's own default alone unless a page asks otherwise", () => {
+  it("loads Home on navigation and keeps the framework default for other crumbs", () => {
     render(<Breadcrumbs items={items} />);
     expect(links().map((l) => l.getAttribute("href"))).toEqual(["/", "/stocks", "/shorts/BHP"]);
-    for (const link of links()) {
+    expect(links()[0]).toHaveAttribute("data-prefetch", "false");
+    for (const link of links().slice(1)) {
       expect(link).toHaveAttribute("data-prefetch", "undefined");
     }
   });
