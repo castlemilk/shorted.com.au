@@ -3,6 +3,8 @@ import { OG_CONTENT_TYPE, OG_SIZE } from "~/@/lib/og/card";
 import { investorBySlug } from "~/@/lib/ownership/australian-investors";
 import { investorShareCard } from "~/server/traders/share-card";
 
+export const maxDuration = 15;
+
 export const alt = "Named Australian investor and source record on Shorted";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;

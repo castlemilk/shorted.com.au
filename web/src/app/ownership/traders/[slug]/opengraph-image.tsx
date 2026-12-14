@@ -3,6 +3,8 @@ import { OG_CONTENT_TYPE, OG_SIZE } from "~/@/lib/og/card";
 import { TRADERS } from "~/@/lib/ownership/traders";
 import { investorShareCard } from "~/server/traders/share-card";
 
+export const maxDuration = 15;
+
 export const alt = "Investor and reporting manager on Shorted";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
