@@ -351,12 +351,28 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
           </div>
         </div>
         {stock && (
-          <Link
-            href={`/shorts/${code}`}
-            className="hidden rounded-md border bg-card px-3 py-1.5 text-sm hover:bg-muted md:inline-flex"
-          >
-            ← Back to {code}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/shorts/${code}`}
+              className="inline-flex rounded-md border bg-card px-3 py-1.5 text-sm hover:bg-muted"
+            >
+              ← Back to {code}
+            </Link>
+            <Link
+              href={`/ownership/stocks/${code}`}
+              prefetch={false}
+              className="inline-flex rounded-md border bg-card px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              Substantial holders
+            </Link>
+            <Link
+              href="/pulse/divergence"
+              prefetch={false}
+              className="inline-flex rounded-md border bg-card px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              Divergence signals
+            </Link>
+          </div>
         )}
       </section>
 

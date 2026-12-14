@@ -20,24 +20,34 @@ import { cn } from "~/@/lib/utils";
 import { CalculatorsClient } from "./calculators-client";
 
 export const metadata: Metadata = {
-  title: "ASX Short Squeeze, Days-to-Cover & Reverse-DCF Calculators",
+  title: "ASX Short Squeeze, Reverse-DCF, Portfolio Stress & Dislocation Calculators",
   description:
-    "Free interactive ASX investing calculators: stress-test short squeeze days-to-cover unwind pressure and run a 10-year Reverse-DCF valuation anchored to the RBA cash rate.",
+    "Free interactive ASX investing calculators: Days-to-Cover Short Squeeze Simulator, 10-year Reverse-DCF anchored to the RBA cash rate, Portfolio Short-Exposure Stress-Tester, and Sector Dislocation Matrix.",
   keywords: [
     "ASX short squeeze calculator",
     "days to cover calculator",
     "ASX reverse DCF calculator",
+    "ASX portfolio short exposure stress test",
+    "ASX sector short dislocation matrix",
     "Australian stock valuation calculator",
     "short interest cover days",
   ],
   openGraph: {
-    title: "ASX Short Squeeze & Reverse-DCF Calculators | Shorted",
+    title: "ASX Short Squeeze, Reverse-DCF & Portfolio Calculators | Shorted",
     description:
-      "Interactive ASX financial modelling tools: Days-to-Cover Short Squeeze Simulator and Reverse-DCF Valuation Calculator.",
+      "Interactive ASX modelling tools: Days-to-Cover Short Squeeze Simulator, Reverse-DCF Calculator, Portfolio Stress-Tester, and Sector Dislocation Matrix.",
     url: `${siteConfig.url}/calculators`,
     siteName: siteConfig.name,
     type: "website",
     locale: "en_AU",
+  },
+  twitter: {
+    site: "@shorted___",
+    creator: "@shorted___",
+    card: "summary_large_image",
+    title: "ASX Short Squeeze, Reverse-DCF & Portfolio Calculators | Shorted",
+    description:
+      "Interactive ASX modelling tools anchored to official ASIC short interest and the RBA cash rate.",
   },
   alternates: {
     canonical: `${siteConfig.url}/calculators`,
@@ -113,12 +123,12 @@ export default async function CalculatorsPage() {
   const webAppSchema = {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    name: "Shorted ASX Short Squeeze & Reverse-DCF Calculators",
+    name: "Shorted ASX Short Squeeze, Reverse-DCF, Portfolio Stress & Dislocation Calculators",
     url: `${siteConfig.url}/calculators`,
     applicationCategory: "FinanceApplication",
     operatingSystem: "Any",
     description:
-      "Interactive Australian stock market modelling calculators: Short Squeeze Days-to-Cover Simulator and 10-year Reverse-DCF Scenario Modeller.",
+      "Interactive Australian stock market modelling suite: Short Squeeze Days-to-Cover Simulator, 10-year Reverse-DCF Scenario Modeller, Portfolio Short-Exposure Stress-Tester, and Sector Dislocation Matrix.",
     offers: {
       "@type": "Offer",
       price: "0",

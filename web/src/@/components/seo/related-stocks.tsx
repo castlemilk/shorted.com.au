@@ -89,6 +89,32 @@ export function RelatedStocks({
           ))}
         </div>
 
+        {/* SSR canonical peer comparison links so crawlers discover /compare/[pair] directly from stock pages. */}
+        {currentStock && relatedStocks.length > 0 && (
+          <div className="mt-4 border-t border-border/60 pt-3">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-2">
+              Compare {currentStock.toUpperCase()} vs peers
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {relatedStocks.slice(0, 4).map((peer) => {
+                const a = currentStock.toUpperCase();
+                const b = peer.code.toUpperCase();
+                const [lo, hi] = a < b ? [a, b] : [b, a];
+                return (
+                  <Link
+                    key={`cmp-${peer.code}`}
+                    href={`/compare/${lo}-vs-${hi}`}
+                    prefetch={false}
+                    className="inline-flex items-center rounded border border-border/70 bg-background px-2 py-1 font-mono text-[11px] text-muted-foreground hover:border-primary/50 hover:text-primary transition-colors"
+                  >
+                    {lo} vs {hi}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Never to a placeholder's page: /industry/not-applic was a 200 shell
             Google crawled from here (lib/industry-placeholder.ts). */}
         {stocks.length > 5 && !isPlaceholderIndustrySlug(industrySlug) && (

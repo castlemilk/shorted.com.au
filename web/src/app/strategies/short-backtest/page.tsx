@@ -6,6 +6,7 @@ import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
 import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
+import { JsonLd } from "~/@/components/seo/json-ld";
 import { eyebrow, lede, pageTitle } from "~/@/lib/typography";
 import { cn } from "~/@/lib/utils";
 import { ShortBacktestSandbox } from "./short-backtest-sandbox";
@@ -34,6 +35,13 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_AU",
   },
+  twitter: {
+    site: "@shorted___",
+    creator: "@shorted___",
+    card: "summary_large_image",
+    title: `${TITLE} | ${siteConfig.name}`,
+    description: DESCRIPTION,
+  },
   alternates: {
     canonical: PAGE_URL,
     languages: {
@@ -52,12 +60,29 @@ const breadcrumbs = [
 ];
 
 export default function ShortBacktestPage() {
+  const webAppSchema = {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: TITLE,
+    url: PAGE_URL,
+    applicationCategory: "FinanceApplication",
+    operatingSystem: "Any",
+    description: DESCRIPTION,
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "AUD",
+    },
+  };
+
   return (
     <DashboardLayout>
       <BreadcrumbListSchema items={breadcrumbs} />
+      <JsonLd data={webAppSchema} />
       <LLMMeta
         title={TITLE}
         description={DESCRIPTION}
+        url={PAGE_URL}
         keywords={[
           "ASX short interest backtester",
           "T+4 ASIC lag backtest",

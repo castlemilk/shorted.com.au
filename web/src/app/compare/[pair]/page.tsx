@@ -10,6 +10,7 @@ import {
 } from "~/@/components/seo/breadcrumbs";
 import { loadStockOrFail } from "~/app/shorts/[stockCode]/stock-page-data";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { evaluatePairComparisonCaveats } from "~/@/lib/shorts/corporate-actions";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
@@ -47,7 +48,10 @@ export async function generateMetadata({
   const { pair } = await params;
   const parsed = parsePair(pair);
   if (!parsed) {
-    return { title: "Comparison Not Found" };
+    return {
+      title: "Comparison Not Found",
+      robots: { index: false, follow: false },
+    };
   }
   const [a, b] = parsed;
   const canonical = canonicalSlug(a, b);
@@ -215,7 +219,7 @@ export default async function ComparePage({ params }: PageProps) {
           "@type": "ListItem",
           position: 1,
           item: {
-            "@type": "FinancialProduct",
+            "@type": "Corporation",
             name: nameA,
             tickerSymbol: lo,
             url: `${siteConfig.url}/shorts/${lo}`,
@@ -225,7 +229,7 @@ export default async function ComparePage({ params }: PageProps) {
           "@type": "ListItem",
           position: 2,
           item: {
-            "@type": "FinancialProduct",
+            "@type": "Corporation",
             name: nameB,
             tickerSymbol: hi,
             url: `${siteConfig.url}/shorts/${hi}`,
@@ -239,6 +243,15 @@ export default async function ComparePage({ params }: PageProps) {
     <main className="min-h-screen">
       <BreadcrumbStructuredData items={breadcrumbItems} />
       <JsonLd data={webPageSchema} />
+      <LLMMeta
+        title={`${lo} vs ${hi} — ASX Short Interest Comparison`}
+        description={`Side-by-side comparison of ASIC short positions for ${nameA} (${lo}) and ${nameB} (${hi}).`}
+        keywords={[`${lo} vs ${hi}`, `${lo} short interest`, `${hi} short interest`, "ASX comparison"]}
+        url={`${siteConfig.url}/compare/${canonical}`}
+        dataSource="ASIC"
+        dataFrequency="daily"
+        lastUpdated={asOfIso ?? undefined}
+      />
 
       <div className="container mx-auto max-w-4xl px-4 py-8">
         <div className="mb-4">

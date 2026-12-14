@@ -26,6 +26,15 @@ All data is sourced from **ASIC** (Australian Securities and Investments Commiss
 ## Key Content Pages
 
 - [Top 100 Most Shorted ASX Stocks](https://shorted.com.au/top): Live rankings updated daily with ASIC data.
+- [ASX Short Selling Statistics](https://shorted.com.au/statistics): Market-wide short interest totals, sector baskets, and weekly movers.
+- [Battlegrounds — Short Squeeze Radar](https://shorted.com.au/battlegrounds): Daily-scored short squeeze candidates combining short %, days-to-cover, and momentum.
+- [Market Pulse, Divergence Signals & Weekly Digest](https://shorted.com.au/pulse): Short-flow pulse, [Divergence Signals](https://shorted.com.au/pulse/divergence), and the [Weekly Short-Squeeze Digest](https://shorted.com.au/pulse/digest) ([RSS](https://shorted.com.au/pulse/rss.xml)).
+- [ASX Investing Calculators](https://shorted.com.au/calculators): Short-Squeeze Days-to-Cover Simulator, Reverse-DCF Valuation Calculator, Portfolio Short-Exposure Stress-Tester, and Dislocation Matrix.
+- [ASX Stock Picker & Short-Interest Backtester](https://shorted.com.au/strategies): Five canonical rules-based strategies plus the interactive [Short-Interest Strategy Backtester](https://shorted.com.au/strategies/short-backtest) with T+4 ASIC lag enforced.
+- [Research Desk Templates](https://shorted.com.au/templates): Pre-built shareable dashboard templates for ASX short-interest analysis.
+- [Short Interest Scans](https://shorted.com.au/scans): Fixed daily scans for rising shorts, covering, heavily shorted names, and DTC extremes.
+- [Thematic Short Baskets](https://shorted.com.au/themes): Curated ASX baskets across lithium, uranium, rare earths, gold, iron ore, battery metals, banks, tech, AI data centres, retail, energy, REITs, defence and copper.
+- [Daily Market Snapshots & Moves](https://shorted.com.au/market): Dated daily ASIC snapshots plus [Market Moves](https://shorted.com.au/market-moves) and [Short Position Seasonality](https://shorted.com.au/seasonality).
 - [Industry Treemap](https://shorted.com.au/industry): Visual breakdown of short positions by ASX industry sector.
 - [Industry Intelligence](https://shorted.com.au/industry-intelligence): FY-aggregated tax, government-contract, political-donation and lobbying evidence joined to ASX industries and short interest.
 - [Individual Stock Pages](https://shorted.com.au/shorts/BHP): Detailed analysis for each ASX-listed security.
@@ -39,10 +48,12 @@ All data is sourced from **ASIC** (Australian Securities and Investments Commiss
 - [Residential Price Drops](https://shorted.com.au/price-drops): Suburbs where asking prices are being cut, published as derived aggregates only — individual listings are never republished.
 - [Australian Economy Explorer](https://shorted.com.au/economy): ABS and RBA economic series by state (CPI, labour, trade, GDP proxy, retail, approvals, population), with per-state pages and operations-weighted company exposure.
 - [Parliament's Portfolio](https://shorted.com.au/politicians): Federal MPs' and senators' declared interests from the APH registers, joined to ASX companies and suburbs. What is held, never how much.
-- [Who Owns the ASX](https://shorted.com.au/ownership): Which super funds, index managers, hedge funds, banks and other institutions hold ASX stocks — every ASX substantial holding notice (Forms 603, 604 and 605) read from its PDF, the holdings files of the largest index ETFs and super fund options, and a page per institution (e.g. /ownership/vanguard). A figure is what a notice or file states, never an estimate. Not financial advice.
+- [Who Owns the ASX](https://shorted.com.au/ownership): Which super funds, index managers, hedge funds, banks and other institutions hold ASX stocks — every ASX substantial holding notice (Forms 603, 604 and 605) read from its PDF, the holdings files of the largest index ETFs and super fund options, a page per institution (e.g. /ownership/vanguard), [Notable Global & Australian Investors](https://shorted.com.au/ownership/traders) ([Australian Investors](https://shorted.com.au/ownership/traders/australia)), and the [Ownership Connections Graph](https://shorted.com.au/ownership/connections/explore). A figure is what a notice or file states, never an estimate. Not financial advice.
 - [Company Directory](https://shorted.com.au/directory): Browsable index of ASX-listed companies.
 - [Methodology](https://shorted.com.au/methodology): How each dataset is sourced, derived and bounded.
-- [Learn Hub](https://shorted.com.au/learn): 14+ educational articles from beginner to advanced.
+- [The Widow-Maker Trade](https://shorted.com.au/features/the-widow-maker): Investigative feature on Australian housing with interactive dashboards.
+- [Authors & Press](https://shorted.com.au/authors): Editorial author profiles and [Press & Media](https://shorted.com.au/press).
+- [Learn Hub](https://shorted.com.au/learn): 17 educational articles from beginner to advanced.
 - [Glossary](https://shorted.com.au/glossary): Comprehensive short selling terminology.
 - [FAQ](https://shorted.com.au/faq): 30+ answered questions across 6 categories.
 - [Blog](https://shorted.com.au/blog): Market analysis and platform updates.
@@ -50,16 +61,19 @@ All data is sourced from **ASIC** (Australian Securities and Investments Commiss
 ## Educational Resources
 
 ### Beginner
+- [How to Short the ASX](https://shorted.com.au/learn/how-to-short-the-asx)
 - [What is Short Selling on the ASX?](https://shorted.com.au/learn/what-is-short-selling)
 - [Understanding ASIC's T+4 Delay](https://shorted.com.au/learn/understanding-t4-delay)
 - [Building a Short Interest Watchlist](https://shorted.com.au/learn/building-a-watchlist)
 - [History of Short Selling on the ASX](https://shorted.com.au/learn/asx-short-selling-history)
 - [How to View ASIC Short Position Reports](https://shorted.com.au/learn/how-to-view-asic-short-positions)
+- [ASX Short Interest Trackers Compared](https://shorted.com.au/learn/asx-short-interest-trackers-compared)
 
 ### Intermediate
 - [How to Read Short Interest Data](https://shorted.com.au/learn/how-to-read-short-interest)
 - [Short Squeeze Mechanics Explained](https://shorted.com.au/learn/short-squeeze-mechanics)
 - [Sector Analysis for Short Selling](https://shorted.com.au/learn/sector-analysis-short-selling)
+- [Shorting Australian Banking Stocks](https://shorted.com.au/learn/shorting-australian-banking-stocks)
 - [Securities Lending Explained](https://shorted.com.au/learn/securities-lending-explained)
 - [ASIC Short Selling Regulations & Reporting](https://shorted.com.au/learn/asic-short-selling-regulations)
 - [Interpreting Short Interest Changes Over Time](https://shorted.com.au/learn/reading-short-interest-changes)
@@ -228,7 +242,8 @@ Shorted exposes a Model Context Protocol server with 32 read-only tools over the
 
 - **Endpoint** (streamable HTTP): `https://api.shorted.com.au/mcp` (the older `https://shorted.com.au/api/mcp/mcp` still responds but is deprecated)
 - **Server card**: [https://shorted.com.au/.well-known/mcp/server-card.json](https://shorted.com.au/.well-known/mcp/server-card.json) · **Tool catalog**: [https://api.shorted.com.au/mcp/catalog.json](https://api.shorted.com.au/mcp/catalog.json) · **Connection guide**: [https://shorted.com.au/docs/mcp.md](https://shorted.com.au/docs/mcp.md)
-- **Short positions and market**: `list_top_shorts`, `get_stock`, `get_stock_history`, `get_industry_treemap`, `screen_stocks`, `list_squeeze_candidates` and more
+- **Short positions and market**: `list_top_shorts`, `get_stock`, `get_stock_history`, `get_stock_briefing`, `get_industry_treemap`, `screen_stocks`, `list_squeeze_candidates`, `search_stock_mentions` and more
+- **Ownership**: `get_stock_ownership` and `get_institution_holdings` (substantial holding notices Forms 603/604/605 and fund holdings files)
 - **Strategy picks**: `list_strategies` and `get_strategy_picks` cover five rules-based strategies (Zanger Breakout, CAN SLIM, Minervini Trend Template, Crowded-Short Breakout, Quality compounders). Every rule reads pass, fail or unknown, and unknown (missing data) never counts as a pass. `sort_by` reorders a strategy's picks by revenue or EPS growth, return on equity, net or free-cash-flow margin, P/E (lowest first) or market cap (the latest close times shares on issue, or the screener's figure where we hold no share count), with unknowns last; the rank stays the strategy's. Each pick carries return on equity, net margin and `fundamentals_source` (`filing` when a growth figure came from a parsed ASX filing). The public list is the top 10 of the default ranking for every caller: the website without sign-in, and `GetStrategyPicks` for every API caller, API tokens included. A bearer token gets full depth from `GetViewerStrategyPicks` (the same request). Connected with OAuth, `get_strategy_picks` returns up to 25.
 - **Fundamentals**: `get_stock_fundamentals` returns statement lines per period in the company's reporting currency (not always AUD), with `field_sources` naming any field that did not come from the row's own source, plus a quality block (margins, return on equity, cash conversion, net debt excluding leases, leverage, liquidity, payout, market cap, P/E, P/B at the latest close) and `coverage`. Ratios that are not meaningful for banks, insurers and other financials are listed in `not_meaningful` rather than reported; their return on equity is kept (a bank's balance sheet is leveraged by design), while for other companies return on equity is absent when equity is under a tenth of total assets. P/E and P/B are withheld for non-AUD or currency-converted statements, and valuation for CDI listings, with `valuation_note` saying why.
 - **Housing, economy and politicians**: `get_house_price_series`, `get_suburb_profile`, `list_economic_series`, `search_politicians`, `get_politician` and more
@@ -287,7 +302,7 @@ Calculated as: Total Short Interest / Average Daily Volume. A ratio above 10-15 
 
 ## Technical Architecture
 
-- **Frontend**: Next.js 14 (React), Server-Side Rendering (SSR)
+- **Frontend**: Next.js 15 (React 19), Server-Side Rendering (SSR) & ISR
 - **Backend**: Go services with Connect-RPC (gRPC-compatible)
 - **Database**: PostgreSQL with timeseries optimization and materialized views
 - **Hosting**: Google Cloud Platform (Cloud Run) + Vercel (frontend)
@@ -314,7 +329,7 @@ URL: https://shorted.com.au/shorts/[STOCK_CODE]
 
 ## Version & Updates
 
-- **Last Updated**: July 2026
+- **Last Updated**: December 2026
 - **API Version**: v1alpha1
 - **Data Coverage**: 2010 to present
 

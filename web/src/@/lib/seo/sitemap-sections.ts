@@ -398,7 +398,12 @@ export async function buildCoreSitemap(): Promise<SitemapEntry[]> {
     { url: `${baseUrl}/top`, lastModified: latestDataDate },
     { url: `${baseUrl}/pulse`, lastModified: latestDataDate },
     { url: `${baseUrl}/pulse/divergence`, lastModified: latestDataDate },
+    { url: `${baseUrl}/pulse/digest`, lastModified: latestDataDate },
     { url: `${baseUrl}/calculators` },
+    { url: `${baseUrl}/calculators/short-squeeze` },
+    { url: `${baseUrl}/calculators/reverse-dcf` },
+    { url: `${baseUrl}/calculators/portfolio-stress-test` },
+    { url: `${baseUrl}/calculators/dislocation-matrix` },
     { url: `${baseUrl}/templates` },
     // Screener (query-param presets excluded, not indexable).
     { url: `${baseUrl}/screener`, lastModified: latestDataDate },
@@ -657,21 +662,52 @@ export async function buildShortsSitemap(): Promise<SitemapEntry[]> {
     })),
   ];
 
-  // Comparison pages seeded from the top-20 most shorted stocks: C(20,2) = 190
-  // candidate pairs, capped (see SITEMAP_MAX_COMPARE_PAIRS) and emitted in
-  // alphabetically-canonical order so we never advertise the redirecting form.
+  // Comparison pages seeded from curated blue-chip/sector peer pairs plus the
+  // top-20 most shorted stocks, deduplicated in canonical alphabetical order so
+  // we never advertise redirecting forms.
+  const CURATED_COMPARE_PAIRS: ReadonlyArray<[string, string]> = [
+    ["BHP", "RIO"],
+    ["BHP", "FMG"],
+    ["FMG", "RIO"],
+    ["ANZ", "CBA"],
+    ["CBA", "NAB"],
+    ["CBA", "WBC"],
+    ["NAB", "WBC"],
+    ["ANZ", "WBC"],
+    ["COL", "WOW"],
+    ["STO", "WDS"],
+    ["LTR", "PLS"],
+    ["MIN", "PLS"],
+    ["WTC", "XRO"],
+    ["CSL", "RMD"],
+    ["CBA", "MQG"],
+    ["GMG", "SGP"],
+    ["HVN", "JBH"],
+    ["BOE", "PDN"],
+    ["DYL", "PDN"],
+    ["ARU", "LYC"],
+    ["EVN", "NST"],
+  ];
   const top20 = stockCodes.slice(0, 20);
   const comparePairs: SitemapEntry[] = [{ url: `${baseUrl}/compare` }];
+  const seenPairs = new Set<string>();
+  const addPair = (a: string, b: string) => {
+    const [lo, hi] = a < b ? [a, b] : [b, a];
+    const slug = `${lo}-vs-${hi}`;
+    if (seenPairs.has(slug)) return;
+    seenPairs.add(slug);
+    comparePairs.push({
+      url: `${baseUrl}/compare/${slug}`,
+      lastModified: latestDataDate,
+    });
+  };
+  for (const [a, b] of CURATED_COMPARE_PAIRS) {
+    addPair(a, b);
+  }
   outer: for (let i = 0; i < top20.length; i++) {
     for (let j = i + 1; j < top20.length; j++) {
-      const a = top20[i]!;
-      const b = top20[j]!;
-      const [lo, hi] = a < b ? [a, b] : [b, a];
-      comparePairs.push({
-        url: `${baseUrl}/compare/${lo}-vs-${hi}`,
-        lastModified: latestDataDate,
-      });
-      if (comparePairs.length > SITEMAP_MAX_COMPARE_PAIRS) break outer;
+      addPair(top20[i]!, top20[j]!);
+      if (comparePairs.length > SITEMAP_MAX_COMPARE_PAIRS + CURATED_COMPARE_PAIRS.length) break outer;
     }
   }
 
@@ -979,6 +1015,7 @@ export async function buildPoliticiansSitemap(): Promise<SitemapEntry[]> {
     { url: `${baseUrl}/politicians` },
     { url: `${baseUrl}/politicians/short-interest` },
     { url: `${baseUrl}/politicians/changes` },
+    { url: `${baseUrl}/politicians/compare` },
     // The AEC funding explorer. Gated with the other three on the REGISTER
     // actually being on, deliberately: a takedown of the register empties the
     // politician corpus every one of these hubs is reached through. It has its
@@ -1074,6 +1111,7 @@ const STATIC_OWNERSHIP_PAGES = [
   "/ownership/stocks",
   "/ownership/map",
   "/ownership/connections",
+  "/ownership/connections/explore",
   "/ownership/activity",
   "/ownership/funds",
   "/ownership/holders",

@@ -41,6 +41,14 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_AU",
   },
+  twitter: {
+    site: "@shorted___",
+    creator: "@shorted___",
+    card: "summary_large_image",
+    title: "Weekly ASX Short-Squeeze & Flow Digest | Shorted",
+    description:
+      "Weekly summary of ASX short building, short covering, crowded squeeze trades, and sector concentration from official ASIC T+4 data.",
+  },
 };
 
 export const revalidate = 300;

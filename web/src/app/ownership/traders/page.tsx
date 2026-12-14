@@ -1,31 +1,71 @@
 import Link from "next/link";
 import { AUSTRALIAN_INVESTORS_PATH } from "~/@/lib/ownership/australian-investors";
 import type { Metadata } from "next";
+import { siteConfig } from "~/@/config/site";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { TraderDirectory } from "~/@/components/ownership/traders/trader-directory";
-import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
+import {
+  Breadcrumbs,
+  BreadcrumbStructuredData,
+} from "~/@/components/seo/breadcrumbs";
+import { JsonLd } from "~/@/components/seo/json-ld";
+import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { TRADERS_PATH } from "~/@/lib/ownership/traders";
 import { lede, pageTitle } from "~/@/lib/typography";
 
 export const revalidate = 3600;
+const PAGE_URL = `${siteConfig.url}${TRADERS_PATH}`;
 export const metadata: Metadata = {
   title: "Trader profiles and disclosed holdings",
   description:
     "Find investment managers, ASX directors and people named in Australian shareholder registers and substantial holding notices.",
-  alternates: { canonical: `https://shorted.com.au${TRADERS_PATH}` },
+  openGraph: {
+    title: "Trader profiles and disclosed holdings | Shorted",
+    description:
+      "Find investment managers, ASX directors and people named in Australian shareholder registers and substantial holding notices.",
+    url: PAGE_URL,
+    siteName: siteConfig.name,
+    type: "website",
+    locale: "en_AU",
+  },
+  twitter: {
+    site: "@shorted___",
+    creator: "@shorted___",
+    card: "summary_large_image",
+    title: "Trader profiles and disclosed holdings | Shorted",
+    description:
+      "Find investment managers, ASX directors and people named in Australian shareholder registers and substantial holding notices.",
+  },
+  alternates: { canonical: PAGE_URL },
 };
 
 export default function TradersPage() {
+  const crumbs = [
+    { label: "Ownership", href: "/ownership" },
+    { label: "Traders", href: TRADERS_PATH },
+  ];
+  const collectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: "Trader profiles and disclosed holdings",
+    description:
+      "Directory of investment managers, ASX directors and named Australian shareholders.",
+    url: PAGE_URL,
+  };
   return (
     <DashboardLayout>
+      <BreadcrumbStructuredData items={crumbs} />
+      <JsonLd data={collectionSchema} />
+      <LLMMeta
+        title="Trader profiles and disclosed holdings"
+        description="Directory of investment managers, ASX directors and people named in Australian shareholder registers."
+        keywords={["ASX trader profiles", "Australian investors", "substantial shareholders"]}
+        url={PAGE_URL}
+        dataSource="ASX Announcements & SEC 13F"
+        dataFrequency="daily"
+      />
       <div className="mx-auto max-w-6xl space-y-8">
-        <Breadcrumbs
-          items={[
-            { label: "Ownership", href: "/ownership" },
-            { label: "Traders", href: TRADERS_PATH },
-          ]}
-          prefetch={false}
-        />
+        <Breadcrumbs items={crumbs} prefetch={false} />
         <header>
           <h1 className={pageTitle}>Trader profiles</h1>
           <p className={lede}>

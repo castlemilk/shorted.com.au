@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
+import { siteConfig } from "~/@/config/site";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { AustralianInvestorDirectory } from "~/@/components/ownership/traders/australian-investor-directory";
-import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
+import {
+  Breadcrumbs,
+  BreadcrumbStructuredData,
+} from "~/@/components/seo/breadcrumbs";
+import { JsonLd } from "~/@/components/seo/json-ld";
+import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { AUSTRALIAN_INVESTORS_PATH } from "~/@/lib/ownership/australian-investors";
 import { TRADERS_PATH } from "~/@/lib/ownership/traders";
 import { pageTitle } from "~/@/lib/typography";
@@ -10,29 +16,64 @@ import { getInvestorDiscovery } from "~/app/actions/australianInvestors";
 import { bailOnEmptyRender } from "~/app/actions/config";
 
 export const revalidate = 3600;
+const PAGE_URL = `${siteConfig.url}${AUSTRALIAN_INVESTORS_PATH}`;
 export const metadata: Metadata = {
   title: "Australian investor tracker",
   description:
     "Find people named in ASX notices, annual top-20 registers and substantial shareholder lists. Follow their disclosed interests by issuer.",
+  openGraph: {
+    title: "Australian investor tracker | Shorted",
+    description:
+      "Find people named in ASX notices, annual top-20 registers and substantial shareholder lists.",
+    url: PAGE_URL,
+    siteName: siteConfig.name,
+    type: "website",
+    locale: "en_AU",
+  },
+  twitter: {
+    site: "@shorted___",
+    creator: "@shorted___",
+    card: "summary_large_image",
+    title: "Australian investor tracker | Shorted",
+    description:
+      "Find people named in ASX notices, annual top-20 registers and substantial shareholder lists.",
+  },
   alternates: {
-    canonical: `https://shorted.com.au${AUSTRALIAN_INVESTORS_PATH}`,
+    canonical: PAGE_URL,
   },
 };
 
 export default async function AustralianInvestorsPage() {
   const feed = await getInvestorDiscovery();
   if (feed.status !== "complete") await bailOnEmptyRender();
+  const crumbs = [
+    { label: "Ownership", href: "/ownership" },
+    { label: "Traders", href: TRADERS_PATH },
+    { label: "Australian investors", href: AUSTRALIAN_INVESTORS_PATH },
+  ];
+  const collectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: "Australian investor tracker",
+    description:
+      "Directory of shareholders named in ASX substantial holding notices and company annual reports.",
+    url: PAGE_URL,
+  };
   return (
     <DashboardLayout>
+      <BreadcrumbStructuredData items={crumbs} />
+      <JsonLd data={collectionSchema} />
+      <LLMMeta
+        title="Australian investor tracker"
+        description="Shareholders named in ASX notices and company annual top-20 registers."
+        keywords={["Australian investors", "ASX substantial holders", "ASX top 20 shareholders"]}
+        url={PAGE_URL}
+        dataSource="ASX Announcements"
+        dataFrequency="daily"
+        lastUpdated={feed.asOf || undefined}
+      />
       <div className="mx-auto min-w-0 max-w-6xl space-y-4 sm:space-y-5">
-        <Breadcrumbs
-          items={[
-            { label: "Ownership", href: "/ownership" },
-            { label: "Traders", href: TRADERS_PATH },
-            { label: "Australian investors", href: AUSTRALIAN_INVESTORS_PATH },
-          ]}
-          prefetch={false}
-        />
+        <Breadcrumbs items={crumbs} prefetch={false} />
         <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
           <div>
             <h1 className={pageTitle}>Australian investor tracker</h1>
