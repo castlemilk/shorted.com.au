@@ -55,10 +55,14 @@ Consequences:
 The worker stores a response on any tier (hot memory, Cache API, KV) only when
 the request is a `POST` to an allowlisted public read: a Connect method listed in
 `PUBLIC_READ_RPCS` in `worker.js`. Those methods are read-only and
-caller-invariant, so one entry serves every caller. Every other request to
+caller-invariant, so anonymous readers can share an entry. Every other request to
 `/shorts.v1alpha1.` or `/marketdata.v1.` passes through to its origin uncached,
 whatever headers it carries.
 
+- Requests carrying `Authorization`, `Proxy-Authorization`, `X-API-Key`, `Cookie`,
+  `X-User-ID` or `X-Internal-Secret` always go to the origin for authentication
+  and metering. They return `X-Shorted-Cache: BYPASS` even for a public unary
+  Connect read. They neither read nor populate a shared cache entry.
 - The request body must be JSON (`application/json`, parameters allowed). Any
   other media type passes through uncached.
 - The list is matched on the full `/<package>.<Service>/<Method>` path, never on
