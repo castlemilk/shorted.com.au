@@ -329,7 +329,7 @@ export default async function PulseDigestPage() {
                         {m.change.toFixed(2)}pp
                       </span>
                       <Link
-                        href={`/alerts?code=${encodeURIComponent(m.productCode)}`}
+                        href={`/alerts?stock=${encodeURIComponent(m.productCode)}`}
                         prefetch={false}
                         aria-label={`Set alert for ${m.productCode}`}
                         className="rounded border border-border p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
@@ -398,7 +398,7 @@ export default async function PulseDigestPage() {
                         {m.change.toFixed(2)}pp
                       </span>
                       <Link
-                        href={`/alerts?code=${encodeURIComponent(m.productCode)}`}
+                        href={`/alerts?stock=${encodeURIComponent(m.productCode)}`}
                         prefetch={false}
                         aria-label={`Set alert for ${m.productCode}`}
                         className="rounded border border-border p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"

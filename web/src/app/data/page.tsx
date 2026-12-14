@@ -125,7 +125,7 @@ const DATASETS: DatasetEntry[] = [
     name: "ASX Short Positions by Industry",
     description:
       "Short positions and short-interest changes for ASX-listed securities, grouped by industry for the selected period.",
-    browseHref: "/treemap",
+    browseHref: "/industry",
     rpcName: "GetIndustryTreeMap",
     sources: [ASIC_REPORTS],
     keywords: [
@@ -233,7 +233,12 @@ function buildDatasetSchema(d: DatasetEntry) {
       "@type": "Organization",
       name: siteConfig.name,
       url: siteConfig.url,
-      logo: { "@type": "ImageObject", url: siteConfig.ogImage },
+      logo: {
+        "@type": "ImageObject",
+        url: siteConfig.logo.url,
+        width: siteConfig.logo.width,
+        height: siteConfig.logo.height,
+      },
     },
     sourceOrganization: d.sources.map(sourceOrganization),
     inLanguage: "en-AU",

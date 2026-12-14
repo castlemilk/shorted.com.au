@@ -1,9 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useSubscription } from "~/@/hooks/use-subscription";
 import { PLANS, planPrice, planPricePerMonth } from "~/@/config/pricing";
+import {
+  trackCheckoutStart,
+  trackPricingView,
+} from "~/@/lib/funnel/funnel-analytics";
 import { Button } from "~/@/components/ui/button";
 import {
   Card,
@@ -32,10 +36,23 @@ export function PricingContent() {
   // Set when Checkout refuses because a live subscription already exists. The
   // fix is the billing portal, not another checkout.
   const [alreadySubscribed, setAlreadySubscribed] = useState(false);
+  const [checkoutCanceled, setCheckoutCanceled] = useState(false);
+  const [autoCheckoutRequested, setAutoCheckoutRequested] = useState(false);
+  const autoCheckoutTriggeredRef = useRef(false);
 
   const isLoading = authStatus === "loading" || subLoading;
 
-  const handleUpgrade = async () => {
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const canceled = params.get("canceled") === "true";
+    const wantCheckout = params.get("checkout") === "1";
+    setCheckoutCanceled(canceled);
+    setAutoCheckoutRequested(wantCheckout);
+    trackPricingView(canceled);
+  }, []);
+
+  const handleUpgrade = useCallback(async (source = "pricing") => {
+    trackCheckoutStart({ tier: "premium", source, pathname: "/pricing" });
     setCheckoutLoading(true);
     setError(null);
     setAlreadySubscribed(false);
@@ -44,7 +61,7 @@ export function PricingContent() {
       const response = await fetch("/api/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tier: "premium" }),
+        body: JSON.stringify({ tier: "premium", source, returnUrl: "/pricing" }),
       });
 
       const data = (await response.json()) as {
@@ -69,7 +86,22 @@ export function PricingContent() {
       setError(err instanceof Error ? err.message : "Something went wrong");
       setCheckoutLoading(false);
     }
-  };
+  }, []);
+
+  // Returning from `/signup?callbackUrl=/pricing?checkout=1` auto-resumes Stripe Checkout once.
+  useEffect(() => {
+    if (
+      !autoCheckoutRequested ||
+      autoCheckoutTriggeredRef.current ||
+      isLoading ||
+      !session ||
+      isPremium
+    ) {
+      return;
+    }
+    autoCheckoutTriggeredRef.current = true;
+    void handleUpgrade("pricing_post_signup");
+  }, [autoCheckoutRequested, isLoading, session, isPremium, handleUpgrade]);
 
   const handleManageSubscription = async () => {
     setPortalLoading(true);
@@ -106,6 +138,16 @@ export function PricingContent() {
           short-interest alerts by email.
         </p>
       </div>
+
+      {checkoutCanceled && (
+        <div
+          role="status"
+          className="mb-6 max-w-3xl mx-auto rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground text-center"
+        >
+          Checkout was canceled — no charge was made. Your free account remains
+          active, and you can upgrade whenever you&apos;re ready.
+        </div>
+      )}
 
       <div className="grid md:grid-cols-2 gap-6 max-w-3xl mx-auto">
         {/* Free Tier */}
@@ -201,7 +243,7 @@ export function PricingContent() {
               </div>
             ) : !session ? (
               <Button className="w-full" asChild>
-                <Link href="/signup">
+                <Link href="/signup?callbackUrl=%2Fpricing%3Fcheckout%3D1">
                   <Sparkles className="h-4 w-4 mr-2" />
                   Sign Up & Upgrade
                 </Link>
@@ -209,7 +251,7 @@ export function PricingContent() {
             ) : (
               <Button
                 className="w-full"
-                onClick={handleUpgrade}
+                onClick={() => void handleUpgrade("pricing")}
                 disabled={checkoutLoading}
               >
                 {checkoutLoading ? (

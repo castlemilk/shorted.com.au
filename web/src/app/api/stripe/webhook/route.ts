@@ -245,6 +245,18 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
     WEBHOOK_SYNC,
   );
 
+  recordProductEvent({
+    feature: "payment",
+    action: "checkout_completed",
+    status: "success",
+    properties: {
+      tier: session.metadata?.tier ?? "premium",
+      source: session.metadata?.source ?? "unknown",
+      gate_feature: session.metadata?.feature ?? "general",
+      route_group: session.metadata?.routeGroup ?? "/pricing",
+    },
+  });
+
   // Operator alert. Deliberately AFTER the sync: the customer getting what
   // they paid for matters more than us hearing about it, and notifyOperator
   // never throws, so it cannot turn a completed grant into a retried webhook.
@@ -255,6 +267,9 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
       "",
       `Email:        ${userEmail ?? "(unknown)"}`,
       `Amount:       ${formatAmount(session.amount_total, session.currency)}`,
+      `Source:       ${session.metadata?.source ?? "(none)"}`,
+      `Feature:      ${session.metadata?.feature ?? "(none)"}`,
+      `Route group:  ${session.metadata?.routeGroup ?? "(none)"}`,
       `Customer:     ${customerId ?? "(none)"}`,
       `Subscription: ${subscriptionId}`,
       `Status:       ${result.status}`,

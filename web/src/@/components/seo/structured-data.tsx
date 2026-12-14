@@ -27,7 +27,7 @@ export function StructuredData({
             "@type": "SearchAction",
             target: {
               "@type": "EntryPoint",
-              urlTemplate: `${siteConfig.url}/stocks?q={search_term_string}`,
+              urlTemplate: `${siteConfig.url}/search?q={search_term_string}`,
             },
             "query-input": "required name=search_term_string",
           },

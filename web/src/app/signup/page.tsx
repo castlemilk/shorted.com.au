@@ -67,7 +67,9 @@ function SignUpForm() {
   // signIn({ redirect: false }) already confirms the session and refreshes
   // SessionProvider. Count only new accounts after that sign-in succeeds.
   const completeSignIn = (method: SignupMethod, isNewUser: boolean) => {
-    if (isNewUser) trackSignupComplete(method);
+    if (isNewUser) {
+      trackSignupComplete(method, { surface: "/signup", callbackUrl });
+    }
     router.replace(callbackUrl);
     router.refresh();
   };

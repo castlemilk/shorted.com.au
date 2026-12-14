@@ -3,6 +3,10 @@
 import { useState } from "react";
 import { Check, Copy, Download, FileText } from "lucide-react";
 import type { AnalystTearSheetInput } from "~/@/lib/valuation/tear-sheet";
+import {
+  trackGateCtaClick,
+  trackGateHit,
+} from "~/@/lib/funnel/funnel-analytics";
 
 interface AnalystTearSheetExportProps {
   data: AnalystTearSheetInput;
@@ -37,6 +41,7 @@ export function AnalystTearSheetExport({ data }: AnalystTearSheetExportProps) {
     const { consumeWithResolvedTier } = await import("~/@/lib/funnel/usage-meter");
     const { state, message } = await consumeWithResolvedTier("tear_sheet_export");
     if (!state.allowed && state.gate !== "none") {
+      trackGateHit("tear_sheet_export", state.gate, `/shorts/${code}/financials`);
       setGateBanner({
         gate: state.gate,
         used: state.used,
@@ -160,6 +165,14 @@ export function AnalystTearSheetExport({ data }: AnalystTearSheetExportProps) {
           <div className="flex items-center gap-2 shrink-0">
             <a
               href={gateHref}
+              onClick={() =>
+                trackGateCtaClick(
+                  "tear_sheet_export",
+                  gateBanner.gate,
+                  gateBanner.gate === "signin" ? "signin" : "pricing",
+                  `/shorts/${code}/financials`,
+                )
+              }
               className="inline-flex h-8 items-center rounded-md bg-primary px-3 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
             >
               {gateBanner.gate === "signin" ? "Sign in free →" : "Upgrade to Premium →"}

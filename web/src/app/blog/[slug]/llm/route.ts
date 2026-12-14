@@ -54,7 +54,8 @@ For LLM-optimised site documentation, see: ${siteConfig.url}/llms.txt
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "public, max-age=3600, s-maxage=3600",
-      "X-Robots-Tag": "index, follow",
+      "X-Robots-Tag": "noindex, follow",
+      Link: `<${postUrl}>; rel="canonical"`,
       "X-LLM-Friendly": "true",
       "X-AI-Indexable": "true",
     },

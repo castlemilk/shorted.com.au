@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2, Mail } from "lucide-react";
 import { cn } from "~/@/lib/utils";
+import { trackDigestSubscribe } from "~/@/lib/funnel/funnel-analytics";
 
 const STORAGE_KEY = "shorted_digest_subscribed";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -78,6 +79,7 @@ export function DigestOptInForm({
       await subscribeDigestEmail(cleaned);
       setStatus("subscribed");
       setEmail("");
+      trackDigestSubscribe(source, "subscribed");
       try {
         window.localStorage.setItem(STORAGE_KEY, "1");
       } catch {
@@ -87,6 +89,7 @@ export function DigestOptInForm({
       const msg = err instanceof Error ? err.message : "";
       if (/already/i.test(msg)) {
         setStatus("subscribed");
+        trackDigestSubscribe(source, "already_subscribed");
         try {
           window.localStorage.setItem(STORAGE_KEY, "1");
         } catch {

@@ -6,6 +6,10 @@ import { usePathname } from "next/navigation";
 import { ArrowRight, LoaderCircle, Lock, X } from "lucide-react";
 import { planPricePerMonth } from "~/@/config/pricing";
 import {
+  trackCheckoutStart,
+  trackGateCtaClick,
+} from "~/@/lib/funnel/funnel-analytics";
+import {
   METERED_FEATURES,
   type FeatureUsageState,
   type GateStage,
@@ -46,13 +50,25 @@ export function FunnelGatePrompt({
   const signupHref = `/signup?callbackUrl=${encodeURIComponent(callbackUrl)}`;
 
   const handleDirectCheckout = async () => {
+    trackGateCtaClick(feature, gate, "checkout", pathname);
+    trackCheckoutStart({
+      tier: "premium",
+      source: "funnel_gate",
+      feature,
+      pathname,
+    });
     setCheckoutLoading(true);
     setCheckoutError(null);
     try {
       const response = await fetch("/api/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tier: "premium" }),
+        body: JSON.stringify({
+          tier: "premium",
+          source: "funnel_gate",
+          feature,
+          returnUrl: callbackUrl,
+        }),
       });
       const data = (await response.json()) as { url?: string; error?: string };
       if (response.ok && data.url) {
@@ -125,6 +141,7 @@ export function FunnelGatePrompt({
             <Link
               href={signinHref}
               prefetch={false}
+              onClick={() => trackGateCtaClick(feature, gate, "signin", pathname)}
               className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3.5 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
             >
               Sign in free
@@ -133,6 +150,7 @@ export function FunnelGatePrompt({
             <Link
               href={signupHref}
               prefetch={false}
+              onClick={() => trackGateCtaClick(feature, gate, "signup", pathname)}
               className="inline-flex h-8 items-center rounded-md border border-border bg-background px-3 font-mono text-xs font-medium text-foreground hover:bg-muted transition-colors"
             >
               Create account
@@ -140,6 +158,7 @@ export function FunnelGatePrompt({
             <Link
               href="/pricing"
               prefetch={false}
+              onClick={() => trackGateCtaClick(feature, gate, "pricing", pathname)}
               className="font-mono text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground ml-1"
             >
               Or Premium ({planPricePerMonth("premium")})
@@ -168,6 +187,7 @@ export function FunnelGatePrompt({
             <Link
               href="/pricing"
               prefetch={false}
+              onClick={() => trackGateCtaClick(feature, gate, "pricing", pathname)}
               className="inline-flex h-8 items-center rounded-md border border-border bg-background px-3 font-mono text-xs font-medium text-foreground hover:bg-muted transition-colors"
             >
               Compare plans

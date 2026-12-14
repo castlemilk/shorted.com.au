@@ -321,7 +321,7 @@ export function DislocationMatrixCard({
                             <Flame className="h-3 w-3 text-orange-500" aria-hidden />
                           </Link>
                           <Link
-                            href={`/alerts?code=${encodeURIComponent(row.stockCode)}&shortPct=${row.shortPct.toFixed(1)}`}
+                            href={`/alerts?stock=${encodeURIComponent(row.stockCode)}&threshold=${row.shortPct.toFixed(1)}`}
                             prefetch={false}
                             title={`Set alert for ${row.stockCode}`}
                             className="inline-flex items-center rounded border p-1 hover:bg-accent"

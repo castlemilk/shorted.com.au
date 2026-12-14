@@ -185,6 +185,7 @@ export function LLMMeta({
   const llmStructuredData = {
     "@context": "https://schema.org",
     "@type": "WebPage",
+    ...(url ? { url } : {}),
     name: title,
     description: description,
     keywords: keywords.join(", "),
@@ -266,7 +267,7 @@ export function LLMMeta({
       {/* Links to documentation */}
       <link rel="documentation" href="/docs/llm-context" />
       <link rel="api-documentation" href="/docs/api-reference" />
-      <link rel="alternate" type="text/markdown" href="/docs/llm-context" />
+      <link rel="alternate" type="text/markdown" href="/docs/llm-context-raw" />
 
       {/* Structured data for LLMs */}
       <JsonLd data={llmStructuredData} />

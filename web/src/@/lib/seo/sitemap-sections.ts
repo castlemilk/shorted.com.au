@@ -47,7 +47,12 @@ import { createConnectTransport } from "@connectrpc/connect-web";
 import { createClient } from "@connectrpc/connect";
 import { siteConfig } from "~/@/config/site";
 import { getAllPosts } from "~/@/lib/api";
-import { AUSTRALIAN_INVESTORS, AUSTRALIAN_INVESTORS_PATH, investorHref } from "~/@/lib/ownership/australian-investors";
+import {
+  AUSTRALIAN_INVESTORS,
+  AUSTRALIAN_INVESTORS_PATH,
+  TRACKED_ISSUERS,
+  investorHref,
+} from "~/@/lib/ownership/australian-investors";
 import { TRADERS, TRADERS_PATH, traderHref } from "~/@/lib/ownership/traders";
 import { fundHref } from "~/@/lib/ownership/kinds";
 import {
@@ -243,7 +248,9 @@ const STOCK_TAB_IN_SITEMAP: Record<StockTabId, boolean> = {
   strategy: false,
   financials: true,
   company: true,
-  news: true,
+  // Reached via the stock tab bar; many stocks have 0 articles and self-noindex,
+  // so omitting unverified per-code `/news` URLs prevents sitemap/index bloat.
+  news: false,
   // noindex: its list is client-rendered.
   community: false,
 };
@@ -636,9 +643,15 @@ export async function buildShortsSitemap(): Promise<SitemapEntry[]> {
     })),
   );
 
+  // Seed insider-trading URLs from the top 60 most-shorted stocks (matching the
+  // `/insider-trading` hub) plus curated Australian-investor issuers, rather than
+  // blindly listing ~1,000 tickers where hundreds have zero recorded trades.
+  const insiderCodes = Array.from(
+    new Set([...stockCodes.slice(0, 60), ...TRACKED_ISSUERS]),
+  );
   const insiderRoutes: SitemapEntry[] = [
     { url: `${baseUrl}/insider-trading`, lastModified: latestDataDate },
-    ...stockCodes.map((code) => ({
+    ...insiderCodes.map((code) => ({
       url: `${baseUrl}/insider-trading/${code}`,
       lastModified: latestDataDate,
     })),

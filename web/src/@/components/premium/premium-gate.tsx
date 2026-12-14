@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useSubscription } from "~/@/hooks/use-subscription";
 import { ArrowRight, Lock, LoaderCircle } from "lucide-react";
@@ -9,6 +9,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "~/@/lib/utils";
 import { planPricePerMonth } from "~/@/config/pricing";
+import {
+  trackCheckoutStart,
+  trackGateCtaClick,
+  trackGateHit,
+} from "~/@/lib/funnel/funnel-analytics";
 
 interface PremiumGateProps {
   /** Feature name for display */
@@ -31,15 +36,45 @@ export function PremiumGate({
   const pathname = usePathname();
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const trackedGateRef = useRef<string | null>(null);
+
+  const qs = typeof window !== "undefined" ? window.location.search : "";
+  const callbackUrl = qs ? `${pathname}${qs}` : pathname;
+  const activeGate: "signin" | "premium" | null =
+    authStatus === "loading" || isLoading || (session && isPremium)
+      ? null
+      : !session
+        ? "signin"
+        : "premium";
+
+  useEffect(() => {
+    if (!activeGate) return;
+    const key = `${feature}:${activeGate}:${pathname}`;
+    if (trackedGateRef.current === key) return;
+    trackedGateRef.current = key;
+    trackGateHit(feature, activeGate, pathname);
+  }, [activeGate, feature, pathname]);
 
   const handleDirectCheckout = async () => {
+    trackGateCtaClick(feature, "premium", "checkout", pathname);
+    trackCheckoutStart({
+      tier: "premium",
+      source: "premium_gate",
+      feature,
+      pathname,
+    });
     setCheckoutLoading(true);
     setCheckoutError(null);
     try {
       const response = await fetch("/api/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tier: "premium" }),
+        body: JSON.stringify({
+          tier: "premium",
+          source: "premium_gate",
+          feature,
+          returnUrl: callbackUrl,
+        }),
       });
       const data = (await response.json()) as { url?: string; error?: string };
       if (response.ok && data.url) {
@@ -73,8 +108,6 @@ export function PremiumGate({
 
   // Not signed in — step 1 of funnel: free account sign-in
   if (!session) {
-    const qs = typeof window !== "undefined" ? window.location.search : "";
-    const callbackUrl = qs ? `${pathname}${qs}` : pathname;
     return (
       <GateWrapper variant={variant} fallback={fallback}>
         <div className="flex flex-col items-center gap-3 text-center max-w-sm">
@@ -95,13 +128,19 @@ export function PremiumGate({
             <Button size="sm" asChild>
               <Link
                 href={`/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`}
+                onClick={() => trackGateCtaClick(feature, "signin", "signin", pathname)}
               >
                 Sign In
                 <ArrowRight className="h-3.5 w-3.5 ml-1.5" aria-hidden />
               </Link>
             </Button>
             <Button size="sm" variant="outline" asChild>
-              <Link href="/pricing">View Plans</Link>
+              <Link
+                href="/pricing"
+                onClick={() => trackGateCtaClick(feature, "signin", "pricing", pathname)}
+              >
+                View Plans
+              </Link>
             </Button>
           </div>
         </div>
@@ -152,7 +191,12 @@ export function PremiumGate({
             )}
           </Button>
           <Button size="sm" variant="outline" asChild>
-            <Link href="/pricing">View Plans</Link>
+            <Link
+              href="/pricing"
+              onClick={() => trackGateCtaClick(feature, "premium", "pricing", pathname)}
+            >
+              View Plans
+            </Link>
           </Button>
         </div>
       </div>

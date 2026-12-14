@@ -240,13 +240,16 @@ export async function middleware(request: NextRequest) {
 
   // Enforce authentication for protected page routes
   if (isProtectedRoute) {
+    const callbackPath = request.nextUrl.search
+      ? `${pathname}${request.nextUrl.search}`
+      : pathname;
     try {
       const token = await readSessionToken(request);
 
       // If no valid session, redirect to signin
       if (!token?.sub) {
         const url = new URL("/signin", request.url);
-        url.searchParams.set("callbackUrl", pathname);
+        url.searchParams.set("callbackUrl", callbackPath);
         return NextResponse.redirect(url);
       }
 
@@ -258,7 +261,7 @@ export async function middleware(request: NextRequest) {
       console.error("[Middleware] Auth check error:", error);
       // On error, redirect to signin to be safe
       const url = new URL("/signin", request.url);
-      url.searchParams.set("callbackUrl", pathname);
+      url.searchParams.set("callbackUrl", callbackPath);
       return NextResponse.redirect(url);
     }
   }

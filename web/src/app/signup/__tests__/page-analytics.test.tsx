@@ -75,7 +75,10 @@ it("counts an email signup after server sign-in confirms the Shorted session", a
   submitEmail();
   await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
   expect(trackSignupComplete).toHaveBeenCalledTimes(1);
-  expect(trackSignupComplete).toHaveBeenCalledWith("email");
+  expect(trackSignupComplete).toHaveBeenCalledWith("email", {
+    surface: "/signup",
+    callbackUrl: "/",
+  });
   expect(getSession).not.toHaveBeenCalled();
 });
 
@@ -101,7 +104,12 @@ it.each([true, false])(
     );
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
     expect(trackSignupComplete).toHaveBeenCalledTimes(isNewUser ? 1 : 0);
-    if (isNewUser) expect(trackSignupComplete).toHaveBeenCalledWith("google");
+    if (isNewUser) {
+      expect(trackSignupComplete).toHaveBeenCalledWith("google", {
+        surface: "/signup",
+        callbackUrl: "/",
+      });
+    }
     expect(getSession).not.toHaveBeenCalled();
   },
 );

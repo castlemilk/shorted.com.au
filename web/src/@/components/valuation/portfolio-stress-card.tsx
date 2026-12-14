@@ -532,7 +532,7 @@ export function PortfolioStressCard({
                     <td className="py-2 px-3 text-right">
                       <div className="inline-flex items-center gap-1.5">
                         <Link
-                          href={`/alerts?code=${encodeURIComponent(row.code)}&shortPct=${row.shortPct.toFixed(1)}`}
+                          href={`/alerts?stock=${encodeURIComponent(row.code)}&threshold=${row.shortPct.toFixed(1)}`}
                           prefetch={false}
                           title={`Set short alert for ${row.code}`}
                           className="inline-flex items-center gap-1 rounded border px-1.5 py-1 text-[11px] hover:bg-accent"
@@ -600,7 +600,7 @@ export function PortfolioStressCard({
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <Link
-                      href={`/alerts?code=${encodeURIComponent(analysis.holdings[0]?.code ?? "")}`}
+                      href={`/alerts?stock=${encodeURIComponent(analysis.holdings[0]?.code ?? "")}`}
                       prefetch={false}
                       className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
                     >

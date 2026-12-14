@@ -13,7 +13,7 @@
 
 ### Data Source
 
-All data is sourced from **ASIC** (Australian Securities and Investments Commission), which mandates daily reporting of short positions for all ASX securities. Data is typically published with a 1-2 day delay.
+All data is sourced from **ASIC** (Australian Securities and Investments Commission), which mandates daily reporting of short positions for all ASX securities. ASIC publishes aggregated daily short positions on a mandatory **T+4 trading day** delay (four trading days after the trade date).
 
 ## Key Concepts
 
