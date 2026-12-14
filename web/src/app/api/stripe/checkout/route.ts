@@ -7,6 +7,7 @@ import { rateLimit } from "~/@/lib/rate-limit";
 import { recordProductEvent } from "~/@/lib/product-events";
 import { routeGroupFromPath } from "~/@/lib/analytics-events";
 import {
+  normalizeBillingInterval,
   resolveCheckoutPriceId,
   validateCheckoutPriceForTier,
 } from "~/lib/stripe-plans";
@@ -183,11 +184,17 @@ export async function POST(request: NextRequest) {
     // Look up the price ID server-side; price IDs are never trusted from clients.
     const body = (await request.json().catch(() => ({}))) as {
       tier?: unknown;
+      interval?: unknown;
       source?: unknown;
       feature?: unknown;
       returnUrl?: unknown;
     };
-    const priceResolution = resolveCheckoutPriceId(body.tier);
+    const billingInterval = normalizeBillingInterval(body.interval) ?? "month";
+    const priceResolution = resolveCheckoutPriceId(
+      body.tier,
+      process.env,
+      body.interval,
+    );
     tier = priceResolution.tier;
     const checkoutSource = sanitizeAttributionTag(body.source, "pricing");
     const checkoutFeature = sanitizeAttributionTag(body.feature, "general");
@@ -242,7 +249,8 @@ export async function POST(request: NextRequest) {
     const stripePrice = await stripe.prices.retrieve(priceId);
     const priceValidation = validateCheckoutPriceForTier(
       priceResolution.tier,
-      stripePrice
+      stripePrice,
+      billingInterval
     );
     if (!priceValidation.ok) {
       recordProductEvent({
@@ -321,6 +329,7 @@ export async function POST(request: NextRequest) {
 
     const successParams = new URLSearchParams({
       tier: priceResolution.tier,
+      ...(billingInterval === "year" ? { interval: "year" } : {}),
     });
     if (safeReturnUrl !== "/pricing") {
       successParams.set("returnUrl", safeReturnUrl);
@@ -341,6 +350,7 @@ export async function POST(request: NextRequest) {
         userId: session.user.id,
         userEmail: session.user.email,
         tier,
+        interval: billingInterval,
         source: checkoutSource,
         feature: checkoutFeature,
         routeGroup: checkoutRouteGroup,
@@ -362,6 +372,7 @@ export async function POST(request: NextRequest) {
           userId: session.user.id,
           userEmail: session.user.email,
           tier,
+          interval: billingInterval,
           source: checkoutSource,
           feature: checkoutFeature,
           routeGroup: checkoutRouteGroup,

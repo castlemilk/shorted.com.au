@@ -8,7 +8,14 @@ import { Button } from "~/@/components/ui/button";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "~/@/lib/utils";
-import { planPricePerMonth } from "~/@/config/pricing";
+import {
+  planAnnualPerMonth,
+  planAnnualPrice,
+  planAnnualSavingsPercent,
+  planPricePerMonth,
+  type BillingInterval,
+} from "~/@/config/pricing";
+import { usePricingContext } from "~/@/hooks/use-pricing-context";
 import {
   trackCheckoutStart,
   trackGateCtaClick,
@@ -34,9 +41,22 @@ export function PremiumGate({
   const { data: session, status: authStatus } = useSession();
   const { isPremium, isLoading } = useSubscription();
   const pathname = usePathname();
+  const pricingCtx = usePricingContext();
+  const annualReady = pricingCtx.annualAvailable.premium;
+  const [interval, setInterval] = useState<BillingInterval>("month");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const trackedGateRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (pricingCtx.loaded && pricingCtx.annualAvailable.premium) {
+      setInterval("year");
+    }
+  }, [pricingCtx.loaded, pricingCtx.annualAvailable.premium]);
+
+  const activeInterval: BillingInterval =
+    annualReady && interval === "year" ? "year" : "month";
+  const savingsPct = planAnnualSavingsPercent("premium");
 
   const qs = typeof window !== "undefined" ? window.location.search : "";
   const callbackUrl = qs ? `${pathname}${qs}` : pathname;
@@ -59,6 +79,7 @@ export function PremiumGate({
     trackGateCtaClick(feature, "premium", "checkout", pathname);
     trackCheckoutStart({
       tier: "premium",
+      interval: activeInterval,
       source: "premium_gate",
       feature,
       pathname,
@@ -71,6 +92,7 @@ export function PremiumGate({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tier: "premium",
+          interval: activeInterval,
           source: "premium_gate",
           feature,
           returnUrl: callbackUrl,
@@ -162,11 +184,49 @@ export function PremiumGate({
           <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
             {feature} is included on the Premium plan at{" "}
             <span className="font-mono font-semibold text-foreground">
-              {planPricePerMonth("premium")}
+              {activeInterval === "year"
+                ? planAnnualPerMonth("premium")
+                : planPricePerMonth("premium")}
             </span>{" "}
-            — cancel anytime.
+            {activeInterval === "year"
+              ? `(${planAnnualPrice("premium")} billed yearly at checkout)`
+              : "— cancel anytime."}
           </p>
         </div>
+        {annualReady && (
+          <div
+            role="group"
+            aria-label="Choose billing cadence"
+            className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5 font-mono text-[11px]"
+          >
+            <button
+              type="button"
+              aria-pressed={activeInterval === "year"}
+              onClick={() => setInterval("year")}
+              className={cn(
+                "rounded px-2.5 py-1 transition-colors",
+                activeInterval === "year"
+                  ? "bg-background font-semibold text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Annual · Save {savingsPct}%
+            </button>
+            <button
+              type="button"
+              aria-pressed={activeInterval === "month"}
+              onClick={() => setInterval("month")}
+              className={cn(
+                "rounded px-2.5 py-1 transition-colors",
+                activeInterval === "month"
+                  ? "bg-background font-semibold text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Monthly
+            </button>
+          </div>
+        )}
         {checkoutError && (
           <p className="font-mono text-[11px] text-[var(--semantic-red-text)]">
             {checkoutError}
@@ -185,7 +245,9 @@ export function PremiumGate({
               </>
             ) : (
               <>
-                Upgrade · {planPricePerMonth("premium")}
+                {activeInterval === "year"
+                  ? `Upgrade Annual · ${planAnnualPerMonth("premium")}`
+                  : `Upgrade · ${planPricePerMonth("premium")}`}
                 <ArrowRight className="h-3.5 w-3.5 ml-1.5" aria-hidden />
               </>
             )}

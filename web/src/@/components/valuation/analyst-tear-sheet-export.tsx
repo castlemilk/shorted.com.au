@@ -1,10 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { Check, Copy, Download, FileText } from "lucide-react";
 import type { AnalystTearSheetInput } from "~/@/lib/valuation/tear-sheet";
-import { FunnelGatePrompt } from "~/@/components/funnel/funnel-gate-prompt";
-import { trackGateHit } from "~/@/lib/funnel/funnel-analytics";
+
+const FunnelGatePromptLazy = dynamic(
+  () =>
+    import("~/@/components/funnel/funnel-gate-prompt").then(
+      (m) => m.FunnelGatePrompt,
+    ),
+  { ssr: false },
+);
 
 interface AnalystTearSheetExportProps {
   data: AnalystTearSheetInput;
@@ -39,6 +46,7 @@ export function AnalystTearSheetExport({ data }: AnalystTearSheetExportProps) {
     const { consumeWithResolvedTier } = await import("~/@/lib/funnel/usage-meter");
     const { state, message } = await consumeWithResolvedTier("tear_sheet_export");
     if (!state.allowed && state.gate !== "none") {
+      const { trackGateHit } = await import("~/@/lib/funnel/funnel-analytics");
       trackGateHit("tear_sheet_export", state.gate, `/shorts/${code}/financials`);
       setGateBanner({
         gate: state.gate,
@@ -143,7 +151,7 @@ export function AnalystTearSheetExport({ data }: AnalystTearSheetExportProps) {
       </div>
 
       {gateBanner && (
-        <FunnelGatePrompt
+        <FunnelGatePromptLazy
           feature="tear_sheet_export"
           gate={gateBanner.gate}
           used={gateBanner.used}

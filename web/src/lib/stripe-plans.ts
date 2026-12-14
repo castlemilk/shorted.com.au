@@ -1,19 +1,31 @@
-import { PLANS, PRICING_CURRENCY, PRICING_INTERVAL } from "~/@/config/pricing";
+import {
+  PLANS,
+  PRICING_ANNUAL_INTERVAL,
+  PRICING_CURRENCY,
+  PRICING_INTERVAL,
+  type BillingInterval,
+} from "~/@/config/pricing";
 
 export const CHECKOUT_PLAN_CONFIG = {
   premium: {
     displayName: PLANS.premium.name,
     priceEnvNames: ["STRIPE_PREMIUM_PRICE_ID", "STRIPE_PRO_PRICE_ID"],
+    annualPriceEnvNames: ["STRIPE_PREMIUM_ANNUAL_PRICE_ID"],
     expectedUnitAmount: PLANS.premium.amountCents,
+    expectedAnnualUnitAmount: PLANS.premium.annualAmountCents,
     expectedCurrency: PRICING_CURRENCY,
     expectedInterval: PRICING_INTERVAL,
+    expectedAnnualInterval: PRICING_ANNUAL_INTERVAL,
   },
   api_access: {
     displayName: PLANS.apiAccess.name,
     priceEnvNames: ["STRIPE_API_ACCESS_PRICE_ID"],
+    annualPriceEnvNames: ["STRIPE_API_ACCESS_ANNUAL_PRICE_ID"],
     expectedUnitAmount: PLANS.apiAccess.amountCents,
+    expectedAnnualUnitAmount: PLANS.apiAccess.annualAmountCents,
     expectedCurrency: PRICING_CURRENCY,
     expectedInterval: PRICING_INTERVAL,
+    expectedAnnualInterval: PRICING_ANNUAL_INTERVAL,
   },
 } as const;
 
@@ -98,9 +110,19 @@ export function normalizeCheckoutTier(value: unknown): CheckoutTier | null {
   return null;
 }
 
+export function normalizeBillingInterval(value: unknown): BillingInterval | null {
+  if (value === undefined || value === null || value === "") {
+    return "month";
+  }
+  if (value === "month" || value === "monthly") return "month";
+  if (value === "year" || value === "yearly" || value === "annual") return "year";
+  return null;
+}
+
 export function resolveCheckoutPriceId(
   value: unknown,
   env: EnvLike = process.env,
+  intervalInput?: unknown,
 ): PriceResolution {
   const tier = normalizeCheckoutTier(value);
   if (!tier) {
@@ -113,15 +135,31 @@ export function resolveCheckoutPriceId(
     };
   }
 
+  const interval = normalizeBillingInterval(intervalInput);
+  if (!interval) {
+    return {
+      ok: false,
+      tier,
+      status: 400,
+      errorType: "unsupported_tier",
+      message: "Unsupported billing interval",
+    };
+  }
+
   const plan = CHECKOUT_PLAN_CONFIG[tier];
-  const priceId = firstConfiguredEnv(plan.priceEnvNames, env);
+  const envNames =
+    interval === "year" ? plan.annualPriceEnvNames : plan.priceEnvNames;
+  const priceId = firstConfiguredEnv(envNames, env);
   if (!priceId) {
     return {
       ok: false,
       tier,
       status: 500,
       errorType: "price_not_configured",
-      message: `${plan.displayName} pricing is not configured`,
+      message:
+        interval === "year"
+          ? `${plan.displayName} annual pricing is not configured`
+          : `${plan.displayName} pricing is not configured`,
     };
   }
 
@@ -132,9 +170,24 @@ export function getPremiumPriceId(env: EnvLike = process.env): string | null {
   return firstConfiguredEnv(CHECKOUT_PLAN_CONFIG.premium.priceEnvNames, env);
 }
 
+export function getAnnualPriceId(
+  tier: CheckoutTier,
+  env: EnvLike = process.env,
+): string | null {
+  return firstConfiguredEnv(CHECKOUT_PLAN_CONFIG[tier].annualPriceEnvNames, env);
+}
+
+export function isAnnualBillingConfigured(
+  tier: CheckoutTier,
+  env: EnvLike = process.env,
+): boolean {
+  return Boolean(getAnnualPriceId(tier, env));
+}
+
 export function validateCheckoutPriceForTier(
   tier: CheckoutTier,
   price: StripePriceLike,
+  interval: BillingInterval = "month",
 ): PriceValidation {
   const plan = CHECKOUT_PLAN_CONFIG[tier];
   if (price.active === false) {
@@ -145,12 +198,19 @@ export function validateCheckoutPriceForTier(
     };
   }
 
+  const expectedAmount =
+    interval === "year"
+      ? plan.expectedAnnualUnitAmount
+      : plan.expectedUnitAmount;
+  const expectedInterval =
+    interval === "year" ? plan.expectedAnnualInterval : plan.expectedInterval;
+
   const currency = price.currency?.toLowerCase();
-  const interval = price.recurring?.interval ?? null;
+  const actualInterval = price.recurring?.interval ?? null;
   if (
-    price.unit_amount !== plan.expectedUnitAmount ||
+    price.unit_amount !== expectedAmount ||
     currency !== plan.expectedCurrency ||
-    interval !== plan.expectedInterval
+    actualInterval !== expectedInterval
   ) {
     return {
       ok: false,

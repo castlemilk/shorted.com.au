@@ -67,6 +67,7 @@ export function trackPricingView(canceled = false): void {
 /** Fired when a user initiates Stripe Checkout from pricing or an inline gate. */
 export function trackCheckoutStart(options: {
   tier: string;
+  interval?: "month" | "year";
   source: string;
   feature?: string;
   pathname?: string | null;
@@ -74,6 +75,7 @@ export function trackCheckoutStart(options: {
   sendGaEvent("begin_checkout", {
     currency: "AUD",
     tier: sanitizeTag(options.tier, "premium"),
+    ...(options.interval ? { interval: options.interval } : {}),
     source: sanitizeTag(options.source, "pricing"),
     feature: sanitizeTag(options.feature, "general"),
     surface: options.pathname
@@ -85,13 +87,24 @@ export function trackCheckoutStart(options: {
 /** Fired once per checkout session on `/subscribe/success`. */
 export function trackPurchaseComplete(options: {
   tier: "premium" | "apiAccess";
+  interval?: "month" | "year";
   confirmed: boolean;
   transactionId?: string;
 }): void {
+  const isAnnual = options.interval === "year";
+  const value =
+    options.tier === "apiAccess"
+      ? isAnnual
+        ? 180
+        : 20
+      : isAnnual
+        ? 36
+        : 4;
   sendGaEvent("purchase", {
     currency: "AUD",
-    value: options.tier === "apiAccess" ? 20 : 4,
+    value,
     tier: options.tier,
+    ...(options.interval ? { interval: options.interval } : {}),
     confirmed: options.confirmed,
     ...(options.transactionId
       ? { transaction_id: options.transactionId.slice(0, 64) }

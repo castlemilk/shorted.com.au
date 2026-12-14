@@ -57,6 +57,78 @@ describe("stripe checkout plan resolution", () => {
     });
   });
 
+  it("resolves annual Premium and API Access prices only from their dedicated env vars", () => {
+    expect(
+      resolveCheckoutPriceId(
+        "premium",
+        { STRIPE_PREMIUM_ANNUAL_PRICE_ID: "price_premium_annual" },
+        "year",
+      ),
+    ).toEqual({
+      ok: true,
+      tier: "premium",
+      priceId: "price_premium_annual",
+    });
+
+    expect(
+      resolveCheckoutPriceId(
+        "premium",
+        { STRIPE_PREMIUM_PRICE_ID: "price_premium_monthly" },
+        "year",
+      ),
+    ).toEqual({
+      ok: false,
+      tier: "premium",
+      status: 500,
+      errorType: "price_not_configured",
+      message: "Premium annual pricing is not configured",
+    });
+
+    expect(
+      resolveCheckoutPriceId(
+        "api_access",
+        { STRIPE_API_ACCESS_ANNUAL_PRICE_ID: "price_api_annual" },
+        "annual",
+      ),
+    ).toEqual({
+      ok: true,
+      tier: "api_access",
+      priceId: "price_api_annual",
+    });
+  });
+
+  it("validates annual Stripe prices against expected yearly amounts and interval", () => {
+    expect(
+      validateCheckoutPriceForTier(
+        "premium",
+        {
+          active: true,
+          unit_amount: 3600,
+          currency: "aud",
+          recurring: { interval: "year" },
+        },
+        "year",
+      ),
+    ).toEqual({ ok: true });
+
+    expect(
+      validateCheckoutPriceForTier(
+        "premium",
+        {
+          active: true,
+          unit_amount: 400,
+          currency: "aud",
+          recurring: { interval: "month" },
+        },
+        "year",
+      ),
+    ).toEqual({
+      ok: false,
+      errorType: "price_mismatch",
+      message: "Premium pricing is misconfigured",
+    });
+  });
+
   it("rejects unsupported tiers", () => {
     expect(resolveCheckoutPriceId("enterprise_api", {})).toEqual({
       ok: false,

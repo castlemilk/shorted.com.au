@@ -21,7 +21,8 @@ import { BreadcrumbStructuredData } from "~/@/components/seo/breadcrumbs";
 import { LLMMeta, StockLLMMeta } from "~/@/components/seo/llm-meta";
 import { RelatedStocks } from "~/@/components/seo/related-stocks";
 import { LatestWeeklyReportLink } from "~/@/components/reports/latest-weekly-report-link";
-import { DigestOptInForm } from "~/@/components/pulse/digest-opt-in-form";
+import { DigestOptInFormLazy } from "~/@/components/pulse/digest-opt-in-lazy";
+import { ResearchSessionCaptureLazy } from "~/@/components/funnel/research-session-capture-lazy";
 import {
   investorHref,
   issuerInvestors,
@@ -727,7 +728,7 @@ const Page = async ({ params }: PageProps) => {
                 Backtest {stockCode}
               </Link>
             </div>
-            <DigestOptInForm source="stock" compact />
+            <DigestOptInFormLazy source="stock" compact />
           </section>
 
           <CommunityOverviewTeaser stockCode={stockCode} />
@@ -751,6 +752,7 @@ const Page = async ({ params }: PageProps) => {
           </SignedOutOnly>
         </div>
       </div>
+      <ResearchSessionCaptureLazy stockCode={stockCode} />
     </>
   );
 };

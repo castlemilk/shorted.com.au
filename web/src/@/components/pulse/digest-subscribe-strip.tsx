@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Bell, FileText, Rss } from "lucide-react";
-import { DigestOptInForm, type DigestSource } from "./digest-opt-in-form";
+import type { DigestSource } from "./digest-opt-in-form";
+import { DigestOptInFormLazy } from "./digest-opt-in-lazy";
 
 interface DigestSubscribeStripProps {
   context?: DigestSource;
@@ -84,7 +85,7 @@ export function DigestSubscribeStrip({
         </div>
       </div>
 
-      <DigestOptInForm source={context} className="max-w-xl" />
+      <DigestOptInFormLazy source={context} className="max-w-xl" />
     </section>
   );
 }

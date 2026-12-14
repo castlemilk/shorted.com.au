@@ -8,6 +8,7 @@ const STORAGE_PREFIX = "shorted_purchase_tracked:";
 
 interface PurchaseTrackerProps {
   plan: PaidPlanKey;
+  interval?: "month" | "year";
   confirmed: boolean;
   sessionId?: string;
 }
@@ -18,6 +19,7 @@ interface PurchaseTrackerProps {
  */
 export function PurchaseTracker({
   plan,
+  interval,
   confirmed,
   sessionId,
 }: PurchaseTrackerProps) {
@@ -31,10 +33,11 @@ export function PurchaseTracker({
     }
     trackPurchaseComplete({
       tier: plan,
+      interval,
       confirmed,
       transactionId: sessionId,
     });
-  }, [plan, confirmed, sessionId]);
+  }, [plan, interval, confirmed, sessionId]);
 
   return null;
 }

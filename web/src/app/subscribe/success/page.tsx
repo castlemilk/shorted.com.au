@@ -125,6 +125,8 @@ async function SuccessContent({ searchParams }: { searchParams: SearchParams }) 
   const success = resolveSuccessPlan(subscription, params.tier);
   const plan = success?.plan ?? null;
   const sessionId = pickParam(params.session_id);
+  const billingInterval =
+    pickParam(params.interval) === "year" ? "year" : "month";
   const returnHref = safeReturnHref(pickParam(params.returnUrl));
   const { title, description } = heading(success);
 
@@ -133,6 +135,7 @@ async function SuccessContent({ searchParams }: { searchParams: SearchParams }) 
       {plan && (
         <PurchaseTracker
           plan={plan}
+          interval={billingInterval}
           confirmed={Boolean(success?.confirmed)}
           sessionId={sessionId}
         />
@@ -180,7 +183,9 @@ async function SuccessContent({ searchParams }: { searchParams: SearchParams }) 
 
           {plan && (
             <p className="text-xs text-center text-muted-foreground">
-              Your subscription renews each month until you cancel. You can{" "}
+              Your subscription renews each{" "}
+              {billingInterval === "year" ? "year" : "month"} until you cancel.
+              You can{" "}
               {/* A route handler that redirects to Stripe, so a plain anchor. */}
               <a href="/billing/portal" className="underline underline-offset-4">
                 manage or cancel it
