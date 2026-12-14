@@ -38,3 +38,9 @@ variable "max_instances" {
   default     = 10
 }
 
+
+variable "schedules_paused" {
+  description = "Retire both legacy HTTP triggers after the replacement price sweep is verified."
+  type        = bool
+  default     = false
+}

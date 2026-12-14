@@ -50,8 +50,8 @@
  * ingests only those, without the reconcile pass. Lives in poll.tf (its own
  * file because the v2 overrides body spells the deadline `timeout`, and
  * scripts/tests/scheduler-override-body.test.mjs classifies v1/v2 per file).
- * Gated by var.enable_poll_schedule; paused with the daily trigger by
- * var.scheduler_paused.
+ * Gated by var.enable_poll_schedule; each poll has an independent cutover override
+ * with var.scheduler_paused as its compatibility default.
  */
 
 locals {
