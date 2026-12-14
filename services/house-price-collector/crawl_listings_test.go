@@ -287,12 +287,12 @@ func sweepWith(pages map[string]string) suburbSweep {
 	lc := testLC()
 	lc.fetcher = &pagedFetcher{pages: pages}
 	blocks := 0
-	return lc.sweepSuburbSource(context.Background(), bondi, "domain", bondi.domainSearchURL, &blocks)
+	return lc.sweepSuburbSource(context.Background(), bondi, "domain", func(page int) string { return domainSearchURL(bondi, page) }, &blocks)
 }
 
 func TestSweep_CompleteOnEmptyPage(t *testing.T) {
 	sw := sweepWith(map[string]string{
-		bondi.domainSearchURL(1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026"),
+		domainSearchURL(bondi, 1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026"),
 		// page 2 is the default empty page -> ran out -> complete
 	})
 	if sw.status != sweepComplete {
@@ -314,8 +314,8 @@ func TestSweep_StubOnLaterPageIsNotComplete(t *testing.T) {
 	sw := sweepWith(map[string]string{
 		// total=10/pageSize=5 → the portal says there's a 2nd page, so the sweep
 		// fetches it and hits the stub (rather than stopping at page 1).
-		bondi.domainSearchURL(1): domainPageWithMeta([]string{"a", "b", "c", "d", "e"}, "2026", 10, 5),
-		bondi.domainSearchURL(2): stub, // anti-bot stub, not a real "ran out" page
+		domainSearchURL(bondi, 1): domainPageWithMeta([]string{"a", "b", "c", "d", "e"}, "2026", 10, 5),
+		domainSearchURL(bondi, 2): stub, // anti-bot stub, not a real "ran out" page
 	})
 	if sw.status == sweepComplete {
 		t.Fatalf("a stub second page must NOT mark the sweep complete (would wrongly delist real listings); got %s", sw.status)
@@ -331,8 +331,8 @@ func TestSweep_StubOnLaterPageIsNotComplete(t *testing.T) {
 func TestSweep_DuplicatePageIsComplete(t *testing.T) {
 	page := domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026")
 	sw := sweepWith(map[string]string{
-		bondi.domainSearchURL(1): page,
-		bondi.domainSearchURL(2): page, // portal clamps over-range page -> duplicate -> complete
+		domainSearchURL(bondi, 1): page,
+		domainSearchURL(bondi, 2): page, // portal clamps over-range page -> duplicate -> complete
 	})
 	if sw.status != sweepComplete {
 		t.Errorf("a duplicate page should mark the sweep complete, got %s", sw.status)
@@ -341,7 +341,7 @@ func TestSweep_DuplicatePageIsComplete(t *testing.T) {
 
 func TestSweep_BlockedPage1(t *testing.T) {
 	sw := sweepWith(map[string]string{
-		bondi.domainSearchURL(1): `<html><body>kasada challenge</body></html>`,
+		domainSearchURL(bondi, 1): `<html><body>kasada challenge</body></html>`,
 	})
 	if sw.status != sweepBlocked {
 		t.Errorf("a blocked page 1 must be blocked (no delist), got %s", sw.status)
@@ -350,7 +350,7 @@ func TestSweep_BlockedPage1(t *testing.T) {
 
 func TestSweep_ThinPage1IsBlocked(t *testing.T) {
 	sw := sweepWith(map[string]string{
-		bondi.domainSearchURL(1): domainPageHTML([]string{"a", "b"}, "2026"), // < minPerPage
+		domainSearchURL(bondi, 1): domainPageHTML([]string{"a", "b"}, "2026"), // < minPerPage
 	})
 	if sw.status != sweepBlocked {
 		t.Errorf("a thin page 1 (<minPerPage) must be blocked (empty/poison), got %s", sw.status)
@@ -370,9 +370,9 @@ func TestSweep_PageClassificationMatrix(t *testing.T) {
 		{
 			name:   "small suburb with authoritative on-target total is exhausted",
 			source: "rea",
-			urlFor: bondi.reaSearchURL,
+			urlFor: func(page int) string { return reaSearchURL(bondi, page) },
 			pages: map[string]string{
-				bondi.reaSearchURL(1): reaPageWithMeta([]string{"a", "b"}, "2026", 104, 2, 25),
+				reaSearchURL(bondi, 1): reaPageWithMeta([]string{"a", "b"}, "2026", 104, 2, 25),
 			},
 			wantStatus:   sweepComplete,
 			wantBlocks:   0,
@@ -381,9 +381,9 @@ func TestSweep_PageClassificationMatrix(t *testing.T) {
 		{
 			name:   "small suburb broadened with surrounding stock is exhausted",
 			source: "rea",
-			urlFor: bondi.reaSearchURL,
+			urlFor: func(page int) string { return reaSearchURL(bondi, page) },
 			pages: map[string]string{
-				bondi.reaSearchURL(1): reaBroadenedPageWithMeta(
+				reaSearchURL(bondi, 1): reaBroadenedPageWithMeta(
 					[]string{"a", "b"},
 					[]string{"off-01", "off-02", "off-03", "off-04", "off-05", "off-06", "off-07", "off-08", "off-09", "off-10", "off-11", "off-12", "off-13", "off-14", "off-15", "off-16", "off-17", "off-18", "off-19", "off-20", "off-21", "off-22", "off-23"},
 					25, 2, 25,
@@ -396,9 +396,9 @@ func TestSweep_PageClassificationMatrix(t *testing.T) {
 		{
 			name:   "poisoned early page that should have stock remains blocked",
 			source: "rea",
-			urlFor: bondi.reaSearchURL,
+			urlFor: func(page int) string { return reaSearchURL(bondi, page) },
 			pages: map[string]string{
-				bondi.reaSearchURL(1): reaPageWithMeta([]string{"a", "b"}, "2026", 110, 8, 25),
+				reaSearchURL(bondi, 1): reaPageWithMeta([]string{"a", "b"}, "2026", 110, 8, 25),
 			},
 			wantStatus:   sweepBlocked,
 			wantBlocks:   1,
@@ -407,9 +407,9 @@ func TestSweep_PageClassificationMatrix(t *testing.T) {
 		{
 			name:   "healthy sweep completes",
 			source: "rea",
-			urlFor: bondi.reaSearchURL,
+			urlFor: func(page int) string { return reaSearchURL(bondi, page) },
 			pages: map[string]string{
-				bondi.reaSearchURL(1): reaPageWithMeta([]string{"a", "b", "c", "d", "e"}, "2026", 105, 5, 25),
+				reaSearchURL(bondi, 1): reaPageWithMeta([]string{"a", "b", "c", "d", "e"}, "2026", 105, 5, 25),
 			},
 			wantStatus:   sweepComplete,
 			wantBlocks:   0,
@@ -418,10 +418,10 @@ func TestSweep_PageClassificationMatrix(t *testing.T) {
 		{
 			name:   "late broadening preserves healthy inventory",
 			source: "domain",
-			urlFor: bondi.domainSearchURL,
+			urlFor: func(page int) string { return domainSearchURL(bondi, page) },
 			pages: map[string]string{
-				bondi.domainSearchURL(1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026"),
-				bondi.domainSearchURL(2): domainPageHTML([]string{"f", "g", "h", "i", "j"}, "9999"),
+				domainSearchURL(bondi, 1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026"),
+				domainSearchURL(bondi, 2): domainPageHTML([]string{"f", "g", "h", "i", "j"}, "9999"),
 			},
 			wantStatus:   sweepPartial,
 			wantBlocks:   0,
@@ -459,7 +459,7 @@ func TestSweep_MismatchPoisonIsBlocked(t *testing.T) {
 		`{"id":"d","listingUrl":"/p/d","price":"$1,200,000","address":{"suburb":"Nowhere","postcode":"9999","displayAddress":"d"}},` +
 		`{"id":"e","listingUrl":"/p/e","price":"$1,200,000","address":{"suburb":"Nowhere","postcode":"9999","displayAddress":"e"}}` +
 		`]}}}</script></body></html>`
-	sw := sweepWith(map[string]string{bondi.domainSearchURL(1): html})
+	sw := sweepWith(map[string]string{domainSearchURL(bondi, 1): html})
 	if sw.status != sweepBlocked {
 		t.Errorf(">30%% target mismatch must be treated as poison/blocked, got %s", sw.status)
 	}
@@ -502,8 +502,8 @@ func TestSweep_BroadenedLatePageIsPartial(t *testing.T) {
 		`{"id":"j","listingUrl":"/p/j","price":"$1,200,000","address":{"suburb":"Clovelly","postcode":"2031","displayAddress":"j"}}` +
 		`]}}}</script></body></html>` // 1 on-target + 4 nearby -> 80% mismatch
 	sw := sweepWith(map[string]string{
-		bondi.domainSearchURL(1): p1,
-		bondi.domainSearchURL(2): p2,
+		domainSearchURL(bondi, 1): p1,
+		domainSearchURL(bondi, 2): p2,
 	})
 	if sw.status != sweepPartial {
 		t.Errorf("a broadened late page after a healthy set must be partial, got %s", sw.status)
@@ -517,11 +517,11 @@ func TestSweep_PageCapIsPartial(t *testing.T) {
 	lc := testLC()
 	lc.cfg.maxPages = 2
 	lc.fetcher = &pagedFetcher{pages: map[string]string{
-		bondi.domainSearchURL(1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026"),
-		bondi.domainSearchURL(2): domainPageHTML([]string{"f", "g", "h", "i", "j"}, "2026"),
+		domainSearchURL(bondi, 1): domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026"),
+		domainSearchURL(bondi, 2): domainPageHTML([]string{"f", "g", "h", "i", "j"}, "2026"),
 	}}
 	blocks := 0
-	sw := lc.sweepSuburbSource(context.Background(), bondi, "domain", bondi.domainSearchURL, &blocks)
+	sw := lc.sweepSuburbSource(context.Background(), bondi, "domain", func(page int) string { return domainSearchURL(bondi, page) }, &blocks)
 	if sw.status != sweepPartial {
 		t.Errorf("hitting the page cap with full pages must be partial (no delist), got %s", sw.status)
 	}
@@ -534,7 +534,7 @@ func TestSweep_PageCapIsPartial(t *testing.T) {
 
 func TestSweep_TotalCountSizesAndCompletes(t *testing.T) {
 	p1 := domainPageWithMeta([]string{"a", "b", "c", "d", "e"}, "2026" /*total*/, 5 /*pageSize*/, 20)
-	sw := sweepWith(map[string]string{bondi.domainSearchURL(1): p1}) // page 2 is the default empty page
+	sw := sweepWith(map[string]string{domainSearchURL(bondi, 1): p1}) // page 2 is the default empty page
 	if sw.status != sweepComplete {
 		t.Fatalf("1-page suburb must be complete, got %s", sw.status)
 	}
@@ -558,7 +558,7 @@ func TestSweep_OnTargetResultsSizesAndCompletes(t *testing.T) {
 	p1 := reaPageWithMeta([]string{"a", "b", "c", "d", "e"}, "2026", 969, 5, 25)
 	lc := testLC()
 	lc.fetcher = &pagedFetcher{pages: map[string]string{
-		bondi.reaSearchURL(1): p1,
+		reaSearchURL(bondi, 1): p1,
 		// page 2 deliberately left unscripted: if sizing mistakenly used the
 		// broadened total instead of the on-target one, the loop bound would be
 		// far above 1 and the sweep would fetch it (falling into the default
@@ -566,7 +566,7 @@ func TestSweep_OnTargetResultsSizesAndCompletes(t *testing.T) {
 		// walk never got that far.
 	}}
 	blocks := 0
-	sw := lc.sweepSuburbSource(context.Background(), bondi, "rea", bondi.reaSearchURL, &blocks)
+	sw := lc.sweepSuburbSource(context.Background(), bondi, "rea", func(page int) string { return reaSearchURL(bondi, page) }, &blocks)
 	if sw.pages != 1 {
 		t.Fatalf("on-target sizing should size wantPages=1 (ceil(5/25)), fetched %d pages", sw.pages)
 	}
@@ -587,11 +587,11 @@ func TestSweep_TotalCountNeverExtendsBeyondMaxPages(t *testing.T) {
 	p1 := domainPageWithMeta([]string{"a", "b", "c", "d", "e"}, "2026" /*total*/, 900 /*pageSize*/, 25)
 	p2 := domainPageHTML([]string{"f", "g", "h", "i", "j"}, "2026")
 	lc.fetcher = &pagedFetcher{pages: map[string]string{
-		bondi.domainSearchURL(1): p1,
-		bondi.domainSearchURL(2): p2,
+		domainSearchURL(bondi, 1): p1,
+		domainSearchURL(bondi, 2): p2,
 	}}
 	blocks := 0
-	sw := lc.sweepSuburbSource(context.Background(), bondi, "domain", bondi.domainSearchURL, &blocks)
+	sw := lc.sweepSuburbSource(context.Background(), bondi, "domain", func(page int) string { return domainSearchURL(bondi, page) }, &blocks)
 	if sw.pages != 2 {
 		t.Fatalf("must stay capped at maxPages=2 despite a large broadened total, got %d pages", sw.pages)
 	}
@@ -617,8 +617,8 @@ func TestSweep_BroadenedLatePageCompletesWhenPageMetaConfirms(t *testing.T) {
 		`{"id":"j","listingUrl":"/p/j","price":"$1,200,000","address":{"suburb":"Clovelly","postcode":"2031","displayAddress":"j"}}` +
 		`]}}}</script></body></html>` // 1 on-target + 4 nearby -> 80% mismatch
 	sw := sweepWith(map[string]string{
-		bondi.domainSearchURL(1): p1,
-		bondi.domainSearchURL(2): p2,
+		domainSearchURL(bondi, 1): p1,
+		domainSearchURL(bondi, 2): p2,
 	})
 	if sw.status != sweepComplete {
 		t.Errorf("a broadened late page confirmed short of PageMeta's own extent must be delist-safe complete, got %s", sw.status)
@@ -642,8 +642,8 @@ func TestSweep_StopsOnZeroNewIDs(t *testing.T) {
 	p1 := domainPageHTML([]string{"a", "b", "c", "d", "e"}, "2026")
 	p2 := domainPageHTML([]string{"a", "b", "c", "d"}, "2026") // same 4 ids, no new ones, different signature than p1
 	sw := sweepWith(map[string]string{
-		bondi.domainSearchURL(1): p1,
-		bondi.domainSearchURL(2): p2,
+		domainSearchURL(bondi, 1): p1,
+		domainSearchURL(bondi, 2): p2,
 	})
 	if len(sw.listings) != 5 {
 		t.Fatalf("must not lose or double-count, got %d", len(sw.listings))
@@ -663,8 +663,8 @@ func TestSweep_YieldDecayCompletesWhenPageMetaConfirms(t *testing.T) {
 	p1 := domainPageWithMeta([]string{"a", "b", "c", "d", "e"}, "2026" /*total*/, 900 /*pageSize*/, 25) // wantPages=36, clamped to maxPages=5
 	p2 := domainPageHTML([]string{"a", "b", "c", "d"}, "2026")
 	sw := sweepWith(map[string]string{
-		bondi.domainSearchURL(1): p1,
-		bondi.domainSearchURL(2): p2,
+		domainSearchURL(bondi, 1): p1,
+		domainSearchURL(bondi, 2): p2,
 	})
 	if sw.status != sweepComplete {
 		t.Errorf("a yield-decay stop confirmed short of PageMeta's own extent must be delist-safe complete, got %s", sw.status)
@@ -693,8 +693,8 @@ func TestSweep_CrossPageDedupKeepsRicherRecord(t *testing.T) {
 		`{"id":"f","listingUrl":"/p/f","price":"$1,200,000","address":{"suburb":"Bondi","postcode":"2026","displayAddress":"f Test St"}}` +
 		`]}}}</script></body></html>` // "f" is genuinely new so this page isn't itself a yield-decay stop
 	sw := sweepWith(map[string]string{
-		bondi.domainSearchURL(1): p1,
-		bondi.domainSearchURL(2): p2,
+		domainSearchURL(bondi, 1): p1,
+		domainSearchURL(bondi, 2): p2,
 		// page 3 is the default empty page -> natural end -> complete
 	})
 	if sw.status == sweepBlocked {
@@ -785,11 +785,11 @@ func TestSweep_SoftPageCapSizesTheWalkWhenPageMetaUnusable(t *testing.T) {
 	pages := map[string]string{}
 	ids := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o"}
 	for i := range 3 {
-		pages[tiny.domainSearchURL(i+1)] = domainPageHTML(ids[i*5:i*5+5], "2026")
+		pages[domainSearchURL(tiny, i+1)] = domainPageHTML(ids[i*5:i*5+5], "2026")
 	}
 	lc.fetcher = &pagedFetcher{pages: pages}
 	blocks := 0
-	sw := lc.sweepSuburbSource(context.Background(), tiny, "domain", tiny.domainSearchURL, &blocks)
+	sw := lc.sweepSuburbSource(context.Background(), tiny, "domain", func(page int) string { return domainSearchURL(tiny, page) }, &blocks)
 	if sw.pages != 3 {
 		t.Fatalf("expected the Dwellings hint to cap the walk at 3 pages, got %d", sw.pages)
 	}

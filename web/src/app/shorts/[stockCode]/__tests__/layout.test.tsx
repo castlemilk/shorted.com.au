@@ -21,7 +21,7 @@ jest.mock("~/app/actions/getLatestShortDate", () => ({
 }));
 jest.mock("../short-interest-summary", () => ({
   ShortInterestSummary: () => <p data-testid="summary" />,
-  getShortInterestDeltas: jest.fn().mockResolvedValue({ change30d: 0.42 }),
+  getShortInterestDeltas: jest.fn().mockResolvedValue({ change30d: 0.42, latestPoint: { date: "2026-10-02", pct: 1.2 } }),
 }));
 // The header stand-in shows what the layout handed it: the props are what is
 // under test, the header's own markup has its own suite.
@@ -31,11 +31,13 @@ jest.mock("~/@/components/company/stock-header", () => ({
     stock,
     change30d,
     asOf,
+    observation,
   }: {
     stockCode: string;
     stock: { name: string };
     change30d: number | null;
     asOf: Date | null;
+    observation?: { reportedShortPositions?: number };
   }) => (
     <header
       data-testid="header"
@@ -43,11 +45,14 @@ jest.mock("~/@/components/company/stock-header", () => ({
       data-name={stock.name}
       data-change30d={String(change30d)}
       data-as-of={asOf ? asOf.toISOString() : "none"}
+      data-reported-shorts={observation?.reportedShortPositions}
     />
   ),
 }));
 jest.mock("~/@/components/company/stock-tab-nav", () => ({
-  StockTabNav: ({ stockCode }: { stockCode: string }) => <nav data-testid="tab-nav">{stockCode}</nav>,
+  StockTabNav: ({ stockCode, children }: { stockCode: string; children: React.ReactNode }) => (
+    <><nav data-testid="tab-nav">{stockCode}</nav>{children}</>
+  ),
 }));
 jest.mock("~/@/components/company/stock-breadcrumbs", () => ({
   StockBreadcrumbs: () => <div data-testid="breadcrumbs" />,
@@ -96,6 +101,20 @@ describe("stock layout", () => {
     expect(header).toHaveAttribute("data-name", "BHP GROUP LIMITED ORDINARY");
     expect(header).toHaveAttribute("data-as-of", "2026-10-02T00:00:00.000Z");
     expect(header).toHaveAttribute("data-change30d", "0.42");
+  });
+
+  it.each([
+    ["2026-10-02", "68187356"],
+    ["2026-10-01", null],
+  ])("uses counts from the stock header observation dated %s only if it matches", async (date, expected) => {
+    jest.mocked(getShortInterestDeltas).mockResolvedValueOnce({
+      change7d: null, change30d: 0.5, change90d: null, peakPct: null, peakDate: null,
+      latestPoint: { date, pct: 1.34, reportedShortPositions: 68_187_356 },
+    });
+    mockGetStockOrNotFound.mockResolvedValue(stock);
+    render(await StockLayout({ params: Promise.resolve({ stockCode: "BHP" }), children: null }));
+    expect(screen.getByTestId("header").getAttribute("data-reported-shorts")).toBe(expected);
+    expect(screen.getByTestId("header")).toHaveAttribute("data-change30d", expected ? "0.5" : "null");
   });
 
   it("hands the header no 30-day change when the series could not give one", async () => {
@@ -164,7 +183,7 @@ describe("stock layout", () => {
     render(el);
     // No date: the header leaves its "as of" out rather than inventing one.
     expect(screen.getByTestId("header")).toHaveAttribute("data-as-of", "none");
-    expect(screen.getByTestId("header")).toHaveAttribute("data-change30d", "0.42");
+    expect(screen.getByTestId("header")).toHaveAttribute("data-change30d", "null");
   });
 
   // The report-date and delta reads need only the code, so the layout starts

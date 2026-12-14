@@ -16,6 +16,9 @@ export interface DailyShortPoint {
   /** The report date, YYYY-MM-DD. */
   date: string;
   pct: number;
+  basisChanged?: boolean;
+  reportedShortPositions?: number;
+  totalProductInIssue?: number;
 }
 
 /**
@@ -31,8 +34,8 @@ export interface DailyShortPoint {
  *
  * Fetched straight from the API, not the edge read: /edge/v1/stock/{code}/data
  * forwards only `period`, so it would drop full_resolution and serve the
- * weekly buckets under this name. Cached as date and percentage only, which is
- * a fifth of the full point and all that the figures use.
+ * weekly buckets under this name. Cache the date, percentage and any change
+ * in shares on issue, plus exact counts for the latest observation.
  *
  * Resolves to [] when the series is unavailable; callers omit what they
  * cannot compute.
@@ -47,7 +50,7 @@ const fetchCached = withRetryAndNotFound(
     const code = normalizeStockPageCacheCode(productCode);
     return unstable_cache(
       async () => toDailyPoints(await fetchFullResolution(code)),
-      ["stock-daily-short-series", code],
+      ["stock-daily-short-series-v3", code],
       {
         tags: stockPageCacheTags("stock-daily-series", code),
         revalidate: STOCK_PAGE_CACHE_SECONDS,
@@ -76,17 +79,49 @@ async function fetchFullResolution(productCode: string) {
  * bigint or number) and an ISO string.
  */
 export function toDailyPoints(
-  series: { points?: Array<{ timestamp?: unknown; shortPosition?: unknown }> } | undefined,
+  series: {
+    points?: Array<{
+      timestamp?: unknown;
+      shortPosition?: number;
+      reportedShortPositions?: number;
+      totalProductInIssue?: number;
+    }>;
+  } | undefined,
 ): DailyShortPoint[] {
-  const byDate = new Map<string, number>();
+  const byDate = new Map<string, { pct: number; issued?: number }>();
+  let latest: DailyShortPoint | undefined;
   for (const p of series?.points ?? []) {
     const date = isoDate(p.timestamp);
-    const pct = typeof p.shortPosition === "number" ? p.shortPosition : Number.NaN;
-    if (date && Number.isFinite(pct)) byDate.set(date, pct);
+    const pct = p.shortPosition;
+    if (!date || pct === undefined || !Number.isFinite(pct) || pct < 0) continue;
+
+    const issued = p.totalProductInIssue;
+    const hasIssuedCount = issued !== undefined && Number.isSafeInteger(issued) && issued > 0;
+    byDate.set(date, { pct, issued: hasIssuedCount ? issued : undefined });
+    if (!latest || date >= latest.date) {
+      const reported = p.reportedShortPositions;
+      // The proto3 count does not retain presence. A stored zero and SQL
+      // NULL both decode as zero, so only a positive count is attributable.
+      const hasShortCount = reported !== undefined && Number.isSafeInteger(reported) && reported > 0;
+      latest = {
+        date,
+        pct,
+        ...(hasShortCount ? { reportedShortPositions: reported } : {}),
+        ...(hasIssuedCount ? { totalProductInIssue: issued } : {}),
+      };
+    }
   }
+  // Sort and resolve duplicate dates before detecting changes. Store a boundary
+  // flag rather than caching every historical share count.
+  let previousIssued: number | undefined;
   return [...byDate.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([date, pct]) => ({ date, pct }));
+    .map(([date, { pct, issued }]) => {
+      const point = date === latest?.date ? latest : { date, pct };
+      const changed = issued !== undefined && previousIssued !== undefined && issued !== previousIssued;
+      if (issued !== undefined) previousIssued = issued;
+      return changed ? { ...point, basisChanged: true } : point;
+    });
 }
 
 function isoDate(value: unknown): string | null {

@@ -74,8 +74,8 @@ func TestCrawlConfig_HeavyPacingDefaults(t *testing.T) {
 	if cfg.maxDelay != 45*time.Second {
 		t.Errorf("default maxDelay = %v, want 45s", cfg.maxDelay)
 	}
-	if cfg.profileDir != "/data/pw-profile" {
-		t.Errorf("default profileDir = %q, want /data/pw-profile", cfg.profileDir)
+	if cfg.profileDir != "" {
+		t.Errorf("default profileDir = %q, want empty", cfg.profileDir)
 	}
 }
 
@@ -108,21 +108,22 @@ func TestCrawlConfig_ReadsCDPURL(t *testing.T) {
 	}
 }
 
-// TestSelectFetcherMode_BranchesOnCDPURL pins the pure selection rule: CDP path
-// when CRAWL_CDP_URL is set, persistent-Chromium path when it's empty.
-func TestSelectFetcherMode_BranchesOnCDPURL(t *testing.T) {
-	if m := selectFetcherMode(crawlConfig{cdpURL: "http://host.docker.internal:9222"}); m != fetcherModeCDP {
-		t.Errorf("cdpURL set: mode = %v, want fetcherModeCDP", m)
+func TestNewCrawlFetcher_RejectsUnsupportedModes(t *testing.T) {
+	for _, cfg := range []crawlConfig{
+		{gatewayURL: "http://127.0.0.1:1"},
+		{fetchModeOverride: "cdp"},
+		{fetchModeOverride: "gateway"},
+		{fetchModeOverride: "typo"},
+	} {
+		if f, err := newCrawlFetcher(cfg); f != nil || !errors.Is(err, errUnsupportedCrawlBrowser) {
+			t.Fatalf("expected local configuration refusal, got %v, %v", f, err)
+		}
+		if got := selectFetcherMode(cfg); got != fetcherModeUnsupported {
+			t.Fatalf("legacy configuration selected mode %v", got)
+		}
 	}
-	if s := crawlFetcherMode(crawlConfig{cdpURL: "http://host.docker.internal:9222"}); s != "cdp-host-chrome" {
-		t.Errorf("cdpURL set: label = %q, want cdp-host-chrome", s)
-	}
-
-	if m := selectFetcherMode(crawlConfig{cdpURL: ""}); m != fetcherModePlaywright {
-		t.Errorf("cdpURL empty: mode = %v, want fetcherModePlaywright", m)
-	}
-	if s := crawlFetcherMode(crawlConfig{cdpURL: ""}); s != "headed-playwright" {
-		t.Errorf("cdpURL empty: label = %q, want headed-playwright", s)
+	if got := crawlFetcherMode(crawlConfig{}); got != "headless-playwright" {
+		t.Fatalf("default browser mode = %s", got)
 	}
 }
 
@@ -149,28 +150,6 @@ func TestNewCDPFetcher_UnreachableEndpoint(t *testing.T) {
 	}
 	if !strings.Contains(low, "connect over cdp to http://127.0.0.1:1") {
 		t.Errorf("error should clearly name the failed CDP connect, got: %v", err)
-	}
-}
-
-// TestNewCrawlFetcher_SelectsCDPPath confirms the dispatcher routes a set
-// CRAWL_CDP_URL through the CDP fetcher (we observe the CDP-specific connect error
-// rather than the Playwright launch error). Skips if the driver is absent.
-func TestNewCrawlFetcher_SelectsCDPPath(t *testing.T) {
-	cfg := loadCrawlConfig()
-	cfg.cdpURL = "http://127.0.0.1:1"
-	cfg.fetchTimeout = 2 * time.Second
-
-	f, err := newCrawlFetcher(cfg)
-	if err == nil {
-		f.Close()
-		t.Skip("a reachable CDP endpoint exists on 127.0.0.1:1?? — unexpected; skipping")
-	}
-	low := strings.ToLower(err.Error())
-	if strings.Contains(low, "driver unavailable") {
-		t.Skip("Playwright driver absent; CDP selection path not exercised")
-	}
-	if !strings.Contains(low, "connect over cdp") {
-		t.Errorf("newCrawlFetcher with CRAWL_CDP_URL should take the CDP path, got: %v", err)
 	}
 }
 

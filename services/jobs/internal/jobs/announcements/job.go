@@ -193,7 +193,7 @@ func Run(ctx context.Context, args []string) error {
 	// Size the pool to cover the worker fan-out (each worker does several short
 	// INSERT/UPDATEs per stock); otherwise a 3-conn pool serializes DB writes and
 	// negates the parallelism. Safe against the Supabase transaction pooler.
-	numWorkers := max(cfg.workers, 1)
+	numWorkers := runner.Workers(ctx, max(cfg.workers, 1))
 
 	db, err := platform.ConnectFromEnv(ctx, platform.WithMaxConns(int32(numWorkers+2)))
 	if err != nil {

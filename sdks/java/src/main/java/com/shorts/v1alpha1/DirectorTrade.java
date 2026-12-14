@@ -38,6 +38,9 @@ private static final long serialVersionUID = 0L;
     tradeType_ = "";
     tradeDate_ = "";
     announcementUrl_ = "";
+    securityClass_ = "";
+    changeDescription_ = "";
+    filingId_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -180,7 +183,7 @@ private static final long serialVersionUID = 0L;
   private volatile java.lang.Object tradeType_ = "";
   /**
    * <pre>
-   * 'buy', 'sell', 'exercise_options'
+   * 'buy', 'sell', 'exercise_options', or 'other'
    * </pre>
    *
    * <code>string trade_type = 4 [json_name = "tradeType"];</code>
@@ -201,7 +204,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 'buy', 'sell', 'exercise_options'
+   * 'buy', 'sell', 'exercise_options', or 'other'
    * </pre>
    *
    * <code>string trade_type = 4 [json_name = "tradeType"];</code>
@@ -225,6 +228,10 @@ private static final long serialVersionUID = 0L;
   public static final int SHARES_TRADED_FIELD_NUMBER = 5;
   private long sharesTraded_ = 0L;
   /**
+   * <pre>
+   * quantity of the disclosed security
+   * </pre>
+   *
    * <code>int64 shares_traded = 5 [json_name = "sharesTraded"];</code>
    * @return The sharesTraded.
    */
@@ -341,6 +348,134 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int SECURITY_CLASS_FIELD_NUMBER = 10;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object securityClass_ = "";
+  /**
+   * <code>string security_class = 10 [json_name = "securityClass"];</code>
+   * @return The securityClass.
+   */
+  @java.lang.Override
+  public java.lang.String getSecurityClass() {
+    java.lang.Object ref = securityClass_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      securityClass_ = s;
+      return s;
+    }
+  }
+  /**
+   * <code>string security_class = 10 [json_name = "securityClass"];</code>
+   * @return The bytes for securityClass.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getSecurityClassBytes() {
+    java.lang.Object ref = securityClass_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      securityClass_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int CHANGE_DESCRIPTION_FIELD_NUMBER = 11;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object changeDescription_ = "";
+  /**
+   * <code>string change_description = 11 [json_name = "changeDescription"];</code>
+   * @return The changeDescription.
+   */
+  @java.lang.Override
+  public java.lang.String getChangeDescription() {
+    java.lang.Object ref = changeDescription_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      changeDescription_ = s;
+      return s;
+    }
+  }
+  /**
+   * <code>string change_description = 11 [json_name = "changeDescription"];</code>
+   * @return The bytes for changeDescription.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getChangeDescriptionBytes() {
+    java.lang.Object ref = changeDescription_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      changeDescription_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int FILING_ID_FIELD_NUMBER = 12;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object filingId_ = "";
+  /**
+   * <code>string filing_id = 12 [json_name = "filingId"];</code>
+   * @return The filingId.
+   */
+  @java.lang.Override
+  public java.lang.String getFilingId() {
+    java.lang.Object ref = filingId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      filingId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <code>string filing_id = 12 [json_name = "filingId"];</code>
+   * @return The bytes for filingId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getFilingIdBytes() {
+    java.lang.Object ref = filingId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      filingId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int FORM_PAGE_FIELD_NUMBER = 13;
+  private int formPage_ = 0;
+  /**
+   * <code>int32 form_page = 13 [json_name = "formPage"];</code>
+   * @return The formPage.
+   */
+  @java.lang.Override
+  public int getFormPage() {
+    return formPage_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -382,6 +517,18 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(announcementUrl_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 9, announcementUrl_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(securityClass_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 10, securityClass_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(changeDescription_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 11, changeDescription_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(filingId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 12, filingId_);
+    }
+    if (formPage_ != 0) {
+      output.writeInt32(13, formPage_);
+    }
     getUnknownFields().writeTo(output);
   }
   private int computeSerializedSize_0() {
@@ -415,6 +562,19 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(announcementUrl_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(9, announcementUrl_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(securityClass_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(10, securityClass_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(changeDescription_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(11, changeDescription_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(filingId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(12, filingId_);
+    }
+    if (formPage_ != 0) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeInt32Size(13, formPage_);
     }
     return size;
   }
@@ -460,6 +620,14 @@ private static final long serialVersionUID = 0L;
         .equals(other.getTradeDate())) return false;
     if (!getAnnouncementUrl()
         .equals(other.getAnnouncementUrl())) return false;
+    if (!getSecurityClass()
+        .equals(other.getSecurityClass())) return false;
+    if (!getChangeDescription()
+        .equals(other.getChangeDescription())) return false;
+    if (!getFilingId()
+        .equals(other.getFilingId())) return false;
+    if (getFormPage()
+        != other.getFormPage()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -492,6 +660,14 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getTradeDate().hashCode();
     hash = (37 * hash) + ANNOUNCEMENT_URL_FIELD_NUMBER;
     hash = (53 * hash) + getAnnouncementUrl().hashCode();
+    hash = (37 * hash) + SECURITY_CLASS_FIELD_NUMBER;
+    hash = (53 * hash) + getSecurityClass().hashCode();
+    hash = (37 * hash) + CHANGE_DESCRIPTION_FIELD_NUMBER;
+    hash = (53 * hash) + getChangeDescription().hashCode();
+    hash = (37 * hash) + FILING_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getFilingId().hashCode();
+    hash = (37 * hash) + FORM_PAGE_FIELD_NUMBER;
+    hash = (53 * hash) + getFormPage();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -636,6 +812,10 @@ private static final long serialVersionUID = 0L;
       totalValue_ = 0D;
       tradeDate_ = "";
       announcementUrl_ = "";
+      securityClass_ = "";
+      changeDescription_ = "";
+      filingId_ = "";
+      formPage_ = 0;
       return this;
     }
 
@@ -696,6 +876,18 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000100) != 0)) {
         result.announcementUrl_ = announcementUrl_;
       }
+      if (((from_bitField0_ & 0x00000200) != 0)) {
+        result.securityClass_ = securityClass_;
+      }
+      if (((from_bitField0_ & 0x00000400) != 0)) {
+        result.changeDescription_ = changeDescription_;
+      }
+      if (((from_bitField0_ & 0x00000800) != 0)) {
+        result.filingId_ = filingId_;
+      }
+      if (((from_bitField0_ & 0x00001000) != 0)) {
+        result.formPage_ = formPage_;
+      }
     }
 
     @java.lang.Override
@@ -748,6 +940,24 @@ private static final long serialVersionUID = 0L;
         announcementUrl_ = other.announcementUrl_;
         bitField0_ |= 0x00000100;
         onChanged();
+      }
+      if (!other.getSecurityClass().isEmpty()) {
+        securityClass_ = other.securityClass_;
+        bitField0_ |= 0x00000200;
+        onChanged();
+      }
+      if (!other.getChangeDescription().isEmpty()) {
+        changeDescription_ = other.changeDescription_;
+        bitField0_ |= 0x00000400;
+        onChanged();
+      }
+      if (!other.getFilingId().isEmpty()) {
+        filingId_ = other.filingId_;
+        bitField0_ |= 0x00000800;
+        onChanged();
+      }
+      if (other.getFormPage() != 0) {
+        setFormPage(other.getFormPage());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -820,6 +1030,26 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000100;
               break;
             } // case 74
+            case 82: {
+              securityClass_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000200;
+              break;
+            } // case 82
+            case 90: {
+              changeDescription_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000400;
+              break;
+            } // case 90
+            case 98: {
+              filingId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000800;
+              break;
+            } // case 98
+            case 104: {
+              formPage_ = input.readInt32();
+              bitField0_ |= 0x00001000;
+              break;
+            } // case 104
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1056,7 +1286,7 @@ private static final long serialVersionUID = 0L;
     private java.lang.Object tradeType_ = "";
     /**
      * <pre>
-     * 'buy', 'sell', 'exercise_options'
+     * 'buy', 'sell', 'exercise_options', or 'other'
      * </pre>
      *
      * <code>string trade_type = 4 [json_name = "tradeType"];</code>
@@ -1076,7 +1306,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 'buy', 'sell', 'exercise_options'
+     * 'buy', 'sell', 'exercise_options', or 'other'
      * </pre>
      *
      * <code>string trade_type = 4 [json_name = "tradeType"];</code>
@@ -1097,7 +1327,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 'buy', 'sell', 'exercise_options'
+     * 'buy', 'sell', 'exercise_options', or 'other'
      * </pre>
      *
      * <code>string trade_type = 4 [json_name = "tradeType"];</code>
@@ -1114,7 +1344,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 'buy', 'sell', 'exercise_options'
+     * 'buy', 'sell', 'exercise_options', or 'other'
      * </pre>
      *
      * <code>string trade_type = 4 [json_name = "tradeType"];</code>
@@ -1128,7 +1358,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 'buy', 'sell', 'exercise_options'
+     * 'buy', 'sell', 'exercise_options', or 'other'
      * </pre>
      *
      * <code>string trade_type = 4 [json_name = "tradeType"];</code>
@@ -1147,6 +1377,10 @@ private static final long serialVersionUID = 0L;
 
     private long sharesTraded_ ;
     /**
+     * <pre>
+     * quantity of the disclosed security
+     * </pre>
+     *
      * <code>int64 shares_traded = 5 [json_name = "sharesTraded"];</code>
      * @return The sharesTraded.
      */
@@ -1155,6 +1389,10 @@ private static final long serialVersionUID = 0L;
       return sharesTraded_;
     }
     /**
+     * <pre>
+     * quantity of the disclosed security
+     * </pre>
+     *
      * <code>int64 shares_traded = 5 [json_name = "sharesTraded"];</code>
      * @param value The sharesTraded to set.
      * @return This builder for chaining.
@@ -1167,6 +1405,10 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
+     * <pre>
+     * quantity of the disclosed security
+     * </pre>
+     *
      * <code>int64 shares_traded = 5 [json_name = "sharesTraded"];</code>
      * @return This builder for chaining.
      */
@@ -1401,6 +1643,254 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       announcementUrl_ = value;
       bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object securityClass_ = "";
+    /**
+     * <code>string security_class = 10 [json_name = "securityClass"];</code>
+     * @return The securityClass.
+     */
+    public java.lang.String getSecurityClass() {
+      java.lang.Object ref = securityClass_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        securityClass_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <code>string security_class = 10 [json_name = "securityClass"];</code>
+     * @return The bytes for securityClass.
+     */
+    public com.google.protobuf.ByteString
+        getSecurityClassBytes() {
+      java.lang.Object ref = securityClass_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        securityClass_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <code>string security_class = 10 [json_name = "securityClass"];</code>
+     * @param value The securityClass to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSecurityClass(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      securityClass_ = value;
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>string security_class = 10 [json_name = "securityClass"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearSecurityClass() {
+      securityClass_ = getDefaultInstance().getSecurityClass();
+      bitField0_ = (bitField0_ & ~0x00000200);
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>string security_class = 10 [json_name = "securityClass"];</code>
+     * @param value The bytes for securityClass to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSecurityClassBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      securityClass_ = value;
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object changeDescription_ = "";
+    /**
+     * <code>string change_description = 11 [json_name = "changeDescription"];</code>
+     * @return The changeDescription.
+     */
+    public java.lang.String getChangeDescription() {
+      java.lang.Object ref = changeDescription_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        changeDescription_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <code>string change_description = 11 [json_name = "changeDescription"];</code>
+     * @return The bytes for changeDescription.
+     */
+    public com.google.protobuf.ByteString
+        getChangeDescriptionBytes() {
+      java.lang.Object ref = changeDescription_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        changeDescription_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <code>string change_description = 11 [json_name = "changeDescription"];</code>
+     * @param value The changeDescription to set.
+     * @return This builder for chaining.
+     */
+    public Builder setChangeDescription(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      changeDescription_ = value;
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>string change_description = 11 [json_name = "changeDescription"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearChangeDescription() {
+      changeDescription_ = getDefaultInstance().getChangeDescription();
+      bitField0_ = (bitField0_ & ~0x00000400);
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>string change_description = 11 [json_name = "changeDescription"];</code>
+     * @param value The bytes for changeDescription to set.
+     * @return This builder for chaining.
+     */
+    public Builder setChangeDescriptionBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      changeDescription_ = value;
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object filingId_ = "";
+    /**
+     * <code>string filing_id = 12 [json_name = "filingId"];</code>
+     * @return The filingId.
+     */
+    public java.lang.String getFilingId() {
+      java.lang.Object ref = filingId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        filingId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <code>string filing_id = 12 [json_name = "filingId"];</code>
+     * @return The bytes for filingId.
+     */
+    public com.google.protobuf.ByteString
+        getFilingIdBytes() {
+      java.lang.Object ref = filingId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        filingId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <code>string filing_id = 12 [json_name = "filingId"];</code>
+     * @param value The filingId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setFilingId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      filingId_ = value;
+      bitField0_ |= 0x00000800;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>string filing_id = 12 [json_name = "filingId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearFilingId() {
+      filingId_ = getDefaultInstance().getFilingId();
+      bitField0_ = (bitField0_ & ~0x00000800);
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>string filing_id = 12 [json_name = "filingId"];</code>
+     * @param value The bytes for filingId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setFilingIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      filingId_ = value;
+      bitField0_ |= 0x00000800;
+      onChanged();
+      return this;
+    }
+
+    private int formPage_ ;
+    /**
+     * <code>int32 form_page = 13 [json_name = "formPage"];</code>
+     * @return The formPage.
+     */
+    @java.lang.Override
+    public int getFormPage() {
+      return formPage_;
+    }
+    /**
+     * <code>int32 form_page = 13 [json_name = "formPage"];</code>
+     * @param value The formPage to set.
+     * @return This builder for chaining.
+     */
+    public Builder setFormPage(int value) {
+
+      formPage_ = value;
+      bitField0_ |= 0x00001000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>int32 form_page = 13 [json_name = "formPage"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearFormPage() {
+      bitField0_ = (bitField0_ & ~0x00001000);
+      formPage_ = 0;
       onChanged();
       return this;
     }

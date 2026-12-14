@@ -79,4 +79,25 @@ describe("stock page figures come from every ASIC report", () => {
     // 30-day change: 3.089 - 1.6.
     expect(screen.getByText("+1.49pp")).toBeInTheDocument();
   });
+
+  it("shows a dated level and no fabricated stability when there is no baseline", async () => {
+    getDailyShortSeries.mockResolvedValue([{date: "2026-12-07", pct: 0.001}]);
+    render((await ShortInterestHistory({stockCode: "WBT", companyName: "Weebit Nano"}))!);
+    expect(screen.getByText(/30-day comparison unavailable/)).toBeInTheDocument();
+    expect(screen.getByText(/current level is <0.01%/)).toBeInTheDocument();
+    expect(screen.queryByText(/stable|unchanged|0[.]00%/)).toBeNull();
+  });
+
+  it("keeps the ZIP observation and explains the withheld move on the history tab", async () => {
+    getDailyShortSeries.mockResolvedValue([
+      {date: "2026-09-01", pct: 10},
+      {date: "2026-11-02", pct: 13.22},
+      {date: "2026-12-07", pct: 13.03},
+    ]);
+    const deltas = await getShortInterestDeltas("ZIP");
+    expect(deltas).toMatchObject({change30d: null, change90d: null, withheld30d: "consolidation"});
+    render((await ShortInterestHistory({stockCode: "ZIP", companyName: "Zip Co"}))!);
+    expect(screen.getByText(/across the share consolidation.*13[.]03%/)).toBeInTheDocument();
+    expect(screen.getByText("30-day change").nextElementSibling?.textContent).toBe("—");
+  });
 });

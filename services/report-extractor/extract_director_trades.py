@@ -37,14 +37,12 @@ Priorities:
 from __future__ import annotations
 
 import argparse
-import concurrent.futures
 import json
 import logging
 import os
 import re
 import sys
 import threading
-from collections import Counter
 from typing import Any, Optional
 
 import psycopg2
@@ -453,22 +451,18 @@ def main():
     log.info("Director-trade extraction: %d PDFs to process (priority=%s, retry_after_days=%d)",
              len(rows), args.priority, args.retry_after_days)
 
-    counts: Counter = Counter()
-    done = 0
+    from extract_reports_concurrent import model_errors_fail_run, run_with_budget
+
     run_usage = TokenUsage()
-    with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as ex:
-        futs = {ex.submit(process_one, r, args.dry_run, record_attempts, direct, TokenUsage(parent=run_usage)): r
-                for r in rows}
-        for fut in concurrent.futures.as_completed(futs):
-            try:
-                outcome = fut.result()
-            except Exception as e:  # noqa: BLE001
-                outcome = "error"
-                log.warning("  worker error: %s", e)
-            counts[outcome] = counts.get(outcome, 0) + 1
-            done += 1
-            if done % 50 == 0:
-                log.info("  progress %d/%d  %s", done, len(rows), counts)
+
+    def process(row):
+        return process_one(row, args.dry_run, record_attempts, direct, TokenUsage(parent=run_usage))
+
+    # The item budget was applied at selection. Only admit another PDF when a
+    # worker finishes, and stop admitting new work on repeat model failures.
+    counts, submitted = run_with_budget(rows, process, args.workers, budget_seconds=float("inf"))
+    if submitted < len(rows):
+        log.warning("%d director notices left for the next run", len(rows) - submitted)
 
     log.info("DONE: %s", dict(counts))
     log.info("Model tokens this run: %s", run_usage.summary())
@@ -477,8 +471,6 @@ def main():
     if counts[extract.MODEL_ERROR]:
         log.error("%d model errors: those notices were not recorded and the next run retries them",
                   counts[extract.MODEL_ERROR])
-        from extract_reports_concurrent import model_errors_fail_run
-
         if model_errors_fail_run(counts, extract.MAX_CONSECUTIVE_MODEL_ERRORS):
             sys.exit(1)
 

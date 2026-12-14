@@ -1,41 +1,111 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { Sparkles, ArrowRight } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { ArrowRight, X } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useSubscription } from "~/@/hooks/use-subscription";
 import { planPricePerMonth } from "~/@/config/pricing";
 
+const DISMISS_KEY = "shorted_funnel_banner_dismissed";
+
 export function PremiumUpsellBanner() {
   const { data: session, status } = useSession();
   const { isPremium, isLoading } = useSubscription();
+  const pathname = usePathname();
+  const [dismissed, setDismissed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return window.sessionStorage.getItem(DISMISS_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
 
-  // Don't show for: unauthenticated users, premium users, or while loading
-  if (status === "loading" || isLoading || !session || isPremium) {
+  // Never show while loading, for Premium subscribers, or when dismissed this session
+  if (status === "loading" || isLoading || isPremium || dismissed) {
     return null;
   }
 
-  return (
-    <div className="container mx-auto px-4 pb-4">
-      <Link
-        href="/pricing"
-        className="group flex items-center justify-between rounded-lg border border-primary/20 bg-gradient-to-r from-primary/5 via-primary/10 to-primary/5 p-3 hover:border-primary/40 transition-colors"
-      >
-        <div className="flex items-center gap-3">
-          <div className="p-1.5 bg-primary/10 rounded-md">
-            <Sparkles className="h-4 w-4 text-primary" />
-          </div>
-          <div>
-            <p className="text-sm font-medium">
-              Unlock AI Chat, Pulse, Alerts & more
-            </p>
+  const handleDismiss = () => {
+    setDismissed(true);
+    try {
+      window.sessionStorage.setItem(DISMISS_KEY, "1");
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  // Stage 1: Signed-out visitor -> invite to free account (save desks, higher quotas)
+  if (!session) {
+    return (
+      <div className="container mx-auto px-4 pb-4">
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+              Free Account
+            </span>
             <p className="text-xs text-muted-foreground">
-              Upgrade to Premium for just {planPricePerMonth("premium")}
+              Save custom dashboards, track watchlists and raise your 30-day
+              export allowance — free forever.
             </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href={`/signin?callbackUrl=${encodeURIComponent(pathname || "/")}`}
+              prefetch={false}
+              className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              Sign in free
+              <ArrowRight className="h-3 w-3" aria-hidden />
+            </Link>
+            <button
+              type="button"
+              onClick={handleDismiss}
+              aria-label="Dismiss account notice"
+              className="rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            >
+              <X className="h-3 w-3" aria-hidden />
+            </button>
           </div>
         </div>
-        <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors shrink-0 ml-2" />
-      </Link>
+      </div>
+    );
+  }
+
+  // Stage 2: Signed-in Free account -> invite to Premium ($4/mo)
+  return (
+    <div className="container mx-auto px-4 pb-4">
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/35 bg-card px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+            Premium · {planPricePerMonth("premium")}
+          </span>
+          <p className="text-xs text-muted-foreground">
+            Add AI chat, email short-interest alerts and unlimited CSV/Markdown
+            exports across Screener and Tear Sheets.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <Link
+            href="/pricing"
+            prefetch={false}
+            className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+          >
+            Upgrade
+            <ArrowRight className="h-3 w-3" aria-hidden />
+          </Link>
+          <button
+            type="button"
+            onClick={handleDismiss}
+            aria-label="Dismiss upgrade notice"
+            className="rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          >
+            <X className="h-3 w-3" aria-hidden />
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

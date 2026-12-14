@@ -19,33 +19,25 @@ const MARKDOWN_DOC = "web/public/docs/api-markdown.md";
 
 const read = (relativePath) => readFileSync(join(repoRoot, relativePath), "utf8");
 
-test("the published OpenAPI spec is up to date with the protos", (t) => {
-  // Both twins are published; a stale YAML is exactly as wrong as a stale JSON,
-  // and only the JSON gets read often enough for anyone to notice.
-  const before = {
-    json: read(JSON_SPEC),
-    yaml: read(YAML_SPEC),
-    markdown: read(MARKDOWN_DOC),
-  };
+test("the generated public and private API docs are up to date with the protos", (t) => {
+  const paths = [
+    JSON_SPEC,
+    YAML_SPEC,
+    MARKDOWN_DOC,
+    "web/src/server/private-docs/openapi.private.json",
+    "web/src/server/private-docs/private-api.md",
+    "web/src/server/private-docs/docs.generated.ts",
+  ];
+  const before = paths.map(read);
 
-  // Distinguish a broken toolchain from real drift. `make openapi` reaches the
-  // Buf Schema Registry for remote plugins, so a BSR outage or an anonymous
-  // rate limit fails here — and "the spec is stale" is exactly the wrong thing
-  // for a hurried reader to conclude from that.
-  //
-  // In CI that is a hard failure — we cannot claim the spec is current when we
-  // could not regenerate it. Locally it is a SKIP: this test runs in the
-  // pre-push hook, and a rate limit on somebody else's registry must not be
-  // able to stop an engineer pushing unrelated work. Blocking on that just
-  // teaches everyone to reach for --no-verify, which costs us every other gate
-  // in the hook.
+  // A toolchain error has different remediation from a stale document.
+  // Local hooks can skip when Buf or the compiler is unavailable; CI cannot.
   try {
-    execFileSync("make", ["openapi"], { cwd: repoRoot, stdio: "inherit" });
+    execFileSync("make", ["openapi-only"], { cwd: repoRoot, stdio: "inherit" });
   } catch (cause) {
     const message =
-      "`make openapi` did not complete, so drift could not be assessed. " +
-      "This is a TOOLCHAIN failure (buf, the BSR, or the Go build), NOT a stale spec — " +
-      "see the command output above.";
+      "`make openapi-only` did not complete, so drift could not be assessed. " +
+      "See the toolchain output above.";
 
     if (process.env.CI) throw new Error(message, { cause });
 
@@ -53,26 +45,11 @@ test("the published OpenAPI spec is up to date with the protos", (t) => {
     return;
   }
 
-  const after = {
-    json: read(JSON_SPEC),
-    yaml: read(YAML_SPEC),
-    markdown: read(MARKDOWN_DOC),
-  };
-
-  assert.equal(
-    after.json,
-    before.json,
-    `${JSON_SPEC} is stale — run \`make openapi\` and commit the result`,
-  );
-  assert.equal(
-    after.yaml,
-    before.yaml,
-    `${YAML_SPEC} is stale — run \`make openapi\` and commit the result`,
-  );
-  assert.equal(
-    after.markdown,
-    before.markdown,
-    `${MARKDOWN_DOC} is stale — run \`make openapi\` and commit the result`,
+  const stale = paths.filter((path, index) => read(path) !== before[index]);
+  assert.deepEqual(
+    stale,
+    [],
+    "Generated API docs are stale. Run `make openapi-only` and commit the results.",
   );
 });
 

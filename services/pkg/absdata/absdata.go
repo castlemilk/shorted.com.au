@@ -42,6 +42,13 @@ func NewClient() *Client {
 	}
 }
 
+// WithoutRetries leaves retry scheduling to a caller with a durable cooldown.
+func (c *Client) WithoutRetries() *Client {
+	cp := *c
+	cp.attempts = 1
+	return &cp
+}
+
 // WithBaseURL returns a copy of c that fetches SDMX data from base instead of
 // the live ABS API — for tests that serve captured fixtures.
 func (c *Client) WithBaseURL(base string) *Client {
@@ -75,8 +82,9 @@ func (c *Client) FetchSDMXCSV(ctx context.Context, dataflow, key, startPeriod st
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return nil, &StatusError{
-			Status: resp.StatusCode,
-			msg:    fmt.Sprintf("ABS %s/%s: HTTP %d: %s", dataflow, key, resp.StatusCode, strings.TrimSpace(string(body))),
+			Status:     resp.StatusCode,
+			RetryAfter: resp.Header.Get("Retry-After"),
+			msg:        fmt.Sprintf("ABS %s/%s: HTTP %d: %s", dataflow, key, resp.StatusCode, strings.TrimSpace(string(body))),
 		}
 	}
 	r := csv.NewReader(resp.Body)
@@ -89,8 +97,9 @@ func (c *Client) FetchSDMXCSV(ctx context.Context, dataflow, key, startPeriod st
 // dataflow does not exist (yet)" — ABS answers 404 for a flow it has not
 // published — from a real failure, without matching on the text.
 type StatusError struct {
-	Status int
-	msg    string
+	Status     int
+	RetryAfter string
+	msg        string
 }
 
 func (e *StatusError) Error() string { return e.msg }

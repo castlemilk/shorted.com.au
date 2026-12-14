@@ -313,12 +313,12 @@ export function StockLLMMeta({
       <meta name="stock:exchange" content="ASX" />
       <meta name="stock:industry" content={industry} />
       <meta name="stock:sector" content={sector} />
-      {shortPercentage && (
+      {typeof shortPercentage === "number" && Number.isFinite(shortPercentage) && shortPercentage > 0 ? (
         <meta
           name="stock:short-interest"
           content={shortPercentage.toString()}
         />
-      )}
+      ) : null}
 
       {/* LLM context */}
       <meta name="ai:entity-type" content="stock" />

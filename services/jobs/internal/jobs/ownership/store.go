@@ -40,6 +40,7 @@ var staleRereads = map[int][]string{
 	2: {outcomeAmbiguousTarget},
 	3: {outcomeAmbiguousTarget},
 	4: {outcomeAmbiguousTarget, string(outcomeNoVotingPower), outcomeInconsistentVotes},
+	5: {string(outcomeUnsupportedFormat)},
 }
 
 // staleOutcomes is staleRereads[parserVersion], never nil (an empty array

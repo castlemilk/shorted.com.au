@@ -47,7 +47,14 @@ import (
 // the rule can change are the ambiguous targets, the no_voting_power refusals (a
 // notice the holder's code was given) and the inconsistent votes (checked against
 // the wrong company's count), so staleRereads lists them under version 4.
-const noticeParserVersion = 4
+//
+// Version 5 (2026-12) reads the transitional forms 603/604/605
+// (parseTransitionalNotice) and the legacy notices still in transit at the
+// commencement (legacyNoticeInTransit). Both were held as unsupported_format
+// until then, so staleRereads lists that outcome, and only that one, under
+// version 5: the notices held before it are read once more, and one that is held
+// again is recorded at 5 and not read after that.
+const noticeParserVersion = 5
 
 // Form is the statutory form a substantial holding notice was given on.
 type Form string
@@ -85,6 +92,10 @@ type Notice struct {
 	PreviousPct   *float64
 	PreviousVotes *int64
 	Ceased        bool
+	// Transitional is set when the notice was given on a transitional form
+	// 603/604/605 (4 December 2026 to 3 June 2027) and read by
+	// parseTransitionalNotice. Its Form is the form the transitional one replaces.
+	Transitional bool
 }
 
 // Outcome is a parse outcome, stored as the attempt's outcome.
@@ -817,6 +828,9 @@ func parseSubstantialNotice(text, headline string) (Notice, Outcome, string) {
 	// Refusal-only guard: no parser-version bump or broad re-download. A later
 	// full-format implementation must explicitly reprocess unsupported_format.
 	if format := unsupportedNoticeFormat(text); format != "" {
+		if form, ok := transitionalForm(format); ok {
+			return parseTransitionalNotice(text, form, format)
+		}
 		return Notice{}, outcomeUnsupportedFormat, "identified " + format + "; source reference retained for review; legacy voting extraction withheld"
 	}
 	s := normalizeNoticeText(text)
@@ -858,6 +872,16 @@ func parseSubstantialNotice(text, headline string) (Notice, Outcome, string) {
 		}
 	}
 
+	outcome, detail := readVotingPower(&n, s, text)
+	return n, outcome, detail
+}
+
+// readVotingPower fills n's voting power from the form's voting power section and
+// says how the reading went. s is the normalised text, layout the text as laid
+// out (for the same-row check). It is the one reading of that section, shared by
+// the legacy forms and the transitional forms, whose section is the same table.
+func readVotingPower(n *Notice, s, layout string) (Outcome, string) {
+	form := n.Form
 	span := sectionSpan(s, votingStartRe, votingEndRe, votingSpanLimit)
 	tokens := votingPowerTokens(span)
 	if len(tokens) == 0 {
@@ -874,7 +898,7 @@ func parseSubstantialNotice(text, headline string) (Notice, Outcome, string) {
 	switch form {
 	case Form603:
 		if len(tokens) == 0 {
-			return n, outcomeNoVotingPower, "no votes and voting power pair"
+			return outcomeNoVotingPower, "no votes and voting power pair"
 		}
 		best := tokens[0]
 		for _, t := range tokens[1:] {
@@ -885,15 +909,15 @@ func parseSubstantialNotice(text, headline string) (Notice, Outcome, string) {
 		// Becoming substantial is reaching 5%. Rounding writes 4.995% as 5.00%,
 		// never as 4.9%.
 		if best.pct < 4.95 {
-			return n, outcomeImplausible, "initial notice under 5%: " + strconv.FormatFloat(best.pct, 'f', -1, 64)
+			return outcomeImplausible, "initial notice under 5%: " + strconv.FormatFloat(best.pct, 'f', -1, 64)
 		}
 		n.PresentPct, n.PresentVotes = new(best.pct), best.votes
 	case Form604:
 		if len(tokens) < 2 {
-			return n, outcomeNoVotingPower, "change notice without a previous and present pair"
+			return outcomeNoVotingPower, "change notice without a previous and present pair"
 		}
 		if len(tokens)%2 != 0 {
-			return n, outcomeNoVotingPower, "change notice with an odd number of voting power figures: " + strconv.Itoa(len(tokens))
+			return outcomeNoVotingPower, "change notice with an odd number of voting power figures: " + strconv.Itoa(len(tokens))
 		}
 		// Rows are (previous, present) pairs, one per class; a total row is
 		// the largest. The pair with the largest present figure is the
@@ -908,15 +932,15 @@ func parseSubstantialNotice(text, headline string) (Notice, Outcome, string) {
 		// The previous notice was a substantial holding notice, so it was at
 		// least 5%; figures under that are some other table's.
 		if prev.pct < 4.95 {
-			return n, outcomeImplausible, "change notice whose previous voting power is under 5%: " + strconv.FormatFloat(prev.pct, 'f', -1, 64)
+			return outcomeImplausible, "change notice whose previous voting power is under 5%: " + strconv.FormatFloat(prev.pct, 'f', -1, 64)
 		}
 		// A change of over 50 points in one notice is no movement a register
 		// shows, so a pair of figures that sit on different rows of the form is
 		// some other table's. The rule is about that row mismatch at a size no
 		// real register shows, not about size alone: a 50 point change that both
 		// figures share a row for is read.
-		if changeOver50(prev.pct, cur.pct) && !pairOnOneRow(text, prev.pct, cur.pct) {
-			return n, outcomeImplausible, changeOver50Detail
+		if changeOver50(prev.pct, cur.pct) && !pairOnOneRow(layout, prev.pct, cur.pct) {
+			return outcomeImplausible, changeOver50Detail
 		}
 		n.PreviousPct, n.PreviousVotes = new(prev.pct), prev.votes
 		n.PresentPct, n.PresentVotes = new(cur.pct), cur.votes
@@ -930,7 +954,7 @@ func parseSubstantialNotice(text, headline string) (Notice, Outcome, string) {
 		// A 605's figures, when it gives any, are the changes' votes, not a
 		// holding: nothing is read from them.
 	}
-	return n, outcomeParsed, ""
+	return outcomeParsed, ""
 }
 
 // changeOver50Detail is the detail of a change notice withheld because its stated

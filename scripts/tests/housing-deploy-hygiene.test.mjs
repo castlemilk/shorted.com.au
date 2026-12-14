@@ -112,92 +112,40 @@ function runDrain({ scenario, maxRounds = "4", rewarmRetries = "0" }) {
   };
 }
 
-test("supported launchd templates use the proven daytime schedules", () => {
-  const delta = readDeploy("com.shorted.housing-delta.plist.template");
-  const full = readDeploy("com.shorted.housing-full.plist.template");
+test("launchd ships only the reviewed NSW VG and ABS council inputs", () => {
+  const templates = readdirSync(deployDir).filter((name) => name.endsWith(".plist.template")).sort();
+  assert.deepEqual(templates, [
+    "com.shorted.housing-council-regional.plist.template",
+    "com.shorted.housing-vg-nsw.plist.template",
+  ]);
 
-  assert.match(plistSchedule(delta), /<key>Hour<\/key><integer>10<\/integer>/);
-  assert.match(delta, /daytime[\s\S]*(?:REA|Kasada)[\s\S]*(?:clearance|block)/i);
-
-  const fullSchedule = plistSchedule(full);
-  assert.deepEqual([...fullSchedule.matchAll(/<key>Day<\/key><integer>(\d+)<\/integer>/g)].map((m) => m[1]), ["1", "15"]);
-  assert.equal((fullSchedule.match(/<key>Hour<\/key><integer>8<\/integer>/g) ?? []).length, 2);
-  assert.match(full, /daytime[\s\S]*(?:REA|Kasada)[\s\S]*(?:clearance|block)/i);
-
-  for (const [name, source] of [["delta", delta], ["full", full]]) {
-    assert.doesNotMatch(plistSchedule(source), /<key>Hour<\/key><integer>[0-5]<\/integer>/, `${name} schedules a block-prone night hour`);
+  for (const input of ["council-regional", "vg-nsw"]) {
+    const official = readDeploy(`com.shorted.housing-${input}.plist.template`);
+    assert.ok(official.includes(`/run-housing-${input}.sh</string>`), `expected the ${input} wrapper`);
+    assert.match(plistSchedule(official), /<key>Hour<\/key><integer>4<\/integer>/);
+    assert.match(plistSchedule(official), /<key>Minute<\/key><integer>30<\/integer>/);
   }
 });
 
-test("legacy crawl plist is manual-only and prominently deprecated", () => {
-  const legacy = readDeploy("com.shorted.housing-crawl.plist.template");
-  assert.match(legacy.slice(0, 700), /DEPRECATED/);
-  assert.match(legacy, /com\.shorted\.housing-delta\.plist\.template/);
-  assert.match(legacy, /com\.shorted\.housing-full\.plist\.template/);
-  assert.match(legacy, /manual[- ]only/i);
-  assert.doesNotMatch(legacy, /StartCalendarInterval/);
-  assert.doesNotMatch(legacy, /02:30|<integer>2<\/integer>[\s\S]*<integer>30<\/integer>/);
+test("deployment documentation leads with open data and retires portal schedules", () => {
+  const readme = readDeploy("README.md");
+  assert.match(readme, /consumer-portal schedules are retired/);
+  assert.match(readme, /Remove existing portal launchd schedules/);
+  assert.match(readme, /runs in `official` mode/);
+  assert.match(readme, /Valuer-General PSI \(`-mode vg-nsw`\)/);
+  assert.doesNotMatch(readme, /--remote-debugging-port|launchctl bootstrap[^\n]*housing-(?:agent|crawl|delta|full|property)/);
 });
 
-test("README leads with the supported delta/full setup and retires legacy jobs", () => {
-  const readme = readDeploy("README.md");
-  // The heading gained a "Real-estate crawl —" qualifier when the NSW VG
-  // deployment section landed in the same README, so match the section by its
-  // distinguishing phrase rather than a literal prefix.
-  const supported = readme.search(/^## .*supported deployment/im);
-  const deprecated = readme.search(/^## Deprecated/im);
-  assert.ok(supported >= 0 && deprecated > supported, "supported delta/full deployment must precede deprecated paths");
-  assert.match(readme.slice(supported, deprecated), /housing-delta[\s\S]*housing-full/);
-  assert.match(readme.slice(supported, deprecated), /daily[^\n]*10:00/i);
-  assert.match(readme.slice(supported, deprecated), /(?:1st|1)[^\n]*(?:15th|15)[^\n]*08:00/i);
-  assert.match(readme.slice(supported, deprecated), /daytime[\s\S]*(?:REA|Kasada)[\s\S]*(?:clearance|block)/i);
-  assert.match(readme.slice(supported, deprecated), /launchctl unload[^\n]*com\.shorted\.housing-crawl\.plist/);
-  assert.match(readme.slice(supported, deprecated), /launchctl unload[^\n]*com\.shorted\.housing-agent\.plist/);
-  assert.equal((readme.match(/for job in housing-delta housing-full/g) ?? []).length, 1, "keep one canonical install loop");
-  // The daytime-only rule protects the REA/Domain crawl, whose overnight runs get
-  // Kasada-blocked. It must NOT cover the NSW Valuer-General section earlier in
-  // this README: that mode is a plain ZIP fetch with no browser and no bot wall,
-  // so its 04:30 monthly slot is deliberate. Scope the assertion to the crawl
-  // half of the document.
-  assert.doesNotMatch(readme.slice(supported), /\b(?:0[0-5]):[0-5][0-9]\b/,
-    "crawl runbook must not recommend block-prone 00:00–05:59 schedules");
-});
-
-test("housing docs document only the collector's real resume-window variable", () => {
-  const readme = readDeploy("README.md");
+test("housing architecture documents only the collector's real resume-window variable", () => {
   const architecture = readFileSync(housingArchitecture, "utf8");
-  for (const [name, source] of [["deploy README", readme], ["housing architecture", architecture]]) {
-    assert.match(source, /CRAWL_LISTINGS_RESUME_WINDOW_H/);
-    assert.doesNotMatch(source, /(?<!LISTINGS_)CRAWL_RESUME_WINDOW_H/, `${name} documents a dead resume variable`);
-  }
+  assert.match(architecture, /CRAWL_LISTINGS_RESUME_WINDOW_H/);
+  assert.doesNotMatch(architecture, /(?<!LISTINGS_)CRAWL_RESUME_WINDOW_H/);
 });
 
-test("housing docs explain that implicit trace output stays outside the checkout", () => {
-  for (const [name, source] of [
-    ["deploy README", readDeploy("README.md")],
-    ["housing architecture", readFileSync(housingArchitecture, "utf8")],
-  ]) {
-    assert.match(source, /CRAWL_TRACE=1[\s\S]*private[\s\S]*(?:OS )?temp/i, `${name} omits the safe implicit trace directory`);
-    assert.match(source, /CRAWL_TRACE_DIR[\s\S]*explicit/i, `${name} omits the explicit trace-directory override`);
-  }
-});
-
-test("README carries the five silent-outage modes and fastest diagnosis path", () => {
-  const readme = readDeploy("README.md");
-  for (const contract of [
-    /BrandBrainAgent\.app[\s\S]*~\/\.brandbrain\/diag-port[\s\S]*control_secret/,
-    /thin-suburb[\s\S]*CRAWL_LISTINGS_MIN_PER_PAGE=1/i,
-    /hung[\s\S]*ps -o pid,etime,stat[\s\S]*kill/i,
-    /in_progress[\s\S]*older than ~?2h[\s\S]*PURGE_DRY_RUN[\s\S]*re-enqueue/i,
-    /never-attempted[\s\S]*deferred[\s\S]*not_before[\s\S]*refund/i,
-  ]) {
-    assert.match(readme, contract);
-  }
-  assert.match(readme, /fastest diagnosis order/i);
-  assert.match(readme, /SELECT max\(created_at\) FROM property_price_events/);
-  assert.match(readme, /status=pending\|failed/);
-  assert.match(readme, /direct[^\n]*-mode agent[\s\S]*CRAWL_DRY_RUN=true[\s\S]*CRAWL_DRY_RUN=false/i);
-  assert.match(readme, /CRAWL_FRESHNESS_WEBHOOK/);
+test("housing architecture explains that implicit trace output stays outside the checkout", () => {
+  const architecture = readFileSync(housingArchitecture, "utf8");
+  assert.match(architecture, /CRAWL_TRACE=1[\s\S]*private[\s\S]*(?:OS )?temp/i);
+  assert.match(architecture, /CRAWL_TRACE_DIR[\s\S]*explicit/i);
 });
 
 test("drain streams collector output before the round finishes", async () => {
@@ -264,4 +212,37 @@ test("drain preserves rc=3 and stable processed/empty contracts", () => {
   assert.equal(zero.count, 1);
   assert.match(zero.log, /0 processed and queue not reported empty/);
   assert.deepEqual(zero.captures, []);
+});
+
+test("the council status reports a verified Cloud Run target without emitting its request body", () => {
+  const uri = "https://australia-southeast2-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/rosy-clover-477102-t5/jobs/house-price-collector:run";
+  const args = ["-mode", "council-regional-backup"];
+  const target = (override, url = uri) => ({
+    httpMethod: "POST",
+    uri: url,
+    body: Buffer.from(JSON.stringify({ overrides: { container_overrides: [override] } })).toString("base64"),
+  });
+  const targets = [
+    target({ args }), target({ args: ["-mode", "all"] }), target({ args }, uri + "-other"),
+    target({ args, env: [{ name: "EXTRA", value: "fixture" }] }), { ...target({ args }), body: "%" },
+  ];
+  const program = `
+import json, runpy, subprocess, sys
+from unittest.mock import patch
+fn = runpy.run_path(sys.argv[1])["cloud_schedules"]
+out = []
+for target in json.load(sys.stdin):
+    row = {"name": "jobs/house-price-collector-council-regional-backup", "state": "ENABLED", "httpTarget": target}
+    with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, json.dumps([row]))):
+        out.append(fn())
+print(json.dumps(out))
+`;
+  const run = spawnSync("python3", ["-c", program, join(deployDir, "housing-worker-status.py")], {
+    encoding: "utf8", input: JSON.stringify(targets),
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const results = JSON.parse(run.stdout);
+  assert.deepEqual(results.map((r) => r.cloud_council_backup.target_verified), [true, false, false, false, false]);
+  assert.deepEqual(results[0].cloud_scheduler, { error: "scheduler_missing" });
+  assert.doesNotMatch(run.stdout, /httpTarget|fixture|container_overrides/);
 });

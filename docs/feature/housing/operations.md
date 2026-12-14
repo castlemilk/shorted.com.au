@@ -1,5 +1,19 @@
 # Operations
 
+## Production open-data collection
+
+The monthly Cloud Run job ingests official housing data. Check each source in
+`house_price_ingest_runs` and compare its observation period with the publisher's
+release. An HTTP 200 from Cloud Scheduler confirms submission only. A failing
+source preserves its previous period and the collector still attempts the other
+feeds and refreshes the views. Production exits nonzero on any source failure.
+
+Residential portal collection is paused. The enqueue jobs, address resolver,
+and portal sighting alarm stay paused. Keep the local residential drain disabled.
+Finalization and the drop index retain dated historical observations. The legacy
+residential setup instructions below describe the former fleet. Annual government
+medians and asking-price cuts are separate series.
+
 ## Local
 
 ```bash
@@ -587,13 +601,47 @@ policy as the monthly schedule. Names are prefixed `house-price-collector-`.
 |---|---|---|---|
 | `enqueue-delta` | `-mode server-enqueue -selection delta` | daily 10:00 | Posts demand-sized suburbs to BrandBrain's queue, with a Google ID token from this job's SA. Writes one `crawl_dispatch` row per target BrandBrain returns, created or already pending. |
 | `enqueue-full` | `-mode server-enqueue -selection full` | 1st and 15th, 08:00 | As above, for the whole catalog. |
-| `crawl-finalize` | `-mode crawl-finalize` | every 30 min | Sal links, the housing MV refresh and one crawl-scoped cache bust (`/price-drops`, `/housing`, the housing KV; never the `housing` tag, see pipeline.md "Revalidation ping"), **only** when the ingest has written since the cursor. A lease row keeps overlapping runs single-flight: a held lease exits 0. The MV refresh fails if any view is reported `Skipping`, which holds the cursor and skips the bust. The cursor sits 10 minutes behind the run start, so a slow push that commits late is still picked up. On a finalizing run it also prunes ingest receipts and terminal dispatch rows older than 14 days. |
+| `crawl-finalize` | `-mode crawl-finalize` | every 30 min | Sal links, the housing MV refresh and one crawl-scoped cache bust (`/price-drops`, `/housing`, the housing KV; never the `housing` tag, see pipeline.md "Revalidation ping"), when the ingest has written since the cursor. During idle periods it refreshes and revalidates when the oldest recorded view refresh reaches 48 hours or the refresh history is empty. This keeps rolling windows current while preserving the latest listing observation date. A lease row keeps overlapping runs single-flight: a held lease exits 0. The MV refresh fails if any view is reported `Skipping`, which holds the cursor and skips the bust. The cursor sits 10 minutes behind the run start, so a slow push that commits late is still picked up. After processing new receipts it also prunes ingest receipts and terminal dispatch rows older than 14 days. |
 | `freshness` | `-mode freshness` | daily 18:00 | The read-only freshness check. Exit 6 is the alarm, as before. Cloud Run retries a non-zero exit twice. See "Alerting" for the gap this leaves. |
 | `property-resolve` | `-mode server-property-resolve`, `CRAWL_DRY_RUN=false`, `CRAWL_PROPERTY_RESOLVE_MAX=700` | daily 21:20 | Banks profile URLs from REA's public autocomplete. No browser. A blocked run (exit 3) is logged as a WARN and exits 0, as the rig wrapper treats it. The chunk is 700 so the run fits the job's 1800 s timeout (about 1300 s at the default pacing). |
 
 A failed enqueue exits 7. A refused batch writes nothing, and an earlier accepted batch is
 kept (its ledger rows are already committed). Re-running is safe: BrandBrain deduplicates
 onto the pending job, and the ledger row is upserted.
+
+### Expired dispatch recovery
+
+Every real `-mode server-enqueue -selection delta|full|smoke` run takes the shared
+transaction-scoped advisory lock `hashtext('crawl-server-enqueue')` before target selection and
+the expiry read, and holds it through pruning, enqueue and the ledger commit. This prevents
+another server enqueue from extending an expired job's TTL between the read and the prune.
+The run selects every `crawl_dispatch.job_id` with `closed_at IS NULL` and
+`expires_at <= now()`, not just IDs for the newly selected targets. It sends those IDs to
+BrandBrain in batches of 500 with `statuses=["pending"]`, `kind="housing"` and
+`dry_run=false`. BrandBrain therefore deletes only expired open dispatches that are still
+pending; live pending jobs, active claims and terminal jobs survive. No expired IDs means no
+purge request.
+
+An empty delta still performs this cleanup before recording its successful empty run.
+`-dry-run` and `-auth-check` never prune: they take no enqueue lock, enqueue nothing and write
+nothing. A dry run only reports the expired-open count it read.
+
+Failure ordering is deliberate. A ledger-read or purge failure releases the lock and exits 7
+before any new enqueue. Delta/full record a preflight `error`, including for an empty
+selection, with selected, expired-found and pruned counts. Purge batches that already succeeded
+stay deleted and are safe to retry; later batches do not run after a failure. Once pruning
+succeeds, dispatch batches keep their existing commits: if a later enqueue batch is refused,
+earlier accepted batches retain their ledger rows and remain ingestible. A first-batch refusal
+still writes no run-status row.
+
+A pending job claimed between the expiry read and purge no longer matches BrandBrain's
+`pending` predicate, so the prune cannot delete that active claim. If its sweep reaches ingest
+after expiry, the existing terminal `dispatch_expired` response with `no_retry` remains the
+fallback; it is not a successful crawl.
+
+Do **not** run a full enqueue merely to clear the expired backlog. One normal delta reads and
+prunes the full expired-open ID set before enqueueing only the current delta. A full run adds a
+whole-catalog enqueue without improving that cleanup.
 
 ### The ingest service
 

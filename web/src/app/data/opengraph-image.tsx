@@ -10,7 +10,7 @@ import {
 
 export const maxDuration = 15;
 
-export const alt = 'Open ASX Short Selling Data';
+export const alt = 'ASX Short Selling Data';
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
@@ -22,9 +22,9 @@ export default async function Image() {
   return new ImageResponse(
     (
       <OgCard
-        eyebrow={'Open data'}
-        title={'Every ASIC short position, 2010 to today'}
-        subtitle={'Free, CC BY 4.0. Bulk downloads, an API, and the full historical time series.'}
+        eyebrow={'Data hub'}
+        title={'Explore ASX short-selling data'}
+        subtitle={'ASIC-reported short positions, historical stock prices and director trades.'}
         logoSrc={await getOgLogo()}
       />
     ),

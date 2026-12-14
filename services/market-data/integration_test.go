@@ -452,11 +452,40 @@ func TestDatabaseSchema(t *testing.T) {
 		}
 	})
 
-	t.Run("stock_prices_has_data", func(t *testing.T) {
-		var count int64
-		err := pool.QueryRow(ctx, "SELECT COUNT(*) FROM stock_prices").Scan(&count)
+	t.Run("stock_prices_covers_ten_years_of_weekdays", func(t *testing.T) {
+		// The fixture's date window is inclusive. Calculate the full span
+		// separately from the insert loop so missing or extra dates fail here.
+		var expectedDays int
+		start := fixtureDate.AddDate(-10, 0, 0)
+		for day := start; !day.After(fixtureDate); day = day.AddDate(0, 0, 1) {
+			if day.Weekday() >= time.Monday && day.Weekday() <= time.Friday {
+				expectedDays++
+			}
+		}
+
+		rows, err := pool.Query(ctx, `
+			SELECT stock_code, COUNT(*), BOOL_AND(
+				date BETWEEN $1 AND $2 AND EXTRACT(ISODOW FROM date) <= 5
+				AND low > 0 AND low <= LEAST(open, close) AND high >= GREATEST(open, close)
+				AND adjusted_close = close AND volume BETWEEN 1000000 AND 5999999
+			)
+			FROM stock_prices
+			GROUP BY stock_code
+		`, start, fixtureDate)
 		require.NoError(t, err)
-		assert.Greater(t, count, int64(200),
-			"stock_prices should have substantial data (got %d rows)", count)
+		defer rows.Close()
+
+		var codes []string
+		for rows.Next() {
+			var code string
+			var count int
+			var valid bool
+			require.NoError(t, rows.Scan(&code, &count, &valid))
+			assert.Equal(t, expectedDays, count, code)
+			assert.True(t, valid, code)
+			codes = append(codes, code)
+		}
+		require.NoError(t, rows.Err())
+		assert.ElementsMatch(t, []string{"WES", "CBA", "BHP", "CSL", "ANZ", "WBC", "NAB", "MQG", "TLS", "RIO"}, codes)
 	})
 }

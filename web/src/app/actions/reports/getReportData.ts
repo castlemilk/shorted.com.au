@@ -7,6 +7,7 @@ import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { SHORTS_API_URL, serverFetchOutsideNextCache } from "../config";
 import { withRetry, withRetryAndNotFound, type RetryOptions } from "../withRetry";
+import { correctWeeklyUnits } from "~/@/lib/reports/weekly-corrections";
 import { withSpan } from "~/@/lib/tracing";
 import { SHORTS_DATA_CACHE_TAG } from "../stockPageCache";
 
@@ -376,14 +377,14 @@ async function fetchEnhancedReport(weekSlug: string): Promise<EnhancedWeeklyRepo
   }
 
   return {
-    headline: resp.headline,
-    summary: resp.summary,
+    headline: correctWeeklyUnits(weekSlug, resp.headline),
+    summary: correctWeeklyUnits(weekSlug, resp.summary),
     narrative: {
-      openingHook: resp.narrative?.openingHook ?? "",
-      topAnalysis: resp.narrative?.topAnalysis ?? "",
-      moversAnalysis: resp.narrative?.moversAnalysis ?? "",
-      industryAnalysis: resp.narrative?.industryAnalysis ?? "",
-      outlook: resp.narrative?.outlook ?? "",
+      openingHook: correctWeeklyUnits(weekSlug, resp.narrative?.openingHook ?? ""),
+      topAnalysis: correctWeeklyUnits(weekSlug, resp.narrative?.topAnalysis ?? ""),
+      moversAnalysis: correctWeeklyUnits(weekSlug, resp.narrative?.moversAnalysis ?? ""),
+      industryAnalysis: correctWeeklyUnits(weekSlug, resp.narrative?.industryAnalysis ?? ""),
+      outlook: correctWeeklyUnits(weekSlug, resp.narrative?.outlook ?? ""),
     },
     topShorted: resp.topShorted.map((s) => ({
       rank: s.rank,
@@ -494,7 +495,7 @@ export function getEnhancedWeeklyReportDataStrict(
 ): Promise<EnhancedWeeklyReportNarrative | null> {
   return unstable_cache(
     () => fetchEnhancedReport(weekSlug),
-    [`enhanced-report-${weekSlug}`],
+    [`enhanced-report-${weekSlug}`, "units-v2"],
     {
       tags: [`report-${weekSlug}`],
       revalidate: 86400, // 24h fallback
@@ -651,8 +652,8 @@ async function fetchReportsList(
       .map((r) => ({
       slug: r.slug,
       reportType: r.reportType,
-      headline: r.headline,
-      summary: r.summary,
+      headline: correctWeeklyUnits(r.slug, r.headline),
+      summary: correctWeeklyUnits(r.slug, r.summary),
       reportDate: r.reportDate,
       maxShortPct: r.maxShortPct,
       maxShortCode: r.maxShortCode,
@@ -668,7 +669,7 @@ export const getReportsListStrict = cache(
   async (reportType = "", limit = 24): Promise<ReportListEntry[]> => {
     return unstable_cache(
       () => fetchReportsList(reportType, limit),
-      [`reports-list-${reportType || "all"}-${limit}`],
+      [`reports-list-${reportType || "all"}-${limit}`, "units-v2"],
       { tags: ["reports-index"], revalidate: 3600 },
     )();
   },

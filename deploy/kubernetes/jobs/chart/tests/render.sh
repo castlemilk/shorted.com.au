@@ -135,20 +135,25 @@ strat=shorted-strategies-daily
 pass "shorted-strategies-daily: writes only on STRATEGIES_DRY_RUN=false, one attempt, no WIF"
 
 # shorted-strategies-backtest: writes only when STRATEGIES_DRY_RUN is "false" (the job itself defaults to a
-# dry run), one attempt, a 5400-second deadline, a 960Mi request and a 3Gi limit (the whole history of a
+# dry run), one attempt, a 5400-second deadline, a 896Mi request and a 3Gi limit (the whole history of a
 # batch is held in memory), VKE-native, no GCS identity.
 bt=shorted-strategies-backtest
+[[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.activeDeadlineSeconds')" == "9300" ]] || fail "backtest needs 65 minutes to schedule before its 90-minute execution budget"
 [[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "STRATEGIES_DRY_RUN") | .value')" == "false" ]] \
   || fail "shorted-strategies-backtest: STRATEGIES_DRY_RUN must be \"false\" in the chart"
 [[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.backoffLimitPerIndex')" == "0" ]] || fail "shorted-strategies-backtest: backoffLimitPerIndex must be 0"
 [[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.activeDeadlineSeconds')" == "5400" ]] || fail "shorted-strategies-backtest: per-attempt activeDeadlineSeconds must be 5400"
-[[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].resources.requests.memory')" == "960Mi" ]] || fail "shorted-strategies-backtest: memory request must be 960Mi"
+[[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].resources.requests.memory')" == "896Mi" ]] || fail "shorted-strategies-backtest: memory request must be 896Mi"
 [[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].resources.limits.memory')" == "3Gi" ]] || fail "shorted-strategies-backtest: memory limit must be 3Gi"
 [[ -z "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "GOOGLE_APPLICATION_CREDENTIALS") | .name')" ]] \
   || fail "shorted-strategies-backtest: writes no GCS, so it must have no GOOGLE_APPLICATION_CREDENTIALS"
-[[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "GOMEMLIMIT") | .value')" == "780MiB" ]] \
-  || fail "shorted-strategies-backtest: GOMEMLIMIT must be 780MiB"
-pass "shorted-strategies-backtest: writes only on STRATEGIES_DRY_RUN=false, one attempt, 960Mi/3Gi, GOMEMLIMIT 780MiB, no WIF"
+[[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "GOMEMLIMIT") | .value')" == "700MiB" ]] \
+  || fail "shorted-strategies-backtest: GOMEMLIMIT must be 700MiB"
+[[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].resources.limits.cpu')" == "650m" ]] \
+  || fail "shorted-strategies-backtest: CPU limit must be 650m"
+[[ "$(field "${tmp}/default.yaml" "${bt}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "GOMAXPROCS") | .value')" == "1" ]] \
+  || fail "shorted-strategies-backtest: Go parallelism must be one"
+pass "shorted-strategies-backtest: writes only on STRATEGIES_DRY_RUN=false, one attempt, 896Mi/3Gi, GOMEMLIMIT 700MiB, no WIF"
 
 owner=shorted-ownership
 [[ "$(field "${tmp}/default.yaml" "$owner" '.spec.concurrencyPolicy')" == "Forbid" ]] || fail "ownership runs must not overlap"
@@ -156,7 +161,8 @@ owner=shorted-ownership
 [[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.activeDeadlineSeconds')" == "14400" ]] || fail "ownership needs four hours per attempt"
 [[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.nodeSelector."vke.vultr.com/node-pool"')" == "core-large" ]] || fail "ownership needs an 8 GB worker"
 [[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.requests.cpu')" == "150m" ]] || fail "ownership must reserve 150m CPU"
-[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.requests.memory')" == "1280Mi" ]] || fail "ownership must reserve 1280Mi"
+[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.limits.cpu')" == "650m" ]] || fail "ownership must be capped at 650m CPU"
+[[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.requests.memory')" == "896Mi" ]] || fail "ownership must reserve 896Mi"
 [[ "$(field "${tmp}/default.yaml" "$owner" '.spec.jobTemplate.spec.template.spec.containers[0].resources.limits.memory')" == "2304Mi" ]] || fail "ownership must allow a large PDF child and the parent"
 pass "ownership: one notice at a time during a four-hour attempt on core-large"
 
@@ -235,6 +241,18 @@ done
 awk '/^module "shorted_job_picks" \{/{f=1} f{print} f && /^\}/{exit}' "${repo_root}/terraform/environments/prod/main.tf" \
   | grep -qE '^ *STRATEGY_PARITY_SHADOW *= *"on"$' \
   && pass "Terraform's picks job sets STRATEGY_PARITY_SHADOW" || fail "terraform/environments/prod/main.tf: STRATEGY_PARITY_SHADOW is not on for the picks job"
+
+# Go runtimes receive the actual pod memory limit in bytes. The Python image
+# uses the worker ceiling and its provider budget, without Go runtime settings.
+for job in shorted-news asx-discovery house-price-collector-monthly; do
+  [[ "$(field "${tmp}/default.yaml" "${job}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "SHORTED_CONTAINER_MEMORY_BYTES") | .valueFrom.resourceFieldRef.resource')" == "limits.memory" ]] || fail "${job}: missing Go memory budget"
+done
+[[ -z "$(field "${tmp}/default.yaml" director-trade-extractor '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "SHORTED_CONTAINER_MEMORY_BYTES") | .name')" ]] || fail "Python image received a Go memory budget"
+for job in shorted-news director-trade-extractor; do
+  [[ "$(field "${tmp}/default.yaml" "${job}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "SHORTED_MAX_WORKERS") | .value')" == 4 ]] || fail "${job}: unexpected worker ceiling"
+done
+[[ "$(field "${tmp}/default.yaml" shorted-news-backfill-images '.spec.jobTemplate.spec.template.spec.activeDeadlineSeconds')" == 1350 ]] || fail "news image backfill needs time for four workers"
+pass "Go heap budgets, worker ceilings and image backfill deadline"
 
 # --- 6. Render-time guards fail loudly. -------------------------------------
 render --set 'jobs.shorted-news.image=nope' >/dev/null 2>&1 && fail "unknown image key rendered" || pass "unknown image key fails the render"

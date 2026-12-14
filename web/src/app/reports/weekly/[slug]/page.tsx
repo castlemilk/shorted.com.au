@@ -1,3 +1,4 @@
+import { ASIC_REPORTS_URL } from "~/@/lib/seo/asic-source";
 import { type Metadata } from "next";
 import { cn } from "~/@/lib/utils";
 import { pageTitle, sectionTitle, eyebrow } from "~/@/lib/typography";
@@ -14,6 +15,7 @@ import {
   ArrowLeft,
   Calendar,
 } from "lucide-react";
+import { UNIT_CORRECTION_WEEK } from "~/@/lib/reports/weekly-corrections";
 import { siteConfig } from "~/@/config/site";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { Badge } from "~/@/components/ui/badge";
@@ -120,22 +122,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     ? `${headline}. Top shorted stocks, biggest risers and fallers for ${weekTitle}, from official ASIC data.`
     : `Weekly short selling report for the ASX — ${weekTitle}. Top shorted stocks, biggest movers, and industry analysis from official ASIC data.`;
 
-  // Derive publication date from the week slug (Friday of that week)
-  const parsed = slug.match(/^(\d{4})-W(\d{2})$/);
-  let publishedDate: string | undefined;
-  if (parsed?.[1] && parsed[2]) {
-    const year = parseInt(parsed[1]);
-    const week = parseInt(parsed[2]);
-    const simple = new Date(Date.UTC(year, 0, 1 + (week - 1) * 7));
-    const dow = simple.getUTCDay();
-    const monday = new Date(simple);
-    if (dow <= 4) monday.setUTCDate(simple.getUTCDate() - simple.getUTCDay() + 1);
-    else monday.setUTCDate(simple.getUTCDate() + 8 - simple.getUTCDay());
-    const friday = new Date(monday);
-    friday.setUTCDate(monday.getUTCDate() + 4);
-    publishedDate = friday.toISOString();
-  }
-
   // Thin-content guard: if AI narrative isn't ready yet, tell crawlers not to
   // index this URL. The page still renders for users; once narrative lands,
   // ISR will regenerate and this metadata flips to indexable.
@@ -173,8 +159,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       siteName: siteConfig.name,
       type: "article",
       locale: "en_AU",
-      publishedTime: publishedDate,
-      modifiedTime: publishedDate,
       authors: [siteConfig.author],
       images: [
         {
@@ -300,8 +284,6 @@ export default async function WeeklyReportPage({ params }: PageProps) {
     headline: enhanced?.headline ?? `The 10 Most Shorted ASX Stocks — ${weekTitle}`,
     alternativeHeadline: `The 10 Most Shorted ASX Stocks — ${weekTitle}`,
     description: cleanSummary,
-    datePublished: data.endDate,
-    dateModified: data.endDate,
     // Organization author only — "Shorted AI Research" is not a Person, and
     // Google's guidance requires author to accurately represent authorship.
     author: [
@@ -351,8 +333,8 @@ export default async function WeeklyReportPage({ params }: PageProps) {
           name: `ASX Short Positions — ${weekTitle}`,
           description: `ASIC short position data for ASX-listed companies during ${weekTitle}`,
           url: `${siteConfig.url}${weeklyReportPath(slug)}`,
-          datePublished: data.startDate,
-          dateModified: data.endDate,
+          datePublished: null,
+          temporalCoverage: `${data.startDate}/${data.endDate}`,
         }}
       />
 
@@ -378,7 +360,9 @@ export default async function WeeklyReportPage({ params }: PageProps) {
             {hasNarrative ? enhanced.headline : "Weekly Short Selling Report"}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            {formatDate(data.startDate)} — {formatDate(data.endDate)}
+            Reporting period: <time dateTime={data.startDate}>{formatDate(data.startDate)}</time>
+            {" — "}
+            <time dateTime={data.endDate}>{formatDate(data.endDate)}</time>
           </p>
           {hasNarrative && enhanced.summary && (
             <p className="mt-4 max-w-prose font-serif text-lg leading-relaxed text-muted-foreground">
@@ -386,15 +370,24 @@ export default async function WeeklyReportPage({ params }: PageProps) {
             </p>
           )}
           <p className="mt-4 text-xs text-muted-foreground">
-            By <span className="font-medium text-foreground">Shorted AI Research</span>
+            By <span className="font-medium text-foreground">Shorted AI Research</span>{" "}
+            (AI-assisted narrative)
             {" · "}
-            Published{" "}
-            <time dateTime={data.endDate}>{formatDate(data.endDate)}</time>
-            {" · "}
-            Sourced from official ASIC short position reports (T+4 delay).
+            Source{" "}
+            <a href={ASIC_REPORTS_URL} className="underline">
+              ASIC short position reports
+            </a>{" "}(T+4 delay).
+            {" "}
+            <a href={`mailto:${siteConfig.contact.email}?subject=Correction%20${encodeURIComponent(slug)}`} className="underline">
+              Report an error
+            </a>
             {" "}
             <a href="/methodology" className="underline hover:no-underline">
               Methodology
+            </a>
+            {" · "}
+            <a href="/disclaimer#report-corrections" className="underline hover:no-underline">
+              Corrections
             </a>
             {" · "}
             <a href="/disclaimer" className="underline hover:no-underline">
@@ -402,6 +395,13 @@ export default async function WeeklyReportPage({ params }: PageProps) {
             </a>
             .
           </p>
+          {hasNarrative && slug === UNIT_CORRECTION_WEEK && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Correction, <time dateTime="2026-12-12">12 December 2026</time>. The fall in
+              PLS short interest from 19.41% to 11.38% was 8.03 percentage points (pp).
+              Share price returns remain in percent.
+            </p>
+          )}
         </section>
 
         {/* Stats */}
@@ -427,7 +427,7 @@ export default async function WeeklyReportPage({ params }: PageProps) {
                 label="Avg Short %"
                 value={`${marketStats.avgShortPct.toFixed(2)}%`}
                 delta={marketStats.wowAvgChange}
-                deltaSuffix="%"
+                deltaSuffix=" pp"
                 sub={
                   marketStats.riserCount > 0 || marketStats.fallerCount > 0
                     ? `${marketStats.riserCount} up · ${marketStats.fallerCount} down`

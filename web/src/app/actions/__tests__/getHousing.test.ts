@@ -314,6 +314,25 @@ describe("housing server actions", () => {
     await expect(resolveSuburbSalCode("VIC", "not-a-real-suburb")).resolves.toBeNull();
   });
 
+  it("resolves suburb slugs from cached getStateSuburbIndex without calling listStateSuburbs", async () => {
+    jest.doMock("../getHousingStateIndex", () => ({
+      getStateSuburbIndex: jest.fn().mockResolvedValue([
+        { salCode: "10003", salName: "Abbotsford (NSW)", stateCode: "NSW", postcode: "", latestMedianPrice: 0, yoyPct: 0, medianWeeklyHhdIncome: 0, amenityScore: 0, population: 5000 },
+        { salCode: "20075", salName: "Ascot Vale", stateCode: "VIC", postcode: "3032", latestMedianPrice: 0, yoyPct: 0, medianWeeklyHhdIncome: 0, amenityScore: 0, population: 14000 },
+      ]),
+    }));
+    try {
+      const { resolveSuburbSalCode } = await import("../getHousing");
+
+      await expect(resolveSuburbSalCode("VIC", "ascot-vale-3032")).resolves.toBe("20075");
+      await expect(resolveSuburbSalCode("NSW", "abbotsford-nsw-2046")).resolves.toBe("10003");
+      await expect(resolveSuburbSalCode("VIC", "missing-suburb")).resolves.toBeNull();
+      expect(clientMock.listStateSuburbs).not.toHaveBeenCalled();
+    } finally {
+      jest.dontMock("../getHousingStateIndex");
+    }
+  });
+
   it("throws when the state suburb index is unavailable", async () => {
     clientMock.listStateSuburbs.mockRejectedValue(connectError(14, "backend unavailable"));
     const { resolveSuburbSalCode } = await import("../getHousing");

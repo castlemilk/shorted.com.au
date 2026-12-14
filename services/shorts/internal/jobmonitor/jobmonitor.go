@@ -359,13 +359,25 @@ func collectWith(ctx context.Context, cfg Config, cron CronSource, authOpts ...o
 
 			// Scan every page so an older in-flight execution cannot disappear
 			// behind 20 newer completed runs. The caller's deadline bounds I/O.
-			var history executionHistory
-			execErr := runSvc.Projects.Locations.Jobs.Executions.List(job.Name).Fields(executionListFields).PageSize(200).Pages(ctx, func(page *run.GoogleCloudRunV2ListExecutionsResponse) error {
-				history.addPage(page.Executions, time.Now())
+			var history, fallback executionHistory
+			listCall := runSvc.Projects.Locations.Jobs.Executions.List(job.Name).Fields(executionListFields)
+			if name == "influence-collector" {
+				listCall = runSvc.Projects.Locations.Jobs.Executions.List(job.Name).Fields(influenceExecutionListFields)
+			}
+			execErr := listCall.PageSize(200).Pages(ctx, func(page *run.GoogleCloudRunV2ListExecutionsResponse) error {
+				now := time.Now()
+				fallback.addPage(page.Executions, now)
+				if name == "influence-collector" {
+					history.addPage(dropSentinelOverrides(page.Executions, "register-freshness"), now)
+				} else {
+					history.addPage(page.Executions, now)
+				}
 				return nil
 			})
 			if history.latest != nil {
 				history.apply(st)
+			} else if fallback.latest != nil {
+				fallback.apply(st)
 			} else if job.LatestCreatedExecution != nil {
 				st.ExecutionName = basename(job.LatestCreatedExecution.Name)
 				st.LastRunAt = firstNonEmpty(job.LatestCreatedExecution.CompletionTime, job.LatestCreatedExecution.CreateTime)
@@ -441,6 +453,20 @@ type executionHistory struct {
 	running                   []ExecutionSummary
 }
 
+// applyExecutions picks the newest execution for last-run status and scans for
+// the most recent successful one for the "last success" timestamp.
+func applyExecutions(st *JobStatus, execs []*run.GoogleCloudRunV2Execution) {
+	execs = scheduledExecutions(st.Name, execs)
+	if len(execs) == 0 {
+		return
+	}
+	var history executionHistory
+	history.addPage(execs, time.Now())
+	if history.latest != nil {
+		history.apply(st)
+	}
+}
+
 func (h *executionHistory) addPage(execs []*run.GoogleCloudRunV2Execution, now time.Time) {
 	for _, e := range execs {
 		if e == nil {
@@ -488,6 +514,46 @@ func (h *executionHistory) apply(st *JobStatus) {
 		st.RunningExecution = h.running[0].ExecutionName
 		st.RunningStartedAt = h.running[0].StartedAt
 	}
+}
+
+// scheduledExecutions drops read-only sentinel override runs that previously
+// shared a scheduled ingest job (e.g. `influence-collector` invoked with
+// `-mode register-freshness` before `shorted-register-freshness` was split out),
+// so a sentinel alarm does not mask the scheduled ingest's own run status.
+func scheduledExecutions(jobName string, execs []*run.GoogleCloudRunV2Execution) []*run.GoogleCloudRunV2Execution {
+	if jobName != "influence-collector" || len(execs) == 0 {
+		return execs
+	}
+	filtered := dropSentinelOverrides(execs, "register-freshness")
+	if len(filtered) == 0 {
+		return execs
+	}
+	return filtered
+}
+
+func dropSentinelOverrides(execs []*run.GoogleCloudRunV2Execution, mode string) []*run.GoogleCloudRunV2Execution {
+	filtered := make([]*run.GoogleCloudRunV2Execution, 0, len(execs))
+	for _, e := range execs {
+		if isSentinelOverride(e, mode) {
+			continue
+		}
+		filtered = append(filtered, e)
+	}
+	return filtered
+}
+
+func isSentinelOverride(e *run.GoogleCloudRunV2Execution, mode string) bool {
+	if e == nil || e.Template == nil {
+		return false
+	}
+	for _, c := range e.Template.Containers {
+		for _, arg := range c.Args {
+			if arg == mode || arg == "-mode="+mode || arg == "--mode="+mode {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // mergeSchedulers attaches schedule/state to matching Cloud Run jobs and adds a
@@ -770,7 +836,7 @@ func finalizeHealth(st *JobStatus) {
 	// warning rather than paging: nothing depends on it any more.
 	if st.Retired {
 		switch st.Health {
-		case HealthOverdue, HealthWarning:
+		case HealthOverdue, HealthWarning, HealthUnknown:
 			st.Health = HealthOK
 			st.Message = ""
 		case HealthCritical:

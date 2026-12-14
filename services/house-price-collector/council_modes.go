@@ -116,24 +116,6 @@ func applyCensusLGA(ctx context.Context, pool *pgxpool.Pool, rows []LGACensus) (
 	return len(rows), tx.Commit(ctx)
 }
 
-// runCouncilRegional: ABS Data by Region council-level transfer medians and
-// counts + FY dwelling approvals → lga_series.
-func runCouncilRegional(ctx context.Context, pool *pgxpool.Pool) error {
-	ix, err := loadLGAIndex(ctx, pool)
-	if err != nil {
-		return recordLGARun(ctx, pool, regionalSource, nil, 0, err)
-	}
-	rows, err := ingestCouncilRegional(ctx, absdata.NewClient(), ix)
-	if err != nil {
-		return recordLGARun(ctx, pool, regionalSource, nil, 0, err)
-	}
-	n, err := upsertLGASeries(ctx, pool, rows)
-	if err == nil {
-		log.Printf("[council-regional] %d series rows across %d councils", n, countCouncils(rows))
-	}
-	return recordLGARun(ctx, pool, regionalSource, latestSeriesPeriod(rows), n, err)
-}
-
 // runBuildingApprovalsLGA: ABS monthly dwelling approvals by council →
 // lga_series, incrementally from the run cursor.
 func runBuildingApprovalsLGA(ctx context.Context, pool *pgxpool.Pool) error {

@@ -29,12 +29,16 @@ func (s *ShortsServer) GetDirectorTrades(ctx context.Context, req *connect.Reque
 		protoTrades := make([]*shortsv1alpha1.DirectorTrade, len(trades))
 		for i, t := range trades {
 			trade := &shortsv1alpha1.DirectorTrade{
-				Id:           t.ID,
-				StockCode:    t.StockCode,
-				DirectorName: t.DirectorName,
-				TradeType:    t.TradeType,
-				SharesTraded: t.SharesTraded,
-				TradeDate:    t.TradeDate,
+				Id:                t.ID,
+				StockCode:         t.StockCode,
+				DirectorName:      t.DirectorName,
+				TradeType:         t.TradeType,
+				SharesTraded:      t.SharesTraded,
+				TradeDate:         t.TradeDate,
+				SecurityClass:     t.SecurityClass,
+				ChangeDescription: t.ChangeDescription,
+				FilingId:          t.FilingID,
+				FormPage:          t.FormPage,
 			}
 			if t.PricePerShare != nil {
 				trade.PricePerShare = *t.PricePerShare

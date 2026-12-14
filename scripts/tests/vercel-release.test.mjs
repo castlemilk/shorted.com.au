@@ -317,7 +317,14 @@ const compareRoute = (status) => ({ match: "/compare/", ...json({ status }) });
 function checkout(t) {
   const dir = mkdtempSync(join(tmpdir(), "shorted-release-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const git = (...args) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+  // A pre-push hook exports its repository paths. Run fixture commands in
+  // their own repository even when the caller is a linked worktree.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
+  const git = (...args) => {
+    const result = spawnSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: dir, env, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result;
+  };
   git("init", "-q");
   writeFileSync(join(dir, ".gitignore"), ".vercel\n");
   git("add", ".gitignore");
@@ -724,7 +731,7 @@ test("the deploy's revalidation and prime calls send their secrets in headers, n
 test("production promotion is serialised and never cancels a run in flight", () => {
   const job = parse(workflowSource).jobs["deploy-vercel-prod"];
   assert.deepEqual(job.concurrency, { group: "vercel-prod-promote", "cancel-in-progress": false });
-  assert.deepEqual(job.needs, ["determine-environment", "validate-secrets", "terraform-apply", "run-tests"]);
+  assert.deepEqual(job.needs, ["determine-environment", "terraform-apply", "run-tests"]);
 });
 
 test("the build pulls the project after npm ci and before vercel build", () => {

@@ -155,7 +155,7 @@ func sweep(ctx context.Context, client resolver, store signalStore, stocks []sto
 	counters := &tally{}
 
 	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(cfg.workers)
+	g.SetLimit(runner.Workers(ctx, cfg.workers))
 	// interrupted records a cancellation that stopped the fan-out before every
 	// stock was queued, so an aborted sweep never reports success.
 	var interrupted error

@@ -337,7 +337,7 @@ func runListings(ctx context.Context, pool *pgxpool.Pool) int {
 				// Error already logged + counted in lc.stats.diffErrors (surfaced
 				// in the done summary); batch mode has no per-suburb queue status
 				// to fail, so it moves on — the suburb is re-swept next run.
-				n, _ := lc.crawlSuburbSource(ctx, pool, t, "rea", t.reaSearchURL, &lc.reaBlocks, runTs)
+				n, _ := lc.crawlSuburbSource(ctx, pool, t, "rea", func(page int) string { return reaSearchURL(t, page) }, &lc.reaBlocks, runTs)
 				reaEvents += n
 			}
 		}
@@ -345,7 +345,7 @@ func runListings(ctx context.Context, pool *pgxpool.Pool) int {
 			if rs.shouldSkipTarget("domain", t, runTs, cfg.resumeWindow) {
 				log.Printf("[listings] %s domain: skipped (swept within the resume window)", t.Display)
 			} else {
-				n, _ := lc.crawlSuburbSource(ctx, pool, t, "domain", t.domainSearchURL, &lc.domBlocks, runTs)
+				n, _ := lc.crawlSuburbSource(ctx, pool, t, "domain", func(page int) string { return domainSearchURL(t, page) }, &lc.domBlocks, runTs)
 				domEvents += n
 			}
 		}
@@ -987,7 +987,7 @@ func listingRegionObs(targets []CrawlTarget) []Observation {
 	obs := make([]Observation, 0, len(targets))
 	for _, t := range targets {
 		obs = append(obs, Observation{
-			RegionCode: t.regionCode(),
+			RegionCode: regionCode(t),
 			RegionType: "suburb",
 			// Use the bare suburb name (not "Bondi, NSW 2026") so linkSuburbSalCodes
 			// can match region_name to the ABS SAL name and bridge sal_code — that

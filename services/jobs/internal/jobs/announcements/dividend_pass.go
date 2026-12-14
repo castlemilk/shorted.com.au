@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/castlemilk/shorted.com.au/services/jobs/internal/runner"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -237,6 +238,7 @@ func runDividendNoticePass(
 	dryRun bool,
 	logf func(string, ...any),
 ) (dividendPassResult, error) {
+	workers = runner.Workers(ctx, workers)
 	if workers < 1 {
 		workers = 1
 	}

@@ -31,7 +31,6 @@ var operatorIngestModes = []string{
 	"lga",
 	"erp-lga",
 	"census-lga",
-	"council-regional",
 	"building-approvals-lga",
 	"wikidata-lga",
 	"connectivity",
@@ -45,6 +44,8 @@ var operatorIngestModes = []string{
 //
 //   - "seifa" and "vg-nsw"/"vg-vic" already propagate failure through their own
 //     `return 1`, so they never route through ingestExit;
+//   - the council regional modes return their shared runner's exit status
+//     directly, verified separately below;
 //   - "purge" bails out early by design when no BrandBrain credentials are
 //     configured ("nothing to do"), which is a legitimate no-op rather than a
 //     failure, and its only other exit is an operator-interactive dry run;
@@ -150,6 +151,25 @@ func TestOperatorIngestModesPropagateFailure(t *testing.T) {
 		ident, ok := call.Fun.(*ast.Ident)
 		if !ok || ident.Name != "ingestExit" {
 			t.Errorf("-mode %q returns something other than ingestExit(...); its ingest failure would not reach the exit code", mode)
+		}
+	}
+
+	// The regional runner returns its CLI exit code directly for all three
+	// roles. Wrapping or discarding it would hide a failure from the scheduler.
+	for _, mode := range []string{"council-regional-local", "council-regional", "council-regional-backup"} {
+		ret, ok := cases[mode].(*ast.ReturnStmt)
+		if !ok || len(ret.Results) != 1 {
+			t.Errorf("-mode %q must return runCouncilRegional(...) directly", mode)
+			continue
+		}
+		call, ok := ret.Results[0].(*ast.CallExpr)
+		if !ok {
+			t.Errorf("-mode %q does not return a direct call to runCouncilRegional", mode)
+			continue
+		}
+		ident, ok := call.Fun.(*ast.Ident)
+		if !ok || ident.Name != "runCouncilRegional" {
+			t.Errorf("-mode %q returns something other than runCouncilRegional(...)", mode)
 		}
 	}
 }

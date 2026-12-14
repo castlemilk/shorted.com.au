@@ -60,6 +60,10 @@ enabled:
   - shorted-economy
   - shorted-alerts
   - shorted-ownership
+  - shorted-price-sync
+  - shorted-announcements
+  - shorted-picks
+  - shorted-picks-fundamentals
   - shorted-strategies-daily
   - shorted-strategies-backtest
   - shorted-key-metrics
@@ -109,6 +113,8 @@ defaults:
 # CLOUD_RUN_EXECUTION, and the Kubernetes Job name has the same shape and the
 # same "one per run, shared by its retries" semantics.
 commonEnv:
+  # Upper bound for parallel Go phases and Python model workers. Per-job env can lower it.
+  SHORTED_MAX_WORKERS: "4"
   ENVIRONMENT: production
 
 # Named env/secret bundles a job pulls in with `profiles: [...]`. Merge order:
@@ -385,8 +391,9 @@ jobs:
     maxRetries: 1
     resources:
       cpuRequest: 150m
+      cpuLimit: 650m
       memory: 2304Mi
-      memoryRequest: 1280Mi
+      memoryRequest: 896Mi
     nodeSelector: { vke.vultr.com/node-pool: core-large }
     profiles: [db, gcpProject, revalidate]
     env:
@@ -471,13 +478,14 @@ jobs:
     image: jobs
     args: ["news"]
     schedule: "0 3 * * *"
-    timeoutSeconds: 900
+    # Four concurrent fetches instead of six. Preserve the per-candidate time budget.
+    timeoutSeconds: 1350
     maxRetries: 2
     profiles: [db, otel, news]
     env:
       RUN_MODE: backfill-images
       BACKFILL_LIMIT: "2000"
-      BACKFILL_CONCURRENCY: "6"
+      BACKFILL_CONCURRENCY: "4"
 
   shorted-news-resolve-googlenews:
     # The Cloud Run job whose executions report to this monitor while
@@ -705,7 +713,8 @@ jobs:
     schedule: "0,20,40 13-16 * * 1-5"
     timeoutSeconds: 3600
     maxRetries: 0
-    resources: { cpuRequest: 500m, memoryRequest: 768Mi, memory: 1536Mi }
+    # Allow this short daily writer onto a core worker while retaining its memory reservation.
+    resources: { cpuRequest: 100m, memoryRequest: 768Mi, memory: 1536Mi }
     profiles: [db, revalidate]
     env:
       # Writes only when this is "false"; the dry run is the default everywhere else.
@@ -729,12 +738,13 @@ jobs:
     image: jobs
     args: ["strategies", "-mode", "backtest"]
     schedule: "20 * * * *"
-    # Forbid prevents overlap with the next hourly trigger. The maximum job
-    # lifetime, including scheduling grace, stays below the two-hour lease.
+    # A worker can spend an hour waiting for capacity. The database lease starts
+    # after scheduling and still covers the full 90-minute pod runtime.
+    schedulingGraceSeconds: 3900
     timeoutSeconds: 5400
     maxRetries: 0
-    # CPU is a scheduling reservation; leave it uncapped for spare cycles.
-    resources: { cpuRequest: 200m, memoryRequest: 960Mi, memory: 3Gi }
+    # Both full-history recipes run sequentially with this CPU budget.
+    resources: { cpuRequest: 200m, cpuLimit: 650m, memoryRequest: 896Mi, memory: 3Gi }
     # Keep full-history verification on the 8 GB workers.
     nodeSelector: { vke.vultr.com/node-pool: core-large }
     profiles: [db, revalidate]
@@ -742,4 +752,5 @@ jobs:
       # Writes only when this is "false"; the dry run is the default everywhere else.
       STRATEGIES_DRY_RUN: "false"
       # Leave room above the Go heap for pgx, stacks and native allocations.
-      GOMEMLIMIT: "780MiB"
+      GOMEMLIMIT: "700MiB"
+      GOMAXPROCS: "1"

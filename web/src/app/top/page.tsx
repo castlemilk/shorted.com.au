@@ -63,12 +63,12 @@ function formatAsAt(date: Date): string {
 // `new Date()`. Falls back to a shorter undated title if the data is
 // unavailable at metadata time.
 export async function generateMetadata(): Promise<Metadata> {
-  let title = "Most Shorted ASX Stocks — Top 100 ASIC Short Positions | Shorted";
+  let title = "Top 100 Most Shorted ASX Stocks — ASIC Rankings | Shorted";
   try {
     const pageData = await getTopPageData(DEFAULT_PERIOD, INITIAL_LOAD);
     const asAt = latestDataDate(pageData.timeSeries);
     if (asAt) {
-      title = `Most Shorted ASX Stocks — as at ${formatAsAt(asAt)} | Shorted`;
+      title = `Top 100 Most Shorted ASX Stocks — as at ${formatAsAt(asAt)} | Shorted`;
     }
   } catch {
     // Keep the undated fallback title.
@@ -79,7 +79,7 @@ export async function generateMetadata(): Promise<Metadata> {
     // and these titles carry their own suffix.
     title: { absolute: title },
     description:
-      "The most shorted stocks on the ASX today. Live top 100 short interest rankings from official ASIC short position data, updated daily — track short %, weekly changes, and full history since 2010.",
+      "Top 100 most shorted ASX stocks ranked from official ASIC daily short position reports (T+4). Track short %, weekly movers, and history since 2010.",
     keywords: [
       "most shorted ASX stocks",
       "most shorted stocks Australia",
@@ -94,9 +94,9 @@ export async function generateMetadata(): Promise<Metadata> {
       "heavily shorted Australian stocks",
     ],
     openGraph: {
-      title: "Most Shorted ASX Stocks — Top 100 Short Positions | Shorted",
+      title: "Top 100 Most Shorted ASX Stocks — ASIC Rankings | Shorted",
       description:
-        "Live rankings of the most shorted stocks on the Australian Securities Exchange. Official ASIC data with T+4 delay.",
+        "Daily rankings of the top 100 most shorted ASX stocks from official ASIC short position reports (T+4 delay).",
       url: `${siteConfig.url}/top`,
       siteName: siteConfig.name,
       type: "website",
@@ -108,9 +108,9 @@ export async function generateMetadata(): Promise<Metadata> {
       site: "@shorted___",
       creator: "@shorted___",
       card: "summary_large_image",
-      title: "Most Shorted ASX Stocks — Top 100 Short Positions",
+      title: "Top 100 Most Shorted ASX Stocks — ASIC Rankings",
       description:
-        "Live rankings of the most shorted ASX stocks. Official ASIC data updated daily.",
+        "Daily rankings of the top 100 most shorted ASX stocks from official ASIC data (T+4).",
     },
     alternates: {
       canonical: `${siteConfig.url}/top`,

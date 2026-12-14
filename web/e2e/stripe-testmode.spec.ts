@@ -26,8 +26,20 @@ test.describe("stripe test-mode checkout smoke", () => {
   test("authenticated user can start checkout and reach Stripe Checkout", async ({
     page,
   }) => {
-    await page.goto("/signin");
-    await page.waitForLoadState("networkidle");
+    await page.goto("/signin?callbackUrl=%2Fpricing");
+    // A freshly rendered form is visible before its React handler hydrates.
+    // Exercise the password toggle before entering any credentials.
+    const passwordToggle = page.getByRole("button", {
+      name: /^(show|hide) password$/i,
+    });
+    await expect(async () => {
+      if ((await passwordToggle.getAttribute("aria-pressed")) === "true") return;
+      await passwordToggle.click();
+      await expect(passwordToggle).toHaveAttribute("aria-pressed", "true", {
+        timeout: 500,
+      });
+    }).toPass({ timeout: 30_000 });
+    await passwordToggle.click();
 
     await page.locator("#email").fill(testEmail);
     await page.locator("#password").fill(testPassword);
@@ -44,10 +56,7 @@ test.describe("stripe test-mode checkout smoke", () => {
       throw new Error(`E2E sign-in failed: ${errorText}`);
     }
 
-    await expect(page).not.toHaveURL(/\/signin/, { timeout: 20_000 });
-
-    await page.goto("/pricing");
-    await page.waitForLoadState("networkidle");
+    await expect(page).toHaveURL(/\/pricing$/, { timeout: 30_000 });
 
     const upgradeButton = page.getByRole("button", {
       name: /upgrade to premium/i,
@@ -69,7 +78,11 @@ test.describe("stripe test-mode checkout smoke", () => {
       );
     }
 
-    await page.waitForURL(/checkout\.stripe\.com/, { timeout: 45_000 });
-    expect(page.url()).toContain("checkout.stripe.com");
+    await page.waitForURL(
+      (url) =>
+        url.origin === "https://checkout.stripe.com" &&
+        url.pathname.split("/").some((segment) => segment.startsWith("cs_test_")),
+      { waitUntil: "domcontentloaded", timeout: 45_000 },
+    );
   });
 });

@@ -8,10 +8,9 @@ package main
 //     crawl_dispatch row per target BrandBrain returns. The ingest accepts a sweep only
 //     for a job in that ledger, so this is the server's half of the trust boundary.
 //     -dry-run and -auth-check let an operator prove a first run without writing.
-//   - crawl-finalize runs the sal links, the housing MV refresh and one cache bust, but
-//     only when the ingest has written since the last run. A lease row keeps overlapping
-//     runs single-flight. It also prunes ingest receipts and terminal dispatch rows
-//     older than 14 days.
+//   - crawl-finalize links new ingest data, refreshes the housing views and prunes old
+//     receipts. During idle periods it periodically refreshes the rolling views.
+//     A lease serializes both paths. Each successful refresh revalidates housing pages.
 //   - server-property-resolve is -mode property-resolve for the schedule: it treats a
 //     blocked autocomplete as a logged back-off, as the rig wrapper does.
 //
@@ -64,6 +63,9 @@ const (
 	// finalizeLeaseTTL must outlast a finalize run. The run's own deadline is
 	// finalizeTimeout (10 min), so a lease that lapses mid-run would let a second run in.
 	finalizeLeaseTTL = 15 * time.Minute
+
+	// Refresh rolling time windows before the 72-hour housing freshness alert fires.
+	idleViewRefreshInterval = 48 * time.Hour
 
 	// crawlWatermarkMargin keeps the cursor this far behind the run start. A push's receipt
 	// is stamped at transaction start and becomes visible only at commit (ingest/store.go),
@@ -133,8 +135,8 @@ func loadServerEnqueueConfig() (serverEnqueueConfig, error) {
 // entry per requested job, in request order. A duplicate of a pending job reports that
 // job's id with created=false.
 type enqueueTargetsResponse struct {
-	Enqueued int                  `json:"enqueued"`
-	JobIDs   []string             `json:"job_ids"`
+	Enqueued int                 `json:"enqueued"`
+	JobIDs   []string            `json:"job_ids"`
 	Targets  []enqueueTargetItem `json:"targets"`
 }
 
@@ -176,14 +178,20 @@ func newServerIDTokenClient(ctx context.Context, cfg serverEnqueueConfig) (*bran
 	return newBrandbrainIDTokenClient(cfg.brandbrainURL, ts), nil
 }
 
+// serverIDTokenClientFactory is the production client constructor. Tests replace this one
+// narrow seam to run the real enqueue workflow against fake BrandBrain without Google credentials.
+var serverIDTokenClientFactory = newServerIDTokenClient
+
 // serverRun identifies one server enqueue run. RunID is written to every ledger row and to
 // crawl_run_status, and the ingest's counts find the run by it.
 type serverRun struct {
-	Selection string // delta | full
-	RunID     string // delta-<UTC ts> or full-<UTC ts>
-	Now       time.Time
-	TTL       time.Duration
-	Batch     int
+	Selection    string // delta | full
+	RunID        string // delta-<UTC ts> or full-<UTC ts>
+	Now          time.Time
+	TTL          time.Duration
+	Batch        int
+	ExpiredFound int
+	Pruned       int
 }
 
 func serverRunID(selection string, now time.Time) string {
@@ -322,13 +330,43 @@ func recordServerRun(pool *pgxpool.Pool, run serverRun, selected int, res server
 		StartedAt:       run.Now,
 		Status:          "ok",
 		SuburbsSelected: selected,
-		Detail:          fmt.Sprintf("enqueued %d job(s), %d already pending, %d target(s), ttl %s", res.Created, res.Existing, selected, run.TTL),
+		Detail: fmt.Sprintf("enqueued %d job(s), %d already pending, %d target(s); selected=%d expired-found=%d pruned=%d; ttl %s",
+			res.Created, res.Existing, selected, selected, run.ExpiredFound, run.Pruned, run.TTL),
 	}
 	if runErr != nil {
 		rec.Status = "error"
-		rec.Detail = fmt.Sprintf("enqueue stopped after %d job(s): %v", res.Created+res.Existing, runErr)
+		rec.Detail = fmt.Sprintf("enqueue stopped after %d job(s); selected=%d expired-found=%d pruned=%d: %v",
+			res.Created+res.Existing, selected, run.ExpiredFound, run.Pruned, runErr)
 	}
 	writeCrawlRunStatus(rec, pool)
+}
+
+const serverEnqueuePreflightDetailLimit = 2000
+
+// serverEnqueuePreflightDetail records counts rather than potentially long job-ID lists and
+// bounds an upstream error before it reaches crawl_run_status.detail.
+func serverEnqueuePreflightDetail(selected, expired, pruned int, runErr error) string {
+	detail := fmt.Sprintf("enqueue preflight purge failed: selected=%d expired-found=%d pruned=%d: %v", selected, expired, pruned, runErr)
+	runes := []rune(detail)
+	if len(runes) > serverEnqueuePreflightDetailLimit {
+		return string(runes[:serverEnqueuePreflightDetailLimit-1]) + "…"
+	}
+	return detail
+}
+
+// recordServerEnqueuePreflightFailure writes a delta/full purge failure even though no jobs
+// were accepted. recordServerRun deliberately leaves a first-batch enqueue refusal unwritten;
+// this separate path makes the operational preflight failure visible without changing that rule.
+func recordServerEnqueuePreflightFailure(pool *pgxpool.Pool, run serverRun, selected int, runErr error) {
+	writeCrawlRunStatus(crawlRunStatusRecord{
+		RunType:         run.Selection,
+		Host:            serverRunHost,
+		RunID:           run.RunID,
+		StartedAt:       run.Now,
+		Status:          "error",
+		SuburbsSelected: selected,
+		Detail:          serverEnqueuePreflightDetail(selected, run.ExpiredFound, run.Pruned, runErr),
+	}, pool)
 }
 
 // recordEmptySelection writes a finished run row with zero counts when a delta selection
@@ -368,7 +406,7 @@ func runServerEnqueue(ctx context.Context, pool *pgxpool.Pool, opts serverEnqueu
 	}
 
 	if opts.AuthCheck {
-		client, err := newServerIDTokenClient(ctx, cfg)
+		client, err := serverIDTokenClientFactory(ctx, cfg)
 		if err != nil {
 			log.Printf("[server-enqueue] auth-check FAILED: %v", err)
 			return 7
@@ -385,6 +423,18 @@ func runServerEnqueue(ctx context.Context, pool *pgxpool.Pool, opts serverEnqueu
 		return runSmokeEnqueue(ctx, pool, opts, cfg)
 	}
 
+	// A real delta/full run holds the shared lock before selection so no competing enqueue
+	// can refresh an expired dispatch between the expiry snapshot and its exact-ID purge.
+	// Dry-run deliberately remains lock-free and read-only.
+	if !opts.DryRun {
+		enqueueLock, err := lockServerEnqueue(ctx, pool)
+		if err != nil {
+			log.Printf("[server-enqueue] fatal: enqueue lock: %v", err)
+			return 7
+		}
+		defer func() { _ = enqueueLock.Rollback(context.Background()) }()
+	}
+
 	targets, err := selectEnqueueTargets(ctx, pool, sel == "delta")
 	if err != nil {
 		log.Printf("[server-enqueue] fatal: %v", err)
@@ -396,27 +446,54 @@ func runServerEnqueue(ctx context.Context, pool *pgxpool.Pool, opts serverEnqueu
 	}
 	now := time.Now().UTC()
 	run := serverRun{Selection: sel, RunID: serverRunID(sel, now), Now: now, TTL: cfg.dispatchTTL, Batch: cfg.batch}
-
-	if len(targets) == 0 {
-		log.Printf("[server-enqueue] %s: no targets selected — nothing to enqueue", sel)
-		if !opts.DryRun {
-			recordEmptySelection(pool, run)
-		}
-		return 0
-	}
-	jobs := buildEnqueueJobs(targets, cfg.sources, cfg.tier)
-
-	if opts.DryRun {
-		batches := (len(jobs) + cfg.batch - 1) / cfg.batch
-		log.Printf("[server-enqueue] DRY RUN run %s: %d target(s) × %d source(s) = %d job(s) in %d batch(es) of %d; nothing sent, nothing written",
-			run.RunID, len(targets), len(cfg.sources), len(jobs), batches, cfg.batch)
-		return 0
-	}
-
-	client, err := newServerIDTokenClient(ctx, cfg)
+	expiredIDs, err := expiredOpenDispatchIDs(ctx, pool)
 	if err != nil {
 		log.Printf("[server-enqueue] fatal: %v", err)
 		return 7
+	}
+	run.ExpiredFound = len(expiredIDs)
+	jobs := buildEnqueueJobs(targets, cfg.sources, cfg.tier)
+
+	if opts.DryRun {
+		if len(targets) == 0 {
+			log.Printf("[server-enqueue] DRY RUN %s run %s: selected=0 expired-found=%d pruned=0; nothing sent, nothing written", sel, run.RunID, run.ExpiredFound)
+			return 0
+		}
+		batches := (len(jobs) + cfg.batch - 1) / cfg.batch
+		log.Printf("[server-enqueue] DRY RUN run %s: %d target(s) × %d source(s) = %d job(s) in %d batch(es) of %d; selected=%d expired-found=%d pruned=0; nothing sent, nothing written",
+			run.RunID, len(targets), len(cfg.sources), len(jobs), batches, cfg.batch, len(targets), run.ExpiredFound)
+		return 0
+	}
+
+	var client *brandbrainAgentClient
+	if len(expiredIDs) > 0 {
+		client, err = serverIDTokenClientFactory(ctx, cfg)
+		if err != nil {
+			log.Printf("[server-enqueue] fatal: %v", err)
+			return 7
+		}
+		pruned, pruneErr := pruneExpiredDispatches(ctx, client, expiredIDs)
+		run.Pruned = pruned
+		if pruneErr != nil {
+			recordServerEnqueuePreflightFailure(pool, run, len(targets), pruneErr)
+			log.Printf("[server-enqueue] fatal (run %s): selected=%d expired-found=%d pruned=%d; no jobs enqueued: %v",
+				run.RunID, len(targets), run.ExpiredFound, run.Pruned, pruneErr)
+			return 7
+		}
+	}
+
+	if len(targets) == 0 {
+		log.Printf("[server-enqueue] %s run %s: no targets selected — nothing to enqueue; selected=0 expired-found=%d pruned=%d",
+			sel, run.RunID, run.ExpiredFound, run.Pruned)
+		recordEmptySelection(pool, run)
+		return 0
+	}
+	if client == nil {
+		client, err = serverIDTokenClientFactory(ctx, cfg)
+		if err != nil {
+			log.Printf("[server-enqueue] fatal: %v", err)
+			return 7
+		}
 	}
 	res, err := enqueueServer(ctx, pool, client, jobs, run)
 	recordServerRun(pool, run, len(targets), res, err)
@@ -425,8 +502,8 @@ func runServerEnqueue(ctx context.Context, pool *pgxpool.Pool, opts serverEnqueu
 			run.RunID, res.Created, res.Existing, err)
 		return 7
 	}
-	log.Printf("[server-enqueue] run %s: %d target(s) × %d source(s): %d job(s) created, %d already pending; dispatch ttl %s",
-		run.RunID, len(targets), len(cfg.sources), res.Created, res.Existing, cfg.dispatchTTL)
+	log.Printf("[server-enqueue] run %s: %d target(s) × %d source(s): %d job(s) created, %d already pending; selected=%d expired-found=%d pruned=%d; dispatch ttl %s",
+		run.RunID, len(targets), len(cfg.sources), res.Created, res.Existing, len(targets), run.ExpiredFound, run.Pruned, cfg.dispatchTTL)
 	return 0
 }
 
@@ -434,11 +511,25 @@ func runServerEnqueue(ctx context.Context, pool *pgxpool.Pool, opts serverEnqueu
 // as expired in hours, not after the scheduled jobs' three days.
 const smokeDispatchTTL = 6 * time.Hour
 
-// smokeAdvisoryLock names the transaction-scoped advisory lock that serialises smoke runs. The lock
-// is taken before the target is chosen and held until the ledger rows commit, so two smokes can
-// never pick the same suburb or interleave their writes. A transaction lock works through the
-// transaction pooler (port 6543), which the server's DATABASE_URL is.
-const smokeAdvisoryLock = "hashtext('crawl-smoke')"
+// serverEnqueueAdvisoryLock serialises delta, full and smoke enqueues with the expiry read and
+// targeted prune. The transaction lock works through the transaction pooler (port 6543), which the
+// server's DATABASE_URL is. Keep the smoke name as an alias for its existing lock tests.
+const serverEnqueueAdvisoryLock = "hashtext('crawl-server-enqueue')"
+const smokeAdvisoryLock = serverEnqueueAdvisoryLock
+
+// lockServerEnqueue holds only the shared advisory lock. Dispatch writes keep using their own
+// per-batch transactions on the pool while this transaction remains open.
+func lockServerEnqueue(ctx context.Context, pool *pgxpool.Pool) (pgx.Tx, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock("+serverEnqueueAdvisoryLock+")"); err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, err
+	}
+	return tx, nil
+}
 
 // runSmokeEnqueue is -selection smoke: enqueue ONE catalog suburb, for both portals, at
 // smokeEnqueuePriority, under a run id the caller chose (the admin smoke tool) or a generated one.
@@ -467,26 +558,47 @@ func runSmokeEnqueue(ctx context.Context, pool *pgxpool.Pool, opts serverEnqueue
 			log.Printf("[server-enqueue] fatal: %v", err)
 			return 7
 		}
-		log.Printf("[server-enqueue] DRY RUN smoke %s: suburb %s (%s %s) × %d source(s) at priority %d; nothing sent, nothing written",
-			runID, target.Suburb, target.State, target.Postcode, len(cfg.sources), smokeEnqueuePriority)
+		expiredIDs, err := expiredOpenDispatchIDs(ctx, pool)
+		if err != nil {
+			log.Printf("[server-enqueue] fatal: %v", err)
+			return 7
+		}
+		log.Printf("[server-enqueue] DRY RUN smoke %s: suburb %s (%s %s) × %d source(s) at priority %d; selected=1 expired-found=%d pruned=0; nothing sent, nothing written",
+			runID, target.Suburb, target.State, target.Postcode, len(cfg.sources), smokeEnqueuePriority, len(expiredIDs))
 		return 0
 	}
-	client, err := newServerIDTokenClient(ctx, cfg)
-	if err != nil {
-		log.Printf("[server-enqueue] fatal: %v", err)
-		return 7
-	}
 
-	// One transaction holds the lock from the target choice to the ledger commit.
-	tx, err := pool.Begin(ctx)
+	// The shared transaction lock covers the expiry read, remote prune, target choice and
+	// ledger commit. Pruning first removes expired remote pending duplicates before the smoke
+	// target selection calls queuedSuburbSlugs.
+	tx, err := lockServerEnqueue(ctx, pool)
 	if err != nil {
-		log.Printf("[server-enqueue] smoke fatal (run %s): begin: %v", runID, err)
-		return 7
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock("+smokeAdvisoryLock+")"); err != nil {
 		log.Printf("[server-enqueue] smoke fatal (run %s): advisory lock: %v", runID, err)
 		return 7
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	run := serverRun{Selection: "smoke", RunID: runID, Now: time.Now().UTC(), TTL: smokeDispatchTTL, Batch: cfg.batch}
+	expiredIDs, err := expiredOpenDispatchIDs(ctx, pool)
+	if err != nil {
+		log.Printf("[server-enqueue] smoke fatal (run %s): %v", runID, err)
+		return 7
+	}
+	run.ExpiredFound = len(expiredIDs)
+
+	var client *brandbrainAgentClient
+	if len(expiredIDs) > 0 {
+		client, err = serverIDTokenClientFactory(ctx, cfg)
+		if err != nil {
+			log.Printf("[server-enqueue] fatal: %v", err)
+			return 7
+		}
+		pruned, pruneErr := pruneExpiredDispatches(ctx, client, expiredIDs)
+		run.Pruned = pruned
+		if pruneErr != nil {
+			log.Printf("[server-enqueue] smoke fatal (run %s): selected=0 expired-found=%d pruned=%d; no jobs enqueued: %v",
+				runID, run.ExpiredFound, run.Pruned, pruneErr)
+			return 7
+		}
 	}
 
 	target, err := selectSmokeTarget(ctx, pool, opts.Suburb)
@@ -498,7 +610,13 @@ func runSmokeEnqueue(ctx context.Context, pool *pgxpool.Pool, opts serverEnqueue
 	for i := range jobs {
 		jobs[i].Priority = smokeEnqueuePriority
 	}
-	run := serverRun{Selection: "smoke", RunID: runID, Now: time.Now().UTC(), TTL: smokeDispatchTTL, Batch: cfg.batch}
+	if client == nil {
+		client, err = serverIDTokenClientFactory(ctx, cfg)
+		if err != nil {
+			log.Printf("[server-enqueue] fatal: %v", err)
+			return 7
+		}
+	}
 
 	resp, err := client.enqueueTargets(ctx, jobs)
 	if err == nil {
@@ -522,11 +640,10 @@ func runSmokeEnqueue(ctx context.Context, pool *pgxpool.Pool, opts serverEnqueue
 			created++
 		}
 	}
-	log.Printf("[server-enqueue] smoke run %s: suburb %s: %d job(s) created, %d deduplicated onto pending jobs of another run; ledger written; priority %d",
-		runID, target.Suburb, created, len(resp.Targets)-created, smokeEnqueuePriority)
+	log.Printf("[server-enqueue] smoke run %s: suburb %s: %d job(s) created, %d deduplicated onto pending jobs of another run; selected=1 expired-found=%d pruned=%d; ledger written; priority %d",
+		runID, target.Suburb, created, len(resp.Targets)-created, run.ExpiredFound, run.Pruned, smokeEnqueuePriority)
 	return 0
 }
-
 
 // selectSmokeTarget returns the catalog suburb a smoke run enqueues. The queue dedupes an enqueue
 // onto an existing pending job and keeps that job's priority, so a suburb with an open ledger row
@@ -861,8 +978,8 @@ func releaseFinalizeLease(pool *pgxpool.Pool, holder string) {
 	}
 }
 
-// crawlFinalize runs the finalize steps only if the ingest has written since the cursor, and
-// returns whether it ran them. The steps run in dependency order: the suburb sal-link first,
+// crawlFinalize links new ingest data or refreshes aging views while ingest is idle.
+// For new data, the steps run in dependency order: the suburb sal-link first,
 // because the listing and price-event links copy from the region row it sets. The cursor moves
 // only after the MV refresh succeeds, to min(newest receipt, runStart − crawlWatermarkMargin).
 // A failed step holds the cursor and skips the cache bust. Housekeeping only logs on failure.
@@ -875,25 +992,40 @@ func crawlFinalize(ctx context.Context, pool *pgxpool.Pool, ops finalizeOps, run
 	if err != nil {
 		return false, fmt.Errorf("read ingest receipts: %w", err)
 	}
-	if !changed {
-		log.Printf("[crawl-finalize] no ingest writes since the last finalize — nothing to do")
-		return false, nil
-	}
-	steps := []struct {
-		name string
-		run  func(context.Context) error
-	}{
-		{"suburb sal_code link", ops.linkSuburb},
-		{"listing sal_code link", ops.linkListing},
-		{"price-event sal_code link", ops.linkPriceEvent},
-		{"housing MV refresh", ops.refreshMV},
-	}
-	for _, step := range steps {
-		if err := step.run(ctx); err != nil {
-			return true, fmt.Errorf("%s: %w", step.name, err)
+	if changed {
+		steps := []struct {
+			name string
+			run  func(context.Context) error
+		}{
+			{"suburb sal_code link", ops.linkSuburb},
+			{"listing sal_code link", ops.linkListing},
+			{"price-event sal_code link", ops.linkPriceEvent},
+		}
+		for _, step := range steps {
+			if err := step.run(ctx); err != nil {
+				return true, fmt.Errorf("%s: %w", step.name, err)
+			}
+		}
+	} else {
+		var due bool
+		err := pool.QueryRow(ctx, `SELECT COALESCE(min(refreshed_at) <= $1, true) FROM housing_mv_refresh`,
+			runStart.Add(-idleViewRefreshInterval)).Scan(&due)
+		if err != nil {
+			return false, fmt.Errorf("read housing view freshness: %w", err)
+		}
+		if !due {
+			log.Printf("[crawl-finalize] no new receipts and housing views are current")
+			return false, nil
 		}
 	}
+	if err := ops.refreshMV(ctx); err != nil {
+		return true, fmt.Errorf("housing MV refresh: %w", err)
+	}
 	ops.revalidate("crawl-finalize")
+	if !changed {
+		log.Printf("[crawl-finalize] refreshed rolling housing views during idle ingest")
+		return true, nil
+	}
 
 	next := newest
 	if floor := runStart.Add(-crawlWatermarkMargin); next.After(floor) {

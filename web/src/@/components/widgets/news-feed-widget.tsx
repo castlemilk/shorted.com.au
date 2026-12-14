@@ -16,6 +16,7 @@ import { useWidgetVisibility } from "~/@/hooks/use-widget-visibility";
 import { getTypedSettings } from "~/@/lib/widget-settings";
 import Link from "next/link";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
+import { isLinkableStockCode } from "~/@/lib/stock-code";
 
 export function NewsFeedWidget({ config, sizeVariant = "standard" }: WidgetProps) {
   const { ref, hasBeenVisible } = useWidgetVisibility();
@@ -87,13 +88,14 @@ export function NewsFeedWidget({ config, sizeVariant = "standard" }: WidgetProps
                     {article.isPriceSensitive && (
                       <TriangleAlert className="h-3 w-3 text-amber-500 flex-shrink-0" />
                     )}
-                    {article.stockCode && article.stockCode !== "MARKET" && (
+                    {isLinkableStockCode(article.stockCode) && (
                       <Link
-                        href={`/shorts/${article.stockCode}`}
+                        href={`/shorts/${article.stockCode.trim().toUpperCase()}`}
+                        prefetch={false}
                         className="text-xs font-mono font-bold text-primary hover:underline flex-shrink-0"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {article.stockCode}
+                        {article.stockCode.trim().toUpperCase()}
                       </Link>
                     )}
                   </div>

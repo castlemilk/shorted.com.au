@@ -40,8 +40,11 @@ func setupTestDatabase(t *testing.T) (*pgxpool.Pool, func()) {
 				WithOccurrence(2).
 				WithStartupTimeout(60*time.Second)),
 	)
-	// Check if error is Docker-related and skip test if so
-	checkDockerError(t, err)
+	// Direct Go test runs can skip when Docker is unavailable. The explicit
+	// Make target requires the requested database coverage.
+	if os.Getenv("TOP_SHORTS_REQUIRE_TEST_FIXTURE") != "1" {
+		checkDockerError(t, err)
+	}
 	require.NoError(t, err, "Failed to start PostgreSQL container")
 
 	// Get connection string

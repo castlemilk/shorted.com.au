@@ -185,8 +185,8 @@ export default function MetricsClient({ statistics }: MetricsClientProps) {
               </div>
               <h3 className="text-lg font-semibold text-foreground mb-2">Premium Subscription</h3>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                $4/month premium tier launched with enhanced features: unlimited API calls,
-                AI chat access, custom dashboards, and portfolio tracking.
+                $4/month premium tier launched with AI chat and short-interest alerts by email.
+                Custom dashboards and portfolio tracking are free with an account.
               </p>
             </SpotlightCard>
           </div>

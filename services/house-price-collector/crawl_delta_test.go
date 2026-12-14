@@ -139,14 +139,6 @@ func TestSelectDeltaSuburbs_StaleTakesPrecedenceOverChurnyInReason(t *testing.T)
 	}
 }
 
-func TestFreshnessKey_Normalises(t *testing.T) {
-	a := freshnessKey("St Kilda", "vic", " 3182 ")
-	b := freshnessKey("ST KILDA", "VIC", "3182")
-	if a != b {
-		t.Fatalf("keys differ: %q vs %q", a, b)
-	}
-}
-
 // The delta cap is the throughput ceiling of the whole crawl: 500 catalog
 // suburbs / cap per day = the steady-state rotation. 60/day implied ~8.3 days
 // (measured median 117h staleness, 2026-08-18); 120/day keeps rotation inside

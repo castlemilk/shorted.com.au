@@ -44,10 +44,8 @@ spec:
       completions: 1
       parallelism: 1
       backoffLimitPerIndex: {{ $retries }}
-      # Whole-run ceiling across every attempt (the per-attempt limit is the pod
-      # activeDeadlineSeconds below), so a crash-looping run cannot outlive
-      # timeout × attempts.
-      activeDeadlineSeconds: {{ add (mul $timeout (add $retries 1)) 300 }}
+      # Waiting for a node consumes the Job deadline before the pod's runtime starts.
+      activeDeadlineSeconds: {{ add (mul $timeout (add $retries 1)) (int (dig "schedulingGraceSeconds" 300 $job)) }}
       template:
         metadata:
           labels:
@@ -114,6 +112,14 @@ spec:
                   valueFrom:
                     fieldRef:
                       fieldPath: metadata.name
+                {{- if has $job.image (list "jobs" "jobsBrowser" "housePriceCollector") }}
+                - name: SHORTED_CONTAINER_MEMORY_BYTES
+                  valueFrom:
+                    resourceFieldRef:
+                      containerName: job
+                      resource: limits.memory
+                      divisor: "1"
+                {{- end }}
                 {{- range $k, $v := $merged.env }}
                 - name: {{ $k }}
                   value: {{ $v | toString | quote }}
@@ -136,6 +142,9 @@ spec:
                   cpu: {{ $res.cpuRequest | quote }}
                   memory: {{ ($res.memoryRequest | default $res.memory) | quote }}
                 limits:
+                  {{- with $res.cpuLimit }}
+                  cpu: {{ . | quote }}
+                  {{- end }}
                   memory: {{ $res.memory | quote }}
               securityContext:
                 allowPrivilegeEscalation: false

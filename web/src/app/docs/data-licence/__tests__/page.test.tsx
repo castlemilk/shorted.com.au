@@ -21,6 +21,11 @@ describe("/docs/data-licence", () => {
 
   it("names every steered crawler and the ways in", () => {
     render(<DataLicencePage />);
+    expect(screen.getByRole("link", { name: "Short position panel" })).toHaveAttribute(
+      "href", "/docs/api/get--v1-panel",
+    );
+    expect(screen.getByText(/verbatim short selling/)).toHaveTextContent("item 10");
+    expect(screen.queryByText(/bulk downloads|open data downloads/i)).toBeNull();
     for (const agent of STEERED_CRAWLERS) {
       expect(screen.getByText(agent)).toBeInTheDocument();
     }

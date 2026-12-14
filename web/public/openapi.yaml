@@ -2151,10 +2151,23 @@ components:
           description: (proto string)
           title: announcement_url
           type: string
+        changeDescription:
+          description: (proto string)
+          title: change_description
+          type: string
         directorName:
           description: (proto string)
           title: director_name
           type: string
+        filingId:
+          description: (proto string)
+          title: filing_id
+          type: string
+        formPage:
+          description: (proto int32)
+          format: int32
+          title: form_page
+          type: integer
         id:
           description: (proto string)
           title: id
@@ -2164,8 +2177,12 @@ components:
           format: double
           title: price_per_share
           type: number
+        securityClass:
+          description: (proto string)
+          title: security_class
+          type: string
         sharesTraded:
-          description: (proto int64)
+          description: quantity of the disclosed security (proto int64)
           format: int64
           title: shares_traded
           type:
@@ -2185,7 +2202,8 @@ components:
           title: trade_date
           type: string
         tradeType:
-          description: '''buy'', ''sell'', ''exercise_options'' (proto string)'
+          description: '''buy'', ''sell'', ''exercise_options'', or ''other'' (proto
+            string)'
           title: trade_type
           type: string
       title: DirectorTrade
@@ -16960,7 +16978,7 @@ info:
     and suburb metrics, ABS/RBA economic series, and the federal register of
     members' and senators' interests.
 
-    Every endpoint is a Connect-RPC method. Call it with an HTTP POST, a JSON
+    Most endpoints are Connect-RPC methods. Call them with an HTTP POST, a JSON
     body, and the `Connect-Protocol-Version: 1` header.
 
     Send an identifying `User-Agent`. The edge rejects the default `curl/...`
@@ -16970,13 +16988,17 @@ info:
     ```bash
     curl -X POST https://api.shorted.com.au/shorts.v1alpha1.StockService/GetStock \
       -A 'my-app/1.0' \
+      -H "Authorization: Bearer $SHORTED_API_TOKEN" \
       -H 'Content-Type: application/json' \
       -H 'Connect-Protocol-Version: 1' \
       -d '{"productCode":"BHP"}'
     ```
 
-    Authentication is optional for public endpoints; a bearer token raises
-    your rate limits. See https://shorted.com.au/docs/api for tiers.
+    Use a valid API token for programmatic access under section 13 of
+    https://shorted.com.au/terms. Anonymous rate limits describe service
+    behaviour. See https://shorted.com.au/docs/api for tiers.
+    The licence listed here covers the API specification. For dataset
+    sources and reuse conditions see https://shorted.com.au/docs/data-licence.
   license:
     name: CC BY 4.0
     url: https://creativecommons.org/licenses/by/4.0/

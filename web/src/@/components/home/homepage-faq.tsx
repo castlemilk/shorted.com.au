@@ -3,81 +3,32 @@ import { sectionTitle } from "~/@/lib/typography";
 import { FAQStructuredData } from "~/@/components/seo/enhanced-structured-data";
 import { Disclosure } from "~/@/components/ui/disclosure";
 
-/**
- * Compact homepage FAQ — server-rendered question-form headings plus matching
- * FAQPage JSON-LD. Copy is adapted from /faq; each answer links out to the
- * deeper explainer so the homepage stays short.
- *
- * `answer` is the canonical plain text emitted in the schema; `answerNode`
- * renders the SAME words with inline links so visible copy and structured data
- * never drift.
- */
+import { ASIC_DELAY, SHORT_INTEREST_CONTEXT } from "~/@/lib/stocks/short-explanations";
+
+// The visible answer and FAQPage markup always use the same text.
 const FAQS: Array<{
   question: string;
   answer: string;
-  answerNode: React.ReactNode;
+  guide?: string;
 }> = [
   {
     question: "Is short selling legal in Australia?",
     answer:
-      "Yes. Short selling is legal in Australia and regulated by ASIC, the Australian Securities and Investments Commission, which requires market participants to report their net short positions. Naked short selling — selling shares without first arranging to borrow them — is prohibited under section 1020B of the Corporations Act 2001.",
-    answerNode: (
-      <>
-        Yes. Short selling is legal in Australia and regulated by ASIC, the
-        Australian Securities and Investments Commission, which requires market
-        participants to report their net short positions. Naked short selling —
-        selling shares without first arranging to borrow them — is prohibited
-        under section 1020B of the Corporations Act 2001.
-      </>
-    ),
+      "Australia permits covered short selling subject to ASIC rules. Reporting obligations and exemptions depend on the transaction.",
   },
   {
     question: "What is short interest?",
-    answer:
-      "Short interest is the total number of shares held short in a stock, usually expressed as a percentage of the company's total shares on issue. On the ASX, below 5% is normal, 10-15% is elevated, and above 20% signals extreme bearish positioning and potential short squeeze pressure.",
-    answerNode: (
-      <>
-        Short interest is the total number of shares held short in a stock,
-        usually expressed as a percentage of the company&apos;s total shares on
-        issue. On the ASX, below 5% is normal, 10-15% is elevated, and above 20%
-        signals extreme bearish positioning and potential short squeeze
-        pressure.
-      </>
-    ),
+    answer: SHORT_INTEREST_CONTEXT,
   },
   {
-    question: "Why is ASIC short data 4 trading days delayed?",
-    answer:
-      "ASIC publishes aggregated short positions with a T+4 trading day delay, so each report reflects positions held four trading days earlier. The delay gives ASIC time to compile accurate figures, protects reporters from being front-run, and limits the scope for market manipulation.",
-    answerNode: (
-      <>
-        ASIC publishes aggregated short positions with a T+4 trading day delay,
-        so each report reflects positions held four trading days earlier. The
-        delay gives ASIC time to compile accurate figures, protects reporters
-        from being front-run, and limits the scope for market manipulation.
-      </>
-    ),
+    question: "How recent is ASIC short position data?",
+    answer: ASIC_DELAY,
   },
   {
     question: "How do you short a stock on the ASX?",
     answer:
-      "You borrow the shares through a broker with a securities lending arrangement in place, sell them at the current price, then buy them back later — profiting if the price has fallen. Covered short selling is the only legal form in Australia, and losses are theoretically unlimited if the price rises instead.",
-    answerNode: (
-      <>
-        You borrow the shares through a broker with a securities lending
-        arrangement in place, sell them at the current price, then buy them back
-        later — profiting if the price has fallen. Covered short selling is the
-        only legal form in Australia, and losses are theoretically unlimited if
-        the price rises instead.{" "}
-        <Link
-          href="/learn/how-to-short-the-asx"
-          className="underline underline-offset-4 hover:text-foreground"
-        >
-          Read the full guide to shorting the ASX
-        </Link>
-        .
-      </>
-    ),
+      "In a covered short sale, an investor borrows shares through a broker, sells them and buys shares back later to return to the lender. A price rise can lead to unlimited losses.",
+    guide: "/learn/how-to-short-the-asx",
   },
 ];
 
@@ -104,7 +55,12 @@ export function HomepageFaq() {
               </h3>
             }
           >
-            <p>{faq.answerNode}</p>
+            <p>{faq.answer}</p>
+            {faq.guide && (
+              <Link href={faq.guide} className="underline underline-offset-4 hover:text-foreground">
+                Read the full guide to shorting the ASX
+              </Link>
+            )}
           </Disclosure>
         ))}
       </div>

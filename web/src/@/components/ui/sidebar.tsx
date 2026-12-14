@@ -4,13 +4,13 @@ import { cn } from "~/@/lib/utils";
 import { Button } from "~/@/components/ui/button";
 import { ScrollArea } from "~/@/components/ui/scroll-area";
 import {
+  Activity,
   TrendingUp,
   Briefcase,
   LayoutDashboard,
   ChartLine,
   FileText,
   CodeXml,
-  Activity,
   Bell,
   Lock,
 } from "lucide-react";
@@ -60,7 +60,6 @@ const sidebarItems: SidebarItem[] = [
     title: "Pulse",
     href: "/pulse",
     icon: Activity,
-    premium: true,
   },
   {
     title: "Alerts",

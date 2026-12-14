@@ -360,9 +360,22 @@ const SESSION_COOKIE_NAMES = [
 const SEARCH_CRAWLER_UA_PATTERN =
   /(googlebot|google-inspectiontool|bingbot|slurp|duckduckbot|baiduspider|yandex(bot|images)|applebot|petalbot|gptbot|oai-searchbot|chatgpt-user|perplexitybot|claudebot|anthropic-ai)/i;
 
+const HOUSING_OVERVIEW_PATH = "/shorts.v1alpha1.HousingService/GetHousingOverview";
+
 const worker = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // The WAF has consumed this private navigation proof. Keep the public
+    // stock URL canonical for the origin and for normal cache accounting.
+    if (url.hostname === FRONTEND_HOST && url.pathname === "/shorts/BHP" &&
+        /^\?__shorted_browser=[a-f0-9]{64}$/.test(url.search)) {
+      url.search = "";
+      request = new Request(url, request);
+    }
+    if (request.headers.has("x-shorted-browser-proof")) {
+      request = new Request(request);
+      request.headers.delete("x-shorted-browser-proof");
+    }
     const path = url.pathname;
     const hostname = url.hostname;
     const started = Date.now();
@@ -405,13 +418,18 @@ const worker = {
       if (browserLimited) {
         return withEdgeAnalytics(request, env, browserLimited, "edge-ratelimit", 0, started);
       }
-      return withEdgeAnalytics(request, env, proxyFrontend(request, env, FRONTEND_ORIGIN), "frontend", 0, started);
+      if (hostname !== FRONTEND_HOST || !isAnonymousStockChart(request, url)) {
+        return withEdgeAnalytics(request, env, proxyFrontend(request, env, FRONTEND_ORIGIN), "frontend", 0, started);
+      }
+      // This exact public read used to go through a Vercel rewrite to the API.
+      // Keep its API ceiling and use the same cache key as a direct API read.
+      url.hostname = API_HOST;
     }
 
     // --- 0.25. EDGE RATE LIMIT: origin-protection ceilings for the API host.
     // Runs before any cache lookup or origin fetch so a limited request costs
     // nothing downstream.
-    const limited = await enforceEdgeRateLimit(request, env, path, hostname);
+    const limited = await enforceEdgeRateLimit(request, env, path, url.hostname);
     if (limited) {
       return withEdgeAnalytics(request, env, limited, "edge-ratelimit", 0, started);
     }
@@ -467,7 +485,7 @@ const worker = {
     // --- 0.5. PUBLIC EDGE READS: GET facade over public Connect RPC reads
     // The frontend can call these as normal GETs while the worker reuses the
     // same POST RPC cache keys that prewarm.js populates in KV.
-    if (hostname === API_HOST && path.startsWith(EDGE_READ_PREFIX)) {
+    if (url.hostname === API_HOST && path.startsWith(EDGE_READ_PREFIX)) {
       return withEdgeAnalytics(
         request,
         env,
@@ -499,12 +517,16 @@ const worker = {
     }
 
     // gRPC/Connect streaming indicators -> pass-through to the Shorts API.
-    // IMPORTANT: chat and market-data Connect requests ALSO carry these headers,
-    // so they must be excluded here and fall through to their own path-based
-    // routes below — otherwise every browser Connect call (which always sends
-    // `connect-protocol-version`) gets misrouted to the Shorts origin and 404s.
+    // Unary Connect-Web JSON calls always carry `connect-protocol-version: 1`
+    // with `content-type: application/json`, whereas Connect streaming uses
+    // `application/connect+json` or `application/connect+proto` (not JSON).
+    // Let unary JSON Connect calls reach the allowlist gate below so public
+    // reads hit Hot/Cache/KV instead of unconditionally bypassing; non-allowlisted
+    // RPCs still bypass at `isCacheableRpc`.
+    const connectVersion = request.headers.get("connect-protocol-version");
+    const unaryConnectJson = connectVersion === "1" && isJsonRequest(request);
     if (
-      (request.headers.get("connect-protocol-version") ||
+      ((connectVersion && !unaryConnectJson) ||
         request.headers.get("grpc-timeout") ||
         request.headers.get("x-grpc-web")) &&
       !path.includes("/chat.v1.") &&
@@ -551,7 +573,7 @@ const worker = {
     // directly. After Cloudflare became the only origin path, this needed
     // to align with the actual gRPC path.
     if (path.includes("/marketdata.v1.")) {
-      if (!isCacheableRpc(request, path)) {
+      if (!isCacheableRpc(request, path, env)) {
         return withEdgeAnalytics(request, env, proxyWithHeaders(request, marketDataOrigin, "BYPASS", env), "market-data", 0, started);
       }
       return withEdgeAnalytics(
@@ -566,32 +588,28 @@ const worker = {
 
     // --- 3. SHORTS API -> endpoint-aware caching with hot path ---
     if (path.includes("/shorts.v1alpha1.")) {
-      if (!isCacheableRpc(request, path)) {
+      if (!isCacheableRpc(request, path, env)) {
         return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env), "shorts", 0, started);
       }
       const ttl = resolveShortsTtl(path, defaults);
       const cacheVersion = await getCacheVersion(env);
-      let hotKey = null;
-
-      // Try hot cache first (only for GET-equivalent read-only requests)
-      if (request.method === "POST") {
-        hotKey = await buildHotCacheKey(request, path, cacheVersion);
-        const hot = getHot(request, hotKey);
-        if (hot) {
-          const resp = new Response(hot.body, {
-            status: 200,
-            headers: { "Content-Type": hot.contentType },
-          });
-          stampEdgeHeaders(resp, "HOT");
-          return withEdgeAnalytics(request, env, resp, "shorts", ttl, started);
-        }
+      const cacheBody = await readCacheBody(request);
+      const hotKey = `${cacheVersion}:${path}:${cacheBody.hash}`;
+      const hot = getHot(request, hotKey);
+      if (hot) {
+        const resp = new Response(hot.body, {
+          status: 200,
+          headers: { "Content-Type": hot.contentType },
+        });
+        stampEdgeHeaders(resp, "HOT");
+        return withEdgeAnalytics(request, env, resp, "shorts", ttl, started);
       }
 
-      const result = await handleCachedRequest(request, url, env, ctx, shortsApiOrigin, ttl, cacheVersion);
+      const result = await handleCachedRequest(request, url, env, ctx, shortsApiOrigin, ttl, cacheVersion, cacheBody);
 
       // After a successful origin fetch, populate hot cache for top shorts + stocks
       // Only for read-only requests that were cache misses
-      if (result.headers.get("X-Shorted-Cache") === "MISS" && request.method === "POST" && hotKey) {
+      if (result.headers.get("X-Shorted-Cache") === "MISS") {
         try {
           // Clone response body before it's consumed
           const body = await result.clone().arrayBuffer();
@@ -726,11 +744,9 @@ export function resolveRateLimitBypass(request, env) {
     return "testing";
   }
 
-  const ssrSecret = env.RATE_LIMIT_SSR_BYPASS_SECRET || "";
   const ssrUa = env.RATE_LIMIT_SSR_BYPASS_USER_AGENT || "shorted-web-ssr";
-  const ssrHeader = env.RATE_LIMIT_SSR_BYPASS_HEADER_NAME || "x-shorted-ssr-bypass";
   if (ua.includes(ssrUa)) {
-    return ssrSecret && secretsMatch(request.headers.get(ssrHeader) || "", ssrSecret)
+    return hasSsrProof(request, env)
       ? "ssr"
       : // Marker present, proof missing. Generous bucket, loud event — never
         // the anonymous bucket. See the block comment above.
@@ -2286,6 +2302,17 @@ function writeEdgeEventDataPoint(env, event) {
   }
 }
 
+const originalChartRequestHeaders = [
+  "authorization", "proxy-authorization", "cookie", "x-api-key", "x-user-id", "x-internal-secret",
+  "range", "if-range", "if-match", "if-none-match", "if-modified-since", "if-unmodified-since", "cache-control", "pragma",
+];
+
+function isAnonymousStockChart(request, url) {
+  if (request.method !== "GET" || !/^\/edge\/v1\/stock\/[A-Z0-9.-]{1,16}\/data$/.test(url.pathname)) return false;
+  if (url.search && (url.searchParams.size !== 1 || !url.searchParams.has("period"))) return false;
+  return !originalChartRequestHeaders.some(name => request.headers.has(name));
+}
+
 async function handlePublicEdgeRead(request, url, env, ctx, defaults, shortsApiOrigin, marketDataOrigin) {
   if (request.method !== "GET") {
     const response = new Response("Method Not Allowed", {
@@ -2326,7 +2353,8 @@ async function handlePublicEdgeRead(request, url, env, ctx, defaults, shortsApiO
   const ttl = positiveInt(defaults.cacheTtlPublicDaily, 3600);
   const staleTtl = positiveInt(defaults.cacheTtlPublicStale, 86400);
   const cacheVersion = await getCacheVersion(env);
-  const hotKey = await buildHotCacheKey(rpcRequest, route.path, cacheVersion);
+  const cacheBody = await readCacheBody(rpcRequest);
+  const hotKey = `${cacheVersion}:${route.path}:${cacheBody.hash}`;
   const hot = getHot(rpcRequest, hotKey);
   if (hot) {
     const response = new Response(hot.body, {
@@ -2338,7 +2366,7 @@ async function handlePublicEdgeRead(request, url, env, ctx, defaults, shortsApiO
     return response;
   }
 
-  const response = await handleCachedRequest(rpcRequest, rpcUrl, env, ctx, origin, ttl, cacheVersion);
+  const response = await handleCachedRequest(rpcRequest, rpcUrl, env, ctx, origin, ttl, cacheVersion, cacheBody);
   const cacheStatus = response.headers.get("X-Shorted-Cache");
   if (response.ok && ["MISS", "HIT", "KV"].includes(cacheStatus || "")) {
     try {
@@ -2812,13 +2840,16 @@ function isCacheableAnalyticsEvent(cacheStatus, cacheTtl) {
  * TTLs are safe and reduce unnecessary origin fetches.
  */
 export function resolveShortsTtl(path, defaults) {
-  if (/GetTopShorts|GetIndustryTreeMap|GetIndustryIntelligence|GetWeeklyReport|GetMarketByDate|GetAvailableDates/.test(path)) {
-    return defaults.cacheTtlTopShorts; // 300s (5min) — safe for ASIC data
+  if (path === HOUSING_OVERVIEW_PATH || /\/(ListStateSuburbs|ListCouncils)$/.test(path)) {
+    return defaults.cacheTtlPublicDaily;
   }
-  if (/\/(GetOwnershipOverview|ListInstitutions|GetInstitution|GetStockOwnership|ListSubstantialNotices|ListStockRegisters|GetOwnershipMap|GetOwnershipFlows|GetOwnershipActivity|ListFundPositionChanges|GetStockFundSeries|ListFunds|GetFundPortfolio|CompareFundSnapshots)$/.test(path)) {
-    return defaults.cacheTtlTopShorts; // 300s: the ownership record changes once a day, and the API's own universe lasts ten minutes
+  if (/GetTopShorts|GetIndustryTreeMap|GetIndustryIntelligence|GetWeeklyReport|GetMarketByDate|GetAvailableDates|GetStockFundamentals/.test(path)) {
+    return defaults.cacheTtlTopShorts; // daily ASIC & filing fundamentals data
   }
-  if (/GetNews|GetAnnouncement|GetMarketNews/.test(path)) {
+  if (/\/(GetOwnershipOverview|ListInstitutions|GetInstitution|GetStockOwnership|ListSubstantialNotices|ListStockRegisters|GetOwnershipMap|GetOwnershipFlows|GetOwnershipActivity|ListFundPositionChanges|GetStockFundSeries|ListFunds|GetFundPortfolio|CompareFundSnapshots|ListStockPoliticians|ListPoliticianStocks)$/.test(path)) {
+    return defaults.cacheTtlTopShorts; // 300s: ownership & parliamentary register records change daily at most
+  }
+  if (/GetNews|GetAnnouncement|GetMarketNews|ListMarketMoves|ListEditorialTakes/.test(path)) {
     return defaults.cacheTtlNews; // 300s (5min)
   }
   if (/GetStock|GetStockDetails|GetStockData|GetStockNews|GetDirectorTrades|GetPeerComparison|GetDividendHistory|GetStockFinancialHighlights/.test(path)) {
@@ -2828,42 +2859,22 @@ export function resolveShortsTtl(path, defaults) {
 }
 
 /**
- * Build a cache key suffix for the in-memory hot cache.
- * Only allowlisted public reads reach this function (see isCacheableRpc).
- * For POST requests the raw body bytes are hashed with SHA-256, so each
- * distinct request body gets its own entry.
- */
-async function buildHotCacheKey(request, path, cacheVersion = DEFAULT_CACHE_VERSION) {
-  if (request.method === "POST") {
-    const bodyHash = await hashRequestBody(request);
-    return `${cacheVersion}:${path}:${bodyHash}`;
-  }
-  return `${cacheVersion}:${path}`;
-}
-
-/**
  * Handle a cacheable request: hot cache -> Cache API -> KV -> origin.
  * KV is checked on Cache API miss for pre-warmed endpoints.
  * This means users get KV responses even when CF cache has expired between pre-warms.
  */
-async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cacheVersion) {
+async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cacheVersion, cacheBody) {
   const path = url.pathname;
   // Only allowlisted, caller-invariant reads are stored on any tier. Every
   // other request passes through to its origin, uncached.
-  if (!isCacheableRpc(request, path)) {
+  if (!isCacheableRpc(request, path, env)) {
     return proxyWithHeaders(request, origin, "BYPASS", env);
   }
-  let requestBody = undefined;
-
   try {
     const activeCacheVersion = cacheVersion || await getCacheVersion(env);
-    let kvKey = null; // declared early so both KV-hit and MISS branches can use it
-    requestBody = request.method !== "GET" && request.method !== "HEAD"
-      ? await request.clone().arrayBuffer()
-      : undefined;
-    const freshBody = () => requestBody ? requestBody.slice(0) : undefined;
+    cacheBody ??= await readCacheBody(request);
     const cache = caches.default;
-    const cacheKey = await buildCacheKey(request, url, activeCacheVersion);
+    const cacheKey = buildCacheKey(url, activeCacheVersion, cacheBody.hash);
 
     // Check edge cache (fastest, per-PoP)
     const cached = await cache.match(cacheKey);
@@ -2874,19 +2885,29 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
     }
 
     // Cache miss — check KV if this is a pre-warmed endpoint
-    // KV is globally consistent: any PoP can read the same pre-warmed data
-    kvKey = await buildKvCacheKey(request, path, activeCacheVersion);
+    // A cold PoP can reuse a fill once KV has propagated it.
+    const kvKey = isKvCacheableEndpoint(path) ? prewarmKey(path, activeCacheVersion, cacheBody.hash) : null;
     if (kvKey && env.EDGE_KV) {
       try {
-        const kvValue = await env.EDGE_KV.get(kvKey);
-        if (kvValue) {
+        let kvValue;
+        let remainingTtl = cacheTtl;
+        if (path === HOUSING_OVERVIEW_PATH) {
+          // All PoPs share the original freshness deadline. Reading a near-expiry
+          // value must not give the local Cache API another full hour.
+          const { value, metadata } = await env.EDGE_KV.getWithMetadata(kvKey);
+          kvValue = value;
+          remainingTtl = Math.min(cacheTtl, Math.floor((metadata?.expiresAt - Date.now()) / 1000));
+        } else {
+          kvValue = await env.EDGE_KV.get(kvKey);
+        }
+        if (kvValue && remainingTtl > 0) {
           // KV hit — serve it and repopulate CF cache in background
           const clientResp = new Response(kvValue, {
             status: 200,
             headers: { "Content-Type": "application/json" },
           });
           stampEdgeHeaders(clientResp, "KV");
-          clientResp.headers.set("Cache-Control", edgeCacheControl(request.method, cacheTtl));
+          clientResp.headers.set("Cache-Control", edgeCacheControl(request.method, remainingTtl));
 
           // Non-blocking: repopulate CF cache for this PoP from KV. A KV hit
           // should not immediately create another origin request.
@@ -2897,7 +2918,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
                 headers: { "Content-Type": "application/json" },
               });
               stampEdgeHeaders(cacheResp, "HIT");
-              cacheResp.headers.set("Cache-Control", edgeCacheControl(request.method, cacheTtl));
+              cacheResp.headers.set("Cache-Control", edgeCacheControl(request.method, remainingTtl));
               await cache.put(cacheKey, cacheResp);
             } catch (_) { /* non-fatal */ }
           })());
@@ -2921,13 +2942,13 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
       {
         method: request.method,
         headers: filterRequestHeaders(request.headers),
-        body: freshBody(),
+        body: cacheBody.bytes.slice(0),
       },
       { originBase: origin, path }
     );
 
     // Only cache successful responses
-    if (!originResp.ok) {
+    if (!originResp.ok || (path === HOUSING_OVERVIEW_PATH && originResp.status !== 200)) {
       const resp = new Response(originResp.body, originResp);
       stampEdgeHeaders(resp, "BYPASS");
       return resp;
@@ -2941,6 +2962,10 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
       status: originResp.status,
       headers: new Headers(originResp.headers),
     });
+    if (path === HOUSING_OVERVIEW_PATH && !populatedHousingOverview(originResp, body)) {
+      stampEdgeHeaders(clientResp, "BYPASS");
+      return clientResp;
+    }
     stampEdgeHeaders(clientResp, "MISS");
     clientResp.headers.set("Cache-Control", edgeCacheControl(request.method, cacheTtl));
 
@@ -2965,7 +2990,12 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
           // Use the same TTL as CF cache, capped at 3600s for cache-aside writes.
           // KV is a safety net between pre-warms; prewarm writes 24h for static data.
           const kvTtl = Math.min(cacheTtl, 3600); // cap at 1h for cache-aside writes; prewarm uses 24h for static data
-          await env.EDGE_KV.put(kvKey, text, { expirationTtl: kvTtl });
+          const options = { expirationTtl: kvTtl };
+          if (path === HOUSING_OVERVIEW_PATH) {
+            if (kvTtl < 60) return; // KV requires a minimum TTL of 60 seconds.
+            options.metadata = { expiresAt: Date.now() + kvTtl * 1000 };
+          }
+          await env.EDGE_KV.put(kvKey, text, options);
         } catch (err) {
           // Non-fatal, but a persistently failing write means the KV tier
           // stops backstopping CF cache expiry across PoPs.
@@ -2978,9 +3008,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
   } catch {
     // If caching fails, fall through to origin
     const originUrl = buildOriginUrl(origin, url);
-    if (requestBody === undefined && request.method !== "GET" && request.method !== "HEAD") {
-      requestBody = await request.clone().arrayBuffer();
-    }
+    const retryBody = cacheBody?.bytes ?? await request.clone().arrayBuffer();
     return fetchOrigin(
       env,
       request,
@@ -2988,7 +3016,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
       {
         method: request.method,
         headers: filterRequestHeaders(request.headers),
-        body: requestBody ? requestBody.slice(0) : undefined,
+        body: retryBody.slice(0),
       },
       // retried: this is the second attempt at the same origin for one client
       // request, so two events for one cf_ray means both attempts failed.
@@ -3058,15 +3086,13 @@ function cacheableResponseHeaders(originResp, cacheTtl, method) {
  * derive the same key from the body it stores. Returns null otherwise.
  */
 export async function buildKvCacheKey(request, path, cacheVersion = DEFAULT_CACHE_VERSION) {
-  if (!isKvCacheableEndpoint(path)) {
-    return null;
-  }
-  if (request.method === "POST") {
-    const bodyHash = await hashRequestBody(request);
-    const pathClean = path.replace(/\//g, "_").replace(/^_/, "");
-    return `prewarm:${cacheVersion}:${pathClean}:${bodyHash}`;
-  }
-  return null;
+  if (request.method !== "POST" || !isKvCacheableEndpoint(path)) return null;
+  return prewarmKey(path, cacheVersion, (await readCacheBody(request)).hash);
+}
+
+function prewarmKey(path, version, hash) {
+  const pathClean = path.replace(/\//g, "_").replace(/^_/, "");
+  return `prewarm:${version}:${pathClean}:${hash}`;
 }
 
 /**
@@ -3254,14 +3280,10 @@ function stampEdgeHeaders(resp, cacheStatus) {
  * credential: only allowlisted reads reach this function, and those return the
  * same bytes to every caller (see isCacheableRpc).
  */
-async function buildCacheKey(request, url, cacheVersion = DEFAULT_CACHE_VERSION) {
+function buildCacheKey(url, cacheVersion, bodyHash) {
   const cacheUrl = new URL(url.toString());
   cacheUrl.searchParams.set("_cv", cacheVersion);
-
-  if (request.method === "POST") {
-    const bodyHash = await hashRequestBody(request);
-    cacheUrl.searchParams.set("_bh", bodyHash);
-  }
+  cacheUrl.searchParams.set("_bh", bodyHash);
 
   // Cache API only supports GET
   return new Request(cacheUrl.toString(), { method: "GET" });
@@ -3285,28 +3307,35 @@ const PUBLIC_READ_RPCS = {
     "GetTopShorts", "GetIndustryTreeMap", "GetIndustryIntelligence",
     "GetWeeklyReport", "GetMarketByDate", "GetAvailableDates",
     "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices", "GetStockNews",
-    "GetStockFinancialHighlights", "GetNews", "GetAnnouncement", "GetMarketNews",
+    "GetStockFinancialHighlights", "GetStockFundamentals", "GetStockVerdict", "GetStockSignals", "GetStockGraph",
+    "GetNews", "GetAnnouncement", "GetMarketNews", "ListEditorialTakes", "ListMarketMoves",
     "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
-    // The ownership reads (the register, the desk, the funds), mirrored from
-    // OwnershipService: every one assembles its answer from one universe the API
-    // caches for ten minutes, and none reads a caller. A feed page's cursor is in
-    // the body, so each page is its own entry.
+    "ListStateSuburbs", "ListCouncils",
+    // The ownership & parliamentary register reads, mirrored from OwnershipService and
+    // PoliticiansService: every one assembles its answer from public data and none reads
+    // a caller. A feed page's cursor is in the body, so each page is its own entry.
     "GetOwnershipOverview", "ListInstitutions", "GetInstitution", "GetStockOwnership", "ListSubstantialNotices",
     "ListStockRegisters", "GetOwnershipMap", "GetOwnershipFlows", "GetOwnershipActivity", "ListFundPositionChanges",
     "GetStockFundSeries", "ListFunds", "GetFundPortfolio", "CompareFundSnapshots",
+    "ListStockPoliticians", "ListPoliticianStocks",
     // The public strategy reads (PR-18 added the rules-version, evidence and backtest reads
     // to the edge cache), mirrored from StrategyService: caller-invariant, canonical only.
     "ListStrategies", "GetStrategyPicks", "GetStockStrategyFit", "GetStrategyVersion",
     "ListStrategyVersions", "ListStrategyEvidence", "GetBacktestRun", "GetStrategyDataStatus",
   ],
+  "shorts.v1alpha1.HousingService": ["GetHousingOverview", "ListStateSuburbs", "ListCouncils"],
   "shorts.v1alpha1.OwnershipService": [
     "GetOwnershipOverview", "ListInstitutions", "GetInstitution", "GetStockOwnership", "ListSubstantialNotices",
     "ListStockRegisters", "GetOwnershipMap", "GetOwnershipFlows", "GetOwnershipActivity", "ListFundPositionChanges",
     "GetStockFundSeries", "ListFunds", "GetFundPortfolio", "CompareFundSnapshots",
   ],
+  "shorts.v1alpha1.PoliticiansService": [
+    "ListStockPoliticians", "ListPoliticianStocks",
+  ],
   "shorts.v1alpha1.StockService": [
     "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices",
-    "GetStockFinancialHighlights", "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
+    "GetStockFinancialHighlights", "GetStockFundamentals", "GetStockVerdict", "GetStockSignals", "GetStockGraph",
+    "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
   ],
   // The public strategy reads (2.6 item 3). GetViewerStrategyPicks, ListBacktestTrades,
   // CompareStrategies and the other private reads are never listed: they answer for a
@@ -3315,8 +3344,8 @@ const PUBLIC_READ_RPCS = {
     "ListStrategies", "GetStrategyPicks", "GetStockStrategyFit", "GetStrategyVersion",
     "ListStrategyVersions", "ListStrategyEvidence", "GetBacktestRun", "GetStrategyDataStatus",
   ],
-  "shorts.v1alpha1.NewsService": ["GetStockNews", "GetMarketNews"],
-  "shorts.v1alpha1.MarketService": ["GetTopShorts", "GetIndustryTreeMap", "GetMarketByDate", "GetAvailableDates"],
+  "shorts.v1alpha1.NewsService": ["GetStockNews", "GetMarketNews", "ListEditorialTakes"],
+  "shorts.v1alpha1.MarketService": ["GetTopShorts", "GetIndustryTreeMap", "GetMarketByDate", "GetAvailableDates", "ListMarketMoves"],
   "shorts.v1alpha1.ReportsService": ["GetWeeklyReport"],
   "shorts.v1alpha1.IndustryIntelligenceService": ["GetIndustryIntelligence"],
   "marketdata.v1.MarketDataService": [
@@ -3327,7 +3356,7 @@ const PUBLIC_READ_RPCS = {
 /** Methods whose responses are also stored in KV (prewarm.js writes these). */
 const KV_CACHEABLE_METHODS = new Set([
   "GetTopShorts", "GetIndustryTreeMap", "GetIndustryIntelligence",
-  "GetWeeklyReport", "GetAvailableDates", "GetMarketByDate",
+  "GetWeeklyReport", "GetAvailableDates", "GetMarketByDate", "GetHousingOverview",
   "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices", "GetStockNews",
   "GetStockFinancialHighlights", "GetNews", "GetAnnouncement", "GetMarketNews",
   "GetStockPrice", "GetMultipleStockPrices", "GetHistoricalPrices",
@@ -3363,8 +3392,39 @@ export function isKvCacheableEndpoint(path) {
  * The single gate for every cache tier (hot, Cache API, KV): a POST to an
  * allowlisted public read. Every other request passes through uncached.
  */
-export function isCacheableRpc(request, path) {
+export function isCacheableRpc(request, path, env = {}) {
+  // Only the website's verified, anonymous server render can reuse housing
+  // aggregates. Customer traffic still reaches the origin for auth and quota.
+  if (path === HOUSING_OVERVIEW_PATH && !isVerifiedHousingRender(request, env)) return false;
   return request.method === "POST" && isJsonRequest(request) && isPublicReadEndpoint(path);
+}
+
+function isVerifiedHousingRender(request, env) {
+  const headers = request.headers;
+  if (new URL(request.url).search) return false;
+  const callerHeaders = ["origin", "authorization", "cookie", "x-api-key", "x-internal-secret", "x-user-id"];
+  if (callerHeaders.some(name => headers.has(name))) return false;
+  return (headers.get("user-agent") || "").includes(env.RATE_LIMIT_SSR_BYPASS_USER_AGENT || "shorted-web-ssr") &&
+    hasSsrProof(request, env);
+}
+
+function hasSsrProof(request, env) {
+  const secret = env.RATE_LIMIT_SSR_BYPASS_SECRET;
+  const header = env.RATE_LIMIT_SSR_BYPASS_HEADER_NAME || "x-shorted-ssr-bypass";
+  return Boolean(secret) && secretsMatch(request.headers.get(header) || "", secret);
+}
+
+function populatedHousingOverview(response, body) {
+  const vary = (response.headers.get("vary") || "").toLowerCase().split(",").map(name => name.trim());
+  if (vary.some(name => name && name !== "origin" && name !== "accept-encoding") || response.headers.has("set-cookie") ||
+      /(?:private|no-store|no-cache)/i.test(response.headers.get("cache-control") || "") ||
+      response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") return false;
+  try {
+    const metrics = JSON.parse(new TextDecoder().decode(body)).metrics;
+    return Array.isArray(metrics) && metrics.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -3454,22 +3514,18 @@ async function handlePurge(env, request = null, started = Date.now()) {
 /**
  * SHA-256 hash of a string, returned as hex.
  */
-async function hashString(text) {
-  const data = new TextEncoder().encode(text);
-  const hash = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+function hashString(text) {
+  return sha256Hex(new TextEncoder().encode(text));
 }
 
-/**
- * SHA-256 hex digest of a request body's raw bytes, used by every cache key
- * that carries a body. For a JSON body the digest equals hashString of its
- * text, so the keys prewarm.js writes stay the same.
- */
-async function hashRequestBody(request) {
-  const hash = await crypto.subtle.digest("SHA-256", await request.clone().arrayBuffer());
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+async function sha256Hex(bytes) {
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Hash the raw bytes once per cacheable request. The three cache keys share
+// that digest, and the origin and fallback can replay the exact same payload.
+async function readCacheBody(request) {
+  const bytes = await request.clone().arrayBuffer();
+  return { bytes, hash: await sha256Hex(bytes) };
 }

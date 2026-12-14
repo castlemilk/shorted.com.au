@@ -29,6 +29,13 @@ import {
   trackDeveloperEvent,
 } from "@/lib/developer-analytics";
 
+import {
+  API_RATE_LIMITS,
+  BROWSER_RATE_LIMITS,
+  formatLimit,
+  type RequestLimits,
+} from "~/@/config/plan-limits";
+
 interface RateLimitTier {
   name: string;
   perMinute: string;
@@ -38,31 +45,40 @@ interface RateLimitTier {
 /**
  * What we publish here MUST match what the API actually enforces.
  *
- * Source of truth: `DefaultConfig` in services/pkg/ratelimit/config.go.
- * Enforcement is app-layer (after auth), because the edge cannot resolve a
- * caller's subscription tier without a lookup. The edge's tier-blind buckets
- * sit ABOVE these numbers as an abuse ceiling and are not a published
- * entitlement — which is why no edge number appears in this table.
+ * The numbers come from ~/@/config/plan-limits, which the quota contract test
+ * holds to `DefaultConfig` in services/pkg/ratelimit/config.go. Enforcement is
+ * app-layer (after auth), because the edge cannot resolve a caller's
+ * subscription tier without a lookup. The edge's tier-blind buckets sit ABOVE
+ * these numbers as an abuse ceiling and are not a published entitlement, which
+ * is why no edge number appears in this table.
  *
  * These figures previously over-promised on three rows (anonymous 1,000 vs an
  * enforced 500, free 2,000 vs 1,000, and paid per-minute "Unlimited" vs a real
  * 120/min ceiling). Over-promising a quota is worse than a low quota: a free
  * caller budgets for 2,000 and gets cut off at 1,000, and a customer who pays
- * specifically to remove a limit still gets a 429 at 120/min. Keep this table
- * and config.go in the same commit.
+ * specifically to remove a limit still gets a 429 at 120/min. Never write a
+ * limit as a literal here.
  */
+function tierRow(name: string, limits: RequestLimits): RateLimitTier {
+  return {
+    name,
+    perMinute: formatLimit(limits.perMinute),
+    perMonth: formatLimit(limits.perMonth),
+  };
+}
+
 const RATE_LIMIT_TIERS: { api: RateLimitTier[]; browser: RateLimitTier[] } = {
   api: [
-    { name: "Anonymous", perMinute: "30", perMonth: "500" },
+    tierRow("Anonymous", API_RATE_LIMITS.anonymous),
     // Premium is sold without the API Access plan: its tokens get the free limits.
-    { name: "Free and Premium", perMinute: "60", perMonth: "1,000" },
-    { name: "API Access", perMinute: "120", perMonth: "10,000" },
-    { name: "Enterprise", perMinute: "300", perMonth: "50,000" },
+    tierRow("Free and Premium", API_RATE_LIMITS.premium),
+    tierRow("API Access", API_RATE_LIMITS.apiAccess),
+    tierRow("Enterprise", API_RATE_LIMITS.enterprise),
   ],
   browser: [
-    { name: "Anonymous", perMinute: "60", perMonth: "5,000" },
-    { name: "Free", perMinute: "120", perMonth: "10,000" },
-    { name: "Premium and API Access", perMinute: "Unlimited", perMonth: "Unlimited" },
+    tierRow("Anonymous", BROWSER_RATE_LIMITS.anonymous),
+    tierRow("Free", BROWSER_RATE_LIMITS.free),
+    tierRow("Premium and API Access", BROWSER_RATE_LIMITS.premium),
   ],
 };
 

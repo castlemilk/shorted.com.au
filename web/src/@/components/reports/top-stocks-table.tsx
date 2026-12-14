@@ -182,7 +182,7 @@ export function TopStocksTable({
                   )}
                 >
                   {stock.wowChange > 0 ? "+" : ""}
-                  {stock.wowChange.toFixed(2)}%
+                  {stock.wowChange.toFixed(2)} pp
                 </div>
               )}
               <div className="hidden justify-end md:flex">

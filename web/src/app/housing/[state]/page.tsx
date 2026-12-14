@@ -81,7 +81,7 @@ export default async function StatePage({ params }: PageProps) {
         description={`Median house prices and demographics by suburb across ${name}.`}
         url={url} dataSource="ABS Census, state Valuer-General" dataFrequency="quarterly / 5-yearly"
         keywords={[`${name} suburb house prices`, "median house price by suburb"]} />
-      <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+      <div className="mx-auto max-w-6xl space-y-6 px-4 py-8" data-public-document={directory?.total ? "housing-state-v1" : undefined}>
         <HousingBreadcrumb stateCode={code} />
         <header>
           <h1 className="font-serif text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">{name} suburbs</h1>

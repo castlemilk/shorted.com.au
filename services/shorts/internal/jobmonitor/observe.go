@@ -30,6 +30,7 @@ type ExecutionSummary struct {
 
 // Fetch only operational fields for the inventory and execution history views.
 const executionListFields = "nextPageToken,executions(name,createTime,startTime,completionTime,succeededCount,failedCount,runningCount,cancelledCount,retriedCount,taskCount,logUri,conditions(type,state,message,reason))"
+const influenceExecutionListFields = "nextPageToken,executions(name,createTime,startTime,completionTime,succeededCount,failedCount,runningCount,cancelledCount,retriedCount,taskCount,logUri,conditions(type,state,message,reason),template(containers(args)))"
 
 type ExecutionPage struct {
 	Executions    []ExecutionSummary `json:"executions"`

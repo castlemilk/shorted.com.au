@@ -33,6 +33,11 @@ const BHP = {
   totalProductInIssue: 5_060_000_000,
 } as Stock;
 
+const exactCounts = {
+  reportedShortPositions: 80_123_457,
+  totalProductInIssue: 5_060_000_007,
+};
+
 // The 6th of October in Sydney, and still the 5th in UTC, so a header that formats
 // the date in the server's zone shows the wrong day.
 const AS_OF = new Date("2026-10-05T13:00:00Z");
@@ -44,6 +49,7 @@ const FLAT = "\u2013";
 const props = (overrides: Partial<StockHeaderProps> = {}): StockHeaderProps => ({
   stockCode: "BHP",
   stock: BHP,
+  observation: { date: "2026-10-05", pct: BHP.percentageShorted, ...exactCounts },
   change30d: 0.5,
   asOf: AS_OF,
   ...overrides,
@@ -192,21 +198,21 @@ describe("StockHeader identity", () => {
 
 describe("StockHeader readout", () => {
   it("shows the short percentage to two decimals, large, in tabular mono", async () => {
-    await renderHeader(props({ stock: { ...BHP, percentageShorted: 1.5 } as Stock }));
+    await renderHeader(props({ stock: { ...BHP, percentageShorted: 1.5 } as Stock, observation: undefined }));
     const [value] = figuresOf("Short interest");
     expect(value).toHaveTextContent("1.50%");
     expect(value).toHaveClass("font-mono", "text-2xl", "font-bold", "tabular-nums");
   });
 
   it("puts a tiny percentage under 0.01%, never at 0.00%, a bare 0 or a dash", async () => {
-    await renderHeader(props({ stock: { ...BHP, percentageShorted: 0.004 } as Stock }));
+    await renderHeader(props({ stock: { ...BHP, percentageShorted: 0.004 } as Stock, observation: undefined }));
     expect(figuresOf("Short interest")[0]).toHaveTextContent(/^<0\.01%$/);
   });
 
   // ANT, 164 shares short, read "0.00%", a measured zero for a reported
   // position (the page's one rule, ~/@/lib/stocks/short-percent).
   it("never prints a reported position as 0.00%", async () => {
-    await renderHeader(props({ stock: { ...BHP, percentageShorted: 0.0000205 } as Stock }));
+    await renderHeader(props({ stock: { ...BHP, percentageShorted: 0.0000205 } as Stock, observation: undefined }));
     expect(figuresOf("Short interest")[0]).toHaveTextContent(/^<0\.01%$/);
   });
 
@@ -215,6 +221,8 @@ describe("StockHeader readout", () => {
     expect(figuresOf("Reported shorts")).toHaveLength(1);
     expect(figuresOf("Reported shorts")[0]).toHaveTextContent("80.1M");
     expect(figuresOf("Shares on issue")[0]).toHaveTextContent("5.060B");
+    expect(figuresOf("Reported shorts")[0]).toHaveAttribute("title", "80,123,457");
+    expect(figuresOf("Shares on issue")[0]).toHaveAttribute("title", "5,060,000,007");
     expect(figuresOf("Reported shorts")[0]).toHaveClass("tabular-nums");
     expect(figuresOf("Shares on issue")[0]).toHaveClass("tabular-nums");
   });
@@ -243,66 +251,46 @@ describe("StockHeader readout", () => {
   });
 });
 
-// The API sends a figure it does not hold as 0 (a proto3 number has no unset),
-// and a 0 in this readout is a claim: no short positions, no shares. So a figure
-// it does not hold is left out, never printed as 0.
-describe("StockHeader a figure the API does not hold", () => {
-  const withFigures = (figures: Partial<Record<"percentageShorted" | "reportedShortPositions" | "totalProductInIssue", number | undefined>>) =>
-    props({ stock: { ...BHP, ...figures } as Stock });
-  const labels = () => Array.from(document.querySelectorAll("dt")).map((dt) => dt.textContent);
+describe("StockHeader exact count availability", () => {
+  it("leaves an unavailable denominator out while retaining the numerator", async () => {
+    await renderHeader(props({
+      observation: { date: "2026-10-05", pct: 1.58, reportedShortPositions: 68_187_356 },
+    }));
+    expect(figuresOf("Reported shorts")[0]).toHaveAttribute("title", "68,187,356");
+    expect(screen.queryByText("Shares on issue")).toBeNull();
+  });
 
-  it.each([[0], [undefined], [Number.NaN], [-5]])(
-    "leaves 'Shares on issue' out when it is %p, rather than printing 0",
-    async (totalProductInIssue) => {
-      const { container } = await renderHeader(withFigures({ totalProductInIssue }));
-      expect(labels()).toEqual(["Short interest", "Reported shorts"]);
-      expect(screen.queryByText("Shares on issue")).toBeNull();
-      // The short interest percentage is the readout's one headline: it stays.
-      expect(figuresOf("Short interest")[0]).toHaveTextContent("1.58%");
-      expect(container.querySelectorAll("dl > div")).toHaveLength(2);
-    },
-  );
+  it("leaves a missing numerator out while retaining the denominator", async () => {
+    await renderHeader(props({
+      observation: { date: "2026-10-05", pct: 1.58, totalProductInIssue: 5_084_182_410 },
+    }));
+    expect(screen.queryByText("Reported shorts")).toBeNull();
+    expect(figuresOf("Shares on issue")[0]).toHaveAttribute("title", "5,084,182,410");
+  });
 
-  it.each([[0], [undefined], [Number.NaN]])(
-    "leaves 'Reported shorts' out when it is %p and the short percentage is not 0",
-    async (reportedShortPositions) => {
-      await renderHeader(withFigures({ reportedShortPositions }));
-      expect(labels()).toEqual(["Short interest", "Shares on issue"]);
-      expect(screen.queryByText("Reported shorts")).toBeNull();
-    },
-  );
-
-  it.each([[0], [undefined]])(
-    "prints 0 reported shorts when the short percentage is itself 0, a true zero (%p)",
-    async (reportedShortPositions) => {
-      await renderHeader(withFigures({ percentageShorted: 0, reportedShortPositions }));
-      expect(figuresOf("Short interest")[0]).toHaveTextContent("0.00%");
-      expect(figuresOf("Reported shorts")[0]).toHaveTextContent(/^0$/);
-    },
-  );
-
-  it("does not take an unset percentage for a true zero", async () => {
-    await renderHeader(withFigures({ percentageShorted: undefined, reportedShortPositions: 0 }));
+  it("shows a dated zero percentage without inventing a count", async () => {
+    await renderHeader(props({
+      observation: { date: "2026-10-05", pct: 0, totalProductInIssue: 5_084_182_410 },
+    }));
+    expect(figuresOf("Short interest")[0]).toHaveTextContent("0.00%");
     expect(screen.queryByText("Reported shorts")).toBeNull();
   });
 
-  it("prints a count that is there, whatever the percentage", async () => {
-    await renderHeader(withFigures({ percentageShorted: 0.004, reportedShortPositions: 12_000 }));
-    expect(figuresOf("Reported shorts")[0]).toHaveTextContent("12K");
+  it("does not present missing report data as zero", async () => {
+    await renderHeader(props({
+      stock: { ...BHP, percentageShorted: 0 } as Stock,
+      observation: undefined,
+      asOf: null,
+    }));
+    expect(figuresOf("Short interest")[0]).toHaveTextContent("Unavailable");
+    expect(screen.queryByText("Reported shorts")).toBeNull();
   });
 
-  it("is left with the short interest group alone when the API holds neither figure", async () => {
-    const { container } = await renderHeader(
-      withFigures({ reportedShortPositions: 0, totalProductInIssue: 0 }),
-    );
-    expect(labels()).toEqual(["Short interest"]);
-    expect(container.querySelectorAll("dl > div")).toHaveLength(1);
-    expect(container.textContent).not.toMatch(/Reported shorts|Shares on issue|undefined|NaN/);
-  });
-
-  it("still prints both when the API holds both", async () => {
-    await renderHeader();
-    expect(labels()).toEqual(["Short interest", "Reported shorts", "Shares on issue"]);
+  it("omits lossy Stock summary counts when the exact observation is unavailable", async () => {
+    await renderHeader(props({ observation: undefined }));
+    expect(figuresOf("Short interest")[0]).toHaveTextContent("1.58%");
+    expect(screen.queryByText("Reported shorts")).toBeNull();
+    expect(screen.queryByText("Shares on issue")).toBeNull();
   });
 });
 

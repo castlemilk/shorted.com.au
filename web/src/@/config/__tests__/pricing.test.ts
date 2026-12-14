@@ -94,3 +94,57 @@ describe("pricing config", () => {
     expect(line).not.toContain('href="/pricing"');
   });
 });
+
+/**
+ * The plan lists state only what a subscriber gets.
+ *
+ * Until 2026-12 Premium listed a "Market Pulse dashboard" (/pulse was a
+ * placeholder that read "Coming soon"), "Advanced dashboard widgets" (every
+ * widget was free) and "Priority support" (nothing implemented it), and the
+ * home banner, the success page and the roadmap repeated them. The numbers in
+ * the lists are held to the backend by
+ * components/__tests__/api-key-manager-quota-contract.test.ts.
+ */
+describe("the paid offer", () => {
+  const REMOVED = [
+    /market pulse dashboard/i,
+    /advanced dashboard(?:s| widgets)/i,
+    /priority support/i,
+    /requests per day/i,
+  ];
+
+  it("lists no feature that does not exist, in any plan", () => {
+    for (const plan of Object.values(PLANS)) {
+      for (const line of [plan.tagline, ...plan.features]) {
+        expect(line).not.toMatch(/pulse/i);
+        expect(line).not.toMatch(/priority/i);
+        expect(line).not.toMatch(/advanced/i);
+        expect(line).not.toMatch(/per day|a day\b/i);
+        // Plain statements: no pitch words, and no dash or exclamation for effect.
+        expect(line).not.toMatch(/unlock|powerful|seamless|premium-grade|exclusive|!|—/i);
+      }
+    }
+  });
+
+  it("does not repeat a removed item anywhere in the app's source", () => {
+    const offenders = sourceFiles(WEB_SRC)
+      .map((file) => relative(WEB_SRC, file))
+      .filter((rel) => {
+        const source = code(join(WEB_SRC, rel));
+        return REMOVED.some((pattern) => pattern.test(source));
+      });
+    expect(offenders).toEqual([]);
+  });
+
+  it("says in the API Access list that it carries no AI chat or alerts", () => {
+    // isPremiumTier excludes api_access, so the list must not leave it open.
+    expect(PLANS.apiAccess.features.join("\n")).toMatch(/does not include AI chat or alerts/i);
+    expect(PLANS.apiAccess.features.join("\n")).not.toMatch(/^AI chat|alerts by email/im);
+  });
+
+  it("names API Access on /pricing, where a rate-limited API caller is sent", () => {
+    const pricing = code(join(WEB_SRC, "app/pricing/pricing-content.tsx"));
+    expect(pricing).toContain('data-testid="pricing-api-access-note"');
+    expect(pricing).toContain('href="/docs/api#authentication"');
+  });
+});
