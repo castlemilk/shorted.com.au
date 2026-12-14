@@ -558,6 +558,8 @@ const REVIEWED_PUBLIC_READS = [
   "/marketdata.v1.MarketDataService/GetStockCorrelations",
   "/marketdata.v1.MarketDataService/GetStockPrice",
   "/shorts.v1alpha1.HousingService/GetHousingOverview",
+  "/shorts.v1alpha1.HousingService/ListCouncils",
+  "/shorts.v1alpha1.HousingService/ListStateSuburbs",
   "/shorts.v1alpha1.IndustryIntelligenceService/GetIndustryIntelligence",
   "/shorts.v1alpha1.MarketService/GetAvailableDates",
   "/shorts.v1alpha1.MarketService/GetIndustryTreeMap",
@@ -607,6 +609,7 @@ const REVIEWED_PUBLIC_READS = [
   "/shorts.v1alpha1.ShortedStocksService/GetStockDetails",
   "/shorts.v1alpha1.ShortedStocksService/GetStockFinancialHighlights",
   "/shorts.v1alpha1.ShortedStocksService/GetStockFundSeries",
+  "/shorts.v1alpha1.ShortedStocksService/GetStockFundamentals",
   "/shorts.v1alpha1.ShortedStocksService/GetStockGraph",
   "/shorts.v1alpha1.ShortedStocksService/GetStockNews",
   "/shorts.v1alpha1.ShortedStocksService/GetStockOwnership",
@@ -619,12 +622,14 @@ const REVIEWED_PUBLIC_READS = [
   "/shorts.v1alpha1.ShortedStocksService/GetStrategyVersion",
   "/shorts.v1alpha1.ShortedStocksService/GetTopShorts",
   "/shorts.v1alpha1.ShortedStocksService/GetWeeklyReport",
+  "/shorts.v1alpha1.ShortedStocksService/ListCouncils",
   "/shorts.v1alpha1.ShortedStocksService/ListEditorialTakes",
   "/shorts.v1alpha1.ShortedStocksService/ListFundPositionChanges",
   "/shorts.v1alpha1.ShortedStocksService/ListFunds",
   "/shorts.v1alpha1.ShortedStocksService/ListInstitutions",
   "/shorts.v1alpha1.ShortedStocksService/ListMarketMoves",
   "/shorts.v1alpha1.ShortedStocksService/ListPoliticianStocks",
+  "/shorts.v1alpha1.ShortedStocksService/ListStateSuburbs",
   "/shorts.v1alpha1.ShortedStocksService/ListStockPoliticians",
   "/shorts.v1alpha1.ShortedStocksService/ListStockRegisters",
   "/shorts.v1alpha1.ShortedStocksService/ListStrategies",
@@ -638,6 +643,7 @@ const REVIEWED_PUBLIC_READS = [
   "/shorts.v1alpha1.StockService/GetStockData",
   "/shorts.v1alpha1.StockService/GetStockDetails",
   "/shorts.v1alpha1.StockService/GetStockFinancialHighlights",
+  "/shorts.v1alpha1.StockService/GetStockFundamentals",
   "/shorts.v1alpha1.StockService/GetStockGraph",
   "/shorts.v1alpha1.StockService/GetStockPrices",
   "/shorts.v1alpha1.StockService/GetStockSignals",
@@ -806,6 +812,62 @@ test("public stock detail, politicians, market moves, and editorial reads share 
       assert.equal(state.originCalls.length, 1, path);
       assert.equal(state.cacheWrites.length, 1, path);
       assert.ok(!state.cacheWrites[0].includes("caller-a"), path);
+    });
+  }
+});
+
+test("unary Connect-Web JSON POSTs hit cache on allowlisted reads while streaming and non-allowlisted bypass", async () => {
+  const path = `${SHORTS}/GetTopShorts`;
+  const body = JSON.stringify({ period: "3m", limit: 10, summary_only: true });
+  await withEdge(jsonOrigin, async ({ send, state }) => {
+    const first = await send(rpc(path, body, { "connect-protocol-version": "1" }));
+    assert.equal(first.headers.get("X-Shorted-Cache"), "MISS");
+    const second = await send(rpc(path, body, { "connect-protocol-version": "1" }));
+    assert.equal(second.headers.get("X-Shorted-Cache"), "HOT");
+    assert.equal(await second.text(), await first.text());
+    assert.equal(state.originCalls.length, 1);
+
+    // Connect streaming envelope (application/connect+json) must bypass.
+    const streaming = await send(new Request(`${API}${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/connect+json",
+        "connect-protocol-version": "1",
+      },
+      body,
+    }));
+    assert.equal(streaming.headers.get("X-Shorted-Cache"), "BYPASS");
+
+    // Non-allowlisted RPC with connect-protocol-version: 1 must still bypass.
+    const unlisted = await send(
+      rpc("/shorts.v1alpha1.ExampleService/PrivateRead", body, { "connect-protocol-version": "1" }),
+    );
+    assert.equal(unlisted.headers.get("X-Shorted-Cache"), "BYPASS");
+    assert.equal(state.originCalls.length, 3);
+  });
+});
+
+test("fundamentals, state suburb index, and council list reads are allowlisted with daily TTLs", async () => {
+  const defaults = {
+    cacheTtlDefault: 300,
+    cacheTtlTopShorts: 1800,
+    cacheTtlStockData: 900,
+    cacheTtlNews: 600,
+    cacheTtlPublicDaily: 3600,
+  };
+  const cases = [
+    ["/shorts.v1alpha1.StockService/GetStockFundamentals", JSON.stringify({ productCode: "BHP" }), 1800],
+    ["/shorts.v1alpha1.HousingService/ListStateSuburbs", JSON.stringify({ stateCode: "NSW", limit: 5000 }), 3600],
+    ["/shorts.v1alpha1.HousingService/ListCouncils", JSON.stringify({ stateCode: "NSW" }), 3600],
+  ];
+  for (const [path, body, expectedTtl] of cases) {
+    assert.equal(resolveShortsTtl(path, defaults), expectedTtl, path);
+    await withEdge(jsonOrigin, async ({ send, state }) => {
+      const first = await send(rpc(path, body, { "connect-protocol-version": "1" }));
+      assert.equal(first.headers.get("X-Shorted-Cache"), "MISS", path);
+      const second = await send(rpc(path, body, { "connect-protocol-version": "1" }));
+      assert.equal(second.headers.get("X-Shorted-Cache"), "HOT", path);
+      assert.equal(state.originCalls.length, 1, path);
     });
   }
 });

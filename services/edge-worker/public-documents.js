@@ -6,15 +6,16 @@ const ownershipFilters = new Set(["sel", "sector"]);
 const nextVary = new Set(["accept-encoding", "rsc", "next-router-prefetch", "next-router-state-tree", "next-router-segment-prefetch"]);
 const maxDocumentBytes = 2 * 1024 * 1024;
 
-// An unfamiliar client header may select an origin representation. Let the
-// origin handle it, including sessions, conditional reads and Next navigation.
-const documentHeaders = new Set([
-  "accept", "accept-encoding", "accept-language", "connection", "host", "priority", "referer", "user-agent",
-  "upgrade-insecure-requests", "sec-fetch-dest", "sec-fetch-mode", "sec-fetch-site", "sec-fetch-user",
-  "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform",
-  // The map fill explicitly requests HTML and never forwards image capability hints.
-  "cf-int-accept-image",
-  "cdn-loop", "cf-connecting-ip", "cf-ipcountry", "cf-ray", "cf-visitor", "x-forwarded-proto", "x-forwarded-for", "x-real-ip",
+// Explicit denylist matching stock_document_request in terraform/modules/cloudflare-edge:
+// modern browsers and Cloudflare's edge attach standard client-hint, privacy and
+// proxy headers (dnt, sec-gpc, sec-ch-ua-full-version-list, cf-ew-via, etc.) that
+// do not alter the public HTML representation and previously caused ~77% bypasses.
+const deniedHeaders = new Set([
+  "proxy-authorization",
+  "next-router-state-tree", "next-router-prefetch", "next-router-segment-prefetch", "x-nextjs-data",
+  "x-vercel-protection-bypass", "x-prerender-revalidate",
+  "range", "if-none-match", "if-modified-since", "if-match", "if-unmodified-since", "if-range",
+  "x-forwarded-host", "x-shorted-testing-bypass", "x-shorted-ssr-bypass", "x-shorted-browser-proof",
 ]);
 
 // Cloudflare evaluates its own bot-management and challenge cookies before
@@ -26,13 +27,17 @@ function onlyEdgeCookies(value) {
 function bypassReason(request, url, filters) {
   if (request.method !== "GET" || url.origin !== "https://shorted.com.au") return "method-or-origin";
   const headers = request.headers;
-  if (headers.has("authorization") || (headers.has("cookie") && !onlyEdgeCookies(headers.get("cookie")))) return "credentials";
+  if (headers.has("authorization") || headers.has("proxy-authorization") || (headers.has("cookie") && !onlyEdgeCookies(headers.get("cookie")))) return "credentials";
   if (headers.has("x-real-ip") && headers.get("x-real-ip") !== headers.get("cf-connecting-ip")) return "forwarding";
   if (headers.has("rsc") || headers.has("next-action") || url.searchParams.has("_rsc")) return "next-navigation";
   if (!headers.get("accept")?.split(",").some(type => type.trim().toLowerCase() === "text/html")) return "representation";
   if (headers.has("sec-fetch-dest") && headers.get("sec-fetch-dest") !== "document") return "representation";
   if (headers.has("cache-control") || headers.has("pragma")) return "cache-directive";
-  for (const name of headers.keys()) if (name !== "cookie" && !documentHeaders.has(name)) return "other-header";
+  let headerCount = 0;
+  for (const name of headers.keys()) {
+    headerCount += 1;
+    if (headerCount > 40 || deniedHeaders.has(name)) return "other-header";
+  }
   for (const name of url.searchParams.keys()) if (!filters.has(name)) return "other-query";
   return null;
 }

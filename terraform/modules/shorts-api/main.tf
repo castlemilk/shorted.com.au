@@ -510,7 +510,7 @@ resource "google_cloud_run_v2_service" "shorts_api" {
 
       env {
         name  = "SHORTS_DB_MAX_CONNS"
-        value = "3"
+        value = "8"
       }
 
       env {
@@ -845,7 +845,7 @@ resource "google_cloud_run_v2_service" "shorts_api" {
       }
     }
 
-    max_instance_request_concurrency = 8
+    max_instance_request_concurrency = 32
 
     scaling {
       min_instance_count = var.min_instances
