@@ -1970,10 +1970,11 @@ module "edge" {
   dns_security_enabled = true
   manage_dnssec        = true
 
-  cache_ttl_seconds    = 60
-  top_shorts_cache_ttl = 300
-  stock_data_cache_ttl = 120
-  news_cache_ttl       = 300
+  # Daily-updated ASIC/market data (busted on sync via /api/cache/purge).
+  cache_ttl_seconds    = 300
+  top_shorts_cache_ttl = 1800
+  stock_data_cache_ttl = 900
+  news_cache_ttl       = 600
 
   rate_limit_enabled         = true
   api_rate_limit_requests    = 60

@@ -517,14 +517,16 @@ const worker = {
     }
 
     // gRPC/Connect streaming indicators -> pass-through to the Shorts API.
-    // IMPORTANT: chat and market-data Connect requests ALSO carry these headers,
-    // so they must be excluded here and fall through to their own path-based
-    // routes below — otherwise every browser Connect call (which always sends
-    // `connect-protocol-version`) gets misrouted to the Shorts origin and 404s.
+    // Unary Connect-Web JSON calls always carry `connect-protocol-version: 1`
+    // with `content-type: application/json`, whereas Connect streaming uses
+    // `application/connect+json` or `application/connect+proto` (not JSON).
+    // Let unary JSON Connect calls reach the allowlist gate below so public
+    // reads hit Hot/Cache/KV instead of unconditionally bypassing; non-allowlisted
+    // RPCs still bypass at `isCacheableRpc`.
     const connectVersion = request.headers.get("connect-protocol-version");
-    const unaryHousing = path === HOUSING_OVERVIEW_PATH && connectVersion === "1" && isJsonRequest(request);
+    const unaryConnectJson = connectVersion === "1" && isJsonRequest(request);
     if (
-      ((connectVersion && !unaryHousing) ||
+      ((connectVersion && !unaryConnectJson) ||
         request.headers.get("grpc-timeout") ||
         request.headers.get("x-grpc-web")) &&
       !path.includes("/chat.v1.") &&
@@ -2838,9 +2840,11 @@ function isCacheableAnalyticsEvent(cacheStatus, cacheTtl) {
  * TTLs are safe and reduce unnecessary origin fetches.
  */
 export function resolveShortsTtl(path, defaults) {
-  if (path === HOUSING_OVERVIEW_PATH) return defaults.cacheTtlPublicDaily;
-  if (/GetTopShorts|GetIndustryTreeMap|GetIndustryIntelligence|GetWeeklyReport|GetMarketByDate|GetAvailableDates/.test(path)) {
-    return defaults.cacheTtlTopShorts; // 300s (5min) — safe for ASIC data
+  if (path === HOUSING_OVERVIEW_PATH || /\/(ListStateSuburbs|ListCouncils)$/.test(path)) {
+    return defaults.cacheTtlPublicDaily;
+  }
+  if (/GetTopShorts|GetIndustryTreeMap|GetIndustryIntelligence|GetWeeklyReport|GetMarketByDate|GetAvailableDates|GetStockFundamentals/.test(path)) {
+    return defaults.cacheTtlTopShorts; // daily ASIC & filing fundamentals data
   }
   if (/\/(GetOwnershipOverview|ListInstitutions|GetInstitution|GetStockOwnership|ListSubstantialNotices|ListStockRegisters|GetOwnershipMap|GetOwnershipFlows|GetOwnershipActivity|ListFundPositionChanges|GetStockFundSeries|ListFunds|GetFundPortfolio|CompareFundSnapshots|ListStockPoliticians|ListPoliticianStocks)$/.test(path)) {
     return defaults.cacheTtlTopShorts; // 300s: ownership & parliamentary register records change daily at most
@@ -3303,9 +3307,10 @@ const PUBLIC_READ_RPCS = {
     "GetTopShorts", "GetIndustryTreeMap", "GetIndustryIntelligence",
     "GetWeeklyReport", "GetMarketByDate", "GetAvailableDates",
     "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices", "GetStockNews",
-    "GetStockFinancialHighlights", "GetStockVerdict", "GetStockSignals", "GetStockGraph",
+    "GetStockFinancialHighlights", "GetStockFundamentals", "GetStockVerdict", "GetStockSignals", "GetStockGraph",
     "GetNews", "GetAnnouncement", "GetMarketNews", "ListEditorialTakes", "ListMarketMoves",
     "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
+    "ListStateSuburbs", "ListCouncils",
     // The ownership & parliamentary register reads, mirrored from OwnershipService and
     // PoliticiansService: every one assembles its answer from public data and none reads
     // a caller. A feed page's cursor is in the body, so each page is its own entry.
@@ -3318,7 +3323,7 @@ const PUBLIC_READ_RPCS = {
     "ListStrategies", "GetStrategyPicks", "GetStockStrategyFit", "GetStrategyVersion",
     "ListStrategyVersions", "ListStrategyEvidence", "GetBacktestRun", "GetStrategyDataStatus",
   ],
-  "shorts.v1alpha1.HousingService": ["GetHousingOverview"],
+  "shorts.v1alpha1.HousingService": ["GetHousingOverview", "ListStateSuburbs", "ListCouncils"],
   "shorts.v1alpha1.OwnershipService": [
     "GetOwnershipOverview", "ListInstitutions", "GetInstitution", "GetStockOwnership", "ListSubstantialNotices",
     "ListStockRegisters", "GetOwnershipMap", "GetOwnershipFlows", "GetOwnershipActivity", "ListFundPositionChanges",
@@ -3329,7 +3334,7 @@ const PUBLIC_READ_RPCS = {
   ],
   "shorts.v1alpha1.StockService": [
     "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices",
-    "GetStockFinancialHighlights", "GetStockVerdict", "GetStockSignals", "GetStockGraph",
+    "GetStockFinancialHighlights", "GetStockFundamentals", "GetStockVerdict", "GetStockSignals", "GetStockGraph",
     "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
   ],
   // The public strategy reads (2.6 item 3). GetViewerStrategyPicks, ListBacktestTrades,

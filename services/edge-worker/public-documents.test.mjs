@@ -179,6 +179,40 @@ test("a cold location imports the shared bytes without renewing the origin fresh
   assert.deepEqual(h.events, ["miss", "kv-hit", "hit", "bypass", "miss"]);
 });
 
+test("modern browser client hints and privacy headers share cached map documents", async t => {
+  const h = harness(t, () => new Response(body("housing-state-v1"), { headers: publicHeaders }));
+  const first = await h.run(page("/housing/nsw?sal=10001", {
+    headers: {
+      dnt: "1",
+      "sec-gpc": "1",
+      "sec-ch-ua-arch": '"arm"',
+      "sec-ch-ua-full-version-list": '"Chromium";v="136.0.0.0"',
+      "cf-ew-via": "15",
+    },
+  }));
+  const second = await h.run(page("/housing/nsw?sal=10002", {
+    headers: {
+      "sec-gpc": "1",
+      "sec-ch-ua-model": '""',
+      "accept-ch": "sec-ch-ua-platform-version",
+    },
+  }));
+  assert.equal(first.headers.get("x-shorted-document-cache"), "MISS");
+  assert.equal(second.headers.get("x-shorted-document-cache"), "HIT");
+  assert.equal(h.calls.length, 1);
+
+  for (const denied of [
+    { "x-forwarded-host": "evil.example" },
+    { "x-shorted-testing-bypass": "secret" },
+    { "x-prerender-revalidate": "token" },
+  ]) {
+    const req = page("/housing/nsw", { headers: denied });
+    const res = await h.run(req);
+    assert.equal(res.headers.get("x-shorted-document-cache"), null);
+    assert.equal(h.calls.at(-1), req);
+  }
+});
+
 test("a KV outage falls through to a real origin fill and keeps the local hit", async t => {
   const failing = async () => { throw Error("KV unavailable"); };
   const h = harness(t, () => new Response(body("housing-state-v1"), { headers: publicHeaders }),
