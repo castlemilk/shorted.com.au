@@ -1438,16 +1438,18 @@ module "shorts_api" {
   # Cloud Run Job alerts. Empty when alert_recipient_email is unset.
   notification_channel_ids = compact([module.job_monitoring.notification_channel_id])
 
-  project_id            = var.project_id
-  region                = var.region
-  environment           = "production"
-  image_url             = var.shorts_api_image
-  min_instances         = 0 # Scale to zero when idle
-  max_instances         = 25
-  postgres_address      = var.postgres_address
-  postgres_database     = var.postgres_database
-  postgres_username     = var.postgres_username
-  crawl_delta_ttl_hours = local.crawl_delta_ttl_hours
+  project_id               = var.project_id
+  region                   = var.region
+  environment              = "production"
+  image_url                = var.shorts_api_image
+  min_instances            = 0 # Scale to zero when idle
+  max_instances            = 25
+  postgres_address         = var.postgres_address
+  postgres_database        = var.postgres_database
+  postgres_username        = "shorted_api_runtime.xivfykscsdagwsreyqgf"
+  postgres_password_secret = "shorts-api-db-password"
+  postgres_root_ca_pem     = file("${path.module}/shorted-supabase-root.crt")
+  crawl_delta_ttl_hours    = local.crawl_delta_ttl_hours
 
   # App-layer rate limiting. The first-party class must exist before this can be
   # true at all, or our own SSR shares one anonymous bucket.
