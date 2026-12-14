@@ -29,7 +29,7 @@ export const noticeProfiles: AustralianInvestor[] = [
     name: "Russel Pillemer",
     alternateName: "Russel Craig Pillemer",
     description:
-      "Pengana’s co-founder reports his voting interest in the listed fund manager. The notice includes an off-market sale of 4,333,333 shares.",
+      "Pengana’s co-founder reports his voting interest in the listed fund manager. The notice includes an off-market transfer of 4,333,333 shares.",
     filings: [
       {
         code: "PCG",

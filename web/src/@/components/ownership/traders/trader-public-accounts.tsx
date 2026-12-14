@@ -1,6 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 import { accountPlatforms } from "./account-platforms";
 import { type TraderProfile } from "~/@/lib/ownership/traders";
+import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { sectionTitle } from "~/@/lib/typography";
 import {
   publicAccounts,
@@ -98,7 +99,7 @@ export function TraderPublicAccounts({
                     return (
                       <li key={account.url}>
                         <a
-                          href={account.url}
+                          href={safeExternalHref(account.url)}
                           aria-label={`${label}${detail ? ` ${detail}` : ""} · ${group.name}`}
                           className="group grid min-h-11 grid-cols-[1rem_minmax(0,1fr)_0.875rem] items-center gap-x-2.5 rounded-sm py-1.5 hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                         >

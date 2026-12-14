@@ -3,6 +3,7 @@ import { PortraitImage } from "./investor-thumbnail";
 import Link from "next/link";
 import { ArrowDown, ArrowLeft, ArrowUpRight } from "lucide-react";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
+import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { pageTitle } from "~/@/lib/typography";
 import {
   publisherPortraits,
@@ -135,7 +136,7 @@ export function InvestorProfileHeader({
                 return (
                   <a
                     key={account.url}
-                    href={account.url}
+                    href={safeExternalHref(account.url)}
                     aria-label={`${label} for ${person.name}${account.handle ? ` · ${account.handle}` : ""}`}
                     className={actionLink}
                   >
@@ -155,7 +156,7 @@ export function InvestorProfileHeader({
               )}
               {publisher && !pictures.length && (
                 <a
-                  href={publisher.url}
+                  href={safeExternalHref(publisher.url)}
                   aria-label={`Publisher portrait of ${person.name} at ${publisher.publisher}`}
                   className={actionLink}
                 >
@@ -209,7 +210,7 @@ export function InvestorPhotoCredit({ slug }: { slug: string }) {
             Photograph · {photo.year}
           </p>
           <p>
-            <a href={photo.creditUrl} className={link}>
+            <a href={safeExternalHref(photo.creditUrl)} className={link}>
               {photo.credit}
             </a>
           </p>
@@ -219,7 +220,7 @@ export function InvestorPhotoCredit({ slug }: { slug: string }) {
             </a>
             {" · "}
             <span className="inline-block">
-              <a href={photo.licenseUrl} className={link}>
+              <a href={safeExternalHref(photo.licenseUrl)} className={link}>
                 {photo.license}
               </a>
               {" · Cropped"}
