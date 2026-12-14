@@ -156,7 +156,7 @@ jobs:
           -- suburbs the crawler never targets; they age forever and kept this
           -- check red from 2026-09-06 (deagon/sandgate/shorncliffe QLD 4017,
           -- last seen 2026-07-16, are none of them catalog targets). The
-          -- catalog keys come from catalog.go via psql's catalog_keys
+          -- catalog keys come from catalog.go via the psql variable catalog_keys
           -- variable, keyed like freshnessKey.
           catalog_targets AS (
             SELECT DISTINCT k AS catalog_key
@@ -343,7 +343,7 @@ jobs:
             --
             -- Local delta/full rows from before the 2026-10-30 fleet cutover
             -- are history once the server schedule of the same run type has
-            -- finished since then: nothing will ever update them again. /admin
+            -- finished since then: nothing will ever touch them again. /admin
             -- already shows them as retired (crawlRunStatusesToJobs in
             -- crawl_jobs.go); this mirrors that rule so a stale row from a
             -- retired rig (delta/Gamma-64GB.local, error, 2026-10-29) cannot
