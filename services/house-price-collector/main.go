@@ -21,6 +21,10 @@ import (
 type officialJob struct {
 	name string
 	fn   func(context.Context) ([]Observation, error)
+	// checkCurrent, when set, checks lightweight publisher metadata against the
+	// persisted cursor before fetching the full payload. When true, the run
+	// records status="ok" with the returned detail and skips redundant downloads.
+	checkCurrent func(context.Context, *time.Time) (bool, string)
 	// replace, when set, is asked after fn succeeds which slice the run is
 	// authoritative for. A non-nil scope makes the write an upsert PLUS a prune
 	// of that slice's unemitted rows, in one transaction (see replaceScope).
@@ -778,7 +782,7 @@ func scheduledOfficialJobs() []officialJob {
 		{name: "abs_cpi_rents", fn: ingestCPIRents},
 		{name: "abs_price_to_income", fn: inputs.ingestPriceToIncome},
 		{name: "vg_sa", fn: ingestSAMetroMedians},
-		{name: "vg_vic", fn: ingestVICSuburbMedians},
+		{name: "vg_vic", fn: ingestVICSuburbMedians, checkCurrent: isVICCurrent},
 	}
 }
 
@@ -863,6 +867,17 @@ func runOfficialJobOutcome(ctx context.Context, job officialJob, io officialJobI
 	if err != nil {
 		log.Printf("[%s] load persisted cursor: %v", job.name, err)
 		return false, nil
+	}
+
+	if job.checkCurrent != nil {
+		if current, detail := job.checkCurrent(ctx, persistedPeriod); current {
+			log.Printf("[%s] %s; skipping download", job.name, detail)
+			if err := io.updateRun(ctx, job.name, persistedPeriod, 0, "ok", detail); err != nil {
+				log.Printf("[%s] persist up-to-date run cursor: %v", job.name, err)
+				return false, nil
+			}
+			return true, nil
+		}
 	}
 
 	obs, err := job.fn(ctx)
@@ -1001,7 +1016,7 @@ func runNSWVG(ctx context.Context, pool *pgxpool.Pool) int {
 // so, like NSW, it needs a residential rig. Measured from one: listing page
 // 149ms, workbook 63ms, 8,739 suburb-year observations parsed in 275ms.
 func runVICVG(ctx context.Context, pool *pgxpool.Pool) int {
-	return runVGRig(ctx, pool, officialJob{name: vicSource, fn: ingestVICSuburbMedians})
+	return runVGRig(ctx, pool, officialJob{name: vicSource, fn: ingestVICSuburbMedians, checkCurrent: isVICCurrent})
 }
 
 func boundedOfficialMaxFailures(total, configured int) int {
