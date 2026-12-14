@@ -114,7 +114,19 @@ test("each GitHub-triggered freshness check has one clock and a manual recovery 
     if (enabled) assert.equal(chartSuspendAll(), false, name);
     assert.ok(!tfJobsOnVke().includes(name), name);
     const args = JSON.parse(chart.match(/^ {4}args: (\[.*\])$/m)[1]);
-    assert.ok(workflow.includes(`--args="${args.join(",")}"`), file);
+    if (workflow.includes("--args=")) {
+      assert.ok(workflow.includes(`--args="${args.join(",")}"`), file);
+    } else {
+      const jobName = workflow.match(/^\s*JOB_NAME:\s*(\S+)\s*$/m)?.[1];
+      assert.ok(jobName, `${file}: expected --args override or dedicated JOB_NAME`);
+      const tfMain = readFileSync(join(repoRoot, "terraform/environments/prod/main.tf"), "utf8");
+      const escapedJob = jobName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const tfBlock = tfMain.match(
+        new RegExp(`name\\s*=\\s*"${escapedJob}"[\\s\\S]*?args\\s*=\\s*(\\[[^\\]]+\\])`),
+      );
+      assert.ok(tfBlock, `${file}: could not find Terraform args for ${jobName}`);
+      assert.deepEqual(JSON.parse(tfBlock[1]), args, `${file}: Terraform args for ${jobName} drifted from chart`);
+    }
   }
 });
 
