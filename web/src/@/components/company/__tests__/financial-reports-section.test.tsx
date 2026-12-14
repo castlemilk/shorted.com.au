@@ -1,4 +1,4 @@
-import { Suspense, isValidElement, type ReactElement } from "react";
+import { Children, Suspense, isValidElement, type ReactElement, type ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import type { FinancialReport } from "~/@/types/company-metadata";
 
@@ -6,6 +6,14 @@ const mockGetEnrichedCompanyMetadata = jest.fn();
 jest.mock("~/app/actions/company-metadata", () => ({
   getEnrichedCompanyMetadata: (...args: unknown[]) =>
     mockGetEnrichedCompanyMetadata(...args),
+}));
+jest.mock("~/@/data/asx-financial-reports.json", () => ({
+  QAN: [{
+    id: "03061502",
+    date: "2026-02-26",
+    title: "Qantas half-year financial report",
+    type: "half_year_results",
+  }],
 }));
 
 import {
@@ -56,9 +64,13 @@ describe("FinancialReportsSection", () => {
     const section = FinancialReportsSection({
       stockCode: "WES",
       sourceDocumentUrl: "https://www.asx.com.au/4e.pdf",
-    }) as ReactElement<{ children: ReactElement }>;
-    expect(section.type).toBe(Suspense);
-    const child = section.props.children;
+    }) as ReactElement<{ children: ReactNode }>;
+    const [boundary] = Children.toArray(section.props.children) as ReactElement<{
+      children: ReactElement;
+    }>[];
+    if (!boundary) throw new Error("Missing filings boundary");
+    expect(boundary.type).toBe(Suspense);
+    const child = boundary.props.children;
     expect(isValidElement(child)).toBe(true);
     expect(child.type).toBe(FinancialReportsData);
     expect(child.props).toEqual({
@@ -106,6 +118,28 @@ describe("FinancialReportsSection", () => {
       await FinancialReportsData({ stockCode: "WES", sourceDocumentUrl: "" }),
     );
     expect(none.container).toBeEmptyDOMElement();
+  });
+
+  it("lists ASX filings after a metadata failure and preserves the source marker", async () => {
+    mockGetEnrichedCompanyMetadata.mockRejectedValue(new Error("unavailable"));
+    const url = "https://www.asx.com.au/asx/v2/statistics/displayAnnouncement.do?display=pdf&idsId=03061502";
+    render(await FinancialReportsData({ stockCode: "QAN", sourceDocumentUrl: url }));
+
+    expect(screen.getByRole("link", { name: /Qantas half-year financial report/ }))
+      .toHaveAttribute("href", url);
+    expect(screen.getByText(SOURCE_DOCUMENT_MARK)).toBeInTheDocument();
+  });
+
+  it("keeps the metadata mirror when both sources have the same ASX URL", async () => {
+    const url = "https://www.asx.com.au/asx/v2/statistics/displayAnnouncement.do?display=pdf&idsId=03061502";
+    const mirror = "https://example.com/qantas-financial-report.pdf";
+    mockGetEnrichedCompanyMetadata.mockResolvedValue({
+      financial_reports: [report({ url, gcs_url: mirror })],
+    });
+    render(await FinancialReportsData({ stockCode: "QAN", sourceDocumentUrl: url }));
+
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link")).toHaveAttribute("href", mirror);
   });
 });
 

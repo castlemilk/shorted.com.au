@@ -1155,6 +1155,20 @@ read retries with backoff and has no request timeout)):
    for <code> could not be collected on <date>; the next run retries.").
    Copy never states or implies that a listed company publishes no statements.
 
+Refresh the Financials tab's ASX links from the announcement corpus:
+
+```sh
+python3 scripts/export-asx-financial-reports.py CORPUS.sqlite \
+  web/src/@/data/asx-financial-reports.json \
+  --roster ASX_ROSTER.csv --coverage asx-financial-report-coverage.csv
+```
+
+The catalog stores the exchange document ID, announcement date, title and
+report type. Shorted combines it with company metadata in the filings list.
+The roster export includes an ASX announcements page for every code and a
+direct report link where the corpus has one. Statement figures on the page
+come from the existing fundamentals pipeline.
+
 Overview:
 - **Strategy fit** in the Overview main column (SSR'd, crawlable links): per
   strategy the status pill (triggered/setup/watch, or "not a candidate" for
