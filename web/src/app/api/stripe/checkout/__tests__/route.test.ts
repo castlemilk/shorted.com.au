@@ -57,8 +57,10 @@ describe("/api/stripe/checkout", () => {
       ...originalEnv,
       NEXTAUTH_URL: "https://shorted.com.au",
       STRIPE_PREMIUM_PRICE_ID: "price_premium",
+      STRIPE_PREMIUM_ANNUAL_PRICE_ID: "price_premium_annual",
       STRIPE_PRO_PRICE_ID: "price_legacy_pro",
       STRIPE_API_ACCESS_PRICE_ID: "price_api_access",
+      STRIPE_API_ACCESS_ANNUAL_PRICE_ID: "price_api_access_annual",
     };
 
     authMock.mockResolvedValue({
@@ -82,6 +84,15 @@ describe("/api/stripe/checkout", () => {
           unit_amount: 400,
           currency: "aud",
           recurring: { interval: "month" },
+        };
+      }
+      if (priceId === "price_premium_annual") {
+        return {
+          id: priceId,
+          active: true,
+          unit_amount: 3600,
+          currency: "aud",
+          recurring: { interval: "year" },
         };
       }
 
@@ -115,10 +126,32 @@ describe("/api/stripe/checkout", () => {
     expect(stripeMock.prices.retrieve).toHaveBeenCalledWith("price_premium");
     expect(stripeMock.checkout.sessions.create).toHaveBeenCalledWith(
       expect.objectContaining({
+        allow_promotion_codes: true,
+        adaptive_pricing: { enabled: true },
         line_items: [{ price: "price_premium", quantity: 1 }],
-        metadata: expect.objectContaining({ tier: "premium" }),
+        metadata: expect.objectContaining({ tier: "premium", interval: "month" }),
         subscription_data: expect.objectContaining({
-          metadata: expect.objectContaining({ tier: "premium" }),
+          metadata: expect.objectContaining({ tier: "premium", interval: "month" }),
+        }),
+      })
+    );
+  });
+
+  it("creates Premium Annual checkout with adaptive pricing and yearly metadata", async () => {
+    const response = await POST(
+      request({ tier: "premium", interval: "year" })
+    );
+
+    expect(response.status).toBe(200);
+    expect(stripeMock.prices.retrieve).toHaveBeenCalledWith("price_premium_annual");
+    expect(stripeMock.checkout.sessions.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        allow_promotion_codes: true,
+        adaptive_pricing: { enabled: true },
+        line_items: [{ price: "price_premium_annual", quantity: 1 }],
+        metadata: expect.objectContaining({ tier: "premium", interval: "year" }),
+        subscription_data: expect.objectContaining({
+          metadata: expect.objectContaining({ tier: "premium", interval: "year" }),
         }),
       })
     );
