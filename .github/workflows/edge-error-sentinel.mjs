@@ -101,21 +101,33 @@ export function isoSeconds(date) {
   return `${date.toISOString().slice(0, 19)}Z`;
 }
 
+// Frontend rows count end-user requests only. A Worker's Cache API lookup that
+// misses is logged as a 504 with requestSource "edgeWorkerCacheAPI" and no
+// user-agent; the Worker just sees `undefined` and carries on. The public map
+// document Worker (services/edge-worker/public-documents.js) checks its named
+// cache on every /housing/<state> request, so from 9 Dec its misses were
+// counted as failures: 2,752 of the 2,829 frontend 5xx in the 13 Dec run.
+// "eyeball" is the filter Cloudflare's own dashboard applies. The probe check
+// below stays unfiltered on purpose, because Early Hints probes are not
+// eyeball traffic either.
+export const FRONTEND_REQUEST_SOURCE = "eyeball";
+
 export function buildQuery() {
   const base = "datetime_geq:$since,datetime_leq:$until";
   const feHosts = JSON.stringify(FRONTEND_HOSTS);
+  const fe = `${base},requestSource:"${FRONTEND_REQUEST_SOURCE}",clientRequestHTTPHost_in:${feHosts}`;
   return (
     "query($zid:String!,$since:Time!,$until:Time!,$probeSince:Time!){viewer{zones(filter:{zoneTag:$zid}){" +
     // Frontend 5xx, broken down by user-agent so probes can be subtracted.
-    `frontend5xx:httpRequestsAdaptiveGroups(limit:200,filter:{${base},clientRequestHTTPHost_in:${feHosts},edgeResponseStatus_geq:500,edgeResponseStatus_leq:599},orderBy:[count_DESC])` +
+    `frontend5xx:httpRequestsAdaptiveGroups(limit:200,filter:{${fe},edgeResponseStatus_geq:500,edgeResponseStatus_leq:599},orderBy:[count_DESC])` +
     "{count dimensions{userAgent}}" +
     // Where the frontend 5xx land, so an alert names the failing pages
     // instead of only a rate. Reporting only: the alarm still uses the
     // user-agent rows above, which is where probes are subtracted.
-    `frontend5xxPaths:httpRequestsAdaptiveGroups(limit:${PATH_ROWS},filter:{${base},clientRequestHTTPHost_in:${feHosts},edgeResponseStatus_geq:500,edgeResponseStatus_leq:599},orderBy:[count_DESC])` +
+    `frontend5xxPaths:httpRequestsAdaptiveGroups(limit:${PATH_ROWS},filter:{${fe},edgeResponseStatus_geq:500,edgeResponseStatus_leq:599},orderBy:[count_DESC])` +
     "{count dimensions{clientRequestPath edgeResponseStatus}}" +
     // Frontend denominator.
-    `frontendAll:httpRequestsAdaptiveGroups(limit:1,filter:{${base},clientRequestHTTPHost_in:${feHosts}})` +
+    `frontendAll:httpRequestsAdaptiveGroups(limit:1,filter:{${fe}})` +
     "{count}" +
     // API, POST only, by status — numerator and denominator in one shot.
     `apiPost:httpRequestsAdaptiveGroups(limit:100,filter:{${base},clientRequestHTTPHost:"${API_HOST}",clientRequestHTTPMethodName:"POST"},orderBy:[count_DESC])` +

@@ -296,6 +296,24 @@ test("the probe check queries a shorter window than the error rates", () => {
   assert.match(buildQuery(), /probes:httpRequestsAdaptiveGroups\(limit:50,filter:\{datetime_geq:\$probeSince/);
 });
 
+test("frontend counts end-user requests only, so Worker cache misses are not failures", () => {
+  const q = buildQuery();
+  for (const alias of ["frontend5xx", "frontend5xxPaths", "frontendAll"]) {
+    const filter = q.match(new RegExp(`${alias}:httpRequestsAdaptiveGroups\\([^)]*filter:\\{([^}]*)\\}`))?.[1];
+    assert.ok(filter, `${alias} is in the query`);
+    assert.ok(
+      filter.includes('requestSource:"eyeball"'),
+      `${alias} must filter to eyeball traffic: a Cache API miss is logged as a 504 with requestSource edgeWorkerCacheAPI`,
+    );
+  }
+});
+
+test("the probe check still sees non-eyeball traffic", () => {
+  const probes = buildQuery().match(/probes:httpRequestsAdaptiveGroups\(limit:50,filter:\{([^}]*)\}/)?.[1];
+  assert.ok(probes);
+  assert.ok(!probes.includes("requestSource"), "Early Hints probes are not eyeball requests");
+});
+
 // ---------------------------------------------------------------------------
 // failing pages — the alert names where the 5xx land, not only the rate
 // ---------------------------------------------------------------------------
