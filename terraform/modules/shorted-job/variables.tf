@@ -157,3 +157,9 @@ variable "otel_metrics" {
     error_message = "Enabled metrics routing requires an HTTPS /v1/metrics endpoint without credentials/query and a dedicated Secret Manager header-secret ID; generic Grafana credentials must not be reused."
   }
 }
+
+variable "database_ca_secret" {
+  description = "Secret containing the public PostgreSQL root CA for a certificate-verified workload login."
+  type        = string
+  default     = null
+}

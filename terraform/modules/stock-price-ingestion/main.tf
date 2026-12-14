@@ -189,6 +189,8 @@ resource "google_cloud_scheduler_job" "daily_sync" {
   region           = var.scheduler_region
   project          = var.project_id
 
+  paused = var.schedules_paused
+
   retry_config {
     retry_count          = 3
     max_retry_duration   = "3600s"
@@ -223,6 +225,8 @@ resource "google_cloud_scheduler_job" "weekly_backfill" {
   attempt_deadline = "1800s"
   region           = var.scheduler_region
   project          = var.project_id
+
+  paused = var.schedules_paused
 
   retry_config {
     retry_count          = 2
