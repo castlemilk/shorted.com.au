@@ -259,7 +259,7 @@ export function PeerComparisonTable({
                           </Badge>
                         ) : (
                           <Link
-                            href={`/compare/${[subjectCodeUpper, stock.stockCode.toUpperCase()].sort().join("-vs-").toLowerCase()}`}
+                            href={`/compare/${[subjectCodeUpper, stock.stockCode.toUpperCase()].sort().join("-vs-")}`}
                             className="text-[10px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
                           >
                             Compare

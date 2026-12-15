@@ -49,7 +49,7 @@ describe("ThemesIndexPage", () => {
   it("renders a card for every theme in the registry, linked to its page", async () => {
     render(await ThemesIndexPage());
 
-    expect(themes).toHaveLength(10);
+    expect(themes).toHaveLength(15);
     for (const theme of themes) {
       expect(screen.getByRole("heading", { name: theme.h1 })).toBeInTheDocument();
       expect(screen.getByText(theme.dek)).toBeInTheDocument();

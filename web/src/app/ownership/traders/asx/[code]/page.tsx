@@ -50,14 +50,14 @@ const read = cache(async (code: string) => {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const code = (await params).code.toUpperCase();
-  const trades = await read(code);
+  await read(code);
+  // Canonicalise to `/insider-trading/[code]` so director-disclosure queries
+  // consolidate onto one primary URL instead of cannibalising each other.
   return {
     title: `${code} director disclosures by name`,
     description: `Browse director interest changes for ASX:${code} and open the original company filings.`,
-    alternates: { canonical: `https://shorted.com.au${directorHref(code)}` },
-    ...(trades.some(isNamedDirectorTrade)
-      ? {}
-      : { robots: { index: false, follow: true } }),
+    alternates: { canonical: `https://shorted.com.au/insider-trading/${code}` },
+    robots: { index: false, follow: true },
   };
 }
 

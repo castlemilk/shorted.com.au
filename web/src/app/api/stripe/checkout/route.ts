@@ -5,7 +5,9 @@ import { stripe } from "~/lib/stripe";
 import { auth } from "~/server/auth";
 import { rateLimit } from "~/@/lib/rate-limit";
 import { recordProductEvent } from "~/@/lib/product-events";
+import { routeGroupFromPath } from "~/@/lib/analytics-events";
 import {
+  normalizeBillingInterval,
   resolveCheckoutPriceId,
   validateCheckoutPriceForTier,
 } from "~/lib/stripe-plans";
@@ -124,6 +126,42 @@ async function bestLiveSubscription(customerId: string): Promise<Stripe.Subscrip
  */
 const CHECKOUT_SESSION_LIFETIME_SECONDS = 31 * 60;
 
+function sanitizeAttributionTag(value: unknown, fallback: string): string {
+  if (typeof value !== "string") return fallback;
+  const cleaned = value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_.:-]+/g, "_")
+    .slice(0, 48);
+  return cleaned || fallback;
+}
+
+/**
+ * Only allow same-origin relative return paths (no protocol, no `//`, no CR/LF).
+ * Falls back to `/pricing`.
+ */
+function sanitizeReturnUrl(value: unknown): string {
+  if (typeof value !== "string") return "/pricing";
+  const trimmed = value.trim();
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.length > 240 ||
+    /[\r\n\\]/.test(trimmed)
+  ) {
+    return "/pricing";
+  }
+  return trimmed;
+}
+
+function appendCanceledParam(path: string): string {
+  const [pathname, query = ""] = path.split("?");
+  const params = new URLSearchParams(query);
+  params.set("canceled", "true");
+  params.delete("checkout");
+  return `${pathname}?${params.toString()}`;
+}
+
 export async function POST(request: NextRequest) {
   const started = Date.now();
   let tier = "premium";
@@ -144,15 +182,35 @@ export async function POST(request: NextRequest) {
     }
 
     // Look up the price ID server-side; price IDs are never trusted from clients.
-    const body = (await request.json().catch(() => ({}))) as { tier?: unknown };
-    const priceResolution = resolveCheckoutPriceId(body.tier);
+    const body = (await request.json().catch(() => ({}))) as {
+      tier?: unknown;
+      interval?: unknown;
+      source?: unknown;
+      feature?: unknown;
+      returnUrl?: unknown;
+    };
+    const billingInterval = normalizeBillingInterval(body.interval) ?? "month";
+    const priceResolution = resolveCheckoutPriceId(
+      body.tier,
+      process.env,
+      body.interval,
+    );
     tier = priceResolution.tier;
+    const checkoutSource = sanitizeAttributionTag(body.source, "pricing");
+    const checkoutFeature = sanitizeAttributionTag(body.feature, "general");
+    const safeReturnUrl = sanitizeReturnUrl(body.returnUrl);
+    const checkoutRouteGroup = routeGroupFromPath(safeReturnUrl);
 
     recordProductEvent({
       feature: "payment",
       action: "checkout_create",
       status: "attempt",
-      properties: { tier },
+      properties: {
+        tier,
+        source: checkoutSource,
+        gate_feature: checkoutFeature,
+        route_group: checkoutRouteGroup,
+      },
     });
 
     const rateLimitResult = await rateLimit(request, {
@@ -191,7 +249,8 @@ export async function POST(request: NextRequest) {
     const stripePrice = await stripe.prices.retrieve(priceId);
     const priceValidation = validateCheckoutPriceForTier(
       priceResolution.tier,
-      stripePrice
+      stripePrice,
+      billingInterval
     );
     if (!priceValidation.ok) {
       recordProductEvent({
@@ -268,11 +327,22 @@ export async function POST(request: NextRequest) {
     // Determine the base URL for redirects
     const baseUrl = process.env.NEXTAUTH_URL ?? "https://shorted.com.au";
 
+    const successParams = new URLSearchParams({
+      tier: priceResolution.tier,
+      ...(billingInterval === "year" ? { interval: "year" } : {}),
+    });
+    if (safeReturnUrl !== "/pricing") {
+      successParams.set("returnUrl", safeReturnUrl);
+    }
+    const successUrl = `${baseUrl}/subscribe/success?${successParams.toString()}&session_id={CHECKOUT_SESSION_ID}`;
+    const cancelUrl = `${baseUrl}${appendCanceledParam(safeReturnUrl)}`;
+
     // Create Stripe checkout session. It reuses only the caller's own customer. With
     // none, Stripe takes the email for a new customer.
     const checkoutSession = await stripe.checkout.sessions.create({
       mode: "subscription",
       payment_method_types: ["card"],
+      allow_promotion_codes: true,
       customer: ownCustomerId ?? undefined,
       customer_email: ownCustomerId ? undefined : session.user.email,
       client_reference_id: session.user.id,
@@ -280,6 +350,10 @@ export async function POST(request: NextRequest) {
         userId: session.user.id,
         userEmail: session.user.email,
         tier,
+        interval: billingInterval,
+        source: checkoutSource,
+        feature: checkoutFeature,
+        routeGroup: checkoutRouteGroup,
       },
       line_items: [
         {
@@ -291,13 +365,17 @@ export async function POST(request: NextRequest) {
       // `tier` tells the success page which plan's list to show while the webhook
       // is still on its way. It is display only: the page reads the account's own
       // subscription first, and no feature reads this parameter.
-      success_url: `${baseUrl}/subscribe/success?tier=${priceResolution.tier}&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${baseUrl}/pricing?canceled=true`,
+      success_url: successUrl,
+      cancel_url: cancelUrl,
       subscription_data: {
         metadata: {
           userId: session.user.id,
           userEmail: session.user.email,
           tier,
+          interval: billingInterval,
+          source: checkoutSource,
+          feature: checkoutFeature,
+          routeGroup: checkoutRouteGroup,
         },
       },
     });
@@ -308,6 +386,9 @@ export async function POST(request: NextRequest) {
       status: "success",
       properties: {
         tier,
+        source: checkoutSource,
+        gate_feature: checkoutFeature,
+        route_group: checkoutRouteGroup,
         duration_ms: Date.now() - started,
       },
     });

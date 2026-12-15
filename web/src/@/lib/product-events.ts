@@ -31,15 +31,18 @@ const ALLOWED_PROPERTY_KEYS = new Set([
   "event_type",
   "error_name",
   "error_type",
+  "gate_feature",
   // Which limit a `rate_limited` event tripped. Deliberately added to the
   // allow-list with a closed value set (see LIMIT_KINDS): it is the join key
   // between the web `product_event` stream and the edge rate-limit events, and
   // it is what separates "a burst that healed itself" from "an exhausted
   // quota" — the second is the upgrade moment, the first is noise.
   "limit_kind",
+  "outcome",
   "query_length_bucket",
   "result_count_bucket",
   "route_group",
+  "source",
   "tier",
 ]);
 
@@ -140,6 +143,9 @@ function sanitizeProductEventProperty(
     case "event_type":
     case "error_name":
     case "error_type":
+    case "gate_feature":
+    case "outcome":
+    case "source":
       return typeof value === "string" ? normalizeLabel(value, "unknown").slice(0, 80) : undefined;
     case "limit_kind":
       return typeof value === "string" &&

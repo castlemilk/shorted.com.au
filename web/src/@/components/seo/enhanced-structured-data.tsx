@@ -260,7 +260,7 @@ export function EnhancedOrganizationSchema() {
     // (Service/CreativeWork props respectively). ASIC provenance lives on the
     // Dataset schema where it belongs. GitHub sameAs removed: github.com/shorted
     // is not our account, and a wrong sameAs harms entity reconciliation.
-    sameAs: [siteConfig.links.twitter],
+    sameAs: [siteConfig.links.twitter, siteConfig.links.youtube],
     contactPoint: {
       "@type": "ContactPoint",
       email: siteConfig.contact.email,
@@ -320,7 +320,7 @@ export function EnhancedWebSiteSchema() {
         "@type": "SearchAction",
         target: {
           "@type": "EntryPoint",
-          urlTemplate: `${siteConfig.url}/stocks?q={search_term_string}`,
+          urlTemplate: `${siteConfig.url}/search?q={search_term_string}`,
         },
         "query-input": "required name=search_term_string",
       },

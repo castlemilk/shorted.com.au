@@ -2,8 +2,8 @@
   "schema_version": "v1",
   "name_for_human": "Shorted - Australian Market, Housing & Political Data",
   "name_for_model": "shorted_australian_market_data",
-  "description_for_human": "Track ASX short selling positions, Australian house prices and suburb metrics, ABS/RBA economic series, and the federal register of members' and senators' interests.",
-  "description_for_model": "Shorted.com.au publishes four Australian datasets through one public API. (1) ASIC short positions for every ASX-listed security: current short interest percentages, full daily history since 2010, industry treemaps, screeners and weekly/monthly/yearly reports. ASIC data carries a T+4 trading day delay. (2) Australian housing: ABS/RBA house price indices, per-suburb median prices, sales volumes, Census demographics, electoral and crime overlays, and residential price-drop tracking. (3) Economic series by state: ABS and RBA indicators covering CPI, labour force, trade, state final demand, building approvals, retail turnover, government finance, petroleum and population. (4) The federal register of members' and senators' interests: what politicians have declared they hold (shareholdings, property, memberships, gifts) - what is held, never how much. Every endpoint is a Connect-RPC method: call it with an HTTP POST to https://api.shorted.com.au/<package>.<Service>/<Method>, a JSON request body, Content-Type: application/json, and the Connect-Protocol-Version: 1 header. The full machine-readable description of every endpoint is at https://shorted.com.au/openapi.json (YAML twin at https://shorted.com.au/openapi.yaml); a JavaScript-free markdown reference with worked examples is at https://shorted.com.au/docs/api.md. Public endpoints work without authentication at the anonymous tier; a bearer token raises the rate limits. Note that the edge rejects requests whose User-Agent starts with 'curl/' - send any other identifying User-Agent.",
+  "description_for_human": "Track ASX short selling positions, institutional & notable investor ownership, Australian house prices, ABS/RBA economic series, and the federal register of members' and senators' interests.",
+  "description_for_model": "Shorted.com.au publishes five Australian datasets through one public API and MCP server. (1) ASIC short positions for every ASX-listed security: current short interest percentages, full daily history since 2010, industry treemaps, screeners, strategies/backtester, pulse/divergence signals, calculators and weekly/monthly/yearly reports. ASIC data carries a T+4 trading day delay. (2) Who Owns the ASX: ASX substantial holding notices (Forms 603, 604 and 605), ETF and super fund holdings files, Appendix 3Y director trades, and notable Australian & global investor profiles. (3) Australian housing: ABS/RBA house price indices, per-suburb median prices, sales volumes, Census demographics, electoral and crime overlays, and residential price-drop tracking. (4) Economic series by state: ABS and RBA indicators covering CPI, labour force, trade, state final demand, building approvals, retail turnover, government finance, petroleum and population. (5) The federal register of members' and senators' interests: what politicians have declared they hold (shareholdings, property, memberships, gifts) - what is held, never how much. Every endpoint is a Connect-RPC method: call it with an HTTP POST to https://api.shorted.com.au/<package>.<Service>/<Method>, a JSON request body, Content-Type: application/json, and the Connect-Protocol-Version: 1 header. The full machine-readable description of every endpoint is at https://shorted.com.au/openapi.json (YAML twin at https://shorted.com.au/openapi.yaml); a JavaScript-free markdown reference with worked examples is at https://shorted.com.au/docs/api.md. Public endpoints work without authentication at the anonymous tier; a bearer token raises the rate limits. Note that the edge rejects requests whose User-Agent starts with 'curl/' - send any other identifying User-Agent.",
   "auth": {
     "type": "none"
   },
@@ -29,6 +29,16 @@
     "top_shorts": "https://shorted.com.au/top",
     "industry_analysis": "https://shorted.com.au/industry",
     "weekly_reports": "https://shorted.com.au/reports",
+    "pulse": "https://shorted.com.au/pulse",
+    "divergence_signals": "https://shorted.com.au/pulse/divergence",
+    "weekly_digest": "https://shorted.com.au/pulse/digest",
+    "calculators": "https://shorted.com.au/calculators",
+    "strategies": "https://shorted.com.au/strategies",
+    "short_backtester": "https://shorted.com.au/strategies/short-backtest",
+    "templates": "https://shorted.com.au/templates",
+    "themes": "https://shorted.com.au/themes",
+    "ownership": "https://shorted.com.au/ownership",
+    "australian_investors": "https://shorted.com.au/ownership/traders/australia",
     "housing": "https://shorted.com.au/housing",
     "economy": "https://shorted.com.au/economy",
     "politicians": "https://shorted.com.au/politicians",
@@ -44,6 +54,12 @@
       "data_lag": "T+4 trading days",
       "coverage": "All ASX-listed securities",
       "historical_range": "2010 to present"
+    },
+    {
+      "name": "ASX Announcements (Forms 603/604/605 & Appendix 3Y) and Institutional Fund Holdings",
+      "url": "https://www.asx.com.au",
+      "covers": "Substantial holding notices, ETF/super fund holdings files, director trades, and notable investor ownership profiles",
+      "update_frequency": "daily"
     },
     {
       "name": "ABS (Australian Bureau of Statistics) and RBA (Reserve Bank of Australia)",

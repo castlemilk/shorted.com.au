@@ -146,7 +146,8 @@ export function tierForPlan(plan: ShortedPlan): SubscriptionTier {
  * still maps to premium.
  */
 function configuredPriceIds(tier: CheckoutTier): string[] {
-  return CHECKOUT_PLAN_CONFIG[tier].priceEnvNames
+  const cfg = CHECKOUT_PLAN_CONFIG[tier];
+  return [...cfg.priceEnvNames, ...cfg.annualPriceEnvNames]
     .map((name) => process.env[name]?.trim())
     .filter((value): value is string => Boolean(value));
 }

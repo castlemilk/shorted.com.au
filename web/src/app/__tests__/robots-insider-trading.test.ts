@@ -42,9 +42,23 @@ const NOINDEX = {
 };
 
 describe("insider-trading page metadata", () => {
-  beforeEach(() => mockGetStock.mockReset());
+  beforeEach(() => {
+    mockGetStock.mockReset();
+    mockGetDirectorTrades.mockReset();
+    mockGetDirectorTrades.mockResolvedValue({
+      trades: [
+        {
+          id: "t1",
+          stockCode: "BHP",
+          directorName: "Director A",
+          tradeType: "buy",
+          tradeDate: "2026-10-01",
+        },
+      ],
+    });
+  });
 
-  it("sets no robots key for an indexable stock", async () => {
+  it("sets no robots key for an indexable stock with trades", async () => {
     mockGetStock.mockResolvedValue({
       name: "BHP GROUP LIMITED ORDINARY",
       industry: "Materials",
@@ -53,6 +67,17 @@ describe("insider-trading page metadata", () => {
     const meta = await generateMetadata({ params });
     expect(Object.keys(meta)).not.toContain("robots");
     expect(mockGetStock).toHaveBeenCalledWith("BHP");
+  });
+
+  it("noindexes an indexable stock that has zero director trades", async () => {
+    mockGetStock.mockResolvedValue({
+      name: "BHP GROUP LIMITED ORDINARY",
+      industry: "Materials",
+      percentageShorted: 1.2,
+    });
+    mockGetDirectorTrades.mockResolvedValueOnce({ trades: [] });
+    const meta = await generateMetadata({ params });
+    expect(meta.robots).toEqual(NOINDEX);
   });
 
   it("noindexes a thin stub, and still follows its links", async () => {

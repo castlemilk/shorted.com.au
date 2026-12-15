@@ -31,16 +31,23 @@ interface FooterLink {
 
 const productLinks: FooterLink[] = [
   { title: "Top Shorted", href: "/top" },
+  { title: "Battlegrounds", href: "/battlegrounds" },
+  { title: "Market Pulse", href: "/pulse" },
+  { title: "Weekly Digest", href: "/pulse/digest" },
+  { title: "Calculators", href: "/calculators" },
+  { title: "Short Backtester", href: "/strategies/short-backtest" },
+  { title: "ASX Stock Picker", href: "/strategies" },
+  { title: "Who Owns the ASX", href: "/ownership" },
+  { title: "Australian Investors", href: "/ownership/traders/australia" },
   { title: "Industry Intelligence", href: "/industry-intelligence" },
   { title: "Dashboard", href: "/dashboards", requiresAuth: true },
   { title: "Portfolio", href: "/portfolio", requiresAuth: true },
-  { title: "Industry Heatmap", href: "/top#treemap" },
+  { title: "Templates", href: "/templates" },
+  { title: "Thematic Baskets", href: "/themes" },
   { title: "Reports", href: "/reports" },
   { title: "Market Snapshots", href: "/market" },
-  { title: "Company Directory", href: "/directory" },
-  { title: "Short Selling Statistics", href: "/statistics" },
   { title: "Short Interest Scans", href: "/scans" },
-  { title: "ASX Stock Picker", href: "/strategies" },
+  { title: "Short Selling Statistics", href: "/statistics" },
 ];
 
 const resourceLinks: FooterLink[] = [
@@ -50,6 +57,8 @@ const resourceLinks: FooterLink[] = [
   { title: "Glossary", href: "/glossary" },
   { title: "FAQ", href: "/faq" },
   { title: "Compare Stocks", href: "/compare" },
+  { title: "Insider Trading", href: "/insider-trading" },
+  { title: "Company Directory", href: "/directory" },
   { title: "Seasonality", href: "/seasonality" },
   { title: "About & Founder", href: "/about" },
   { title: "Pricing", href: "/pricing" },

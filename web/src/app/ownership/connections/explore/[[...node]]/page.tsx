@@ -141,11 +141,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       alternates: { canonical: "https://shorted.com.au" + GRAPH_PATH },
     };
   const { focus } = await read(params);
+  // Arbitrary per-stock holder strings (`account` nodes) are unbounded and thin;
+  // keep them browsable and followed without flooding the search index.
   return {
     title: focus.name + " ownership graph",
     alternates: {
       canonical: "https://shorted.com.au" + graphHref(focus.kind, focus.id),
     },
+    ...(focus.kind === "account"
+      ? { robots: { index: false, follow: true } }
+      : {}),
   };
 }
 

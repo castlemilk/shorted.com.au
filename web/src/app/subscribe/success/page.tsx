@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/@/c
 import { PLANS } from "~/@/config/pricing";
 import { getSubscriptionStatus } from "~/app/actions/subscription";
 import { VerifyEmailNotice } from "./verify-email-notice";
+import { PurchaseTracker } from "./purchase-tracker";
 import { resolveSuccessPlan, type PaidPlanKey, type SuccessPlan } from "./success-plan";
 
 /**
@@ -101,14 +102,44 @@ function PlanActions({ plan }: { plan: PaidPlanKey | null }) {
   );
 }
 
+function pickParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function safeReturnHref(value: string | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.length > 240 ||
+    /[\r\n\\]/.test(trimmed)
+  ) {
+    return null;
+  }
+  return trimmed;
+}
+
 async function SuccessContent({ searchParams }: { searchParams: SearchParams }) {
   const [params, subscription] = await Promise.all([searchParams, readSubscription()]);
   const success = resolveSuccessPlan(subscription, params.tier);
   const plan = success?.plan ?? null;
+  const sessionId = pickParam(params.session_id);
+  const billingInterval =
+    pickParam(params.interval) === "year" ? "year" : "month";
+  const returnHref = safeReturnHref(pickParam(params.returnUrl));
   const { title, description } = heading(success);
 
   return (
     <div className="container max-w-2xl py-20">
+      {plan && (
+        <PurchaseTracker
+          plan={plan}
+          interval={billingInterval}
+          confirmed={Boolean(success?.confirmed)}
+          sessionId={sessionId}
+        />
+      )}
       <Card className="border-primary/30">
         <CardHeader className="text-center pb-2">
           <div className="mx-auto mb-4">
@@ -136,6 +167,14 @@ async function SuccessContent({ searchParams }: { searchParams: SearchParams }) 
           {plan === "premium" && <VerifyEmailNotice />}
 
           <div className="flex flex-col gap-3">
+            {returnHref && (
+              <Button asChild className="w-full">
+                <Link href={returnHref} prefetch={false} className="flex items-center justify-center gap-2">
+                  Continue where you left off
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Button>
+            )}
             <PlanActions plan={plan} />
             <Button asChild variant="outline" className="w-full">
               <Link href="/" prefetch={false}>Return to Home</Link>
@@ -144,7 +183,9 @@ async function SuccessContent({ searchParams }: { searchParams: SearchParams }) 
 
           {plan && (
             <p className="text-xs text-center text-muted-foreground">
-              Your subscription renews each month until you cancel. You can{" "}
+              Your subscription renews each{" "}
+              {billingInterval === "year" ? "year" : "month"} until you cancel.
+              You can{" "}
               {/* A route handler that redirects to Stripe, so a plain anchor. */}
               <a href="/billing/portal" className="underline underline-offset-4">
                 manage or cancel it

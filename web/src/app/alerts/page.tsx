@@ -43,7 +43,9 @@ export default async function AlertsPage({
   searchParams?: Promise<{
     industry?: string | string[];
     stock?: string | string[];
+    code?: string | string[];
     threshold?: string | string[];
+    shortPct?: string | string[];
     condition?: string | string[];
     cadence?: string | string[];
   }>;
@@ -51,8 +53,9 @@ export default async function AlertsPage({
   const query = await searchParams;
   const pick = (v?: string | string[]) => (Array.isArray(v) ? v[0] : v);
   const industry = pick(query?.industry);
-  const stock = pick(query?.stock);
-  const threshold = pick(query?.threshold);
+  // Accept `?code=` and `?shortPct=` as backwards-compatible aliases for `?stock=` / `?threshold=`.
+  const stock = pick(query?.stock) ?? pick(query?.code);
+  const threshold = pick(query?.threshold) ?? pick(query?.shortPct);
   const condition = pick(query?.condition);
   const cadence = pick(query?.cadence);
   const industryNames = await loadIndustryNames();

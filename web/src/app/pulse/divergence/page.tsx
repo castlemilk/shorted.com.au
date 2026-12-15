@@ -3,8 +3,12 @@ import Link from "next/link";
 import { siteConfig } from "~/@/config/site";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
-import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
+import {
+  BreadcrumbListSchema,
+  DatasetStructuredData,
+} from "~/@/components/seo/enhanced-structured-data";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { eyebrow, lede, pageTitle } from "~/@/lib/typography";
 import { cn } from "~/@/lib/utils";
 import { getTopPageData } from "~/app/actions/top/getTopPageData";
@@ -43,6 +47,13 @@ export const metadata: Metadata = {
     siteName: siteConfig.name,
     type: "website",
     locale: "en_AU",
+  },
+  twitter: {
+    site: "@shorted___",
+    creator: "@shorted___",
+    card: "summary_large_image",
+    title: `${TITLE} | ${siteConfig.name}`,
+    description: DESCRIPTION,
   },
   alternates: {
     canonical: PAGE_URL,
@@ -193,9 +204,18 @@ export default async function DivergenceSignalsPage() {
   return (
     <DashboardLayout>
       <BreadcrumbListSchema items={breadcrumbs} />
+      <DatasetStructuredData
+        datasetInfo={{
+          name: TITLE,
+          description: DESCRIPTION,
+          url: PAGE_URL,
+          dateModified: summary.shortAsOf ?? undefined,
+        }}
+      />
       <LLMMeta
         title={TITLE}
         description={DESCRIPTION}
+        url={PAGE_URL}
         keywords={[
           "ASX short divergence",
           "substantial holder notices",
@@ -237,6 +257,8 @@ export default async function DivergenceSignalsPage() {
         </header>
 
         <DivergenceExplorer summary={summary} />
+
+        <DigestSubscribeStrip context="divergence" />
       </div>
     </DashboardLayout>
   );

@@ -19,6 +19,7 @@ import {
   BreadcrumbListSchema,
 } from "~/@/components/seo/enhanced-structured-data";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { cn } from "~/@/lib/utils";
 import { formatCompanyName } from "~/@/lib/company-name";
 import {
@@ -341,6 +342,8 @@ export default async function MarketDatePage({ params }: PageProps) {
             <div />
           )}
         </section>
+
+        <DigestSubscribeStrip context="market" />
       </div>
     </DashboardLayout>
   );

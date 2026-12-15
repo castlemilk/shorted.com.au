@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "~/@/components/ui/card";
@@ -8,6 +8,11 @@ import { ShortSqueezeSimulatorCard } from "~/@/components/shorts/squeeze-simulat
 import { ReverseDcfCard } from "~/@/components/valuation/reverse-dcf-card";
 import { PortfolioStressCard } from "~/@/components/valuation/portfolio-stress-card";
 import { DislocationMatrixCard } from "~/@/components/valuation/dislocation-matrix-card";
+import {
+  FunnelGatePrompt,
+  UsageMeterPill,
+} from "~/@/components/funnel/funnel-gate-prompt";
+import { useFeatureGate } from "~/@/hooks/use-feature-gate";
 import {
   DEFAULT_EQUITY_RISK_PREMIUM_PCT,
   DEFAULT_TERMINAL_GROWTH_PCT,
@@ -23,12 +28,14 @@ export function CalculatorsClient({
   portfolioReferences = [],
   portfolioAsOf = null,
   dislocationStocks = [],
+  defaultTab = "squeeze",
 }: {
   rbaRatePct: number;
   rbaAsOf: string | null;
   portfolioReferences?: readonly PortfolioStockReference[];
   portfolioAsOf?: string | null;
   dislocationStocks?: readonly DislocationInputStock[];
+  defaultTab?: "squeeze" | "dcf" | "portfolio" | "dislocation";
 }) {
   const searchParams = useSearchParams();
   const rawTab = searchParams.get("tab");
@@ -39,7 +46,9 @@ export function CalculatorsClient({
         ? "portfolio"
         : rawTab === "dislocation"
           ? "dislocation"
-          : "squeeze";
+          : rawTab === "squeeze"
+            ? "squeeze"
+            : defaultTab;
   const initialHoldingsQuery = searchParams.get("h");
   const initialCode = (searchParams.get("code") ?? "ASX")
     .trim()
@@ -48,6 +57,7 @@ export function CalculatorsClient({
 
   // Squeeze calculator inputs
   const [ticker, setTicker] = useState(initialCode);
+  const [tickerDraft, setTickerDraft] = useState(initialCode);
   const [sharesShortM, setSharesShortM] = useState(80);
   const [advM, setAdvM] = useState(8);
   const [priceAud, setPriceAud] = useState(3.5);
@@ -55,10 +65,37 @@ export function CalculatorsClient({
 
   // Reverse-DCF calculator inputs
   const [dcfTicker, setDcfTicker] = useState(initialCode);
+  const [dcfTickerDraft, setDcfTickerDraft] = useState(initialCode);
   const [dcfMarketCapM, setDcfMarketCapM] = useState(2500);
   const [dcfNetDebtM, setDcfNetDebtM] = useState(150);
   const [dcfFcfM, setDcfFcfM] = useState(140);
   const [dcfSharesM, setDcfSharesM] = useState(250);
+
+  // Meter custom ticker runs across Squeeze & Reverse-DCF tabs (anonymous 3 -> sign-in 10 -> Premium unlimited).
+  const tickerGate = useFeatureGate("calculator_ticker");
+  const seenTickersRef = useRef<Set<string>>(new Set([initialCode]));
+
+  const commitTicker = (raw: string, target: "squeeze" | "dcf") => {
+    const cleaned = raw.trim().toUpperCase().slice(0, 4) || "ASX";
+    const apply = () => {
+      if (target === "squeeze") {
+        setTicker(cleaned);
+        setTickerDraft(cleaned);
+      } else {
+        setDcfTicker(cleaned);
+        setDcfTickerDraft(cleaned);
+      }
+    };
+    if (seenTickersRef.current.has(cleaned)) {
+      apply();
+      return;
+    }
+    if (!tickerGate.attemptUse()) {
+      return;
+    }
+    seenTickersRef.current.add(cleaned);
+    apply();
+  };
 
   const defaultWaccPct = Number(
     Math.min(15, Math.max(7, rbaRatePct + DEFAULT_EQUITY_RISK_PREMIUM_PCT)).toFixed(2),
@@ -128,16 +165,26 @@ export function CalculatorsClient({
 
       <TabsContent value="squeeze" className="space-y-4">
         <Card>
-          <CardHeader className="pb-3">
+          <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
             <CardTitle className="text-base">Position &amp; Liquidity Inputs</CardTitle>
+            <UsageMeterPill usage={tickerGate.usage} />
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-4 sm:grid-cols-5 text-xs">
             <label className="space-y-1">
               <span className="text-muted-foreground">ASX Ticker</span>
               <input
                 type="text"
-                value={ticker}
-                onChange={(e) => setTicker(e.target.value.toUpperCase().slice(0, 4))}
+                value={tickerDraft}
+                onChange={(e) =>
+                  setTickerDraft(e.target.value.toUpperCase().slice(0, 4))
+                }
+                onBlur={() => commitTicker(tickerDraft, "squeeze")}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    commitTicker(tickerDraft, "squeeze");
+                  }
+                }}
                 className="h-9 w-full rounded-md border bg-background px-2.5 font-mono uppercase"
               />
             </label>
@@ -189,6 +236,16 @@ export function CalculatorsClient({
           </CardContent>
         </Card>
 
+        {tickerGate.blockedGate && (
+          <FunnelGatePrompt
+            feature="calculator_ticker"
+            gate={tickerGate.blockedGate}
+            used={tickerGate.usage.used}
+            limit={tickerGate.usage.limit}
+            onDismiss={tickerGate.dismissGate}
+          />
+        )}
+
         <ShortSqueezeSimulatorCard
           stockCode={ticker || "ASX"}
           reportedShortPositions={sharesShortM * 1e6}
@@ -201,16 +258,26 @@ export function CalculatorsClient({
 
       <TabsContent value="dcf" className="space-y-4">
         <Card>
-          <CardHeader className="pb-3">
+          <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
             <CardTitle className="text-base">Company Financial Inputs (AUD)</CardTitle>
+            <UsageMeterPill usage={tickerGate.usage} />
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-4 sm:grid-cols-5 text-xs">
             <label className="space-y-1">
               <span className="text-muted-foreground">ASX Ticker</span>
               <input
                 type="text"
-                value={dcfTicker}
-                onChange={(e) => setDcfTicker(e.target.value.toUpperCase().slice(0, 4))}
+                value={dcfTickerDraft}
+                onChange={(e) =>
+                  setDcfTickerDraft(e.target.value.toUpperCase().slice(0, 4))
+                }
+                onBlur={() => commitTicker(dcfTickerDraft, "dcf")}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    commitTicker(dcfTickerDraft, "dcf");
+                  }
+                }}
                 className="h-9 w-full rounded-md border bg-background px-2.5 font-mono uppercase"
               />
             </label>
@@ -259,6 +326,16 @@ export function CalculatorsClient({
             </label>
           </CardContent>
         </Card>
+
+        {tickerGate.blockedGate && (
+          <FunnelGatePrompt
+            feature="calculator_ticker"
+            gate={tickerGate.blockedGate}
+            used={tickerGate.usage.used}
+            limit={tickerGate.usage.limit}
+            onDismiss={tickerGate.dismissGate}
+          />
+        )}
 
         <ReverseDcfCard seed={dcfSeed} hideCalculatorLink />
       </TabsContent>

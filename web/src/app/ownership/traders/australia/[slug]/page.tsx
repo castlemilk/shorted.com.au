@@ -11,8 +11,10 @@ import {
 } from "~/@/components/ownership/traders/annual-ranks";
 import { AnnualInterests } from "~/@/components/ownership/traders/annual-interests";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { FilingHistory } from "~/@/components/ownership/traders/filing-history";
 import { FollowInvestor } from "~/@/components/ownership/traders/investor-follow";
+import { CopyProfileLink } from "~/@/components/ownership/traders/copy-profile-link";
 import { TraderPublicAccounts } from "~/@/components/ownership/traders/trader-public-accounts";
 import {
   InvestorPhotoCredit,
@@ -120,6 +122,7 @@ export default async function AustralianInvestorPage({ params }: Props) {
             <Network className="size-3.5" aria-hidden="true" />
             Ownership graph
           </Link>
+          <CopyProfileLink path={investorHref(person.slug)} name={person.name} />
           <FollowInvestor showInbox slug={person.slug} name={person.name} />
         </InvestorProfileHeader>
         <div
@@ -178,6 +181,23 @@ export default async function AustralianInvestorPage({ params }: Props) {
                           {filing.code}
                           {company && ` · ${company}`}
                         </Link>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                          <Link
+                            href={`/shorts/${filing.code}`}
+                            prefetch={false}
+                            className="hover:text-foreground hover:underline"
+                          >
+                            Short interest
+                          </Link>
+                          <span aria-hidden>·</span>
+                          <Link
+                            href={`/insider-trading/${filing.code}`}
+                            prefetch={false}
+                            className="hover:text-foreground hover:underline"
+                          >
+                            Director trades
+                          </Link>
+                        </div>
                         <p className="my-0.5 text-pretty break-words text-xs text-muted-foreground">
                           {current?.name ?? filing.filedName}
                         </p>
@@ -403,6 +423,10 @@ export default async function AustralianInvestorPage({ params }: Props) {
             </aside>
           )}
         </div>
+        <DigestSubscribeStrip
+          context="traders"
+          stockCode={registers[0]?.filing.code}
+        />
       </div>
     </DashboardLayout>
   );

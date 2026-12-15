@@ -120,9 +120,8 @@ describe("/shorts/[stockCode]/news", () => {
         (script) => JSON.parse(script.textContent ?? "{}") as { "@type": string; about?: { name?: string } },
       );
       const itemList = schemas.find((s) => s["@type"] === "ItemList");
-      const newsArticle = schemas.find((s) => s["@type"] === "NewsArticle");
       expect(itemList?.about?.name).toBe("BHP Group");
-      expect(newsArticle?.about?.name).toBe("BHP Group");
+      expect(schemas.find((s) => s["@type"] === "NewsArticle")).toBeUndefined();
       expect(JSON.stringify(schemas)).not.toContain("ORDINARY");
     });
 
@@ -189,14 +188,11 @@ describe("/shorts/[stockCode]/news", () => {
     expect(screen.getByRole("region", { name: "Events" })).toContainElement(screen.getByTestId("event-timeline"));
   });
 
-  it("keeps the ItemList and NewsArticle schema", async () => {
+  it("emits ItemList schema without invalid off-site NewsArticle schema", async () => {
     const { container } = render(await Page(params("bhp")));
     const scripts = Array.from(container.querySelectorAll('script[type="application/ld+json"]'));
-    // One ItemList, then one NewsArticle per article (the breadcrumb schema is
-    // its own component).
-    expect(scripts).toHaveLength(1 + 3);
+    expect(scripts).toHaveLength(1);
     expect(JSON.parse(scripts[0]!.textContent ?? "{}")["@type"]).toBe("ItemList");
-    expect(JSON.parse(scripts[1]!.textContent ?? "{}")["@type"]).toBe("NewsArticle");
   });
 
   it("emits breadcrumb structured data under /stocks with the tab as the last item, labelled by the tab registry", async () => {
@@ -247,6 +243,12 @@ describe("/shorts/[stockCode]/news", () => {
       const md = await generateMetadata(params("tny"));
       expect(md.robots).toMatchObject({ index: false, follow: true });
       expect(socialCards(md).openGraph?.[0]?.url).toBe(`${siteConfig.url}/shorts/TNY/opengraph-image?p=0.01`);
+    });
+
+    it("noindexes a news tab with zero articles", async () => {
+      mockGetStockNews.mockResolvedValue({ articles: [] });
+      const md = await generateMetadata(params("bhp"));
+      expect(md.robots).toMatchObject({ index: false, follow: true });
     });
 
     it("fails open on a transient read: default robots and the default card version", async () => {

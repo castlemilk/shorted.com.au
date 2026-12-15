@@ -98,21 +98,27 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const missing = { title: "Stock not found", robots: NOINDEX };
   if (!INSIDER_CODE_PATTERN.test(code)) return missing;
 
-  // The page's own read, so the metadata fails with the render: a failed read
+  // The page's own reads, so the metadata fails with the render: a failed read
   // never caches the page as indexable (or noindexed) for the hour.
-  const stock = await readInsiderStock(code);
-  if (!stock && !hasReviewedFilings(await readTrades(code))) return missing;
+  const [stock, tradesResponse] = await Promise.all([
+    readInsiderStock(code),
+    readTrades(code),
+  ]);
+  if (!stock && !hasReviewedFilings(tradesResponse)) return missing;
   const title = `${code} Director Trades & Insider Activity | ASX`;
   const description = `Director and insider trades for ${code} on the ASX, sourced from Appendix 3Y filings. Buy/sell/exercise history, share counts and disclosed prices.`;
 
-  // Inherit the stock page's indexability gate: a noindexed thin stock must
-  // not leak an indexable insider-trading subpage.
-  const shouldNoindex = !stock || !isStockIndexable({
-    code,
-    name: stock.name,
-    industry: stock.industry,
-    percentShorted: stock.percentageShorted,
-  });
+  // Inherit the stock page's indexability gate AND noindex empty trade pages
+  // so thin "No director trades recorded yet" pages stay out of the index.
+  const shouldNoindex =
+    !stock ||
+    tradesResponse.trades.length === 0 ||
+    !isStockIndexable({
+      code,
+      name: stock.name,
+      industry: stock.industry,
+      percentShorted: stock.percentageShorted,
+    });
 
   return {
     title,
@@ -282,7 +288,12 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
       "@type": "Organization",
       name: "Shorted",
       url: siteConfig.url,
-      logo: { "@type": "ImageObject", url: siteConfig.ogImage },
+      logo: {
+        "@type": "ImageObject",
+        url: siteConfig.logo.url,
+        width: siteConfig.logo.width,
+        height: siteConfig.logo.height,
+      },
     },
     about: {
       "@type": "Corporation",
@@ -340,12 +351,28 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
           </div>
         </div>
         {stock && (
-          <Link
-            href={`/shorts/${code}`}
-            className="hidden rounded-md border bg-card px-3 py-1.5 text-sm hover:bg-muted md:inline-flex"
-          >
-            ← Back to {code}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/shorts/${code}`}
+              className="inline-flex rounded-md border bg-card px-3 py-1.5 text-sm hover:bg-muted"
+            >
+              ← Back to {code}
+            </Link>
+            <Link
+              href={`/ownership/stocks/${code}`}
+              prefetch={false}
+              className="inline-flex rounded-md border bg-card px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              Substantial holders
+            </Link>
+            <Link
+              href="/pulse/divergence"
+              prefetch={false}
+              className="inline-flex rounded-md border bg-card px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              Divergence signals
+            </Link>
+          </div>
         )}
       </section>
 

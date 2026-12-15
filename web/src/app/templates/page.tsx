@@ -6,6 +6,7 @@ import {
   BreadcrumbListSchema,
   ItemListStructuredData,
 } from "~/@/components/seo/enhanced-structured-data";
+import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { STARTER_DASHBOARD_TEMPLATES } from "~/@/lib/dashboard-templates";
 import { pageTitle, eyebrow } from "~/@/lib/typography";
 import { cn } from "~/@/lib/utils";
@@ -32,6 +33,14 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_AU",
   },
+  twitter: {
+    site: "@shorted___",
+    creator: "@shorted___",
+    card: "summary_large_image",
+    title: "ASX Short Interest Dashboard Templates | Shorted",
+    description:
+      "Interactive starter dashboards for tracking ASX short positions, sector crowding, and multi-stock trends.",
+  },
   alternates: {
     canonical: `${siteConfig.url}/templates`,
     languages: {
@@ -52,6 +61,14 @@ export default function TemplatesPage() {
   return (
     <DashboardLayout>
       <BreadcrumbListSchema items={breadcrumbs} />
+      <LLMMeta
+        title="ASX Short Interest Dashboard Templates"
+        description="Ready-to-use interactive ASX short selling dashboard layouts with YAML export."
+        keywords={["ASX dashboard templates", "short interest dashboard", "ASX market monitor"]}
+        url={`${siteConfig.url}/templates`}
+        dataSource="ASIC"
+        dataFrequency="daily"
+      />
       <ItemListStructuredData
         name="ASX Short Interest Dashboard Templates"
         description="Ready-to-use ASX short interest dashboards with synchronized crosshairs, global variables, and portable YAML export."

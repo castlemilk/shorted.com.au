@@ -14,6 +14,7 @@ import {
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
 import { getAvailableDates } from "~/app/actions/market/getMarketByDate";
 import { bailOnEmptyRender, skipForBuild } from "~/app/actions/config";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 
 export const metadata: Metadata = {
   title: "Daily ASX Short Position Snapshots",
@@ -197,6 +198,8 @@ export default async function MarketIndexPage() {
             </p>
           </section>
         )}
+
+        <DigestSubscribeStrip context="market" />
       </div>
     </DashboardLayout>
   );

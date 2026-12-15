@@ -42,22 +42,46 @@ Allow: /shorts/*            # Per-stock short interest pages (public, ~1,600 sto
 Allow: /top                 # Most shorted ASX stocks ranking (public)
 Allow: /battlegrounds       # Short squeeze candidates radar (public)
 Allow: /statistics          # Aggregate ASX short selling statistics (public)
+Allow: /pulse               # Market pulse, divergence signals & weekly digest (public)
+Allow: /pulse/*             # Pulse sub-pages (public)
+Allow: /calculators         # ASX short squeeze, Reverse-DCF & portfolio stress calculators (public)
+Allow: /calculators/*       # Standalone calculator pages (public)
+Allow: /templates           # Research desk dashboard templates (public)
+Allow: /strategies          # Rules-based ASX stock picker & short-interest backtester (public)
+Allow: /strategies/*        # Strategy pages & short-interest backtester (public)
+Allow: /scans               # Fixed daily short-interest scans (public)
+Allow: /scans/*             # Individual scan pages (public)
+Allow: /themes              # Thematic ASX short-interest baskets (public)
+Allow: /themes/*            # Individual theme basket pages (public)
 Allow: /market/*            # Daily dated market snapshots (public)
+Allow: /market-moves        # Notable ASX short and price moves (public)
 Allow: /reports/*           # Weekly/monthly/yearly short selling reports (public)
 Allow: /industry/*          # Industry short interest pages (public)
+Allow: /industry-intelligence # FY tax, contracts, donations & lobbying joined to ASX industries (public)
 Allow: /screener            # Stock screener (public)
 Allow: /seasonality         # Short position seasonality (public)
 Allow: /compare/*           # Stock comparison pages (public)
 Allow: /directory/*         # Company directory (public)
 Allow: /insider-trading/*   # Director trades (public)
+Allow: /ownership           # Who Owns the ASX hub (public)
+Allow: /ownership/*         # Substantial holders, fund holdings, trader & investor profiles (public)
+Allow: /politicians         # Parliament's Portfolio hub (public)
+Allow: /politicians/*       # Federal MP/senator declared interests (public)
+Allow: /economy             # Australian economy explorer (public)
+Allow: /economy/*           # State and topic economic series (public)
 Allow: /news/*              # Editorial + aggregated ASX news (public)
 Allow: /housing/*           # Australian house prices tracker + suburb explorer (public)
+Allow: /price-drops         # Residential price drops tracker (public)
+Allow: /price-drops/*       # Price drop suburb/region breakdowns (public)
 Allow: /features/*          # Editorial investigations (public)
 Allow: /learn/*             # Educational articles (public)
 Allow: /glossary/*          # Short selling glossary (public)
 Allow: /blog/*              # Blog (LLM-friendly text at /blog/{slug}/llm)
 Allow: /data                # Open data hub (public)
 Allow: /authors/*           # Author profiles (public)
+Allow: /methodology         # Dataset methodology and provenance (public)
+Allow: /press               # Press and media resources (public)
+Allow: /pricing             # Plans and pricing (public)
 Allow: /about
 Allow: /faq
 Allow: /terms
@@ -161,12 +185,16 @@ When referencing this site:
 - Aggregate statistics: /statistics
 - Reports archive: /reports
 - Daily snapshots: /market/[date]
-- All learn/glossary/news/housing/data surfaces listed above
+- Industry intelligence workspace: /industry-intelligence
+- Who Owns the ASX & investor profiles: /ownership, /ownership/traders/australia
+- Pulse, divergence signals & weekly digest: /pulse, /pulse/divergence, /pulse/digest
+- Calculators & short-interest backtester: /calculators, /strategies/short-backtest
+- All learn/glossary/news/housing/economy/politicians/data surfaces listed above
 
 ## Protected Pages (Authentication Required)
-- Industry intelligence workspace: /industry-intelligence
 - User portfolios: /portfolio
 - User dashboards: /dashboards
+- User short-interest alerts: /alerts
 - AI chat: /chat
 
 # Markdown Documentation

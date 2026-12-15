@@ -10,8 +10,10 @@ import {
 } from "~/@/components/seo/breadcrumbs";
 import { loadStockOrFail } from "~/app/shorts/[stockCode]/stock-page-data";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { evaluatePairComparisonCaveats } from "~/@/lib/shorts/corporate-actions";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 
 type PageProps = {
   params: Promise<{ pair: string }>;
@@ -46,7 +48,10 @@ export async function generateMetadata({
   const { pair } = await params;
   const parsed = parsePair(pair);
   if (!parsed) {
-    return { title: "Comparison Not Found" };
+    return {
+      title: "Comparison Not Found",
+      robots: { index: false, follow: false },
+    };
   }
   const [a, b] = parsed;
   const canonical = canonicalSlug(a, b);
@@ -214,7 +219,7 @@ export default async function ComparePage({ params }: PageProps) {
           "@type": "ListItem",
           position: 1,
           item: {
-            "@type": "FinancialProduct",
+            "@type": "Corporation",
             name: nameA,
             tickerSymbol: lo,
             url: `${siteConfig.url}/shorts/${lo}`,
@@ -224,7 +229,7 @@ export default async function ComparePage({ params }: PageProps) {
           "@type": "ListItem",
           position: 2,
           item: {
-            "@type": "FinancialProduct",
+            "@type": "Corporation",
             name: nameB,
             tickerSymbol: hi,
             url: `${siteConfig.url}/shorts/${hi}`,
@@ -238,6 +243,15 @@ export default async function ComparePage({ params }: PageProps) {
     <main className="min-h-screen">
       <BreadcrumbStructuredData items={breadcrumbItems} />
       <JsonLd data={webPageSchema} />
+      <LLMMeta
+        title={`${lo} vs ${hi} — ASX Short Interest Comparison`}
+        description={`Side-by-side comparison of ASIC short positions for ${nameA} (${lo}) and ${nameB} (${hi}).`}
+        keywords={[`${lo} vs ${hi}`, `${lo} short interest`, `${hi} short interest`, "ASX comparison"]}
+        url={`${siteConfig.url}/compare/${canonical}`}
+        dataSource="ASIC"
+        dataFrequency="daily"
+        lastUpdated={asOfIso ?? undefined}
+      />
 
       <div className="container mx-auto max-w-4xl px-4 py-8">
         <div className="mb-4">
@@ -426,6 +440,34 @@ export default async function ComparePage({ params }: PageProps) {
               stock-specific views.
             </p>
           )}
+
+          <div className="mt-6 flex flex-wrap items-center gap-2.5 text-xs">
+            <Link
+              href={`/alerts?stock=${encodeURIComponent(lo)}`}
+              prefetch={false}
+              className="inline-flex items-center rounded-md border border-border bg-card px-3 py-1.5 font-medium text-foreground hover:bg-muted transition-colors"
+            >
+              Set short alert on {lo}
+            </Link>
+            <Link
+              href={`/alerts?stock=${encodeURIComponent(hi)}`}
+              prefetch={false}
+              className="inline-flex items-center rounded-md border border-border bg-card px-3 py-1.5 font-medium text-foreground hover:bg-muted transition-colors"
+            >
+              Set short alert on {hi}
+            </Link>
+            <Link
+              href={`/strategies/short-backtest?code=${encodeURIComponent(lo)}`}
+              prefetch={false}
+              className="inline-flex items-center rounded-md border border-border bg-card px-3 py-1.5 font-medium text-foreground hover:bg-muted transition-colors"
+            >
+              Backtest {lo} short rules
+            </Link>
+          </div>
+
+          <div className="mt-8">
+            <DigestSubscribeStrip context="compare" stockCode={lo} />
+          </div>
 
           <p className="mt-8 text-xs text-muted-foreground">
             Source: official ASIC short position reports (T+4 delay).{" "}
