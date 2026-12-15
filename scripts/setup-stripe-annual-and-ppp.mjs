@@ -179,14 +179,14 @@ function setVercelEnv(name, value) {
   }
   execFileSync("vercel", ["env", "add", name, "production"], {
     cwd: "web",
-    input: `${value}\n`,
+    input: value,
     stdio: ["pipe", "inherit", "inherit"],
   });
 }
 
 function setCuttleSecret(name, value) {
   execFileSync("cuttle", ["secrets", "set", name, "--project", "shorted"], {
-    input: `${value}\n`,
+    input: value,
     stdio: ["pipe", "inherit", "inherit"],
   });
 }

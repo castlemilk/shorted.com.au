@@ -343,6 +343,9 @@ export async function POST(request: NextRequest) {
       mode: "subscription",
       payment_method_types: ["card"],
       allow_promotion_codes: true,
+      adaptive_pricing: {
+        enabled: true,
+      },
       customer: ownCustomerId ?? undefined,
       customer_email: ownCustomerId ? undefined : session.user.email,
       client_reference_id: session.user.id,
