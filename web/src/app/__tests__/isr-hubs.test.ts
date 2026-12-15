@@ -36,6 +36,7 @@ const HUBS = [
   "pulse/page.tsx",
   "calculators/page.tsx",
   "templates/page.tsx",
+  "features/page.tsx",
   // Its ?price=&state= prefill is read in the browser (calculator-prefill.tsx).
   "housing/calculators/page.tsx",
   // The ownership section: the hub, its dynamic pages (institution, register, fund), and the

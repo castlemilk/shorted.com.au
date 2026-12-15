@@ -152,6 +152,7 @@ const AI_ALLOWED_PATHS = [
   "/ownership",
   "/politicians/",
   "/politicians",
+  "/features",
   "/features/",
   "/glossary",
   "/glossary/",
