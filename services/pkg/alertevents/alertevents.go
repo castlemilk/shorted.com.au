@@ -52,9 +52,23 @@ const (
 	ConditionShortInterestAbove = "short_interest_above"
 	ConditionShortInterestRises = "short_interest_rises"
 	ConditionNewTopTenEntry     = "new_top_ten_entry"
+	ConditionDirectorTrade      = "director_trade"
+	ConditionSubstantialHolder  = "substantial_holder"
 	CadenceDaily                = "daily"
 	CadenceWeekly               = "weekly"
 )
+
+// ConditionUsesThreshold reports whether condition requires a numeric percentage/points threshold.
+func ConditionUsesThreshold(condition string) bool {
+	return condition == ConditionShortInterestAbove || condition == ConditionShortInterestRises
+}
+
+// IsFilingCondition reports whether condition triggers on ASX corporate filings
+// (Appendix 3Y director trades or Form 603/604/605 substantial holder notices)
+// rather than ASIC short-position threshold moves.
+func IsFilingCondition(condition string) bool {
+	return condition == ConditionDirectorTrade || condition == ConditionSubstantialHolder
+}
 
 // Monitor lifecycle states, as alert_monitors.status stores them.
 const (
@@ -126,4 +140,7 @@ type Company struct {
 	// LogoURL is the company's logo, when the metadata has one. Empty means the
 	// email draws a monogram instead.
 	LogoURL string `json:"logo_url,omitempty"`
+	// FilingSummary carries a concise plain-language summary of an Appendix 3Y
+	// director trade or Form 603/604/605 substantial holder notice when applicable.
+	FilingSummary string `json:"filing_summary,omitempty"`
 }

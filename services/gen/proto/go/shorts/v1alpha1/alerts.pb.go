@@ -81,6 +81,10 @@ const (
 	AlertMonitorCondition_ALERT_MONITOR_CONDITION_SHORT_INTEREST_ABOVE AlertMonitorCondition = 1
 	AlertMonitorCondition_ALERT_MONITOR_CONDITION_SHORT_INTEREST_RISES AlertMonitorCondition = 2
 	AlertMonitorCondition_ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY    AlertMonitorCondition = 3
+	// Fires when an ASX Appendix 3Y director trade is filed for the stock or industry.
+	AlertMonitorCondition_ALERT_MONITOR_CONDITION_DIRECTOR_TRADE AlertMonitorCondition = 4
+	// Fires when an ASX Form 603/604/605 substantial holding notice is filed for the stock or industry.
+	AlertMonitorCondition_ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER AlertMonitorCondition = 5
 )
 
 // Enum value maps for AlertMonitorCondition.
@@ -90,12 +94,16 @@ var (
 		1: "ALERT_MONITOR_CONDITION_SHORT_INTEREST_ABOVE",
 		2: "ALERT_MONITOR_CONDITION_SHORT_INTEREST_RISES",
 		3: "ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY",
+		4: "ALERT_MONITOR_CONDITION_DIRECTOR_TRADE",
+		5: "ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER",
 	}
 	AlertMonitorCondition_value = map[string]int32{
 		"ALERT_MONITOR_CONDITION_UNSPECIFIED":          0,
 		"ALERT_MONITOR_CONDITION_SHORT_INTEREST_ABOVE": 1,
 		"ALERT_MONITOR_CONDITION_SHORT_INTEREST_RISES": 2,
 		"ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY":    3,
+		"ALERT_MONITOR_CONDITION_DIRECTOR_TRADE":       4,
+		"ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER":   5,
 	}
 )
 
@@ -692,7 +700,9 @@ type AlertEventCompany struct {
 	// 1-based rank in the industry's top ten at the report date. 0 means not ranked.
 	Rank int32 `protobuf:"varint,8,opt,name=rank,proto3" json:"rank,omitempty"`
 	// Rank at the previous reading. 0 means not ranked.
-	PreviousRank  int32 `protobuf:"varint,9,opt,name=previous_rank,json=previousRank,proto3" json:"previous_rank,omitempty"`
+	PreviousRank int32 `protobuf:"varint,9,opt,name=previous_rank,json=previousRank,proto3" json:"previous_rank,omitempty"`
+	// Short plain-language summary of an Appendix 3Y director trade or Form 603/604/605 notice, when applicable.
+	FilingSummary string `protobuf:"bytes,10,opt,name=filing_summary,json=filingSummary,proto3" json:"filing_summary,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -788,6 +798,13 @@ func (x *AlertEventCompany) GetPreviousRank() int32 {
 		return x.PreviousRank
 	}
 	return 0
+}
+
+func (x *AlertEventCompany) GetFilingSummary() string {
+	if x != nil {
+		return x.FilingSummary
+	}
+	return ""
 }
 
 // One alert that fired: a monitor, a report date, and the companies it fired on.
@@ -1419,7 +1436,7 @@ const file_shorts_v1alpha1_alerts_proto_rawDesc = "" +
 	"\bmonitors\x18\x01 \x03(\v2\x1d.shorts.v1alpha1.AlertMonitorR\bmonitors\x12\x1f\n" +
 	"\vtotal_count\x18\x02 \x01(\x05R\n" +
 	"totalCount\x12=\n" +
-	"\x1bchecked_through_report_date\x18\x03 \x01(\tR\x18checkedThroughReportDate\"\xcb\x02\n" +
+	"\x1bchecked_through_report_date\x18\x03 \x01(\tR\x18checkedThroughReportDate\"\xf2\x02\n" +
 	"\x11AlertEventCompany\x12!\n" +
 	"\fproduct_code\x18\x01 \x01(\tR\vproductCode\x12!\n" +
 	"\fcompany_name\x18\x02 \x01(\tR\vcompanyName\x12%\n" +
@@ -1430,7 +1447,9 @@ const file_shorts_v1alpha1_alerts_proto_rawDesc = "" +
 	"\n" +
 	"has_change\x18\a \x01(\bR\thasChange\x12\x12\n" +
 	"\x04rank\x18\b \x01(\x05R\x04rank\x12#\n" +
-	"\rprevious_rank\x18\t \x01(\x05R\fpreviousRank\"\xcb\x05\n" +
+	"\rprevious_rank\x18\t \x01(\x05R\fpreviousRank\x12%\n" +
+	"\x0efiling_summary\x18\n" +
+	" \x01(\tR\rfilingSummary\"\xcb\x05\n" +
 	"\n" +
 	"AlertEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
@@ -1482,12 +1501,14 @@ const file_shorts_v1alpha1_alerts_proto_rawDesc = "" +
 	"\x11AlertMonitorScope\x12#\n" +
 	"\x1fALERT_MONITOR_SCOPE_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cALERT_MONITOR_SCOPE_INDUSTRY\x10\x01\x12\x1d\n" +
-	"\x19ALERT_MONITOR_SCOPE_STOCK\x10\x02*\xd3\x01\n" +
+	"\x19ALERT_MONITOR_SCOPE_STOCK\x10\x02*\xaf\x02\n" +
 	"\x15AlertMonitorCondition\x12'\n" +
 	"#ALERT_MONITOR_CONDITION_UNSPECIFIED\x10\x00\x120\n" +
 	",ALERT_MONITOR_CONDITION_SHORT_INTEREST_ABOVE\x10\x01\x120\n" +
 	",ALERT_MONITOR_CONDITION_SHORT_INTEREST_RISES\x10\x02\x12-\n" +
-	")ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY\x10\x03*\x7f\n" +
+	")ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY\x10\x03\x12*\n" +
+	"&ALERT_MONITOR_CONDITION_DIRECTOR_TRADE\x10\x04\x12.\n" +
+	"*ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER\x10\x05*\x7f\n" +
 	"\x13AlertMonitorCadence\x12%\n" +
 	"!ALERT_MONITOR_CADENCE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bALERT_MONITOR_CADENCE_DAILY\x10\x01\x12 \n" +

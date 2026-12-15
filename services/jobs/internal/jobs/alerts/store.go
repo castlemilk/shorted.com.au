@@ -163,6 +163,62 @@ func (s store) loadCompanies(ctx context.Context) (map[string]CompanyInfo, error
 	return out, rows.Err()
 }
 
+// loadDirectorTrades reads ASX Appendix 3Y director trades inside [oldest, newest].
+// Served by idx_director_trades_trade_date.
+func (s store) loadDirectorTrades(ctx context.Context, oldest, newest Date) ([]DirectorTradeFiling, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT trade_date, UPPER(stock_code), COALESCE(director_name, ''), COALESCE(trade_type, ''),
+		       COALESCE(shares_traded, 0), total_value::float8
+		  FROM director_trades
+		 WHERE trade_date >= $1::date AND trade_date <= $2::date
+		 ORDER BY trade_date DESC, id DESC`, string(oldest), string(newest))
+	if err != nil {
+		return nil, fmt.Errorf("read director trades: %w", err)
+	}
+	defer rows.Close()
+	var out []DirectorTradeFiling
+	for rows.Next() {
+		var (
+			t time.Time
+			f DirectorTradeFiling
+		)
+		if err := rows.Scan(&t, &f.Code, &f.DirectorName, &f.TradeType, &f.SharesTraded, &f.TotalValue); err != nil {
+			return nil, fmt.Errorf("scan director trade: %w", err)
+		}
+		f.Date = dateOf(t)
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// loadSubstantialNotices reads ASX Form 603/604/605 notices inside [oldest, newest].
+// Served by idx_substantial_notices_announced.
+func (s store) loadSubstantialNotices(ctx context.Context, oldest, newest Date) ([]SubstantialHolderFiling, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT announced_on, UPPER(stock_code), COALESCE(form, ''), COALESCE(holder_name, ''),
+		       previous_pct::float8, present_pct::float8, ceased
+		  FROM substantial_holder_notices
+		 WHERE announced_on >= $1::date AND announced_on <= $2::date
+		 ORDER BY announced_on DESC, announcement_url DESC`, string(oldest), string(newest))
+	if err != nil {
+		return nil, fmt.Errorf("read substantial holder notices: %w", err)
+	}
+	defer rows.Close()
+	var out []SubstantialHolderFiling
+	for rows.Next() {
+		var (
+			t time.Time
+			f SubstantialHolderFiling
+		)
+		if err := rows.Scan(&t, &f.Code, &f.Form, &f.HolderName, &f.PreviousPct, &f.PresentPct, &f.Ceased); err != nil {
+			return nil, fmt.Errorf("scan substantial holder notice: %w", err)
+		}
+		f.Date = dateOf(t)
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
 // Postgres float8 accepts NaN and Infinity, and encoding/json refuses them. A single
 // such row would fail the whole commit, so both reads drop non-finite readings in SQL,
 // and a non-finite share count is read as NULL: unknown, not an error. stockDetailOf

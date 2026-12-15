@@ -292,11 +292,15 @@ func alertMonitorScopeToStore(scope shortsv1alpha1.AlertMonitorScope) (string, e
 func alertMonitorConditionToStore(condition shortsv1alpha1.AlertMonitorCondition) (string, error) {
 	switch condition {
 	case shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_SHORT_INTEREST_ABOVE:
-		return "short_interest_above", nil
+		return alertevents.ConditionShortInterestAbove, nil
 	case shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_SHORT_INTEREST_RISES:
-		return "short_interest_rises", nil
+		return alertevents.ConditionShortInterestRises, nil
 	case shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY:
-		return "new_top_ten_entry", nil
+		return alertevents.ConditionNewTopTenEntry, nil
+	case shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_DIRECTOR_TRADE:
+		return alertevents.ConditionDirectorTrade, nil
+	case shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER:
+		return alertevents.ConditionSubstantialHolder, nil
 	default:
 		return "", fmt.Errorf("condition is required")
 	}
@@ -397,6 +401,7 @@ func (s *ShortsServer) alertEventToProto(event *shortsstore.AlertEvent) *shortsv
 			HasChange:     c.Change != nil,
 			Rank:          int32(c.Rank),
 			PreviousRank:  int32(c.PreviousRank),
+			FilingSummary: c.FilingSummary,
 		}
 		if c.Previous != nil {
 			company.PreviousPercent = *c.Previous
@@ -422,12 +427,16 @@ func alertMonitorScopeFromStore(scope string) shortsv1alpha1.AlertMonitorScope {
 
 func alertMonitorConditionFromStore(condition string) shortsv1alpha1.AlertMonitorCondition {
 	switch condition {
-	case "short_interest_above":
+	case alertevents.ConditionShortInterestAbove:
 		return shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_SHORT_INTEREST_ABOVE
-	case "short_interest_rises":
+	case alertevents.ConditionShortInterestRises:
 		return shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_SHORT_INTEREST_RISES
-	case "new_top_ten_entry":
+	case alertevents.ConditionNewTopTenEntry:
 		return shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY
+	case alertevents.ConditionDirectorTrade:
+		return shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_DIRECTOR_TRADE
+	case alertevents.ConditionSubstantialHolder:
+		return shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER
 	default:
 		return shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_UNSPECIFIED
 	}

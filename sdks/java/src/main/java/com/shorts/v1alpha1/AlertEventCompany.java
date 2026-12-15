@@ -34,6 +34,7 @@ private static final long serialVersionUID = 0L;
   private AlertEventCompany() {
     productCode_ = "";
     companyName_ = "";
+    filingSummary_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -217,6 +218,53 @@ private static final long serialVersionUID = 0L;
     return previousRank_;
   }
 
+  public static final int FILING_SUMMARY_FIELD_NUMBER = 10;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object filingSummary_ = "";
+  /**
+   * <pre>
+   * Short plain-language summary of an Appendix 3Y director trade or Form 603/604/605 notice, when applicable.
+   * </pre>
+   *
+   * <code>string filing_summary = 10 [json_name = "filingSummary"];</code>
+   * @return The filingSummary.
+   */
+  @java.lang.Override
+  public java.lang.String getFilingSummary() {
+    java.lang.Object ref = filingSummary_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      filingSummary_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * Short plain-language summary of an Appendix 3Y director trade or Form 603/604/605 notice, when applicable.
+   * </pre>
+   *
+   * <code>string filing_summary = 10 [json_name = "filingSummary"];</code>
+   * @return The bytes for filingSummary.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getFilingSummaryBytes() {
+    java.lang.Object ref = filingSummary_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      filingSummary_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -258,6 +306,9 @@ private static final long serialVersionUID = 0L;
     if (previousRank_ != 0) {
       output.writeInt32(9, previousRank_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(filingSummary_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 10, filingSummary_);
+    }
     getUnknownFields().writeTo(output);
   }
   private int computeSerializedSize_0() {
@@ -295,6 +346,9 @@ private static final long serialVersionUID = 0L;
     if (previousRank_ != 0) {
       size += com.google.protobuf.CodedOutputStream
         .computeInt32Size(9, previousRank_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(filingSummary_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(10, filingSummary_);
     }
     return size;
   }
@@ -341,6 +395,8 @@ private static final long serialVersionUID = 0L;
         != other.getRank()) return false;
     if (getPreviousRank()
         != other.getPreviousRank()) return false;
+    if (!getFilingSummary()
+        .equals(other.getFilingSummary())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -375,6 +431,8 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getRank();
     hash = (37 * hash) + PREVIOUS_RANK_FIELD_NUMBER;
     hash = (53 * hash) + getPreviousRank();
+    hash = (37 * hash) + FILING_SUMMARY_FIELD_NUMBER;
+    hash = (53 * hash) + getFilingSummary().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -519,6 +577,7 @@ private static final long serialVersionUID = 0L;
       hasChange_ = false;
       rank_ = 0;
       previousRank_ = 0;
+      filingSummary_ = "";
       return this;
     }
 
@@ -579,6 +638,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000100) != 0)) {
         result.previousRank_ = previousRank_;
       }
+      if (((from_bitField0_ & 0x00000200) != 0)) {
+        result.filingSummary_ = filingSummary_;
+      }
     }
 
     @java.lang.Override
@@ -623,6 +685,11 @@ private static final long serialVersionUID = 0L;
       }
       if (other.getPreviousRank() != 0) {
         setPreviousRank(other.getPreviousRank());
+      }
+      if (!other.getFilingSummary().isEmpty()) {
+        filingSummary_ = other.filingSummary_;
+        bitField0_ |= 0x00000200;
+        onChanged();
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -695,6 +762,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000100;
               break;
             } // case 72
+            case 82: {
+              filingSummary_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000200;
+              break;
+            } // case 82
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1100,6 +1172,98 @@ private static final long serialVersionUID = 0L;
     public Builder clearPreviousRank() {
       bitField0_ = (bitField0_ & ~0x00000100);
       previousRank_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object filingSummary_ = "";
+    /**
+     * <pre>
+     * Short plain-language summary of an Appendix 3Y director trade or Form 603/604/605 notice, when applicable.
+     * </pre>
+     *
+     * <code>string filing_summary = 10 [json_name = "filingSummary"];</code>
+     * @return The filingSummary.
+     */
+    public java.lang.String getFilingSummary() {
+      java.lang.Object ref = filingSummary_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        filingSummary_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * Short plain-language summary of an Appendix 3Y director trade or Form 603/604/605 notice, when applicable.
+     * </pre>
+     *
+     * <code>string filing_summary = 10 [json_name = "filingSummary"];</code>
+     * @return The bytes for filingSummary.
+     */
+    public com.google.protobuf.ByteString
+        getFilingSummaryBytes() {
+      java.lang.Object ref = filingSummary_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        filingSummary_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * Short plain-language summary of an Appendix 3Y director trade or Form 603/604/605 notice, when applicable.
+     * </pre>
+     *
+     * <code>string filing_summary = 10 [json_name = "filingSummary"];</code>
+     * @param value The filingSummary to set.
+     * @return This builder for chaining.
+     */
+    public Builder setFilingSummary(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      filingSummary_ = value;
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * Short plain-language summary of an Appendix 3Y director trade or Form 603/604/605 notice, when applicable.
+     * </pre>
+     *
+     * <code>string filing_summary = 10 [json_name = "filingSummary"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearFilingSummary() {
+      filingSummary_ = getDefaultInstance().getFilingSummary();
+      bitField0_ = (bitField0_ & ~0x00000200);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * Short plain-language summary of an Appendix 3Y director trade or Form 603/604/605 notice, when applicable.
+     * </pre>
+     *
+     * <code>string filing_summary = 10 [json_name = "filingSummary"];</code>
+     * @param value The bytes for filingSummary to set.
+     * @return This builder for chaining.
+     */
+    public Builder setFilingSummaryBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      filingSummary_ = value;
+      bitField0_ |= 0x00000200;
       onChanged();
       return this;
     }

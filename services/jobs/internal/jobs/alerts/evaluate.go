@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/castlemilk/shorted.com.au/services/pkg/alertevents"
@@ -90,6 +91,27 @@ type CompanyInfo struct {
 	LogoURL  string
 }
 
+// DirectorTradeFiling is one Appendix 3Y director trade loaded into the report window.
+type DirectorTradeFiling struct {
+	Date         Date
+	Code         string
+	DirectorName string
+	TradeType    string
+	SharesTraded int64
+	TotalValue   *float64
+}
+
+// SubstantialHolderFiling is one ASX Form 603/604/605 notice loaded into the report window.
+type SubstantialHolderFiling struct {
+	Date        Date
+	Code        string
+	Form        string
+	HolderName  string
+	PreviousPct *float64
+	PresentPct  *float64
+	Ceased      bool
+}
+
 // Snapshot is the report window the planner and the evaluator read: the newest
 // report dates, each date's readings, and the company metadata.
 type Snapshot struct {
@@ -104,10 +126,40 @@ type Snapshot struct {
 	rows map[Date]map[string]float64 // raw percent by code, per date
 	// unranked are codes left out of the market ranking: the product lines the site's
 	// top-shorts view also excludes, such as DEFERRED SETTLEMENT.
-	unranked map[string]bool
-	names    map[string]string
-	members  map[string][]string // industry slug -> codes, sorted
-	index    map[Date]int        // position of each date in Dates
+	unranked           map[string]bool
+	names              map[string]string
+	members            map[string][]string // industry slug -> codes, sorted
+	index              map[Date]int        // position of each date in Dates
+	directorTrades     map[string][]DirectorTradeFiling
+	substantialNotices map[string][]SubstantialHolderFiling
+}
+
+// SetDirectorTrades indexes Appendix 3Y director trades by uppercase stock code.
+func (s *Snapshot) SetDirectorTrades(trades []DirectorTradeFiling) {
+	byCode := make(map[string][]DirectorTradeFiling, len(trades))
+	for _, t := range trades {
+		code := strings.ToUpper(strings.TrimSpace(t.Code))
+		if code == "" {
+			continue
+		}
+		t.Code = code
+		byCode[code] = append(byCode[code], t)
+	}
+	s.directorTrades = byCode
+}
+
+// SetSubstantialNotices indexes Form 603/604/605 notices by uppercase stock code.
+func (s *Snapshot) SetSubstantialNotices(notices []SubstantialHolderFiling) {
+	byCode := make(map[string][]SubstantialHolderFiling, len(notices))
+	for _, n := range notices {
+		code := strings.ToUpper(strings.TrimSpace(n.Code))
+		if code == "" {
+			continue
+		}
+		n.Code = code
+		byCode[code] = append(byCode[code], n)
+	}
+	s.substantialNotices = byCode
 }
 
 // NewSnapshot indexes a window of readings. rows maps each report date to the
@@ -551,6 +603,10 @@ func evaluateAt(m Monitor, snap *Snapshot, latestDate, prevDate Date) (Candidate
 	}
 	c := Candidate{Monitor: m, ReportDate: latestDate, ComparedTo: prevDate}
 
+	if alertevents.IsFilingCondition(m.Condition) {
+		return evaluateFilingAt(m, snap, latestDate, prevDate, prevIdx)
+	}
+
 	switch m.Scope {
 	case alertevents.ScopeStock:
 		if m.Threshold == nil {
@@ -599,6 +655,175 @@ func evaluateAt(m Monitor, snap *Snapshot, latestDate, prevDate Date) (Candidate
 		return c, true
 	}
 	return Candidate{}, false
+}
+
+// evaluateFilingAt checks Appendix 3Y director trades or Form 603/604/605
+// substantial holding notices that landed in (prevDate, latestDate].
+func evaluateFilingAt(m Monitor, snap *Snapshot, latestDate, prevDate Date, prevIdx int) (Candidate, bool) {
+	c := Candidate{Monitor: m, ReportDate: latestDate, ComparedTo: prevDate}
+
+	filingCompany := func(code, summary string) (alertevents.Company, *float64, *float64) {
+		comp := alertevents.Company{
+			Code:          code,
+			Name:          snap.nameOf(code),
+			FilingSummary: summary,
+		}
+		var latestPtr, prevPtr *float64
+		if cur, ok := snap.rows[latestDate][code]; ok {
+			l := round2(cur)
+			comp.Latest = l
+			latestPtr = &l
+			if prev, prevDay, hasPrev := snap.previousAt(code, prevIdx); hasPrev {
+				p := round2(prev)
+				ch := round2(l - p)
+				comp.Previous = &p
+				comp.Change = &ch
+				comp.PreviousDate = string(prevDay)
+				prevPtr = &p
+			}
+		}
+		return comp, latestPtr, prevPtr
+	}
+
+	summaryFor := func(code string) (string, bool) {
+		switch m.Condition {
+		case alertevents.ConditionDirectorTrade:
+			var matched []DirectorTradeFiling
+			for _, f := range snap.directorTrades[code] {
+				if f.Date > prevDate && f.Date <= latestDate {
+					matched = append(matched, f)
+				}
+			}
+			if len(matched) == 0 {
+				return "", false
+			}
+			return formatDirectorSummary(matched), true
+		case alertevents.ConditionSubstantialHolder:
+			var matched []SubstantialHolderFiling
+			for _, f := range snap.substantialNotices[code] {
+				if f.Date > prevDate && f.Date <= latestDate {
+					matched = append(matched, f)
+				}
+			}
+			if len(matched) == 0 {
+				return "", false
+			}
+			return formatSubstantialSummary(matched), true
+		}
+		return "", false
+	}
+
+	switch m.Scope {
+	case alertevents.ScopeStock:
+		summary, ok := summaryFor(m.Target)
+		if !ok {
+			return Candidate{}, false
+		}
+		comp, latestPtr, prevPtr := filingCompany(m.Target, summary)
+		c.Latest, c.Previous = latestPtr, prevPtr
+		c.Payload = payload([]alertevents.Company{comp})
+		return c, true
+
+	case alertevents.ScopeIndustry:
+		if industry.IsPlaceholder(m.Target) {
+			return Candidate{}, false
+		}
+		slug := industry.Slug(m.Target)
+		var companies []alertevents.Company
+		for _, code := range snap.members[slug] {
+			if summary, ok := summaryFor(code); ok {
+				comp, _, _ := filingCompany(code, summary)
+				companies = append(companies, comp)
+			}
+		}
+		if len(companies) == 0 {
+			return Candidate{}, false
+		}
+		c.Payload = payload(companies)
+		return c, true
+	}
+	return Candidate{}, false
+}
+
+func formatDirectorSummary(filings []DirectorTradeFiling) string {
+	first := filings[0]
+	actor := strings.TrimSpace(first.DirectorName)
+	if actor == "" {
+		actor = "Director"
+	}
+	action := strings.ReplaceAll(strings.TrimSpace(first.TradeType), "_", " ")
+	if action == "" {
+		action = "trade"
+	}
+	parts := []string{"3Y · " + actor + " " + action}
+	if first.SharesTraded != 0 {
+		parts = append(parts, fmt.Sprintf("%s shs", compactInt(first.SharesTraded)))
+	}
+	if first.TotalValue != nil && *first.TotalValue > 0 {
+		parts = append(parts, fmt.Sprintf("($%s)", compactMoney(*first.TotalValue)))
+	}
+	out := strings.Join(parts, " ")
+	if len(filings) > 1 {
+		out += fmt.Sprintf(" (+%d more)", len(filings)-1)
+	}
+	return out
+}
+
+func formatSubstantialSummary(filings []SubstantialHolderFiling) string {
+	first := filings[0]
+	form := strings.TrimSpace(first.Form)
+	if form == "" {
+		form = "notice"
+	} else if form != "nz" {
+		form = "Form " + form
+	}
+	holder := strings.TrimSpace(first.HolderName)
+	if holder == "" {
+		holder = "Substantial holder"
+	}
+	detail := ""
+	switch {
+	case first.Ceased:
+		detail = "ceased"
+	case first.PreviousPct != nil && first.PresentPct != nil:
+		detail = fmt.Sprintf("%.2f%% → %.2f%%", *first.PreviousPct, *first.PresentPct)
+	case first.PresentPct != nil:
+		detail = fmt.Sprintf("%.2f%%", *first.PresentPct)
+	}
+	out := form + " · " + holder
+	if detail != "" {
+		out += " (" + detail + ")"
+	}
+	if len(filings) > 1 {
+		out += fmt.Sprintf(" (+%d more)", len(filings)-1)
+	}
+	return out
+}
+
+func compactInt(v int64) string {
+	if v < 0 {
+		v = -v
+	}
+	switch {
+	case v >= 1_000_000:
+		return fmt.Sprintf("%.2fM", float64(v)/1_000_000)
+	case v >= 1_000:
+		return fmt.Sprintf("%.1fK", float64(v)/1_000)
+	default:
+		return fmt.Sprintf("%d", v)
+	}
+}
+
+func compactMoney(v float64) string {
+	a := math.Abs(v)
+	switch {
+	case a >= 1_000_000:
+		return fmt.Sprintf("%.2fM", a/1_000_000)
+	case a >= 1_000:
+		return fmt.Sprintf("%.0fk", a/1_000)
+	default:
+		return fmt.Sprintf("%.0f", a)
+	}
 }
 
 // sortMoves orders crossers by latest reading for an "above" rule and by change

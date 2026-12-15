@@ -353,6 +353,8 @@ func buildTable(m Message, more int, moreURL string) tableView {
 	t := tableView{MoreURL: moreURL, More: more, HasMore: more > 0}
 	if m.Condition == alertevents.ConditionNewTopTenEntry {
 		t.Headers = []header{{Text: ""}, {Text: "Company"}, {Text: "Latest", Right: true}, {Text: "Rank before → now", Right: true}}
+	} else if alertevents.IsFilingCondition(m.Condition) {
+		t.Headers = []header{{Text: ""}, {Text: "Company"}, {Text: "Filing"}, {Text: "Short %", Right: true}}
 	} else {
 		t.Headers = []header{{Text: ""}, {Text: "Company"}, {Text: "Previous", Right: true}, {Text: "Latest", Right: true}, {Text: "Change", Right: true}}
 	}
@@ -368,6 +370,15 @@ func buildTable(m Message, more int, moreURL string) tableView {
 			r.Cells = []cell{
 				{Text: pct(&latest), Class: "ink", Color: inkColor},
 				{Text: rankOf(c.PreviousRank) + " → " + rankOf(c.Rank), Class: "muted", Color: mutedColor},
+			}
+		} else if alertevents.IsFilingCondition(m.Condition) {
+			shortStr := "-"
+			if c.Latest > 0 || c.Previous != nil {
+				shortStr = pct(&latest)
+			}
+			r.Cells = []cell{
+				{Text: c.FilingSummary, Class: "ink", Color: inkColor},
+				{Text: shortStr, Class: "muted", Color: mutedColor},
 			}
 		} else {
 			// A lookback reading carries its own report's short date under it, so the
@@ -406,20 +417,37 @@ func displayName(m Message) string {
 
 func stockEyebrow(m Message) string {
 	cad := strings.ToUpper(m.Cadence)
-	if m.Condition == alertevents.ConditionShortInterestRises {
+	switch m.Condition {
+	case alertevents.ConditionDirectorTrade:
+		return fmt.Sprintf("APPENDIX 3Y · %s ALERT", cad)
+	case alertevents.ConditionSubstantialHolder:
+		return fmt.Sprintf("SUBSTANTIAL HOLDER · %s ALERT", cad)
+	case alertevents.ConditionShortInterestRises:
 		if ch := stockChange(m); ch != nil {
 			return fmt.Sprintf("UP %s PTS · %s ALERT", numStr(math.Abs(*ch)), cad)
 		}
-	}
-	if m.Threshold != nil && m.Condition == alertevents.ConditionShortInterestAbove {
-		return fmt.Sprintf("CROSSED %s%% · %s ALERT", numStr(*m.Threshold), cad)
+	case alertevents.ConditionShortInterestAbove:
+		if m.Threshold != nil {
+			return fmt.Sprintf("CROSSED %s%% · %s ALERT", numStr(*m.Threshold), cad)
+		}
 	}
 	return cad + " ALERT"
 }
 
 func stockHeadline(m Message) string {
 	name := displayName(m)
-	if m.Condition == alertevents.ConditionShortInterestRises {
+	switch m.Condition {
+	case alertevents.ConditionDirectorTrade:
+		if len(m.Payload.Companies) > 0 && m.Payload.Companies[0].FilingSummary != "" {
+			return fmt.Sprintf("%s: %s", name, m.Payload.Companies[0].FilingSummary)
+		}
+		return name + " filed an Appendix 3Y director trade"
+	case alertevents.ConditionSubstantialHolder:
+		if len(m.Payload.Companies) > 0 && m.Payload.Companies[0].FilingSummary != "" {
+			return fmt.Sprintf("%s: %s", name, m.Payload.Companies[0].FilingSummary)
+		}
+		return name + " filed a substantial holder notice"
+	case alertevents.ConditionShortInterestRises:
 		if ch := stockChange(m); ch != nil {
 			return fmt.Sprintf("%s short interest rose %s pts", name, numStr(math.Abs(*ch)))
 		}
@@ -432,6 +460,16 @@ func stockHeadline(m Message) string {
 
 // stockPreheader is the line a mail client shows after the subject in an inbox.
 func stockPreheader(m Message) string {
+	if alertevents.IsFilingCondition(m.Condition) {
+		summary := ""
+		if len(m.Payload.Companies) > 0 {
+			summary = m.Payload.Companies[0].FilingSummary
+		}
+		if summary != "" {
+			return fmt.Sprintf("%s: %s (as of %s)", m.Target, summary, shortDay(m.ReportDate))
+		}
+		return fmt.Sprintf("%s filing alert as of %s", m.Target, shortDay(m.ReportDate))
+	}
 	if m.Condition == alertevents.ConditionShortInterestRises {
 		if ch := stockChange(m); ch != nil {
 			return fmt.Sprintf("%s short interest rose %s pts: %s → %s on %s",
@@ -460,6 +498,10 @@ func industryEyebrow(m Message) string {
 		}
 	case alertevents.ConditionNewTopTenEntry:
 		return fmt.Sprintf("%s · %d %s ENTERED THE TOP 10", label, n, plural)
+	case alertevents.ConditionDirectorTrade:
+		return fmt.Sprintf("%s · %d %s FILED APPENDIX 3Y", label, n, plural)
+	case alertevents.ConditionSubstantialHolder:
+		return fmt.Sprintf("%s · %d %s FILED SUBSTANTIAL NOTICES", label, n, plural)
 	}
 	if m.Threshold != nil {
 		return fmt.Sprintf("%s · %d %s CROSSED %s%%", label, n, plural, numStr(*m.Threshold))

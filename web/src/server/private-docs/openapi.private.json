@@ -216,6 +216,11 @@
             "title": "company_name",
             "type": "string"
           },
+          "filingSummary": {
+            "description": "Short plain-language summary of an Appendix 3Y director trade or Form 603/604/605 notice, when applicable. (proto string)",
+            "title": "filing_summary",
+            "type": "string"
+          },
           "hasChange": {
             "description": "(proto bool)",
             "title": "has_change",
@@ -349,7 +354,9 @@
           "ALERT_MONITOR_CONDITION_UNSPECIFIED",
           "ALERT_MONITOR_CONDITION_SHORT_INTEREST_ABOVE",
           "ALERT_MONITOR_CONDITION_SHORT_INTEREST_RISES",
-          "ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY"
+          "ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY",
+          "ALERT_MONITOR_CONDITION_DIRECTOR_TRADE",
+          "ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER"
         ],
         "title": "AlertMonitorCondition",
         "type": "string"

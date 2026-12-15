@@ -146,7 +146,7 @@ public final class AlertsProto extends com.google.protobuf.GeneratedFile {
       "rs\030\001 \003(\0132\035.shorts.v1alpha1.AlertMonitorR" +
       "\010monitors\022\037\n\013total_count\030\002 \001(\005R\ntotalCou" +
       "nt\022=\n\033checked_through_report_date\030\003 \001(\tR" +
-      "\030checkedThroughReportDate\"\313\002\n\021AlertEvent" +
+      "\030checkedThroughReportDate\"\362\002\n\021AlertEvent" +
       "Company\022!\n\014product_code\030\001 \001(\tR\013productCo" +
       "de\022!\n\014company_name\030\002 \001(\tR\013companyName\022%\n" +
       "\016latest_percent\030\003 \001(\001R\rlatestPercent\022)\n\020" +
@@ -154,95 +154,98 @@ public final class AlertsProto extends com.google.protobuf.GeneratedFile {
       "!\n\014has_previous\030\005 \001(\010R\013hasPrevious\022#\n\rch" +
       "ange_points\030\006 \001(\001R\014changePoints\022\035\n\nhas_c" +
       "hange\030\007 \001(\010R\thasChange\022\022\n\004rank\030\010 \001(\005R\004ra" +
-      "nk\022#\n\rprevious_rank\030\t \001(\005R\014previousRank\"" +
-      "\313\005\n\nAlertEvent\022\016\n\002id\030\001 \001(\tR\002id\022\035\n\nmonito" +
-      "r_id\030\002 \001(\tR\tmonitorId\0228\n\005scope\030\003 \001(\0162\".s" +
-      "horts.v1alpha1.AlertMonitorScopeR\005scope\022" +
-      "\026\n\006target\030\004 \001(\tR\006target\022D\n\tcondition\030\005 \001" +
-      "(\0162&.shorts.v1alpha1.AlertMonitorConditi" +
-      "onR\tcondition\022\034\n\tthreshold\030\006 \001(\001R\tthresh" +
-      "old\022#\n\rhas_threshold\030\007 \001(\010R\014hasThreshold" +
-      "\022>\n\007cadence\030\010 \001(\0162$.shorts.v1alpha1.Aler" +
-      "tMonitorCadenceR\007cadence\022\037\n\013report_date\030" +
-      "\t \001(\tR\nreportDate\022(\n\020compared_to_date\030\n " +
-      "\001(\tR\016comparedToDate\022@\n\tcompanies\030\013 \003(\0132\"" +
-      ".shorts.v1alpha1.AlertEventCompanyR\tcomp" +
-      "anies\022\'\n\017companies_total\030\014 \001(\005R\016companie" +
-      "sTotal\022M\n\017delivery_status\030\r \001(\0162$.shorts" +
-      ".v1alpha1.AlertDeliveryStatusR\016deliveryS" +
-      "tatus\0223\n\007sent_at\030\016 \001(\0132\032.google.protobuf" +
-      ".TimestampR\006sentAt\0229\n\ncreated_at\030\017 \001(\0132\032" +
-      ".google.protobuf.TimestampR\tcreatedAt\"e\n" +
-      "\026ListAlertEventsRequest\022\024\n\005limit\030\001 \001(\005R\005" +
-      "limit\022\026\n\006offset\030\002 \001(\005R\006offset\022\035\n\nmonitor" +
-      "_id\030\003 \001(\tR\tmonitorId\"o\n\027ListAlertEventsR" +
-      "esponse\0223\n\006events\030\001 \003(\0132\033.shorts.v1alpha" +
-      "1.AlertEventR\006events\022\037\n\013total_count\030\002 \001(" +
-      "\005R\ntotalCount\"n\n\037UpdateAlertMonitorStatu" +
-      "sRequest\022\016\n\002id\030\001 \001(\tR\002id\022;\n\006status\030\002 \001(\016" +
-      "2#.shorts.v1alpha1.AlertMonitorStatusR\006s" +
-      "tatus\"[\n UpdateAlertMonitorStatusRespons" +
-      "e\0227\n\007monitor\030\001 \001(\0132\035.shorts.v1alpha1.Ale" +
-      "rtMonitorR\007monitor\"+\n\031DeleteAlertMonitor" +
-      "Request\022\016\n\002id\030\001 \001(\tR\002id\"\034\n\032DeleteAlertMo" +
-      "nitorResponse\"7\n\037PauseAlertMonitorByToke" +
-      "nRequest\022\024\n\005token\030\001 \001(\tR\005token\"\344\002\n Pause" +
-      "AlertMonitorByTokenResponse\0228\n\005scope\030\001 \001" +
-      "(\0162\".shorts.v1alpha1.AlertMonitorScopeR\005" +
-      "scope\022\026\n\006target\030\002 \001(\tR\006target\022D\n\tconditi" +
-      "on\030\003 \001(\0162&.shorts.v1alpha1.AlertMonitorC" +
-      "onditionR\tcondition\022\034\n\tthreshold\030\004 \001(\001R\t" +
-      "threshold\022#\n\rhas_threshold\030\005 \001(\010R\014hasThr" +
-      "eshold\022>\n\007cadence\030\006 \001(\0162$.shorts.v1alpha" +
-      "1.AlertMonitorCadenceR\007cadence\022%\n\016alread" +
-      "y_paused\030\007 \001(\010R\ralreadyPaused*y\n\021AlertMo" +
-      "nitorScope\022#\n\037ALERT_MONITOR_SCOPE_UNSPEC" +
-      "IFIED\020\000\022 \n\034ALERT_MONITOR_SCOPE_INDUSTRY\020" +
-      "\001\022\035\n\031ALERT_MONITOR_SCOPE_STOCK\020\002*\323\001\n\025Ale" +
-      "rtMonitorCondition\022\'\n#ALERT_MONITOR_COND" +
-      "ITION_UNSPECIFIED\020\000\0220\n,ALERT_MONITOR_CON" +
-      "DITION_SHORT_INTEREST_ABOVE\020\001\0220\n,ALERT_M" +
-      "ONITOR_CONDITION_SHORT_INTEREST_RISES\020\002\022" +
-      "-\n)ALERT_MONITOR_CONDITION_NEW_TOP_TEN_E" +
-      "NTRY\020\003*\177\n\023AlertMonitorCadence\022%\n!ALERT_M" +
-      "ONITOR_CADENCE_UNSPECIFIED\020\000\022\037\n\033ALERT_MO" +
-      "NITOR_CADENCE_DAILY\020\001\022 \n\034ALERT_MONITOR_C" +
-      "ADENCE_WEEKLY\020\002*|\n\022AlertMonitorStatus\022$\n" +
-      " ALERT_MONITOR_STATUS_UNSPECIFIED\020\000\022\037\n\033A" +
-      "LERT_MONITOR_STATUS_ACTIVE\020\001\022\037\n\033ALERT_MO" +
-      "NITOR_STATUS_PAUSED\020\002*\245\002\n\023AlertDeliveryS" +
-      "tatus\022%\n!ALERT_DELIVERY_STATUS_UNSPECIFI" +
-      "ED\020\000\022!\n\035ALERT_DELIVERY_STATUS_PENDING\020\001\022" +
-      "\036\n\032ALERT_DELIVERY_STATUS_SENT\020\002\022 \n\034ALERT" +
-      "_DELIVERY_STATUS_FAILED\020\003\022,\n(ALERT_DELIV" +
-      "ERY_STATUS_SKIPPED_UNENTITLED\020\004\022*\n&ALERT" +
-      "_DELIVERY_STATUS_SKIPPED_NO_EMAIL\020\005\022(\n$A" +
-      "LERT_DELIVERY_STATUS_SKIPPED_PAUSED\020\0062\347\005" +
-      "\n\rAlertsService\022s\n\022CreateAlertMonitor\022*." +
-      "shorts.v1alpha1.CreateAlertMonitorReques" +
-      "t\032+.shorts.v1alpha1.CreateAlertMonitorRe" +
-      "sponse\"\004\200\265\030\002\022p\n\021ListAlertMonitors\022).shor" +
-      "ts.v1alpha1.ListAlertMonitorsRequest\032*.s" +
-      "horts.v1alpha1.ListAlertMonitorsResponse" +
-      "\"\004\200\265\030\002\022j\n\017ListAlertEvents\022\'.shorts.v1alp" +
-      "ha1.ListAlertEventsRequest\032(.shorts.v1al" +
-      "pha1.ListAlertEventsResponse\"\004\200\265\030\002\022\205\001\n\030U" +
-      "pdateAlertMonitorStatus\0220.shorts.v1alpha" +
-      "1.UpdateAlertMonitorStatusRequest\0321.shor" +
-      "ts.v1alpha1.UpdateAlertMonitorStatusResp" +
-      "onse\"\004\200\265\030\002\022s\n\022DeleteAlertMonitor\022*.short" +
-      "s.v1alpha1.DeleteAlertMonitorRequest\032+.s" +
-      "horts.v1alpha1.DeleteAlertMonitorRespons" +
-      "e\"\004\200\265\030\002\022\205\001\n\030PauseAlertMonitorByToken\0220.s" +
-      "horts.v1alpha1.PauseAlertMonitorByTokenR" +
-      "equest\0321.shorts.v1alpha1.PauseAlertMonit" +
-      "orByTokenResponse\"\004\200\265\030\001B\332\001\n\023com.shorts.v" +
-      "1alpha1B\013AlertsProtoP\001ZYgithub.com/castl" +
-      "emilk/shorted.com.au/services/gen/proto/" +
-      "go/shorts/v1alpha1;shortsv1alpha1\242\002\003SXX\252" +
-      "\002\017Shorts.V1alpha1\312\002\017Shorts\\V1alpha1\342\002\033Sh" +
-      "orts\\V1alpha1\\GPBMetadata\352\002\020Shorts::V1al" +
-      "pha1b\006proto3"
+      "nk\022#\n\rprevious_rank\030\t \001(\005R\014previousRank\022" +
+      "%\n\016filing_summary\030\n \001(\tR\rfilingSummary\"\313" +
+      "\005\n\nAlertEvent\022\016\n\002id\030\001 \001(\tR\002id\022\035\n\nmonitor" +
+      "_id\030\002 \001(\tR\tmonitorId\0228\n\005scope\030\003 \001(\0162\".sh" +
+      "orts.v1alpha1.AlertMonitorScopeR\005scope\022\026" +
+      "\n\006target\030\004 \001(\tR\006target\022D\n\tcondition\030\005 \001(" +
+      "\0162&.shorts.v1alpha1.AlertMonitorConditio" +
+      "nR\tcondition\022\034\n\tthreshold\030\006 \001(\001R\tthresho" +
+      "ld\022#\n\rhas_threshold\030\007 \001(\010R\014hasThreshold\022" +
+      ">\n\007cadence\030\010 \001(\0162$.shorts.v1alpha1.Alert" +
+      "MonitorCadenceR\007cadence\022\037\n\013report_date\030\t" +
+      " \001(\tR\nreportDate\022(\n\020compared_to_date\030\n \001" +
+      "(\tR\016comparedToDate\022@\n\tcompanies\030\013 \003(\0132\"." +
+      "shorts.v1alpha1.AlertEventCompanyR\tcompa" +
+      "nies\022\'\n\017companies_total\030\014 \001(\005R\016companies" +
+      "Total\022M\n\017delivery_status\030\r \001(\0162$.shorts." +
+      "v1alpha1.AlertDeliveryStatusR\016deliverySt" +
+      "atus\0223\n\007sent_at\030\016 \001(\0132\032.google.protobuf." +
+      "TimestampR\006sentAt\0229\n\ncreated_at\030\017 \001(\0132\032." +
+      "google.protobuf.TimestampR\tcreatedAt\"e\n\026" +
+      "ListAlertEventsRequest\022\024\n\005limit\030\001 \001(\005R\005l" +
+      "imit\022\026\n\006offset\030\002 \001(\005R\006offset\022\035\n\nmonitor_" +
+      "id\030\003 \001(\tR\tmonitorId\"o\n\027ListAlertEventsRe" +
+      "sponse\0223\n\006events\030\001 \003(\0132\033.shorts.v1alpha1" +
+      ".AlertEventR\006events\022\037\n\013total_count\030\002 \001(\005" +
+      "R\ntotalCount\"n\n\037UpdateAlertMonitorStatus" +
+      "Request\022\016\n\002id\030\001 \001(\tR\002id\022;\n\006status\030\002 \001(\0162" +
+      "#.shorts.v1alpha1.AlertMonitorStatusR\006st" +
+      "atus\"[\n UpdateAlertMonitorStatusResponse" +
+      "\0227\n\007monitor\030\001 \001(\0132\035.shorts.v1alpha1.Aler" +
+      "tMonitorR\007monitor\"+\n\031DeleteAlertMonitorR" +
+      "equest\022\016\n\002id\030\001 \001(\tR\002id\"\034\n\032DeleteAlertMon" +
+      "itorResponse\"7\n\037PauseAlertMonitorByToken" +
+      "Request\022\024\n\005token\030\001 \001(\tR\005token\"\344\002\n PauseA" +
+      "lertMonitorByTokenResponse\0228\n\005scope\030\001 \001(" +
+      "\0162\".shorts.v1alpha1.AlertMonitorScopeR\005s" +
+      "cope\022\026\n\006target\030\002 \001(\tR\006target\022D\n\tconditio" +
+      "n\030\003 \001(\0162&.shorts.v1alpha1.AlertMonitorCo" +
+      "nditionR\tcondition\022\034\n\tthreshold\030\004 \001(\001R\tt" +
+      "hreshold\022#\n\rhas_threshold\030\005 \001(\010R\014hasThre" +
+      "shold\022>\n\007cadence\030\006 \001(\0162$.shorts.v1alpha1" +
+      ".AlertMonitorCadenceR\007cadence\022%\n\016already" +
+      "_paused\030\007 \001(\010R\ralreadyPaused*y\n\021AlertMon" +
+      "itorScope\022#\n\037ALERT_MONITOR_SCOPE_UNSPECI" +
+      "FIED\020\000\022 \n\034ALERT_MONITOR_SCOPE_INDUSTRY\020\001" +
+      "\022\035\n\031ALERT_MONITOR_SCOPE_STOCK\020\002*\257\002\n\025Aler" +
+      "tMonitorCondition\022\'\n#ALERT_MONITOR_CONDI" +
+      "TION_UNSPECIFIED\020\000\0220\n,ALERT_MONITOR_COND" +
+      "ITION_SHORT_INTEREST_ABOVE\020\001\0220\n,ALERT_MO" +
+      "NITOR_CONDITION_SHORT_INTEREST_RISES\020\002\022-" +
+      "\n)ALERT_MONITOR_CONDITION_NEW_TOP_TEN_EN" +
+      "TRY\020\003\022*\n&ALERT_MONITOR_CONDITION_DIRECTO" +
+      "R_TRADE\020\004\022.\n*ALERT_MONITOR_CONDITION_SUB" +
+      "STANTIAL_HOLDER\020\005*\177\n\023AlertMonitorCadence" +
+      "\022%\n!ALERT_MONITOR_CADENCE_UNSPECIFIED\020\000\022" +
+      "\037\n\033ALERT_MONITOR_CADENCE_DAILY\020\001\022 \n\034ALER" +
+      "T_MONITOR_CADENCE_WEEKLY\020\002*|\n\022AlertMonit" +
+      "orStatus\022$\n ALERT_MONITOR_STATUS_UNSPECI" +
+      "FIED\020\000\022\037\n\033ALERT_MONITOR_STATUS_ACTIVE\020\001\022" +
+      "\037\n\033ALERT_MONITOR_STATUS_PAUSED\020\002*\245\002\n\023Ale" +
+      "rtDeliveryStatus\022%\n!ALERT_DELIVERY_STATU" +
+      "S_UNSPECIFIED\020\000\022!\n\035ALERT_DELIVERY_STATUS" +
+      "_PENDING\020\001\022\036\n\032ALERT_DELIVERY_STATUS_SENT" +
+      "\020\002\022 \n\034ALERT_DELIVERY_STATUS_FAILED\020\003\022,\n(" +
+      "ALERT_DELIVERY_STATUS_SKIPPED_UNENTITLED" +
+      "\020\004\022*\n&ALERT_DELIVERY_STATUS_SKIPPED_NO_E" +
+      "MAIL\020\005\022(\n$ALERT_DELIVERY_STATUS_SKIPPED_" +
+      "PAUSED\020\0062\347\005\n\rAlertsService\022s\n\022CreateAler" +
+      "tMonitor\022*.shorts.v1alpha1.CreateAlertMo" +
+      "nitorRequest\032+.shorts.v1alpha1.CreateAle" +
+      "rtMonitorResponse\"\004\200\265\030\002\022p\n\021ListAlertMoni" +
+      "tors\022).shorts.v1alpha1.ListAlertMonitors" +
+      "Request\032*.shorts.v1alpha1.ListAlertMonit" +
+      "orsResponse\"\004\200\265\030\002\022j\n\017ListAlertEvents\022\'.s" +
+      "horts.v1alpha1.ListAlertEventsRequest\032(." +
+      "shorts.v1alpha1.ListAlertEventsResponse\"" +
+      "\004\200\265\030\002\022\205\001\n\030UpdateAlertMonitorStatus\0220.sho" +
+      "rts.v1alpha1.UpdateAlertMonitorStatusReq" +
+      "uest\0321.shorts.v1alpha1.UpdateAlertMonito" +
+      "rStatusResponse\"\004\200\265\030\002\022s\n\022DeleteAlertMoni" +
+      "tor\022*.shorts.v1alpha1.DeleteAlertMonitor" +
+      "Request\032+.shorts.v1alpha1.DeleteAlertMon" +
+      "itorResponse\"\004\200\265\030\002\022\205\001\n\030PauseAlertMonitor" +
+      "ByToken\0220.shorts.v1alpha1.PauseAlertMoni" +
+      "torByTokenRequest\0321.shorts.v1alpha1.Paus" +
+      "eAlertMonitorByTokenResponse\"\004\200\265\030\001B\332\001\n\023c" +
+      "om.shorts.v1alpha1B\013AlertsProtoP\001ZYgithu" +
+      "b.com/castlemilk/shorted.com.au/services" +
+      "/gen/proto/go/shorts/v1alpha1;shortsv1al" +
+      "pha1\242\002\003SXX\252\002\017Shorts.V1alpha1\312\002\017Shorts\\V1" +
+      "alpha1\342\002\033Shorts\\V1alpha1\\GPBMetadata\352\002\020S" +
+      "horts::V1alpha1b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -285,7 +288,7 @@ public final class AlertsProto extends com.google.protobuf.GeneratedFile {
     internal_static_shorts_v1alpha1_AlertEventCompany_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_shorts_v1alpha1_AlertEventCompany_descriptor,
-        new java.lang.String[] { "ProductCode", "CompanyName", "LatestPercent", "PreviousPercent", "HasPrevious", "ChangePoints", "HasChange", "Rank", "PreviousRank", });
+        new java.lang.String[] { "ProductCode", "CompanyName", "LatestPercent", "PreviousPercent", "HasPrevious", "ChangePoints", "HasChange", "Rank", "PreviousRank", "FilingSummary", });
     internal_static_shorts_v1alpha1_AlertEvent_descriptor =
       getDescriptor().getMessageType(6);
     internal_static_shorts_v1alpha1_AlertEvent_fieldAccessorTable = new

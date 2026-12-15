@@ -31,6 +31,22 @@ public enum AlertMonitorCondition
    * <code>ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY = 3;</code>
    */
   ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY(3),
+  /**
+   * <pre>
+   * Fires when an ASX Appendix 3Y director trade is filed for the stock or industry.
+   * </pre>
+   *
+   * <code>ALERT_MONITOR_CONDITION_DIRECTOR_TRADE = 4;</code>
+   */
+  ALERT_MONITOR_CONDITION_DIRECTOR_TRADE(4),
+  /**
+   * <pre>
+   * Fires when an ASX Form 603/604/605 substantial holding notice is filed for the stock or industry.
+   * </pre>
+   *
+   * <code>ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER = 5;</code>
+   */
+  ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER(5),
   UNRECOGNIZED(-1),
   ;
 
@@ -59,6 +75,22 @@ public enum AlertMonitorCondition
    * <code>ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY = 3;</code>
    */
   public static final int ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY_VALUE = 3;
+  /**
+   * <pre>
+   * Fires when an ASX Appendix 3Y director trade is filed for the stock or industry.
+   * </pre>
+   *
+   * <code>ALERT_MONITOR_CONDITION_DIRECTOR_TRADE = 4;</code>
+   */
+  public static final int ALERT_MONITOR_CONDITION_DIRECTOR_TRADE_VALUE = 4;
+  /**
+   * <pre>
+   * Fires when an ASX Form 603/604/605 substantial holding notice is filed for the stock or industry.
+   * </pre>
+   *
+   * <code>ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER = 5;</code>
+   */
+  public static final int ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER_VALUE = 5;
 
 
   public final int getNumber() {
@@ -89,6 +121,8 @@ public enum AlertMonitorCondition
       case 1: return ALERT_MONITOR_CONDITION_SHORT_INTEREST_ABOVE;
       case 2: return ALERT_MONITOR_CONDITION_SHORT_INTEREST_RISES;
       case 3: return ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY;
+      case 4: return ALERT_MONITOR_CONDITION_DIRECTOR_TRADE;
+      case 5: return ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER;
       default: return null;
     }
   }

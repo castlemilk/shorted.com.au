@@ -1151,6 +1151,10 @@ jobs:
             # Paprika ops views; stays above 000138 so public.funnel_events is closed to the Data API.
             run_psql_session -f /migrations/000164_funnel_events.up.sql
 
+            # 000165 expands alert_monitors_condition_check for Appendix 3Y director trades and
+            # Form 603/604/605 substantial holder notices. Replay-safe catalog guard.
+            run_psql_session -f /migrations/000165_smart_money_alert_conditions.up.sql
+
             # 000138 closes the Supabase Data API (PostgREST) on schema public.
             # It revokes everything PUBLIC, anon and authenticated hold on the
             # tables, views, materialized views, sequences and functions there,

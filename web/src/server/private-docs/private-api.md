@@ -47,7 +47,7 @@ Request body fields:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `cadence` | enum (ALERT_MONITOR_CADENCE_UNSPECIFIED \\| ALERT_MONITOR_CADENCE_DAILY \\| ALERT_MONITOR_CADENCE_WEEKLY) | no | (proto shorts.v1alpha1.AlertMonitorCadence) |
-| `condition` | enum (ALERT_MONITOR_CONDITION_UNSPECIFIED \\| ALERT_MONITOR_CONDITION_SHORT_INTEREST_ABOVE \\| ALERT_MONITOR_CONDITION_SHORT_INTEREST_RISES \\| ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY) | no | (proto shorts.v1alpha1.AlertMonitorCondition) |
+| `condition` | enum (ALERT_MONITOR_CONDITION_UNSPECIFIED \\| ALERT_MONITOR_CONDITION_SHORT_INTEREST_ABOVE \\| ALERT_MONITOR_CONDITION_SHORT_INTEREST_RISES \\| ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY \\| ALERT_MONITOR_CONDITION_DIRECTOR_TRADE \\| ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER) | no | (proto shorts.v1alpha1.AlertMonitorCondition) |
 | `hasThreshold` | boolean | no | (proto bool) |
 | `scope` | enum (ALERT_MONITOR_SCOPE_UNSPECIFIED \\| ALERT_MONITOR_SCOPE_INDUSTRY \\| ALERT_MONITOR_SCOPE_STOCK) | no | (proto shorts.v1alpha1.AlertMonitorScope) |
 | `target` | string | no | (proto string) |
