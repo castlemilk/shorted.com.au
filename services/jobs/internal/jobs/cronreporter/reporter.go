@@ -348,7 +348,8 @@ func (r *reporter) reconcileJob(ctx context.Context, j *kjob, outcome string, co
 			log.Printf("cronjob-reporter: job %s ended %s ago (> -max-report-age %s); marking stale, not reporting", name, r.now().Sub(ended).Round(time.Second), r.cfg.maxReportAge)
 			return r.annotate(ctx, name, map[string]string{annEnd: endStale})
 		}
-		c := checkin{RunID: name, IdempotencyKey: j.Metadata.UID + ":" + outcome, DurationMs: durationMs(j, ended)}
+		c := checkin{RunID: name, IdempotencyKey: j.Metadata.UID + ":" + outcome}
+		c.setJobTiming(j.Status.StartTime, ended)
 		if outcome == endComplete {
 			zero := 0
 			c.State, c.ExitCode = stateComplete, &zero
@@ -505,11 +506,17 @@ func Redact(s string) string {
 	return s
 }
 
-func durationMs(j *kjob, ended time.Time) int64 {
-	if j.Status.StartTime == nil || ended.IsZero() || ended.Before(*j.Status.StartTime) {
-		return 0
+// A delayed Kubernetes delivery still describes the original Job interval.
+// A finish alone can identify a prior slot. Never infer a missing start.
+func (c *checkin) setJobTiming(start *time.Time, ended time.Time) {
+	if ended.IsZero() {
+		return
 	}
-	return ended.Sub(*j.Status.StartTime).Milliseconds()
+	c.Evidence = &jobTiming{EndedAt: ended.UTC()}
+	if start != nil && !start.IsZero() && !start.After(ended) {
+		c.Evidence.StartedAt = new(start.UTC())
+		c.DurationMs = ended.Sub(*start).Milliseconds()
+	}
 }
 
 func derefInt(p *int) any {

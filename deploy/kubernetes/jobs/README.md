@@ -87,6 +87,13 @@ attempted on the next poll even if its start is backing off. The reporter's
 across Kubernetes Jobs. A restart retries outstanding events using their
 existing idempotency keys.
 
+A terminal Kubernetes report carries the Job controller's start and finish
+times when available. Success uses the Job completion time when set.
+Otherwise the reporter uses the terminal condition's transition time.
+A missing or inconsistent start leaves only the finish. A retry keeps the
+Job's timestamps and event key. Telesis can retain a delayed outcome beside
+a timeout without clearing the timeout or advancing the next scheduled run.
+
 The admin job monitor (`/admin`, `list_async_jobs`) reads these monitors
 too, so a cut-over job shows its cluster runs instead of a paused trigger and
 an old Cloud Run run. It needs a read-role Telesis project token; see
