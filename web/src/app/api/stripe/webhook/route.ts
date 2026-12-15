@@ -9,6 +9,7 @@ import {
   syncSubscriptionFromStripe,
 } from "~/lib/billing-sync";
 import { recordProductEvent } from "~/@/lib/product-events";
+import { scheduleServerFunnelEvent } from "~/server/funnel-events";
 import { formatAmount, notifyOperator } from "~/@/lib/operator-notify";
 import { sendPaymentFailedEmail, sendPaymentRecoveredEmail } from "~/@/lib/billing-email";
 
@@ -98,6 +99,16 @@ export async function POST(request: NextRequest) {
       case "customer.subscription.updated":
       case "customer.subscription.deleted": {
         await handleSubscriptionEvent(event.data.object);
+        const deletedSub = event.data.object;
+        scheduleServerFunnelEvent({
+          event_name: "subscription_canceled",
+          origin: "server",
+          surface: deletedSub.metadata?.routeGroup ?? "/pricing",
+          source: deletedSub.metadata?.source ?? "stripe_webhook",
+          feature: deletedSub.metadata?.feature ?? "general",
+          tier: deletedSub.metadata?.tier ?? "premium",
+          interval: deletedSub.metadata?.interval ?? "month",
+        });
         break;
       }
 
@@ -257,6 +268,29 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
     },
   });
 
+  const paidAud =
+    session.currency?.toLowerCase() === "aud" &&
+    typeof session.amount_total === "number"
+      ? Math.round(session.amount_total / 100)
+      : session.metadata?.tier === "api_access"
+        ? session.metadata?.interval === "year"
+          ? 180
+          : 20
+        : session.metadata?.interval === "year"
+          ? 36
+          : 4;
+  scheduleServerFunnelEvent({
+    event_name: "subscription_activated",
+    origin: "server",
+    surface: session.metadata?.routeGroup ?? "/pricing",
+    source: session.metadata?.source ?? "stripe_webhook",
+    feature: session.metadata?.feature ?? "general",
+    tier: session.metadata?.tier ?? "premium",
+    interval: session.metadata?.interval ?? "month",
+    country: session.customer_details?.address?.country ?? "ZZ",
+    value_aud: paidAud,
+  });
+
   // Operator alert. Deliberately AFTER the sync: the customer getting what
   // they paid for matters more than us hearing about it, and notifyOperator
   // never throws, so it cannot turn a completed grant into a retried webhook.
@@ -340,6 +374,14 @@ async function handlePaymentFailed(invoice: Stripe.Invoice) {
   if (subscriptionStatus === "past_due" && invoice.attempt_count === 1) {
     await emailCustomerPaymentFailed(invoice);
   }
+  scheduleServerFunnelEvent({
+    event_name: "payment_failed",
+    origin: "server",
+    surface: "/pricing",
+    source: "stripe_webhook",
+    feature: "general",
+    tier: "premium",
+  });
 }
 
 async function emailCustomerPaymentFailed(invoice: Stripe.Invoice) {

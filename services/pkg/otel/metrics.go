@@ -95,6 +95,13 @@ var (
 	// ChatModelFlagEvaluations counts each chat turn's model choice by outcome:
 	// a Flaggr answer, a cache or stale hit, or the default with its reason.
 	ChatModelFlagEvaluations otelmetric.Int64Counter
+
+	// Monetisation funnel metrics. Keep attributes strictly bounded to closed
+	// enums (event_name, origin, surface, source, feature, tier, interval) so
+	// cardinality stays small; per-country and long-window breakdowns live in
+	// Postgres (`public.funnel_events` -> `paprika_shorted_ops.*`).
+	FunnelEventsTotal     otelmetric.Int64Counter
+	FunnelRevenueAUDTotal otelmetric.Int64Counter
 )
 
 // InitCustomMetrics initializes the custom business metric instruments.
@@ -266,6 +273,17 @@ func InitCustomMetrics() {
 	ChatModelFlagEvaluations, _ = meter.Int64Counter(
 		"shorted.chat.model_flag_evaluations_total",
 		otelmetric.WithDescription("Chat model flag choices per turn, by outcome"),
+	)
+
+	FunnelEventsTotal, _ = meter.Int64Counter(
+		"shorted.funnel.events_total",
+		otelmetric.WithDescription("First-party monetisation funnel events by step, origin, surface, source, feature, tier and billing interval"),
+	)
+
+	FunnelRevenueAUDTotal, _ = meter.Int64Counter(
+		"shorted.funnel.revenue_aud_total",
+		otelmetric.WithDescription("Attributed monetisation funnel value in whole AUD by event, origin, tier, billing interval and source"),
+		otelmetric.WithUnit("AUD"),
 	)
 }
 

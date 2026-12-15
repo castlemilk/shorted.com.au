@@ -1,4 +1,10 @@
-import { routeGroupFromPath, sendGaEvent } from "./analytics-events";
+import {
+  routeGroupFromPath,
+  sendFlaggrConversion,
+  sendFlaggrEvent,
+  sendFunnelBeacon,
+  sendGaEvent,
+} from "./analytics-events";
 
 export type SignupMethod = "email" | "google";
 export type SignupSurface = "/signup" | "/signin";
@@ -33,5 +39,16 @@ export function trackSignupComplete(
     page_location: `https://shorted.com.au${surface}`,
     page_referrer: referrerOrigin,
     ...(entryRouteGroup ? { entry_route_group: entryRouteGroup } : {}),
+  });
+  sendFlaggrEvent("sign_up", {
+    method,
+    surface,
+    ...(entryRouteGroup ? { entry_route_group: entryRouteGroup } : {}),
+  });
+  sendFlaggrConversion("sign_up");
+  sendFunnelBeacon({
+    event_name: "sign_up",
+    source: method,
+    surface: entryRouteGroup ?? surface,
   });
 }
