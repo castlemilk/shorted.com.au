@@ -51,7 +51,8 @@ export type DigestSource =
   | "divergence"
   | "backtest"
   | "screener"
-  | "traders";
+  | "traders"
+  | "features";
 
 interface DigestOptInFormProps {
   /** Short contextual label for analytics/a11y clarity. */

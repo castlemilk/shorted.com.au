@@ -30,6 +30,7 @@ interface FooterLink {
 }
 
 const productLinks: FooterLink[] = [
+  { title: "Features", href: "/features" },
   { title: "Top Shorted", href: "/top" },
   { title: "Battlegrounds", href: "/battlegrounds" },
   { title: "Market Pulse", href: "/pulse" },

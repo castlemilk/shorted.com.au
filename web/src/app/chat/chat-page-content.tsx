@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { useSubscription } from "~/@/hooks/use-subscription";
 import { useChat } from "~/@/hooks/use-chat";
@@ -33,6 +33,7 @@ export function ChatPageContent() {
   } = useChat({ userId });
 
   const showChat = Boolean(session && isPremium);
+  const autoPromptSentRef = useRef(false);
 
   // A free user sees the upgrade prompt here and gets no conversation list.
   useEffect(() => {
@@ -40,6 +41,17 @@ export function ChatPageContent() {
       void fetchConversations();
     }
   }, [showChat, fetchConversations]);
+
+  // Support deep-links such as `/chat?prompt=...` from stock-page AI Brief buttons.
+  useEffect(() => {
+    if (!showChat || autoPromptSentRef.current) return;
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const initialPrompt = params.get("prompt")?.trim();
+    if (!initialPrompt) return;
+    autoPromptSentRef.current = true;
+    void sendMessage(initialPrompt.slice(0, 600));
+  }, [showChat, sendMessage]);
 
   if (!showChat) {
     return (

@@ -375,6 +375,7 @@ export async function buildCoreSitemap(): Promise<SitemapEntry[]> {
     { url: `${baseUrl}/terms` },
     { url: `${baseUrl}/roadmap` },
     { url: `${baseUrl}/pricing` },
+    { url: `${baseUrl}/features` },
     { url: `${baseUrl}/technology` },
     { url: `${baseUrl}/methodology` },
     { url: `${baseUrl}/disclaimer` },

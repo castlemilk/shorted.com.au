@@ -24,6 +24,7 @@ const HEADLINE_BY_CONTEXT: Record<DigestSource, string> = {
   backtest: "Get weekly high-conviction short-squeeze setups to backtest",
   screener: "Get our top weekly short-squeeze screen results by email",
   traders: "Follow weekly ASX short-interest and ownership shifts by email",
+  features: "Pair custom ASX dashboards with the Sunday Short-Squeeze Digest",
 };
 
 export function DigestSubscribeStrip({

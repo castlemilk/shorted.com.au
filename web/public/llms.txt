@@ -11,6 +11,7 @@ Shorted aggregates and visualises official ASIC (Australian Securities and Inves
 
 ## Key Content
 
+- [Platform Features & Interactive Dashboard Showcase](https://shorted.com.au/features): Interactive masonry tour of Shorted's ASX charting workbench, live overlay math functions (SMA, EMA, Bollinger, Z-Score, velocity, drawdown, rolling correlation), Paprika-style waterfalls and matrices, AI research briefs, and workspace alerts.
 - [Most Shorted ASX Stocks](https://shorted.com.au/top): Live rankings of the most shorted stocks on the Australian Securities Exchange, updated daily with ASIC data.
 - [ASX Short Selling Statistics](https://shorted.com.au/statistics): Aggregate market-wide short interest — total dollars short-sold on the ASX, sector baskets, and weekly movers. Citable, updated daily.
 - [Battlegrounds — ASX Short Squeeze Candidates](https://shorted.com.au/battlegrounds): Daily-scored short squeeze radar combining short interest, days-to-cover, and price momentum.

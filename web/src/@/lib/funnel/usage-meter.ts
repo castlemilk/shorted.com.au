@@ -98,6 +98,14 @@ export const METERED_FEATURES = {
     signinBenefit: "Sign in free for 3 custom backtest CSV exports every 30 days and unlimited ticker runs.",
     premiumBenefit: "Unlimited custom backtest exports, plus AI chat and automated email short-interest alerts.",
   },
+  ai_thesis_brief: {
+    label: "AI short-thesis brief",
+    unitPlural: "briefs",
+    anonymousLimit: 0,
+    freeLimit: 0,
+    signinBenefit: "Upgrade to Premium for 1-click cited AI short-thesis briefs grounded in ASIC reports and ASX filings.",
+    premiumBenefit: "Run up to 40 on-demand cited AI briefs per day, plus 50 email alerts and unlimited research packet exports.",
+  },
 } as const satisfies Record<string, MeteredFeatureConfig>;
 
 export type MeteredFeatureKey = keyof typeof METERED_FEATURES;

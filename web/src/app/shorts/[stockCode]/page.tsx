@@ -23,6 +23,7 @@ import { RelatedStocks } from "~/@/components/seo/related-stocks";
 import { LatestWeeklyReportLink } from "~/@/components/reports/latest-weekly-report-link";
 import { DigestOptInFormLazy } from "~/@/components/pulse/digest-opt-in-lazy";
 import { ResearchSessionCaptureLazy } from "~/@/components/funnel/research-session-capture-lazy";
+import { AiThesisBriefLazy } from "~/@/components/company/ai-thesis-brief-lazy";
 import {
   investorHref,
   issuerInvestors,
@@ -730,6 +731,17 @@ const Page = async ({ params }: PageProps) => {
             </div>
             <DigestOptInFormLazy source="stock" compact />
           </section>
+
+          <AiThesisBriefLazy
+            stockCode={stockCode}
+            companyName={companyName}
+            industry={industry}
+            shortPct={shortPct ?? null}
+            change30d={deltas.change30d}
+            asOfDate={asOfIso}
+            reportedShortPositions={shortPositions ?? null}
+            totalProductInIssue={sharesOnIssue ?? null}
+          />
 
           <CommunityOverviewTeaser stockCode={stockCode} />
 
