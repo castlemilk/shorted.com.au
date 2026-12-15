@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -12,8 +12,21 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
-import { observedRuns } from "@paprika/chart-kit";
-import { seriesPath, type SeriesCurve } from "@paprika/chart-kit/series";
+import {
+  chartMarkColor,
+  gridDashArray,
+  observedRuns,
+  seriesHex,
+} from "@paprika/chart-kit";
+import {
+  formatMetricValue,
+  niceDomain,
+  summarizeSeries,
+} from "@paprika/chart-kit/metrics";
+import { PieShadow, PieSlice, pieLayout } from "@paprika/chart-kit/pie";
+import { areaPath, seriesPath, type SeriesCurve } from "@paprika/chart-kit/series";
+import { SparklineMarks, sparklineLayout } from "@paprika/chart-kit/sparkline";
+import { STYLE_LOOKS } from "@paprika/chart-kit/studio";
 import {
   applyOverlayTransform,
   rollingCorrelation,
@@ -60,7 +73,7 @@ const OVERLAY_OPTIONS: ReadonlyArray<{
 
 function buildSegmentedPath(
   points: ReadonlyArray<{ x: number; y: number | null }>,
-  curve: SeriesCurve = "linear",
+  curve: SeriesCurve = "monotone",
 ): string {
   const runs = observedRuns(
     points.map((pt, index) => ({ timestamp: index, value: pt.y })),
@@ -76,10 +89,33 @@ function buildSegmentedPath(
     .join(" ");
 }
 
+function buildSegmentedAreaPath(
+  points: ReadonlyArray<{ x: number; y: number | null }>,
+  baselineY: number,
+  curve: SeriesCurve = "monotone",
+): string {
+  const runs = observedRuns(
+    points.map((pt, index) => ({ timestamp: index, value: pt.y })),
+  );
+  return runs
+    .filter((run) => run.length >= 2)
+    .map((run) =>
+      areaPath(
+        run.map((obs) => ({ x: points[obs.timestamp]!.x, y: obs.value })),
+        baselineY,
+        curve,
+      ),
+    )
+    .filter(Boolean)
+    .join(" ");
+}
+
+const SHOWCASE_LOOKS = STYLE_LOOKS.slice(0, 5);
+
 function correlationTone(v: number): string {
-  if (v >= 0.85) return "bg-amber-500/40 text-amber-100 border-amber-400/40";
-  if (v >= 0.65) return "bg-amber-500/25 text-amber-200 border-amber-500/30";
-  if (v >= 0.45) return "bg-amber-500/15 text-foreground border-border/80";
+  if (v >= 0.85) return "bg-amber-500/35 text-amber-950 dark:text-amber-100 border-amber-500/45";
+  if (v >= 0.65) return "bg-amber-500/20 text-amber-950 dark:text-amber-200 border-amber-500/30";
+  if (v >= 0.45) return "bg-amber-500/10 text-foreground border-border/80";
   return "bg-muted/40 text-muted-foreground border-border/60";
 }
 
@@ -132,16 +168,29 @@ const MISSING_BANDS: ReadonlyArray<{ x: number; w: number }> = (() => {
 })();
 
 export function FeaturesShowcaseClient() {
+  const uid = useId().replace(/:/g, "");
   const [overlay, setOverlay] = useState<DemoOverlayMode>("bollinger");
+  const [lookId, setLookId] = useState<string>(SHOWCASE_LOOKS[0]!.id);
+  const [sectorView, setSectorView] = useState<"donut" | "treemap">("donut");
+  const [activeSectorIdx, setActiveSectorIdx] = useState<number>(0);
   const [hoverIdx, setHoverIdx] = useState<number>(DEMO_PLS_SERIES.length - 1);
   const [activeWaterfall, setActiveWaterfall] = useState<string>("lithium");
   const [activeCorr, setActiveCorr] = useState<{ r: number; c: number }>({ r: 0, c: 1 });
   const [activeBrief, setActiveBrief] = useState<keyof typeof DEMO_AI_BRIEFS>("squeeze");
 
+  const activeLook =
+    SHOWCASE_LOOKS.find((look) => look.id === lookId) ?? SHOWCASE_LOOKS[0]!;
+  const activeCurve: SeriesCurve = activeLook.patch.curve;
+  const activePalette = activeLook.patch.palette;
+  const primaryColor = chartMarkColor(seriesHex(0, "dark", activePalette), "#0f172a");
+  const overlayColor = chartMarkColor(seriesHex(1, "dark", activePalette), "#0f172a");
+  const gridDash = gridDashArray(activeLook.patch.gridStyle);
+
   const shortSeries = useMemo(
     () => DEMO_PLS_SERIES.map((p) => p.shortPct),
     [],
   );
+  const shortSummary = useMemo(() => summarizeSeries(shortSeries), [shortSeries]);
   const priceSeries = useMemo(
     () => DEMO_PLS_SERIES.map((p) => p.price),
     [],
@@ -188,26 +237,18 @@ export function FeaturesShowcaseClient() {
 
   const yDomain = useMemo(() => {
     if (isOscillator) {
-      const vals = computedOverlay.line.filter(
-        (v): v is number => v !== null && Number.isFinite(v),
-      );
-      if (overlay === "corr") return { min: -1, max: 1 };
-      if (!vals.length) return { min: 0, max: 1 };
-      const lo = Math.min(...vals);
-      const hi = Math.max(...vals);
-      const span = Math.max(0.5, hi - lo);
-      return { min: lo - span * 0.14, max: hi + span * 0.14 };
+      if (overlay === "corr") {
+        return { min: -1, max: 1, ticks: [-1, -0.5, 0, 0.5, 1] };
+      }
+      const d = niceDomain(computedOverlay.line, { tickCount: 4, padRatio: 0.12 });
+      return { min: d.min, max: d.max, ticks: d.ticks };
     }
-    const vals: number[] = [];
-    for (const v of shortSeries) if (v !== null) vals.push(v);
+    const vals: (number | null)[] = [...shortSeries];
     if (computedOverlay.bands) {
-      for (const v of computedOverlay.bands.upper) if (v !== null) vals.push(v);
-      for (const v of computedOverlay.bands.lower) if (v !== null) vals.push(v);
+      vals.push(...computedOverlay.bands.upper, ...computedOverlay.bands.lower);
     }
-    const lo = Math.min(...vals);
-    const hi = Math.max(...vals);
-    const span = Math.max(1, hi - lo);
-    return { min: Math.max(0, lo - span * 0.12), max: hi + span * 0.12 };
+    const d = niceDomain(vals, { tickCount: 4, padRatio: 0.1 });
+    return { min: Math.max(0, d.min), max: d.max, ticks: d.ticks };
   }, [computedOverlay, isOscillator, overlay, shortSeries]);
 
   const yAt = (v: number | null): number | null => {
@@ -216,15 +257,30 @@ export function FeaturesShowcaseClient() {
     return pad.top + plotH - ratio * plotH;
   };
 
-  const shortPath = buildSegmentedPath(
-    DEMO_PLS_SERIES.map((p, i) => ({ x: xAt(i), y: yAt(p.shortPct) })),
-  );
+  const shortPoints = DEMO_PLS_SERIES.map((p, i) => ({
+    x: xAt(i),
+    y: yAt(p.shortPct),
+  }));
+  const shortPath = buildSegmentedPath(shortPoints, activeCurve);
+  const shortAreaPath =
+    activeLook.patch.display === "area"
+      ? buildSegmentedAreaPath(shortPoints, pad.top + plotH, activeCurve)
+      : "";
   const pricePath = buildSegmentedPath(
     DEMO_PLS_SERIES.map((p, i) => ({ x: xAt(i), y: yPriceAt(p.price) })),
+    activeCurve,
   );
   const overlayLinePath = buildSegmentedPath(
     computedOverlay.line.map((v, i) => ({ x: xAt(i), y: yAt(v) })),
+    activeCurve,
   );
+
+  const sectorDonut = useMemo(
+    () => pieLayout([...DEMO_TREEMAP_SECTORS], (sec) => sec.avgShortPct, 62, 36),
+    [],
+  );
+  const activeSector =
+    DEMO_TREEMAP_SECTORS[activeSectorIdx] ?? DEMO_TREEMAP_SECTORS[0]!;
 
   // Shaded Bollinger envelope polygon segments
   let bandAreaPath = "";
@@ -313,6 +369,51 @@ export function FeaturesShowcaseClient() {
             );
           })}
         </div>
+
+        {/* Paprika Chart-Kit Studio Style Looks switcher */}
+        <div
+          className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/60"
+          role="group"
+          aria-label="Paprika chart style presets"
+        >
+          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground mr-1">
+            Paprika Look:
+          </span>
+          {SHOWCASE_LOOKS.map((look) => {
+            const active = look.id === activeLook.id;
+            return (
+              <button
+                key={look.id}
+                type="button"
+                title={look.summary}
+                aria-pressed={active}
+                onClick={() => setLookId(look.id)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[11px] transition-all",
+                  active
+                    ? "border-primary/60 bg-primary/15 text-foreground font-semibold"
+                    : "border-border/80 bg-background/60 text-muted-foreground hover:text-foreground hover:border-primary/35",
+                )}
+              >
+                <span className="inline-flex gap-0.5" aria-hidden>
+                  {[0, 1, 2].map((slot) => (
+                    <span
+                      key={slot}
+                      className="h-2 w-2 rounded-[2px]"
+                      style={{
+                        backgroundColor: seriesHex(slot, "dark", look.patch.palette),
+                      }}
+                    />
+                  ))}
+                </span>
+                {look.label}
+              </button>
+            );
+          })}
+          <span className="ml-auto hidden lg:inline font-mono text-[10px] text-muted-foreground tabular-nums">
+            Coverage: {shortSummary.observedCount}/{shortSummary.observedCount + shortSummary.missingCount} sessions ({formatMetricValue(shortSummary.coverageRatio * 100, "percent", { decimals: 0 })})
+          </span>
+        </div>
       </div>
 
       {/* True CSS Masonry Grid of 8 live interactive Paprika-style dashboard cards */}
@@ -347,7 +448,7 @@ export function FeaturesShowcaseClient() {
             </div>
             <div>
               <div className="text-[10px] text-muted-foreground">Short %</div>
-              <div className="font-semibold text-amber-400">
+              <div className="font-semibold" style={{ color: primaryColor }}>
                 {activePoint.shortPct === null
                   ? "Missing"
                   : `${activePoint.shortPct.toFixed(1)}%`}
@@ -355,7 +456,7 @@ export function FeaturesShowcaseClient() {
             </div>
             <div>
               <div className="text-[10px] text-muted-foreground">{activeOption.label}</div>
-              <div className="font-semibold text-sky-400">
+              <div className="font-semibold" style={{ color: overlayColor }}>
                 {activeOverlayVal === null
                   ? "—"
                   : `${activeOverlayVal >= 0 && isOscillator ? "+" : ""}${activeOverlayVal.toFixed(2)}${computedOverlay.unitSuffix ?? (isOscillator ? "" : "%")}`}
@@ -377,7 +478,7 @@ export function FeaturesShowcaseClient() {
           >
             <defs>
               <pattern
-                id="paprika-missing-hatch"
+                id={`paprika-missing-hatch-${uid}`}
                 width="6"
                 height="6"
                 patternUnits="userSpaceOnUse"
@@ -393,22 +494,36 @@ export function FeaturesShowcaseClient() {
                   strokeWidth="2"
                 />
               </pattern>
+              <linearGradient
+                id={`paprika-area-wash-${uid}`}
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="1"
+              >
+                <stop
+                  offset="0%"
+                  stopColor={primaryColor}
+                  stopOpacity={activeLook.patch.fillOpacity}
+                />
+                <stop offset="100%" stopColor={primaryColor} stopOpacity="0.01" />
+              </linearGradient>
             </defs>
 
-            {/* Horizontal grid lines */}
-            {[0, 0.33, 0.66, 1].map((frac) => {
-              const y = pad.top + frac * plotH;
-              const val = yDomain.max - frac * (yDomain.max - yDomain.min);
+            {/* Horizontal grid lines (niceDomain ticks + Paprika gridDashArray) */}
+            {yDomain.ticks.map((val) => {
+              const y = yAt(val);
+              if (y === null) return null;
               return (
-                <g key={frac}>
+                <g key={val}>
                   <line
                     x1={pad.left}
                     x2={W - pad.right}
                     y1={y}
                     y2={y}
                     stroke="currentColor"
-                    strokeOpacity="0.1"
-                    strokeDasharray="2 3"
+                    strokeOpacity="0.12"
+                    strokeDasharray={gridDash}
                   />
                   <text
                     x={pad.left - 6}
@@ -431,16 +546,27 @@ export function FeaturesShowcaseClient() {
                   y={pad.top}
                   width={b.w}
                   height={plotH}
-                  fill="url(#paprika-missing-hatch)"
+                  fill={`url(#paprika-missing-hatch-${uid})`}
                 />
               ))}
+
+            {/* Smooth gradient area wash when active Paprika look uses area mode */}
+            {!isOscillator && shortAreaPath && (
+              <path
+                d={shortAreaPath}
+                fill={`url(#paprika-area-wash-${uid})`}
+                stroke="none"
+              />
+            )}
 
             {/* Bollinger band envelope */}
             {bandAreaPath && (
               <path
                 d={bandAreaPath}
-                fill="rgb(56 189 248 / 0.14)"
-                stroke="rgb(56 189 248 / 0.45)"
+                fill={overlayColor}
+                fillOpacity="0.14"
+                stroke={overlayColor}
+                strokeOpacity="0.45"
                 strokeWidth="1"
               />
             )}
@@ -450,7 +576,7 @@ export function FeaturesShowcaseClient() {
               <path
                 d={pricePath}
                 fill="none"
-                stroke="rgb(148 163 184 / 0.55)"
+                stroke="rgb(148 163 184 / 0.65)"
                 strokeWidth="1.5"
                 strokeDasharray="3 3"
               />
@@ -461,8 +587,8 @@ export function FeaturesShowcaseClient() {
               <path
                 d={shortPath}
                 fill="none"
-                stroke="rgb(245 158 11)"
-                strokeWidth="2.2"
+                stroke={primaryColor}
+                strokeWidth={activeLook.patch.lineWidth}
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
@@ -473,8 +599,8 @@ export function FeaturesShowcaseClient() {
               <path
                 d={overlayLinePath}
                 fill="none"
-                stroke="rgb(56 189 248)"
-                strokeWidth="2.2"
+                stroke={overlayColor}
+                strokeWidth={activeLook.patch.lineWidth}
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
@@ -500,7 +626,8 @@ export function FeaturesShowcaseClient() {
               x2={xAt(hoverIdx)}
               y1={pad.top}
               y2={pad.top + plotH}
-              stroke="rgb(245 158 11 / 0.65)"
+              stroke={primaryColor}
+              strokeOpacity="0.65"
               strokeWidth="1"
             />
             {!isOscillator && yAt(activePoint.shortPct) !== null && (
@@ -508,7 +635,7 @@ export function FeaturesShowcaseClient() {
                 cx={xAt(hoverIdx)}
                 cy={yAt(activePoint.shortPct)!}
                 r="4"
-                fill="rgb(245 158 11)"
+                fill={primaryColor}
                 stroke="rgb(15 23 42)"
                 strokeWidth="1.5"
               />
@@ -518,7 +645,7 @@ export function FeaturesShowcaseClient() {
                 cx={xAt(hoverIdx)}
                 cy={yAt(activeOverlayVal)!}
                 r="4"
-                fill="rgb(56 189 248)"
+                fill={overlayColor}
                 stroke="rgb(15 23 42)"
                 strokeWidth="1.5"
               />
@@ -545,11 +672,17 @@ export function FeaturesShowcaseClient() {
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-muted-foreground">
             <span className="inline-flex items-center gap-3">
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-amber-500" />
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: primaryColor }}
+                />
                 ASIC Short %
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-sky-400" />
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: overlayColor }}
+                />
                 {activeOption.label}
               </span>
             </span>
@@ -568,7 +701,7 @@ export function FeaturesShowcaseClient() {
                 30-Day Sector Short Contribution
               </h3>
             </div>
-            <span className="font-mono text-xs tabular-nums text-amber-400 whitespace-nowrap shrink-0">
+            <span className="font-mono text-xs tabular-nums text-primary whitespace-nowrap shrink-0">
               {wfActive.label}: {wfActive.deltaPp >= 0 ? "+" : ""}
               {wfActive.deltaPp.toFixed(2)}pp
             </span>
@@ -687,15 +820,16 @@ export function FeaturesShowcaseClient() {
 
           <div className="space-y-2">
             {DEMO_SQUEEZE_RADAR.map((row) => {
-              const min = Math.min(...row.spark);
-              const max = Math.max(...row.spark);
-              const sparkPath = row.spark
-                .map((v, i) => {
-                  const sx = (i / (row.spark.length - 1)) * 56;
-                  const sy = 18 - ((v - min) / Math.max(0.1, max - min)) * 14;
-                  return `${i === 0 ? "M" : "L"}${sx.toFixed(1)},${sy.toFixed(1)}`;
-                })
-                .join(" ");
+              const history = sparklineLayout(
+                row.spark.map((value, i) => ({
+                  timestamp: 1_700_000_000_000 + i * 86_400_000,
+                  value,
+                })),
+                "side",
+                "smooth-area",
+              );
+              const sparkColor =
+                row.change30d >= 0 ? "rgb(248 113 113)" : "rgb(52 211 153)";
               return (
                 <Link
                   key={row.code}
@@ -716,13 +850,15 @@ export function FeaturesShowcaseClient() {
                       {row.dtc.toFixed(1)}d DTC
                     </div>
                   </div>
-                  <svg viewBox="0 0 56 22" className="w-14 h-5 shrink-0" aria-hidden>
-                    <path
-                      d={sparkPath}
-                      fill="none"
-                      stroke={row.change30d >= 0 ? "rgb(248 113 113)" : "rgb(52 211 153)"}
-                      strokeWidth="1.7"
-                      strokeLinecap="round"
+                  <svg
+                    viewBox="0 0 240 64"
+                    className="w-20 h-6 shrink-0 overflow-visible"
+                    style={{ color: sparkColor }}
+                    aria-hidden
+                  >
+                    <SparklineMarks
+                      history={history}
+                      gradientId={`spark-${uid}-${row.code}`}
                     />
                   </svg>
                   <div className="text-right font-mono tabular-nums shrink-0">
@@ -857,58 +993,183 @@ export function FeaturesShowcaseClient() {
           </div>
         </article>
 
-        {/* CARD 6: Sector Short Concentration Treemap */}
+        {/* CARD 6: Sector Short Concentration (Paprika PieSlice Donut + Treemap) */}
         <article className="break-inside-avoid mb-5 rounded-xl border border-border bg-card p-5 shadow-sm transition-transform duration-200 hover:-translate-y-0.5">
           <div className="flex items-start justify-between gap-2 mb-3">
             <div>
               <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
-                Industry Heat
+                Industry Heat · Paprika Pie
               </p>
               <h3 className="text-base font-semibold text-foreground mt-0.5">
-                ASX Sector Treemap
+                ASX Sector Concentration
               </h3>
             </div>
-            <Link
-              href="/industry"
-              prefetch={false}
-              className="font-mono text-[11px] text-primary hover:underline whitespace-nowrap shrink-0"
-            >
-              Explore →
-            </Link>
+            <div className="flex items-center gap-2 shrink-0">
+              <div
+                className="inline-flex rounded-md border border-border bg-background/80 p-0.5 font-mono text-[10px]"
+                role="group"
+                aria-label="Sector view mode"
+              >
+                <button
+                  type="button"
+                  aria-pressed={sectorView === "donut"}
+                  onClick={() => setSectorView("donut")}
+                  className={cn(
+                    "rounded px-1.5 py-0.5 transition-colors",
+                    sectorView === "donut"
+                      ? "bg-primary/15 text-primary font-semibold"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Donut
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={sectorView === "treemap"}
+                  onClick={() => setSectorView("treemap")}
+                  className={cn(
+                    "rounded px-1.5 py-0.5 transition-colors",
+                    sectorView === "treemap"
+                      ? "bg-primary/15 text-primary font-semibold"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Tiles
+                </button>
+              </div>
+              <Link
+                href="/industry"
+                prefetch={false}
+                className="font-mono text-[11px] text-primary hover:underline whitespace-nowrap"
+              >
+                Explore →
+              </Link>
+            </div>
           </div>
 
-          <div className="grid grid-cols-6 gap-1.5">
-            {DEMO_TREEMAP_SECTORS.map((sec, idx) => (
-              <Link
-                key={sec.slug}
-                href={`/industry/${sec.slug}`}
-                prefetch={false}
-                className={cn(
-                  "rounded-lg border p-2.5 flex flex-col justify-between transition-colors",
-                  treemapTone(sec.avgShortPct),
-                  idx === 0
-                    ? "col-span-4 min-h-[84px]"
-                    : idx === 1
-                      ? "col-span-2 min-h-[84px]"
-                      : idx < 4
-                        ? "col-span-3 min-h-[68px]"
-                        : "col-span-3 min-h-[60px]",
-                )}
+          {sectorView === "donut" ? (
+            <div className="flex flex-col items-center gap-3">
+              <svg
+                viewBox="-76 -76 152 152"
+                className="w-36 h-36 shrink-0"
+                role="img"
+                aria-label="ASX sector short concentration donut chart"
               >
-                <div className="text-[11px] font-medium text-foreground leading-tight">
-                  {sec.name}
-                </div>
-                <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-mono tabular-nums mt-2">
-                  <span className="text-xs font-bold text-amber-400">
-                    {sec.avgShortPct.toFixed(1)}%
-                  </span>
-                  <span className="text-[10px] text-muted-foreground whitespace-nowrap">
-                    {sec.leader}
-                  </span>
-                </div>
-              </Link>
-            ))}
-          </div>
+                <PieShadow id={`sector-pie-shadow-${uid}`} />
+                {sectorDonut.slices.map((slice, idx) => {
+                  const d = sectorDonut.path(slice) ?? "";
+                  const fill = chartMarkColor(
+                    seriesHex(idx, "dark", activePalette),
+                    "#0f172a",
+                  );
+                  return (
+                    <g
+                      key={slice.data.slug}
+                      onMouseEnter={() => setActiveSectorIdx(idx)}
+                    >
+                      <PieSlice
+                        slice={slice}
+                        path={d}
+                        fill={fill}
+                        active={idx === activeSectorIdx}
+                        dimmed={idx !== activeSectorIdx}
+                        lift={7}
+                        shadowId={`sector-pie-shadow-${uid}`}
+                        stroke="hsl(var(--card))"
+                      />
+                    </g>
+                  );
+                })}
+                <text
+                  x="0"
+                  y="-2"
+                  textAnchor="middle"
+                  className="fill-foreground font-mono text-[14px] font-bold"
+                >
+                  {activeSector.avgShortPct.toFixed(1)}%
+                </text>
+                <text
+                  x="0"
+                  y="13"
+                  textAnchor="middle"
+                  className="fill-muted-foreground text-[9px]"
+                >
+                  {activeSector.leader}
+                </text>
+              </svg>
+
+              <div className="w-full grid grid-cols-2 gap-1.5">
+                {DEMO_TREEMAP_SECTORS.map((sec, idx) => {
+                  const active = idx === activeSectorIdx;
+                  const fill = chartMarkColor(
+                    seriesHex(idx, "dark", activePalette),
+                    "#0f172a",
+                  );
+                  return (
+                    <button
+                      key={sec.slug}
+                      type="button"
+                      onMouseEnter={() => setActiveSectorIdx(idx)}
+                      onFocus={() => setActiveSectorIdx(idx)}
+                      onClick={() => setActiveSectorIdx(idx)}
+                      className={cn(
+                        "min-w-0 flex items-center justify-between gap-1.5 rounded-md border px-2 py-1.5 text-left transition-colors",
+                        active
+                          ? "border-primary/50 bg-primary/10"
+                          : "border-border/60 bg-background/50 hover:border-primary/30",
+                      )}
+                    >
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className="h-2 w-2 rounded-[2px] shrink-0"
+                          style={{ backgroundColor: fill }}
+                        />
+                        <span className="text-[10.5px] font-medium text-foreground truncate">
+                          {sec.name}
+                        </span>
+                      </span>
+                      <span className="font-mono text-[10.5px] font-semibold tabular-nums text-foreground shrink-0">
+                        {sec.avgShortPct.toFixed(1)}%
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-6 gap-1.5">
+              {DEMO_TREEMAP_SECTORS.map((sec, idx) => (
+                <Link
+                  key={sec.slug}
+                  href={`/industry/${sec.slug}`}
+                  prefetch={false}
+                  className={cn(
+                    "rounded-lg border p-2.5 flex flex-col justify-between transition-colors",
+                    treemapTone(sec.avgShortPct),
+                    idx === 0
+                      ? "col-span-4 min-h-[84px]"
+                      : idx === 1
+                        ? "col-span-2 min-h-[84px]"
+                        : idx < 4
+                          ? "col-span-3 min-h-[68px]"
+                          : "col-span-3 min-h-[60px]",
+                  )}
+                >
+                  <div className="text-[11px] font-medium text-foreground leading-tight">
+                    {sec.name}
+                  </div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-mono tabular-nums mt-2">
+                    <span className="text-xs font-bold text-amber-400">
+                      {sec.avgShortPct.toFixed(1)}%
+                    </span>
+                    <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+                      {sec.leader}
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
         </article>
 
         {/* CARD 7: Interactive AI Short-Thesis Brief Preview */}

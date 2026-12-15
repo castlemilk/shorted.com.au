@@ -13,8 +13,68 @@ import {
   TimeSeriesDataSchema,
   type TimeSeriesData,
 } from "~/gen/stocks/v1alpha1/stocks_pb";
+import { createSeriesCache, type SeriesCacheStats } from "@paprika/chart-kit/cache";
 import { formatPeriodForAPI } from "~/lib/period-utils";
 import type { HistoricalDataPoint } from "@/lib/stock-data-service";
+
+const stockDetailsCache = createSeriesCache<StockDetails | undefined>({
+  ttlMs: 2 * 60_000,
+  staleTtlMs: 10 * 60_000,
+  maxEntries: 256,
+  shouldCache: (v) => v !== undefined,
+});
+
+const stockSummaryCache = createSeriesCache<Stock | undefined>({
+  ttlMs: 2 * 60_000,
+  staleTtlMs: 10 * 60_000,
+  maxEntries: 256,
+  shouldCache: (v) => v !== undefined,
+});
+
+const stockSeriesCache = createSeriesCache<TimeSeriesData | undefined>({
+  ttlMs: 2 * 60_000,
+  staleTtlMs: 10 * 60_000,
+  maxEntries: 256,
+  shouldCache: (v) => v !== undefined,
+});
+
+const topShortsCache = createSeriesCache<GetTopShortsResponse | undefined>({
+  ttlMs: 2 * 60_000,
+  staleTtlMs: 10 * 60_000,
+  maxEntries: 64,
+  shouldCache: (v) => v !== undefined,
+});
+
+const treemapCache = createSeriesCache<IndustryTreeMap | undefined>({
+  ttlMs: 2 * 60_000,
+  staleTtlMs: 10 * 60_000,
+  maxEntries: 64,
+  shouldCache: (v) => v !== undefined,
+});
+
+export function clearClientApiCache(): void {
+  stockDetailsCache.clear();
+  stockSummaryCache.clear();
+  stockSeriesCache.clear();
+  topShortsCache.clear();
+  treemapCache.clear();
+}
+
+export function getClientApiCacheStats(): {
+  series: SeriesCacheStats;
+  details: SeriesCacheStats;
+  summaries: SeriesCacheStats;
+  topShorts: SeriesCacheStats;
+  treemap: SeriesCacheStats;
+} {
+  return {
+    series: stockSeriesCache.getStats(),
+    details: stockDetailsCache.getStats(),
+    summaries: stockSummaryCache.getStats(),
+    topShorts: topShortsCache.getStats(),
+    treemap: treemapCache.getStats(),
+  };
+}
 
 /**
  * A date range, YYYY-MM-DD, inclusive; no `from` runs from the first data and
@@ -100,26 +160,28 @@ export async function fetchStockDetailsClient(
     return undefined;
   }
 
-  try {
-    const transport = getTransport();
-    const client = createClient(StockService, transport);
-    const response = await client.getStockDetails({ productCode });
-    return response;
-  } catch (error) {
-    // Only log non-validation errors to avoid console spam
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    if (
-      !errorMessage.includes("invalid_argument") &&
-      !errorMessage.includes("not_found")
-    ) {
-      console.error(`Error fetching stock details for ${productCode}:`, error);
+  return stockDetailsCache.getOrFetch(productCode.toUpperCase(), async () => {
+    try {
+      const transport = getTransport();
+      const client = createClient(StockService, transport);
+      const response = await client.getStockDetails({ productCode });
+      return response;
+    } catch (error) {
+      // Only log non-validation errors to avoid console spam
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (
+        !errorMessage.includes("invalid_argument") &&
+        !errorMessage.includes("not_found")
+      ) {
+        console.error(`Error fetching stock details for ${productCode}:`, error);
+      }
+      return undefined;
     }
-    return undefined;
-  }
+  });
 }
 
 /**
- * Fetch stock summary on the client side.
+ * Fetch stock summary on the client side with in-flight coalescing & SWR cache.
  */
 export async function fetchStockClient(
   productCode: string,
@@ -128,25 +190,27 @@ export async function fetchStockClient(
     return undefined;
   }
 
-  try {
-    const transport = getTransport();
-    const client = createClient(StockService, transport);
-    return await client.getStock({ productCode });
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    if (
-      !errorMessage.includes("invalid_argument") &&
-      !errorMessage.includes("not_found")
-    ) {
-      console.error(`Error fetching stock summary for ${productCode}:`, error);
+  return stockSummaryCache.getOrFetch(productCode.toUpperCase(), async () => {
+    try {
+      const transport = getTransport();
+      const client = createClient(StockService, transport);
+      return await client.getStock({ productCode });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (
+        !errorMessage.includes("invalid_argument") &&
+        !errorMessage.includes("not_found")
+      ) {
+        console.error(`Error fetching stock summary for ${productCode}:`, error);
+      }
+      return undefined;
     }
-    return undefined;
-  }
+  });
 }
 
 /**
  * The public chart GET shares the Worker cache with server renders and has a
- * browser TTL. Windowed and full-resolution reads use their own RPCs.
+ * browser TTL + in-memory SWR coalescing cache across dashboard widgets.
  */
 export async function fetchStockDataClient(
   productCode: string,
@@ -157,36 +221,39 @@ export async function fetchStockDataClient(
     return undefined;
   }
 
-  try {
-    // Development can point directly at a local Go server without an edge Worker.
-    if (typeof window !== "undefined" && process.env.NODE_ENV !== "development" && /^[a-z0-9]+$/i.test(period)) {
-      const response = await fetch(`/edge/v1/stock/${productCode.toUpperCase()}/data?period=${period.toLowerCase()}`, {
-        headers: { Accept: "application/json" },
-        credentials: "omit",
-      });
-      if (response.status === 404) return undefined;
-      if (!response.ok) throw new Error(`Stock chart returned HTTP ${response.status}`);
-      return fromJson(TimeSeriesDataSchema, (await response.json()) as JsonValue, { ignoreUnknownFields: true });
-    }
+  const cacheKey = `${productCode.toUpperCase()}:${period.toLowerCase()}`;
+  return stockSeriesCache.getOrFetch(cacheKey, async () => {
+    try {
+      // Development can point directly at a local Go server without an edge Worker.
+      if (typeof window !== "undefined" && process.env.NODE_ENV !== "development" && /^[a-z0-9]+$/i.test(period)) {
+        const response = await fetch(`/edge/v1/stock/${productCode.toUpperCase()}/data?period=${period.toLowerCase()}`, {
+          headers: { Accept: "application/json" },
+          credentials: "omit",
+        });
+        if (response.status === 404) return undefined;
+        if (!response.ok) throw new Error(`Stock chart returned HTTP ${response.status}`);
+        return fromJson(TimeSeriesDataSchema, (await response.json()) as JsonValue, { ignoreUnknownFields: true });
+      }
 
-    const transport = getTransport();
-    const client = createClient(StockService, transport);
-    const response = await client.getStockData({
-      productCode,
-      period,
-    });
-    return response;
-  } catch (error) {
-    // Only log non-validation errors to avoid console spam
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    if (
-      !errorMessage.includes("invalid_argument") &&
-      !errorMessage.includes("not_found")
-    ) {
-      console.error(`Error fetching stock data for ${productCode}:`, error);
+      const transport = getTransport();
+      const client = createClient(StockService, transport);
+      const response = await client.getStockData({
+        productCode,
+        period,
+      });
+      return response;
+    } catch (error) {
+      // Only log non-validation errors to avoid console spam
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (
+        !errorMessage.includes("invalid_argument") &&
+        !errorMessage.includes("not_found")
+      ) {
+        console.error(`Error fetching stock data for ${productCode}:`, error);
+      }
+      return undefined;
     }
-    return undefined;
-  }
+  });
 }
 
 /**
@@ -268,21 +335,25 @@ export async function fetchTopShortsClient(
   limit: number,
   offset = 0,
 ): Promise<GetTopShortsResponse | undefined> {
-  try {
-    const transport = getTransport();
-    const client = createClient(MarketService, transport);
-    return await client.getTopShorts({
-      period: formatPeriodForAPI(period),
-      limit,
-      offset,
-    });
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    if (!errorMessage.includes("invalid_argument")) {
-      console.error("Error fetching top shorts:", error);
+  const apiPeriod = formatPeriodForAPI(period);
+  const cacheKey = `${apiPeriod}:${limit}:${offset}`;
+  return topShortsCache.getOrFetch(cacheKey, async () => {
+    try {
+      const transport = getTransport();
+      const client = createClient(MarketService, transport);
+      return await client.getTopShorts({
+        period: apiPeriod,
+        limit,
+        offset,
+      });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (!errorMessage.includes("invalid_argument")) {
+        console.error("Error fetching top shorts:", error);
+      }
+      return undefined;
     }
-    return undefined;
-  }
+  });
 }
 
 /**
@@ -293,19 +364,23 @@ export async function fetchIndustryTreeMapClient(
   limit: number,
   viewMode: ViewMode,
 ): Promise<IndustryTreeMap | undefined> {
-  try {
-    const transport = getTransport();
-    const client = createClient(MarketService, transport);
-    return await client.getIndustryTreeMap({
-      period: formatPeriodForAPI(period),
-      limit,
-      viewMode,
-    });
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    if (!errorMessage.includes("invalid_argument")) {
-      console.error("Error fetching industry treemap:", error);
+  const apiPeriod = formatPeriodForAPI(period);
+  const cacheKey = `${apiPeriod}:${limit}:${String(viewMode)}`;
+  return treemapCache.getOrFetch(cacheKey, async () => {
+    try {
+      const transport = getTransport();
+      const client = createClient(MarketService, transport);
+      return await client.getIndustryTreeMap({
+        period: apiPeriod,
+        limit,
+        viewMode,
+      });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (!errorMessage.includes("invalid_argument")) {
+        console.error("Error fetching industry treemap:", error);
+      }
+      return undefined;
     }
-    return undefined;
-  }
+  });
 }

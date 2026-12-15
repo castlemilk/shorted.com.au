@@ -1,6 +1,8 @@
 /// <reference types="jest" />
 import {
+  clearStockDataCache,
   getCorrelationMatrix,
+  getHistoricalData,
   getMultipleStockQuotes,
   getSectorPerformance,
   searchStocksEnriched,
@@ -18,6 +20,7 @@ describe("stock-data-service client routing", () => {
   const originalFetch = global.fetch;
 
   beforeEach(() => {
+    clearStockDataCache();
     jest.clearAllMocks();
     global.fetch = jest.fn();
   });
@@ -257,6 +260,69 @@ describe("quote cancellation and retry policy", () => {
     expect((await pending)[0]?.product_code).toBe("CBA");
     expect(global.fetch).toHaveBeenCalledTimes(2);
     await jest.advanceTimersByTimeAsync(10_000);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("stock-data-service @paprika/chart-kit/cache coalescing", () => {
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    clearStockDataCache();
+    jest.clearAllMocks();
+    global.fetch = jest.fn();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it("coalesces concurrent getHistoricalData calls across widgets into one request", async () => {
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        prices: [
+          { stockCode: "PLS", date: "2026-12-01T00:00:00Z", open: 3, high: 3.2, low: 2.9, close: 3.1, volume: "100", adjustedClose: 3.1, change: 0.1, changePercent: 3.3 },
+        ],
+      }),
+    });
+
+    const [a, b] = await Promise.all([
+      getHistoricalData("pls", "1Y"),
+      getHistoricalData("PLS", "1y"),
+    ]);
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(a).toHaveLength(1);
+    expect(b).toEqual(a);
+  });
+
+  it("shares cached correlation matrices regardless of symbol order and reuses hydrated quotes", async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          correlations: { CBA: { correlations: { BHP: 0.42 } } },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          prices: {
+            CBA: { stockCode: "CBA", close: 101, change: 1, changePercent: 1, volume: "100" },
+            BHP: { stockCode: "BHP", close: 44, change: -0.5, changePercent: -1.1, volume: "200" },
+          },
+        }),
+      });
+
+    const m1 = await getCorrelationMatrix(["cba", "bhp"], "1y");
+    const m2 = await getCorrelationMatrix(["BHP", "CBA"], "1Y");
+    expect(m2).toEqual(m1);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+
+    await getMultipleStockQuotes(["CBA", "BHP"]);
+    const single = await getMultipleStockQuotes(["CBA"]);
+    expect(single.get("CBA")?.price).toBe(101);
     expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 });

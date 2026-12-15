@@ -1,6 +1,6 @@
 {
   "name": "@paprika/chart-kit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -24,6 +24,14 @@
     "./math": {
       "types": "./dist/chart-kit/math.d.ts",
       "import": "./dist/chart-kit/math.js"
+    },
+    "./metrics": {
+      "types": "./dist/chart-kit/metrics.d.ts",
+      "import": "./dist/chart-kit/metrics.js"
+    },
+    "./cache": {
+      "types": "./dist/chart-kit/cache.d.ts",
+      "import": "./dist/chart-kit/cache.js"
     },
     "./react": {
       "types": "./dist/chart-kit/react.d.ts",

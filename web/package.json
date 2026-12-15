@@ -96,7 +96,7 @@
       "^@/(.*)$": "<rootDir>/src/@/$1",
       "^~/(.*)$": "<rootDir>/src/$1",
       "^@paprika/chart-kit$": "<rootDir>/vendor/paprika-chart-kit/dist/chart-kit/public.js",
-      "^@paprika/chart-kit/(math|react|studio|pie|series|sparkline)$": "<rootDir>/vendor/paprika-chart-kit/dist/chart-kit/$1.js"
+      "^@paprika/chart-kit/(math|metrics|cache|react|studio|pie|series|sparkline)$": "<rootDir>/vendor/paprika-chart-kit/dist/chart-kit/$1.js"
     },
     "testMatch": [
       "**/scripts/**/*.test.ts",

@@ -42,6 +42,8 @@
       "@/server/*": ["./src/server/*"],
       "@paprika/chart-kit": ["./vendor/paprika-chart-kit/dist/chart-kit/public"],
       "@paprika/chart-kit/math": ["./vendor/paprika-chart-kit/dist/chart-kit/math"],
+      "@paprika/chart-kit/metrics": ["./vendor/paprika-chart-kit/dist/chart-kit/metrics"],
+      "@paprika/chart-kit/cache": ["./vendor/paprika-chart-kit/dist/chart-kit/cache"],
       "@paprika/chart-kit/react": ["./vendor/paprika-chart-kit/dist/chart-kit/react"],
       "@paprika/chart-kit/studio": ["./vendor/paprika-chart-kit/dist/chart-kit/studio"],
       "@paprika/chart-kit/pie": ["./vendor/paprika-chart-kit/dist/chart-kit/pie"],

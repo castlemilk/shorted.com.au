@@ -22,6 +22,7 @@ jest.mock("~/gen/shorts/v1alpha1/stock_pb", () => ({ StockService: {} }));
 global.fetch = jest.fn() as unknown as typeof fetch;
 
 import {
+  clearClientApiCache,
   fetchStockDataClient,
   fetchStockDataWindowClient,
   fetchStockPricesClient,
@@ -36,6 +37,7 @@ const UNAVAILABLE = 14;
 const RATE_LIMITED = 8;
 
 beforeEach(() => {
+  clearClientApiCache();
   mockGetStockData.mockReset().mockResolvedValue({ points: [] });
   mockGetStockPrices.mockReset().mockResolvedValue({ points: [] });
   jest.spyOn(console, "error").mockImplementation(() => undefined);

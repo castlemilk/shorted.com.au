@@ -15,7 +15,7 @@ export declare function randomSeriesStyle(rng: () => number, allowPoints?: boole
     display: "line" | "area";
     curve: "linear" | "step" | "monotone";
     lineWidth: 2 | 3 | 2.5 | 1.5;
-    fillOpacity: 0.14 | 0.34 | 0.2 | 0.26;
+    fillOpacity: 0.2 | 0.14 | 0.34 | 0.26;
     showPoints: boolean;
     showGrid: boolean;
     gridX: boolean;
