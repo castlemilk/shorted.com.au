@@ -18,6 +18,8 @@ import {
 import { formatLocalCurrencyEstimate } from "~/@/lib/pricing/geo-pricing";
 import {
   trackCheckoutStart,
+  trackPricingIntervalToggle,
+  trackPricingPppCopy,
   trackPricingView,
 } from "~/@/lib/funnel/funnel-analytics";
 import { Button } from "~/@/components/ui/button";
@@ -200,6 +202,7 @@ export function PricingContent() {
   };
 
   const handleCopyPromo = async (code: string) => {
+    trackPricingPppCopy(code);
     try {
       await navigator.clipboard.writeText(code);
       setPromoCopied(true);
@@ -241,7 +244,10 @@ export function PricingContent() {
               <button
                 type="button"
                 aria-pressed={isAnnualSelected}
-                onClick={() => setBillingInterval("year")}
+                onClick={() => {
+                  setBillingInterval("year");
+                  trackPricingIntervalToggle("year");
+                }}
                 className={cn(
                   "inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors",
                   isAnnualSelected
@@ -257,7 +263,10 @@ export function PricingContent() {
               <button
                 type="button"
                 aria-pressed={!isAnnualSelected}
-                onClick={() => setBillingInterval("month")}
+                onClick={() => {
+                  setBillingInterval("month");
+                  trackPricingIntervalToggle("month");
+                }}
                 className={cn(
                   "rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors",
                   !isAnnualSelected

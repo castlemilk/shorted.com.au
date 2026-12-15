@@ -1147,6 +1147,10 @@ jobs:
             # Apply the two PDF-reviewed MHC voting tables and retain them on re-ingestion.
             run_psql_session -f /migrations/000161_reviewed_holder_votes.up.sql
 
+            # 000164 (funnel events) adds the first-party monetisation funnel ledger and read-only
+            # Paprika ops views; stays above 000138 so public.funnel_events is closed to the Data API.
+            run_psql_session -f /migrations/000164_funnel_events.up.sql
+
             # 000138 closes the Supabase Data API (PostgREST) on schema public.
             # It revokes everything PUBLIC, anon and authenticated hold on the
             # tables, views, materialized views, sequences and functions there,

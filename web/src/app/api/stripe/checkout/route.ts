@@ -5,6 +5,7 @@ import { stripe } from "~/lib/stripe";
 import { auth } from "~/server/auth";
 import { rateLimit } from "~/@/lib/rate-limit";
 import { recordProductEvent } from "~/@/lib/product-events";
+import { scheduleServerFunnelEvent } from "~/server/funnel-events";
 import { routeGroupFromPath } from "~/@/lib/analytics-events";
 import {
   normalizeBillingInterval,
@@ -394,6 +395,29 @@ export async function POST(request: NextRequest) {
         route_group: checkoutRouteGroup,
         duration_ms: Date.now() - started,
       },
+    });
+
+    const countryHeader = (
+      request.headers.get("cf-ipcountry") ??
+      request.headers.get("x-vercel-ip-country") ??
+      ""
+    )
+      .trim()
+      .toUpperCase();
+    const expectedAud =
+      typeof stripePrice.unit_amount === "number"
+        ? Math.round(stripePrice.unit_amount / 100)
+        : 0;
+    scheduleServerFunnelEvent({
+      event_name: "begin_checkout",
+      origin: "server",
+      surface: checkoutRouteGroup,
+      source: checkoutSource,
+      feature: checkoutFeature,
+      tier,
+      interval: billingInterval,
+      country: /^[A-Z]{2}$/.test(countryHeader) ? countryHeader : "ZZ",
+      value_aud: expectedAud,
     });
 
     return NextResponse.json({ url: checkoutSession.url });

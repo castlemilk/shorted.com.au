@@ -55,6 +55,90 @@ export function sendGaEvent(name: string, params: GaEventParams = {}): void {
 }
 
 /**
+ * Dispatch a low-cardinality, non-PII custom event to Flaggr (`a-0.1.13.js+`).
+ * Listened to by Flaggr's browser script (`window.addEventListener("flaggr:event")`).
+ * No-op outside production hosts, during SSR, or when DNT is enabled.
+ */
+export function sendFlaggrEvent(
+  name: string,
+  properties?: GaEventParams,
+): void {
+  try {
+    if (
+      typeof window === "undefined" ||
+      typeof CustomEvent === "undefined" ||
+      !canCollectAnalytics()
+    ) {
+      return;
+    }
+    if (typeof navigator !== "undefined" && navigator.doNotTrack === "1") {
+      return;
+    }
+    window.dispatchEvent(
+      new CustomEvent("flaggr:event", {
+        detail: properties ? { name, properties } : { name },
+      }),
+    );
+  } catch {
+    // Telemetry must never throw.
+  }
+}
+
+/**
+ * Dispatch a Flaggr conversion event (`window.addEventListener("flaggr:conversion")`)
+ * with an optional numeric AUD value for revenue attribution.
+ */
+export function sendFlaggrConversion(name: string, value?: number): void {
+  try {
+    if (
+      typeof window === "undefined" ||
+      typeof CustomEvent === "undefined" ||
+      !canCollectAnalytics()
+    ) {
+      return;
+    }
+    if (typeof navigator !== "undefined" && navigator.doNotTrack === "1") {
+      return;
+    }
+    const detail =
+      typeof value === "number" && Number.isFinite(value)
+        ? { name, value }
+        : { name };
+    window.dispatchEvent(new CustomEvent("flaggr:conversion", { detail }));
+  } catch {
+    // Telemetry must never throw.
+  }
+}
+
+/**
+ * Send a low-cardinality funnel event to Shorted's first-party beacon
+ * (`/api/analytics/funnel`) so monetisation funnels remain observable in Paprika
+ * and Postgres even when third-party analytics are blocked.
+ */
+export function sendFunnelBeacon(payload: Record<string, string | number | boolean>): void {
+  try {
+    if (typeof window === "undefined" || !canCollectAnalytics()) return;
+    if (typeof navigator !== "undefined" && navigator.doNotTrack === "1") return;
+    const body = JSON.stringify(payload);
+    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+      const blob = new Blob([body], { type: "application/json" });
+      if (navigator.sendBeacon("/api/analytics/funnel", blob)) return;
+    }
+    if (typeof fetch === "function") {
+      void fetch("/api/analytics/funnel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        keepalive: true,
+        credentials: "same-origin",
+      }).catch(() => undefined);
+    }
+  } catch {
+    // Telemetry must never throw.
+  }
+}
+
+/**
  * Collapse a pathname to a low-cardinality route group.
  *
  * `/shorts/BHP` → `/shorts/*`, `/housing/nsw/bondi` → `/housing/*`, `/` → `/`.

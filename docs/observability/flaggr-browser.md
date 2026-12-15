@@ -15,10 +15,12 @@ heuristic can also exclude a visitor with that exact malformed URL and viewport;
 it does not change old events. These are analytics filters, not security
 controls; other automated traffic can still appear in the reports.
 
-Flaggr collects page views, Core Web Vitals and uncaught JavaScript errors and
-unhandled promise rejections. It follows client-side navigation. Click and
-scroll tracking are not enabled by the tag. React/Next error boundaries and
-server-side errors caught by application code are not reported by this
+Flaggr collects page views, Core Web Vitals, uncaught JavaScript errors,
+unhandled promise rejections, and low-cardinality, non-PII monetisation funnel
+events (`flaggr:event` and `flaggr:conversion` introduced in `a-0.1.13.js` via
+`web/src/@/lib/funnel/funnel-analytics.ts`). It follows client-side navigation.
+Click and scroll tracking are not enabled by the tag. React/Next error boundaries
+and server-side errors caught by application code are not reported by this
 integration; use the existing logs for those. No feature flags are currently
 published by the browser, so reports will not have flag variant attribution.
 

@@ -5,6 +5,10 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { ArrowRight, X } from "lucide-react";
 import { DigestOptInForm } from "~/@/components/pulse/digest-opt-in-form";
+import {
+  trackResearchCaptureCta,
+  trackResearchCaptureShown,
+} from "~/@/lib/funnel/funnel-analytics";
 
 const SESSION_TICKERS_KEY = "shorted_session_tickers_v1";
 const DISMISSED_KEY = "shorted_session_capture_dismissed_v1";
@@ -53,7 +57,10 @@ export function ResearchSessionCapture({
 
       if (unique.length >= TRIGGER_THRESHOLD) {
         setRecentTickers(unique.slice(-3));
-        const timer = window.setTimeout(() => setVisible(true), 2500);
+        const timer = window.setTimeout(() => {
+          setVisible(true);
+          trackResearchCaptureShown(unique.length);
+        }, 2500);
         return () => window.clearTimeout(timer);
       }
     } catch {
@@ -105,6 +112,7 @@ export function ResearchSessionCapture({
         <Link
           href={`/signup?callbackUrl=${encodeURIComponent(`/shorts/${stockCode}`)}`}
           prefetch={false}
+          onClick={() => trackResearchCaptureCta("signup")}
           className="inline-flex items-center gap-1 font-mono font-semibold text-primary hover:underline"
         >
           Create free account
@@ -113,6 +121,7 @@ export function ResearchSessionCapture({
         <Link
           href="/pricing"
           prefetch={false}
+          onClick={() => trackResearchCaptureCta("pricing")}
           className="font-mono text-muted-foreground hover:text-foreground hover:underline"
         >
           View Premium
