@@ -17,6 +17,11 @@ import {
   wma,
   type Series,
 } from "./chart-indicator-math";
+import {
+  drawdown,
+  rateOfChange,
+  zScore,
+} from "./chart-overlay-math";
 import type { ChartPoint, OscillatorSpec, SeriesIndicator } from "./types";
 
 export const CHART_INDICATOR_IDS = [
@@ -29,7 +34,11 @@ export const CHART_INDICATOR_IDS = [
   "bb20",
   "rsi14",
   "macd",
+  "price-drawdown",
   "short-avg-90d",
+  "short-bb20",
+  "short-zscore",
+  "short-velocity",
 ] as const;
 
 export type ChartIndicatorId = (typeof CHART_INDICATOR_IDS)[number];
@@ -166,6 +175,17 @@ export const CHART_INDICATORS: readonly ChartIndicatorDef[] = [
     color: INDICATOR_COLORS.macd,
   },
   {
+    id: "price-drawdown",
+    label: "Price drawdown",
+    legendLabel: "Drawdown %",
+    description: "Peak-to-trough percentage decline from the running high, in a panel under the chart",
+    tier: "advanced",
+    target: "price",
+    kind: "panel",
+    lookback: 0,
+    color: INDICATOR_COLORS.priceDrawdown,
+  },
+  {
     id: "short-avg-90d",
     label: "Short 90-day avg",
     legendLabel: "Short 90d avg",
@@ -176,6 +196,40 @@ export const CHART_INDICATORS: readonly ChartIndicatorDef[] = [
     lookback: 90,
     color: INDICATOR_COLORS.shortAverage,
     dash: "2,3",
+  },
+  {
+    id: "short-bb20",
+    label: "Short Bollinger",
+    legendLabel: "Short BB 20",
+    description: "20-report short interest average with two standard deviation bands",
+    tier: "advanced",
+    target: "short",
+    kind: "band",
+    lookback: 30,
+    color: INDICATOR_COLORS.shortBollinger,
+    dash: "4,3",
+  },
+  {
+    id: "short-zscore",
+    label: "Short Z-Score",
+    legendLabel: "Short Z (20)",
+    description: "Rolling 20-report standard deviation anomaly of short interest, in a panel under the chart",
+    tier: "advanced",
+    target: "short",
+    kind: "panel",
+    lookback: 30,
+    color: INDICATOR_COLORS.shortZScore,
+  },
+  {
+    id: "short-velocity",
+    label: "Short velocity",
+    legendLabel: "Short Δ5d pp",
+    description: "5-report percentage-point velocity of short interest, in a panel under the chart",
+    tier: "advanced",
+    target: "short",
+    kind: "panel",
+    lookback: 14,
+    color: INDICATOR_COLORS.shortVelocity,
   },
 ];
 
@@ -486,7 +540,8 @@ function lineOrBand(def: ChartIndicatorDef, input: IndicatorLayerInput): SeriesI
       return line(trim(timeWindowMean(points, 30 * DAY_MS)));
     case "short-avg-90d":
       return line(trim(timeWindowMean(points, 90 * DAY_MS)));
-    case "bb20": {
+    case "bb20":
+    case "short-bb20": {
       const bands = bollinger(closes, 20, 2);
       const upper = floorAtZero(trim(bands.upper));
       if (!upper.some((v) => v !== null)) return null;
@@ -500,6 +555,9 @@ function lineOrBand(def: ChartIndicatorDef, input: IndicatorLayerInput): SeriesI
     }
     case "rsi14":
     case "macd":
+    case "price-drawdown":
+    case "short-zscore":
+    case "short-velocity":
       return null; // a panel: see panelOn
     default: {
       const unreachable: never = def.id;
@@ -511,15 +569,30 @@ function lineOrBand(def: ChartIndicatorDef, input: IndicatorLayerInput): SeriesI
 
 function panelOn(def: ChartIndicatorDef, input: IndicatorLayerInput): OscillatorSpec | null {
   const { closes, trim } = computeOn(def, input);
+  const seriesId = chartSeriesId(input.stockCode, def.target);
   switch (def.id) {
     case "rsi14": {
       const values = trim(rsi(closes, 14));
-      return values.some((v) => v !== null) ? rsiPanel(def, values) : null;
+      return values.some((v) => v !== null) ? rsiPanel(def, values, seriesId) : null;
     }
     case "macd": {
       const lines = macd(closes, 12, 26, 9);
       const line = trim(lines.macd);
-      return line.some((v) => v !== null) ? macdPanel(def, line, trim(lines.signal)) : null;
+      return line.some((v) => v !== null)
+        ? macdPanel(def, line, trim(lines.signal), seriesId)
+        : null;
+    }
+    case "price-drawdown": {
+      const values = trim(drawdown(closes));
+      return values.some((v) => v !== null) ? drawdownPanel(def, values, seriesId) : null;
+    }
+    case "short-zscore": {
+      const values = trim(zScore(closes, 20));
+      return values.some((v) => v !== null) ? zScorePanel(def, values, seriesId) : null;
+    }
+    case "short-velocity": {
+      const values = trim(rateOfChange(closes, 5, "diff"));
+      return values.some((v) => v !== null) ? velocityPanel(def, values, seriesId) : null;
     }
     default:
       return null;
@@ -530,12 +603,25 @@ function panelOn(def: ChartIndicatorDef, input: IndicatorLayerInput): Oscillator
 function emptyPanel(def: ChartIndicatorDef, input: IndicatorLayerInput): OscillatorSpec {
   const count = (def.target === "price" ? input.price : input.short).length;
   const none: Series = new Array<number | null>(count).fill(null);
-  return def.id === "macd" ? macdPanel(def, none, none) : rsiPanel(def, none);
+  const seriesId = chartSeriesId(input.stockCode, def.target);
+  switch (def.id) {
+    case "macd":
+      return macdPanel(def, none, none, seriesId);
+    case "price-drawdown":
+      return drawdownPanel(def, none, seriesId);
+    case "short-zscore":
+      return zScorePanel(def, none, seriesId);
+    case "short-velocity":
+      return velocityPanel(def, none, seriesId);
+    default:
+      return rsiPanel(def, none, seriesId);
+  }
 }
 
-function rsiPanel(def: ChartIndicatorDef, values: Series): OscillatorSpec {
+function rsiPanel(def: ChartIndicatorDef, values: Series, seriesId: string): OscillatorSpec {
   return {
     id: def.id,
+    seriesId,
     label: def.label,
     caption: def.legendLabel,
     color: def.color,
@@ -546,7 +632,12 @@ function rsiPanel(def: ChartIndicatorDef, values: Series): OscillatorSpec {
 }
 
 /** MACD's panel: the line and its signal, centred on zero with room over the largest value. */
-function macdPanel(def: ChartIndicatorDef, line: Series, signal: Series): OscillatorSpec {
+function macdPanel(
+  def: ChartIndicatorDef,
+  line: Series,
+  signal: Series,
+  seriesId: string,
+): OscillatorSpec {
   let peak = 0;
   for (const v of [...line, ...signal]) {
     if (v !== null) peak = Math.max(peak, Math.abs(v));
@@ -554,6 +645,7 @@ function macdPanel(def: ChartIndicatorDef, line: Series, signal: Series): Oscill
   const range = peak > 0 ? peak * 1.1 : 1;
   return {
     id: def.id,
+    seriesId,
     label: def.label,
     caption: def.legendLabel,
     color: def.color,
@@ -561,6 +653,79 @@ function macdPanel(def: ChartIndicatorDef, line: Series, signal: Series): Oscill
     extraLines: [{ values: signal, color: INDICATOR_COLORS.macdSignal, dash: "4,3" }],
     reference: [0],
     domain: [-range, range],
+  };
+}
+
+/** Peak-to-trough drawdown area panel: always <= 0, filled down from 0%. */
+function drawdownPanel(
+  def: ChartIndicatorDef,
+  values: Series,
+  seriesId: string,
+): OscillatorSpec {
+  let trough = 0;
+  for (const v of values) {
+    if (v !== null) trough = Math.min(trough, v);
+  }
+  const floor = trough < 0 ? Math.floor(trough * 1.1) : -10;
+  return {
+    id: def.id,
+    seriesId,
+    label: def.label,
+    caption: def.legendLabel,
+    color: def.color,
+    values,
+    kind: "area",
+    unit: "%",
+    reference: [0],
+    domain: [floor, 0],
+  };
+}
+
+/** Rolling short-interest z-score panel centred on 0 with +/-2 sigma anomaly rails. */
+function zScorePanel(
+  def: ChartIndicatorDef,
+  values: Series,
+  seriesId: string,
+): OscillatorSpec {
+  let peak = 2.5;
+  for (const v of values) {
+    if (v !== null) peak = Math.max(peak, Math.abs(v) * 1.15);
+  }
+  const bound = Math.ceil(peak * 2) / 2;
+  return {
+    id: def.id,
+    seriesId,
+    label: def.label,
+    caption: def.legendLabel,
+    color: def.color,
+    values,
+    unit: "σ",
+    reference: [-2, 0, 2],
+    domain: [-bound, bound],
+  };
+}
+
+/** Short-interest 5-report velocity panel in percentage points, centred on 0. */
+function velocityPanel(
+  def: ChartIndicatorDef,
+  values: Series,
+  seriesId: string,
+): OscillatorSpec {
+  let peak = 0.5;
+  for (const v of values) {
+    if (v !== null) peak = Math.max(peak, Math.abs(v) * 1.15);
+  }
+  const bound = Math.ceil(peak * 4) / 4;
+  return {
+    id: def.id,
+    seriesId,
+    label: def.label,
+    caption: def.legendLabel,
+    color: def.color,
+    values,
+    unit: "pp",
+    reference: [0],
+    domain: [-bound, bound],
   };
 }
 

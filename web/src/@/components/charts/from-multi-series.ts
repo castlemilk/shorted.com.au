@@ -68,12 +68,32 @@ function seriesId(s: MultiSeriesSeries): string {
  * Stochastic share the 0-100 momentum band (30/50/70 guides); Williams %R is
  * inverted into the -100..0 band (with mirrored -80/-50/-20 guides).
  */
-function oscillatorAxis(type: IndicatorConfig["type"]): {
+function oscillatorAxis(
+  type: IndicatorConfig["type"],
+  values: (number | null)[],
+): {
   reference: number[];
   domain: [number, number];
+  kind?: "line" | "area";
+  unit?: string;
 } {
   if (type === "WILLR") {
     return { reference: [-80, -50, -20], domain: [-100, 0] };
+  }
+  if (type === "DRAWDOWN") {
+    let trough = 0;
+    for (const v of values) if (v !== null) trough = Math.min(trough, v);
+    const floor = trough < 0 ? Math.floor(trough * 1.1) : -10;
+    return { reference: [0], domain: [floor, 0], kind: "area", unit: "%" };
+  }
+  if (type === "ZSCORE") {
+    let peak = 2.5;
+    for (const v of values) if (v !== null) peak = Math.max(peak, Math.abs(v) * 1.15);
+    const bound = Math.ceil(peak * 2) / 2;
+    return { reference: [-2, 0, 2], domain: [-bound, bound], unit: "σ" };
+  }
+  if (type === "PCTRANK") {
+    return { reference: [20, 50, 80], domain: [0, 100], unit: "th" };
   }
   // RSI, STOCH and any future 0-100 oscillator.
   return { reference: [30, 50, 70], domain: [0, 100] };
@@ -160,8 +180,12 @@ export function fromMultiSeries(data: MultiSeriesInput): FromMultiSeriesResult {
     if (ind.config.enabled === false) continue;
 
     if (isOscillator(ind.config.type)) {
-      const { reference, domain } = oscillatorAxis(ind.config.type);
       const mo = ind.multiOutput;
+      const primaryValues = mo?.percentK ?? ind.values;
+      const { reference, domain, kind, unit } = oscillatorAxis(
+        ind.config.type,
+        primaryValues,
+      );
       // Secondary lines: STOCH %D (signal), ADX +DI/-DI. Dashed/colored to
       // distinguish from the primary line.
       const extraLines: { values: (number | null)[]; color: string; dash?: string }[] = [];
@@ -170,12 +194,16 @@ export function fromMultiSeries(data: MultiSeriesInput): FromMultiSeriesResult {
       if (mo?.minusDI) extraLines.push({ values: mo.minusDI, color: "#ef4444" });
       oscillators.push({
         id: indicatorId(ind.config),
+        seriesId: resolveTargetId(ind.config),
         label: indicatorLabel(ind.config),
+        caption: indicatorLabel(ind.config),
         color: ind.config.color,
         // For STOCH, the primary line is %K (percentK); fall back to values.
-        values: mo?.percentK ?? ind.values,
+        values: primaryValues,
         reference,
         domain,
+        ...(kind ? { kind } : {}),
+        ...(unit ? { unit } : {}),
         extraLines: extraLines.length ? extraLines : undefined,
       });
       continue;

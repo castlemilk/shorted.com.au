@@ -152,6 +152,53 @@ function parseInitialCondition(
   return scope === "industry" ? "new-top-ten-entry" : "short-interest-above";
 }
 
+const QUICK_ALERT_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  detail: string;
+  scope: AlertScope;
+  condition: AlertCondition;
+  threshold: string;
+  cadence: AlertCadence;
+}> = [
+  {
+    id: "squeeze-surge",
+    label: "Squeeze surge (+1.5 pts)",
+    detail: "Daily move ≥ +1.5pp on a stock",
+    scope: "stock",
+    condition: "short-interest-rises",
+    threshold: "1.5",
+    cadence: "Daily",
+  },
+  {
+    id: "heavy-short",
+    label: "Heavily shorted (>10%)",
+    detail: "Crosses 10% short interest",
+    scope: "stock",
+    condition: "short-interest-above",
+    threshold: "10",
+    cadence: "Daily",
+  },
+  {
+    id: "sector-top10",
+    label: "Sector Top-10 entry",
+    detail: "New company in industry top 10",
+    scope: "industry",
+    condition: "new-top-ten-entry",
+    threshold: "5",
+    cadence: "Daily",
+  },
+  {
+    id: "weekly-guard",
+    label: "Weekly guard (+1.0 pts)",
+    detail: "Low-noise weekly portfolio watch",
+    scope: "stock",
+    condition: "short-interest-rises",
+    threshold: "1",
+    cadence: "Weekly",
+  },
+];
+
 function parseInitialCadence(raw: string | undefined): AlertCadence {
   if (raw && raw.toLowerCase() === "weekly") return "Weekly";
   return "Daily";
@@ -286,6 +333,53 @@ export function AlertsWorkspace({
         </div>
 
         <div className="grid gap-5">
+          {/* 1-click strategy & smart-money presets */}
+          <div>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
+                Quick presets
+              </span>
+              <div className="flex items-center gap-3 text-xs">
+                <Link
+                  href="/portfolio"
+                  prefetch={false}
+                  className="text-primary hover:underline"
+                >
+                  Batch-monitor portfolio →
+                </Link>
+                <Link
+                  href="/pulse/divergence"
+                  prefetch={false}
+                  className="text-muted-foreground hover:text-foreground hover:underline"
+                >
+                  3Y / Form 604 feed →
+                </Link>
+              </div>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {QUICK_ALERT_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setScope(preset.scope);
+                    setCondition(preset.condition);
+                    setThreshold(preset.threshold);
+                    setCadence(preset.cadence);
+                  }}
+                  className="rounded-md border border-border/70 bg-background/60 px-3 py-2 text-left transition-colors hover:border-primary/50 hover:bg-primary/5"
+                >
+                  <div className="font-mono text-xs font-semibold text-foreground">
+                    {preset.label}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">
+                    {preset.detail}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div>
             <div className="mb-2 text-sm font-medium">Monitor type</div>
             <div className="grid gap-2 sm:grid-cols-2" role="group">

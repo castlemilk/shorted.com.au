@@ -53,6 +53,7 @@ import { StockSelector } from "./stock-selector";
 import { IndicatorPanel } from "./indicator-panel";
 import {
   type IndicatorConfig,
+  type IndicatorType,
   calculateIndicator,
   calculateAdvancedIndicator,
   getStockColor,
@@ -63,6 +64,19 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "~/@/components/ui/checkbox";
 import { Label } from "~/@/components/ui/label";
+
+const QUICK_OVERLAY_PRESETS: ReadonlyArray<{
+  type: IndicatorType;
+  label: string;
+  period: number;
+  color: string;
+}> = [
+  { type: "SMA", label: "SMA 20", period: 20, color: "#f59e0b" },
+  { type: "BBANDS", label: "Bollinger", period: 20, color: "#06b6d4" },
+  { type: "ZSCORE", label: "Z-Score", period: 20, color: "#8b5cf6" },
+  { type: "DRAWDOWN", label: "Drawdown", period: 1, color: "#ec4899" },
+  { type: "PCTRANK", label: "Pct Rank", period: 20, color: "#14b8a6" },
+];
 
 const PERIODS = ["1m", "3m", "6m", "1y", "2y", "5y", "10y", "max"] as const;
 const DEFAULT_PERIOD = "5y";
@@ -512,6 +526,40 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
   const primaryQuote = primaryStock
     ? stocksQuotes.get(primaryStock)
     : undefined;
+  const quickDataSource: "shorts" | "market" = dataTypes.includes("shorts")
+    ? "shorts"
+    : "market";
+
+  const handleToggleQuickOverlay = useCallback(
+    (preset: (typeof QUICK_OVERLAY_PRESETS)[number]) => {
+      if (!primaryStock) return;
+      const matchIdx = indicators.findIndex(
+        (ind) =>
+          ind.stockCode === primaryStock &&
+          ind.type === preset.type &&
+          (ind.dataSource ?? "shorts") === quickDataSource,
+      );
+      if (matchIdx >= 0) {
+        const next = indicators.filter((_, i) => i !== matchIdx);
+        handleIndicatorsChange(next);
+        return;
+      }
+      const added: IndicatorConfig = {
+        type: preset.type,
+        period: preset.period,
+        stockCode: primaryStock,
+        color: preset.color,
+        enabled: true,
+        dataSource: quickDataSource,
+      };
+      // Keep one oscillator panel active at a time for clarity
+      const filtered = isOscillator(preset.type)
+        ? indicators.filter((ind) => !isOscillator(ind.type))
+        : indicators;
+      handleIndicatorsChange([...filtered, added]);
+    },
+    [handleIndicatorsChange, indicators, primaryStock, quickDataSource],
+  );
 
   return (
     <div className="h-full flex flex-col">
@@ -710,6 +758,39 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
                       Shows percentage change from start of period
                     </p>
                   )}
+                </div>
+
+                <div>
+                  <h4 className="text-sm font-medium mb-2">
+                    Quick Math Overlays ({quickDataSource === "shorts" ? "Short %" : "Price"})
+                  </h4>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_OVERLAY_PRESETS.map((preset) => {
+                      const active = indicators.some(
+                        (ind) =>
+                          ind.enabled !== false &&
+                          ind.stockCode === primaryStock &&
+                          ind.type === preset.type &&
+                          (ind.dataSource ?? "shorts") === quickDataSource,
+                      );
+                      return (
+                        <button
+                          key={preset.type}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleToggleQuickOverlay(preset)}
+                          className={cn(
+                            "rounded border px-2 py-1 font-mono text-[11px] whitespace-nowrap transition-colors",
+                            active
+                              ? "border-primary bg-primary/15 text-primary font-semibold"
+                              : "border-border/70 bg-background/70 text-muted-foreground hover:text-foreground hover:border-primary/40",
+                          )}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div>

@@ -241,4 +241,55 @@ describe("fromMultiSeries", () => {
     expect(oscillators).toHaveLength(0);
     expect(viewMode).toBe("normalized");
   });
+
+  it("maps DRAWDOWN, ZSCORE, and PCTRANK into typed oscillator panels with target seriesId", () => {
+    const input: MultiSeriesInput = {
+      viewMode: "absolute",
+      hasDualAxis: true,
+      series: [
+        { stockCode: "CBA", color: "#f00", points: points(10), seriesType: "shorts" },
+        { stockCode: "PRICE:CBA", color: "#00f", points: points(10), seriesType: "market" },
+      ],
+      indicators: [
+        {
+          config: config({ type: "DRAWDOWN", period: 1, dataSource: "market" }),
+          values: [0, -2, -5, -12, -8, -4, -1, 0, -3, -6],
+        },
+        {
+          config: config({ type: "ZSCORE", period: 20, dataSource: "shorts" }),
+          values: [null, null, 0.2, 1.4, 2.3, 1.8, -0.5, -1.9, -2.4, 0.1],
+        },
+        {
+          config: config({ type: "PCTRANK", period: 20, dataSource: "shorts" }),
+          values: [null, null, 20, 40, 80, 95, 60, 50, 10, 75],
+        },
+      ],
+    };
+    const { oscillators } = fromMultiSeries(input);
+    expect(oscillators).toHaveLength(3);
+    const dd = oscillators.find((o) => o.label === "DD(1)")!;
+    expect(dd).toMatchObject({
+      seriesId: "PRICE:CBA:market",
+      kind: "area",
+      unit: "%",
+      reference: [0],
+    });
+    expect(dd.domain![1]).toBe(0);
+    expect(dd.domain![0]).toBeLessThan(-12);
+
+    const zs = oscillators.find((o) => o.label === "Z(20)")!;
+    expect(zs).toMatchObject({
+      seriesId: "CBA:shorts",
+      unit: "σ",
+      reference: [-2, 0, 2],
+    });
+
+    const pct = oscillators.find((o) => o.label === "PctRank(20)")!;
+    expect(pct).toMatchObject({
+      seriesId: "CBA:shorts",
+      unit: "th",
+      domain: [0, 100],
+      reference: [20, 50, 80],
+    });
+  });
 });

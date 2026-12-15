@@ -1,7 +1,9 @@
 "use client";
 import { pageTitle, lede } from "~/@/lib/typography";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { Card } from "~/@/components/ui/card";
 import { Button } from "~/@/components/ui/button";
@@ -33,7 +35,17 @@ import {
   Target,
   ChartColumn,
   LoaderCircle,
+  Bell,
 } from "lucide-react";
+import type { HoldingShortExposure } from "./portfolio-short-brief";
+
+const PortfolioShortBriefCard = dynamic(
+  () =>
+    import("./portfolio-short-brief-card").then(
+      (m) => m.PortfolioShortBriefCard,
+    ),
+  { ssr: false, loading: () => null },
+);
 import { StockAutocomplete } from "~/@/components/ui/stock-autocomplete";
 import {
   getMultipleStockQuotes,
@@ -59,11 +71,60 @@ interface PortfolioClientProps {
   initialHoldings: PortfolioHolding[];
 }
 
+interface ShortSnapshot {
+  shortPct: number | null;
+  change30dPp: number | null;
+  asOfDate: string | null;
+}
+
+async function fetchShortSnapshot(symbol: string): Promise<ShortSnapshot> {
+  try {
+    const res = await fetch(
+      "/shorts.v1alpha1.ShortedStocksService/GetStockData",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Connect-Protocol-Version": "1",
+        },
+        body: JSON.stringify({ productCode: symbol.toUpperCase(), period: "1m" }),
+      },
+    );
+    if (!res.ok) return { shortPct: null, change30dPp: null, asOfDate: null };
+    const data = (await res.json()) as {
+      points?: Array<{ shortPosition?: number; timestamp?: string }>;
+    };
+    const pts = (data.points ?? []).filter(
+      (p) => typeof p.shortPosition === "number" && Number.isFinite(p.shortPosition),
+    );
+    if (pts.length === 0) {
+      return { shortPct: null, change30dPp: null, asOfDate: null };
+    }
+    const latest = pts[pts.length - 1]!;
+    const first = pts[0]!;
+    const latestPct = latest.shortPosition ?? null;
+    const firstPct = first.shortPosition ?? null;
+    const change30dPp =
+      latestPct !== null && firstPct !== null && pts.length > 1
+        ? latestPct - firstPct
+        : null;
+    const asOfDate =
+      typeof latest.timestamp === "string" ? latest.timestamp.slice(0, 10) : null;
+    return { shortPct: latestPct, change30dPp, asOfDate };
+  } catch {
+    return { shortPct: null, change30dPp: null, asOfDate: null };
+  }
+}
+
 export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
   const { data: session } = useSession();
   const { toast } = useToast();
   const [holdings, setHoldings] = useState<PortfolioHolding[]>(initialHoldings);
   const [quotes, setQuotes] = useState<Map<string, StockQuote>>(new Map());
+  const [shortSnapshots, setShortSnapshots] = useState<Map<string, ShortSnapshot>>(
+    new Map(),
+  );
+  const [loadingShorts, setLoadingShorts] = useState(false);
   const [portfolioData, setPortfolioData] = useState<PortfolioData | null>(
     null,
   );
@@ -170,6 +231,46 @@ export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
     );
     return () => clearInterval(interval);
   }, [holdings, toast]);
+
+  // Fetch edge-cached ASIC short position snapshots for every holding
+  useEffect(() => {
+    let active = true;
+    if (holdings.length === 0) {
+      setShortSnapshots(new Map());
+      setLoadingShorts(false);
+      return;
+    }
+    setLoadingShorts(true);
+    const symbols = [...new Set(holdings.map((h) => h.symbol.toUpperCase()))];
+    void Promise.all(
+      symbols.map(async (sym) => [sym, await fetchShortSnapshot(sym)] as const),
+    ).then((entries) => {
+      if (!active) return;
+      setShortSnapshots(new Map(entries));
+      setLoadingShorts(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [holdings]);
+
+  const holdingExposures = useMemo<HoldingShortExposure[]>(
+    () =>
+      holdings.map((h) => {
+        const sym = h.symbol.toUpperCase();
+        const quote = quotes.get(h.symbol) ?? quotes.get(sym);
+        const snap = shortSnapshots.get(sym);
+        return {
+          symbol: sym,
+          shares: h.shares,
+          marketValue: quote ? quote.price * h.shares : null,
+          shortPct: snap?.shortPct ?? null,
+          change30dPp: snap?.change30dPp ?? null,
+          asOfDate: snap?.asOfDate ?? null,
+        };
+      }),
+    [holdings, quotes, shortSnapshots],
+  );
 
   const handleAddStock = async () => {
     if (!session?.user?.id) {
@@ -481,6 +582,12 @@ export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
             )}
           </div>
 
+          {/* Personalised Short-Exposure & Smart-Money Brief */}
+          <PortfolioShortBriefCard
+            exposures={holdingExposures}
+            loadingShorts={loadingShorts}
+          />
+
           {/* Holdings Table */}
           <Card>
             <ScrollArea className="h-[600px]">
@@ -494,18 +601,26 @@ export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
                     <TableHead className="text-right">Market Value</TableHead>
                     <TableHead className="text-right">Gain/Loss</TableHead>
                     <TableHead className="text-right">% Change</TableHead>
+                    <TableHead className="text-right">Short % (30d)</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {holdings.map((holding) => {
                     const quote = quotes.get(holding.symbol);
+                    const snap = shortSnapshots.get(holding.symbol.toUpperCase());
                     const cost = holding.averagePrice * holding.shares;
 
                     return (
                       <TableRow key={holding.symbol}>
                         <TableCell className="font-medium">
-                          {holding.symbol}
+                          <Link
+                            href={`/shorts/${holding.symbol.toUpperCase()}`}
+                            prefetch={false}
+                            className="font-mono font-semibold text-primary hover:underline"
+                          >
+                            {holding.symbol}
+                          </Link>
                         </TableCell>
                         <TableCell className="text-right">
                           {holding.shares}
@@ -554,14 +669,59 @@ export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
                             <Badge variant="secondary">—</Badge>
                           )}
                         </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums text-xs">
+                          {snap?.shortPct != null ? (
+                            <div className="flex flex-col items-end">
+                              <span className="font-semibold text-foreground">
+                                {snap.shortPct.toFixed(2)}%
+                              </span>
+                              {snap.change30dPp !== null && (
+                                <span
+                                  className={
+                                    snap.change30dPp >= 0.25
+                                      ? "text-[10px] text-red-400"
+                                      : snap.change30dPp <= -0.25
+                                        ? "text-[10px] text-emerald-400"
+                                        : "text-[10px] text-muted-foreground"
+                                  }
+                                >
+                                  {snap.change30dPp >= 0 ? "+" : ""}
+                                  {snap.change30dPp.toFixed(2)}pp
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleRemoveStock(holding.symbol)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          <div className="inline-flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              asChild
+                              title={`Set short-interest alert for ${holding.symbol}`}
+                            >
+                              <Link
+                                href={`/alerts?stock=${encodeURIComponent(
+                                  holding.symbol.toUpperCase(),
+                                )}&condition=short-interest-rises&threshold=1.5`}
+                                prefetch={false}
+                              >
+                                <Bell className="h-4 w-4" aria-hidden />
+                                <span className="sr-only">
+                                  Alert on {holding.symbol}
+                                </span>
+                              </Link>
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleRemoveStock(holding.symbol)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     );

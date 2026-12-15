@@ -14,6 +14,10 @@ import {
   toFloat64Array,
   toNullableArray,
 } from "./time-series-analysis";
+import {
+  drawdown as computeDrawdown,
+  percentileRank as computePercentileRank,
+} from "~/@/components/charts/chart-overlay-math";
 
 // ============================================================================
 // Indicator Types
@@ -52,6 +56,8 @@ export type IndicatorType =
   | "ZSCORE"
   | "DIFF"
   | "CUMRET"
+  | "DRAWDOWN"
+  | "PCTRANK"
   // Volume
   | "OBV"
   | "VWAP"
@@ -293,6 +299,19 @@ export function calculateAdvancedIndicator(
   config: IndicatorConfig,
   ohlcv?: { high?: number[]; low?: number[]; volume?: number[] }
 ): IndicatorResult {
+  if (config.type === "DRAWDOWN") {
+    return {
+      config,
+      values: computeDrawdown(data),
+    };
+  }
+  if (config.type === "PCTRANK") {
+    return {
+      config,
+      values: computePercentileRank(data, Math.max(2, config.period || 20)),
+    };
+  }
+
   const float64Data = toFloat64Array(data);
 
   // Build params for the calculation
@@ -626,7 +645,7 @@ export const INDICATOR_METADATA: Record<IndicatorType, IndicatorMetadata> = {
     category: "Statistical",
     defaultPeriod: 20,
     hasMultipleOutputs: false,
-    isOscillator: false,
+    isOscillator: true,
     requiresOHLCV: false,
     requiresVolume: false,
   },
@@ -651,6 +670,30 @@ export const INDICATOR_METADATA: Record<IndicatorType, IndicatorMetadata> = {
     defaultPeriod: 1,
     hasMultipleOutputs: false,
     isOscillator: false,
+    requiresOHLCV: false,
+    requiresVolume: false,
+  },
+  DRAWDOWN: {
+    type: "DRAWDOWN",
+    name: "Drawdown (%)",
+    shortName: "DD",
+    description: "Peak-to-trough percentage decline from running high",
+    category: "Statistical",
+    defaultPeriod: 1,
+    hasMultipleOutputs: false,
+    isOscillator: true,
+    requiresOHLCV: false,
+    requiresVolume: false,
+  },
+  PCTRANK: {
+    type: "PCTRANK",
+    name: "Percentile Rank",
+    shortName: "PctRank",
+    description: "Rolling empirical percentile rank (0–100)",
+    category: "Statistical",
+    defaultPeriod: 20,
+    hasMultipleOutputs: false,
+    isOscillator: true,
     requiresOHLCV: false,
     requiresVolume: false,
   },
