@@ -39,7 +39,14 @@
       "@/utils/*": ["./src/@/utils/*"],
       "@/app/*": ["./src/app/*"],
       "@/auth": ["./src/server/auth.ts"],
-      "@/server/*": ["./src/server/*"]
+      "@/server/*": ["./src/server/*"],
+      "@paprika/chart-kit": ["./vendor/paprika-chart-kit/dist/chart-kit/public"],
+      "@paprika/chart-kit/math": ["./vendor/paprika-chart-kit/dist/chart-kit/math"],
+      "@paprika/chart-kit/react": ["./vendor/paprika-chart-kit/dist/chart-kit/react"],
+      "@paprika/chart-kit/studio": ["./vendor/paprika-chart-kit/dist/chart-kit/studio"],
+      "@paprika/chart-kit/pie": ["./vendor/paprika-chart-kit/dist/chart-kit/pie"],
+      "@paprika/chart-kit/series": ["./vendor/paprika-chart-kit/dist/chart-kit/series"],
+      "@paprika/chart-kit/sparkline": ["./vendor/paprika-chart-kit/dist/chart-kit/sparkline"]
     }
   },
   "ts-node": {
@@ -59,6 +66,7 @@
   ],
   "exclude": [
     "node_modules",
+    "vendor",
     "e2e",
     "scripts",
     "storybook-static",

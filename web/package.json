@@ -94,7 +94,9 @@
       "^topojson-client$": "<rootDir>/src/test/__mocks__/topojson-client.js",
       "^@/lib/utils$": "<rootDir>/src/@/lib/utils.ts",
       "^@/(.*)$": "<rootDir>/src/@/$1",
-      "^~/(.*)$": "<rootDir>/src/$1"
+      "^~/(.*)$": "<rootDir>/src/$1",
+      "^@paprika/chart-kit$": "<rootDir>/vendor/paprika-chart-kit/dist/chart-kit/public.js",
+      "^@paprika/chart-kit/(math|react|studio|pie|series|sparkline)$": "<rootDir>/vendor/paprika-chart-kit/dist/chart-kit/$1.js"
     },
     "testMatch": [
       "**/scripts/**/*.test.ts",
@@ -106,6 +108,16 @@
         "ts-jest",
         {
           "tsconfig": {
+            "jsx": "react-jsx"
+          },
+          "isolatedModules": true
+        }
+      ],
+      "^.+vendor/paprika-chart-kit/.+\\.js$": [
+        "ts-jest",
+        {
+          "tsconfig": {
+            "allowJs": true,
             "jsx": "react-jsx"
           },
           "isolatedModules": true
