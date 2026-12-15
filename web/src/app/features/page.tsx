@@ -20,12 +20,13 @@ import {
   planAnnualSavingsPercent,
   planPricePerMonth,
 } from "~/@/config/pricing";
+import { JsonLd } from "~/@/components/seo/json-ld";
 import { FeaturesShowcaseClient } from "./features-showcase-client";
 
 export const revalidate = 86400;
 
 export const metadata: Metadata = {
-  title: "Features — ASX Short Interest Dashboards, Alerts & Research | Shorted",
+  title: "Features — ASX Short Interest Dashboards, Alerts & Research",
   description:
     "Explore Shorted's ASX short-selling intelligence platform: interactive dashboards with live overlay math, daily ASIC short history since 2010, director & substantial holder filings, short-squeeze backtesting, AI briefs, and email alerts.",
   alternates: {
@@ -130,10 +131,7 @@ export default function FeaturesPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
-      />
+      <JsonLd data={structuredData} />
 
       {/* Screen 1: Authoritative Hero */}
       <section className="border-b border-border/70">
