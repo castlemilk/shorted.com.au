@@ -118,14 +118,16 @@ GROUP BY COALESCE(tier, 'unknown'), COALESCE(status, 'unknown'), COALESCE(cancel
 ORDER BY customers DESC, tier, status;
 
 -- Aggregate Weekly Digest subscriber counts by status (zero PII).
+-- Status comes from unsubscribed_at, as the mailing-list code reads it. The
+-- prod subscriptions table has no status column: 000001 is not replayed in prod.
 CREATE OR REPLACE VIEW paprika_shorted_ops.digest_audience AS
 SELECT
-  COALESCE(status, 'unknown') AS status,
+  CASE WHEN unsubscribed_at IS NULL THEN 'subscribed' ELSE 'unsubscribed' END AS status,
   COUNT(*)::BIGINT AS subscribers,
   COUNT(*) FILTER (WHERE created_at >= now() - INTERVAL '7 days')::BIGINT  AS new_7d,
   COUNT(*) FILTER (WHERE created_at >= now() - INTERVAL '30 days')::BIGINT AS new_30d
 FROM public.subscriptions
-GROUP BY COALESCE(status, 'unknown')
+GROUP BY 1
 ORDER BY subscribers DESC, status;
 
 DO $m164$
