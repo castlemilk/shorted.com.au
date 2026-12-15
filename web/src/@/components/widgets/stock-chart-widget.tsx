@@ -761,6 +761,39 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
                 </div>
 
                 <div>
+                  <h4 className="text-sm font-medium mb-2">
+                    Quick Math Overlays ({quickDataSource === "shorts" ? "Short %" : "Price"})
+                  </h4>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_OVERLAY_PRESETS.map((preset) => {
+                      const active = indicators.some(
+                        (ind) =>
+                          ind.enabled !== false &&
+                          ind.stockCode === primaryStock &&
+                          ind.type === preset.type &&
+                          (ind.dataSource ?? "shorts") === quickDataSource,
+                      );
+                      return (
+                        <button
+                          key={preset.type}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleToggleQuickOverlay(preset)}
+                          className={cn(
+                            "rounded border px-2 py-1 font-mono text-[11px] whitespace-nowrap transition-colors",
+                            active
+                              ? "border-primary bg-primary/15 text-primary font-semibold"
+                              : "border-border/70 bg-background/70 text-muted-foreground hover:text-foreground hover:border-primary/40",
+                          )}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
                   <h4 className="text-sm font-medium mb-2">Indicators</h4>
                   <IndicatorPanel
                     indicators={indicators}
@@ -830,40 +863,6 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
           </Button>
         </div>
       </div>
-
-      {/* Quick Overlay Math toolbar */}
-      {primaryStock && onSettingsChange && (
-        <div className="flex items-center gap-1.5 px-4 py-1.5 border-b bg-muted/15 overflow-x-auto">
-          <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground shrink-0 mr-1">
-            Math ({quickDataSource === "shorts" ? "Short %" : "Price"}):
-          </span>
-          {QUICK_OVERLAY_PRESETS.map((preset) => {
-            const active = indicators.some(
-              (ind) =>
-                ind.enabled !== false &&
-                ind.stockCode === primaryStock &&
-                ind.type === preset.type &&
-                (ind.dataSource ?? "shorts") === quickDataSource,
-            );
-            return (
-              <button
-                key={preset.type}
-                type="button"
-                aria-pressed={active}
-                onClick={() => handleToggleQuickOverlay(preset)}
-                className={cn(
-                  "rounded border px-2 py-0.5 font-mono text-[10px] whitespace-nowrap transition-colors",
-                  active
-                    ? "border-primary bg-primary/15 text-primary font-semibold"
-                    : "border-border/70 bg-background/70 text-muted-foreground hover:text-foreground hover:border-primary/40",
-                )}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
 
       {/* Chart */}
       <div className="flex-1 min-h-0 p-2">
