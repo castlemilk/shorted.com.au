@@ -41,7 +41,10 @@ jobs:
       - name: Verify isolation, local TLS and production auth fixture
         run: node --test scripts/community-integration/*.test.mjs
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        # Playwright 1.52's installer stalls after the download while unpacking
+        # Chromium on Node 26 Linux (it ran out the 30-minute job on every PR);
+        # the wrapper runs the installer on Node 22, as Storybook and Stripe do.
+        run: node scripts/playwright.mjs install --with-deps chromium
       - name: Download pinned official Firestore emulator
         # URL/hash from firebase-tools v14.22.0 downloadableEmulatorInfo.json.
         # Verification is repeated inside the harness before executing the JAR.
