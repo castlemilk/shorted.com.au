@@ -80,6 +80,9 @@ BEGIN
   END LOOP;
 END $grants$;
 
+-- Share the notice trigger read with upgrades to existing collectors.
+\ir ownership-reviewed-votes.sql
+
 -- Evaluator takes FOR KEY SHARE locks before emitting alerts. PostgreSQL
 -- requires an UPDATE privilege for this lock. A row modification must fail.
 GRANT UPDATE (id) ON public.alert_monitors TO shorted_job_alerts;

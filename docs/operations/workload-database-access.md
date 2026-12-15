@@ -20,6 +20,12 @@ The Kubernetes chart's `scopedDatabaseJobs` list selects a separate database log
 
 The Cloud Run economy and index jobs use the same logical identities as their Kubernetes counterparts. The separate `shorted-economy-freshness` job uses `shorted_job_economy_freshness`, which can only read the columns used by its freshness queries. Each migrated Cloud Run job references `<job>-db-url` and the shared public CA in `shorted-database-root-ca`. Its runtime identity needs Secret Accessor on these names. Check effective access to the owner secrets after every release.
 
+## Ownership notice trigger
+
+Migration 000161 checks reviewed voting figures when a notice is inserted or updated. The trigger runs with the collector’s permissions. A missing table grant stops notice writes. A missing read policy can silently hide the corrections.
+
+Fresh installs include the read grant through `collectors.sql` after migration 000161 and the row security replay. Existing installs with the ownership role but without this grant need only `scripts/database/workloads/ownership-reviewed-votes.sql`, once, using the same owner and transaction options as below. This script is outside the deployment replay. It stops if row security is off. Run `check-collectors.sql` with temporary role membership in a transaction and roll it back to verify visibility and absence of write access to the review table.
+
 ## Provisioning and rotation
 
 1. On a fresh database, run each of `scripts/database/workloads/scheduled.sql`, `collectors.sql`, `services-and-replay.sql` and `housing-freshness.sql` once with `psql -X -1 -v ON_ERROR_STOP=1 -f` as the migration owner. The scripts deliberately fail on an existing role. Review the actual privileges and any changes to the schema before applying incremental grants.
