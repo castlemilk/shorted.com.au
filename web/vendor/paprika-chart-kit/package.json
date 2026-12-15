@@ -1,0 +1,61 @@
+{
+  "name": "@paprika/chart-kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Portable chart primitives, studio controls, sparklines, pies, and overlay math from Paprika Insights.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/paprikacd/paprika.git",
+    "directory": "ui/packages/insights"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/chart-kit/public.d.ts",
+      "import": "./dist/chart-kit/public.js"
+    },
+    "./math": {
+      "types": "./dist/chart-kit/math.d.ts",
+      "import": "./dist/chart-kit/math.js"
+    },
+    "./react": {
+      "types": "./dist/chart-kit/react.d.ts",
+      "import": "./dist/chart-kit/react.js"
+    },
+    "./studio": {
+      "types": "./dist/chart-kit/studio.d.ts",
+      "import": "./dist/chart-kit/studio.js"
+    },
+    "./pie": {
+      "types": "./dist/chart-kit/pie.d.ts",
+      "import": "./dist/chart-kit/pie.js"
+    },
+    "./series": {
+      "types": "./dist/chart-kit/series.d.ts",
+      "import": "./dist/chart-kit/series.js"
+    },
+    "./sparkline": {
+      "types": "./dist/chart-kit/sparkline.d.ts",
+      "import": "./dist/chart-kit/sparkline.js"
+    }
+  },
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0",
+    "d3-shape": "^3.2.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "d3-shape": {
+      "optional": true
+    }
+  }
+}

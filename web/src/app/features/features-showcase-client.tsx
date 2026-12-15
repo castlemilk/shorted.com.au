@@ -12,6 +12,8 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
+import { observedRuns } from "@paprika/chart-kit";
+import { seriesPath, type SeriesCurve } from "@paprika/chart-kit/series";
 import {
   applyOverlayTransform,
   rollingCorrelation,
@@ -58,18 +60,20 @@ const OVERLAY_OPTIONS: ReadonlyArray<{
 
 function buildSegmentedPath(
   points: ReadonlyArray<{ x: number; y: number | null }>,
+  curve: SeriesCurve = "linear",
 ): string {
-  let d = "";
-  let penDown = false;
-  for (const pt of points) {
-    if (pt.y === null || !Number.isFinite(pt.y)) {
-      penDown = false;
-      continue;
-    }
-    d += `${penDown ? "L" : "M"}${pt.x.toFixed(1)},${pt.y.toFixed(1)} `;
-    penDown = true;
-  }
-  return d.trim();
+  const runs = observedRuns(
+    points.map((pt, index) => ({ timestamp: index, value: pt.y })),
+  );
+  return runs
+    .map((run) =>
+      seriesPath(
+        run.map((obs) => ({ x: points[obs.timestamp]!.x, y: obs.value })),
+        curve,
+      ),
+    )
+    .filter(Boolean)
+    .join(" ");
 }
 
 function correlationTone(v: number): string {
