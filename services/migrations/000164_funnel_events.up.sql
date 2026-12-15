@@ -117,15 +117,16 @@ FROM public.api_subscriptions
 GROUP BY COALESCE(tier, 'unknown'), COALESCE(status, 'unknown'), COALESCE(cancel_at_period_end, false)
 ORDER BY customers DESC, tier, status;
 
--- Aggregate Weekly Digest subscriber counts by status (zero PII).
+-- Aggregate Weekly Digest subscriber counts by subscription state (zero PII).
 CREATE OR REPLACE VIEW paprika_shorted_ops.digest_audience AS
 SELECT
-  COALESCE(status, 'unknown') AS status,
+  CASE WHEN unsubscribed_at IS NULL THEN 'subscribed' ELSE 'unsubscribed' END AS status,
   COUNT(*)::BIGINT AS subscribers,
   COUNT(*) FILTER (WHERE created_at >= now() - INTERVAL '7 days')::BIGINT  AS new_7d,
-  COUNT(*) FILTER (WHERE created_at >= now() - INTERVAL '30 days')::BIGINT AS new_30d
+  COUNT(*) FILTER (WHERE created_at >= now() - INTERVAL '30 days')::BIGINT AS new_30d,
+  COUNT(*) FILTER (WHERE unsubscribed_at >= now() - INTERVAL '30 days')::BIGINT AS unsubscribed_30d
 FROM public.subscriptions
-GROUP BY COALESCE(status, 'unknown')
+GROUP BY CASE WHEN unsubscribed_at IS NULL THEN 'subscribed' ELSE 'unsubscribed' END
 ORDER BY subscribers DESC, status;
 
 DO $m164$
