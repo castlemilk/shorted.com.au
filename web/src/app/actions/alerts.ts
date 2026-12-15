@@ -2,9 +2,10 @@
 
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 
-import type {
-  AlertEventView,
-  AlertMonitorView,
+import {
+  conditionUsesThreshold,
+  type AlertEventView,
+  type AlertMonitorView,
 } from "~/app/alerts/alert-model";
 import {
   AlertMonitorCadence,
@@ -33,7 +34,9 @@ export type AlertMonitorScopeInput = "industry" | "stock";
 export type AlertMonitorConditionInput =
   | "short-interest-above"
   | "short-interest-rises"
-  | "new-top-ten-entry";
+  | "new-top-ten-entry"
+  | "director-trade"
+  | "substantial-holder";
 export type AlertMonitorCadenceInput = "Daily" | "Weekly";
 
 export type CreateAlertMonitorInput = {
@@ -95,7 +98,7 @@ export async function createAlertMonitor(
     return { ok: false, error: "Choose an industry or ASX code first." };
   }
 
-  const usesThreshold = input.condition !== "new-top-ten-entry";
+  const usesThreshold = conditionUsesThreshold(input.condition);
   const thresholdValue = Number.parseFloat(input.threshold ?? "");
   if (
     usesThreshold &&
@@ -284,6 +287,10 @@ function mapCondition(
       return AlertMonitorCondition.SHORT_INTEREST_RISES;
     case "new-top-ten-entry":
       return AlertMonitorCondition.NEW_TOP_TEN_ENTRY;
+    case "director-trade":
+      return AlertMonitorCondition.DIRECTOR_TRADE;
+    case "substantial-holder":
+      return AlertMonitorCondition.SUBSTANTIAL_HOLDER;
   }
 }
 

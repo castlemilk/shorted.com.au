@@ -52,6 +52,10 @@ enum AlertMonitorCondition {
   ALERT_MONITOR_CONDITION_SHORT_INTEREST_ABOVE = 1;
   ALERT_MONITOR_CONDITION_SHORT_INTEREST_RISES = 2;
   ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY = 3;
+  // Fires when an ASX Appendix 3Y director trade is filed for the stock or industry.
+  ALERT_MONITOR_CONDITION_DIRECTOR_TRADE = 4;
+  // Fires when an ASX Form 603/604/605 substantial holding notice is filed for the stock or industry.
+  ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER = 5;
 }
 
 // Alert delivery cadence.
@@ -143,6 +147,8 @@ message AlertEventCompany {
   int32 rank = 8;
   // Rank at the previous reading. 0 means not ranked.
   int32 previous_rank = 9;
+  // Short plain-language summary of an Appendix 3Y director trade or Form 603/604/605 notice, when applicable.
+  string filing_summary = 10;
 }
 
 // One alert that fired: a monitor, a report date, and the companies it fired on.

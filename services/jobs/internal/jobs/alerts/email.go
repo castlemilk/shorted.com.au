@@ -172,8 +172,17 @@ func renderMessageCharts(charts *chartMemo, site, secret, monitorID string, m Me
 	moreURL := industryURL(site, m)
 	viewURL, viewLabel := "", ""
 	if m.Scope == alertevents.ScopeStock {
-		viewURL = site + "/shorts/" + m.Target + "?" + utmQuery
-		viewLabel = "View " + m.Target + " on Shorted"
+		switch m.Condition {
+		case alertevents.ConditionDirectorTrade:
+			viewURL = site + "/insider-trading/" + m.Target + "?" + utmQuery
+			viewLabel = "View " + m.Target + " director trades on Shorted"
+		case alertevents.ConditionSubstantialHolder:
+			viewURL = site + "/shorts/" + m.Target + "/company?" + utmQuery
+			viewLabel = "View " + m.Target + " substantial holders on Shorted"
+		default:
+			viewURL = site + "/shorts/" + m.Target + "?" + utmQuery
+			viewLabel = "View " + m.Target + " on Shorted"
+		}
 	} else {
 		viewURL = moreURL
 		viewLabel = "View " + m.Target + " on Shorted"
@@ -351,11 +360,20 @@ func plainText(m Message, in plainInput) string {
 
 	if m.Scope == alertevents.ScopeStock {
 		text.WriteString("\n")
-		prevDate := stockPreviousDate(m)
-		fmt.Fprintf(&text, "Previous: %s (%s)\n", pct(m.Previous), fmtDay(prevDate))
-		fmt.Fprintf(&text, "Latest:   %s (%s)\n", pct(m.Latest), fmtDay(m.ReportDate))
-		if ch := stockChange(m); ch != nil {
-			fmt.Fprintf(&text, "Change:   %s pts\n", signedPts(*ch))
+		if alertevents.IsFilingCondition(m.Condition) {
+			if len(m.Payload.Companies) > 0 && m.Payload.Companies[0].FilingSummary != "" {
+				fmt.Fprintf(&text, "Filing:   %s\n", m.Payload.Companies[0].FilingSummary)
+			}
+			if m.Latest != nil {
+				fmt.Fprintf(&text, "Short %%:  %s (%s)\n", pct(m.Latest), fmtDay(m.ReportDate))
+			}
+		} else {
+			prevDate := stockPreviousDate(m)
+			fmt.Fprintf(&text, "Previous: %s (%s)\n", pct(m.Previous), fmtDay(prevDate))
+			fmt.Fprintf(&text, "Latest:   %s (%s)\n", pct(m.Latest), fmtDay(m.ReportDate))
+			if ch := stockChange(m); ch != nil {
+				fmt.Fprintf(&text, "Change:   %s pts\n", signedPts(*ch))
+			}
 		}
 		if st := m.Payload.Stock; st != nil {
 			if st.SharesShort != nil {
@@ -447,6 +465,10 @@ func subjectLine(m Message) string {
 			body = fmt.Sprintf("%s short interest crossed %s%% (now %.2f%%)", m.Target, numStr(*m.Threshold), *m.Latest)
 		case alertevents.ConditionShortInterestRises:
 			body = fmt.Sprintf("%s short interest up %.2f pts to %.2f%%", m.Target, *m.Latest-*m.Previous, *m.Latest)
+		case alertevents.ConditionDirectorTrade:
+			body = fmt.Sprintf("%s: new Appendix 3Y director trade filed", m.Target)
+		case alertevents.ConditionSubstantialHolder:
+			body = fmt.Sprintf("%s: new substantial holder notice filed", m.Target)
 		}
 	case alertevents.ScopeIndustry:
 		switch m.Condition {
@@ -467,6 +489,18 @@ func subjectLine(m Message) string {
 				body = fmt.Sprintf("%s: %s entered the top 10 most shorted", m.Target, joinCodes(m))
 			} else {
 				body = fmt.Sprintf("%s: %d companies entered the top 10 most shorted", m.Target, n)
+			}
+		case alertevents.ConditionDirectorTrade:
+			if n == 1 {
+				body = fmt.Sprintf("%s: %s filed an Appendix 3Y director trade", m.Target, firstCode(m))
+			} else {
+				body = fmt.Sprintf("%s: %d companies filed Appendix 3Y director trades", m.Target, n)
+			}
+		case alertevents.ConditionSubstantialHolder:
+			if n == 1 {
+				body = fmt.Sprintf("%s: %s filed a substantial holder notice", m.Target, firstCode(m))
+			} else {
+				body = fmt.Sprintf("%s: %d companies filed substantial holder notices", m.Target, n)
 			}
 		}
 	}
@@ -490,6 +524,16 @@ func summaryLine(m Message) string {
 			return fmt.Sprintf("%s - any company's short interest rises by %s pts - %s", m.Target, numStr(*m.Threshold), m.Cadence)
 		}
 		return fmt.Sprintf("%s - short interest rises by %s pts - %s", m.Target, numStr(*m.Threshold), m.Cadence)
+	case alertevents.ConditionDirectorTrade:
+		if m.Scope == alertevents.ScopeIndustry {
+			return fmt.Sprintf("%s - any company's director trade (Appendix 3Y) - %s", m.Target, m.Cadence)
+		}
+		return fmt.Sprintf("%s - director trade (Appendix 3Y) - %s", m.Target, m.Cadence)
+	case alertevents.ConditionSubstantialHolder:
+		if m.Scope == alertevents.ScopeIndustry {
+			return fmt.Sprintf("%s - any company's substantial holder notice (603/604/605) - %s", m.Target, m.Cadence)
+		}
+		return fmt.Sprintf("%s - substantial holder notice (603/604/605) - %s", m.Target, m.Cadence)
 	default:
 		return fmt.Sprintf("%s - new top-ten entry - %s", m.Target, m.Cadence)
 	}
@@ -497,6 +541,12 @@ func summaryLine(m Message) string {
 
 // introLine says which two reports were compared.
 func introLine(m Message) string {
+	if m.Condition == alertevents.ConditionDirectorTrade {
+		return fmt.Sprintf("ASX Appendix 3Y director trades filed after %s through %s.", fmtDay(m.ComparedTo), fmtDay(m.ReportDate))
+	}
+	if m.Condition == alertevents.ConditionSubstantialHolder {
+		return fmt.Sprintf("ASX Form 603/604/605 substantial holder notices announced after %s through %s.", fmtDay(m.ComparedTo), fmtDay(m.ReportDate))
+	}
 	if m.Cadence == alertevents.CadenceWeekly {
 		return fmt.Sprintf("Weekly comparison: the ASIC short position report for %s, compared with the previous week's report for %s.",
 			fmtDay(m.ReportDate), fmtDay(m.ComparedTo))
@@ -519,6 +569,10 @@ func scopeLine(m Message) string {
 		return fmt.Sprintf("Every company in %s was checked. This lists each one whose short interest rose by at least %s pts.", m.Target, numStr(*m.Threshold))
 	case alertevents.ConditionNewTopTenEntry:
 		return fmt.Sprintf("Every company in %s was ranked. This lists each one that entered the industry's top ten.", m.Target)
+	case alertevents.ConditionDirectorTrade:
+		return fmt.Sprintf("Every company in %s was checked for new Appendix 3Y director trades.", m.Target)
+	case alertevents.ConditionSubstantialHolder:
+		return fmt.Sprintf("Every company in %s was checked for new Form 603, 604 or 605 substantial holder notices.", m.Target)
 	}
 	return ""
 }
@@ -560,6 +614,16 @@ func tableOf(m Message) (headers []string, rows [][]string, more int) {
 		for _, c := range cs {
 			rows = append(rows, []string{c.Code, c.Name, datedFigure(rankOf(c.PreviousRank), c.PreviousDate, m.ComparedTo), rankOf(c.Rank), pct(&c.Latest)})
 		}
+	} else if alertevents.IsFilingCondition(m.Condition) {
+		headers = []string{"Code", "Company", "Filing", "Short %"}
+		for _, c := range cs {
+			shortStr := "-"
+			if c.Latest > 0 || c.Previous != nil {
+				latest := c.Latest
+				shortStr = pct(&latest)
+			}
+			rows = append(rows, []string{c.Code, c.Name, c.FilingSummary, shortStr})
+		}
 	} else {
 		headers = []string{"Code", "Company", "Previous", "Latest", "Change"}
 		for _, c := range cs {
@@ -582,6 +646,9 @@ func tableOf(m Message) (headers []string, rows [][]string, more int) {
 func textWidths(m Message) []int {
 	if m.Condition == alertevents.ConditionNewTopTenEntry {
 		return []int{6, 24, 11, 9, 8}
+	}
+	if alertevents.IsFilingCondition(m.Condition) {
+		return []int{6, 20, 36, 8}
 	}
 	return []int{6, 24, 9, 8, 8}
 }

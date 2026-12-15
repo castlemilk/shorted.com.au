@@ -40,6 +40,10 @@ export function conditionFromProto(
       return "short-interest-rises";
     case AlertMonitorCondition.NEW_TOP_TEN_ENTRY:
       return "new-top-ten-entry";
+    case AlertMonitorCondition.DIRECTOR_TRADE:
+      return "director-trade";
+    case AlertMonitorCondition.SUBSTANTIAL_HOLDER:
+      return "substantial-holder";
     default:
       return "short-interest-above";
   }
@@ -110,6 +114,7 @@ function companyToView(company: AlertEventCompany): AlertEventCompanyView {
     changePoints: company.hasChange ? company.changePoints : null,
     rank: company.rank,
     previousRank: company.previousRank,
+    filingSummary: company.filingSummary || null,
   };
 }
 

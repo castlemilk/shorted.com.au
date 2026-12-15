@@ -5488,6 +5488,10 @@ components:
           title: previous_rank
           format: int32
           description: Rank at the previous reading. 0 means not ranked. (proto int32)
+        filingSummary:
+          type: string
+          title: filing_summary
+          description: Short plain-language summary of an Appendix 3Y director trade or Form 603/604/605 notice, when applicable. (proto string)
       title: AlertEventCompany
       additionalProperties: false
       description: One company an alert event is about.
@@ -5566,6 +5570,8 @@ components:
         - ALERT_MONITOR_CONDITION_SHORT_INTEREST_ABOVE
         - ALERT_MONITOR_CONDITION_SHORT_INTEREST_RISES
         - ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY
+        - ALERT_MONITOR_CONDITION_DIRECTOR_TRADE
+        - ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER
       description: Alert monitor trigger condition.
     shorts.v1alpha1.AlertMonitorScope:
       type: string

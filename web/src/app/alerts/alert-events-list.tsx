@@ -126,7 +126,16 @@ function EventCard({ event }: { event: AlertEventView }) {
                   {company.companyName}
                 </span>
               ) : null}
-              <span className="tabular-nums">{movementCopy(company)}</span>
+              {company.filingSummary ? (
+                <span className="text-foreground">{company.filingSummary}</span>
+              ) : (
+                <span className="tabular-nums">{movementCopy(company)}</span>
+              )}
+              {company.filingSummary && company.latestPercent > 0 ? (
+                <span className="tabular-nums text-xs text-muted-foreground">
+                  ({company.latestPercent.toFixed(2)}% short)
+                </span>
+              ) : null}
               {rank ? (
                 <span className="text-xs text-muted-foreground">{rank}</span>
               ) : null}

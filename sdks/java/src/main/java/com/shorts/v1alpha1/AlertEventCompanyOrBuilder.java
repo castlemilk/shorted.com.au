@@ -83,4 +83,24 @@ public interface AlertEventCompanyOrBuilder extends
    * @return The previousRank.
    */
   int getPreviousRank();
+
+  /**
+   * <pre>
+   * Short plain-language summary of an Appendix 3Y director trade or Form 603/604/605 notice, when applicable.
+   * </pre>
+   *
+   * <code>string filing_summary = 10 [json_name = "filingSummary"];</code>
+   * @return The filingSummary.
+   */
+  java.lang.String getFilingSummary();
+  /**
+   * <pre>
+   * Short plain-language summary of an Appendix 3Y director trade or Form 603/604/605 notice, when applicable.
+   * </pre>
+   *
+   * <code>string filing_summary = 10 [json_name = "filingSummary"];</code>
+   * @return The bytes for filingSummary.
+   */
+  com.google.protobuf.ByteString
+      getFilingSummaryBytes();
 }

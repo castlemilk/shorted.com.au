@@ -263,6 +263,30 @@ func (a *alertRun) execute(ctx context.Context) (sum summary, err error) {
 	if err != nil {
 		return sum, err
 	}
+	// Load smart-money filing tables only when at least one active monitor uses them,
+	// avoiding unnecessary queries on runs with only short-interest monitors.
+	var needDirector, needSubstantial bool
+	for _, m := range monitors {
+		if m.Condition == alertevents.ConditionDirectorTrade {
+			needDirector = true
+		} else if m.Condition == alertevents.ConditionSubstantialHolder {
+			needSubstantial = true
+		}
+	}
+	if needDirector {
+		trades, err := a.st.loadDirectorTrades(ctx, reportDates[len(reportDates)-1], reportDates[0])
+		if err != nil {
+			return sum, err
+		}
+		snap.SetDirectorTrades(trades)
+	}
+	if needSubstantial {
+		notices, err := a.st.loadSubstantialNotices(ctx, reportDates[len(reportDates)-1], reportDates[0])
+		if err != nil {
+			return sum, err
+		}
+		snap.SetSubstantialNotices(notices)
+	}
 	cands := Evaluate(monitors, snap, plan)
 	sum.monitors, sum.candidates = len(monitors), len(cands)
 

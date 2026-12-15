@@ -29,6 +29,7 @@ import {
   ALERT_MONITORS_QUERY_KEY,
   buildMonitorSummary,
   conditionHelper,
+  conditionUsesThreshold,
   thresholdUnit,
   type AlertCadence,
   type AlertCondition,
@@ -140,6 +141,8 @@ const VALID_ALERT_CONDITIONS: readonly AlertCondition[] = [
   "short-interest-above",
   "short-interest-rises",
   "new-top-ten-entry",
+  "director-trade",
+  "substantial-holder",
 ];
 
 function parseInitialCondition(
@@ -180,6 +183,24 @@ const QUICK_ALERT_PRESETS: ReadonlyArray<{
     cadence: "Daily",
   },
   {
+    id: "director-3y",
+    label: "Director trade (3Y)",
+    detail: "ASX Appendix 3Y buy/sell filed",
+    scope: "stock",
+    condition: "director-trade",
+    threshold: "5",
+    cadence: "Daily",
+  },
+  {
+    id: "substantial-604",
+    label: "Substantial holder",
+    detail: "ASX Form 603/604/605 lodged",
+    scope: "stock",
+    condition: "substantial-holder",
+    threshold: "5",
+    cadence: "Daily",
+  },
+  {
     id: "sector-top10",
     label: "Sector Top-10 entry",
     detail: "New company in industry top 10",
@@ -187,15 +208,6 @@ const QUICK_ALERT_PRESETS: ReadonlyArray<{
     condition: "new-top-ten-entry",
     threshold: "5",
     cadence: "Daily",
-  },
-  {
-    id: "weekly-guard",
-    label: "Weekly guard (+1.0 pts)",
-    detail: "Low-noise weekly portfolio watch",
-    scope: "stock",
-    condition: "short-interest-rises",
-    threshold: "1",
-    cadence: "Weekly",
   },
 ];
 
@@ -477,6 +489,12 @@ export function AlertsWorkspace({
                 <option value="short-interest-rises">
                   Short interest rises by
                 </option>
+                <option value="director-trade">
+                  Director trade (Appendix 3Y)
+                </option>
+                <option value="substantial-holder">
+                  Substantial holder notice (603/604/605)
+                </option>
                 {scope === "industry" ? (
                   <option value="new-top-ten-entry">New top-ten entry</option>
                 ) : null}
@@ -499,7 +517,7 @@ export function AlertsWorkspace({
                   value={threshold}
                   onChange={(event) => setThreshold(event.target.value)}
                   inputMode="decimal"
-                  disabled={condition === "new-top-ten-entry"}
+                  disabled={!conditionUsesThreshold(condition)}
                   className="min-w-0 flex-1 bg-transparent font-mono text-sm outline-none disabled:text-muted-foreground"
                 />
                 <span className="ml-2 text-xs text-muted-foreground">

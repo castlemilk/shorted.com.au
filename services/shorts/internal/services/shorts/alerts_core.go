@@ -111,7 +111,7 @@ func validateAlertMonitorInput(userID, verifiedEmail string, msg *shortsv1alpha1
 	}
 
 	var threshold *float64
-	if condition != "new_top_ten_entry" {
+	if alertevents.ConditionUsesThreshold(condition) {
 		if !msg.HasThreshold {
 			return shortsstore.CreateAlertMonitorInput{}, fmt.Errorf("threshold is required")
 		}

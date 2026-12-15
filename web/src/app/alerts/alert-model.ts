@@ -9,9 +9,18 @@ export type AlertScope = "industry" | "stock";
 export type AlertCondition =
   | "short-interest-above"
   | "short-interest-rises"
-  | "new-top-ten-entry";
+  | "new-top-ten-entry"
+  | "director-trade"
+  | "substantial-holder";
 export type AlertCadence = "Daily" | "Weekly";
 export type AlertStatus = "active" | "paused";
+
+/** Whether the condition takes a numeric threshold (% or pts). */
+export function conditionUsesThreshold(condition: AlertCondition): boolean {
+  return (
+    condition === "short-interest-above" || condition === "short-interest-rises"
+  );
+}
 
 /** Delivery state of one alert event's email. `null` on the wire means unknown. */
 export type AlertDeliveryState =
@@ -51,6 +60,8 @@ export interface AlertEventCompanyView {
   rank: number;
   /** Rank at the previous reading; 0 means not ranked. */
   previousRank: number;
+  /** Concise summary of an Appendix 3Y director trade or Form 603/604/605 notice, when applicable. */
+  filingSummary?: string | null;
 }
 
 export interface AlertEventView extends AlertMonitorSpec {
@@ -75,6 +86,8 @@ export const conditionLabel: Record<AlertCondition, string> = {
   "short-interest-above": "Short interest above",
   "short-interest-rises": "Short interest rises by",
   "new-top-ten-entry": "New top-ten entry",
+  "director-trade": "Director trade (Appendix 3Y)",
+  "substantial-holder": "Substantial holder notice (603/604/605)",
 };
 
 /**
@@ -96,6 +109,14 @@ export function conditionHelper(
         : "Notify when the latest reported move is at least this many points.";
     case "new-top-ten-entry":
       return "Notify when a company enters this industry's ten most-shorted companies.";
+    case "director-trade":
+      return scope === "industry"
+        ? "Notify when any company in this industry lodges an ASX Appendix 3Y director trade."
+        : "Notify when this company lodges an ASX Appendix 3Y director buy or sell.";
+    case "substantial-holder":
+      return scope === "industry"
+        ? "Notify when any company in this industry lodges an ASX Form 603, 604 or 605 substantial holder notice."
+        : "Notify when an institutional or major holder lodges Form 603, 604 or 605 on this stock.";
   }
 }
 
@@ -130,7 +151,7 @@ export function buildMonitorSummary(spec: {
   cadence: AlertCadence;
 }): string {
   const threshold =
-    spec.condition !== "new-top-ten-entry" && spec.threshold !== null
+    conditionUsesThreshold(spec.condition) && spec.threshold !== null
       ? ` ${formatThreshold(spec.threshold, spec.condition)}`
       : "";
   const cadence = spec.cadence.toLowerCase();
@@ -138,10 +159,19 @@ export function buildMonitorSummary(spec: {
     const verb =
       spec.condition === "short-interest-above"
         ? "short interest above"
-        : "short interest rises by";
+        : spec.condition === "short-interest-rises"
+          ? "short interest rises by"
+          : spec.condition === "director-trade"
+            ? "director trade (Appendix 3Y)"
+            : "substantial holder notice (603/604/605)";
     return `${spec.target} - any company's ${verb}${threshold} - ${cadence}`;
   }
-  const label = conditionLabel[spec.condition].toLowerCase();
+  const label =
+    spec.condition === "director-trade"
+      ? "director trade (Appendix 3Y)"
+      : spec.condition === "substantial-holder"
+        ? "substantial holder notice (603/604/605)"
+        : conditionLabel[spec.condition].toLowerCase();
   return `${spec.target} - ${label}${threshold} - ${cadence}`;
 }
 
