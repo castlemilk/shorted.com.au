@@ -7,8 +7,10 @@ FIRESTORE_EMULATOR_JAR=/absolute/path/cloud-firestore-emulator-v1.19.8.jar \
   node scripts/community-integration/run.mjs
 ```
 
-Requires Node 24, installed web dependencies, a local Docker daemon, Java 21,
-OpenSSL and Playwright Chromium (`npx playwright install --with-deps chromium`).
+Requires Node 26, installed web dependencies, a local Docker daemon, Java 21,
+OpenSSL and Playwright Chromium (`node scripts/playwright.mjs install --with-deps chromium`;
+on Linux under Node 26 the wrapper runs Playwright 1.52's installer on Node 22,
+because the installer stalls unpacking Chromium otherwise).
 The PR-only `community-integration.yml` job provisions these dependencies. It
 downloads the official Firestore 1.19.8 JAR and verifies SHA-256
 `9d43599ed6151199e8d604dc87fac51218e49e5f3a48519b1ae560bbe5e3382d`, as published in
