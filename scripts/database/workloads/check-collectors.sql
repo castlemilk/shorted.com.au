@@ -4,6 +4,19 @@ EXPLAIN SELECT id FROM public.alert_monitors WHERE id IN ('probe') FOR KEY SHARE
 EXPLAIN DELETE FROM public.alert_evaluator_runs WHERE started_at < now() - interval '180 days';
 RESET ROLE;
 SET LOCAL ROLE shorted_job_ownership;
+-- A plan alone does not exercise the invoker's lookup in the notice trigger.
+-- Migration 000161 seeds two reviewed filings. An absent policy can silently
+-- hide both even if the table grant is present.
+DO $review$
+BEGIN
+  IF NOT EXISTS (SELECT FROM public.ownership_reviewed_holder_votes) THEN
+    RAISE EXCEPTION 'ownership cannot read reviewed holder votes';
+  END IF;
+  IF has_table_privilege(current_user,'public.ownership_reviewed_holder_votes','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     OR has_any_column_privilege(current_user,'public.ownership_reviewed_holder_votes','INSERT,UPDATE,REFERENCES') THEN
+    RAISE EXCEPTION 'unexpected write privilege on reviewed holder votes';
+  END IF;
+END $review$;
 EXPLAIN INSERT INTO public.fund_holdings(snapshot_id,stock_code,security_name,units,value_aud,weight_pct,match_method)
  VALUES(0,'BHP','fixture',1,1,1,'ticker');
 EXPLAIN DELETE FROM public.fund_holdings WHERE snapshot_id=0;
