@@ -31,6 +31,7 @@ const (
 
 // checkin is one lifecycle event for one Kubernetes Job run.
 type checkin struct {
+	Evidence       *jobTiming
 	State          string
 	RunID          string
 	DurationMs     int64
@@ -42,12 +43,18 @@ type checkin struct {
 	IdempotencyKey string
 }
 
+type jobTiming struct {
+	StartedAt *time.Time `json:"started_at,omitempty"`
+	EndedAt   time.Time  `json:"ended_at"`
+}
+
 type checkinBody struct {
-	RunID             string `json:"run_id,omitempty"`
-	DurationMs        int64  `json:"duration_ms,omitempty"`
-	ExitCode          *int   `json:"exit_code,omitempty"`
-	TerminalReason    string `json:"terminal_reason,omitempty"`
-	DiagnosticExcerpt string `json:"diagnostic_excerpt,omitempty"`
+	Evidence          *jobTiming `json:"evidence,omitempty"`
+	RunID             string     `json:"run_id,omitempty"`
+	DurationMs        int64      `json:"duration_ms,omitempty"`
+	ExitCode          *int       `json:"exit_code,omitempty"`
+	TerminalReason    string     `json:"terminal_reason,omitempty"`
+	DiagnosticExcerpt string     `json:"diagnostic_excerpt,omitempty"`
 }
 
 // sender delivers a check-in to a monitor's private URL.
@@ -88,6 +95,7 @@ func newHTTPSender() *httpSender {
 
 func (s *httpSender) Send(ctx context.Context, checkinURL string, c checkin) error {
 	body, err := json.Marshal(checkinBody{
+		Evidence:          c.Evidence,
 		RunID:             clip(c.RunID, maxRunIDBytes),
 		DurationMs:        c.DurationMs,
 		ExitCode:          c.ExitCode,
