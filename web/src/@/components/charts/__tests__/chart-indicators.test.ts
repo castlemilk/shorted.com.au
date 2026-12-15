@@ -41,7 +41,13 @@ describe("registry", () => {
     const ids = (view: "combined" | "short" | "price") =>
       menuIndicators(view).map((def) => def.id);
     expect(ids("price")).not.toContain("short-avg-30d");
-    expect(ids("short")).toEqual(["short-avg-30d", "short-avg-90d"]);
+    expect(ids("short")).toEqual([
+      "short-avg-30d",
+      "short-avg-90d",
+      "short-bb20",
+      "short-zscore",
+      "short-velocity",
+    ]);
     expect(ids("combined")).toHaveLength(CHART_INDICATORS.length);
   });
 });
@@ -392,5 +398,77 @@ describe("the drawn set and the count", () => {
     expect(
       indicatorsWithoutValues(["short-avg-30d"], { drawn: new Set(), waiting: [], hasData }),
     ).toEqual([]);
+  });
+});
+
+describe("overlay math indicators on live stock charts", () => {
+  it("computes short-bb20, short-zscore, short-velocity, and price-drawdown with aligned seriesId", () => {
+    const price = Array.from({ length: 40 }, (_, i) =>
+      point(i, i < 20 ? 10 + i * 0.2 : 14 - (i - 20) * 0.25),
+    );
+    const short = Array.from({ length: 40 }, (_, i) =>
+      point(i, 6 + Math.sin(i / 4) * 1.5 + i * 0.1),
+    );
+
+    const bb = buildIndicatorLayers({
+      stockCode: "PLS",
+      view: "combined",
+      price,
+      short,
+      ids: ["short-bb20"],
+    });
+    expect(bb.indicators).toHaveLength(1);
+    expect(bb.indicators[0]).toMatchObject({ id: "short-bb20", seriesId: "PLS:short" });
+    expect(bb.indicators[0]!.upper!.some((v) => v !== null)).toBe(true);
+
+    const zs = buildIndicatorLayers({
+      stockCode: "PLS",
+      view: "combined",
+      price,
+      short,
+      ids: ["short-zscore"],
+    });
+    expect(zs.oscillators).toHaveLength(1);
+    expect(zs.oscillators[0]).toMatchObject({
+      id: "short-zscore",
+      seriesId: "PLS:short",
+      unit: "σ",
+      reference: [-2, 0, 2],
+    });
+    expect(zs.oscillators[0]!.values.some((v) => v !== null)).toBe(true);
+
+    const vel = buildIndicatorLayers({
+      stockCode: "PLS",
+      view: "combined",
+      price,
+      short,
+      ids: ["short-velocity"],
+    });
+    expect(vel.oscillators).toHaveLength(1);
+    expect(vel.oscillators[0]).toMatchObject({
+      id: "short-velocity",
+      seriesId: "PLS:short",
+      unit: "pp",
+      reference: [0],
+    });
+    expect(vel.oscillators[0]!.values.some((v) => v !== null)).toBe(true);
+
+    const dd = buildIndicatorLayers({
+      stockCode: "PLS",
+      view: "combined",
+      price,
+      short,
+      ids: ["price-drawdown"],
+    });
+    expect(dd.oscillators).toHaveLength(1);
+    expect(dd.oscillators[0]).toMatchObject({
+      id: "price-drawdown",
+      seriesId: "PLS:price",
+      kind: "area",
+      unit: "%",
+    });
+    const finiteDd = dd.oscillators[0]!.values.filter((v): v is number => v !== null);
+    expect(Math.max(...finiteDd)).toBeLessThanOrEqual(0);
+    expect(Math.min(...finiteDd)).toBeLessThan(0);
   });
 });

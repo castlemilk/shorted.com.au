@@ -1484,8 +1484,14 @@ export function StockChartInner({
           <Group left={margin.left} top={oscTop} data-chart="oscillator">
             <OscillatorPanel
               oscillators={oscillators}
-              refIndices={decBySeries.get(series[0]?.id ?? "")?.indices ?? []}
-              points={decBySeries.get(series[0]?.id ?? "")?.points ?? []}
+              refIndices={
+                decBySeries.get(oscillators[0]?.seriesId ?? series[0]?.id ?? "")
+                  ?.indices ?? []
+              }
+              points={
+                decBySeries.get(oscillators[0]?.seriesId ?? series[0]?.id ?? "")
+                  ?.points ?? []
+              }
               width={innerW}
               height={oscH - 12}
               xScale={dateScale}

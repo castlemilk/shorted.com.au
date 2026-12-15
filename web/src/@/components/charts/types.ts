@@ -81,9 +81,11 @@ export interface SeriesIndicator {
   lower?: (number | null)[];
 }
 
-/** An oscillator drawn in its own sub-panel; values aligned to the first series' raw points. */
+/** An oscillator drawn in its own sub-panel; values aligned to `seriesId` (or the first series). */
 export interface OscillatorSpec {
   id: string;
+  /** Optional target series id whose raw points/decimation indices align with `values`. Defaults to series[0]. */
+  seriesId?: string;
   label: string;
   color: string;
   values: (number | null)[];
