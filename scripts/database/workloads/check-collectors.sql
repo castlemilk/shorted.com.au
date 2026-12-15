@@ -7,6 +7,8 @@ SET LOCAL ROLE shorted_job_ownership;
 EXPLAIN INSERT INTO public.fund_holdings(snapshot_id,stock_code,security_name,units,value_aud,weight_pct,match_method)
  VALUES(0,'BHP','fixture',1,1,1,'ticker');
 EXPLAIN DELETE FROM public.fund_holdings WHERE snapshot_id=0;
+-- The 000161 trigger on substantial_holder_notices reads this table with the caller's rights.
+EXPLAIN SELECT * FROM public.ownership_reviewed_holder_votes WHERE announcement_url = 'probe';
 RESET ROLE;
 SET LOCAL ROLE shorted_job_strategies_backtest;
 EXPLAIN SELECT id FROM public.strategy_backtest_requests WHERE status='queued' FOR UPDATE SKIP LOCKED;

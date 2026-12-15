@@ -28,6 +28,20 @@ The Cloud Run economy and index jobs use the same logical identities as their Ku
 4. Validate the normal entry point using read-only modes where available. Ownership requires the image with the RLS-compatible batched inserts. A snapshot replacement and its holdings stay in one transaction, including when a later insert batch fails. A migration or owner password must never become the runtime fallback for a denied query.
 5. Promote the reviewed chart and image together through the regular release. Verify each live pod template's exact credential reference and CA mount, then the next scheduled execution and its data result. Keep suspended schedules suspended. A successful ad hoc canary verifies its own configuration.
 
+### Incremental grant: ownership reviewed votes (migration 000161)
+
+Migration 000161 added a trigger on `substantial_holder_notices` that reads `ownership_reviewed_holder_votes` with the caller's rights. Production provisioned `shorted_job_ownership` before that table existed, so every notice upsert from the ownership job fails with `permission denied for table ownership_reviewed_holder_votes` and the job exits 10 (DEGRADED, notices source failed). `collectors.sql` now includes the table for fresh databases. On an existing database, apply the same grant and policy once as the migration owner:
+
+```sql
+BEGIN;
+GRANT SELECT ON public.ownership_reviewed_holder_votes TO shorted_job_ownership;
+CREATE POLICY shorted_job_ownership_select ON public.ownership_reviewed_holder_votes
+  FOR SELECT TO shorted_job_ownership USING (true);
+COMMIT;
+```
+
+Both statements are needed: 000138 enables RLS on every public table, so a grant without a policy reads zero rows and the reviewed figures silently stop applying. Then run `check-collectors.sql` as described in step 3 and confirm the next scheduled ownership run ends without `[notices]` in its failed sources. To undo, `DROP POLICY shorted_job_ownership_select ON public.ownership_reviewed_holder_votes; REVOKE SELECT ON public.ownership_reviewed_holder_votes FROM shorted_job_ownership;`.
+
 A Kubernetes-only password can be reissued if its namespace Secret is lost. For a rotation spanning both runtimes, use a maintenance window or a separately provisioned replacement login until all executions using the prior credential have finished. Restore the previous chart or job specification and its exact permissions if a rollback is needed.
 
 ## Additional consumers

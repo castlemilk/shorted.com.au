@@ -975,7 +975,7 @@ test("no SQL file grants anything to anon, authenticated or PUBLIC, or makes one
 // predicate or statement needs explicit review even in an already approved file.
 const reviewedWorkloadPolicies = new Map([
   ["scripts/database/shorts-api-runtime.sql", "64e9c43d948f0f2609f2806d9edeafe9a5ad9ff3e43715b6fa5ae5776604bcee"],
-  ["scripts/database/workloads/collectors.sql", "95e7351a191398f6d2ab255aed77a4722075de860d02da596b33e6d55470cdbe"],
+  ["scripts/database/workloads/collectors.sql", "f145751adc857227fe3d79bedab0e003bbb88a7eb107c325230debcfe93632da"],
   ["scripts/database/workloads/housing-freshness.sql", "9bef990c94a366eae1ebc0213927194d182d70571251d7766dd5270ffaf37203"],
   ["scripts/database/workloads/scheduled.sql", "fc4d107560b58f6b2803c01c613726759e6b2e93ddbdc9b6f4a80465570d2e87"],
   ["scripts/database/workloads/services-and-replay.sql", "ceb53b68fda5162aeec9ab886cfadaaae78d9710f0523507522595f23d1ba6ed"],

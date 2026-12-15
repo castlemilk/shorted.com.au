@@ -31,7 +31,7 @@ BEGIN
       ('economy','INSERT','economic_series economic_observations economic_correlations industry_intelligence_sources'),
       ('economy','UPDATE','economic_series economic_observations industry_intelligence_sources'),
       ('economy','DELETE','economic_correlations'),
-      ('ownership','SELECT','asx_announcements shorts company-metadata security_identifiers ownership_funds ownership_institutions fund_holding_snapshots fund_holdings substantial_holder_notice_attempts substantial_holder_notices'),
+      ('ownership','SELECT','asx_announcements shorts company-metadata security_identifiers ownership_funds ownership_institutions fund_holding_snapshots fund_holdings substantial_holder_notice_attempts substantial_holder_notices ownership_reviewed_holder_votes'),
       ('ownership','INSERT','substantial_holder_notice_attempts substantial_holder_notices ownership_institutions fund_holding_snapshots fund_holdings security_identifiers ownership_funds'),
       ('ownership','UPDATE','substantial_holder_notice_attempts substantial_holder_notices ownership_institutions fund_holding_snapshots security_identifiers ownership_funds'),
       ('ownership','DELETE','fund_holdings'),

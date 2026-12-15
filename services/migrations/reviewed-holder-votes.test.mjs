@@ -20,3 +20,16 @@ test("the normal migration session applies the review after the ownership tables
   assert.equal(workflow.split(line).length - 1, 1);
   assert.ok(workflow.indexOf(line) > workflow.indexOf("/migrations/000137_add_ownership.up.sql"));
 });
+
+test("the ownership job can read the reviewed votes that its notice upserts fire", () => {
+  // The trigger runs with the caller's rights, so shorted_job_ownership needs
+  // SELECT and an RLS policy on the table, or every notice upsert is denied.
+  assert.doesNotMatch(sql, /SECURITY DEFINER/i);
+  const collectors = readFileSync(new URL("../../scripts/database/workloads/collectors.sql", import.meta.url), "utf8");
+  const select = collectors.match(/\('ownership','SELECT','([^']+)'\)/);
+  assert.ok(select, "ownership SELECT grant row");
+  assert.ok(select[1].split(/\s+/).includes("ownership_reviewed_holder_votes"));
+  const check = readFileSync(new URL("../../scripts/database/workloads/check-collectors.sql", import.meta.url), "utf8");
+  const ownership = check.split("SET LOCAL ROLE shorted_job_ownership;")[1].split("RESET ROLE;")[0];
+  assert.match(ownership, /public\.ownership_reviewed_holder_votes/);
+});
