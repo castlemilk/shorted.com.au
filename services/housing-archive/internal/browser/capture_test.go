@@ -11,6 +11,8 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,20 +35,28 @@ type syntheticCDPCommand struct {
 }
 
 type syntheticCDPSession struct {
-	script       testfixture.CDPScript
-	handlers     map[string]any
-	commands     []syntheticCDPCommand
-	bodyRequests []string
-	finished     map[string]bool
-	operations   *[]string
-	detached     int
+	mu             sync.Mutex
+	script         testfixture.CDPScript
+	handlers       map[string]any
+	commands       []syntheticCDPCommand
+	bodyRequests   []string
+	finished       map[string]bool
+	operations     *[]string
+	detached       int
+	bodyRead       chan<- struct{}
+	bodyGate       <-chan struct{}
+	bodyBeforeGate atomic.Bool
 }
 
 func (session *syntheticCDPSession) On(method string, handler any) {
+	session.mu.Lock()
+	defer session.mu.Unlock()
 	session.handlers[method] = handler
 }
 
 func (session *syntheticCDPSession) Send(method string, params map[string]any) (any, error) {
+	session.mu.Lock()
+	defer session.mu.Unlock()
 	session.commands = append(session.commands, syntheticCDPCommand{method: method, params: params})
 	*session.operations = append(*session.operations, "cdp:"+method)
 	switch method {
@@ -57,6 +67,19 @@ func (session *syntheticCDPSession) Send(method string, params map[string]any) (
 	case "Network.getResponseBody":
 		requestID, _ := params["requestId"].(string)
 		session.bodyRequests = append(session.bodyRequests, requestID)
+		if session.bodyGate != nil {
+			select {
+			case <-session.bodyGate:
+			default:
+				session.bodyBeforeGate.Store(true)
+			}
+		}
+		if session.bodyRead != nil {
+			select {
+			case session.bodyRead <- struct{}{}:
+			default:
+			}
+		}
 		switch requestID {
 		case "subframe-request", "other-target-request", "related-request":
 			return nil, errors.New("synthetic unrelated body requested")
@@ -77,6 +100,8 @@ func (session *syntheticCDPSession) Send(method string, params map[string]any) (
 }
 
 func (session *syntheticCDPSession) Detach() error {
+	session.mu.Lock()
+	defer session.mu.Unlock()
 	session.detached++
 	*session.operations = append(*session.operations, "session.detach")
 	return nil
@@ -84,14 +109,22 @@ func (session *syntheticCDPSession) Detach() error {
 
 func (session *syntheticCDPSession) emit(event testfixture.CDPEvent) {
 	params := syntheticEventParams(event)
+	session.mu.Lock()
 	if event.Method == "Network.loadingFinished" {
 		session.finished[event.RequestID] = true
 	}
 	handler, ok := session.handlers[event.Method]
+	session.mu.Unlock()
 	if !ok {
 		return
 	}
 	handler.(func(map[string]any))(params)
+}
+
+func (session *syntheticCDPSession) bodyRequestCount() int {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	return len(session.bodyRequests)
 }
 
 func syntheticEventParams(event testfixture.CDPEvent) map[string]any {
@@ -128,25 +161,35 @@ func syntheticEventParams(event testfixture.CDPEvent) map[string]any {
 }
 
 type syntheticCapturePage struct {
-	session      *syntheticCDPSession
-	operations   *[]string
-	gotoURL      string
-	gotoOptions  []playwright.PageGotoOptions
-	afterGoto    func()
-	gotoErr      error
-	contentCalls int
-	closed       int
+	session        *syntheticCDPSession
+	operations     *[]string
+	gotoURL        string
+	gotoOptions    []playwright.PageGotoOptions
+	afterGoto      func()
+	gotoErr        error
+	manualEvents   bool
+	gotoEventCount int
+	gotoReturned   chan struct{}
+	contentCalls   int
+	closed         int
 }
 
 func (page *syntheticCapturePage) Goto(url string, options ...playwright.PageGotoOptions) (playwright.Response, error) {
 	page.gotoURL = url
 	page.gotoOptions = options
 	*page.operations = append(*page.operations, "page.goto")
-	for _, event := range page.session.script.Events {
+	events := page.session.script.Events
+	if page.manualEvents {
+		events = events[:page.gotoEventCount]
+	}
+	for _, event := range events {
 		page.session.emit(event)
 	}
 	if page.afterGoto != nil {
 		page.afterGoto()
+	}
+	if page.gotoReturned != nil {
+		close(page.gotoReturned)
 	}
 	return nil, page.gotoErr
 }
@@ -522,6 +565,151 @@ func TestCaptureMoreThanFiveRedirectsIsRetryable(t *testing.T) {
 	assertCaptureFailure(t, &capture, err, fetch.ClassTooManyRedirects, proto.FetchOutcome_FETCH_OUTCOME_TOO_MANY_REDIRECTS, true)
 	if len(harness.session.bodyRequests) != 0 {
 		t.Fatalf("redirect overflow read bodies: %v", harness.session.bodyRequests)
+	}
+}
+
+type syntheticDeadlineContext struct {
+	done     chan struct{}
+	deadline time.Time
+	mu       sync.Mutex
+	err      error
+}
+
+func newSyntheticDeadlineContext() *syntheticDeadlineContext {
+	return &syntheticDeadlineContext{done: make(chan struct{}), deadline: time.Now().Add(time.Hour)}
+}
+
+func (ctx *syntheticDeadlineContext) Deadline() (time.Time, bool) { return ctx.deadline, true }
+func (ctx *syntheticDeadlineContext) Done() <-chan struct{}       { return ctx.done }
+func (ctx *syntheticDeadlineContext) Value(any) any               { return nil }
+func (ctx *syntheticDeadlineContext) Err() error {
+	ctx.mu.Lock()
+	defer ctx.mu.Unlock()
+	return ctx.err
+}
+
+func (ctx *syntheticDeadlineContext) expire() {
+	ctx.mu.Lock()
+	defer ctx.mu.Unlock()
+	if ctx.err == nil {
+		ctx.err = context.DeadlineExceeded
+		close(ctx.done)
+	}
+}
+
+type syntheticCaptureResult struct {
+	capture *fetch.DetailCapture
+	err     error
+}
+
+func startSyntheticCapture(ctx context.Context, fetcher *CDPDetailFetcher, request fetch.DetailRequest) <-chan syntheticCaptureResult {
+	result := make(chan syntheticCaptureResult, 1)
+	go func() {
+		capture, err := fetcher.FetchDetail(ctx, request)
+		result <- syntheticCaptureResult{capture: &capture, err: err}
+	}()
+	return result
+}
+
+func waitForSyntheticSignal(t *testing.T, signal <-chan struct{}, description string) {
+	t.Helper()
+	select {
+	case <-signal:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("timed out waiting for %s", description)
+	}
+}
+
+func waitForSyntheticCapture(t *testing.T, result <-chan syntheticCaptureResult) syntheticCaptureResult {
+	t.Helper()
+	select {
+	case capture := <-result:
+		return capture
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for asynchronous capture")
+		return syntheticCaptureResult{}
+	}
+}
+
+func TestCaptureAsyncWaitsForMatchingMainFrameFinish(t *testing.T) {
+	request := syntheticDetailRequest()
+	script := testfixture.SyntheticCDPScript(request, []byte("synthetic asynchronous entity"))
+	harness := newSyntheticCaptureHarness(script)
+	harness.page.manualEvents = true
+	harness.page.gotoEventCount = 2 // request and response; completion arrives later
+	harness.page.gotoReturned = make(chan struct{})
+	bodyRead := make(chan struct{}, 1)
+	bodyGate := make(chan struct{})
+	harness.session.bodyRead = bodyRead
+	harness.session.bodyGate = bodyGate
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result := startSyntheticCapture(ctx, harness.fetcher, request)
+	waitForSyntheticSignal(t, harness.page.gotoReturned, "Goto to return before completion")
+
+	unrelatedRequest := script.Events[2]
+	unrelatedRequest.RequestID = "related-request"
+	harness.session.emit(unrelatedRequest)
+	unrelatedFrame := script.Events[2]
+	unrelatedFrame.FrameID = "subframe-synthetic"
+	harness.session.emit(unrelatedFrame)
+	select {
+	case early := <-result:
+		t.Fatalf("unrelated completion released capture: %+v, %v", &early.capture.Observation, early.err)
+	default:
+	}
+	select {
+	case <-bodyRead:
+		t.Fatal("unrelated completion triggered getResponseBody")
+	default:
+	}
+
+	close(bodyGate)
+	harness.session.emit(script.Events[2])
+	waitForSyntheticSignal(t, bodyRead, "matching completion to release body read")
+	completed := waitForSyntheticCapture(t, result)
+	if completed.err != nil {
+		t.Fatalf("asynchronous capture error = %v", completed.err)
+	}
+	if harness.session.bodyBeforeGate.Load() {
+		t.Fatal("body was read before the matching main-frame completion")
+	}
+	if got := harness.session.bodyRequestCount(); got != 1 {
+		t.Fatalf("getResponseBody calls = %d, want exactly one", got)
+	}
+	body, err := io.ReadAll(completed.capture.Body)
+	if err != nil || string(body) != "synthetic asynchronous entity" {
+		t.Fatalf("asynchronous body = %q, %v", body, err)
+	}
+	if completed.capture.Observation.GetOutcome() != proto.FetchOutcome_FETCH_OUTCOME_SUCCESS ||
+		completed.capture.Observation.GetBodyKind() != proto.BodyKind_BODY_KIND_HTTP_ENTITY {
+		t.Fatalf("asynchronous observation = %+v", &completed.capture.Observation)
+	}
+	if harness.page.closed != 1 || harness.session.detached != 1 {
+		t.Fatalf("owned cleanup = page close %d, session detach %d", harness.page.closed, harness.session.detached)
+	}
+}
+
+func TestCaptureAsyncDeadlineWhilePendingCleansUpWithoutBody(t *testing.T) {
+	request := syntheticDetailRequest()
+	script := testfixture.SyntheticCDPScript(request, []byte("must not be read"))
+	harness := newSyntheticCaptureHarness(script)
+	harness.page.manualEvents = true
+	harness.page.gotoEventCount = 2
+	harness.page.gotoReturned = make(chan struct{})
+	ctx := newSyntheticDeadlineContext()
+	defer ctx.expire()
+	result := startSyntheticCapture(ctx, harness.fetcher, request)
+	waitForSyntheticSignal(t, harness.page.gotoReturned, "Goto to return with completion pending")
+
+	ctx.expire()
+	completed := waitForSyntheticCapture(t, result)
+	assertCaptureFailure(t, completed.capture, completed.err, fetch.ClassTimeout, proto.FetchOutcome_FETCH_OUTCOME_TIMEOUT, true)
+	if got := harness.session.bodyRequestCount(); got != 0 {
+		t.Fatalf("deadline pending capture read %d bodies, want zero", got)
+	}
+	if harness.page.closed != 1 || harness.session.detached != 1 {
+		t.Fatalf("deadline cleanup = page close %d, session detach %d", harness.page.closed, harness.session.detached)
 	}
 }
 
