@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/fetch"
+	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/ledger"
 	proto "github.com/castlemilk/shorted.com.au/services/housing-archive/internal/proto/housingarchive/v1"
 	"github.com/klauspost/compress/zstd"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -341,12 +342,17 @@ func TestOrphanCleanupUsesExclusionAndPreservesReferencedSharedObjects(t *testin
 
 func insertVerifyRun(t *testing.T, fixture *archiveFixture, runID, targetID string, token int, state string) {
 	t.Helper()
+	insertVerifyRunForExploration(t, fixture, testExplorationID, runID, targetID, token, state)
+}
+
+func insertVerifyRunForExploration(t *testing.T, fixture *archiveFixture, explorationID, runID, targetID string, token int, state string) {
+	t.Helper()
 	if _, err := fixture.db.Exec(`INSERT INTO runs (
 		run_id, exploration_id, target_id, owner_id, fencing_token, pid,
 		process_start_unix_ns, boot_id, heartbeat_at_unix_ms, expires_at_unix_ms,
 		state, completion_revision, created_at_unix_ms, finished_at_unix_ms
 	) VALUES (?, ?, ?, ?, ?, 1, 1, 'synthetic-boot', 1, 1000, ?, 0, 1, 1)`,
-		runID, testExplorationID, targetID, "owner-"+runID, token, state); err != nil {
+		runID, explorationID, targetID, "owner-"+runID, token, state); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -354,20 +360,26 @@ func insertVerifyRun(t *testing.T, fixture *archiveFixture, runID, targetID stri
 func writeVerifyManifestAndDone(t *testing.T, fixture *archiveFixture, finalized bool, withDone bool) (string, string) {
 	t.Helper()
 	firstRun, secondRun := "run-first", "run-second"
-	insertVerifyRun(t, fixture, firstRun, testREATargetID, 1, "succeeded")
-	insertVerifyRun(t, fixture, secondRun, testDomainTargetID, 2, "succeeded")
+	writeVerifyManifestAndDoneForExploration(t, fixture, testExplorationID, testREATargetID, testDomainTargetID, firstRun, secondRun, finalized, withDone)
+	return firstRun, secondRun
+}
+
+func writeVerifyManifestAndDoneForExploration(t *testing.T, fixture *archiveFixture, explorationID, firstTargetID, secondTargetID, firstRun, secondRun string, finalized, withDone bool) {
+	t.Helper()
+	insertVerifyRunForExploration(t, fixture, explorationID, firstRun, firstTargetID, 1, "succeeded")
+	insertVerifyRunForExploration(t, fixture, explorationID, secondRun, secondTargetID, 2, "succeeded")
 	for _, member := range []struct {
 		targetID string
 		runID    string
 		sequence int
-	}{{testREATargetID, firstRun, 1}, {testDomainTargetID, secondRun, 2}} {
+	}{{firstTargetID, firstRun, 1}, {secondTargetID, secondRun, 2}} {
 		if _, err := fixture.db.Exec(`UPDATE exploration_targets SET smoke_run_id = ?, smoke_sequence = ?, smoke_passed = 1
-			WHERE exploration_id = ? AND target_id = ?`, member.runID, member.sequence, testExplorationID, member.targetID); err != nil {
+			WHERE exploration_id = ? AND target_id = ?`, member.runID, member.sequence, explorationID, member.targetID); err != nil {
 			t.Fatal(err)
 		}
 	}
 	manifest := &proto.RunManifest{
-		RunId: secondRun, ExplorationId: testExplorationID,
+		RunId: secondRun, ExplorationId: explorationID,
 		ContributingRunIds: []string{firstRun, secondRun}, CompletionRevision: 1,
 	}
 	encoded, err := protojson.Marshal(manifest)
@@ -378,13 +390,13 @@ func writeVerifyManifestAndDone(t *testing.T, fixture *archiveFixture, finalized
 	writeVerifyFile(t, fixture.rootPath, "manifests/"+secondRun+".protojson.zst", compressed)
 	manifestDigest := sha256.Sum256(compressed)
 	if finalized {
-		if _, err := fixture.db.Exec(`UPDATE explorations SET completion_revision = 1 WHERE exploration_id = ?`, testExplorationID); err != nil {
+		if _, err := fixture.db.Exec(`UPDATE explorations SET completion_revision = 1 WHERE exploration_id = ?`, explorationID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := fixture.db.Exec(`INSERT INTO run_finalizations (
 			exploration_id, final_run_id, first_run_id, second_run_id,
 			manifest_sha256, revision, finalized_at_unix_ms
-		) VALUES (?, ?, ?, ?, ?, 1, 1)`, testExplorationID, secondRun, firstRun, secondRun, hex.EncodeToString(manifestDigest[:])); err != nil {
+		) VALUES (?, ?, ?, ?, ?, 1, 1)`, explorationID, secondRun, firstRun, secondRun, hex.EncodeToString(manifestDigest[:])); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -397,7 +409,6 @@ func writeVerifyManifestAndDone(t *testing.T, fixture *archiveFixture, finalized
 		}
 		writeVerifyFile(t, fixture.rootPath, "runs/"+secondRun+".done", done)
 	}
-	return firstRun, secondRun
 }
 
 func TestDoneModePartialPreFinalAndFinal(t *testing.T) {
@@ -455,6 +466,63 @@ func TestDoneModePartialPreFinalAndFinal(t *testing.T) {
 		_, err := Verify(context.Background(), VerifyRequest{Root: fixture.root, ExplorationID: testExplorationID, Mode: VerifyPartial})
 		requireVerificationFailure(t, err)
 	})
+}
+
+const (
+	otherVerifyExplorationID  = "exploration-other"
+	otherVerifyREATargetID    = "other-" + testREATargetID
+	otherVerifyDomainTargetID = "other-" + testDomainTargetID
+)
+
+func seedOtherVerifyExploration(t *testing.T, fixture *archiveFixture) {
+	t.Helper()
+	exploration := syntheticExploration()
+	exploration.ExplorationId = otherVerifyExplorationID
+	for _, target := range exploration.GetTargets() {
+		target.TargetId = "other-" + target.GetTargetId()
+		target.ListingId = "other-" + target.GetListingId()
+	}
+	if err := ledger.SeedExploration(context.Background(), fixture.db, exploration); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeOtherVerifyFinalizedMarkers(t *testing.T, fixture *archiveFixture) {
+	t.Helper()
+	seedOtherVerifyExploration(t, fixture)
+	writeVerifyManifestAndDoneForExploration(t, fixture, otherVerifyExplorationID,
+		otherVerifyREATargetID, otherVerifyDomainTargetID, "other-run-first", "other-run-second", true, true)
+}
+
+func TestVerifyUsesEachMarkersOwnExplorationInEveryMode(t *testing.T) {
+	for _, mode := range []VerifyMode{VerifyPartial, VerifyPreFinal, VerifyFinal} {
+		t.Run(string(mode), func(t *testing.T) {
+			fixture := newArchiveFixture(t)
+			request := VerifyRequest{Root: fixture.root, ExplorationID: testExplorationID, Mode: mode}
+			switch mode {
+			case VerifyPartial:
+				// A is a partial exploration with no runs or completion markers.
+			case VerifyPreFinal:
+				_, request.RunID = writeVerifyManifestAndDone(t, fixture, false, false)
+			case VerifyFinal:
+				_, request.RunID = writeVerifyManifestAndDone(t, fixture, true, true)
+			}
+			writeOtherVerifyFinalizedMarkers(t, fixture)
+			if _, err := Verify(context.Background(), request); err != nil {
+				t.Fatalf("valid finalized exploration B affected A %s verification: %v", mode, err)
+			}
+		})
+	}
+}
+
+func TestVerifyPartialRejectsDeletedOtherExplorationStaleMarkers(t *testing.T) {
+	fixture := newArchiveFixture(t)
+	writeOtherVerifyFinalizedMarkers(t, fixture)
+	if _, err := fixture.db.Exec(`DELETE FROM explorations WHERE exploration_id = ?`, otherVerifyExplorationID); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Verify(context.Background(), VerifyRequest{Root: fixture.root, ExplorationID: testExplorationID, Mode: VerifyPartial})
+	requireVerificationFailure(t, err)
 }
 
 func TestDoneModeFinalRequiresExplicitRunID(t *testing.T) {

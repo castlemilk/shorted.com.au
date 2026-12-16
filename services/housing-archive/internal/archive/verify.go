@@ -730,6 +730,7 @@ func revalidateCleanupCandidate(root *os.File, candidate cleanupCandidate) (*os.
 
 type runFinalization struct {
 	found          bool
+	explorationID  string
 	firstRunID     string
 	secondRunID    string
 	manifestSHA    string
@@ -761,7 +762,7 @@ func verifyRunMarkers(ctx context.Context, root *os.File, db verificationQuerier
 	sort.Strings(runIDs)
 	states := make(map[string]runMarkerState, len(runIDs))
 	for _, runID := range runIDs {
-		state, err := validatePresentRunMarkers(ctx, root, db, request.ExplorationID, runID)
+		state, err := validatePresentRunMarkers(ctx, root, db, runID)
 		if err != nil {
 			return err
 		}
@@ -824,9 +825,11 @@ func discoverRunMarkers(root *os.File) (map[string]struct{}, error) {
 	return discovered, nil
 }
 
-func validatePresentRunMarkers(ctx context.Context, root *os.File, db verificationQuerier, explorationID, runID string) (runMarkerState, error) {
+func validatePresentRunMarkers(ctx context.Context, root *os.File, db verificationQuerier, runID string) (runMarkerState, error) {
 	state := runMarkerState{}
-	finalization, err := loadRunFinalization(ctx, db, explorationID, runID)
+	// Run IDs and final_run_id are globally unique. Resolve the marker's own
+	// binding instead of inheriting the exploration selected for mode assertions.
+	finalization, err := loadRunFinalization(ctx, db, runID)
 	if err != nil {
 		return state, err
 	}
@@ -841,6 +844,10 @@ func validatePresentRunMarkers(ctx context.Context, root *os.File, db verificati
 	}
 	state.donePresent = donePresent
 	if present {
+		explorationID := manifest.GetExplorationId()
+		if finalization.found && finalization.explorationID != explorationID {
+			return state, errors.New("manifest and finalization explorations differ")
+		}
 		if err := validateManifestBinding(ctx, db, explorationID, runID, manifest); err != nil {
 			return state, err
 		}
@@ -910,12 +917,12 @@ func selectedVerificationRuns(ctx context.Context, db verificationQuerier, reque
 	return runIDs, nil
 }
 
-func loadRunFinalization(ctx context.Context, db verificationQuerier, explorationID, runID string) (runFinalization, error) {
+func loadRunFinalization(ctx context.Context, db verificationQuerier, runID string) (runFinalization, error) {
 	record := runFinalization{}
-	err := db.QueryRowContext(ctx, `SELECT f.first_run_id, f.second_run_id, f.manifest_sha256, f.revision, e.completion_revision
+	err := db.QueryRowContext(ctx, `SELECT f.exploration_id, f.first_run_id, f.second_run_id, f.manifest_sha256, f.revision, e.completion_revision
 		FROM run_finalizations f JOIN explorations e ON e.exploration_id = f.exploration_id
-		WHERE f.exploration_id = ? AND f.final_run_id = ?`, explorationID, runID).
-		Scan(&record.firstRunID, &record.secondRunID, &record.manifestSHA, &record.revision, &record.explorationRev)
+		WHERE f.final_run_id = ?`, runID).
+		Scan(&record.explorationID, &record.firstRunID, &record.secondRunID, &record.manifestSHA, &record.revision, &record.explorationRev)
 	if errors.Is(err, sql.ErrNoRows) {
 		return record, nil
 	}
