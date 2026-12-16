@@ -277,6 +277,11 @@ func (runner *Runner) downloadMediaGroup(ctx context.Context, member targetMembe
 	if putErr == nil {
 		return nil
 	}
+	// Cleanup failure has its own recovery contract and may wrap a simultaneous
+	// fetch error. It must never be converted into an asset outcome.
+	if errors.Is(putErr, cas.ErrReservationCleanup) {
+		return putErr
+	}
 	if errors.Is(putErr, cas.ErrFileTooLarge) {
 		return runner.commitMediaFailure(ctx, member, runID, owner, links, fetch.ClassOversize, fetch.MediaResult{})
 	}
@@ -286,20 +291,20 @@ func (runner *Runner) downloadMediaGroup(ctx context.Context, member targetMembe
 	shared.Lock()
 	downloadResult, downloadErr := shared.result, shared.err
 	shared.Unlock()
-	if downloadResult.Status == 404 {
-		return runner.commitMediaFailure(ctx, member, runID, owner, links, fetch.ClassHTTPStatus, downloadResult)
-	}
 	var attempt *attemptFailure
 	if errors.As(putErr, &attempt) {
+		// attemptFailure is created only by the response-validation callback, so
+		// this is response-originated rather than an independent storage error.
 		return runner.commitMediaFailure(ctx, member, runID, owner, links, attempt.class, downloadResult)
 	}
-	if downloadErr == nil {
-		// Arbitrary errors originating in CAS/SQLite remain storage failures, not
-		// mislabeled transport outcomes.
-		return putErr
+	if downloadErr != nil && errors.Is(putErr, downloadErr) {
+		// A 404 or transport class is actionable only when Put actually returned
+		// the fetcher's error. Reservation, filesystem and SQLite failures retain
+		// their own classification even if the concurrent response was a 404.
+		class := fetch.PublicErrorOfForOperation(downloadErr, fetch.OperationMedia).Class()
+		return runner.commitMediaFailure(ctx, member, runID, owner, links, class, downloadResult)
 	}
-	class := fetch.PublicErrorOfForOperation(downloadErr, fetch.OperationMedia).Class()
-	return runner.commitMediaFailure(ctx, member, runID, owner, links, class, downloadResult)
+	return putErr
 }
 
 func (runner *Runner) commitMediaFailure(ctx context.Context, member targetMember, runID string, owner ledger.Owner, links []*proto.MediaLink, class fetch.Class, result fetch.MediaResult) error {

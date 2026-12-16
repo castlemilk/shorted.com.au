@@ -104,7 +104,10 @@ func (runner *Runner) Run(ctx context.Context, explorationID, targetID, owner st
 		class := classifyAttemptError(attemptErr)
 		outcome = makeOutcome(failedTarget(targetID, owner, class, nil), class)
 	}
-	if outcome.ExitCode != 0 {
+	// A failed reservation release remains owned by this running lease. Leaving
+	// the attempt recoverable lets a newer fenced acquisition interrupt it and
+	// release exactly that reservation; marking it failed would strand the hold.
+	if outcome.ExitCode != 0 && !errors.Is(attemptErr, cas.ErrReservationCleanup) {
 		if err := ledger.Fail(context.Background(), runner.DB, owner, leaseOwner, runner.now().UnixMilli()); err != nil {
 			class := classifyAttemptError(err)
 			outcome = makeOutcome(failedTarget(targetID, owner, class, nil), class)
@@ -208,7 +211,7 @@ func (runner *Runner) execute(ctx context.Context, member targetMember, runID st
 		Owner: owner, Limit: member.caps.GetDetailBytes(),
 	})
 	if err != nil {
-		return Outcome{}, err
+		return Outcome{}, detailStagingError(err)
 	}
 	observation.DecodedSha256 = rawStaged.Result().SHA256
 	observation.Outcome = proto.FetchOutcome_FETCH_OUTCOME_SUCCESS
@@ -235,7 +238,7 @@ func (runner *Runner) execute(ctx context.Context, member targetMember, runID st
 		Owner: owner, Limit: member.caps.GetDetailBytes(),
 	})
 	if err != nil {
-		return Outcome{}, err
+		return Outcome{}, detailStagingError(err)
 	}
 	if err := runner.after(CommitMetadata); err != nil {
 		return Outcome{}, err
@@ -396,6 +399,13 @@ func (runner *Runner) failureWithoutRun(targetID, runID string, err error) (Outc
 	return outcome, outcomeError(outcome)
 }
 
+func detailStagingError(err error) error {
+	if errors.Is(err, cas.ErrFileTooLarge) && !errors.Is(err, cas.ErrReservationCleanup) {
+		return &attemptFailure{class: fetch.ClassBodyTooLarge, cause: err}
+	}
+	return err
+}
+
 func classifyAttemptError(err error) fetch.Class {
 	if err == nil {
 		return fetch.ClassVerificationFailed
@@ -407,6 +417,8 @@ func classifyAttemptError(err error) fetch.Class {
 	switch {
 	case errors.Is(err, ledger.ErrFenced), errors.Is(err, ledger.ErrLeaseHeld), errors.Is(err, ledger.ErrLeaseExpired):
 		return fetch.ClassFenced
+	case errors.Is(err, cas.ErrReservationCleanup):
+		return fetch.ClassSQLiteFailure
 	case errors.Is(err, cas.ErrArtifactMismatch):
 		return fetch.ClassCASCorrupt
 	case errors.Is(err, cas.ErrFileTooLarge):

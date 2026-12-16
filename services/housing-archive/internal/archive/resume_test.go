@@ -316,6 +316,137 @@ func TestResumeValidatesKnownArtifactWithoutNetwork(t *testing.T) {
 	}
 }
 
+func TestRunnerIndependentStoreErrorsCannotBecomeAssetNotFound(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		trigger  string
+		response mediaResponse
+	}{
+		{
+			name: "404 with independent reservation failure",
+			trigger: `CREATE TRIGGER fail_media_reservation BEFORE INSERT ON byte_reservations
+				BEGIN SELECT RAISE(ABORT, 'independent reservation failure'); END`,
+			response: mediaResponse{
+				result: fetch.MediaResult{Status: 404, MIME: "image/jpeg"},
+				err:    fetch.NewPublicErrorForOperation(fetch.ClassHTTPStatus, fetch.OperationMedia),
+			},
+		},
+		{
+			name: "404 with independent artifact SQLite failure",
+			trigger: `CREATE TRIGGER fail_media_artifact BEFORE INSERT ON artifacts
+				WHEN NEW.media_type = 'image/jpeg' BEGIN SELECT RAISE(ABORT, 'independent artifact failure'); END`,
+			response: mediaResponse{
+				body: []byte("synthetic error entity"), unboundedStream: true,
+				result: fetch.MediaResult{Status: 404, MIME: "image/jpeg", ContentEncoding: "identity"},
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newArchiveFixture(t)
+			triggerName := "fail_media_reservation"
+			if strings.Contains(test.trigger, "fail_media_artifact") {
+				triggerName = "fail_media_artifact"
+			}
+			fixture.runner.AfterCommit = func(point CommitPoint) error {
+				if point != CommitExtraction {
+					return nil
+				}
+				_, err := fixture.db.Exec(test.trigger)
+				return err
+			}
+			photoURL := "https://rea-media.invalid/front.jpg"
+			fixture.media.queue(photoURL, test.response)
+			outcome, err := fixture.run(testREATargetID, "run-rea-independent-store")
+			if err == nil || outcome.ExitCode == 0 || outcome.Class != fetch.ClassSQLiteFailure {
+				t.Fatalf("independent store failure = outcome %+v err %v, want nonzero SQLite failure", outcome, err)
+			}
+			if got := fixture.count(`SELECT count(*) FROM media_links WHERE download_outcome = 'asset_not_found'`); got != 0 {
+				t.Fatalf("independent store error created %d terminal not-found links", got)
+			}
+			if got := fixture.count(`SELECT count(*) FROM target_media_state WHERE download_outcome = 'asset_not_found'`); got != 0 {
+				t.Fatalf("independent store error created %d terminal not-found states", got)
+			}
+			if fixture.smoke(t, testREATargetID).passed || fixture.runState(t, "run-rea-independent-store") != "failed" {
+				t.Fatal("independent store error became success or did not finalize an ordinary failed attempt")
+			}
+			if _, err := fixture.db.Exec(`DROP TRIGGER ` + triggerName); err != nil {
+				t.Fatal(err)
+			}
+			fixture.runner.AfterCommit = nil
+			fixture.expireLease()
+			outcome, err = fixture.run(testREATargetID, "run-rea-independent-store-retry")
+			if err != nil || outcome.ExitCode != 0 {
+				t.Fatalf("retry after clearing independent failure = %+v, %v", outcome, err)
+			}
+			if got := fixture.media.requestCount(); got != 2 {
+				t.Fatalf("media requests = %d, want one clean retry", got)
+			}
+		})
+	}
+}
+
+func TestRunnerReservationCleanupFailureRecoversWithoutAllowanceLeak(t *testing.T) {
+	fixture := newArchiveFixture(t)
+	fixture.runner.AfterCommit = func(point CommitPoint) error {
+		if point != CommitExtraction {
+			return nil
+		}
+		_, err := fixture.db.Exec(`CREATE TRIGGER fail_reservation_cleanup BEFORE DELETE ON byte_reservations
+			BEGIN SELECT RAISE(ABORT, 'injected reservation cleanup failure'); END`)
+		return err
+	}
+	photoURL := "https://rea-media.invalid/front.jpg"
+	fixture.media.queue(photoURL, mediaResponse{
+		result: fetch.MediaResult{Status: 404, MIME: "image/jpeg"},
+		err:    fetch.NewPublicErrorForOperation(fetch.ClassHTTPStatus, fetch.OperationMedia),
+	})
+	outcome, err := fixture.run(testREATargetID, "run-rea-cleanup-failure")
+	if err == nil || outcome.ExitCode == 0 || outcome.Class != fetch.ClassSQLiteFailure || !outcome.Retryable {
+		t.Fatalf("cleanup failure = outcome %+v err %v, want retryable storage failure", outcome, err)
+	}
+	if got := fixture.runState(t, "run-rea-cleanup-failure"); got != "running" {
+		t.Fatalf("cleanup-failed run state = %q, want running for lease recovery", got)
+	}
+	if got := fixture.count(`SELECT count(*) FROM byte_reservations WHERE run_id = 'run-rea-cleanup-failure'`); got != 1 {
+		t.Fatalf("cleanup-failed reservations = %d, want exact old reservation retained", got)
+	}
+	if got := fixture.count(`SELECT count(*) FROM media_links WHERE download_outcome = 'asset_not_found'`); got != 0 {
+		t.Fatalf("cleanup failure created %d false not-found links", got)
+	}
+	var committedBefore int64
+	if err := fixture.db.QueryRow(`SELECT COALESCE(sum(original_size_bytes), 0) FROM exploration_artifacts WHERE exploration_id = ?`, testExplorationID).Scan(&committedBefore); err != nil {
+		t.Fatal(err)
+	}
+
+	// A live cleanup-failed owner still protects its reservation from takeover.
+	if _, err := fixture.lease.Acquire(context.Background(), testExplorationID, testDomainTargetID, "run-domain-live-blocked"); !errors.Is(err, ledger.ErrLeaseHeld) {
+		t.Fatalf("live cleanup-failed owner acquisition = %v, want ErrLeaseHeld", err)
+	}
+	if _, err := fixture.db.Exec(`DROP TRIGGER fail_reservation_cleanup`); err != nil {
+		t.Fatal(err)
+	}
+	fixture.runner.AfterCommit = nil
+	fixture.expireLease()
+	outcome, err = fixture.run(testREATargetID, "run-rea-cleanup-recovered")
+	if err != nil || outcome.ExitCode != 0 {
+		t.Fatalf("recovered cleanup-failed run = %+v, %v", outcome, err)
+	}
+	if got := fixture.runState(t, "run-rea-cleanup-failure"); got != "interrupted" {
+		t.Fatalf("recovered old run state = %q, want interrupted", got)
+	}
+	if got := fixture.count(`SELECT count(*) FROM byte_reservations`); got != 0 {
+		t.Fatalf("reservations after recovery = %d, want exact old reservation released and none leaked", got)
+	}
+	var committedAfter int64
+	if err := fixture.db.QueryRow(`SELECT COALESCE(sum(original_size_bytes), 0) FROM exploration_artifacts WHERE exploration_id = ?`, testExplorationID).Scan(&committedAfter); err != nil {
+		t.Fatal(err)
+	}
+	mediaCharge := int64(len([]byte("synthetic-jpeg-entity")))
+	if committedAfter-committedBefore != mediaCharge {
+		t.Fatalf("recovery media charge = %d, want exactly %d without double charge", committedAfter-committedBefore, mediaCharge)
+	}
+}
+
 func TestRunnerUnknownLengthStreamedOversizeIsTerminalAndDoesNotRefetch(t *testing.T) {
 	fixture := newArchiveFixture(t)
 	if _, err := fixture.db.Exec(`UPDATE explorations SET media_bytes = 32 WHERE exploration_id = ?`, testExplorationID); err != nil {

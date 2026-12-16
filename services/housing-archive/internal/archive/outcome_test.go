@@ -149,6 +149,29 @@ func TestRunnerDiscoversAndCapsAllMediaBeforeDownloads(t *testing.T) {
 	}
 }
 
+func TestRunnerConfiguredDetailCapUsesDetailBodyTooLarge(t *testing.T) {
+	fixture := newArchiveFixture(t)
+	if _, err := fixture.db.Exec(`UPDATE explorations SET detail_bytes = 16 WHERE exploration_id = ?`, testExplorationID); err != nil {
+		t.Fatal(err)
+	}
+	outcome, err := fixture.run(testREATargetID, "run-rea-detail-cap")
+	if err == nil || outcome.ExitCode == 0 || outcome.Class != fetch.ClassBodyTooLarge || outcome.Retryable {
+		t.Fatalf("detail cap = outcome %+v err %v, want terminal detail body_too_large", outcome, err)
+	}
+	if got := fetch.PublicErrorOf(err).Category(); got != fetch.CategoryDetail {
+		t.Fatalf("detail cap error category = %q, want detail", got)
+	}
+	if got := fixture.count(`SELECT count(*) FROM artifacts`); got != 0 {
+		t.Fatalf("detail cap artifacts = %d, want no partial graph", got)
+	}
+	if got := fixture.count(`SELECT count(*) FROM fetch_observations`); got != 0 {
+		t.Fatalf("detail cap observations = %d, want no observation without graph", got)
+	}
+	if got := fixture.media.requestCount(); got != 0 {
+		t.Fatalf("detail cap started %d media downloads", got)
+	}
+}
+
 func TestRunnerEmptyBodyIsRetryableAndNotExtracted(t *testing.T) {
 	fixture := newArchiveFixture(t)
 	fixture.detail.Body = nil
