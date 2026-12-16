@@ -38,10 +38,12 @@ type DeleteRequest struct {
 	Apply     bool
 	Verify    func(context.Context) error
 
-	// Crash boundaries run after durable SQLite state and after newly
-	// unreferenced objects are unlinked, respectively. Production leaves them nil.
-	AfterSQLiteCommit func() error
-	AfterObjectUnlink func() error
+	// Crash boundaries run after durable SQLite state, after artifact-row commit,
+	// after each object unlink, and after all object unlinks. Production leaves them nil.
+	AfterSQLiteCommit     func() error
+	AfterArtifactCommit   func() error
+	AfterEachObjectUnlink func(int) error
+	AfterObjectUnlink     func() error
 }
 
 // DeleteSummary contains counts only. Artifacts is the number of newly
@@ -220,6 +222,17 @@ func applyDelete(ctx context.Context, request DeleteRequest) (DeleteSummary, err
 }
 
 func cleanupDeleteMutation(ctx context.Context, request DeleteRequest, mutation deleteMutation, summary DeleteSummary, recovery bool) (DeleteSummary, error) {
+	candidatePaths := make(map[string]struct{})
+	if recovery {
+		durable, err := loadDeleteRecoveryArtifacts(ctx, request.DB, request.Source, request.ListingID)
+		if err != nil {
+			return summary, err
+		}
+		for _, artifact := range durable {
+			candidatePaths[artifact.relative] = struct{}{}
+			mutation.objectPaths = append(mutation.objectPaths, artifact.relative)
+		}
+	}
 	// Artifact rows are removed in a committed transaction before any object
 	// unlink. A crash can therefore leave harmless orphans, never a referenced
 	// artifact row whose object has already disappeared.
@@ -264,6 +277,11 @@ func cleanupDeleteMutation(ctx context.Context, request DeleteRequest, mutation 
 			if !validDeleteObjectPath(relative, digest) {
 				return errors.New("unsafe newly unreferenced artifact path")
 			}
+			// The exact object identity becomes durable before its artifact row can
+			// disappear. Retry therefore never depends on remaining rows or orphans.
+			if err := recordDeleteRecoveryArtifact(ctx, tx, mutation.targetID, request.Source, request.ListingID, digest, relative); err != nil {
+				return fmt.Errorf("persist deletion recovery artifact: %w", err)
+			}
 			if _, err := tx.ExecContext(ctx, `DELETE FROM exploration_artifacts WHERE artifact_sha256 = ?`, digest); err != nil {
 				return fmt.Errorf("delete unreferenced exploration artifact accounting: %w", err)
 			}
@@ -274,10 +292,13 @@ func cleanupDeleteMutation(ctx context.Context, request DeleteRequest, mutation 
 			if changed, err := result.RowsAffected(); err != nil || changed != 1 {
 				return errors.New("newly unreferenced artifact row changed during deletion")
 			}
-			mutation.objectPaths = append(mutation.objectPaths, relative)
+			if _, recorded := candidatePaths[relative]; !recorded {
+				candidatePaths[relative] = struct{}{}
+				mutation.objectPaths = append(mutation.objectPaths, relative)
+			}
+			summary.Artifacts++
 		}
 		sort.Strings(mutation.objectPaths)
-		summary.Artifacts = len(mutation.objectPaths)
 		return nil
 	})
 	if err != nil {
@@ -286,8 +307,13 @@ func cleanupDeleteMutation(ctx context.Context, request DeleteRequest, mutation 
 	if err := request.DB.Checkpoint(ctx); err != nil {
 		return summary, err
 	}
+	if !recovery && request.AfterArtifactCommit != nil {
+		if err := request.AfterArtifactCommit(); err != nil {
+			return summary, err
+		}
+	}
 
-	for _, relative := range mutation.objectPaths {
+	for index, relative := range mutation.objectPaths {
 		digest := deletePathDigest(relative)
 		var artifactRows int
 		if err := request.DB.QueryRowContext(ctx, `SELECT count(*) FROM artifacts WHERE sha256 = ?`, digest).Scan(&artifactRows); err != nil {
@@ -302,6 +328,11 @@ func cleanupDeleteMutation(ctx context.Context, request DeleteRequest, mutation 
 		}
 		if err := unlinkDeleteGenerated(request.Root, relative); err != nil {
 			return summary, err
+		}
+		if !recovery && request.AfterEachObjectUnlink != nil {
+			if err := request.AfterEachObjectUnlink(index + 1); err != nil {
+				return summary, err
+			}
 		}
 	}
 	if !recovery && request.AfterObjectUnlink != nil {

@@ -177,6 +177,43 @@ func CompleteDeleteRecovery(ctx context.Context, db *DB, lock DeleteExclusion, s
 	return nil
 }
 
+type deleteRecoveryArtifact struct {
+	digest   string
+	relative string
+}
+
+func recordDeleteRecoveryArtifact(ctx context.Context, tx *sql.Tx, targetID, source, listingID, digest, relative string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO deletion_recovery_artifacts (
+		target_id, source, listing_id, artifact_sha256, relative_path
+	) VALUES (?, ?, ?, ?, ?)
+	ON CONFLICT(target_id, artifact_sha256) DO UPDATE SET
+		source = excluded.source, listing_id = excluded.listing_id, relative_path = excluded.relative_path`,
+		targetID, source, listingID, digest, relative)
+	return err
+}
+
+func loadDeleteRecoveryArtifacts(ctx context.Context, db deleteQuerier, source, listingID string) ([]deleteRecoveryArtifact, error) {
+	rows, err := db.QueryContext(ctx, `SELECT artifact_sha256, relative_path FROM deletion_recovery_artifacts
+		WHERE source = ? AND listing_id = ? ORDER BY relative_path`, source, listingID)
+	if err != nil {
+		return nil, err
+	}
+	var artifacts []deleteRecoveryArtifact
+	for rows.Next() {
+		var artifact deleteRecoveryArtifact
+		if err := rows.Scan(&artifact.digest, &artifact.relative); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		if !validDeleteObjectPath(artifact.relative, artifact.digest) {
+			_ = rows.Close()
+			return nil, errors.New("unsafe deletion recovery artifact path")
+		}
+		artifacts = append(artifacts, artifact)
+	}
+	return artifacts, errors.Join(rows.Err(), rows.Close())
+}
+
 func unreferencedDeleteArtifactIDs(ctx context.Context, tx *sql.Tx) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT sha256 FROM artifacts ORDER BY sha256`)
 	if err != nil {

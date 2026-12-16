@@ -106,7 +106,7 @@ func TestDeleteCLIUsesConcreteArchiveAndPurgeDependencies(t *testing.T) {
 		{name: "applied", args: []string{"delete", "--source", "rea", "--listing-id", "synthetic-cli-listing", "--apply"}, wantTargets: 0, wantPurgeCalls: 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root, db := newAppDeleteCLIFixture(t)
+			root, db, _ := newAppDeleteCLIFixture(t)
 			purgeFactoryCalls := 0
 			lockFactoryCalls := 0
 			var purgeRequests []browser.DedicatedPurgeRequest
@@ -164,7 +164,7 @@ func TestDeleteCLIUsesConcreteArchiveAndPurgeDependencies(t *testing.T) {
 }
 
 func TestDeleteCLIBrowserFailureRetriesPendingBrowserWithoutManifest(t *testing.T) {
-	root, db := newAppDeleteCLIFixture(t)
+	root, db, _ := newAppDeleteCLIFixture(t)
 	purgeFactoryCalls := 0
 	purgeCalls := 0
 	dependencies := deleteDependencies{
@@ -227,12 +227,68 @@ func TestDeleteCLIBrowserFailureRetriesPendingBrowserWithoutManifest(t *testing.
 	}
 }
 
+func TestDeleteCLIVerificationRejectsOrphansBeforeBrowserStage(t *testing.T) {
+	root, db, rootPath := newAppDeleteCLIFixture(t)
+	digest := strings.Repeat("f", 64)
+	relative := filepath.Join("objects", "sha256", digest[:2], digest[2:4], digest+".json.zst")
+	orphanPath := filepath.Join(rootPath, relative)
+	if err := os.MkdirAll(filepath.Dir(orphanPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(orphanPath, []byte("synthetic orphan"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	purgeFactoryCalls := 0
+	dependencies := deleteDependencies{
+		openRoot:    func() (*privatefs.Root, error) { return root, nil },
+		openLedger:  func(*privatefs.Root) (*ledger.DB, error) { return db, nil },
+		closeRoot:   func(*privatefs.Root) error { return nil },
+		closeLedger: func(*ledger.DB) error { return nil },
+		newLock:     func() ledger.DeleteExclusion { return &appDeleteCLILock{} },
+		newPurge: func() dedicatedPurgeFunc {
+			purgeFactoryCalls++
+			return func(context.Context, browser.DedicatedPurgeRequest) (browser.DedicatedPurgeSummary, error) {
+				return browser.DedicatedPurgeSummary{}, nil
+			}
+		},
+	}
+	run := func() int {
+		return Run(context.Background(), []string{"delete", "--source", "rea", "--listing-id", "synthetic-cli-listing", "--apply"}, Dependencies{
+			Delete: func(ctx context.Context, request DeleteRequest) (DeleteSummary, error) {
+				return newDeleteWithDependencies(ctx, request, dependencies)
+			},
+		})
+	}
+	if code := run(); code != 1 {
+		t.Fatalf("delete with orphan code = %d, want verification failure", code)
+	}
+	if purgeFactoryCalls != 0 {
+		t.Fatal("orphan verification advanced to browser purge")
+	}
+	var stage string
+	if err := db.QueryRow(`SELECT stage FROM deletion_recovery WHERE source = 'rea' AND listing_id = 'synthetic-cli-listing'`).Scan(&stage); err != nil {
+		t.Fatal(err)
+	}
+	if stage != "pending_archive" {
+		t.Fatalf("orphan verification stage = %q, want pending_archive", stage)
+	}
+	if err := os.Remove(orphanPath); err != nil {
+		t.Fatal(err)
+	}
+	if code := run(); code != 0 {
+		t.Fatalf("retry after orphan removal code = %d, want success", code)
+	}
+	if purgeFactoryCalls != 1 {
+		t.Fatalf("purge factories after verified retry = %d, want 1", purgeFactoryCalls)
+	}
+}
+
 type appDeleteCLILock struct{ acquired bool }
 
 func (lock *appDeleteCLILock) Acquire(context.Context) error { lock.acquired = true; return nil }
 func (lock *appDeleteCLILock) Release() error                { lock.acquired = false; return nil }
 
-func newAppDeleteCLIFixture(t *testing.T) (*privatefs.Root, *ledger.DB) {
+func newAppDeleteCLIFixture(t *testing.T) (*privatefs.Root, *ledger.DB, string) {
 	t.Helper()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -273,5 +329,5 @@ func newAppDeleteCLIFixture(t *testing.T) (*privatefs.Root, *ledger.DB) {
 	) VALUES ('synthetic-cli-exploration', 'synthetic-cli-target', 0, 0)`); err != nil {
 		t.Fatal(err)
 	}
-	return root, db
+	return root, db, rootPath
 }

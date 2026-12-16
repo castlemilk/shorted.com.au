@@ -364,6 +364,103 @@ func TestTakedownUnfinalizedCrashRetryUsesDurableRecoveryWithoutManifest(t *test
 	}
 }
 
+func TestDeleteRecoveryPersistsEveryCandidateBeforeUnlink(t *testing.T) {
+	for _, boundary := range []string{"artifact-commit", "between-unlinks"} {
+		t.Run(boundary, func(t *testing.T) {
+			fixture := newUnfinalizedDeleteFixture(t)
+			addDeleteExtraTargetArtifact(t, fixture)
+			boom := errors.New("synthetic durable artifact interruption")
+			request := ledger.DeleteRequest{
+				Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: "rea", ListingID: "synthetic-rea-listing", Apply: true,
+				Verify: func(context.Context) error { return nil },
+			}
+			if boundary == "artifact-commit" {
+				request.AfterArtifactCommit = func() error { return boom }
+			} else {
+				request.AfterEachObjectUnlink = func(count int) error {
+					if count == 1 {
+						return boom
+					}
+					return nil
+				}
+			}
+			if _, err := ledger.Delete(context.Background(), request); !errors.Is(err, boom) {
+				t.Fatalf("Delete artifact interruption = %v, want boundary", err)
+			}
+			if stage := deleteRecoveryStage(t, fixture); stage != "pending_archive" {
+				t.Fatalf("artifact interruption stage = %q", stage)
+			}
+			if got := fixture.count(`SELECT count(*) FROM deletion_recovery_artifacts WHERE target_id = 'target-rea'`); got != 2 {
+				t.Fatalf("durable artifact candidates = %d, want both private objects", got)
+			}
+			wantRemaining := 2
+			if boundary == "between-unlinks" {
+				wantRemaining = 1
+			}
+			if got := deleteTargetObjectFilesPresent(fixture, "rea", "rea-extra"); got != wantRemaining {
+				t.Fatalf("private object files after %s = %d, want %d", boundary, got, wantRemaining)
+			}
+
+			_, err := ledger.Delete(context.Background(), ledger.DeleteRequest{
+				Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: "rea", ListingID: "synthetic-rea-listing", Apply: true,
+				Verify: func(ctx context.Context) error {
+					report, err := archive.Verify(ctx, archive.VerifyRequest{Root: fixture.root, ExplorationID: deleteExplorationID, Mode: archive.VerifyPartial})
+					if err == nil && report.Orphans != 0 {
+						t.Fatalf("retry advanced with %d orphan objects", report.Orphans)
+					}
+					return err
+				},
+			})
+			if err != nil {
+				t.Fatalf("durable artifact retry: %v", err)
+			}
+			assertDeleteObjectPresent(t, fixture, "shared", true)
+			assertDeleteObjectPresent(t, fixture, "domain", true)
+			assertDeleteObjectPresent(t, fixture, "rea", false)
+			assertDeleteObjectPresent(t, fixture, "rea-extra", false)
+			if stage := deleteRecoveryStage(t, fixture); stage != "pending_browser" {
+				t.Fatalf("artifact retry stage = %q, want pending_browser", stage)
+			}
+			if err := ledger.CompleteDeleteRecovery(context.Background(), fixture.db, &deleteTestLock{}, "rea", "synthetic-rea-listing", func(ctx context.Context) error {
+				_, err := archive.Verify(ctx, archive.VerifyRequest{Root: fixture.root, ExplorationID: deleteExplorationID, Mode: archive.VerifyPartial})
+				return err
+			}); err != nil {
+				t.Fatalf("complete durable artifact recovery: %v", err)
+			}
+			if got := fixture.count(`SELECT count(*) FROM deletion_recovery_artifacts`); got != 0 {
+				t.Fatalf("completed recovery artifact rows = %d, want cascade cleanup", got)
+			}
+		})
+	}
+}
+
+func TestDeleteRecoveryStaleFenceCannotUnlinkDurableArtifacts(t *testing.T) {
+	fixture := newUnfinalizedDeleteFixture(t)
+	addDeleteExtraTargetArtifact(t, fixture)
+	boom := errors.New("leave durable artifact candidates")
+	if _, err := ledger.Delete(context.Background(), ledger.DeleteRequest{
+		Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: "rea", ListingID: "synthetic-rea-listing", Apply: true,
+		Verify: func(context.Context) error { return nil }, AfterArtifactCommit: func() error { return boom },
+	}); !errors.Is(err, boom) {
+		t.Fatalf("artifact-commit interruption = %v", err)
+	}
+	if _, err := fixture.db.Exec(`UPDATE explorations SET fencing_revision = 0 WHERE exploration_id = ?`, deleteExplorationID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ledger.Delete(context.Background(), ledger.DeleteRequest{
+		Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: "rea", ListingID: "synthetic-rea-listing", Apply: true,
+		Verify: func(context.Context) error { return nil },
+	}); !errors.Is(err, ledger.ErrFenced) {
+		t.Fatalf("stale durable artifact retry = %v, want ErrFenced", err)
+	}
+	if got := deleteTargetObjectFilesPresent(fixture, "rea", "rea-extra"); got != 2 {
+		t.Fatalf("stale fence unlinked private objects: %d remain, want 2", got)
+	}
+	if stage := deleteRecoveryStage(t, fixture); stage != "pending_archive" {
+		t.Fatalf("stale fence advanced artifact recovery to %q", stage)
+	}
+}
+
 func TestDeleteRecoveryStaleFenceCannotAdvanceOrDelete(t *testing.T) {
 	fixture := newDeleteFixture(t)
 	boom := errors.New("leave pending archive")
@@ -709,6 +806,50 @@ func assertDeleteSecureCheckpoint(t *testing.T, fixture *deleteFixture) {
 	}
 	// This test proves SQLite secure-delete and WAL truncation only. It makes no
 	// APFS physical-erasure claim.
+}
+
+func addDeleteExtraTargetArtifact(t *testing.T, fixture *deleteFixture) {
+	t.Helper()
+	decoded := []byte("second REA-only private object")
+	fixture.artifacts["rea-extra"] = writeDeleteArtifact(t, fixture.rootPath, decoded, "json")
+	relative := fixture.artifacts["rea-extra"]
+	digest := deleteDigest(relative)
+	info, err := os.Stat(filepath.Join(fixture.rootPath, filepath.FromSlash(relative)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Exec(`INSERT INTO artifacts (
+		sha256, media_type, original_size_bytes, compressed_size_bytes, codec, relative_path
+	) VALUES (?, 'application/json', ?, ?, 'zstd', ?)`, digest, len(decoded), info.Size(), relative); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Exec(`INSERT INTO exploration_artifacts (
+		exploration_id, artifact_sha256, original_size_bytes, compressed_size_bytes
+	) VALUES (?, ?, ?, ?)`, deleteExplorationID, digest, len(decoded), info.Size()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Exec(`INSERT INTO media_links (
+		detail_observation_id, target_id, media_key, kind, ordinal, original_url,
+		artifact_sha256, download_outcome
+	) VALUES ('observation-rea', 'target-rea', 'synthetic-extra', 'photo', 0,
+		'https://cdn.invalid/extra.jpg', ?, 'downloaded')`, digest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Exec(`INSERT INTO target_media_state (
+		target_id, media_key, artifact_sha256, download_outcome, latest_observation_id, updated_at_unix_ms
+	) VALUES ('target-rea', 'synthetic-extra', ?, 'downloaded', 'observation-rea', 2)`, digest); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func deleteTargetObjectFilesPresent(fixture *deleteFixture, keys ...string) int {
+	present := 0
+	for _, key := range keys {
+		if _, err := os.Lstat(filepath.Join(fixture.rootPath, filepath.FromSlash(fixture.artifacts[key]))); err == nil {
+			present++
+		}
+	}
+	return present
 }
 
 func newUnfinalizedDeleteFixture(t *testing.T) *deleteFixture {

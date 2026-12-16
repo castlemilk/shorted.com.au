@@ -133,8 +133,14 @@ func verifyDeleteExplorations(ctx context.Context, root *privatefs.Root, db *led
 		return errors.New("no archive exploration for partial verification")
 	}
 	for _, explorationID := range explorationIDs {
-		if _, err := archive.Verify(ctx, archive.VerifyRequest{Root: root, ExplorationID: explorationID, Mode: archive.VerifyPartial}); err != nil {
+		report, err := archive.Verify(ctx, archive.VerifyRequest{Root: root, ExplorationID: explorationID, Mode: archive.VerifyPartial})
+		if err != nil {
 			return err
+		}
+		if report.Orphans != 0 {
+			// Takedown cleanup must finish its durable candidate list, not advance
+			// merely because partial verification classified leftovers as orphans.
+			return errors.New("archive deletion left unreferenced objects")
 		}
 	}
 	return nil

@@ -414,6 +414,21 @@ CREATE TABLE IF NOT EXISTS deletion_recovery (
     UNIQUE (source, listing_id)
 );
 
+-- Candidate objects are recorded before their artifact rows disappear, so a
+-- retry can unlink every exact target candidate even after partial cleanup.
+CREATE TABLE IF NOT EXISTS deletion_recovery_artifacts (
+    target_id TEXT NOT NULL,
+    source TEXT NOT NULL CHECK (source IN ('rea', 'domain')),
+    listing_id TEXT NOT NULL CHECK (length(listing_id) > 0),
+    artifact_sha256 TEXT NOT NULL CHECK (
+        length(artifact_sha256) = 64 AND artifact_sha256 NOT GLOB '*[^0-9a-f]*'
+    ),
+    relative_path TEXT NOT NULL CHECK (length(relative_path) > 0),
+    PRIMARY KEY (target_id, artifact_sha256),
+    UNIQUE (source, listing_id, artifact_sha256),
+    FOREIGN KEY (target_id) REFERENCES deletion_recovery(target_id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS runs_target ON runs(target_id);
 CREATE INDEX IF NOT EXISTS runs_exploration ON runs(exploration_id, fencing_token);
 CREATE INDEX IF NOT EXISTS fetch_observations_run ON fetch_observations(run_id, target_id);
