@@ -2,40 +2,29 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  AlertCircle,
-  Bell,
-  Briefcase,
-  Download,
-  ExternalLink,
-  Filter,
-  RotateCcw,
-  TrendingDown,
-  TrendingUp,
-} from "lucide-react";
 
-import { DirectorName } from "~/@/components/ownership/traders/director-name";
-import { cn } from "~/@/lib/utils";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
 import {
   DEFAULT_DIRECTOR_EVENT_FILTERS,
-  INTEREST_MEASURE_DEFINITIONS,
-  SHORT_DISCLOSURE_BOUNDARY_NOTE,
   buildDirectorEventsCsv,
   filterDirectorEvents,
   marketChannelLabel,
-  normalizeDirectorTrades,
   summarizeDirectorEvents,
   type DirectorActionType,
   type DirectorEventFilters,
+  type DirectorTransactionEvent,
   type EventDateWindow,
   type MarketChannel,
-  type RawDirectorTrade,
 } from "~/@/lib/ownership/director-holder-events";
+
+export interface DirectorExplorerRow extends DirectorTransactionEvent {
+  /** Pre-resolved server-side link to the director's profile, or null. */
+  actorHref: string | null;
+}
 
 export interface DirectorTradesExplorerProps {
   stockCode: string;
-  trades: readonly RawDirectorTrade[];
+  events: readonly DirectorExplorerRow[];
   showAlertCta?: boolean;
 }
 
@@ -61,28 +50,24 @@ function actionBadge(action: DirectorActionType, rawType: string) {
     case "buy":
       return {
         label: "Buy",
-        icon: TrendingUp,
         className:
           "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700",
       };
     case "sell":
       return {
         label: "Sell",
-        icon: TrendingDown,
         className:
           "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-700",
       };
     case "exercise_options":
       return {
         label: "Exercise",
-        icon: Briefcase,
         className:
           "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700",
       };
     default:
       return {
         label: rawType || "Other",
-        icon: Briefcase,
         className: "bg-muted text-muted-foreground border-border",
       };
   }
@@ -103,7 +88,7 @@ function channelBadgeClass(channel: MarketChannel): string {
 
 export function DirectorTradesExplorer({
   stockCode,
-  trades,
+  events,
   showAlertCta = true,
 }: DirectorTradesExplorerProps) {
   const code = stockCode.trim().toUpperCase();
@@ -111,14 +96,16 @@ export function DirectorTradesExplorer({
     DEFAULT_DIRECTOR_EVENT_FILTERS,
   );
 
-  const normalized = useMemo(() => normalizeDirectorTrades(trades), [trades]);
-  const allSummary = useMemo(
-    () => summarizeDirectorEvents(normalized),
-    [normalized],
-  );
+  const actorHrefById = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const e of events) map.set(e.id, e.actorHref);
+    return map;
+  }, [events]);
+
+  const allSummary = useMemo(() => summarizeDirectorEvents(events), [events]);
   const filtered = useMemo(
-    () => filterDirectorEvents(normalized, filters),
-    [normalized, filters],
+    () => filterDirectorEvents(events, filters),
+    [events, filters],
   );
   const summary = useMemo(() => summarizeDirectorEvents(filtered), [filtered]);
 
@@ -142,11 +129,11 @@ export function DirectorTradesExplorer({
 
   const instrumentOptions = useMemo(() => {
     const set = new Set<string>();
-    for (const e of normalized) {
+    for (const e of events) {
       set.add(e.securityClass ?? "Unspecified");
     }
     return Array.from(set).sort();
-  }, [normalized]);
+  }, [events]);
 
   return (
     <div className="space-y-4">
@@ -184,7 +171,7 @@ export function DirectorTradesExplorer({
           </div>
           <div>
             <dt className="text-muted-foreground">Channel breakdown</dt>
-            <dd className="text-xs font-medium text-foreground mt-0.5 tabular-nums">
+            <dd className="mt-0.5 text-xs font-medium text-foreground tabular-nums">
               {summary.onMarketCount} on-market · {summary.offMarketOrGrantCount}{" "}
               off-market/rights
               {summary.channelNotStatedCount > 0
@@ -194,18 +181,14 @@ export function DirectorTradesExplorer({
           </div>
         </dl>
         {summary.missingConsiderationCount > 0 && (
-          <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <AlertCircle aria-hidden className="h-3.5 w-3.5 shrink-0" />
-            <span>
-              {summary.missingConsiderationCount} of {summary.totalEvents}{" "}
-              shown{" "}
-              {summary.missingConsiderationCount === 1
-                ? "disclosure omits"
-                : "disclosures omit"}{" "}
-              AUD consideration (common for option exercises, grants, or
-              off-market transfers); totals above include only disclosed AUD
-              amounts.
-            </span>
+          <p className="mt-3 text-xs text-muted-foreground">
+            {summary.missingConsiderationCount} of {summary.totalEvents} shown{" "}
+            {summary.missingConsiderationCount === 1
+              ? "disclosure omits"
+              : "disclosures omit"}{" "}
+            AUD consideration (common for option exercises, grants, or
+            off-market transfers); totals above include only disclosed AUD
+            amounts.
           </p>
         )}
       </section>
@@ -218,9 +201,8 @@ export function DirectorTradesExplorer({
           <div className="space-y-1">
             <label
               htmlFor="director-filter-actor"
-              className="flex items-center gap-1 font-medium text-muted-foreground"
+              className="block font-medium text-muted-foreground"
             >
-              <Filter aria-hidden className="h-3 w-3" />
               Director
             </label>
             <input
@@ -345,9 +327,8 @@ export function DirectorTradesExplorer({
             <button
               type="button"
               onClick={() => setFilters(DEFAULT_DIRECTOR_EVENT_FILTERS)}
-              className="inline-flex h-8 items-center gap-1 rounded-md border bg-background px-2.5 font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+              className="inline-flex h-8 items-center rounded-md border bg-background px-2.5 font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
             >
-              <RotateCcw aria-hidden className="h-3 w-3" />
               Reset
             </button>
           )}
@@ -358,18 +339,16 @@ export function DirectorTradesExplorer({
             type="button"
             onClick={handleExportCsv}
             disabled={filtered.length === 0}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-2.5 font-medium text-foreground hover:bg-muted disabled:opacity-50 transition-colors"
+            className="inline-flex h-8 items-center rounded-md border bg-background px-2.5 font-medium text-foreground hover:bg-muted disabled:opacity-50 transition-colors"
           >
-            <Download aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
             Export CSV
           </button>
           {showAlertCta && (
             <Link
               href={`/alerts?stock=${encodeURIComponent(code)}&condition=director-trade&utm_source=insider_explorer`}
               prefetch={false}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+              className="inline-flex h-8 items-center rounded-md bg-primary px-2.5 font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
             >
-              <Bell aria-hidden className="h-3.5 w-3.5" />
               Alert on {code} director trades
             </Link>
           )}
@@ -383,7 +362,7 @@ export function DirectorTradesExplorer({
             <button
               type="button"
               onClick={() => setFilters(DEFAULT_DIRECTOR_EVENT_FILTERS)}
-              className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+              className="mt-2 inline-flex items-center text-xs font-medium text-primary hover:underline"
             >
               Clear filters
             </button>
@@ -406,11 +385,11 @@ export function DirectorTradesExplorer({
             <tbody className="block divide-y md:table-row-group">
               {filtered.map((event) => {
                 const badge = actionBadge(event.actionType, event.rawTradeType);
-                const Icon = badge.icon;
                 const label = event.changeDescription ?? badge.label;
                 const filingHref = safeExternalHref(
                   event.announcementUrl ?? undefined,
                 );
+                const actorHref = actorHrefById.get(event.id) ?? null;
                 return (
                   <tr
                     key={event.id}
@@ -420,29 +399,27 @@ export function DirectorTradesExplorer({
                       {event.eventDate}
                     </td>
                     <td className="col-start-1 row-start-1 self-center text-sm font-medium md:px-4 md:py-3">
-                      <DirectorName
-                        trade={{
-                          stockCode: event.stockCode,
-                          directorName: event.actorName,
-                        }}
-                      />
+                      {actorHref ? (
+                        <Link
+                          href={actorHref}
+                          prefetch={false}
+                          className="text-primary underline-offset-4 hover:underline"
+                        >
+                          {event.actorName}
+                        </Link>
+                      ) : (
+                        event.actorName
+                      )}
                     </td>
                     <td className="col-span-2 row-start-2 md:px-4 md:py-3">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={cn(
-                            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium",
-                            badge.className,
-                          )}
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${badge.className}`}
                         >
-                          <Icon className="h-3 w-3 shrink-0" />
                           {label}
                         </span>
                         <span
-                          className={cn(
-                            "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium",
-                            channelBadgeClass(event.marketChannel),
-                          )}
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${channelBadgeClass(event.marketChannel)}`}
                         >
                           {marketChannelLabel(event.marketChannel)}
                         </span>
@@ -457,20 +434,14 @@ export function DirectorTradesExplorer({
                       )}
                     </td>
                     <td
-                      className={cn(
-                        "col-start-2 row-start-3 whitespace-nowrap text-right font-mono text-xs tabular-nums md:table-cell md:px-4 md:py-3",
-                        event.pricePerUnitAud === null && "hidden",
-                      )}
+                      className={`col-start-2 row-start-3 whitespace-nowrap text-right font-mono text-xs tabular-nums md:table-cell md:px-4 md:py-3${event.pricePerUnitAud === null ? " hidden" : ""}`}
                     >
                       {event.pricePerUnitAud !== null
                         ? formatPrice(event.pricePerUnitAud)
                         : "-"}
                     </td>
                     <td
-                      className={cn(
-                        "col-start-2 row-start-4 whitespace-nowrap text-right font-mono text-xs font-semibold tabular-nums md:table-cell md:px-4 md:py-3",
-                        event.considerationAud === null && "hidden",
-                      )}
+                      className={`col-start-2 row-start-4 whitespace-nowrap text-right font-mono text-xs font-semibold tabular-nums md:table-cell md:px-4 md:py-3${event.considerationAud === null ? " hidden" : ""}`}
                     >
                       {event.considerationAud !== null
                         ? formatMoney(event.considerationAud)
@@ -485,7 +456,6 @@ export function DirectorTradesExplorer({
                           className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                         >
                           View filing
-                          <ExternalLink className="h-3 w-3" />
                         </a>
                       ) : (
                         <span className="text-xs text-muted-foreground">-</span>
@@ -498,49 +468,6 @@ export function DirectorTradesExplorer({
           </table>
         </div>
       )}
-
-      <aside
-        aria-label="Statutory disclosure definitions and boundaries"
-        className="rounded-lg border bg-muted/20 p-3.5 text-xs text-muted-foreground space-y-2"
-      >
-        <p className="font-medium text-foreground">
-          Statutory disclosure boundary &amp; measure definitions
-        </p>
-        <p>{SHORT_DISCLOSURE_BOUNDARY_NOTE}</p>
-        <ul className="list-disc pl-4 space-y-1">
-          <li>
-            <strong className="text-foreground">
-              {INTEREST_MEASURE_DEFINITIONS.director_notifiable_interest.label}:
-            </strong>{" "}
-            {
-              INTEREST_MEASURE_DEFINITIONS.director_notifiable_interest
-                .definition
-            }
-          </li>
-          <li>
-            <strong className="text-foreground">
-              {INTEREST_MEASURE_DEFINITIONS.relevant_voting_interest.label}:
-            </strong>{" "}
-            {INTEREST_MEASURE_DEFINITIONS.relevant_voting_interest.definition}
-          </li>
-        </ul>
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <Link
-            href={`/ownership/stocks/${code}`}
-            prefetch={false}
-            className="font-medium text-primary hover:underline"
-          >
-            Inspect {code} substantial holders (Forms 603/604/605)
-          </Link>
-          <Link
-            href="/ownership/notices"
-            prefetch={false}
-            className="font-medium text-primary hover:underline"
-          >
-            Browse market-wide notice feed
-          </Link>
-        </div>
-      </aside>
     </div>
   );
 }

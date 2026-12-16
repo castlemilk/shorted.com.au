@@ -1,10 +1,13 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 
-import { DirectorTradesExplorer } from "../director-trades-explorer";
-import type { RawDirectorTrade } from "~/@/lib/ownership/director-holder-events";
+import {
+  DirectorTradesExplorer,
+  type DirectorExplorerRow,
+} from "../director-trades-explorer";
+import { normalizeDirectorTrades } from "~/@/lib/ownership/director-holder-events";
 
-const TRADES: RawDirectorTrade[] = [
+const EVENTS: DirectorExplorerRow[] = normalizeDirectorTrades([
   {
     id: "t1",
     stockCode: "BHP",
@@ -30,16 +33,20 @@ const TRADES: RawDirectorTrade[] = [
     securityClass: "Performance rights",
     changeDescription: "Vesting of performance rights",
   },
-];
+]).map((event) => ({
+  ...event,
+  actorHref: `/ownership/traders/asx/BHP?director=${encodeURIComponent(event.actorName.toLowerCase())}`,
+}));
 
 describe("DirectorTradesExplorer", () => {
-  it("renders all rows by default, filters interactively, and shows disclosure boundary", () => {
-    render(<DirectorTradesExplorer stockCode="BHP" trades={TRADES} />);
+  it("renders all rows by default, filters interactively, and exposes alert CTA", () => {
+    render(<DirectorTradesExplorer stockCode="BHP" events={EVENTS} />);
 
     // 1 header row + 2 data rows
     expect(screen.getAllByRole("row")).toHaveLength(3);
-    expect(screen.getByText(/does not identify any participant in aggregate ASIC short positions/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Alert on BHP director trades/i })).toHaveAttribute(
+    expect(
+      screen.getByRole("link", { name: /Alert on BHP director trades/i }),
+    ).toHaveAttribute(
       "href",
       "/alerts?stock=BHP&condition=director-trade&utm_source=insider_explorer",
     );

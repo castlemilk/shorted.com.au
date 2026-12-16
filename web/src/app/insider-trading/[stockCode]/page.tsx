@@ -10,8 +10,21 @@ import {
   BreadcrumbStructuredData,
 } from "~/@/components/seo/breadcrumbs";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
-import { DirectorTradesExplorer } from "~/@/components/ownership/director-trades-explorer";
-import type { RawDirectorTrade } from "~/@/lib/ownership/director-holder-events";
+import {
+  DirectorTradesExplorer,
+  type DirectorExplorerRow,
+} from "~/@/components/ownership/director-trades-explorer";
+import {
+  INTEREST_MEASURE_DEFINITIONS,
+  SHORT_DISCLOSURE_BOUNDARY_NOTE,
+  normalizeDirectorTrades,
+  type RawDirectorTrade,
+} from "~/@/lib/ownership/director-holder-events";
+import {
+  ASX_CODE,
+  directorHref,
+  isNamedDirectorTrade,
+} from "~/@/lib/ownership/traders";
 import { getDirectorTrades } from "~/app/actions/getDirectorTrades";
 import { getStockOrNotFound } from "~/app/actions/getStock";
 import { NotFoundError } from "~/app/actions/withRetry";
@@ -213,7 +226,19 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
   if (!stock && !hasReviewedFilings(response)) notFound();
 
   const trades: ApiTrade[] = response.trades as unknown as ApiTrade[];
-  const serializedTrades = trades.map(serializeTrade);
+  const normalizedEvents: DirectorExplorerRow[] = normalizeDirectorTrades(
+    trades.map(serializeTrade),
+  ).map((event) => ({
+    ...event,
+    actorHref:
+      ASX_CODE.test(event.stockCode) &&
+      isNamedDirectorTrade({
+        directorName: event.actorName,
+        ...(event.units !== null ? { sharesTraded: event.units } : {}),
+      })
+        ? directorHref(event.stockCode, event.actorName)
+        : null,
+  }));
   const companyName = stock?.name?.length ? stock.name : code;
   const companyLabel = companyName === code ? code : `${companyName} (${code})`;
 
@@ -338,17 +363,61 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
 
       <Breadcrumbs items={breadcrumbItems} />
 
-      {serializedTrades.length === 0 ? (
+      {normalizedEvents.length === 0 ? (
         <p className="mt-6 rounded-lg border bg-muted/30 p-8 text-center text-sm text-muted-foreground">
           No director trades recorded for {code} yet. Check back as ASX
           Appendix 3Y filings are ingested daily.
         </p>
       ) : (
-        <DirectorTradesExplorer
-          stockCode={code}
-          trades={serializedTrades}
-          showAlertCta={Boolean(stock)}
-        />
+        <>
+          <DirectorTradesExplorer
+            stockCode={code}
+            events={normalizedEvents}
+            showAlertCta={Boolean(stock)}
+          />
+          <aside
+            aria-label="Statutory disclosure definitions and boundaries"
+            className="mt-4 rounded-lg border bg-muted/20 p-3.5 text-xs text-muted-foreground space-y-2"
+          >
+            <p className="font-medium text-foreground">
+              Statutory disclosure boundary &amp; measure definitions
+            </p>
+            <p>{SHORT_DISCLOSURE_BOUNDARY_NOTE}</p>
+            <ul className="list-disc pl-4 space-y-1">
+              <li>
+                <strong className="text-foreground">
+                  {INTEREST_MEASURE_DEFINITIONS.director_notifiable_interest.label}:
+                </strong>{" "}
+                {
+                  INTEREST_MEASURE_DEFINITIONS.director_notifiable_interest
+                    .definition
+                }
+              </li>
+              <li>
+                <strong className="text-foreground">
+                  {INTEREST_MEASURE_DEFINITIONS.relevant_voting_interest.label}:
+                </strong>{" "}
+                {INTEREST_MEASURE_DEFINITIONS.relevant_voting_interest.definition}
+              </li>
+            </ul>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Link
+                href={`/ownership/stocks/${code}`}
+                prefetch={false}
+                className="font-medium text-primary hover:underline"
+              >
+                Inspect {code} substantial holders (Forms 603/604/605)
+              </Link>
+              <Link
+                href="/ownership/notices"
+                prefetch={false}
+                className="font-medium text-primary hover:underline"
+              >
+                Browse market-wide notice feed
+              </Link>
+            </div>
+          </aside>
+        </>
       )}
 
       <p className="mt-4 text-xs text-muted-foreground">
