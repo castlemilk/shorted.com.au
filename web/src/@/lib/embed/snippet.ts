@@ -3,6 +3,10 @@ import {
   anchorQuery,
   type ChartAnchor,
 } from "~/@/components/charts/chart-anchor";
+import {
+  annotationQuery,
+  type ChartShareAnnotation,
+} from "./chart-annotation";
 import type {
   ChartPeriod,
   ChartViewId,
@@ -39,6 +43,8 @@ export type EmbedTarget =
       period?: ChartPeriod;
       /** Optional dated snapshot anchor (freezes the chart as of a Sydney day). */
       anchor?: ChartAnchor | null;
+      /** Optional public annotation note, marked date, and active indicators. */
+      annotation?: ChartShareAnnotation | null;
     }
   | { kind: "top-shorts"; limit?: number }
   | { kind: "treemap"; period?: string }
@@ -121,9 +127,34 @@ export function chartShareUrl(
   view: ChartViewId = DEFAULT_CHART_VIEW,
   period: ChartPeriod = DEFAULT_CHART_PERIOD,
   anchor?: ChartAnchor | null,
+  annotation?: ChartShareAnnotation | null,
 ): string {
   const c = code.trim().toUpperCase();
-  return `${siteConfig.url}/chart/${encodeURIComponent(c)}${qs({ ...chartParams(view, period), ...anchorQuery(anchor) })}`;
+  return `${siteConfig.url}/chart/${encodeURIComponent(c)}${qs({ ...chartParams(view, period), ...anchorQuery(anchor), ...annotationQuery(annotation) })}`;
+}
+
+/**
+ * Reproducible research packet download URL (`/api/research/packet`), matching
+ * the exact chart view, period, anchor, and optional public annotation.
+ */
+export function researchPacketUrl(
+  code: string,
+  view: ChartViewId = DEFAULT_CHART_VIEW,
+  period: ChartPeriod = DEFAULT_CHART_PERIOD,
+  format: "json" | "csv" | "markdown" = "csv",
+  anchor?: ChartAnchor | null,
+  annotation?: ChartShareAnnotation | null,
+  download = true,
+): string {
+  const c = code.trim().toUpperCase();
+  return `/api/research/packet${qs({
+    code: c,
+    ...chartParams(view, period),
+    ...anchorQuery(anchor),
+    ...annotationQuery(annotation),
+    format,
+    download: download ? "1" : undefined,
+  })}`;
 }
 
 /** The share page's social card: a 1200x630 PNG of the chart itself. */

@@ -4,6 +4,10 @@ import {
   type ChartAnchor,
 } from "~/@/components/charts/chart-anchor";
 import {
+  sanitizeChartNote,
+  type ChartShareAnnotation,
+} from "./chart-annotation";
+import {
   type ChartPeriod,
   type ChartViewId,
 } from "~/@/components/charts/chart-views";
@@ -95,6 +99,8 @@ interface ShareSubject {
   imageFileName: string | null;
   /** Alt text for the Markdown image. */
   imageAlt: string;
+  /** Optional sanitized public note attached by the author. */
+  note: string | null;
 }
 
 function chartSubjectFor(
@@ -102,18 +108,21 @@ function chartSubjectFor(
   view: ChartViewId,
   period: ChartPeriod,
   anchor?: ChartAnchor | null,
+  annotation?: ChartShareAnnotation | null,
 ): ShareSubject {
   const subject = chartSubject(view);
   const when = chartPeriodPhrase(period, anchor);
   const suffix = anchor ? `-${anchor.day}` : "";
+  const note = sanitizeChartNote(annotation?.note);
   return {
-    url: chartShareUrl(code, view, period, anchor),
+    url: chartShareUrl(code, view, period, anchor, annotation),
     headline: `${code} ${subject}, ${when}`,
     socialHeadline: `ASX:${code} ${subject}, ${when}`,
     source: buildEmbedSnippet({ kind: "chart", code, view, period, anchor }).source,
     imageUrl: chartImageUrl(code, view, period, anchor),
     imageFileName: `${code}-${view}-${period}${suffix}.png`,
     imageAlt: `${code} ${subject} chart`,
+    note,
   };
 }
 
@@ -124,6 +133,7 @@ function subjectFor(target: EmbedTarget): ShareSubject {
       target.view ?? DEFAULT_CHART_VIEW,
       target.period ?? DEFAULT_CHART_PERIOD,
       target.anchor,
+      target.annotation,
     );
   }
   // The other widgets share the page they were built from: each already has a
@@ -140,6 +150,7 @@ function subjectFor(target: EmbedTarget): ShareSubject {
     imageUrl: null,
     imageFileName: null,
     imageAlt: headline,
+    note: null,
   };
 }
 
@@ -154,10 +165,14 @@ function intentUrl(base: string, params: Record<string, string>): string {
 export function buildShareKit(target: EmbedTarget): ShareKit {
   const s = subjectFor(target);
   const credit = `Data from ${siteConfig.name}, sourced from ${s.source}.`;
-  const xText = `${s.socialHeadline}, from ${s.source}`;
+  const xText = s.note
+    ? `${s.socialHeadline}: "${s.note}"`
+    : `${s.socialHeadline}, from ${s.source}`;
+  const noteBlock = s.note ? `\n> ${s.note}\n` : "";
+  const noteLine = s.note ? `\n${s.note}` : "";
 
   const markdown = s.imageUrl
-    ? `[![${s.imageAlt}](${s.imageUrl})](${s.url})\n\n[${s.headline}](${s.url}) · data from [Shorted.com.au](${siteConfig.url}), sourced from ${s.source}`
+    ? `[![${s.imageAlt}](${s.imageUrl})](${s.url})\n${noteBlock}\n[${s.headline}](${s.url}) · data from [Shorted.com.au](${siteConfig.url}), sourced from ${s.source}`
     : `[${s.headline}](${s.url}) · data from [Shorted.com.au](${siteConfig.url}), sourced from ${s.source}`;
 
   const channels: ShareChannel[] = [
@@ -165,13 +180,13 @@ export function buildShareKit(target: EmbedTarget): ShareKit {
       id: "discord",
       label: "Discord",
       hint: "Paste into a channel or DM. Discord turns the link into a card with the chart.",
-      text: `**${s.headline}**\n${s.url}`,
+      text: `**${s.headline}**${noteLine}\n${s.url}`,
     },
     {
       id: "slack",
       label: "Slack",
       hint: "Paste into a message. Slack unfurls the link into a preview.",
-      text: `${s.headline}: ${s.url}`,
+      text: s.note ? `${s.headline} - ${s.note}: ${s.url}` : `${s.headline}: ${s.url}`,
     },
     {
       id: "x",

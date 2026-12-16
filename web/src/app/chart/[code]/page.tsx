@@ -12,6 +12,7 @@ import {
   chartImageUrl,
   chartShareUrl,
   chartSubject,
+  researchPacketUrl,
 } from "~/@/lib/embed/snippet";
 import { getStock } from "~/app/actions/getStock";
 import { isChartCode, parseChartShareParams } from "~/app/embed/chart/params";
@@ -49,7 +50,7 @@ export async function generateMetadata({
 }: PageProps): Promise<Metadata> {
   const { code: rawCode } = await params;
   if (!isChartCode(rawCode)) return { robots: NOINDEX };
-  const { code, view, period, anchor } = parseChartShareParams(
+  const { code, view, period, anchor, annotation } = parseChartShareParams(
     rawCode,
     await searchParams,
   );
@@ -61,8 +62,9 @@ export async function generateMetadata({
   const freshness = anchor
     ? `The chart as posted on ${formatAnchorDay(anchor.day)}.`
     : "Updated daily.";
-  const description = `Interactive chart of ${company ? `${company} (ASX:${code})` : `ASX:${code}`} ${subject}, ${when}, from ${CHART_SOURCE[view]}. ${freshness}`;
-  const url = chartShareUrl(code, view, period, anchor);
+  const noteSuffix = annotation?.note ? ` Note: ${annotation.note}` : "";
+  const description = `Interactive chart of ${company ? `${company} (ASX:${code})` : `ASX:${code}`} ${subject}, ${when}, from ${CHART_SOURCE[view]}. ${freshness}${noteSuffix}`;
+  const url = chartShareUrl(code, view, period, anchor, annotation);
   const image = {
     url: chartImageUrl(code, view, period, anchor),
     width: 1200,
@@ -108,7 +110,10 @@ export default async function ChartSharePage({
   const { code: rawCode } = await params;
   if (!isChartCode(rawCode)) notFound();
   const query = await searchParams;
-  const { code, view, period, anchor } = parseChartShareParams(rawCode, query);
+  const { code, view, period, anchor, annotation } = parseChartShareParams(
+    rawCode,
+    query,
+  );
   const company = await readCompany(code);
   return (
     <ChartShareView
@@ -116,7 +121,26 @@ export default async function ChartSharePage({
       view={view}
       period={period}
       anchor={anchor ?? null}
+      annotation={annotation ?? null}
       company={company}
+      pinnedDayLabel={anchor ? formatAnchorDay(anchor.day) : null}
+      shortsCutoffLabel={anchor ? formatAnchorDay(anchor.shorts) : null}
+      markDayLabel={annotation?.mark ? formatAnchorDay(annotation.mark) : null}
+      liveChartHref={
+        anchor ? chartShareUrl(code, view, period, null, annotation) : null
+      }
+      packetLinks={{
+        csv: researchPacketUrl(code, view, period, "csv", anchor, annotation),
+        json: researchPacketUrl(code, view, period, "json", anchor, annotation),
+        markdown: researchPacketUrl(
+          code,
+          view,
+          period,
+          "markdown",
+          anchor,
+          annotation,
+        ),
+      }}
       // The bot's "Open on Shorted" link (lib/discord/messages.ts).
       startLandscape={query.landscape === "1"}
     />

@@ -13,6 +13,10 @@ import {
   DEFAULT_CHART_PERIOD,
   DEFAULT_CHART_VIEW,
 } from "~/@/lib/embed/snippet";
+import {
+  readChartAnnotation,
+  type ChartShareAnnotation,
+} from "~/@/lib/embed/chart-annotation";
 
 export const DEFAULT_EMBED_CODE = "BHP";
 
@@ -33,6 +37,8 @@ export interface EmbedChartParams {
    * in Sydney, it is a live chart.
    */
   anchor?: ChartAnchor;
+  /** Optional public chart note, highlighted date, and active indicators. */
+  annotation?: ChartShareAnnotation;
 }
 
 /** Anything with URLSearchParams' `get` — ReadonlyURLSearchParams included. */
@@ -54,14 +60,21 @@ export function parseEmbedChartParams(
   const rawCode = searchParams?.get("code")?.trim().toUpperCase() ?? "";
   const rawView = searchParams?.get("view")?.trim().toLowerCase();
   const rawPeriod = searchParams?.get("period")?.trim().toLowerCase();
-  const anchor = searchParams
-    ? readChartAnchor(searchParams, sydneyDay(new Date()))
-    : null;
+  const today = sydneyDay(new Date());
+  const anchor = searchParams ? readChartAnchor(searchParams, today) : null;
+  const rawAnnotation = searchParams
+    ? readChartAnnotation(searchParams, anchor?.day ?? today)
+    : {};
+  const hasAnnotation =
+    Boolean(rawAnnotation.note) ||
+    Boolean(rawAnnotation.mark) ||
+    Boolean(rawAnnotation.indicators && rawAnnotation.indicators.length > 0);
   return {
     code: CODE_RE.test(rawCode) ? rawCode : DEFAULT_EMBED_CODE,
     view: isChartViewId(rawView) ? rawView : DEFAULT_CHART_VIEW,
     period: isChartPeriod(rawPeriod) ? rawPeriod : DEFAULT_CHART_PERIOD,
     ...(anchor ? { anchor } : {}),
+    ...(hasAnnotation ? { annotation: rawAnnotation } : {}),
   };
 }
 
