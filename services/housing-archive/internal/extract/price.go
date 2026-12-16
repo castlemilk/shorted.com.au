@@ -121,8 +121,8 @@ func classifyAUPrice(display string) (proto.AskingPriceKind, *uint64, *uint64, *
 		}
 	}
 	if len(amounts) >= 2 && containsPriceMarker(lower, rangeSeparators) {
-		low, high := amounts[0], amounts[1]
-		for _, amount := range amounts[2:] {
+		low, high := amounts[0], amounts[0]
+		for _, amount := range amounts[1:] {
 			if amount < low {
 				low = amount
 			}

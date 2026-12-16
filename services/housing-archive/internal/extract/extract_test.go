@@ -208,6 +208,42 @@ func TestIdentityAmbiguous(t *testing.T) {
 	})
 }
 
+func TestIdentitySourceAliasesMustAgree(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		nested bool
+	}{
+		{name: "direct object"},
+		{name: "nested object", nested: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			listing := readREAFixture(t)
+			listing["source"] = "rea"
+			listing["portal"] = "domain"
+			if test.nested {
+				listing = map[string]any{"wrapper": listing}
+			}
+			target, observation := testTargetAndObservation(proto.Source_SOURCE_REA)
+			_, err := ParseDetail(target, observation, []byte(reaHTML(t, listing)))
+			if !errors.Is(err, ErrIdentityMismatch) && !errors.Is(err, ErrIdentityAmbiguous) {
+				t.Fatalf("error = %v, want closed identity mismatch/ambiguity", err)
+			}
+		})
+	}
+
+	t.Run("equivalent aliases remain valid", func(t *testing.T) {
+		listing := readREAFixture(t)
+		listing["source"] = "rea"
+		listing["portal"] = "realestate.com.au"
+		listing["provider"] = "www.realestate.com.au"
+		listing["site"] = "REA"
+		target, observation := testTargetAndObservation(proto.Source_SOURCE_REA)
+		if _, err := ParseDetail(target, observation, []byte(reaHTML(t, listing))); err != nil {
+			t.Fatalf("equivalent source aliases must agree: %v", err)
+		}
+	})
+}
+
 func TestExtractMetadataAbsentVersusZero(t *testing.T) {
 	t.Run("bedrooms", func(t *testing.T) {
 		listing := domainListing(t)
@@ -295,6 +331,9 @@ func TestPriceAUClassifications(t *testing.T) {
 	}{
 		{name: "fixed", display: "$1.2m", kind: proto.AskingPriceKind_ASKING_PRICE_KIND_FIXED, single: uint64Pointer(1200000)},
 		{name: "range", display: "$1.2m – $1.4m", kind: proto.AskingPriceKind_ASKING_PRICE_KIND_RANGE, low: uint64Pointer(1200000), high: uint64Pointer(1400000)},
+		// The collector's minMaxFloat canonicalizes every range, independent of
+		// source order; the archive-local implementation must do the same.
+		{name: "descending range", display: "$1.4m-$1.2m", kind: proto.AskingPriceKind_ASKING_PRICE_KIND_RANGE, low: uint64Pointer(1200000), high: uint64Pointer(1400000)},
 		{name: "offers over", display: "Offers over $985k", kind: proto.AskingPriceKind_ASKING_PRICE_KIND_OFFERS_OVER, low: uint64Pointer(985000)},
 		{name: "under", display: "Under $1.1m", kind: proto.AskingPriceKind_ASKING_PRICE_KIND_UNDER, high: uint64Pointer(1100000)},
 		{name: "auction", display: "Auction on Saturday", kind: proto.AskingPriceKind_ASKING_PRICE_KIND_AUCTION},

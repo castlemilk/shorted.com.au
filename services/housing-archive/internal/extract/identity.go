@@ -103,6 +103,8 @@ func listingIDString(value any) (string, bool) {
 }
 
 func embeddedSource(object map[string]any, context proto.Source) proto.Source {
+	asserted := proto.Source_SOURCE_UNSPECIFIED
+	hasAssertion := false
 	for _, key := range []string{"source", "listingsource", "portal", "provider", "site"} {
 		value, present := object[key]
 		if !present {
@@ -112,14 +114,23 @@ func embeddedSource(object map[string]any, context proto.Source) proto.Source {
 		if !ok {
 			return proto.Source_SOURCE_UNSPECIFIED
 		}
+		var source proto.Source
 		switch strings.ToLower(strings.TrimSpace(text)) {
 		case "rea", "realestate", "realestate.com.au", "www.realestate.com.au":
-			return proto.Source_SOURCE_REA
+			source = proto.Source_SOURCE_REA
 		case "domain", "domain.com.au", "www.domain.com.au":
-			return proto.Source_SOURCE_DOMAIN
+			source = proto.Source_SOURCE_DOMAIN
 		default:
 			return proto.Source_SOURCE_UNSPECIFIED
 		}
+		if hasAssertion && source != asserted {
+			return proto.Source_SOURCE_UNSPECIFIED
+		}
+		asserted = source
+		hasAssertion = true
+	}
+	if hasAssertion {
+		return asserted
 	}
 	return context
 }
