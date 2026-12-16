@@ -297,6 +297,66 @@ func TestTakedownCrashRetryRecoversPersistedCleanup(t *testing.T) {
 	}
 }
 
+func TestTakedownPreFinalManifestDiscoveryRecoversFirstContributorDeletion(t *testing.T) {
+	fixture := newDeleteFixture(t)
+	// Simulate a crash after manifest publication but before its finalization row
+	// and done marker. The first contributor's run ID alone cannot name this file.
+	if _, err := fixture.db.Exec(`DELETE FROM run_finalizations`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Exec(`UPDATE explorations SET completion_revision = 0`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Exec(`UPDATE runs SET completion_revision = 0`); err != nil {
+		t.Fatal(err)
+	}
+	manifestRelative := "manifests/" + deleteDomainRunID + ".protojson.zst"
+	if err := os.Remove(filepath.Join(fixture.rootPath, "runs", deleteDomainRunID+".done")); err != nil {
+		t.Fatal(err)
+	}
+	boom := errors.New("synthetic pre-final takedown interruption")
+	if _, err := ledger.Delete(context.Background(), ledger.DeleteRequest{
+		Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: "rea", ListingID: "synthetic-rea-listing", Apply: true,
+		Verify: func(context.Context) error { return nil }, AfterSQLiteCommit: func() error { return boom },
+	}); !errors.Is(err, boom) {
+		t.Fatalf("initial pre-final deletion = %v, want interruption", err)
+	}
+	if _, err := os.Lstat(filepath.Join(fixture.rootPath, filepath.FromSlash(manifestRelative))); err != nil {
+		t.Fatalf("crash boundary unexpectedly removed manifest before retry: %v", err)
+	}
+
+	summary, err := ledger.Delete(context.Background(), ledger.DeleteRequest{
+		Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: "rea", ListingID: "synthetic-rea-listing", Apply: true,
+		Verify: func(ctx context.Context) error {
+			_, err := archive.Verify(ctx, archive.VerifyRequest{Root: fixture.root, ExplorationID: deleteExplorationID, Mode: archive.VerifyPartial})
+			return err
+		},
+	})
+	if err != nil {
+		t.Fatalf("pre-final manifest recovery retry: %v", err)
+	}
+	if summary.Targets != 1 {
+		t.Fatalf("pre-final recovery summary = %+v", summary)
+	}
+	if _, err := os.Lstat(filepath.Join(fixture.rootPath, filepath.FromSlash(manifestRelative))); !os.IsNotExist(err) {
+		t.Fatalf("stale pre-final manifest survives retry: %v", err)
+	}
+	if stage := deleteRecoveryStage(t, fixture); stage != "pending_browser" {
+		t.Fatalf("pre-final recovery stage = %q, want pending_browser", stage)
+	}
+	if _, err := archive.Verify(context.Background(), archive.VerifyRequest{
+		Root: fixture.root, ExplorationID: deleteExplorationID, Mode: archive.VerifyPartial,
+	}); err != nil {
+		t.Fatalf("partial verification after pre-final recovery: %v", err)
+	}
+	if err := ledger.CompleteDeleteRecovery(context.Background(), fixture.db, &deleteTestLock{}, "rea", "synthetic-rea-listing", func(ctx context.Context) error {
+		_, err := archive.Verify(ctx, archive.VerifyRequest{Root: fixture.root, ExplorationID: deleteExplorationID, Mode: archive.VerifyPartial})
+		return err
+	}); err != nil {
+		t.Fatalf("complete pre-final browser recovery: %v", err)
+	}
+}
+
 func TestTakedownUnfinalizedCrashRetryUsesDurableRecoveryWithoutManifest(t *testing.T) {
 	for _, boundary := range []string{"sqlite-commit", "object-unlink"} {
 		t.Run(boundary, func(t *testing.T) {

@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,6 +14,7 @@ import (
 	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/browser"
 	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/ledger"
 	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/privatefs"
+	"github.com/klauspost/compress/zstd"
 	_ "unsafe"
 )
 
@@ -227,18 +230,12 @@ func TestDeleteCLIBrowserFailureRetriesPendingBrowserWithoutManifest(t *testing.
 	}
 }
 
-func TestDeleteCLIVerificationRejectsOrphansBeforeBrowserStage(t *testing.T) {
+func TestDeleteCLICleansStagedDetailOrphanAndRetriesBrowserPurge(t *testing.T) {
 	root, db, rootPath := newAppDeleteCLIFixture(t)
-	digest := strings.Repeat("f", 64)
-	relative := filepath.Join("objects", "sha256", digest[:2], digest[2:4], digest+".json.zst")
-	orphanPath := filepath.Join(rootPath, relative)
-	if err := os.MkdirAll(filepath.Dir(orphanPath), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(orphanPath, []byte("synthetic orphan"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	purgeFactoryCalls := 0
+	// This is the durable, file-only shape left when raw detail staging succeeds
+	// and extraction rolls back before any artifact relationship commits.
+	orphanPath := writeAppDeleteCASOrphan(t, rootPath, []byte("staged raw detail before extraction failure"))
+	purgeCalls := 0
 	dependencies := deleteDependencies{
 		openRoot:    func() (*privatefs.Root, error) { return root, nil },
 		openLedger:  func(*privatefs.Root) (*ledger.DB, error) { return db, nil },
@@ -246,8 +243,11 @@ func TestDeleteCLIVerificationRejectsOrphansBeforeBrowserStage(t *testing.T) {
 		closeLedger: func(*ledger.DB) error { return nil },
 		newLock:     func() ledger.DeleteExclusion { return &appDeleteCLILock{} },
 		newPurge: func() dedicatedPurgeFunc {
-			purgeFactoryCalls++
 			return func(context.Context, browser.DedicatedPurgeRequest) (browser.DedicatedPurgeSummary, error) {
+				purgeCalls++
+				if purgeCalls == 1 {
+					return browser.DedicatedPurgeSummary{}, errors.New("synthetic purge interruption")
+				}
 				return browser.DedicatedPurgeSummary{}, nil
 			}
 		},
@@ -260,27 +260,108 @@ func TestDeleteCLIVerificationRejectsOrphansBeforeBrowserStage(t *testing.T) {
 		})
 	}
 	if code := run(); code != 1 {
-		t.Fatalf("delete with orphan code = %d, want verification failure", code)
+		t.Fatalf("first delete code = %d, want browser purge failure", code)
 	}
-	if purgeFactoryCalls != 0 {
-		t.Fatal("orphan verification advanced to browser purge")
+	if purgeCalls != 1 {
+		t.Fatalf("confirmed orphan prevented archive completion: purge calls = %d", purgeCalls)
+	}
+	if _, err := os.Lstat(orphanPath); !os.IsNotExist(err) {
+		t.Fatalf("confirmed staged-detail orphan survives cleanup: %v", err)
 	}
 	var stage string
-	if err := db.QueryRow(`SELECT stage FROM deletion_recovery WHERE source = 'rea' AND listing_id = 'synthetic-cli-listing'`).Scan(&stage); err != nil {
+	if err := db.QueryRow(`SELECT stage FROM deletion_recovery`).Scan(&stage); err != nil {
 		t.Fatal(err)
 	}
-	if stage != "pending_archive" {
-		t.Fatalf("orphan verification stage = %q, want pending_archive", stage)
+	if stage != "pending_browser" {
+		t.Fatalf("stage after purge interruption = %q, want pending_browser", stage)
 	}
-	if err := os.Remove(orphanPath); err != nil {
+	if code := run(); code != 0 {
+		t.Fatalf("browser purge retry code = %d, want success", code)
+	}
+	if purgeCalls != 2 {
+		t.Fatalf("purge calls after retry = %d, want 2", purgeCalls)
+	}
+}
+
+func TestDeleteCLIOrphanCleanupRechecksActiveAttempt(t *testing.T) {
+	root, db, rootPath := newAppDeleteCLIFixture(t)
+	orphanPath := writeAppDeleteCASOrphan(t, rootPath, []byte("active attempt staged raw detail"))
+	if _, err := db.Exec(`INSERT INTO runs (
+		run_id, exploration_id, target_id, owner_id, fencing_token, pid,
+		process_start_unix_ns, boot_id, heartbeat_at_unix_ms, expires_at_unix_ms,
+		state, created_at_unix_ms
+	) VALUES ('synthetic-active-run', 'synthetic-cli-exploration', 'synthetic-cli-target',
+		'synthetic-active-owner', 1, 1, 1, 'synthetic-boot', 1, 2, 'running', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	purgeCalls := 0
+	dependencies := deleteDependencies{
+		openRoot:    func() (*privatefs.Root, error) { return root, nil },
+		openLedger:  func(*privatefs.Root) (*ledger.DB, error) { return db, nil },
+		closeRoot:   func(*privatefs.Root) error { return nil },
+		closeLedger: func(*ledger.DB) error { return nil },
+		newLock:     func() ledger.DeleteExclusion { return &appDeleteCLILock{} },
+		newPurge: func() dedicatedPurgeFunc {
+			return func(context.Context, browser.DedicatedPurgeRequest) (browser.DedicatedPurgeSummary, error) {
+				purgeCalls++
+				return browser.DedicatedPurgeSummary{}, nil
+			}
+		},
+	}
+	run := func() int {
+		return Run(context.Background(), []string{"delete", "--source", "rea", "--listing-id", "synthetic-cli-listing", "--apply"}, Dependencies{
+			Delete: func(ctx context.Context, request DeleteRequest) (DeleteSummary, error) {
+				return newDeleteWithDependencies(ctx, request, dependencies)
+			},
+		})
+	}
+	if code := run(); code != 1 {
+		t.Fatalf("delete with active attempt code = %d, want fenced refusal", code)
+	}
+	if _, err := os.Lstat(orphanPath); err != nil {
+		t.Fatalf("active-owner file was deleted: %v", err)
+	}
+	if purgeCalls != 0 {
+		t.Fatal("active attempt advanced to browser purge")
+	}
+	if _, err := db.Exec(`DELETE FROM runs WHERE run_id = 'synthetic-active-run'`); err != nil {
 		t.Fatal(err)
 	}
 	if code := run(); code != 0 {
-		t.Fatalf("retry after orphan removal code = %d, want success", code)
+		t.Fatalf("retry after active attempt completed code = %d, want success", code)
 	}
-	if purgeFactoryCalls != 1 {
-		t.Fatalf("purge factories after verified retry = %d, want 1", purgeFactoryCalls)
+	if _, err := os.Lstat(orphanPath); !os.IsNotExist(err) {
+		t.Fatalf("inactive confirmed orphan survives retry: %v", err)
 	}
+	if purgeCalls != 1 {
+		t.Fatalf("purge calls after fenced retry = %d, want 1", purgeCalls)
+	}
+}
+
+func writeAppDeleteCASOrphan(t *testing.T, rootPath string, decoded []byte) string {
+	t.Helper()
+	digestBytes := sha256.Sum256(decoded)
+	digest := hex.EncodeToString(digestBytes[:])
+	relative := filepath.Join("objects", "sha256", digest[:2], digest[2:4], digest+".html.zst")
+	absolute := filepath.Join(rootPath, relative)
+	if err := os.MkdirAll(filepath.Dir(absolute), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var compressed bytes.Buffer
+	encoder, err := zstd.NewWriter(&compressed, zstd.WithEncoderConcurrency(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := encoder.Write(decoded); err != nil {
+		t.Fatal(err)
+	}
+	if err := encoder.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(absolute, compressed.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return absolute
 }
 
 type appDeleteCLILock struct{ acquired bool }

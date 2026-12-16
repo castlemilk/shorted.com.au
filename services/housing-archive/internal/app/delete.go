@@ -16,6 +16,13 @@ import (
 
 type dedicatedPurgeFunc func(context.Context, browser.DedicatedPurgeRequest) (browser.DedicatedPurgeSummary, error)
 
+// deleteWriterAlreadyHeld adapts archive cleanup to ledger.Delete's outer lock.
+// It must never be used as a standalone writer-exclusion lock.
+type deleteWriterAlreadyHeld struct{}
+
+func (deleteWriterAlreadyHeld) Acquire(context.Context) error { return nil }
+func (deleteWriterAlreadyHeld) Release() error                { return nil }
+
 type deleteDependencies struct {
 	openRoot    func() (*privatefs.Root, error)
 	openLedger  func(*privatefs.Root) (*ledger.DB, error)
@@ -82,6 +89,12 @@ func newDeleteWithDependencies(ctx context.Context, request DeleteRequest, depen
 	result, err := ledger.Delete(ctx, ledger.DeleteRequest{
 		Root: root, DB: db, Lock: dependencies.newLock(), Source: request.Source, ListingID: request.ListingID, Apply: true,
 		Verify: func(ctx context.Context) error { return verifyDeleteExplorations(ctx, root, db) },
+		CleanupOrphans: func(ctx context.Context) error {
+			// ledger.Delete still owns the independent writer lock. The nested
+			// cleanup therefore uses only its SQLite/active-attempt fencing checks.
+			_, err := archive.CleanupOrphans(ctx, archive.CleanupRequest{Root: root, DB: db, Lock: deleteWriterAlreadyHeld{}})
+			return err
+		},
 	})
 	summary = appDeleteSummary(result)
 	if err != nil {

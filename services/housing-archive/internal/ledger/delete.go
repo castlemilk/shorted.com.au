@@ -30,13 +30,14 @@ type DeleteExclusion interface {
 // for an applied deletion and is called after object and marker cleanup so callers
 // supply the archive's partial ledger/CAS verifier without a ledger/archive import cycle.
 type DeleteRequest struct {
-	Root      *privatefs.Root
-	DB        *DB
-	Lock      DeleteExclusion
-	Source    string
-	ListingID string
-	Apply     bool
-	Verify    func(context.Context) error
+	Root           *privatefs.Root
+	DB             *DB
+	Lock           DeleteExclusion
+	Source         string
+	ListingID      string
+	Apply          bool
+	Verify         func(context.Context) error
+	CleanupOrphans func(context.Context) error
 
 	// Crash boundaries run after durable SQLite state, after artifact-row commit,
 	// after each object unlink, and after all object unlinks. Production leaves them nil.
@@ -164,7 +165,7 @@ func applyDelete(ctx context.Context, request DeleteRequest) (DeleteSummary, err
 		if err != nil {
 			return err
 		}
-		mutation.markerRunIDs, err = deleteAffectedMarkerRuns(ctx, tx, targetID)
+		mutation.markerRunIDs, err = deleteAffectedMarkerRuns(ctx, tx, request.Root, targetID, request.Source, request.ListingID)
 		if err != nil {
 			return err
 		}
@@ -351,6 +352,11 @@ func cleanupDeleteMutation(ctx context.Context, request DeleteRequest, mutation 
 			}
 		}
 	}
+	if request.CleanupOrphans != nil {
+		if err := request.CleanupOrphans(ctx); err != nil {
+			return summary, err
+		}
+	}
 	if err := request.Verify(ctx); err != nil {
 		return summary, err
 	}
@@ -443,7 +449,7 @@ func deleteAffectedExplorations(ctx context.Context, tx *sql.Tx, targetID string
 	return explorations, errors.Join(rows.Err(), rows.Close())
 }
 
-func deleteAffectedMarkerRuns(ctx context.Context, tx *sql.Tx, targetID string) ([]string, error) {
+func deleteAffectedMarkerRuns(ctx context.Context, tx *sql.Tx, root *privatefs.Root, targetID, source, listingID string) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT run_id FROM runs WHERE target_id = ?
 		UNION SELECT final_run_id FROM run_finalizations WHERE exploration_id IN (SELECT exploration_id FROM runs WHERE target_id = ?)
 		ORDER BY run_id`, targetID, targetID)
@@ -465,6 +471,13 @@ func deleteAffectedMarkerRuns(ctx context.Context, tx *sql.Tx, targetID string) 
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
+	}
+	manifestMarkers, err := discoverDeleteManifestRuns(root, source, listingID)
+	if err != nil {
+		return nil, err
+	}
+	for _, runID := range manifestMarkers {
+		seen[runID] = struct{}{}
 	}
 	markers := make([]string, 0, len(seen))
 	for runID := range seen {
