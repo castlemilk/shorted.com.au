@@ -544,10 +544,6 @@ func closeDirectoryChain(chain []*os.File) {
 	}
 }
 
-func renameNoReplace(parent *os.File, oldName, newName string) error {
-	return unix.RenameatxNp(int(parent.Fd()), oldName, int(parent.Fd()), newName, unix.RENAME_EXCL)
-}
-
 func validateExistingObject(ctx context.Context, file *os.File, expected Result) (int64, error) {
 	info, err := file.Stat()
 	if err != nil {

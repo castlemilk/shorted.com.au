@@ -508,7 +508,7 @@ func requireKnownPrivate(file *os.File, directory bool) error {
 		wantType = unix.S_IFDIR
 		wantMode = 0o700
 	}
-	if stat.Mode&unix.S_IFMT != wantType || stat.Mode&0o7777 != wantMode || stat.Uid != uint32(os.Getuid()) {
+	if uint32(stat.Mode)&uint32(unix.S_IFMT) != uint32(wantType) || uint32(stat.Mode)&0o7777 != uint32(wantMode) || stat.Uid != uint32(os.Getuid()) {
 		return fmt.Errorf("%w: unsafe known artifact mode/owner", cas.ErrArtifactMismatch)
 	}
 	return nil

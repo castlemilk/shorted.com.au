@@ -373,7 +373,8 @@ func safePathComponent(component string) bool {
 }
 
 func privateStat(stat *unix.Stat_t, fileType uint16, mode uint16) bool {
-	return stat.Mode&unix.S_IFMT == fileType && stat.Mode&0o7777 == mode && stat.Uid == uint32(os.Getuid())
+	return uint32(stat.Mode)&uint32(unix.S_IFMT) == uint32(fileType) &&
+		uint32(stat.Mode)&0o7777 == uint32(mode) && stat.Uid == uint32(os.Getuid())
 }
 
 func walkObjects(root *os.File, expected map[string]artifactVerification, report *VerifyReport) ([]cleanupCandidate, error) {

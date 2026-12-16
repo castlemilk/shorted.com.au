@@ -634,5 +634,6 @@ func unlinkDeleteGenerated(root *privatefs.Root, relative string) error {
 }
 
 func deletePrivateStat(stat *unix.Stat_t, fileType uint16, mode uint16) bool {
-	return stat.Mode&unix.S_IFMT == fileType && stat.Mode&0o7777 == mode && stat.Uid == uint32(os.Getuid())
+	return uint32(stat.Mode)&uint32(unix.S_IFMT) == uint32(fileType) &&
+		uint32(stat.Mode)&0o7777 == uint32(mode) && stat.Uid == uint32(os.Getuid())
 }
