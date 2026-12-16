@@ -1,0 +1,43 @@
+{
+  "props": {
+    "pageProps": {
+      "componentProps": {
+        "source": "domain",
+        "listingId": "202002",
+        "listingSummary": {
+          "description": "Synthetic unknown-media derivative; not captured portal content.",
+          "propertyType": "Unit"
+        },
+        "address": {
+          "displayAddress": "0/0 Synthetic Parade, Nowhere VIC 0000",
+          "suburb": "Nowhere",
+          "state": "VIC",
+          "postcode": "0000"
+        },
+        "bedrooms": 2,
+        "media": [
+          {
+            "category": "photo",
+            "url": "https://domain-media.invalid/understood.jpg",
+            "caption": "Understood synthetic photo",
+            "variant": "large",
+            "width": 800,
+            "height": 600
+          },
+          {
+            "category": "hologram",
+            "url": "https://domain-media.invalid/unknown-entry-shape",
+            "caption": "Unknown synthetic media kind"
+          }
+        ],
+        "floorplans": {
+          "items": [
+            {
+              "url": "https://domain-media.invalid/unknown-container-shape.jpg"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
