@@ -124,3 +124,36 @@ Exit `2` means invalid invocation. Exit `1` means the requested operation did no
 Final completion is bound to the second successful target run `R`, not the first run, latest timestamp, or a new finalization-only run. The manifest and `run_finalizations` record exactly the persisted `smoke_sequence=1` and `smoke_sequence=2` run IDs in acquisition order; both must be distinct successful runs for different members of the same exploration. Only finalization applies the pair-wide requirement for at least one satisfied floorplan. `--finalize` is valid only with `--mode final` and both exploration and run IDs.
 
 Finalization holds writer exclusion and fencing throughout. It writes `manifests/<second-run-id>.protojson.zst` atomically, passes pre-final ledger/CAS verification, persists the finalized completion revision and ordered `run_finalizations` row, publishes `runs/<second-run-id>.done` atomically with only the second run ID, compressed-manifest SHA-256 and revision, then passes final verification. Persisting finalized state before the done marker means an interruption that leaves it missing is detected by partial, pre-final and final verification. Pre-final failure publishes no new done marker; post-done failure remains non-zero. Post-takedown verification uses partial mode. No APFS physical-erasure guarantee is claimed.
+
+## Offline and actual-volume test readiness
+
+There are three deliberately separate operations:
+
+1. **Ordinary offline tests** use temporary roots. They never open the actual archive volume and never construct a live browser, DNS, or HTTP adapter.
+2. **The explicitly gated synthetic actual-volume test** opens only the approved private root and writes one unique, fixture-only exploration. It checks private modes, decoded hashes, crashes on both sides of CAS rename, fenced reservation recovery, byte-deduplicated resume, manifest-bound completion, and exact cleanup of its own rows and objects. It refuses a missing or incorrect gate and any non-synthetic identity reuse. It is an offline local-volume write test, **not live acquisition**, and must never start Chrome, resolve a portal, make an HTTP request, or print private values. Its default result is SKIP and it writes nothing in that form.
+3. **Live acquisition** is the separately authorized `run --live` / `resume --live` operation documented above. A successful offline or synthetic-volume test is not authorization for a live smoke.
+
+Run the complete ordinary readiness suite from the repository root:
+
+```sh
+cd services
+GOWORK=off go test ./housing-archive/... -count=1
+GOWORK=off go test ./house-price-collector -run 'TestExtractDetail|TestParseAUPrice' -count=1
+GOWORK=off go test ./housing-archive/internal/app -run 'TestIsolation|TestNoPrivateOutput' -count=1
+GOWORK=off go build -o /dev/null ./housing-archive
+cd ..
+node --test scripts/tests/portal-content-provenance.test.mjs
+node scripts/check-portal-content-provenance.mjs
+git diff --exit-code -- proto services/gen web/src/gen sdks api/schema/generated web/public
+```
+
+The last command is both the protobuf/generated drift check and the no-public-output gate. Ordinary readiness requires every ordinary test to run non-skipped; the actual-volume test is the sole expected default SKIP. The provenance, isolation, collector, build, and no-public-diff checks must all pass before enabling volume writes.
+
+Only on `gamma-systems-2`, after those checks pass and local private-volume writes are explicitly intended, run the second gate exactly as follows:
+
+```sh
+cd services
+HOUSING_ARCHIVE_VOLUME_TEST=1 HOUSING_ARCHIVE_VOLUME_TEST_ROOT=/Volumes/gamma-systems-2/shorted-crawl/housing-property-archive GOWORK=off go test ./housing-archive/internal/volume -run TestSyntheticVolumeRecovery -count=1 -v
+```
+
+Full offline readiness requires this run to be non-skipped and PASS on `gamma-systems-2`, followed by its exact synthetic-only cleanup. If any ordinary check fails or the gated test skips or fails, stop; do not proceed to live acquisition.
