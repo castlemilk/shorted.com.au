@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"strconv"
 )
 
 // Class is the closed set of failures suitable for logs and status output.
@@ -42,6 +44,15 @@ const (
 	CategoryMedia        Category = "media"
 	CategoryStorage      Category = "storage"
 	CategoryVerification Category = "verification"
+)
+
+// Operation explicitly distinguishes shared transport failures. It is derived
+// from the calling adapter, never inferred from private error text.
+type Operation string
+
+const (
+	OperationDetail Operation = "detail"
+	OperationMedia  Operation = "media"
 )
 
 type publicDefinition struct {
@@ -83,12 +94,22 @@ type PublicError struct {
 	category  Category
 }
 
-// NewPublicError constructs a sanitized error. Unknown class text is discarded.
+// NewPublicError constructs a sanitized detail error for compatibility with
+// existing callers. Unknown class text is discarded.
 func NewPublicError(class Class) PublicError {
+	return NewPublicErrorForOperation(class, OperationDetail)
+}
+
+// NewPublicErrorForOperation assigns shared transport classes to the calling
+// operation. Storage, extraction and verification categories remain intrinsic.
+func NewPublicErrorForOperation(class Class, operation Operation) PublicError {
 	definition, ok := publicDefinitions[class]
 	if !ok {
 		class = ClassBodyUnavailable
 		definition = publicDefinitions[class]
+	}
+	if operation == OperationMedia && definition.category == CategoryDetail {
+		definition.category = CategoryMedia
 	}
 	return PublicError{
 		class:     class,
@@ -99,7 +120,11 @@ func NewPublicError(class Class) PublicError {
 }
 
 func (e PublicError) normalized() PublicError {
-	return NewPublicError(e.class)
+	normalized := NewPublicError(e.class)
+	if e.category == CategoryMedia && normalized.category == CategoryDetail {
+		normalized.category = CategoryMedia
+	}
+	return normalized
 }
 
 func (e PublicError) Class() Class {
@@ -136,6 +161,21 @@ func (e *classifiedError) Error() string {
 	return e.public.Error()
 }
 
+// GoString keeps Go-syntax formatting on the closed public contract.
+func (e *classifiedError) GoString() string {
+	return e.public.Error()
+}
+
+// Format prevents every fmt verb, including %#v, from inspecting the private
+// cause. Formatting flags may change presentation, never the exposed data.
+func (e *classifiedError) Format(state fmt.State, verb rune) {
+	formatted := e.public.Error()
+	if verb == 'q' {
+		formatted = strconv.Quote(formatted)
+	}
+	_, _ = io.WriteString(state, formatted)
+}
+
 func (e *classifiedError) Unwrap() error {
 	return e.cause
 }
@@ -147,21 +187,36 @@ func (e *classifiedError) Public() PublicError {
 // NewError retains a private cause for internal control flow while keeping all
 // formatting and subsequent log/status classification sanitized.
 func NewError(class Class, cause error) error {
-	return &classifiedError{public: NewPublicError(class), cause: cause}
+	return NewErrorForOperation(class, OperationDetail, cause)
+}
+
+// NewErrorForOperation is the operation-aware form of NewError.
+func NewErrorForOperation(class Class, operation Operation, cause error) error {
+	return &classifiedError{public: NewPublicErrorForOperation(class, operation), cause: cause}
 }
 
 // PublicErrorOf reduces an arbitrarily wrapped driver, HTTP or filesystem error
 // to the closed public contract. Unknown errors never contribute their text.
 func PublicErrorOf(err error) PublicError {
+	return PublicErrorOfForOperation(err, OperationDetail)
+}
+
+// PublicErrorOfForOperation classifies shared transport errors using the
+// explicit calling operation while preserving an existing public category.
+func PublicErrorOfForOperation(err error, operation Operation) PublicError {
 	if err == nil {
-		return NewPublicError(ClassBodyUnavailable)
+		return NewPublicErrorForOperation(ClassBodyUnavailable, operation)
 	}
 	var carrier interface{ Public() PublicError }
 	if errors.As(err, &carrier) {
-		return carrier.Public().normalized()
+		public := carrier.Public().normalized()
+		if operation == OperationMedia && public.category == CategoryDetail {
+			return NewPublicErrorForOperation(public.class, operation)
+		}
+		return public
 	}
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-		return NewPublicError(ClassTimeout)
+		return NewPublicErrorForOperation(ClassTimeout, operation)
 	}
-	return NewPublicError(ClassBodyUnavailable)
+	return NewPublicErrorForOperation(ClassBodyUnavailable, operation)
 }

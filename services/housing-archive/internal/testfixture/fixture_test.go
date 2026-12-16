@@ -128,8 +128,27 @@ func TestFixtureErrorsAreSanitized(t *testing.T) {
 			}
 		}
 	}
-	if fetch.PublicErrorOf(detailErr).Class() != fetch.ClassBlocked || fetch.PublicErrorOf(mediaErr).Class() != fetch.ClassHostRefused {
+	detailPublic := fetch.PublicErrorOf(detailErr)
+	mediaPublic := fetch.PublicErrorOf(mediaErr)
+	if detailPublic.Class() != fetch.ClassBlocked || mediaPublic.Class() != fetch.ClassHostRefused {
 		t.Fatalf("fixture classes were not preserved: detail=%v media=%v", detailErr, mediaErr)
+	}
+	if detailPublic.Category() != fetch.CategoryDetail || mediaPublic.Category() != fetch.CategoryMedia {
+		t.Fatalf("fixture categories are not operation-aware: detail=%s media=%s", detailPublic.Category(), mediaPublic.Category())
+	}
+}
+
+func TestFixtureMediaCancellationUsesMediaCategory(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	fetcher := &MediaFetcher{}
+	_, err := fetcher.FetchMedia(ctx, fetch.MediaRequest{}, io.Discard)
+	if err == nil {
+		t.Fatal("canceled media fetch returned nil error")
+	}
+	public := fetch.PublicErrorOf(err)
+	if public.Class() != fetch.ClassTimeout || public.Category() != fetch.CategoryMedia {
+		t.Fatalf("canceled media fetch = %v, want timeout/media", public)
 	}
 }
 

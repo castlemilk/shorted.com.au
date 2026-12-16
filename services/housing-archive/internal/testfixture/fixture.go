@@ -226,10 +226,10 @@ func (f *MediaFetcher) FetchMedia(ctx context.Context, request fetch.MediaReques
 		result.MIME = request.DeclaredMIME
 	}
 	if err := ctx.Err(); err != nil {
-		return result, fetch.NewPublicError(fetch.ClassTimeout)
+		return result, fetch.NewPublicErrorForOperation(fetch.ClassTimeout, fetch.OperationMedia)
 	}
 	if f.Err != nil {
-		return result, fetch.PublicErrorOf(f.Err)
+		return result, fetch.PublicErrorOfForOperation(f.Err, fetch.OperationMedia)
 	}
 	body := io.NopCloser(bytes.NewReader(f.Body))
 	if err := fetch.ReadMedia(ctx, body, dst); err != nil {

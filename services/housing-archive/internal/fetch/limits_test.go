@@ -131,6 +131,16 @@ func TestCancellationStopsHTTPRead(t *testing.T) {
 	}
 }
 
+func TestCancellationMediaReadUsesMediaCategory(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := ReadMedia(ctx, io.NopCloser(strings.NewReader("synthetic media")), io.Discard)
+	assertPublicClass(t, err, ClassTimeout)
+	if got := PublicErrorOf(err).Category(); got != CategoryMedia {
+		t.Fatalf("media read cancellation category = %s, want %s", got, CategoryMedia)
+	}
+}
+
 func TestCancellationWatchdogIsIndependentOfContext(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})

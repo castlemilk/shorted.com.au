@@ -88,6 +88,41 @@ func TestPublicErrorPolicyBits(t *testing.T) {
 	}
 }
 
+func TestPublicErrorOperationCategories(t *testing.T) {
+	sharedClasses := []Class{ClassBlocked, ClassTimeout, ClassHostRefused, ClassDNSRefused, ClassHTTPStatus}
+	for _, class := range sharedClasses {
+		t.Run(string(class), func(t *testing.T) {
+			if got := NewPublicError(class).Category(); got != CategoryDetail {
+				t.Fatalf("default category = %s, want %s", got, CategoryDetail)
+			}
+			media := NewPublicErrorForOperation(class, OperationMedia)
+			if got := media.Category(); got != CategoryMedia {
+				t.Fatalf("media category = %s, want %s", got, CategoryMedia)
+			}
+			classified := NewErrorForOperation(class, OperationMedia, errors.New("synthetic private cause"))
+			if got := PublicErrorOf(classified).Category(); got != CategoryMedia {
+				t.Fatalf("classified media category = %s, want %s", got, CategoryMedia)
+			}
+			reclassified := PublicErrorOfForOperation(NewError(class, errors.New("synthetic private cause")), OperationMedia)
+			if got := reclassified.Category(); got != CategoryMedia {
+				t.Fatalf("reclassified media category = %s, want %s", got, CategoryMedia)
+			}
+		})
+	}
+
+	mediaTimeout := PublicErrorOfForOperation(context.DeadlineExceeded, OperationMedia)
+	if mediaTimeout.Class() != ClassTimeout || mediaTimeout.Category() != CategoryMedia {
+		t.Fatalf("media timeout = %v, want timeout/media", mediaTimeout)
+	}
+	mediaUnknown := PublicErrorOfForOperation(errors.New("synthetic private address"), OperationMedia)
+	if mediaUnknown.Class() != ClassBodyUnavailable || mediaUnknown.Category() != CategoryMedia {
+		t.Fatalf("unknown media error = %v, want body_unavailable/media", mediaUnknown)
+	}
+	if got := NewPublicErrorForOperation(ClassCapExceeded, OperationMedia).Category(); got != CategoryStorage {
+		t.Fatalf("storage class changed with operation: category = %s", got)
+	}
+}
+
 func TestPublicErrorRejectsPrivateClassText(t *testing.T) {
 	private := "https://synthetic-user:synthetic-password@private.example.invalid/address"
 	public := NewPublicError(Class(private))
@@ -116,11 +151,22 @@ func TestPublicErrorSanitizesWrappedSecrets(t *testing.T) {
 	}
 	outputs := []string{
 		classified.Error(),
-		fmt.Sprintf("%+v", classified),
 		public.Error(),
 		fmt.Sprint(public),
 		fmt.Sprintf("%+v", public),
 		fmt.Sprintf("class=%s retryable=%t terminal=%t category=%s", public.Class(), public.Retryable(), public.Terminal(), public.Category()),
+	}
+	safeWrapped := fmt.Errorf("synthetic wrapper: %w", classified)
+	for _, format := range []string{"%v", "%+v", "%s", "%q", "%#v"} {
+		formatted := fmt.Sprintf(format, classified)
+		outputs = append(outputs, formatted, fmt.Sprintf(format, safeWrapped))
+		want := public.Error()
+		if format == "%q" {
+			want = fmt.Sprintf("%q", public.Error())
+		}
+		if formatted != want {
+			t.Errorf("fmt.Sprintf(%q, classified) = %q, want only public fields %q", format, formatted, want)
+		}
 	}
 	for _, output := range outputs {
 		for _, secret := range []string{address, credentials, privateURL, webSocket} {
