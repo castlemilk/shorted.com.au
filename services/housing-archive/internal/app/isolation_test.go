@@ -20,6 +20,20 @@ import (
 
 const archiveServiceModule = "github.com/castlemilk/shorted.com.au/services"
 
+func TestIsolationRejectsAzureCloudImport(t *testing.T) {
+	const importPath = "github.com/Azure/azure-sdk-for-go/storage/azblob"
+	if !archiveCloudImport(importPath) {
+		t.Fatalf("cloud import matcher did not reject %s", importPath)
+	}
+}
+
+func archiveCloudImport(importPath string) bool {
+	lower := strings.ToLower(importPath)
+	return strings.HasPrefix(lower, "cloud.google.com/") || strings.HasPrefix(lower, "gocloud.dev/") ||
+		strings.HasPrefix(lower, "github.com/aws/") || strings.HasPrefix(lower, "github.com/azure/") ||
+		strings.HasPrefix(lower, "google.golang.org/api/")
+}
+
 func TestIsolationArchiveImports(t *testing.T) {
 	root := archiveRepoRoot(t)
 	serviceRoot := filepath.Join(root, "services", "housing-archive")
@@ -56,9 +70,7 @@ func TestIsolationArchiveImports(t *testing.T) {
 				t.Errorf("%s imports the retired collector package %s", relative, importPath)
 			case strings.Contains(lower, enrichmentPackage):
 				t.Errorf("%s imports a forbidden enrichment package %s", relative, importPath)
-			case strings.HasPrefix(lower, "cloud.google.com/") || strings.HasPrefix(lower, "gocloud.dev/") ||
-				strings.HasPrefix(lower, "github.com/aws/") || strings.HasPrefix(lower, "github.com/!azure/") ||
-				strings.HasPrefix(lower, "google.golang.org/api/"):
+			case archiveCloudImport(importPath):
 				t.Errorf("%s imports cloud storage or cloud queue package %s", relative, importPath)
 			case strings.Contains(lower, "robfig/cron") || strings.Contains(lower, "gocron") ||
 				strings.Contains(lower, "go-co-op/") || strings.Contains(lower, "launchd"):
