@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -545,4 +547,236 @@ func TestFinalizeValidatesInputsBeforeWriterOrFilesystem(t *testing.T) {
 		requireVerificationFailure(t, err)
 	}
 	requireNoFinalizationFiles(t, fixture, secondRun)
+}
+
+const (
+	manifestHelperProcessEnv = "SHORTED_MANIFEST_ENCODING_HELPER"
+	manifestHelperIndentEnv  = "SHORTED_MANIFEST_ENCODING_INDENT"
+	manifestHelperOutputEnv  = "SHORTED_MANIFEST_ENCODING_OUTPUT"
+)
+
+func crossBuildManifest() *proto.RunManifest {
+	return &proto.RunManifest{
+		RunId: "run-second", ExplorationId: "exploration-synthetic",
+		ContributingRunIds: []string{"run-first", "run-second"},
+		Targets: []*proto.ArchiveTarget{{
+			TargetId: "target-domain", Source: proto.Source_SOURCE_DOMAIN, ListingId: "synthetic-202",
+			RequestedUrl: "https://www.domain.com.au/synthetic-address-202", CanonicalUrl: "https://www.domain.com.au/synthetic-address-202",
+			Active: true, AddressKey: "address-202", ExpectPhotos: true, ExpectFloorplan: true,
+			MediaHosts: []string{"domain-media.invalid"},
+		}},
+		Caps: &proto.ArchiveCaps{
+			DetailBytes: 10 * 1024 * 1024, MaxRedirects: 5, NavigationTimeoutMs: 120000,
+			InvocationTimeoutMs: 3600000, MediaBytes: 25 * 1024 * 1024,
+			MaxDiscoveredEntries: 100, ExplorationBytes: 500 * 1024 * 1024,
+		},
+		TargetOutcomes: []*proto.TargetRunOutcome{{
+			TargetId: "target-domain", RunId: "run-second", Outcome: proto.FetchOutcome_FETCH_OUTCOME_SUCCESS,
+			OutcomeCounts: map[string]uint64{"reused": 2, "downloaded": 1, "policy_skip": 1},
+			SmokeEvidence: &proto.TargetSmokeEvidence{
+				TargetId: "target-domain", SmokeRunId: "run-second", SmokeSequence: 2,
+				ExactIdentity: true, NonEmptyBody: true, NonEmptyMetadata: true,
+				MediaDiscovery: proto.MediaDiscovery_MEDIA_DISCOVERY_COMPLETE,
+				PhotosExpected: true, PhotosSatisfied: true, FloorplanExpected: true,
+				FloorplanSatisfied: true, RequiredAssetsTerminal: true, SmokePassed: true,
+			},
+		}},
+		OutcomeCounts: map[string]uint64{"policy_skip": 1, "downloaded": 1, "reused": 2},
+		ObjectCount:   5, OriginalBytes: 12345, CompressedBytes: 6789, CompletionRevision: 1,
+	}
+}
+
+// TestManifestSeparateBuildEncodingHelper runs only inside the independently
+// built test programs. Indentation simulates protojson whitespace differences
+// between builds while the durable protobuf state remains identical.
+func TestManifestSeparateBuildEncodingHelper(t *testing.T) {
+	if os.Getenv(manifestHelperProcessEnv) != "1" {
+		return
+	}
+	options := protojson.MarshalOptions{UseProtoNames: true}
+	if os.Getenv(manifestHelperIndentEnv) == "1" {
+		options.Indent = "  "
+	}
+	encoded, err := encodeManifest(crossBuildManifest(), options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(os.Getenv(manifestHelperOutputEnv), encoded, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestManifestBytesAndSHAStableAcrossSeparateBuilds(t *testing.T) {
+	temporary := t.TempDir()
+	outputs := make([][]byte, 2)
+	digests := make([][sha256.Size]byte, 2)
+	for index, indented := range []bool{false, true} {
+		binary := filepath.Join(temporary, "manifest-helper-"+string(rune('a'+index))+".test")
+		build := exec.Command("go", "test", "-c", "-o", binary, ".")
+		build.Env = append(os.Environ(), "GOWORK=off", "GOPROXY=off")
+		if output, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("build helper %d: %v\n%s", index, err, output)
+		}
+		outputPath := filepath.Join(temporary, "manifest-"+string(rune('a'+index))+".zst")
+		helper := exec.Command(binary, "-test.run=^TestManifestSeparateBuildEncodingHelper$")
+		helper.Env = append(os.Environ(),
+			manifestHelperProcessEnv+"=1",
+			manifestHelperIndentEnv+"="+map[bool]string{false: "0", true: "1"}[indented],
+			manifestHelperOutputEnv+"="+outputPath,
+		)
+		if output, err := helper.CombinedOutput(); err != nil {
+			t.Fatalf("run helper %d: %v\n%s", index, err, output)
+		}
+		encoded, err := os.ReadFile(outputPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		outputs[index] = encoded
+		digests[index] = sha256.Sum256(encoded)
+	}
+	if !bytes.Equal(outputs[0], outputs[1]) || digests[0] != digests[1] {
+		t.Fatalf("separate builds disagree: bytes equal %v, SHA %x != %x", bytes.Equal(outputs[0], outputs[1]), digests[0], digests[1])
+	}
+}
+
+type recordingIntegrityQuerier struct {
+	base    verificationQuerier
+	queries []string
+}
+
+func (querier *recordingIntegrityQuerier) QueryContext(ctx context.Context, query string, arguments ...any) (*sql.Rows, error) {
+	querier.queries = append(querier.queries, strings.TrimSpace(query))
+	return querier.base.QueryContext(ctx, query, arguments...)
+}
+
+func (querier *recordingIntegrityQuerier) QueryRowContext(ctx context.Context, query string, arguments ...any) *sql.Row {
+	querier.queries = append(querier.queries, strings.TrimSpace(query))
+	return querier.base.QueryRowContext(ctx, query, arguments...)
+}
+
+func requireIntegrityPragmas(t *testing.T, queries []string) {
+	t.Helper()
+	joined := strings.Join(queries, "\n")
+	for _, pragma := range []string{"PRAGMA integrity_check", "PRAGMA foreign_key_check"} {
+		if !strings.Contains(joined, pragma) {
+			t.Fatalf("integrity queries %q do not contain %q", joined, pragma)
+		}
+	}
+}
+
+func TestFinalizeRunsLedgerIntegrityPreFinalAndAfterDone(t *testing.T) {
+	fixture := newArchiveFixture(t)
+	_, secondRun := runManifestPair(t, fixture)
+	request := manifestFinalizeRequest(fixture, secondRun, &verifyTestLock{})
+	var events []string
+	var queriesByCall [][]string
+	integrityCalls := 0
+	dependencies := finalizeDependencies{verifyIntegrity: func(ctx context.Context, querier verificationQuerier) error {
+		integrityCalls++
+		events = append(events, "integrity")
+		if integrityCalls == 1 {
+			if _, transaction := querier.(*sql.Tx); !transaction {
+				t.Fatalf("pre-final integrity querier = %T, want *sql.Tx", querier)
+			}
+		} else {
+			if querier != request.DB {
+				t.Fatalf("post-done integrity querier = %T, want committed ledger", querier)
+			}
+			if _, err := os.Stat(filepath.Join(fixture.rootPath, "runs", secondRun+".done")); err != nil {
+				t.Fatalf("post-done integrity ran before publication: %v", err)
+			}
+			var finalizations int
+			if err := querier.QueryRowContext(ctx, `SELECT count(*) FROM run_finalizations WHERE exploration_id = ?`, testExplorationID).Scan(&finalizations); err != nil {
+				t.Fatal(err)
+			}
+			if finalizations != 1 {
+				t.Fatalf("post-done integrity saw %d finalized rows, want committed row", finalizations)
+			}
+		}
+		recorder := &recordingIntegrityQuerier{base: querier}
+		if err := verifyManifestLedgerIntegrity(ctx, recorder); err != nil {
+			return err
+		}
+		queriesByCall = append(queriesByCall, append([]string(nil), recorder.queries...))
+		return nil
+	}}
+	request.AfterPreFinal = func() error {
+		events = append(events, "after-pre-final")
+		return nil
+	}
+	request.AfterDone = func() error {
+		events = append(events, "after-done")
+		return nil
+	}
+
+	if _, err := finalizeWithDependencies(context.Background(), request, dependencies); err != nil {
+		t.Fatalf("finalizeWithDependencies: %v", err)
+	}
+	if integrityCalls != 2 || !reflect.DeepEqual(events, []string{"integrity", "after-pre-final", "after-done", "integrity"}) {
+		t.Fatalf("integrity calls/events = %d/%v, want two checks in publication order", integrityCalls, events)
+	}
+	if len(queriesByCall) != 2 {
+		t.Fatalf("recorded integrity calls = %d, want 2", len(queriesByCall))
+	}
+	for _, queries := range queriesByCall {
+		requireIntegrityPragmas(t, queries)
+	}
+}
+
+func TestFinalizeIntegrityFailureBoundaries(t *testing.T) {
+	t.Run("pre-final failure leaves no done or finalized state", func(t *testing.T) {
+		fixture := newArchiveFixture(t)
+		_, secondRun := runManifestPair(t, fixture)
+		request := manifestFinalizeRequest(fixture, secondRun, &verifyTestLock{})
+		calls := 0
+		afterPreFinal := false
+		afterDone := false
+		dependencies := finalizeDependencies{verifyIntegrity: func(context.Context, verificationQuerier) error {
+			calls++
+			return errSyntheticCrash
+		}}
+		request.AfterPreFinal = func() error { afterPreFinal = true; return nil }
+		request.AfterDone = func() error { afterDone = true; return nil }
+		_, err := finalizeWithDependencies(context.Background(), request, dependencies)
+		requireVerificationFailure(t, err)
+		if calls != 1 || afterPreFinal || afterDone {
+			t.Fatalf("pre-final failure calls/hooks = %d/%v/%v, want 1/false/false", calls, afterPreFinal, afterDone)
+		}
+		if _, err := os.Stat(filepath.Join(fixture.rootPath, "runs", secondRun+".done")); !os.IsNotExist(err) {
+			t.Fatalf("pre-final integrity failure created done: %v", err)
+		}
+		if got := fixture.count(`SELECT count(*) FROM run_finalizations`); got != 0 {
+			t.Fatalf("pre-final integrity failure persisted %d finalizations", got)
+		}
+	})
+
+	t.Run("post-publication failure is nonzero and durable", func(t *testing.T) {
+		fixture := newArchiveFixture(t)
+		_, secondRun := runManifestPair(t, fixture)
+		request := manifestFinalizeRequest(fixture, secondRun, &verifyTestLock{})
+		calls := 0
+		afterDone := false
+		dependencies := finalizeDependencies{verifyIntegrity: func(ctx context.Context, querier verificationQuerier) error {
+			calls++
+			if calls == 2 {
+				return errSyntheticCrash
+			}
+			return verifyManifestLedgerIntegrity(ctx, querier)
+		}}
+		request.AfterDone = func() error { afterDone = true; return nil }
+		_, err := finalizeWithDependencies(context.Background(), request, dependencies)
+		requireVerificationFailure(t, err)
+		if calls != 2 || !afterDone {
+			t.Fatalf("post-publication failure calls/afterDone = %d/%v, want 2/true", calls, afterDone)
+		}
+		if got := fixture.count(`SELECT count(*) FROM run_finalizations`); got != 1 {
+			t.Fatalf("post-publication integrity failure finalizations = %d, want durable row", got)
+		}
+		if _, err := os.Stat(filepath.Join(fixture.rootPath, "runs", secondRun+".done")); err != nil {
+			t.Fatalf("post-publication integrity failure lost done: %v", err)
+		}
+		if _, err := Verify(context.Background(), VerifyRequest{Root: fixture.root, ExplorationID: testExplorationID, RunID: secondRun, Mode: VerifyFinal}); err != nil {
+			t.Fatalf("durable final state should verify after injected integrity failure: %v", err)
+		}
+	})
 }

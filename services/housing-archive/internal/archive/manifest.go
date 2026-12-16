@@ -51,6 +51,17 @@ type manifestMember struct {
 // A finalized ledger row without its done marker deliberately fails every later
 // ordinary verification mode rather than being silently repaired.
 func Finalize(ctx context.Context, request FinalizeRequest) (VerifyReport, error) {
+	return finalizeWithDependencies(ctx, request, finalizeDependencies{})
+}
+
+type finalizeDependencies struct {
+	verifyIntegrity func(context.Context, verificationQuerier) error
+}
+
+func finalizeWithDependencies(ctx context.Context, request FinalizeRequest, dependencies finalizeDependencies) (VerifyReport, error) {
+	if dependencies.verifyIntegrity == nil {
+		dependencies.verifyIntegrity = verifyManifestLedgerIntegrity
+	}
 	var report VerifyReport
 	if request.Root == nil || request.DB == nil || request.DB.DB == nil || request.Lock == nil ||
 		request.ExplorationID == "" || request.RunID == "" {
@@ -104,6 +115,9 @@ func Finalize(ctx context.Context, request FinalizeRequest) (VerifyReport, error
 		if err != nil {
 			return err
 		}
+		if err := dependencies.verifyIntegrity(ctx, tx); err != nil {
+			return err
+		}
 		if request.AfterPreFinal != nil {
 			if err := request.AfterPreFinal(); err != nil {
 				return err
@@ -155,6 +169,9 @@ func Finalize(ctx context.Context, request FinalizeRequest) (VerifyReport, error
 			return report, verificationFailed()
 		}
 	}
+	if err := dependencies.verifyIntegrity(ctx, request.DB); err != nil {
+		return report, verificationFailed()
+	}
 	report, err = verifyArchive(ctx, VerifyRequest{
 		Root: request.Root, ExplorationID: request.ExplorationID, RunID: request.RunID, Mode: VerifyFinal,
 	}, request.DB)
@@ -169,12 +186,70 @@ func Finalize(ctx context.Context, request FinalizeRequest) (VerifyReport, error
 	return report, nil
 }
 
-func encodeManifest(manifest *proto.RunManifest) ([]byte, error) {
-	if manifest == nil {
-		return nil, errors.New("nil run manifest")
+// verifyManifestLedgerIntegrity runs through the caller's transaction or
+// committed ledger handle. It deliberately performs no repair or checkpoint.
+func verifyManifestLedgerIntegrity(ctx context.Context, db verificationQuerier) error {
+	if db == nil {
+		return errors.New("nil manifest ledger integrity querier")
 	}
-	encoded, err := (protojson.MarshalOptions{UseProtoNames: true}).Marshal(manifest)
+	rows, err := db.QueryContext(ctx, `PRAGMA integrity_check`)
 	if err != nil {
+		return fmt.Errorf("run manifest SQLite integrity_check: %w", err)
+	}
+	valid := false
+	for rows.Next() {
+		var result string
+		if err := rows.Scan(&result); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("read manifest SQLite integrity_check: %w", err)
+		}
+		if result != "ok" {
+			_ = rows.Close()
+			return errors.New("manifest SQLite integrity_check failed")
+		}
+		if valid {
+			_ = rows.Close()
+			return errors.New("manifest SQLite integrity_check returned multiple successful rows")
+		}
+		valid = true
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return fmt.Errorf("finish manifest SQLite integrity_check: %w", err)
+	}
+	if !valid {
+		return errors.New("manifest SQLite integrity_check returned no result")
+	}
+
+	foreignRows, err := db.QueryContext(ctx, `PRAGMA foreign_key_check`)
+	if err != nil {
+		return fmt.Errorf("run manifest SQLite foreign_key_check: %w", err)
+	}
+	if foreignRows.Next() {
+		_ = foreignRows.Close()
+		return errors.New("manifest SQLite foreign_key_check failed")
+	}
+	if err := errors.Join(foreignRows.Err(), foreignRows.Close()); err != nil {
+		return fmt.Errorf("finish manifest SQLite foreign_key_check: %w", err)
+	}
+	return nil
+}
+
+func encodeManifest(manifest *proto.RunManifest, options ...protojson.MarshalOptions) ([]byte, error) {
+	if manifest == nil || len(options) > 1 {
+		return nil, errors.New("invalid run manifest encoding options")
+	}
+	marshalOptions := protojson.MarshalOptions{UseProtoNames: true}
+	if len(options) == 1 {
+		marshalOptions = options[0]
+	}
+	encoded, err := marshalOptions.Marshal(manifest)
+	if err != nil {
+		return nil, err
+	}
+	// Protojson whitespace is not a durable encoding contract. Compact the JSON
+	// before compression so build-dependent indentation cannot change the SHA.
+	var normalized bytes.Buffer
+	if err := json.Compact(&normalized, encoded); err != nil {
 		return nil, err
 	}
 	var compressed bytes.Buffer
@@ -182,7 +257,7 @@ func encodeManifest(manifest *proto.RunManifest) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := encoder.Write(encoded); err != nil {
+	if _, err := encoder.Write(normalized.Bytes()); err != nil {
 		_ = encoder.Close()
 		return nil, err
 	}
