@@ -55,7 +55,7 @@ func (f *suggestHTTPFetcher) fetch(ctx context.Context, rawURL string) ([]byte, 
 	if err != nil {
 		return nil, "", err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	finalURL := rawURL
 	if resp.Request != nil && resp.Request.URL != nil {
 		finalURL = resp.Request.URL.String()
