@@ -69,11 +69,20 @@ func (s propertyResolveStats) String() string {
 // the rest of the crawl tier: 0 ok, 3 the source blocked us and a re-warm/back-off
 // is needed, 7 infrastructure failed before any work was done.
 func runPropertyResolve(ctx context.Context, pool *pgxpool.Pool) int {
+	return runPropertyResolveWith(ctx, pool, func(cfg propertyResolveConfig) (crawlFetcher, error) {
+		browserConfig := loadCrawlConfig()
+		browserConfig.fetchTimeout = cfg.timeout
+		return newCrawlFetcher(browserConfig)
+	})
+}
+
+// runPropertyResolveWith runs the resolver with the fetcher newFetcher builds. The rig's
+// -mode property-resolve uses the browser fetcher; the scheduled server mode uses the
+// browserless autocomplete client (crawl_suggest_http.go).
+func runPropertyResolveWith(ctx context.Context, pool *pgxpool.Pool, newFetcher func(propertyResolveConfig) (crawlFetcher, error)) int {
 	cfg := loadPropertyResolveConfig()
 
-	browserConfig := loadCrawlConfig()
-	browserConfig.fetchTimeout = cfg.timeout
-	fetcher, err := newCrawlFetcher(browserConfig)
+	fetcher, err := newFetcher(cfg)
 	if err != nil {
 		log.Printf("[property-resolve] fetcher init failed: %v", err)
 		return 7
