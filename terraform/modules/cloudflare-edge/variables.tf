@@ -53,25 +53,25 @@ variable "worker_name" {
 variable "cache_ttl_seconds" {
   description = "Default edge cache TTL in seconds for cacheable API responses"
   type        = number
-  default     = 30
+  default     = 300
 }
 
 variable "top_shorts_cache_ttl" {
-  description = "Cache TTL for top shorts / treemap / weekly report (infrequently changing, high-traffic). ASIC data changes daily, so 5min is safe."
+  description = "Cache TTL for top shorts / treemap / weekly report (infrequently changing, high-traffic). ASIC data changes daily, so 30min is safe."
   type        = number
-  default     = 300
+  default     = 1800
 }
 
 variable "stock_data_cache_ttl" {
-  description = "Cache TTL for individual stock data pages, search, director trades, dividends (3min default for balance of freshness vs origin load)"
+  description = "Cache TTL for individual stock data pages, search, director trades, dividends (15min default; underlying datasets update daily)"
   type        = number
-  default     = 180
+  default     = 900
 }
 
 variable "news_cache_ttl" {
-  description = "Cache TTL for news and announcements"
+  description = "Cache TTL for news and announcements (15min default; news ingestion runs every 4 hours)"
   type        = number
-  default     = 300
+  default     = 900
 }
 
 variable "public_daily_cache_ttl" {
