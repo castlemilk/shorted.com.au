@@ -196,6 +196,9 @@ func applyDelete(ctx context.Context, request DeleteRequest) (DeleteSummary, err
 		if err := renumberSurvivingDeleteMember(ctx, tx, affectedExplorations); err != nil {
 			return err
 		}
+		if err := insertDeleteRecovery(ctx, tx, targetID, request.Source, request.ListingID, affectedExplorations, mutation.markerRunIDs); err != nil {
+			return fmt.Errorf("persist exact target deletion recovery: %w", err)
+		}
 		return nil
 	})
 	if err != nil {
@@ -318,6 +321,9 @@ func cleanupDeleteMutation(ctx context.Context, request DeleteRequest, mutation 
 		}
 	}
 	if err := request.Verify(ctx); err != nil {
+		return summary, err
+	}
+	if err := advanceDeleteRecoveryToBrowser(ctx, request.DB, mutation.targetID, request.Source, request.ListingID); err != nil {
 		return summary, err
 	}
 	return summary, nil

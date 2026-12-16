@@ -286,7 +286,7 @@ func TestSchemaCreatesAllArchiveTables(t *testing.T) {
 		"targets", "explorations", "exploration_targets", "runs",
 		"fetch_observations", "listing_snapshots", "asking_price_observations",
 		"artifacts", "detail_observation_artifacts", "media_links", "property_relations", "target_media_state",
-		"exploration_artifacts", "byte_reservations", "run_finalizations",
+		"exploration_artifacts", "byte_reservations", "run_finalizations", "deletion_recovery",
 	}
 	for _, table := range want {
 		var got string

@@ -396,6 +396,24 @@ BEGIN
     SELECT RAISE(ABORT, 'run finalizations are immutable');
 END;
 
+-- Exact-target takedown recovery survives deletion of targets and completion
+-- markers. It is operational state for one explicit delete, not a work queue.
+CREATE TABLE IF NOT EXISTS deletion_recovery (
+    target_id TEXT NOT NULL PRIMARY KEY CHECK (length(target_id) > 0),
+    source TEXT NOT NULL CHECK (source IN ('rea', 'domain')),
+    listing_id TEXT NOT NULL CHECK (length(listing_id) > 0),
+    exploration_ids_json TEXT NOT NULL CHECK (
+        json_valid(exploration_ids_json) AND json_type(exploration_ids_json) = 'array'
+    ),
+    marker_run_ids_json TEXT NOT NULL CHECK (
+        json_valid(marker_run_ids_json) AND json_type(marker_run_ids_json) = 'array'
+    ),
+    stage TEXT NOT NULL CHECK (stage IN ('pending_archive', 'pending_browser')),
+    created_at_unix_ms INTEGER NOT NULL CHECK (created_at_unix_ms >= 0),
+    updated_at_unix_ms INTEGER NOT NULL CHECK (updated_at_unix_ms >= 0),
+    UNIQUE (source, listing_id)
+);
+
 CREATE INDEX IF NOT EXISTS runs_target ON runs(target_id);
 CREATE INDEX IF NOT EXISTS runs_exploration ON runs(exploration_id, fencing_token);
 CREATE INDEX IF NOT EXISTS fetch_observations_run ON fetch_observations(run_id, target_id);

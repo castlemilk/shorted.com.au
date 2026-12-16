@@ -3,180 +3,178 @@ package ledger
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
-	"io"
-	"os"
-	"sort"
-	"strings"
-
-	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/privatefs"
-	proto "github.com/castlemilk/shorted.com.au/services/housing-archive/internal/proto/housingarchive/v1"
-	"github.com/klauspost/compress/zstd"
-	"golang.org/x/sys/unix"
-	"google.golang.org/protobuf/encoding/protojson"
+	"time"
 )
 
 const (
-	maxDeleteManifestCompressed = 16 * 1024 * 1024
-	maxDeleteManifestDecoded    = 16 * 1024 * 1024
+	DeleteRecoveryPendingArchive = "pending_archive"
+	DeleteRecoveryPendingBrowser = "pending_browser"
 )
 
-type deleteRecoveryMarker struct {
-	runID         string
-	explorationID string
+type deleteRecoveryRecord struct {
+	targetID       string
+	explorationIDs []string
+	markerRunIDs   []string
+	stage          string
 }
 
-// recoverDelete reconstructs an interrupted takedown from the durable manifest
-// target membership. A missing target without an exact matching manifest is not
-// a successful no-op: there is no evidence that deletion ever began.
+// insertDeleteRecovery runs in the exact target deletion transaction. The row
+// deliberately has no target FK: it must survive the target and every marker.
+func insertDeleteRecovery(ctx context.Context, tx *sql.Tx, targetID, source, listingID string, explorationIDs, markerRunIDs []string) error {
+	explorations, err := encodeDeleteRecoveryIDs(explorationIDs)
+	if err != nil {
+		return err
+	}
+	markers, err := encodeDeleteRecoveryIDs(markerRunIDs)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC().UnixMilli()
+	_, err = tx.ExecContext(ctx, `INSERT INTO deletion_recovery (
+		target_id, source, listing_id, exploration_ids_json, marker_run_ids_json,
+		stage, created_at_unix_ms, updated_at_unix_ms
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, targetID, source, listingID, explorations, markers,
+		DeleteRecoveryPendingArchive, now, now)
+	return err
+}
+
+func encodeDeleteRecoveryIDs(identifiers []string) (string, error) {
+	if identifiers == nil {
+		identifiers = []string{}
+	}
+	encoded, err := json.Marshal(identifiers)
+	return string(encoded), err
+}
+
+// recoverDelete uses only the exact durable recovery row. Manifests may be
+// absent or already removed; a missing target without this row is not found.
 func recoverDelete(ctx context.Context, request DeleteRequest) (DeleteSummary, error) {
-	markers, err := findDeleteRecoveryMarkers(request.Root, request.Source, request.ListingID)
+	recovery, found, err := loadDeleteRecovery(ctx, request.DB, request.Source, request.ListingID)
 	if err != nil {
 		return DeleteSummary{}, err
 	}
-	if len(markers) == 0 {
+	if !found {
 		return DeleteSummary{}, ErrDeleteTargetNotFound
 	}
-	mutation := deleteMutation{}
-	explorations := make(map[string]struct{})
-	for _, marker := range markers {
-		mutation.markerRunIDs = append(mutation.markerRunIDs, marker.runID)
-		explorations[marker.explorationID] = struct{}{}
-	}
-	for explorationID := range explorations {
-		mutation.explorationIDs = append(mutation.explorationIDs, explorationID)
-	}
-	sort.Strings(mutation.explorationIDs)
-	if err := request.DB.Checkpoint(ctx); err != nil {
-		return DeleteSummary{}, err
-	}
-	// The relational deletion and observation counts committed before the crash;
-	// this invocation reports the one recovered target and cleanup performed now.
-	return cleanupDeleteMutation(ctx, request, mutation, DeleteSummary{Targets: 1}, true)
-}
-
-func findDeleteRecoveryMarkers(root *privatefs.Root, source, listingID string) ([]deleteRecoveryMarker, error) {
-	directory, err := openDeleteManifestDirectory(root)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = directory.Close() }()
-	entries, err := directory.ReadDir(-1)
-	if err != nil {
-		return nil, err
-	}
-	var markers []deleteRecoveryMarker
-	for _, entry := range entries {
-		name := entry.Name()
-		if !strings.HasSuffix(name, ".protojson.zst") {
-			continue
+	switch recovery.stage {
+	case DeleteRecoveryPendingBrowser:
+		if err := request.Verify(ctx); err != nil {
+			return DeleteSummary{}, err
 		}
-		runID := strings.TrimSuffix(name, ".protojson.zst")
-		if !validDeleteRunID(runID) {
-			return nil, errors.New("unsafe recovery manifest identity")
+		// The app invokes the dedicated browser purge next. The recovery row is
+		// removed only by CompleteDeleteRecovery after that purge succeeds.
+		return DeleteSummary{Targets: 1}, nil
+	case DeleteRecoveryPendingArchive:
+		mutation := deleteMutation{
+			targetID: recovery.targetID, explorationIDs: recovery.explorationIDs, markerRunIDs: recovery.markerRunIDs,
 		}
-		manifest, err := readDeleteRecoveryManifest(directory, name)
-		if err != nil {
-			return nil, err
+		if err := request.DB.Checkpoint(ctx); err != nil {
+			return DeleteSummary{}, err
 		}
-		if manifest.GetRunId() != runID || manifest.GetExplorationId() == "" {
-			return nil, errors.New("recovery manifest identity mismatch")
-		}
-		matched := false
-		for _, target := range manifest.GetTargets() {
-			if target.GetListingId() == listingID && deleteManifestSource(target.GetSource()) == source {
-				matched = true
-				break
-			}
-		}
-		if matched {
-			markers = append(markers, deleteRecoveryMarker{runID: runID, explorationID: manifest.GetExplorationId()})
-		}
-	}
-	sort.Slice(markers, func(i, j int) bool { return markers[i].runID < markers[j].runID })
-	return markers, nil
-}
-
-func deleteManifestSource(source proto.Source) string {
-	switch source {
-	case proto.Source_SOURCE_REA:
-		return "rea"
-	case proto.Source_SOURCE_DOMAIN:
-		return "domain"
+		return cleanupDeleteMutation(ctx, request, mutation, DeleteSummary{Targets: 1}, true)
 	default:
-		return ""
+		return DeleteSummary{}, errors.New("invalid deletion recovery stage")
 	}
 }
 
-func openDeleteManifestDirectory(root *privatefs.Root) (*os.File, error) {
-	parent, err := root.Duplicate()
+func loadDeleteRecovery(ctx context.Context, db deleteQuerier, source, listingID string) (deleteRecoveryRecord, bool, error) {
+	var record deleteRecoveryRecord
+	var explorations, markers string
+	err := db.QueryRowContext(ctx, `SELECT target_id, exploration_ids_json, marker_run_ids_json, stage
+		FROM deletion_recovery WHERE source = ? AND listing_id = ?`, source, listingID).
+		Scan(&record.targetID, &explorations, &markers, &record.stage)
+	if errors.Is(err, sql.ErrNoRows) {
+		return deleteRecoveryRecord{}, false, nil
+	}
 	if err != nil {
-		return nil, err
+		return deleteRecoveryRecord{}, false, err
 	}
-	defer func() { _ = parent.Close() }()
-	var stat unix.Stat_t
-	if err := unix.Fstatat(int(parent.Fd()), "manifests", &stat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-		return nil, err
+	if record.targetID == "" {
+		return deleteRecoveryRecord{}, false, errors.New("invalid deletion recovery target")
 	}
-	if !deletePrivateStat(&stat, unix.S_IFDIR, 0o700) {
-		return nil, errors.New("unsafe recovery manifest directory")
+	if err := json.Unmarshal([]byte(explorations), &record.explorationIDs); err != nil {
+		return deleteRecoveryRecord{}, false, err
 	}
-	fd, err := unix.Openat(int(parent.Fd()), "manifests", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return nil, err
+	if err := json.Unmarshal([]byte(markers), &record.markerRunIDs); err != nil {
+		return deleteRecoveryRecord{}, false, err
 	}
-	directory := os.NewFile(uintptr(fd), "manifests")
-	if directory == nil {
-		_ = unix.Close(fd)
-		return nil, errors.New("wrap recovery manifest directory")
+	for _, runID := range record.markerRunIDs {
+		if !validDeleteRunID(runID) {
+			return deleteRecoveryRecord{}, false, errors.New("unsafe deletion recovery marker")
+		}
 	}
-	var opened unix.Stat_t
-	if err := unix.Fstat(fd, &opened); err != nil || !deletePrivateStat(&opened, unix.S_IFDIR, 0o700) || opened.Dev != stat.Dev || opened.Ino != stat.Ino {
-		_ = directory.Close()
-		return nil, errors.New("recovery manifest directory changed during open")
-	}
-	return directory, nil
+	return record, true, nil
 }
 
-func readDeleteRecoveryManifest(directory *os.File, name string) (*proto.RunManifest, error) {
-	var before unix.Stat_t
-	if err := unix.Fstatat(int(directory.Fd()), name, &before, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-		return nil, err
-	}
-	if !deletePrivateStat(&before, unix.S_IFREG, 0o600) || before.Size > maxDeleteManifestCompressed {
-		return nil, errors.New("unsafe recovery manifest file")
-	}
-	fd, err := unix.Openat(int(directory.Fd()), name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+func advanceDeleteRecoveryToBrowser(ctx context.Context, db *DB, targetID, source, listingID string) error {
+	err := db.WriteTx(ctx, func(tx *sql.Tx) error {
+		if err := checkDeleteExclusion(ctx, tx); err != nil {
+			return err
+		}
+		result, err := tx.ExecContext(ctx, `UPDATE deletion_recovery SET stage = ?, updated_at_unix_ms = ?
+			WHERE target_id = ? AND source = ? AND listing_id = ? AND stage = ?`,
+			DeleteRecoveryPendingBrowser, time.Now().UTC().UnixMilli(), targetID, source, listingID, DeleteRecoveryPendingArchive)
+		if err != nil {
+			return err
+		}
+		if changed, err := result.RowsAffected(); err != nil || changed != 1 {
+			return errors.New("deletion recovery archive stage changed unexpectedly")
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	file := os.NewFile(uintptr(fd), name)
-	if file == nil {
-		_ = unix.Close(fd)
-		return nil, errors.New("wrap recovery manifest")
+	return db.Checkpoint(ctx)
+}
+
+// CompleteDeleteRecovery runs only after dedicated browser cleanup succeeds.
+// Partial archive verification and fenced row deletion precede lock release.
+func CompleteDeleteRecovery(ctx context.Context, db *DB, lock DeleteExclusion, source, listingID string, verify func(context.Context) error) (resultErr error) {
+	if db == nil || db.DB == nil || lock == nil || verify == nil ||
+		(source != "rea" && source != "domain") || listingID == "" {
+		return errors.New("invalid deletion recovery completion")
 	}
-	defer func() { _ = file.Close() }()
-	var opened unix.Stat_t
-	if err := unix.Fstat(fd, &opened); err != nil || !deletePrivateStat(&opened, unix.S_IFREG, 0o600) || opened.Dev != before.Dev || opened.Ino != before.Ino {
-		return nil, errors.New("recovery manifest changed during open")
+	if err := lock.Acquire(ctx); err != nil {
+		return err
 	}
-	decoder, err := zstd.NewReader(file)
+	owned := true
+	defer func() {
+		if owned {
+			resultErr = errors.Join(resultErr, lock.Release())
+		}
+	}()
+	if err := verify(ctx); err != nil {
+		return err
+	}
+	err := db.WriteTx(ctx, func(tx *sql.Tx) error {
+		if err := checkDeleteExclusion(ctx, tx); err != nil {
+			return err
+		}
+		result, err := tx.ExecContext(ctx, `DELETE FROM deletion_recovery
+			WHERE source = ? AND listing_id = ? AND stage = ?`, source, listingID, DeleteRecoveryPendingBrowser)
+		if err != nil {
+			return err
+		}
+		if changed, err := result.RowsAffected(); err != nil || changed != 1 {
+			return errors.New("pending browser recovery was not completed")
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	encoded, readErr := io.ReadAll(io.LimitReader(decoder, maxDeleteManifestDecoded+1))
-	decoder.Close()
-	if readErr != nil || len(encoded) > maxDeleteManifestDecoded {
-		return nil, errors.New("invalid recovery manifest stream")
+	if err := db.Checkpoint(ctx); err != nil {
+		return err
 	}
-	manifest := &proto.RunManifest{}
-	if err := protojson.Unmarshal(encoded, manifest); err != nil {
-		return nil, err
+	if err := lock.Release(); err != nil {
+		owned = false
+		return err
 	}
-	return manifest, nil
+	owned = false
+	return nil
 }
 
 func unreferencedDeleteArtifactIDs(ctx context.Context, tx *sql.Tx) ([]string, error) {

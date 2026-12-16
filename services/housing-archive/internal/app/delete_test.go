@@ -163,6 +163,70 @@ func TestDeleteCLIUsesConcreteArchiveAndPurgeDependencies(t *testing.T) {
 	}
 }
 
+func TestDeleteCLIBrowserFailureRetriesPendingBrowserWithoutManifest(t *testing.T) {
+	root, db := newAppDeleteCLIFixture(t)
+	purgeFactoryCalls := 0
+	purgeCalls := 0
+	dependencies := deleteDependencies{
+		openRoot:    func() (*privatefs.Root, error) { return root, nil },
+		openLedger:  func(*privatefs.Root) (*ledger.DB, error) { return db, nil },
+		closeRoot:   func(*privatefs.Root) error { return nil },
+		closeLedger: func(*ledger.DB) error { return nil },
+		newLock:     func() ledger.DeleteExclusion { return &appDeleteCLILock{} },
+		newPurge: func() dedicatedPurgeFunc {
+			purgeFactoryCalls++
+			return func(context.Context, browser.DedicatedPurgeRequest) (browser.DedicatedPurgeSummary, error) {
+				purgeCalls++
+				if purgeCalls == 1 {
+					return browser.DedicatedPurgeSummary{}, errors.New("synthetic browser purge failure")
+				}
+				return browser.DedicatedPurgeSummary{}, nil
+			}
+		},
+	}
+	args := []string{"delete", "--source", "rea", "--listing-id", "synthetic-cli-listing", "--apply"}
+	run := func() (int, string) {
+		var output bytes.Buffer
+		code := Run(context.Background(), args, Dependencies{
+			Delete: func(ctx context.Context, request DeleteRequest) (DeleteSummary, error) {
+				return newDeleteWithDependencies(ctx, request, dependencies)
+			},
+			Writer: &output,
+		})
+		return code, output.String()
+	}
+
+	if code, output := run(); code != 1 || output != "class=operation_failed\n" {
+		t.Fatalf("first browser failure = code %d output %q", code, output)
+	}
+	var stage string
+	if err := db.QueryRow(`SELECT stage FROM deletion_recovery WHERE source = 'rea' AND listing_id = 'synthetic-cli-listing'`).Scan(&stage); err != nil {
+		t.Fatal(err)
+	}
+	if stage != "pending_browser" {
+		t.Fatalf("stage after browser failure = %q, want pending_browser", stage)
+	}
+	if code, output := run(); code != 0 || output != "targets=1 observations=0 artifacts=0\n" {
+		t.Fatalf("browser retry = code %d output %q", code, output)
+	}
+	if purgeFactoryCalls != 2 || purgeCalls != 2 {
+		t.Fatalf("purge factory/calls after retry = %d/%d, want 2/2", purgeFactoryCalls, purgeCalls)
+	}
+	var recoveryRows int
+	if err := db.QueryRow(`SELECT count(*) FROM deletion_recovery`).Scan(&recoveryRows); err != nil {
+		t.Fatal(err)
+	}
+	if recoveryRows != 0 {
+		t.Fatalf("recovery rows after browser retry = %d, want zero", recoveryRows)
+	}
+	if code, output := run(); code != 1 || output != "class=operation_failed\n" {
+		t.Fatalf("fully completed repeated delete = code %d output %q", code, output)
+	}
+	if purgeFactoryCalls != 2 || purgeCalls != 2 {
+		t.Fatalf("not-found triggered broad purge: factory/calls %d/%d", purgeFactoryCalls, purgeCalls)
+	}
+}
+
 type appDeleteCLILock struct{ acquired bool }
 
 func (lock *appDeleteCLILock) Acquire(context.Context) error { lock.acquired = true; return nil }

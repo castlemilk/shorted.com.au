@@ -278,6 +278,12 @@ func TestTakedownCrashRetryRecoversPersistedCleanup(t *testing.T) {
 					t.Fatalf("partial verification after retry recovery: %v", err)
 				}
 				assertDeleteSecureCheckpoint(t, fixture)
+				if err := ledger.CompleteDeleteRecovery(context.Background(), fixture.db, &deleteTestLock{}, contributor.source, contributor.listingID, func(ctx context.Context) error {
+					_, err := archive.Verify(ctx, archive.VerifyRequest{Root: fixture.root, ExplorationID: deleteExplorationID, Mode: archive.VerifyPartial})
+					return err
+				}); err != nil {
+					t.Fatalf("complete recovered browser stage: %v", err)
+				}
 
 				_, err = ledger.Delete(context.Background(), ledger.DeleteRequest{
 					Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: contributor.source, ListingID: contributor.listingID, Apply: true,
@@ -288,6 +294,120 @@ func TestTakedownCrashRetryRecoversPersistedCleanup(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestTakedownUnfinalizedCrashRetryUsesDurableRecoveryWithoutManifest(t *testing.T) {
+	for _, boundary := range []string{"sqlite-commit", "object-unlink"} {
+		t.Run(boundary, func(t *testing.T) {
+			fixture := newUnfinalizedDeleteFixture(t)
+			boom := errors.New("synthetic unfinalized interruption")
+			request := ledger.DeleteRequest{
+				Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: "rea", ListingID: "synthetic-rea-listing", Apply: true,
+				Verify: func(context.Context) error { return nil },
+			}
+			if boundary == "sqlite-commit" {
+				request.AfterSQLiteCommit = func() error { return boom }
+			} else {
+				request.AfterObjectUnlink = func() error { return boom }
+			}
+			if _, err := ledger.Delete(context.Background(), request); !errors.Is(err, boom) {
+				t.Fatalf("unfinalized interruption = %v, want boundary", err)
+			}
+			if stage := deleteRecoveryStage(t, fixture); stage != "pending_archive" {
+				t.Fatalf("recovery stage after crash = %q, want pending_archive", stage)
+			}
+			if _, err := os.Lstat(filepath.Join(fixture.rootPath, "manifests", deleteDomainRunID+".protojson.zst")); !os.IsNotExist(err) {
+				t.Fatalf("unfinalized fixture unexpectedly has a manifest: %v", err)
+			}
+
+			summary, err := ledger.Delete(context.Background(), ledger.DeleteRequest{
+				Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: "rea", ListingID: "synthetic-rea-listing", Apply: true,
+				Verify: func(ctx context.Context) error {
+					_, err := archive.Verify(ctx, archive.VerifyRequest{Root: fixture.root, ExplorationID: deleteExplorationID, Mode: archive.VerifyPartial})
+					return err
+				},
+			})
+			if err != nil {
+				t.Fatalf("manifest-independent retry: %v", err)
+			}
+			if summary.Targets != 1 || summary.Artifacts != map[string]int{"sqlite-commit": 1, "object-unlink": 0}[boundary] {
+				t.Fatalf("unfinalized retry summary = %+v", summary)
+			}
+			if stage := deleteRecoveryStage(t, fixture); stage != "pending_browser" {
+				t.Fatalf("recovery stage after archive retry = %q, want pending_browser", stage)
+			}
+			assertDeleteObjectPresent(t, fixture, "shared", true)
+			assertDeleteObjectPresent(t, fixture, "domain", true)
+			assertDeleteObjectPresent(t, fixture, "rea", false)
+			if _, err := archive.Verify(context.Background(), archive.VerifyRequest{Root: fixture.root, ExplorationID: deleteExplorationID, Mode: archive.VerifyPartial}); err != nil {
+				t.Fatalf("partial verification after unfinalized retry: %v", err)
+			}
+
+			if err := ledger.CompleteDeleteRecovery(context.Background(), fixture.db, &deleteTestLock{}, "rea", "synthetic-rea-listing", func(ctx context.Context) error {
+				_, err := archive.Verify(ctx, archive.VerifyRequest{Root: fixture.root, ExplorationID: deleteExplorationID, Mode: archive.VerifyPartial})
+				return err
+			}); err != nil {
+				t.Fatalf("complete browser recovery: %v", err)
+			}
+			if got := fixture.count(`SELECT count(*) FROM deletion_recovery`); got != 0 {
+				t.Fatalf("completed recovery rows = %d, want zero", got)
+			}
+			_, err = ledger.Delete(context.Background(), ledger.DeleteRequest{
+				Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: "rea", ListingID: "synthetic-rea-listing", Apply: true,
+				Verify: func(context.Context) error { return nil },
+			})
+			if !errors.Is(err, ledger.ErrDeleteTargetNotFound) {
+				t.Fatalf("repeated fully completed delete = %v, want not-found", err)
+			}
+		})
+	}
+}
+
+func TestDeleteRecoveryStaleFenceCannotAdvanceOrDelete(t *testing.T) {
+	fixture := newDeleteFixture(t)
+	boom := errors.New("leave pending archive")
+	if _, err := ledger.Delete(context.Background(), ledger.DeleteRequest{
+		Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: "rea", ListingID: "synthetic-rea-listing", Apply: true,
+		Verify: func(context.Context) error { return nil }, AfterSQLiteCommit: func() error { return boom },
+	}); !errors.Is(err, boom) {
+		t.Fatalf("initial crash = %v", err)
+	}
+	if _, err := fixture.db.Exec(`UPDATE explorations SET fencing_revision = 0 WHERE exploration_id = ?`, deleteExplorationID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ledger.Delete(context.Background(), ledger.DeleteRequest{
+		Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: "rea", ListingID: "synthetic-rea-listing", Apply: true,
+		Verify: func(context.Context) error { return nil },
+	}); !errors.Is(err, ledger.ErrFenced) {
+		t.Fatalf("stale recovery retry = %v, want ErrFenced", err)
+	}
+	if stage := deleteRecoveryStage(t, fixture); stage != "pending_archive" {
+		t.Fatalf("stale fence advanced recovery to %q", stage)
+	}
+	if _, err := fixture.db.Exec(`UPDATE explorations SET fencing_revision = 2 WHERE exploration_id = ?`, deleteExplorationID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ledger.Delete(context.Background(), ledger.DeleteRequest{
+		Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: "rea", ListingID: "synthetic-rea-listing", Apply: true,
+		Verify: func(ctx context.Context) error {
+			_, err := archive.Verify(ctx, archive.VerifyRequest{Root: fixture.root, ExplorationID: deleteExplorationID, Mode: archive.VerifyPartial})
+			return err
+		},
+	}); err != nil {
+		t.Fatalf("fenced retry after revision repair: %v", err)
+	}
+	if stage := deleteRecoveryStage(t, fixture); stage != "pending_browser" {
+		t.Fatalf("archive retry stage = %q", stage)
+	}
+	if _, err := fixture.db.Exec(`UPDATE explorations SET fencing_revision = 0 WHERE exploration_id = ?`, deleteExplorationID); err != nil {
+		t.Fatal(err)
+	}
+	if err := ledger.CompleteDeleteRecovery(context.Background(), fixture.db, &deleteTestLock{}, "rea", "synthetic-rea-listing", func(context.Context) error { return nil }); !errors.Is(err, ledger.ErrFenced) {
+		t.Fatalf("stale browser completion = %v, want ErrFenced", err)
+	}
+	if stage := deleteRecoveryStage(t, fixture); stage != "pending_browser" {
+		t.Fatalf("stale fence deleted or advanced browser recovery to %q", stage)
 	}
 }
 
@@ -331,6 +451,9 @@ func TestDeleteRejectsStaleFenceBeforeMutation(t *testing.T) {
 	}
 	if got := fixture.count(`SELECT count(*) FROM run_finalizations`); got != 1 {
 		t.Fatalf("stale-fence finalizations = %d, want unchanged 1", got)
+	}
+	if got := fixture.count(`SELECT count(*) FROM deletion_recovery`); got != 0 {
+		t.Fatalf("stale-fence recovery rows = %d, want unchanged zero", got)
 	}
 	for _, key := range []string{"shared", "rea", "domain"} {
 		assertDeleteObjectPresent(t, fixture, key, true)
@@ -586,6 +709,35 @@ func assertDeleteSecureCheckpoint(t *testing.T, fixture *deleteFixture) {
 	}
 	// This test proves SQLite secure-delete and WAL truncation only. It makes no
 	// APFS physical-erasure claim.
+}
+
+func newUnfinalizedDeleteFixture(t *testing.T) *deleteFixture {
+	t.Helper()
+	fixture := newDeleteFixture(t)
+	if _, err := fixture.db.Exec(`DELETE FROM run_finalizations`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Exec(`UPDATE explorations SET completion_revision = 0`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Exec(`UPDATE runs SET completion_revision = 0`); err != nil {
+		t.Fatal(err)
+	}
+	for _, relative := range []string{"manifests/" + deleteDomainRunID + ".protojson.zst", "runs/" + deleteDomainRunID + ".done"} {
+		if err := os.Remove(filepath.Join(fixture.rootPath, filepath.FromSlash(relative))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return fixture
+}
+
+func deleteRecoveryStage(t *testing.T, fixture *deleteFixture) string {
+	t.Helper()
+	var stage string
+	if err := fixture.db.QueryRow(`SELECT stage FROM deletion_recovery WHERE source = 'rea' AND listing_id = 'synthetic-rea-listing'`).Scan(&stage); err != nil {
+		t.Fatal(err)
+	}
+	return stage
 }
 
 func readDeleteMarker(t *testing.T, fixture *deleteFixture, relative string) []byte {

@@ -97,6 +97,12 @@ func newDeleteWithDependencies(ctx context.Context, request DeleteRequest, depen
 	})
 	if err != nil {
 		// Archive takedown is already durable and is deliberately not restored.
+		// pending_browser remains so the next exact CLI retry purges again.
+		return summary, err
+	}
+	if err := ledger.CompleteDeleteRecovery(ctx, db, dependencies.newLock(), request.Source, request.ListingID, func(ctx context.Context) error {
+		return verifyDeleteExplorations(ctx, root, db)
+	}); err != nil {
 		return summary, err
 	}
 	return summary, nil
