@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -20,12 +19,13 @@ const (
 	// attributable to the parser that observed them.
 	ParserVersion = "housing-archive-extract-v1"
 
-	maxDetailBytes = 10 * 1024 * 1024
-	maxJSONDepth   = 40
-	maxJSONNodes   = 100000
-	maxDOMNodes    = 100000
-	maxScripts     = 256
-	maxJSONBlobs   = 512
+	maxDetailBytes  = 10 * 1024 * 1024
+	maxJSONDepth    = 40
+	maxJSONNodes    = 100000
+	maxDOMNodes     = 100000
+	maxScripts      = 256
+	maxJSONBlobs    = 512
+	maxJSONScanWork = 4 * maxDetailBytes
 )
 
 var (
@@ -145,14 +145,14 @@ func selectDetailCandidate(body []byte, source proto.Source, listingID string) (
 		return listingCandidate{}, err
 	}
 	var found documentCandidates
-	blobCount := 0
+	scanner := jsonScanner{workRemaining: maxJSONScanWork}
 	for _, script := range scripts {
 		context := scriptSource(script)
-		for _, blob := range jsonBlobs(script.text) {
-			blobCount++
-			if blobCount > maxJSONBlobs {
-				return listingCandidate{}, ErrDocumentTooComplex
-			}
+		blobs, err := scanner.jsonBlobs(script.text)
+		if err != nil {
+			return listingCandidate{}, err
+		}
+		for _, blob := range blobs {
 			value, err := decodeJSON(blob)
 			if err != nil {
 				continue
@@ -328,34 +328,100 @@ func lowerKeys(object map[string]any) (map[string]any, bool) {
 	return lowered, collision
 }
 
-var assignmentOpenPattern = regexp.MustCompile(`=\s*[\{\[]`)
+// jsonScanner shares one work budget between assignment enumeration and every
+// balanced-JSON scan. Incomplete candidates therefore cannot restart an
+// unbounded scan-to-end for each assignment in the same script.
+type jsonScanner struct {
+	workRemaining int
+	blobCount     int
+}
 
-func jsonBlobs(text string) []string {
+func (scanner *jsonScanner) consume(work int) error {
+	if work > scanner.workRemaining {
+		return ErrDocumentTooComplex
+	}
+	scanner.workRemaining -= work
+	return nil
+}
+
+func (scanner *jsonScanner) appendBlob(blobs []string, blob string) ([]string, error) {
+	if scanner.blobCount >= maxJSONBlobs {
+		return nil, ErrDocumentTooComplex
+	}
+	scanner.blobCount++
+	return append(blobs, blob), nil
+}
+
+func (scanner *jsonScanner) jsonBlobs(text string) ([]string, error) {
 	var blobs []string
 	trimmed := strings.TrimSpace(text)
 	if len(trimmed) > 0 && (trimmed[0] == '{' || trimmed[0] == '[') {
-		if blob, ok := balancedJSON(trimmed, 0); ok {
-			blobs = append(blobs, blob)
+		blob, _, ok, err := scanner.balancedJSON(trimmed, 0)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			blobs, err = scanner.appendBlob(blobs, blob)
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
-	for _, location := range assignmentOpenPattern.FindAllStringIndex(text, -1) {
-		if blob, ok := balancedJSON(text, location[1]-1); ok {
-			blobs = append(blobs, blob)
+	for index := 0; index < len(text); index++ {
+		if err := scanner.consume(1); err != nil {
+			return nil, err
+		}
+		if text[index] != '=' {
+			continue
+		}
+		open := index + 1
+		for open < len(text) && jsonWhitespace(text[open]) {
+			if err := scanner.consume(1); err != nil {
+				return nil, err
+			}
+			open++
+		}
+		if open >= len(text) || (text[open] != '{' && text[open] != '[') {
+			continue
+		}
+		blob, end, ok, err := scanner.balancedJSON(text, open)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			blobs, err = scanner.appendBlob(blobs, blob)
+			if err != nil {
+				return nil, err
+			}
+			index = end
 		}
 	}
-	return blobs
+	return blobs, nil
+}
+
+func jsonWhitespace(character byte) bool {
+	switch character {
+	case ' ', '\t', '\r', '\n':
+		return true
+	default:
+		return false
+	}
 }
 
 // balancedJSON understands nested mixed object/array containers and ignores
-// brackets inside quoted strings. It never executes script text.
-func balancedJSON(text string, start int) (string, bool) {
+// brackets inside quoted strings. It never executes script text. Every scanned
+// byte is charged to the same document-local budget as assignment enumeration.
+func (scanner *jsonScanner) balancedJSON(text string, start int) (blob string, end int, ok bool, err error) {
 	if start < 0 || start >= len(text) || (text[start] != '{' && text[start] != '[') {
-		return "", false
+		return "", start, false, nil
 	}
 	stack := make([]byte, 0, 16)
 	inString := false
 	escaped := false
 	for index := start; index < len(text); index++ {
+		if err := scanner.consume(1); err != nil {
+			return "", index, false, err
+		}
 		character := text[index]
 		if inString {
 			switch {
@@ -377,13 +443,13 @@ func balancedJSON(text string, start int) (string, bool) {
 			stack = append(stack, ']')
 		case '}', ']':
 			if len(stack) == 0 || stack[len(stack)-1] != character {
-				return "", false
+				return "", index, false, nil
 			}
 			stack = stack[:len(stack)-1]
 			if len(stack) == 0 {
-				return text[start : index+1], true
+				return text[start : index+1], index, true, nil
 			}
 		}
 	}
-	return "", false
+	return "", len(text), false, nil
 }

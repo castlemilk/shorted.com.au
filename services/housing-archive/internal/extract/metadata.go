@@ -252,14 +252,17 @@ func firstCoordinate(scopes []metadataScope, latitude bool) *float64 {
 }
 
 func harvestListingPK(root map[string]any, seeded *int64) (*int64, error) {
+	if seeded != nil && *seeded < 0 {
+		return nil, ErrIdentityMismatch
+	}
 	var embedded *int64
 	for _, key := range []string{"listingpk", "listing_pk"} {
 		if value, present := root[key]; present {
-			number, ok := finiteNumber(value)
-			if ok && number >= 0 && number <= math.MaxInt64 && math.Trunc(number) == number {
-				converted := int64(number)
-				embedded = &converted
+			converted, err := parseListingPK(value)
+			if err != nil {
+				return nil, err
 			}
+			embedded = &converted
 			break
 		}
 	}
@@ -271,6 +274,23 @@ func harvestListingPK(root map[string]any, seeded *int64) (*int64, error) {
 		return &converted, nil
 	}
 	return embedded, nil
+}
+
+func parseListingPK(value any) (int64, error) {
+	var text string
+	switch typed := value.(type) {
+	case json.Number:
+		text = typed.String()
+	case string:
+		text = strings.TrimSpace(typed)
+	default:
+		return 0, ErrIdentityMismatch
+	}
+	converted, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || converted < 0 {
+		return 0, ErrIdentityMismatch
+	}
+	return converted, nil
 }
 
 func harvestRelations(root map[string]any, target *proto.ArchiveTarget, snapshotID string) []*proto.PropertyRelation {

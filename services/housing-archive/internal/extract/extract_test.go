@@ -418,6 +418,94 @@ func TestRelationIgnoresAgencyProfile(t *testing.T) {
 	}
 }
 
+func TestExtractListingPKExactIntegers(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		value json.Number
+		want  int64
+	}{
+		{name: "above float53 precision", value: json.Number("9007199254740993"), want: 9007199254740993},
+		{name: "maximum int64", value: json.Number("9223372036854775807"), want: 9223372036854775807},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			detail, err := parseREAWithListingPK(t, test.value, nil)
+			if err != nil {
+				t.Fatalf("ParseDetail() error = %v", err)
+			}
+			if detail.Snapshot.ListingPk == nil || detail.Snapshot.GetListingPk() != test.want {
+				t.Fatalf("listing PK = %v, want exact %d", detail.Snapshot.ListingPk, test.want)
+			}
+		})
+	}
+}
+
+func TestExtractListingPKSeededAgreement(t *testing.T) {
+	t.Run("exact match", func(t *testing.T) {
+		seeded := int64(9007199254740993)
+		detail, err := parseREAWithListingPK(t, json.Number("9007199254740993"), &seeded)
+		if err != nil {
+			t.Fatalf("ParseDetail() error = %v", err)
+		}
+		if detail.Snapshot.GetListingPk() != seeded {
+			t.Fatalf("listing PK = %d, want seeded exact %d", detail.Snapshot.GetListingPk(), seeded)
+		}
+	})
+	t.Run("float-rounded mismatch remains a mismatch", func(t *testing.T) {
+		seeded := int64(9007199254740992)
+		_, err := parseREAWithListingPK(t, json.Number("9007199254740993"), &seeded)
+		if !errors.Is(err, ErrIdentityMismatch) {
+			t.Fatalf("error = %v, want ErrIdentityMismatch", err)
+		}
+	})
+	t.Run("negative seed is rejected", func(t *testing.T) {
+		listing := readREAFixture(t)
+		delete(listing, "listingPk")
+		seeded := int64(-1)
+		target, observation := testTargetAndObservation(proto.Source_SOURCE_REA)
+		target.ListingPk = &seeded
+		_, err := ParseDetail(target, observation, []byte(reaHTML(t, listing)))
+		if !errors.Is(err, ErrIdentityMismatch) {
+			t.Fatalf("error = %v, want closed ErrIdentityMismatch", err)
+		}
+	})
+}
+
+func TestExtractListingPKRejectsInvalidClosed(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		value any
+	}{
+		{name: "out of range", value: json.Number("9223372036854775808")},
+		{name: "negative out of range", value: json.Number("-9223372036854775809")},
+		{name: "negative", value: json.Number("-1")},
+		{name: "fractional", value: json.Number("1.5")},
+		{name: "invalid", value: "not-an-integer"},
+		{name: "empty", value: ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := parseREAWithListingPK(t, test.value, nil)
+			if !errors.Is(err, ErrIdentityMismatch) {
+				t.Fatalf("error = %v, want closed ErrIdentityMismatch", err)
+			}
+		})
+	}
+}
+
+func TestExtractIncompleteAssignmentsHaveBoundedWork(t *testing.T) {
+	prefix := "<html><body><script>"
+	suffix := "</script></body></html>"
+	repetitions := (maxDetailBytes - len(prefix) - len(suffix) - 64) / len("x={")
+	body := prefix + strings.Repeat("x={", repetitions) + suffix
+	if len(body) < maxDetailBytes-1024 || len(body) > maxDetailBytes {
+		t.Fatalf("adversarial body size = %d, want near %d", len(body), maxDetailBytes)
+	}
+	target, observation := testTargetAndObservation(proto.Source_SOURCE_REA)
+	_, err := ParseDetail(target, observation, []byte(body))
+	if !errors.Is(err, ErrDocumentTooComplex) {
+		t.Fatalf("error = %v, want bounded ErrDocumentTooComplex", err)
+	}
+}
+
 func TestExtractDocumentDepthAndNodeCaps(t *testing.T) {
 	t.Run("depth", func(t *testing.T) {
 		root := readDomainFixture(t)
@@ -535,6 +623,15 @@ func parseDomain(listing map[string]any) (Detail, error) {
 	}
 	html := `<html><body><script id="__NEXT_DATA__" type="application/json">` + string(body) + `</script></body></html>`
 	return ParseDetail(target, observation, []byte(html))
+}
+
+func parseREAWithListingPK(t *testing.T, embedded any, seeded *int64) (Detail, error) {
+	t.Helper()
+	listing := readREAFixture(t)
+	listing["listingPk"] = embedded
+	target, observation := testTargetAndObservation(proto.Source_SOURCE_REA)
+	target.ListingPk = seeded
+	return ParseDetail(target, observation, []byte(reaHTML(t, listing)))
 }
 
 func testTargetAndObservation(source proto.Source) (*proto.ArchiveTarget, *proto.FetchObservation) {
