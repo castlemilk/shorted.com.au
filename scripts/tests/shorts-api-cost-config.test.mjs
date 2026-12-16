@@ -8,7 +8,7 @@ const modulePath = new URL(
 );
 const source = readFileSync(modulePath, "utf8");
 
-test("shorts API serves 32 concurrent I/O-bound requests on one vCPU", () => {
+test("shorts API serves 80 concurrent I/O-bound requests on one vCPU", () => {
   const cpu = source.match(/^\s*cpu\s*=\s*"([^"]+)"/m)?.[1];
   const concurrency = source.match(
     /^\s*max_instance_request_concurrency\s*=\s*(\d+)/m,
@@ -16,7 +16,7 @@ test("shorts API serves 32 concurrent I/O-bound requests on one vCPU", () => {
 
   assert.deepEqual(
     { cpu, concurrency: Number(concurrency) },
-    { cpu: "1", concurrency: 32 },
+    { cpu: "1", concurrency: 80 },
   );
 });
 

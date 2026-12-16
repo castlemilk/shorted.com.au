@@ -8,7 +8,7 @@ export const maxDuration = 15;
 export const alt = "Investor and reporting manager on Shorted";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 export default async function Image({
   params,

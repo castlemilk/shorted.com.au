@@ -17,9 +17,8 @@ describe("Vercel cost configuration", () => {
     expect(web.crons.some((cron: { path: string }) => cron.path === "/api/auth/session")).toBe(false);
     // The empty-shell sweep is a backstop for a failed post-deploy re-prime:
     // every shell page heals a runtime empty render by itself
-    // (isr-shell-pages.test.ts). Six-hourly, offset three hours from
-    // post-deploy-smoke.yml's repair (0 */6), so a repair runs every three.
-    expect(web.crons).toContainEqual({ path: "/api/static-pages/warm-cache", schedule: "10 3,9,15,21 * * *" });
+    // (isr-shell-pages.test.ts). Twice-daily backstop keeps ISR write volume low.
+    expect(web.crons).toContainEqual({ path: "/api/static-pages/warm-cache", schedule: "10 3,15 * * *" });
     // The About warm wrote two Redis entries with a 300 s TTL once an hour;
     // their readers fill them on a miss.
     expect(web.crons.some((cron: { path: string }) => cron.path === "/api/about/warm-cache")).toBe(false);

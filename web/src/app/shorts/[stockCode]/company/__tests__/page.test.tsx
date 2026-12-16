@@ -104,7 +104,7 @@ describe("/shorts/[stockCode]/company", () => {
   });
 
   it("is on-demand ISR", () => {
-    expect(revalidate).toBe(3600);
+    expect(revalidate).toBe(21600);
     expect(dynamicParams).toBe(true);
     expect(generateStaticParams()).toEqual([]);
   });

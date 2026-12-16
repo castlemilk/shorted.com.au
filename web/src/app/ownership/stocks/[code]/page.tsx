@@ -46,7 +46,7 @@ import {
 // On-demand ISR, as the institution page: rendered on first visit and cached for
 // an hour. The empty generateStaticParams keeps the segment static (the stock
 // tabs' rule).
-export const revalidate = 3600;
+export const revalidate = 21600;
 export const dynamicParams = true;
 export function generateStaticParams(): Array<{ code: string }> {
   return [];

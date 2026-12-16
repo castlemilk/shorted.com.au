@@ -44,7 +44,7 @@ import { BacktestPanel } from "./backtest-panel";
 // least 60 sessions in its since-May-2019 window. Every other state (run required,
 // running, not computable, or a run too short to judge) is noindex, follow, so a
 // crawler never indexes a state card as if it were a result.
-export const revalidate = 3600;
+export const revalidate = 21600;
 export const maxDuration = 60;
 
 interface PageProps {

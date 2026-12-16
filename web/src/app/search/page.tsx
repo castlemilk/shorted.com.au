@@ -13,7 +13,7 @@ import {
 } from "~/@/components/seo/breadcrumbs";
 import { SHORTS_API_URL, serverFetchWithUserAgent } from "~/app/actions/config";
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 interface PageProps {
   searchParams: Promise<{ q?: string }>;

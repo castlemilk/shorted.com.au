@@ -6,7 +6,7 @@ import { toBattlegroundRows } from "~/app/battlegrounds/types";
 import { getMarketMovesFeed } from "~/app/actions/market-moves/getMarketMoves";
 import { buildPulseRssXml } from "~/@/lib/pulse/rss";
 
-export const revalidate = 300;
+export const revalidate = 1800;
 
 export async function GET() {
   const [topData, battlegroundsResp, marketMoves] = await Promise.all([

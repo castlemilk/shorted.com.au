@@ -33,7 +33,7 @@ interface PageProps {
 // request with real data, and lives as long as getScanResults()'s own 1h
 // unstable_cache. Its read is ISR-safe (serverFetchOutsideNextCache), and the
 // daily sync's `scan-results` tag busts both.
-export const revalidate = 3600;
+export const revalidate = 21600;
 export const dynamicParams = true;
 export function generateStaticParams(): Array<{ slug: string }> {
   return [];

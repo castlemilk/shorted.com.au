@@ -23,7 +23,7 @@ import { getDirectorTrades } from "~/app/actions/getDirectorTrades";
 import { getStockOrNotFound } from "~/app/actions/getStock";
 import { NotFoundError } from "~/app/actions/withRetry";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 export const dynamicParams = true;
 export function generateStaticParams(): Array<{ code: string }> {
   return [];

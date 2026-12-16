@@ -78,7 +78,7 @@ beforeEach(() => {
 
 describe("/market-moves", () => {
   it("is ISR and reads no request data", () => {
-    expect(revalidate).toBe(300);
+    expect(revalidate).toBe(1800);
     const source = fs.readFileSync(
       path.join(__dirname, "..", "page.tsx"),
       "utf8",

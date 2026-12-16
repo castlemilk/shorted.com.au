@@ -85,6 +85,6 @@ describe("notices Open Graph image", () => {
   // The exact alt is the assertion: it carries no dash by construction.
   it("carries its static alt, and the page's one-hour revalidate", () => {
     expect(alt).toBe("ASX substantial holding notices, on Shorted");
-    expect(revalidate).toBe(3600);
+    expect(revalidate).toBe(86400);
   });
 });

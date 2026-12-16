@@ -18,7 +18,7 @@ import { SignalsIsland, type SignalsIslandProps } from "./signals-island";
 // Anonymous visitors get the top SIGNALS_PUBLIC_ROWS rows and the count of the
 // rest. The page is noindex, follow: the strategy's Overview is the indexable
 // page for the same rankings.
-export const revalidate = 3600;
+export const revalidate = 21600;
 export const maxDuration = 60;
 
 interface PageProps {

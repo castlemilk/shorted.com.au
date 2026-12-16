@@ -81,7 +81,7 @@ describe("the Backtest tab", () => {
   });
 
   it("is an ISR page, with the 60-second bail on a failed read", () => {
-    expect(revalidate).toBe(3600);
+    expect(revalidate).toBe(21600);
   });
 
   it("renders a published run from its fixture: the chart, the tables, the assumptions and the callouts", async () => {

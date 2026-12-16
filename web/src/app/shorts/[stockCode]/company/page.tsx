@@ -39,7 +39,7 @@ import { StockConnections } from "~/@/components/company/stock-connections-loade
 
 // On-demand ISR: the empty generateStaticParams is what makes the segment
 // statically optimisable; without it revalidate is inert (see the overview).
-export const revalidate = 3600;
+export const revalidate = 21600;
 export const dynamicParams = true;
 export function generateStaticParams(): Array<{ stockCode: string }> {
   return [];

@@ -59,7 +59,7 @@ import type { DirectorTrade } from "~/gen/shorts/v1alpha1/stock_pb";
 import { formatIsoDate } from "~/@/lib/strategies/format";
 import { isUnknownRegister } from "../../../stocks/[code]/register-data";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 export const dynamicParams = true;
 export function generateStaticParams(): Array<{ node: string[] }> {
   return [];
