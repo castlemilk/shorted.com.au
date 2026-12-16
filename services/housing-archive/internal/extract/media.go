@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -45,7 +46,7 @@ var recognizedMediaContainers = []mediaContainer{
 // recognized shapes make discovery uncertain without discarding other understood
 // relationships. It performs no I/O and never changes target media-host policy.
 func DiscoverMedia(detail *Detail, target *proto.ArchiveTarget) error {
-	if detail == nil || detail.Snapshot == nil || detail.candidate == nil || target == nil || target.GetTargetId() == "" {
+	if detail == nil || detail.Snapshot == nil {
 		return ErrMediaUnavailable
 	}
 
@@ -53,6 +54,12 @@ func DiscoverMedia(detail *Detail, target *proto.ArchiveTarget) error {
 	detail.Media = nil
 	detail.Discovery = proto.MediaDiscovery_MEDIA_DISCOVERY_UNCERTAIN
 	detail.Snapshot.MediaDiscovery = detail.Discovery
+	if detail.candidate == nil || target == nil ||
+		strings.TrimSpace(target.GetTargetId()) == "" || strings.TrimSpace(detail.Snapshot.GetDetailObservationId()) == "" ||
+		target.GetSource() == proto.Source_SOURCE_UNSPECIFIED || detail.Snapshot.GetSource() != target.GetSource() ||
+		strings.TrimSpace(target.GetListingId()) == "" || detail.Snapshot.GetListingId() != target.GetListingId() {
+		return ErrMediaUnavailable
+	}
 
 	collector := mediaCollector{
 		targetID:      target.GetTargetId(),
@@ -137,7 +144,7 @@ func (collector *mediaCollector) normalize(container mediaContainer, raw any) (*
 		return nil, false
 	}
 	parsedURL, err := url.Parse(originalURL)
-	if err != nil || parsedURL.Host == "" || parsedURL.User != nil || (parsedURL.Scheme != "https" && parsedURL.Scheme != "http") {
+	if err != nil || parsedURL.Host == "" || parsedURL.Hostname() == "" || parsedURL.User != nil || (parsedURL.Scheme != "https" && parsedURL.Scheme != "http") {
 		return nil, false
 	}
 	caption, _, valid := mediaString(entry, "caption", "title", "alt")
@@ -168,7 +175,7 @@ func (collector *mediaCollector) normalize(container mediaContainer, raw any) (*
 	return &proto.MediaLink{
 		DetailObservationId: collector.observationID,
 		TargetId:            collector.targetID,
-		MediaKey:            stableMediaKey(collector.targetID, kind, ordinal, originalURL, variant),
+		MediaKey:            stableMediaKey(collector.targetID, kind, normalizedMediaURL(parsedURL), caption, variant, width, height),
 		Kind:                kind,
 		Ordinal:             ordinal,
 		OriginalUrl:         originalURL,
@@ -245,15 +252,54 @@ func isPDFDocument(parsedURL *url.URL, variant string) bool {
 	return normalized == "pdf" || normalized == "application/pdf"
 }
 
-func stableMediaKey(targetID string, kind proto.MediaKind, ordinal uint32, originalURL, variant string) string {
+func normalizedMediaURL(parsedURL *url.URL) string {
+	normalized := *parsedURL
+	normalized.Scheme = strings.ToLower(normalized.Scheme)
+	hostname := strings.TrimSuffix(strings.ToLower(parsedURL.Hostname()), ".")
+	port := parsedURL.Port()
+	if (normalized.Scheme == "https" && port == "443") || (normalized.Scheme == "http" && port == "80") {
+		port = ""
+	}
+	if strings.Contains(hostname, ":") {
+		if port == "" {
+			normalized.Host = "[" + hostname + "]"
+		} else {
+			normalized.Host = net.JoinHostPort(hostname, port)
+		}
+	} else {
+		normalized.Host = hostname
+		if port != "" {
+			normalized.Host = net.JoinHostPort(hostname, port)
+		}
+	}
+	if normalized.Path == "" {
+		normalized.Path = "/"
+		normalized.RawPath = ""
+	}
+	// Fragments never participate in the HTTP asset request.
+	normalized.Fragment = ""
+	normalized.RawFragment = ""
+	return normalized.String()
+}
+
+func stableMediaKey(targetID string, kind proto.MediaKind, normalizedURL, caption, variant string, width, height *uint32) string {
 	hash := sha256.Sum256([]byte(strings.Join([]string{
 		targetID,
 		strconv.Itoa(int(kind)),
-		strconv.FormatUint(uint64(ordinal), 10),
-		originalURL,
+		normalizedURL,
+		caption,
 		variant,
+		mediaDimensionIdentity(width),
+		mediaDimensionIdentity(height),
 	}, "\x00")))
 	return hex.EncodeToString(hash[:])
+}
+
+func mediaDimensionIdentity(dimension *uint32) string {
+	if dimension == nil {
+		return "absent"
+	}
+	return strconv.FormatUint(uint64(*dimension), 10)
 }
 
 // MediaDownloadRequired separates byte retrieval from metadata-only policy
@@ -294,8 +340,10 @@ func BuildSmokeEvidence(target *proto.ArchiveTarget, detail *Detail, exactIdenti
 		NonEmptyMetadata: nonEmptyMetadata,
 		MediaDiscovery:   proto.MediaDiscovery_MEDIA_DISCOVERY_UNCERTAIN,
 	}
+	targetID := ""
 	if target != nil {
-		evidence.TargetId = target.GetTargetId()
+		targetID = target.GetTargetId()
+		evidence.TargetId = targetID
 		evidence.PhotosExpected = target.GetExpectPhotos()
 		evidence.FloorplanExpected = target.GetExpectFloorplan()
 	}
@@ -303,13 +351,26 @@ func BuildSmokeEvidence(target *proto.ArchiveTarget, detail *Detail, exactIdenti
 		return evidence
 	}
 
+	observationID := ""
+	identityValid := strings.TrimSpace(targetID) != "" && detail.Snapshot != nil
+	if detail.Snapshot != nil {
+		observationID = detail.Snapshot.GetDetailObservationId()
+		identityValid = identityValid && strings.TrimSpace(observationID) != ""
+	}
 	evidence.MediaDiscovery = detail.Discovery
 	if detail.Snapshot == nil || detail.Snapshot.GetMediaDiscovery() != detail.Discovery {
 		evidence.MediaDiscovery = proto.MediaDiscovery_MEDIA_DISCOVERY_UNCERTAIN
 	}
-	evidence.RequiredAssetsTerminal = len(detail.Media) > 0
+	evidence.RequiredAssetsTerminal = identityValid && len(detail.Media) > 0
 	for _, link := range detail.Media {
 		if link == nil {
+			identityValid = false
+			evidence.RequiredAssetsTerminal = false
+			continue
+		}
+		if link.GetTargetId() != targetID || link.GetDetailObservationId() != observationID ||
+			strings.TrimSpace(link.GetTargetId()) == "" || strings.TrimSpace(link.GetDetailObservationId()) == "" {
+			identityValid = false
 			evidence.RequiredAssetsTerminal = false
 			continue
 		}
@@ -324,7 +385,8 @@ func BuildSmokeEvidence(target *proto.ArchiveTarget, detail *Detail, exactIdenti
 		}
 	}
 
-	evidence.SmokePassed = evidence.GetExactIdentity() &&
+	evidence.SmokePassed = identityValid &&
+		evidence.GetExactIdentity() &&
 		evidence.GetNonEmptyBody() &&
 		evidence.GetNonEmptyMetadata() &&
 		evidence.GetMediaDiscovery() == proto.MediaDiscovery_MEDIA_DISCOVERY_COMPLETE &&

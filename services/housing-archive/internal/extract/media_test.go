@@ -182,6 +182,82 @@ func TestMediaKeyStablePerTargetAndSourceOrder(t *testing.T) {
 	}
 }
 
+func TestMediaKeyStableUnderPrependAndReorder(t *testing.T) {
+	photoA := map[string]any{
+		"url": "https://rea-media.invalid/a.jpg", "caption": "Synthetic A",
+		"variant": "large", "width": 1200, "height": 800,
+	}
+	photoB := map[string]any{
+		"url": "https://rea-media.invalid/b.jpg", "caption": "Synthetic B",
+		"variant": "large", "width": 1000, "height": 700,
+	}
+	prepended := map[string]any{
+		"url": "https://rea-media.invalid/new-first.jpg", "caption": "Synthetic new first",
+		"variant": "large", "width": 640, "height": 480,
+	}
+
+	baseline := readREAFixture(t)
+	baseline["images"] = []any{photoA, photoB}
+	_, baselineDetail := mustDiscoverREA(t, baseline)
+	baselineKeys := mediaKeysByURL(baselineDetail.Media)
+
+	withPrepend := readREAFixture(t)
+	withPrepend["images"] = []any{prepended, photoA, photoB}
+	_, prependedDetail := mustDiscoverREA(t, withPrepend)
+	prependedKeys := mediaKeysByURL(prependedDetail.Media)
+
+	reordered := readREAFixture(t)
+	reordered["images"] = []any{photoB, photoA}
+	_, reorderedDetail := mustDiscoverREA(t, reordered)
+	reorderedKeys := mediaKeysByURL(reorderedDetail.Media)
+
+	for _, originalURL := range []string{photoA["url"].(string), photoB["url"].(string)} {
+		if baselineKeys[originalURL] == "" || baselineKeys[originalURL] != prependedKeys[originalURL] || baselineKeys[originalURL] != reorderedKeys[originalURL] {
+			t.Errorf("unchanged asset %q key changed under prepend/reorder: baseline %q prepended %q reordered %q", originalURL, baselineKeys[originalURL], prependedKeys[originalURL], reorderedKeys[originalURL])
+		}
+	}
+	if prependedDetail.Media[1].GetOrdinal() != 1 || prependedDetail.Media[2].GetOrdinal() != 2 {
+		t.Fatalf("ordinals must continue to describe current relationship order: %+v", prependedDetail.Media)
+	}
+}
+
+func TestMediaExactDuplicatesShareIdentityButRemainLinks(t *testing.T) {
+	duplicate := map[string]any{
+		"url": "https://rea-media.invalid/duplicate.jpg", "caption": "Synthetic duplicate",
+		"variant": "large", "width": 1200, "height": 800,
+	}
+	listing := readREAFixture(t)
+	listing["images"] = []any{duplicate, duplicate}
+
+	_, detail := mustDiscoverREA(t, listing)
+	if len(detail.Media) != 2 {
+		t.Fatalf("exact duplicate relationships collapsed: %+v", detail.Media)
+	}
+	if detail.Media[0].GetMediaKey() == "" || detail.Media[0].GetMediaKey() != detail.Media[1].GetMediaKey() {
+		t.Fatalf("exact duplicates should share stable asset identity: %q / %q", detail.Media[0].GetMediaKey(), detail.Media[1].GetMediaKey())
+	}
+	if detail.Media[0].GetOrdinal() == detail.Media[1].GetOrdinal() {
+		t.Fatalf("duplicate MediaLinks must retain distinct relationship ordinals: %+v", detail.Media)
+	}
+}
+
+func TestMediaKeyNormalizesAssetURL(t *testing.T) {
+	first := readREAFixture(t)
+	first["images"] = []any{map[string]any{"url": "https://REA-MEDIA.invalid:443/photo.jpg", "variant": "large"}}
+	_, firstDetail := mustDiscoverREA(t, first)
+
+	second := readREAFixture(t)
+	second["images"] = []any{map[string]any{"url": "https://rea-media.invalid/photo.jpg", "variant": "large"}}
+	_, secondDetail := mustDiscoverREA(t, second)
+
+	if firstDetail.Media[0].GetMediaKey() != secondDetail.Media[0].GetMediaKey() {
+		t.Fatalf("equivalent normalized asset URLs produced different keys: %q / %q", firstDetail.Media[0].GetMediaKey(), secondDetail.Media[0].GetMediaKey())
+	}
+	if firstDetail.Media[0].GetOriginalUrl() != "https://REA-MEDIA.invalid:443/photo.jpg" {
+		t.Fatalf("URL normalization erased the original source URL: %q", firstDetail.Media[0].GetOriginalUrl())
+	}
+}
+
 func TestDiscoveryUnknownContainerAndEntryShapesRemainNonVacuous(t *testing.T) {
 	root := readJSONFixture(t, "testdata/synthetic-media-unknown.json")
 	target, observation := testTargetAndObservation(proto.Source_SOURCE_DOMAIN)
@@ -210,6 +286,7 @@ func TestDiscoveryMalformedRecognizedEntriesAreUncertain(t *testing.T) {
 		{name: "entry is scalar", container: "images", value: []any{"not-an-entry"}},
 		{name: "entry missing URL", container: "images", value: []any{map[string]any{"caption": "missing URL"}}},
 		{name: "entry malformed URL", container: "images", value: []any{map[string]any{"url": "://bad"}}},
+		{name: "entry URL missing hostname", container: "images", value: []any{map[string]any{"url": "https://:443/photo.jpg"}}},
 		{name: "entry URL wrong type", container: "images", value: []any{map[string]any{"url": 7}}},
 		{name: "entry caption wrong type", container: "images", value: []any{map[string]any{"url": "https://domain-media.invalid/photo.jpg", "caption": false}}},
 		{name: "entry fractional dimension", container: "images", value: []any{map[string]any{"url": "https://domain-media.invalid/photo.jpg", "width": 1.5}}},
@@ -231,6 +308,38 @@ func TestDiscoveryMalformedRecognizedEntriesAreUncertain(t *testing.T) {
 			}
 			if detail.Discovery != proto.MediaDiscovery_MEDIA_DISCOVERY_UNCERTAIN || len(detail.Media) != 0 {
 				t.Fatalf("discovery/media = %v / %+v, want uncertain with malformed entry excluded", detail.Discovery, detail.Media)
+			}
+		})
+	}
+}
+
+func TestDiscoveryRequiresExactSnapshotTargetIdentity(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(target *proto.ArchiveTarget, detail *Detail)
+	}{
+		{name: "blank target ID", mutate: func(target *proto.ArchiveTarget, _ *Detail) { target.TargetId = " " }},
+		{name: "blank observation ID", mutate: func(_ *proto.ArchiveTarget, detail *Detail) { detail.Snapshot.DetailObservationId = " " }},
+		{name: "source mismatch", mutate: func(_ *proto.ArchiveTarget, detail *Detail) { detail.Snapshot.Source = proto.Source_SOURCE_DOMAIN }},
+		{name: "target source unspecified", mutate: func(target *proto.ArchiveTarget, _ *Detail) { target.Source = proto.Source_SOURCE_UNSPECIFIED }},
+		{name: "listing mismatch", mutate: func(_ *proto.ArchiveTarget, detail *Detail) { detail.Snapshot.ListingId = "another-listing" }},
+		{name: "blank target listing ID", mutate: func(target *proto.ArchiveTarget, _ *Detail) { target.ListingId = "" }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			listing := readREAFixture(t)
+			listing["images"] = []any{map[string]any{"url": "https://rea-media.invalid/photo.jpg"}}
+			target, observation := testTargetAndObservation(proto.Source_SOURCE_REA)
+			detail, err := ParseDetail(target, observation, []byte(reaHTML(t, listing)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			test.mutate(target, &detail)
+			if err := DiscoverMedia(&detail, target); !errors.Is(err, ErrMediaUnavailable) {
+				t.Fatalf("error = %v, want ErrMediaUnavailable", err)
+			}
+			if len(detail.Media) != 0 || detail.Discovery != proto.MediaDiscovery_MEDIA_DISCOVERY_UNCERTAIN || detail.Snapshot.GetMediaDiscovery() != proto.MediaDiscovery_MEDIA_DISCOVERY_UNCERTAIN {
+				t.Fatalf("invalid identity left usable media/discovery state: %+v / %v", detail.Media, detail.Discovery)
 			}
 		})
 	}
@@ -351,6 +460,75 @@ func TestMediaVerifiedExactTarget404RetainsRelationship(t *testing.T) {
 	}
 }
 
+func TestSmokeEvidenceRejectsMissingAndForeignIdentity(t *testing.T) {
+	tests := []struct {
+		name       string
+		nilTarget  bool
+		mutate     func(target *proto.ArchiveTarget, detail *Detail)
+		foreignSat bool
+	}{
+		{name: "nil target", nilTarget: true},
+		{name: "blank target ID", mutate: func(target *proto.ArchiveTarget, detail *Detail) {
+			target.TargetId = " "
+			detail.Media[0].TargetId = " "
+		}},
+		{name: "blank observation ID", mutate: func(_ *proto.ArchiveTarget, detail *Detail) {
+			detail.Snapshot.DetailObservationId = " "
+			detail.Media[0].DetailObservationId = " "
+		}},
+		{name: "foreign link target", mutate: func(_ *proto.ArchiveTarget, detail *Detail) {
+			detail.Media[0].TargetId = "another-target"
+		}, foreignSat: true},
+		{name: "foreign link observation", mutate: func(_ *proto.ArchiveTarget, detail *Detail) {
+			detail.Media[0].DetailObservationId = "another-observation"
+		}, foreignSat: true},
+		{name: "blank link target", mutate: func(_ *proto.ArchiveTarget, detail *Detail) {
+			detail.Media[0].TargetId = ""
+		}, foreignSat: true},
+		{name: "blank link observation", mutate: func(_ *proto.ArchiveTarget, detail *Detail) {
+			detail.Media[0].DetailObservationId = ""
+		}, foreignSat: true},
+		{name: "foreign link beside valid link", mutate: func(_ *proto.ArchiveTarget, detail *Detail) {
+			detail.Media = append(detail.Media, &proto.MediaLink{
+				DetailObservationId: "observation-rea",
+				TargetId:            "another-target",
+				MediaKey:            "foreign-photo-key",
+				Kind:                proto.MediaKind_MEDIA_KIND_PHOTO,
+				DownloadOutcome:     proto.DownloadOutcome_DOWNLOAD_OUTCOME_DOWNLOADED,
+			})
+		}},
+		{name: "nil snapshot", mutate: func(_ *proto.ArchiveTarget, detail *Detail) { detail.Snapshot = nil }},
+	}
+
+	// The unmodified control must be capable of passing; otherwise the negative
+	// cases would be vacuous.
+	controlTarget := &proto.ArchiveTarget{TargetId: "synthetic-target", ExpectPhotos: true}
+	control := validSmokeDetail()
+	if evidence := BuildSmokeEvidence(controlTarget, control, true, true, true); !evidence.GetSmokePassed() {
+		t.Fatalf("valid smoke control failed: %+v", evidence)
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			target := &proto.ArchiveTarget{TargetId: "synthetic-target", ExpectPhotos: true}
+			detail := validSmokeDetail()
+			if test.mutate != nil {
+				test.mutate(target, detail)
+			}
+			if test.nilTarget {
+				target = nil
+			}
+			evidence := BuildSmokeEvidence(target, detail, true, true, true)
+			if evidence.GetSmokePassed() {
+				t.Fatalf("missing/foreign identity produced smoke pass: %+v", evidence)
+			}
+			if test.foreignSat && evidence.GetPhotosSatisfied() {
+				t.Fatalf("foreign link satisfied target-local photo evidence: %+v", evidence)
+			}
+		})
+	}
+}
+
 func TestSmokeEvidenceRequiresPositiveAssetsAndTerminalDownloads(t *testing.T) {
 	tests := []struct {
 		name             string
@@ -418,9 +596,9 @@ func TestSmokeEvidenceRequiresPositiveAssetsAndTerminalDownloads(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			target := &proto.ArchiveTarget{TargetId: "synthetic-target", ExpectPhotos: test.expectPhotos, ExpectFloorplan: test.expectFloorplan}
-			detail := &Detail{Discovery: test.discovery, Snapshot: &proto.ListingSnapshot{MediaDiscovery: test.discovery}}
+			detail := &Detail{Discovery: test.discovery, Snapshot: &proto.ListingSnapshot{DetailObservationId: "observation-rea", MediaDiscovery: test.discovery}}
 			for index, kind := range test.kinds {
-				detail.Media = append(detail.Media, &proto.MediaLink{TargetId: target.GetTargetId(), Kind: kind, DownloadOutcome: test.outcomes[index]})
+				detail.Media = append(detail.Media, &proto.MediaLink{DetailObservationId: "observation-rea", TargetId: target.GetTargetId(), Kind: kind, DownloadOutcome: test.outcomes[index]})
 			}
 			evidence := BuildSmokeEvidence(target, detail, test.exactIdentity, test.nonEmptyBody, test.nonEmptyMetadata)
 			if evidence.GetPhotosExpected() != test.expectPhotos || evidence.GetFloorplanExpected() != test.expectFloorplan {
@@ -460,6 +638,33 @@ func mustDiscoverDomain(t *testing.T, listing map[string]any) (*proto.ArchiveTar
 		t.Fatal(err)
 	}
 	return target, detail
+}
+
+func validSmokeDetail() *Detail {
+	return &Detail{
+		Discovery: proto.MediaDiscovery_MEDIA_DISCOVERY_COMPLETE,
+		Snapshot: &proto.ListingSnapshot{
+			Source:              proto.Source_SOURCE_REA,
+			ListingId:           "101001",
+			DetailObservationId: "observation-rea",
+			MediaDiscovery:      proto.MediaDiscovery_MEDIA_DISCOVERY_COMPLETE,
+		},
+		Media: []*proto.MediaLink{{
+			DetailObservationId: "observation-rea",
+			TargetId:            "synthetic-target",
+			MediaKey:            "stable-photo-key",
+			Kind:                proto.MediaKind_MEDIA_KIND_PHOTO,
+			DownloadOutcome:     proto.DownloadOutcome_DOWNLOAD_OUTCOME_DOWNLOADED,
+		}},
+	}
+}
+
+func mediaKeysByURL(links []*proto.MediaLink) map[string]string {
+	keys := make(map[string]string, len(links))
+	for _, link := range links {
+		keys[link.GetOriginalUrl()] = link.GetMediaKey()
+	}
+	return keys
 }
 
 func assertOptionalUint32(t *testing.T, name string, got *uint32, want uint32) {
