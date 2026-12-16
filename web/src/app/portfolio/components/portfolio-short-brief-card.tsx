@@ -8,6 +8,7 @@ import {
   Check,
   Download,
   LoaderCircle,
+  Mail,
   ShieldAlert,
   Sparkles,
   TrendingUp,
@@ -25,6 +26,7 @@ import {
   summarizePortfolioShortExposure,
   type HoldingShortExposure,
 } from "./portfolio-short-brief";
+import { PortfolioDigestDialog } from "./portfolio-digest-dialog";
 
 interface PortfolioShortBriefCardProps {
   exposures: readonly HoldingShortExposure[];
@@ -43,6 +45,7 @@ export function PortfolioShortBriefCard({
   const [batchMonitoring, setBatchMonitoring] = useState(false);
   const [batchMessage, setBatchMessage] = useState<string | null>(null);
   const [exported, setExported] = useState(false);
+  const [digestOpen, setDigestOpen] = useState(false);
 
   const summary = summarizePortfolioShortExposure(exposures);
 
@@ -150,6 +153,15 @@ export function PortfolioShortBriefCard({
               <Bell className="mr-1.5 h-3.5 w-3.5" aria-hidden />
             )}
             Monitor All (+1.5pp)
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setDigestOpen(true)}
+            className="font-mono text-xs"
+          >
+            <Mail className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+            Email Digest
           </Button>
           <Button
             size="sm"
@@ -263,6 +275,11 @@ export function PortfolioShortBriefCard({
           onDismiss={exportGate.dismissGate}
         />
       )}
+      <PortfolioDigestDialog
+        open={digestOpen}
+        onOpenChange={setDigestOpen}
+        exposures={exposures}
+      />
     </Card>
   );
 }
