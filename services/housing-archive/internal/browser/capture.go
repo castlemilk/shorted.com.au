@@ -243,6 +243,18 @@ func (fetcher *CDPDetailFetcher) FetchDetail(ctx context.Context, request fetch.
 		fail(fetch.ClassBodyUnavailable, proto.FetchOutcome_FETCH_OUTCOME_BODY_UNAVAILABLE, errCaptureUnavailable)
 		return
 	}
+	outcome, class, successful := fetch.ClassifyDetailHTTPStatus(snapshot.response.status)
+	if outcome == proto.FetchOutcome_FETCH_OUTCOME_DELISTED {
+		capture.Observation.Outcome = outcome
+		capture.Observation.BodyKind = proto.BodyKind_BODY_KIND_UNKNOWN
+		capture.Observation.ErrorClass = ""
+		capture.Observation.DecodedSha256 = ""
+		return
+	}
+	if !successful {
+		fail(class, outcome, errCaptureHTTPStatus)
+		return
+	}
 
 	response, err := session.Send("Network.getResponseBody", map[string]any{"requestId": snapshot.requestID})
 	if err != nil {
@@ -337,6 +349,7 @@ var (
 	errCaptureRedirects   = errors.New("navigation redirect limit exceeded")
 	errCaptureUnavailable = errors.New("final response body unavailable")
 	errCaptureEmpty       = errors.New("final response body empty")
+	errCaptureHTTPStatus  = errors.New("final main-frame HTTP status is not successful")
 )
 
 func classifyCaptureError(capture *fetch.DetailCapture, err error) error {

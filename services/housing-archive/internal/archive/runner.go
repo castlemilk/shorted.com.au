@@ -125,6 +125,22 @@ func (runner *Runner) execute(ctx context.Context, member targetMember, runID st
 	})
 	observation := &capture.Observation
 	prepareObservation(observation, target, runID, requestID, started, runner.now().UnixMilli())
+	if observation.HttpStatus != nil {
+		outcome, class, successful := fetch.ClassifyDetailHTTPStatus(observation.GetHttpStatus())
+		if !successful {
+			observation.Outcome = outcome
+			observation.BodyKind = proto.BodyKind_BODY_KIND_UNKNOWN
+			observation.DecodedSha256 = ""
+			if outcome != proto.FetchOutcome_FETCH_OUTCOME_DELISTED {
+				observation.ErrorClass = string(class)
+				if fetchErr == nil {
+					fetchErr = fetch.NewPublicError(class)
+				}
+			} else {
+				observation.ErrorClass = ""
+			}
+		}
+	}
 	if capture.Body != nil && (fetchErr != nil || observation.GetOutcome() != proto.FetchOutcome_FETCH_OUTCOME_SUCCESS || observation.GetBodyKind() != proto.BodyKind_BODY_KIND_HTTP_ENTITY) {
 		_ = capture.Body.Close()
 		capture.Body = nil

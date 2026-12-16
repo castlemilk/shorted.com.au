@@ -23,6 +23,22 @@ type DetailCapture struct {
 	MediaDiscovery string
 }
 
+// ClassifyDetailHTTPStatus maps the final main-frame status independently of
+// any adapter-supplied success marker. Only 2xx responses can contribute a body.
+func ClassifyDetailHTTPStatus(status int32) (proto.FetchOutcome, Class, bool) {
+	if status >= 200 && status < 300 {
+		return proto.FetchOutcome_FETCH_OUTCOME_SUCCESS, "", true
+	}
+	switch status {
+	case 404, 410:
+		return proto.FetchOutcome_FETCH_OUTCOME_DELISTED, ClassVerificationFailed, false
+	case 403, 429:
+		return proto.FetchOutcome_FETCH_OUTCOME_BLOCKED, ClassBlocked, false
+	default:
+		return proto.FetchOutcome_FETCH_OUTCOME_HTTP_STATUS, ClassHTTPStatus, false
+	}
+}
+
 // DetailFetcher is implemented by the CDP detail adapter and synthetic tests.
 type DetailFetcher interface {
 	FetchDetail(context.Context, DetailRequest) (DetailCapture, error)

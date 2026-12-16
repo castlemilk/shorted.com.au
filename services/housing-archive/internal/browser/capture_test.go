@@ -542,6 +542,51 @@ func TestResponseBodyContentEncodingHasNoSecondDecompression(t *testing.T) {
 	}
 }
 
+func TestCaptureHTTPStatusPreventsErrorBodySuccess(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		status      int
+		wantClass   fetch.Class
+		wantOutcome proto.FetchOutcome
+		retryable   bool
+		delisted    bool
+	}{
+		{name: "not found", status: 404, wantOutcome: proto.FetchOutcome_FETCH_OUTCOME_DELISTED, delisted: true},
+		{name: "gone", status: 410, wantOutcome: proto.FetchOutcome_FETCH_OUTCOME_DELISTED, delisted: true},
+		{name: "forbidden", status: 403, wantClass: fetch.ClassBlocked, wantOutcome: proto.FetchOutcome_FETCH_OUTCOME_BLOCKED, retryable: true},
+		{name: "rate limited", status: 429, wantClass: fetch.ClassBlocked, wantOutcome: proto.FetchOutcome_FETCH_OUTCOME_BLOCKED, retryable: true},
+		{name: "server error", status: 500, wantClass: fetch.ClassHTTPStatus, wantOutcome: proto.FetchOutcome_FETCH_OUTCOME_HTTP_STATUS, retryable: true},
+		{name: "other server error", status: 503, wantClass: fetch.ClassHTTPStatus, wantOutcome: proto.FetchOutcome_FETCH_OUTCOME_HTTP_STATUS, retryable: true},
+		{name: "unexpected redirect", status: 302, wantClass: fetch.ClassHTTPStatus, wantOutcome: proto.FetchOutcome_FETCH_OUTCOME_HTTP_STATUS, retryable: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			// A syntactically valid detail document in an error response is still an
+			// error response, never archive evidence.
+			script := testfixture.SyntheticCDPScript(syntheticDetailRequest(), []byte("<html>parseable error document</html>"))
+			script.Events[1].Status = test.status
+			harness := newSyntheticCaptureHarness(script)
+			capture, err := harness.fetcher.FetchDetail(context.Background(), syntheticDetailRequest())
+			if test.delisted {
+				if err != nil {
+					t.Fatalf("delisted capture error = %v", err)
+				}
+				if capture.Body != nil || capture.Observation.GetOutcome() != test.wantOutcome ||
+					capture.Observation.GetHttpStatus() != int32(test.status) || capture.Observation.GetDecodedSha256() != "" {
+					t.Fatalf("delisted capture = %+v", &capture.Observation)
+				}
+			} else {
+				assertCaptureFailure(t, &capture, err, test.wantClass, test.wantOutcome, test.retryable)
+				if capture.Observation.GetHttpStatus() != int32(test.status) {
+					t.Fatalf("HTTP status = %d, want %d", capture.Observation.GetHttpStatus(), test.status)
+				}
+			}
+			if got := harness.session.bodyRequestCount(); got != 0 {
+				t.Fatalf("non-2xx capture read %d error bodies, want zero", got)
+			}
+		})
+	}
+}
+
 func TestResponseBodyFailuresAreRetryableNonComplete(t *testing.T) {
 	for _, test := range []struct {
 		name        string

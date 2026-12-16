@@ -374,6 +374,62 @@ func TestRunnerSecondDistinctTargetGetsSmokeSequenceTwo(t *testing.T) {
 	}
 }
 
+func TestRunnerRejectsNon2xxEvenWhenAdapterMarksSuccess(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		status      int32
+		wantClass   fetch.Class
+		wantOutcome proto.FetchOutcome
+		exitCode    int
+	}{
+		{name: "not found", status: 404, wantOutcome: proto.FetchOutcome_FETCH_OUTCOME_DELISTED, exitCode: 0},
+		{name: "gone", status: 410, wantOutcome: proto.FetchOutcome_FETCH_OUTCOME_DELISTED, exitCode: 0},
+		{name: "forbidden", status: 403, wantClass: fetch.ClassBlocked, wantOutcome: proto.FetchOutcome_FETCH_OUTCOME_BLOCKED, exitCode: 1},
+		{name: "rate limited", status: 429, wantClass: fetch.ClassBlocked, wantOutcome: proto.FetchOutcome_FETCH_OUTCOME_BLOCKED, exitCode: 1},
+		{name: "server error", status: 500, wantClass: fetch.ClassHTTPStatus, wantOutcome: proto.FetchOutcome_FETCH_OUTCOME_HTTP_STATUS, exitCode: 1},
+		{name: "unexpected redirect", status: 302, wantClass: fetch.ClassHTTPStatus, wantOutcome: proto.FetchOutcome_FETCH_OUTCOME_HTTP_STATUS, exitCode: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newArchiveFixture(t)
+			status := test.status
+			fixture.detail.Observation = proto.FetchObservation{
+				HttpStatus: &status,
+				Outcome:    proto.FetchOutcome_FETCH_OUTCOME_SUCCESS,
+				BodyKind:   proto.BodyKind_BODY_KIND_HTTP_ENTITY,
+			}
+			// The adapter supplies a complete, parseable body and success outcome;
+			// the runner must classify from the independently recorded status.
+			outcome, err := fixture.run(testREATargetID, "run-rea-http-"+test.name)
+			if test.exitCode == 0 && err != nil || test.exitCode != 0 && err == nil {
+				t.Fatalf("run outcome/error = %+v, %v", outcome, err)
+			}
+			if outcome.ExitCode != test.exitCode || outcome.Target.GetOutcome() != test.wantOutcome {
+				t.Fatalf("run outcome = %+v, want outcome %s exit %d", outcome, test.wantOutcome, test.exitCode)
+			}
+			if test.exitCode != 0 && outcome.Class != test.wantClass {
+				t.Fatalf("run class = %q, want %q", outcome.Class, test.wantClass)
+			}
+			if got := fixture.count(`SELECT count(*) FROM artifacts`); got != 0 {
+				t.Fatalf("non-2xx parseable body archived %d artifacts", got)
+			}
+			var storedOutcome string
+			if err := fixture.db.QueryRow(`SELECT outcome FROM fetch_observations`).Scan(&storedOutcome); err != nil {
+				t.Fatal(err)
+			}
+			wantStored := "http_status"
+			switch test.wantOutcome {
+			case proto.FetchOutcome_FETCH_OUTCOME_DELISTED:
+				wantStored = "delisted"
+			case proto.FetchOutcome_FETCH_OUTCOME_BLOCKED:
+				wantStored = "blocked"
+			}
+			if storedOutcome != wantStored {
+				t.Fatalf("stored outcome = %q, want %q", storedOutcome, wantStored)
+			}
+		})
+	}
+}
+
 type archiveRoundTripFunc func(*http.Request) (*http.Response, error)
 
 func (roundTrip archiveRoundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
