@@ -34,6 +34,7 @@ type VerifyRequest struct {
 	ExplorationID string
 	RunID         string
 	Mode          string
+	Finalize      bool
 }
 
 type DeleteRequest struct {
@@ -201,13 +202,15 @@ func runVerify(ctx context.Context, args []string, dependencies Dependencies, wr
 	explorationID := flags.String("exploration-id", "", "exploration ID")
 	runID := flags.String("run-id", "", "run ID")
 	mode := flags.String("mode", "partial", "verification mode")
-	if flags.Parse(args) != nil || flags.NArg() != 0 || *explorationID == "" {
+	finalize := flags.Bool("finalize", false, "publish manifest-bound final completion")
+	if flags.Parse(args) != nil || flags.NArg() != 0 || *explorationID == "" ||
+		(*finalize && (*mode != "final" || *runID == "")) {
 		return invalidInvocation(writer)
 	}
 	if dependencies.Verify == nil {
 		return operationFailed(writer)
 	}
-	request := VerifyRequest{ExplorationID: *explorationID, RunID: *runID, Mode: *mode}
+	request := VerifyRequest{ExplorationID: *explorationID, RunID: *runID, Mode: *mode, Finalize: *finalize}
 	if dependencies.Verify(ctx, request) != nil {
 		return operationFailed(writer)
 	}

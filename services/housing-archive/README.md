@@ -41,6 +41,7 @@ housing-archive resume --live --exploration-id <E> --target-id <T>
 housing-archive verify --exploration-id <E> --mode partial
 housing-archive verify --exploration-id <E> --mode pre-final
 housing-archive verify --exploration-id <E> --run-id <R> --mode final
+housing-archive verify --exploration-id <E> --run-id <R> --mode final --finalize
 
 housing-archive status --exploration-id <E>
 
@@ -50,7 +51,7 @@ housing-archive delete --source <rea|domain> --listing-id <ID> --apply
 
 `run` and `resume` accept exactly one persisted exploration member. All three live flags are mandatory. Repeated live/exploration/target flags, positional targets, extra targets, root/fixture/auto-warm overrides, worklist/remaining-target options, job counts, and scheduler flags are invalid. There is no remaining-target or 38-job path. Running the other member always requires another explicit command.
 
-`seed` performs only local selection parsing and ledger writes. `verify`, `status`, and dry-run `delete` are offline. Delete is a dry run unless `--apply` is present. Status and dry-run output are counts, bytes, and closed outcome classes only.
+`seed` performs only local selection parsing and ledger writes. `verify`, `status`, and dry-run `delete` are offline. Ordinary `verify` is read-only; only the explicit final `--finalize` form publishes completion files and finalized ledger state. Delete is a dry run unless `--apply` is present. Status and dry-run output are counts, bytes, and closed outcome classes only.
 
 ## Bounds, stop signals, and cleanup
 
@@ -120,4 +121,6 @@ Exit `2` means invalid invocation. Exit `1` means the requested operation did no
 | Missing `.done` during partial, pre-final, or post-takedown verification | n/a | valid for that mode |
 | Missing `.done` when asserting final completion | no | non-zero |
 
-Finalization is ordered: write the manifest atomically, pass pre-final ledger/CAS verification, publish the manifest-bound `.done` atomically, then pass final verification. Post-takedown verification uses partial mode. No APFS physical-erasure guarantee is claimed.
+Final completion is bound to the second successful target run `R`, not the first run, latest timestamp, or a new finalization-only run. The manifest and `run_finalizations` record exactly the persisted `smoke_sequence=1` and `smoke_sequence=2` run IDs in acquisition order; both must be distinct successful runs for different members of the same exploration. Only finalization applies the pair-wide requirement for at least one satisfied floorplan. `--finalize` is valid only with `--mode final` and both exploration and run IDs.
+
+Finalization holds writer exclusion and fencing throughout. It writes `manifests/<second-run-id>.protojson.zst` atomically, passes pre-final ledger/CAS verification, persists the finalized completion revision and ordered `run_finalizations` row, publishes `runs/<second-run-id>.done` atomically with only the second run ID, compressed-manifest SHA-256 and revision, then passes final verification. Persisting finalized state before the done marker means an interruption that leaves it missing is detected by partial, pre-final and final verification. Pre-final failure publishes no new done marker; post-done failure remains non-zero. Post-takedown verification uses partial mode. No APFS physical-erasure guarantee is claimed.

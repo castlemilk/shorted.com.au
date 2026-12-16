@@ -215,6 +215,77 @@ func TestRunGateUsesFreshFlagSets(t *testing.T) {
 	}
 }
 
+func TestFinalizeVerifyRequestBindsExplorationAndSecondRun(t *testing.T) {
+	t.Parallel()
+
+	deps := panicDependencies()
+	calls := 0
+	deps.Verify = func(_ context.Context, request VerifyRequest) error {
+		calls++
+		want := VerifyRequest{ExplorationID: "exploration-1", RunID: "run-second", Mode: "final", Finalize: true}
+		if request != want {
+			t.Fatalf("verify request = %#v, want %#v", request, want)
+		}
+		return nil
+	}
+	args := []string{"verify", "--mode", "final", "--finalize", "--exploration-id", "exploration-1", "--run-id", "run-second"}
+	if code := Run(context.Background(), args, deps); code != 0 {
+		t.Fatalf("Run() code = %d, want zero", code)
+	}
+	if calls != 1 {
+		t.Fatalf("Verify calls = %d, want 1", calls)
+	}
+}
+
+func TestFinalizeRejectsPartialPreFinalAndMissingIDs(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{name: "partial", args: []string{"verify", "--mode", "partial", "--finalize", "--exploration-id", "exploration-1", "--run-id", "run-second"}},
+		{name: "pre-final", args: []string{"verify", "--mode", "pre-final", "--finalize", "--exploration-id", "exploration-1", "--run-id", "run-second"}},
+		{name: "missing exploration ID", args: []string{"verify", "--mode", "final", "--finalize", "--run-id", "run-second"}},
+		{name: "missing run ID", args: []string{"verify", "--mode", "final", "--finalize", "--exploration-id", "exploration-1"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			deps := panicDependencies()
+			calls := 0
+			deps.Verify = func(context.Context, VerifyRequest) error {
+				calls++
+				return nil
+			}
+			var output bytes.Buffer
+			deps.Writer = &output
+			if code := Run(context.Background(), test.args, deps); code != 2 {
+				t.Fatalf("Run() code = %d, output %q; want invalid invocation 2", code, output.String())
+			}
+			if calls != 0 {
+				t.Fatalf("invalid finalize invocation reached Verify %d times", calls)
+			}
+		})
+	}
+}
+
+func TestFinalizeOmittedKeepsFinalVerificationReadOnly(t *testing.T) {
+	t.Parallel()
+
+	deps := panicDependencies()
+	deps.Verify = func(_ context.Context, request VerifyRequest) error {
+		want := VerifyRequest{ExplorationID: "exploration-1", RunID: "run-second", Mode: "final", Finalize: false}
+		if request != want {
+			t.Fatalf("verify request = %#v, want read-only %#v", request, want)
+		}
+		return nil
+	}
+	args := []string{"verify", "--mode", "final", "--exploration-id", "exploration-1", "--run-id", "run-second"}
+	if code := Run(context.Background(), args, deps); code != 0 {
+		t.Fatalf("Run() code = %d, want zero", code)
+	}
+}
+
 func TestArchiveLimits(t *testing.T) {
 	t.Parallel()
 
