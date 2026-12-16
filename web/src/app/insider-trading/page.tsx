@@ -1,8 +1,9 @@
 import { type Metadata } from "next";
 import { pageTitle } from "~/@/lib/typography";
 import Link from "next/link";
-import { Briefcase } from "lucide-react";
+import { Bell, Briefcase, FileText, Users } from "lucide-react";
 import { siteConfig } from "~/@/config/site";
+import { SHORT_DISCLOSURE_BOUNDARY_NOTE } from "~/@/lib/ownership/director-holder-events";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import {
   Breadcrumbs,
@@ -131,9 +132,52 @@ export default async function InsiderTradingHubPage() {
       </section>
 
       <Breadcrumbs items={breadcrumbItems} />
-      <Link href="/ownership/traders" prefetch={false} className="mt-4 inline-block text-sm text-primary underline-offset-4 hover:underline">
-        Browse trader profiles →
-      </Link>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <Link
+          href="/ownership/notices"
+          prefetch={false}
+          className="flex items-start gap-2.5 rounded-lg border bg-card p-3.5 text-sm transition-colors hover:border-primary/40 hover:bg-muted/30"
+        >
+          <FileText aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <div>
+            <div className="font-medium text-foreground">Substantial holder notices</div>
+            <p className="text-xs text-muted-foreground">
+              Filter Forms 603, 604 &amp; 605 (s671B voting power disclosures)
+            </p>
+          </div>
+        </Link>
+        <Link
+          href="/ownership/traders"
+          prefetch={false}
+          className="flex items-start gap-2.5 rounded-lg border bg-card p-3.5 text-sm transition-colors hover:border-primary/40 hover:bg-muted/30"
+        >
+          <Users aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <div>
+            <div className="font-medium text-foreground">Trader &amp; director profiles</div>
+            <p className="text-xs text-muted-foreground">
+              Inspect cross-company holdings and reviewed filings
+            </p>
+          </div>
+        </Link>
+        <Link
+          href="/alerts?condition=director-trade&utm_source=insider_hub"
+          prefetch={false}
+          className="flex items-start gap-2.5 rounded-lg border bg-card p-3.5 text-sm transition-colors hover:border-primary/40 hover:bg-muted/30"
+        >
+          <Bell aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <div>
+            <div className="font-medium text-foreground">Director &amp; holder alerts</div>
+            <p className="text-xs text-muted-foreground">
+              Get notified on new Appendix 3Y or s671B filings for watched stocks
+            </p>
+          </div>
+        </Link>
+      </div>
+
+      <p className="mt-3 rounded-lg border bg-muted/20 px-3.5 py-2.5 text-xs text-muted-foreground">
+        {SHORT_DISCLOSURE_BOUNDARY_NOTE}
+      </p>
 
       {stocks.length === 0 ? (
         <p className="mt-6 rounded-lg border bg-muted/30 p-8 text-center text-sm text-muted-foreground">

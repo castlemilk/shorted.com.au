@@ -1,9 +1,8 @@
-import { DirectorName } from "~/@/components/ownership/traders/director-name";
 import { type Metadata } from "next";
 import { pageTitle } from "~/@/lib/typography";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Briefcase, ExternalLink, TrendingDown, TrendingUp } from "lucide-react";
+import { Briefcase } from "lucide-react";
 import { siteConfig } from "~/@/config/site";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import {
@@ -11,12 +10,12 @@ import {
   BreadcrumbStructuredData,
 } from "~/@/components/seo/breadcrumbs";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
+import { DirectorTradesExplorer } from "~/@/components/ownership/director-trades-explorer";
+import type { RawDirectorTrade } from "~/@/lib/ownership/director-holder-events";
 import { getDirectorTrades } from "~/app/actions/getDirectorTrades";
 import { getStockOrNotFound } from "~/app/actions/getStock";
 import { NotFoundError } from "~/app/actions/withRetry";
 import { isStockIndexable } from "~/@/lib/seo/stock-indexability";
-import { cn } from "~/@/lib/utils";
-import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { type GetDirectorTradesResponse } from "~/gen/shorts/v1alpha1/stock_pb";
 import { type Stock } from "~/gen/stocks/v1alpha1/stocks_pb";
 import { JsonLd } from "~/@/components/seo/json-ld";
@@ -174,6 +173,8 @@ interface ApiTrade {
   announcementUrl?: string;
   securityClass?: string;
   changeDescription?: string;
+  filingId?: string;
+  formPage?: number;
 }
 
 /** A trade date as the API sends it (trade_date is a DATE): YYYY-MM-DD. */
@@ -185,55 +186,23 @@ const toNumber = (v: bigint | number | undefined): number => {
   return v;
 };
 
-const formatNumber = (n: number): string =>
-  new Intl.NumberFormat("en-AU").format(Math.round(n));
-
-const formatMoney = (n: number): string =>
-  new Intl.NumberFormat("en-AU", {
-    style: "currency",
-    currency: "AUD",
-    maximumFractionDigits: 0,
-  }).format(n);
-
-const formatPrice = (n: number): string =>
-  new Intl.NumberFormat("en-AU", {
-    style: "currency",
-    currency: "AUD",
-    maximumFractionDigits: 4,
-  }).format(n);
-
-const tradeTone = (type: string) => {
-  switch (type.toLowerCase()) {
-    case "buy":
-      return {
-        label: "Buy",
-        icon: TrendingUp,
-        className:
-          "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700",
-      };
-    case "sell":
-      return {
-        label: "Sell",
-        icon: TrendingDown,
-        className:
-          "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-700",
-      };
-    case "exercise_options":
-      return {
-        label: "Exercise",
-        icon: Briefcase,
-        className:
-          "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700",
-      };
-    default:
-      return {
-        label: type,
-        icon: Briefcase,
-        className:
-          "bg-muted text-muted-foreground border-border",
-      };
-  }
-};
+function serializeTrade(t: ApiTrade): RawDirectorTrade {
+  return {
+    id: t.id,
+    stockCode: t.stockCode,
+    directorName: t.directorName,
+    tradeType: t.tradeType,
+    sharesTraded: toNumber(t.sharesTraded),
+    pricePerShare: t.pricePerShare,
+    totalValue: t.totalValue,
+    tradeDate: t.tradeDate,
+    announcementUrl: t.announcementUrl,
+    securityClass: t.securityClass,
+    changeDescription: t.changeDescription,
+    filingId: t.filingId,
+    formPage: t.formPage,
+  };
+}
 
 export default async function StockInsiderTradingPage({ params }: PageProps) {
   const { stockCode: raw } = await params;
@@ -244,18 +213,9 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
   if (!stock && !hasReviewedFilings(response)) notFound();
 
   const trades: ApiTrade[] = response.trades as unknown as ApiTrade[];
+  const serializedTrades = trades.map(serializeTrade);
   const companyName = stock?.name?.length ? stock.name : code;
   const companyLabel = companyName === code ? code : `${companyName} (${code})`;
-
-  // Aggregate buy/sell totals for the insider-sentiment summary.
-  let totalBoughtValue = 0;
-  let totalSoldValue = 0;
-  for (const t of trades) {
-    const value = toNumber(t.totalValue ?? 0);
-    if (t.tradeType.toLowerCase() === "buy") totalBoughtValue += value;
-    else if (t.tradeType.toLowerCase() === "sell") totalSoldValue += value;
-  }
-  const netSentiment = totalBoughtValue - totalSoldValue;
 
   const breadcrumbItems = [
     { label: "Insider Trading", href: "/insider-trading" },
@@ -378,127 +338,17 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
 
       <Breadcrumbs items={breadcrumbItems} />
 
-      {trades.length > 0 && (
-        <section
-          aria-label="Insider sentiment summary"
-          className="mt-4 rounded-lg border bg-card p-4 md:p-5"
-        >
-          <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
-            <div>
-              <dt className="text-muted-foreground">Changes shown</dt>
-              <dd className="font-semibold text-base">{trades.length}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Bought (value)</dt>
-              <dd className="font-semibold text-base text-emerald-700 dark:text-emerald-400">
-                {formatMoney(totalBoughtValue)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Sold (value)</dt>
-              <dd className="font-semibold text-base text-rose-600 dark:text-rose-400">
-                {formatMoney(totalSoldValue)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Net sentiment</dt>
-              <dd
-                className={cn(
-                  "font-semibold text-base",
-                  netSentiment > 0
-                    ? "text-emerald-700 dark:text-emerald-400"
-                    : netSentiment < 0
-                      ? "text-rose-600 dark:text-rose-400"
-                      : "",
-                )}
-              >
-                {netSentiment > 0 ? "+" : ""}
-                {formatMoney(netSentiment)}
-              </dd>
-            </div>
-          </dl>
-        </section>
-      )}
-
-      {trades.length === 0 ? (
+      {serializedTrades.length === 0 ? (
         <p className="mt-6 rounded-lg border bg-muted/30 p-8 text-center text-sm text-muted-foreground">
           No director trades recorded for {code} yet. Check back as ASX
           Appendix 3Y filings are ingested daily.
         </p>
       ) : (
-        <div className="mt-6 overflow-x-auto rounded-lg border bg-card">
-          <table className="block w-full text-sm md:table">
-            <thead className="sr-only bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground md:not-sr-only md:table-header-group">
-              <tr>
-                <th className="px-4 py-3 text-left">Date</th>
-                <th className="px-4 py-3 text-left">Director</th>
-                <th className="px-4 py-3 text-left">Type</th>
-                <th className="px-4 py-3 text-right">Quantity</th>
-                <th className="px-4 py-3 text-right">Price</th>
-                <th className="px-4 py-3 text-right">Value</th>
-                <th className="px-4 py-3 text-right">Filing</th>
-              </tr>
-            </thead>
-            <tbody className="block divide-y md:table-row-group">
-              {trades.map((t) => {
-                const tone = tradeTone(t.tradeType);
-                const Icon = tone.icon;
-                const label = t.changeDescription?.length ? t.changeDescription : tone.label;
-                const shares = toNumber(t.sharesTraded);
-                const price = toNumber(t.pricePerShare);
-                const value = toNumber(t.totalValue);
-                return (
-                  <tr key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 p-3 hover:bg-muted/40 md:table-row md:p-0">
-                    <td className="col-start-2 row-start-1 self-center whitespace-nowrap text-right font-mono text-xs text-muted-foreground md:px-4 md:py-3 md:text-left">
-                      {t.tradeDate}
-                    </td>
-                    <td className="col-start-1 row-start-1 self-center text-sm font-medium md:px-4 md:py-3">
-                      <DirectorName trade={t} />
-                    </td>
-                    <td className="col-span-2 row-start-2 md:px-4 md:py-3">
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium",
-                          tone.className,
-                        )}
-                      >
-                        <Icon className="h-3 w-3 shrink-0" />
-                        {label}
-                      </span>
-                    </td>
-                    <td className="col-start-1 row-start-3 font-mono text-xs md:px-4 md:py-3 md:text-right">
-                      {shares > 0 ? formatNumber(shares) : "—"}
-                      {t.securityClass && (
-                        <span className="block text-muted-foreground">{t.securityClass}</span>
-                      )}
-                    </td>
-                    <td className={cn("col-start-2 row-start-3 whitespace-nowrap text-right font-mono text-xs md:table-cell md:px-4 md:py-3", price <= 0 && "hidden")}>
-                      {price > 0 ? formatPrice(price) : "—"}
-                    </td>
-                    <td className={cn("col-start-2 row-start-4 whitespace-nowrap text-right font-mono text-xs font-semibold md:table-cell md:px-4 md:py-3", value <= 0 && "hidden")}>
-                      {value > 0 ? formatMoney(value) : "—"}
-                    </td>
-                    <td className="col-start-1 row-start-4 md:px-4 md:py-3 md:text-right">
-                      {safeExternalHref(t.announcementUrl) ? (
-                        <a
-                          href={safeExternalHref(t.announcementUrl)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                        >
-                          View filing
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DirectorTradesExplorer
+          stockCode={code}
+          trades={serializedTrades}
+          showAlertCta={Boolean(stock)}
+        />
       )}
 
       <p className="mt-4 text-xs text-muted-foreground">
