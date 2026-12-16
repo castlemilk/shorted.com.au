@@ -397,3 +397,54 @@ func TestGetDropIndexSeries_FlagsAWithheldMedian(t *testing.T) {
 		t.Errorf("withheld median mapped as %v / withheld=%v", pts[1].GetMedianDropPct(), pts[1].GetMedianWithheld())
 	}
 }
+
+// /price-drops regenerates about hourly and gives its address seed 2s, so a
+// filled board must outlive the cache-wide default, and an empty one must not.
+func TestListAddressPriceDrops_CacheLifetime(t *testing.T) {
+	t.Setenv("HOUSING_DROP_LISTINGS_ENABLED", "true")
+
+	t.Run("a filled board is held for the long TTL", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		store := mocks.NewMockShortsStore(ctrl)
+		store.EXPECT().ListAddressPriceDrops("", "pct", int32(90), int32(50)).
+			Return([]*shortsstore.AddressPriceDropRow{{AddressKey: "a1"}}, nil).Times(1)
+		srv := newTestServer(t, store)
+		for i := 0; i < 2; i++ {
+			r, err := srv.ListAddressPriceDrops(context.Background(), connect.NewRequest(&shortsv1alpha1.ListAddressPriceDropsRequest{}))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got := len(r.Msg.GetAddresses()); got != 1 {
+				t.Fatalf("got %d addresses, want 1", got)
+			}
+		}
+		cache := srv.cache.(*MemoryCache)
+		key := cache.GetAddressPriceDropsKey("", "pct", 90, 50)
+		cache.mu.RLock()
+		entry := cache.store[key]
+		cache.mu.RUnlock()
+		if entry == nil {
+			t.Fatal("filled board was not cached")
+		}
+		if left := time.Until(entry.ExpiresAt); left < addressPriceDropsCacheTTL-time.Minute {
+			t.Fatalf("entry expires in %v, want about %v", left, addressPriceDropsCacheTTL)
+		}
+	})
+
+	t.Run("an empty board is not cached", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		store := mocks.NewMockShortsStore(ctrl)
+		store.EXPECT().ListAddressPriceDrops("", "pct", int32(90), int32(50)).
+			Return([]*shortsstore.AddressPriceDropRow{}, nil).Times(2)
+		srv := newTestServer(t, store)
+		for i := 0; i < 2; i++ {
+			if _, err := srv.ListAddressPriceDrops(context.Background(), connect.NewRequest(&shortsv1alpha1.ListAddressPriceDropsRequest{})); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		}
+	})
+
+	if addressPriceDropsCacheTTL < time.Hour {
+		t.Fatalf("addressPriceDropsCacheTTL = %v; it must cover the page's hourly regeneration", addressPriceDropsCacheTTL)
+	}
+}
