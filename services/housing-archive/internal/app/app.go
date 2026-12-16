@@ -133,7 +133,7 @@ func runLive(ctx context.Context, command string, args []string, dependencies De
 	live := flags.Bool("live", false, "explicitly authorize live acquisition")
 	explorationID := flags.String("exploration-id", "", "exploration ID")
 	targetID := flags.String("target-id", "", "one target ID")
-	if flags.Parse(args) != nil || flags.NArg() != 0 || !*live || *explorationID == "" || *targetID == "" {
+	if invalidLiveFlagSpelling(args) || duplicateLiveFlags(args) || flags.Parse(args) != nil || flags.NArg() != 0 || !*live || *explorationID == "" || *targetID == "" {
 		return invalidInvocation(writer)
 	}
 	if dependencies.NewLive == nil {
@@ -148,13 +148,52 @@ func runLive(ctx context.Context, command string, args []string, dependencies De
 		Limits:        DefaultLimits(),
 	}
 	runner, err := dependencies.NewLive(ctx, request)
-	if err != nil || runner == nil {
-		return operationFailed(writer)
+	if err != nil {
+		return liveOperationFailed(writer, err)
 	}
-	if runner.Run(ctx) != nil {
-		return operationFailed(writer)
+	if runner == nil {
+		return liveOperationFailed(writer, nil)
+	}
+	if err := runner.Run(ctx); err != nil {
+		return liveOperationFailed(writer, err)
 	}
 	return 0
+}
+
+// Live acquisition has one exact spelling; the flag package's single-dash
+// aliases and mixed-form duplicates are not alternate live entry points.
+func invalidLiveFlagSpelling(args []string) bool {
+	for _, argument := range args {
+		if len(argument) != 0 && argument[0] == '-' && (len(argument) == 1 || argument[1] != '-') {
+			return true
+		}
+	}
+	return false
+}
+
+// The flag package accepts repeated values and keeps the last one. Live target
+// selection is not allowed to be ambiguous, even when both values are identical.
+func duplicateLiveFlags(args []string) bool {
+	seen := make(map[string]bool, 3)
+	for _, argument := range args {
+		name := ""
+		switch {
+		case argument == "--live" || len(argument) > len("--live=") && argument[:len("--live=")] == "--live=":
+			name = "live"
+		case argument == "--exploration-id" || len(argument) > len("--exploration-id=") && argument[:len("--exploration-id=")] == "--exploration-id=":
+			name = "exploration-id"
+		case argument == "--target-id" || len(argument) > len("--target-id=") && argument[:len("--target-id=")] == "--target-id=":
+			name = "target-id"
+		}
+		if name == "" {
+			continue
+		}
+		if seen[name] {
+			return true
+		}
+		seen[name] = true
+	}
+	return false
 }
 
 func runVerify(ctx context.Context, args []string, dependencies Dependencies, writer io.Writer) int {

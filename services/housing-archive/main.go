@@ -8,5 +8,8 @@ import (
 )
 
 func main() {
-	os.Exit(app.Run(context.Background(), os.Args[1:], app.Dependencies{Writer: os.Stderr}))
+	os.Exit(app.Run(context.Background(), os.Args[1:], app.Dependencies{
+		NewLive: app.NewLive,
+		Writer:  os.Stderr,
+	}))
 }
