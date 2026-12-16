@@ -160,6 +160,9 @@ func TestRunGateLiveConstructsExactlyOneTarget(t *testing.T) {
 			if newLiveCalls != 1 || runCalls != 1 {
 				t.Fatalf("NewLive calls = %d, runner calls = %d; want 1 each", newLiveCalls, runCalls)
 			}
+			if got, want := output.String(), "run_id=run-synthetic\n"; got != want {
+				t.Fatalf("successful run output = %q, want %q", got, want)
+			}
 		})
 	}
 }
@@ -308,6 +311,8 @@ type liveRunnerFunc func(context.Context) error
 func (function liveRunnerFunc) Run(ctx context.Context) error {
 	return function(ctx)
 }
+
+func (function liveRunnerFunc) RunID() string { return "run-synthetic" }
 
 func panicDependencies() Dependencies {
 	panicCall := func() {

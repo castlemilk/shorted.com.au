@@ -174,6 +174,11 @@ func newLiveWithDependencies(ctx context.Context, request LiveRequest, dependenc
 				}
 				return fetch.NewPublicError(class)
 			}
+			successfulRunID := outcome.Target.GetRunId()
+			if successfulRunID == "" {
+				successfulRunID = runID
+			}
+			tracker.setRunID(successfulRunID)
 			return nil
 		}}, nil
 	}
@@ -212,6 +217,7 @@ type liveDriverTracker struct {
 	mu     sync.Mutex
 	driver io.Closer
 	page   browser.OwnedPage
+	runID  string
 	closed bool
 }
 
@@ -269,6 +275,21 @@ func (tracker *liveDriverTracker) liveBrowserContext() playwright.BrowserContext
 		return nil
 	}
 	return provider.liveBrowserContext()
+}
+
+func (runner *liveRunner) RunID() string {
+	if runner == nil || runner.tracker == nil {
+		return ""
+	}
+	runner.tracker.mu.Lock()
+	defer runner.tracker.mu.Unlock()
+	return runner.tracker.runID
+}
+
+func (tracker *liveDriverTracker) setRunID(runID string) {
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	tracker.runID = runID
 }
 
 func (runner *liveRunner) Run(ctx context.Context) error {

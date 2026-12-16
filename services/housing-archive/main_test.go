@@ -20,6 +20,19 @@ func TestArchiveDependenciesWireConcreteDelete(t *testing.T) {
 	}
 }
 
+func TestArchiveDependenciesWireConcreteSeedAndVerify(t *testing.T) {
+	dependencies := archiveDependencies()
+	if dependencies.Seed == nil || dependencies.Verify == nil {
+		t.Fatal("archive CLI seed/verify dependencies are nil")
+	}
+	if reflect.ValueOf(dependencies.Seed).Pointer() != reflect.ValueOf(app.NewSeed).Pointer() {
+		t.Fatal("archive CLI seed dependency is not app.NewSeed")
+	}
+	if reflect.ValueOf(dependencies.Verify).Pointer() != reflect.ValueOf(app.NewVerify).Pointer() {
+		t.Fatal("archive CLI verify dependency is not app.NewVerify")
+	}
+}
+
 func TestArchiveDependenciesWireConcreteStatus(t *testing.T) {
 	dependencies := archiveDependencies()
 	if dependencies.Status == nil {

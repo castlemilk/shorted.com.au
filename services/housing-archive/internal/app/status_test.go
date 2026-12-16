@@ -41,6 +41,10 @@ func TestStatusAggregatesCountsOutcomesAndSpace(t *testing.T) {
 		CompressedBytes: 600,
 		RemainingBytes:  8200,
 		FreeBytes:       987654321,
+		Members: []StatusMember{
+			{SmokeRunID: "synthetic-run-a", SmokeSequence: 1},
+			{SmokeRunID: "synthetic-run-b", SmokeSequence: 2},
+		},
 		Outcomes: map[string]int{
 			"fetch_blocked":     1,
 			"fetch_success":     2,
@@ -76,6 +80,10 @@ func TestNoPrivateOutput(t *testing.T) {
 	}
 
 	want := "explorations=1 targets=2 runs=3 artifacts=2 original_bytes=1500 compressed_bytes=600 remaining_bytes=8200 free_bytes=987654321\n" +
+		"member.1.smoke_run_id=synthetic-run-a\n" +
+		"member.1.smoke_sequence=1\n" +
+		"member.2.smoke_run_id=synthetic-run-b\n" +
+		"member.2.smoke_sequence=2\n" +
 		"outcome.fetch_blocked=1\n" +
 		"outcome.fetch_success=2\n" +
 		"outcome.media_downloaded=2\n" +
@@ -104,6 +112,7 @@ func TestNoPrivateOutput(t *testing.T) {
 	}
 	countPattern := regexp.MustCompile(`^(?:explorations|targets|runs|artifacts|original_bytes|compressed_bytes|remaining_bytes|free_bytes)=[0-9]+$`)
 	outcomePattern := regexp.MustCompile(`^outcome\.[a-z0-9_]+=[0-9]+$`)
+	memberPattern := regexp.MustCompile(`^member\.[12]\.smoke_(?:run_id=[A-Za-z0-9_-]+|sequence=[12])$`)
 	for _, line := range strings.Split(strings.TrimSuffix(output.String(), "\n"), "\n") {
 		if strings.Contains(line, " ") {
 			for _, field := range strings.Fields(line) {
@@ -113,8 +122,8 @@ func TestNoPrivateOutput(t *testing.T) {
 			}
 			continue
 		}
-		if !outcomePattern.MatchString(line) {
-			t.Errorf("status line is not a closed count field: %q", line)
+		if !outcomePattern.MatchString(line) && !memberPattern.MatchString(line) {
+			t.Errorf("status line is not a closed member/count field: %q", line)
 		}
 	}
 }
@@ -231,6 +240,18 @@ func seedStatusTestData(t *testing.T, db *ledger.DB) {
 			state, created_at_unix_ms
 		) VALUES (?, ?, ?, 'synthetic-owner', ?, 1, 1, 'synthetic-boot', 1, 2, ?, 1)`,
 			run.id, run.exploration, run.target, run.token, run.state)
+	}
+
+	for _, member := range []struct {
+		target   string
+		run      string
+		sequence int
+	}{
+		{target: "synthetic-target-private-a", run: "synthetic-run-a", sequence: 1},
+		{target: "synthetic-target-private-b", run: "synthetic-run-b", sequence: 2},
+	} {
+		mustStatusExec(t, db, ctx, `UPDATE exploration_targets SET smoke_run_id = ?, smoke_sequence = ?
+			WHERE exploration_id = ? AND target_id = ?`, member.run, member.sequence, statusTestExploration, member.target)
 	}
 
 	for _, observation := range []struct {

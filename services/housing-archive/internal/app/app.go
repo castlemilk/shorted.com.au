@@ -59,11 +59,21 @@ type StatusSummary struct {
 	CompressedBytes int64
 	RemainingBytes  int64
 	FreeBytes       int64
+	Members         []StatusMember
 	Outcomes        map[string]int
+}
+
+// StatusMember exposes only the internal run binding needed for verification;
+// target, source, listing and exploration identities stay out of status output.
+type StatusMember struct {
+	SmokeRunID    string
+	SmokeSequence int
 }
 
 type LiveRunner interface {
 	Run(context.Context) error
+	// RunID is meaningful only after Run succeeds. Failed runs never print it.
+	RunID() string
 }
 
 type Limits struct {
@@ -158,6 +168,13 @@ func runLive(ctx context.Context, command string, args []string, dependencies De
 	}
 	if err := runner.Run(ctx); err != nil {
 		return liveOperationFailed(writer, err)
+	}
+	runID := runner.RunID()
+	if !internalSelectionID.MatchString(runID) {
+		return operationFailed(writer)
+	}
+	if _, err := fmt.Fprintf(writer, "run_id=%s\n", runID); err != nil {
+		return operationFailed(writer)
 	}
 	return 0
 }

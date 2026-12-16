@@ -121,7 +121,49 @@ func readStatusSummary(ctx context.Context, db *ledger.DB, explorationID string)
 	if err := rows.Err(); err != nil {
 		return StatusSummary{}, errStatusUnavailable
 	}
+	if err := rows.Close(); err != nil {
+		return StatusSummary{}, errStatusUnavailable
+	}
+	memberRows, err := db.QueryContext(ctx, `SELECT smoke_run_id, smoke_sequence FROM exploration_targets
+		WHERE exploration_id = ? AND smoke_run_id IS NOT NULL AND smoke_sequence IS NOT NULL
+		ORDER BY smoke_sequence, smoke_run_id`, explorationID)
+	if err != nil {
+		return StatusSummary{}, errStatusUnavailable
+	}
+	defer func() { _ = memberRows.Close() }()
+	sequences := make(map[int]struct{}, 2)
+	for memberRows.Next() {
+		var member StatusMember
+		if err := memberRows.Scan(&member.SmokeRunID, &member.SmokeSequence); err != nil {
+			return StatusSummary{}, errStatusUnavailable
+		}
+		if !validStatusRunID(member.SmokeRunID) || (member.SmokeSequence != 1 && member.SmokeSequence != 2) {
+			return StatusSummary{}, errStatusUnavailable
+		}
+		if _, duplicate := sequences[member.SmokeSequence]; duplicate {
+			return StatusSummary{}, errStatusUnavailable
+		}
+		sequences[member.SmokeSequence] = struct{}{}
+		summary.Members = append(summary.Members, member)
+	}
+	if err := memberRows.Err(); err != nil {
+		return StatusSummary{}, errStatusUnavailable
+	}
 	return summary, nil
+}
+
+func validStatusRunID(runID string) bool {
+	if runID == "" || len(runID) > 128 {
+		return false
+	}
+	for _, character := range runID {
+		if (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+			(character >= '0' && character <= '9') || character == '-' || character == '_' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func formatStatusSummary(writer io.Writer, summary StatusSummary) error {
@@ -132,6 +174,17 @@ func formatStatusSummary(writer io.Writer, summary StatusSummary) error {
 		summary.Explorations, summary.Targets, summary.Runs, summary.Artifacts, summary.OriginalBytes,
 		summary.CompressedBytes, summary.RemainingBytes, summary.FreeBytes); err != nil {
 		return err
+	}
+	lastSequence := 0
+	for _, member := range summary.Members {
+		if !validStatusRunID(member.SmokeRunID) || (member.SmokeSequence != 1 && member.SmokeSequence != 2) || member.SmokeSequence <= lastSequence {
+			return errStatusUnavailable
+		}
+		if _, err := fmt.Fprintf(writer, "member.%d.smoke_run_id=%s\nmember.%d.smoke_sequence=%d\n",
+			member.SmokeSequence, member.SmokeRunID, member.SmokeSequence, member.SmokeSequence); err != nil {
+			return err
+		}
+		lastSequence = member.SmokeSequence
 	}
 	classes := make([]string, 0, len(summary.Outcomes))
 	for class := range summary.Outcomes {

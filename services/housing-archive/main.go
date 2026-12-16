@@ -13,7 +13,9 @@ func main() {
 
 func archiveDependencies() app.Dependencies {
 	return app.Dependencies{
+		Seed:    app.NewSeed,
 		NewLive: app.NewLive,
+		Verify:  app.NewVerify,
 		Delete:  app.NewDelete,
 		Status:  app.NewStatus,
 		Writer:  os.Stderr,

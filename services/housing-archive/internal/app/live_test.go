@@ -797,7 +797,7 @@ func TestLiveDelistedIsNotSmokeAndNeverSelectsRemainingTarget(t *testing.T) {
 		}, nil
 	}
 	code, output := harness.runCLI(t)
-	if code != 0 || output != "" || calls != 1 {
+	if code != 0 || output != "run_id=run-synthetic\n" || calls != 1 {
 		t.Fatalf("delisted code/output/calls = %d/%q/%d", code, output, calls)
 	}
 
