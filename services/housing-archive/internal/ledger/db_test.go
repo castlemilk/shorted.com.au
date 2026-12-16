@@ -661,6 +661,85 @@ func TestArtifactTargetDeletionCascadesWithoutAutomaticSharedArtifactDelete(t *t
 	}
 }
 
+func TestExactDuplicateMediaLinksCommitWithSharedTargetState(t *testing.T) {
+	db, _, _ := newTestLedger(t)
+	seedObservationGraph(t, db, "target-1", "run-1", "observation-1")
+	seedArtifact(t, db, hashA)
+
+	if err := db.WriteTx(context.Background(), func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO media_links (
+			detail_observation_id, target_id, media_key, kind, ordinal, original_url,
+			caption, variant, width, height, artifact_sha256, download_outcome
+		) VALUES
+			('observation-1', 'target-1', 'shared-duplicate', 'photo', 0, 'https://rea-media.invalid/duplicate.jpg', 'Synthetic duplicate', 'large', 1200, 800, ?, 'downloaded'),
+			('observation-1', 'target-1', 'shared-duplicate', 'photo', 1, 'https://rea-media.invalid/duplicate.jpg', 'Synthetic duplicate', 'large', 1200, 800, ?, 'reused')`, hashA, hashA); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO target_media_state (
+			target_id, media_key, artifact_sha256, download_outcome, latest_observation_id, updated_at_unix_ms
+		) VALUES ('target-1', 'shared-duplicate', ?, 'downloaded', 'observation-1', 2000)`, hashA)
+		return err
+	}); err != nil {
+		t.Fatalf("commit exact duplicate links with shared resume state: %v", err)
+	}
+
+	rows, err := db.Query(`SELECT ordinal, media_key, caption, variant, width, height, artifact_sha256, download_outcome
+		FROM media_links WHERE detail_observation_id = 'observation-1' AND media_key = 'shared-duplicate' ORDER BY ordinal`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	type persistedLink struct {
+		ordinal         int
+		mediaKey        string
+		caption         string
+		variant         string
+		width           int
+		height          int
+		artifactSHA256  string
+		downloadOutcome string
+	}
+	var links []persistedLink
+	for rows.Next() {
+		var link persistedLink
+		if err := rows.Scan(&link.ordinal, &link.mediaKey, &link.caption, &link.variant, &link.width, &link.height, &link.artifactSHA256, &link.downloadOutcome); err != nil {
+			t.Fatal(err)
+		}
+		links = append(links, link)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(links) != 2 {
+		t.Fatalf("persisted exact duplicate links = %d, want 2", len(links))
+	}
+	for index, link := range links {
+		if link.ordinal != index || link.mediaKey != "shared-duplicate" || link.caption != "Synthetic duplicate" ||
+			link.variant != "large" || link.width != 1200 || link.height != 800 || link.artifactSHA256 != hashA {
+			t.Errorf("persisted link %d = %+v", index, link)
+		}
+	}
+	if links[0].downloadOutcome != "downloaded" || links[1].downloadOutcome != "reused" {
+		t.Errorf("relationship outcomes = %q / %q", links[0].downloadOutcome, links[1].downloadOutcome)
+	}
+
+	var stateCount int
+	if err := db.QueryRow(`SELECT count(*) FROM target_media_state WHERE target_id = 'target-1' AND media_key = 'shared-duplicate'`).Scan(&stateCount); err != nil {
+		t.Fatal(err)
+	}
+	if stateCount != 1 {
+		t.Fatalf("shared target media states = %d, want 1", stateCount)
+	}
+	var stateArtifact, stateOutcome, latestObservation string
+	if err := db.QueryRow(`SELECT artifact_sha256, download_outcome, latest_observation_id FROM target_media_state
+		WHERE target_id = 'target-1' AND media_key = 'shared-duplicate'`).Scan(&stateArtifact, &stateOutcome, &latestObservation); err != nil {
+		t.Fatal(err)
+	}
+	if stateArtifact != hashA || stateOutcome != "downloaded" || latestObservation != "observation-1" {
+		t.Fatalf("shared resume state = artifact %q outcome %q observation %q", stateArtifact, stateOutcome, latestObservation)
+	}
+}
+
 func TestObservationMediaStateIsStableAcrossImmutableObservationLinks(t *testing.T) {
 	db, _, _ := newTestLedger(t)
 	seedObservationGraph(t, db, "target-1", "run-1", "observation-1")

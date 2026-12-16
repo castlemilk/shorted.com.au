@@ -175,7 +175,7 @@ func (collector *mediaCollector) normalize(container mediaContainer, raw any) (*
 	return &proto.MediaLink{
 		DetailObservationId: collector.observationID,
 		TargetId:            collector.targetID,
-		MediaKey:            stableMediaKey(collector.targetID, kind, normalizedMediaURL(parsedURL), caption, variant, width, height),
+		MediaKey:            stableMediaKey(collector.targetID, kind, normalizedMediaURL(parsedURL), variant, width, height),
 		Kind:                kind,
 		Ordinal:             ordinal,
 		OriginalUrl:         originalURL,
@@ -282,12 +282,11 @@ func normalizedMediaURL(parsedURL *url.URL) string {
 	return normalized.String()
 }
 
-func stableMediaKey(targetID string, kind proto.MediaKind, normalizedURL, caption, variant string, width, height *uint32) string {
+func stableMediaKey(targetID string, kind proto.MediaKind, normalizedURL, variant string, width, height *uint32) string {
 	hash := sha256.Sum256([]byte(strings.Join([]string{
 		targetID,
 		strconv.Itoa(int(kind)),
 		normalizedURL,
-		caption,
 		variant,
 		mediaDimensionIdentity(width),
 		mediaDimensionIdentity(height),

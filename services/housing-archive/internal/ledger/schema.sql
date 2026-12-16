@@ -267,7 +267,7 @@ CREATE TABLE IF NOT EXISTS media_links (
         'blocked', 'timeout', 'host_refused', 'dns_refused', 'http_status',
         'mime_mismatch', 'malformed_media', 'oversize', 'cap_exceeded', 'failed'
     )),
-    PRIMARY KEY (detail_observation_id, media_key),
+    PRIMARY KEY (detail_observation_id, media_key, ordinal),
     FOREIGN KEY (detail_observation_id, target_id)
         REFERENCES fetch_observations(observation_id, target_id) ON DELETE CASCADE,
     FOREIGN KEY (artifact_sha256) REFERENCES artifacts(sha256) ON DELETE RESTRICT

@@ -241,6 +241,39 @@ func TestMediaExactDuplicatesShareIdentityButRemainLinks(t *testing.T) {
 	}
 }
 
+func TestMediaKeyStableWhenOnlyCaptionChanges(t *testing.T) {
+	first := readREAFixture(t)
+	first["images"] = []any{map[string]any{
+		"url": "https://rea-media.invalid/photo.jpg", "caption": "Original synthetic caption",
+		"variant": "large", "width": 1200, "height": 800,
+	}}
+	_, firstDetail := mustDiscoverREA(t, first)
+
+	renamed := readREAFixture(t)
+	renamed["images"] = []any{map[string]any{
+		"url": "https://rea-media.invalid/photo.jpg", "caption": "Updated synthetic caption",
+		"variant": "large", "width": 1200, "height": 800,
+	}}
+	_, renamedDetail := mustDiscoverREA(t, renamed)
+
+	if firstDetail.Media[0].GetMediaKey() != renamedDetail.Media[0].GetMediaKey() {
+		t.Fatalf("caption-only metadata change caused resume identity miss: %q / %q", firstDetail.Media[0].GetMediaKey(), renamedDetail.Media[0].GetMediaKey())
+	}
+	if firstDetail.Media[0].GetCaption() != "Original synthetic caption" || renamedDetail.Media[0].GetCaption() != "Updated synthetic caption" {
+		t.Fatalf("caption metadata was not retained independently of asset identity: %q / %q", firstDetail.Media[0].GetCaption(), renamedDetail.Media[0].GetCaption())
+	}
+
+	variant := readREAFixture(t)
+	variant["images"] = []any{map[string]any{
+		"url": "https://rea-media.invalid/photo.jpg", "caption": "Original synthetic caption",
+		"variant": "thumbnail", "width": 1200, "height": 800,
+	}}
+	_, variantDetail := mustDiscoverREA(t, variant)
+	if firstDetail.Media[0].GetMediaKey() == variantDetail.Media[0].GetMediaKey() {
+		t.Fatalf("meaningful media variants collapsed to one asset identity: %q", firstDetail.Media[0].GetMediaKey())
+	}
+}
+
 func TestMediaKeyNormalizesAssetURL(t *testing.T) {
 	first := readREAFixture(t)
 	first["images"] = []any{map[string]any{"url": "https://REA-MEDIA.invalid:443/photo.jpg", "variant": "large"}}
