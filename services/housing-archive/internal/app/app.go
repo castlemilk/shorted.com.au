@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"flag"
+	"fmt"
 	"io"
 	"time"
 )
@@ -229,9 +230,13 @@ func runDelete(ctx context.Context, args []string, dependencies Dependencies, wr
 		return operationFailed(writer)
 	}
 	request := DeleteRequest{Source: *source, ListingID: *listingID, Apply: *apply}
-	if _, err := dependencies.Delete(ctx, request); err != nil {
+	summary, err := dependencies.Delete(ctx, request)
+	if err != nil {
 		return operationFailed(writer)
 	}
+	// Takedown reports aggregate counts only; source and listing identity never
+	// cross the CLI's output boundary.
+	_, _ = fmt.Fprintf(writer, "targets=%d observations=%d artifacts=%d\n", summary.Targets, summary.Observations, summary.Artifacts)
 	return 0
 }
 
