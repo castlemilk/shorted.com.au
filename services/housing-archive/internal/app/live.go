@@ -57,6 +57,8 @@ type liveMember struct {
 type liveDependencies struct {
 	openRoot         func() (*privatefs.Root, error)
 	openLedger       func(*privatefs.Root) (*ledger.DB, error)
+	closeLedger      func(*ledger.DB) error
+	closeRoot        func(*privatefs.Root) error
 	newLock          func() *browser.ArchiveLock
 	newGuard         func() browser.BrowserGuard
 	newDriver        func(context.Context) (io.Closer, error)
@@ -175,8 +177,15 @@ func newLiveWithDependencies(ctx context.Context, request LiveRequest, dependenc
 			return nil
 		}}, nil
 	}
+	if dependencies.closeLedger == nil {
+		dependencies.closeLedger = func(db *ledger.DB) error { return db.Close() }
+	}
+	if dependencies.closeRoot == nil {
+		dependencies.closeRoot = func(root *privatefs.Root) error { return root.Close() }
+	}
 	return &liveRunner{
 		invocation: invocation, db: db, root: root, invocationTimeout: invocationTimeout, tracker: tracker,
+		closeLedger: dependencies.closeLedger, closeRoot: dependencies.closeRoot,
 	}, nil
 }
 
@@ -192,16 +201,18 @@ type liveRunner struct {
 	db                *ledger.DB
 	root              *privatefs.Root
 	tracker           *liveDriverTracker
+	closeLedger       func(*ledger.DB) error
+	closeRoot         func(*privatefs.Root) error
 }
 
-// liveDriverTracker makes driver cleanup idempotent across the outer whole-
-// invocation deadline and the browser watchdog. If attachment returns after the
-// deadline, set closes the late driver immediately instead of leaking it.
+// liveDriverTracker makes page/driver cleanup idempotent across the capture,
+// browser watchdog and outer invocation deadline. Close only initiates owned
+// asynchronous cleanup; a blocking driver can never extend the hard deadline.
 type liveDriverTracker struct {
-	mu       sync.Mutex
-	driver   io.Closer
-	closed   bool
-	closeErr error
+	mu     sync.Mutex
+	driver io.Closer
+	page   browser.OwnedPage
+	closed bool
 }
 
 func (tracker *liveDriverTracker) set(driver io.Closer) {
@@ -210,32 +221,41 @@ func (tracker *liveDriverTracker) set(driver io.Closer) {
 	closed := tracker.closed
 	tracker.mu.Unlock()
 	if closed {
-		err := driver.Close()
+		go func() { _ = driver.Close() }()
+	}
+}
+
+func (tracker *liveDriverTracker) livePageOwner() func(browser.OwnedPage) {
+	return func(page browser.OwnedPage) {
+		if page == nil {
+			return
+		}
 		tracker.mu.Lock()
-		tracker.closeErr = err
+		tracker.page = page
+		closed := tracker.closed
 		tracker.mu.Unlock()
+		if closed {
+			page.CloseAsync()
+		}
 	}
 }
 
 func (tracker *liveDriverTracker) Close() error {
 	tracker.mu.Lock()
 	if tracker.closed {
-		err := tracker.closeErr
 		tracker.mu.Unlock()
-		return err
+		return nil
 	}
 	tracker.closed = true
-	driver := tracker.driver
+	page, driver := tracker.page, tracker.driver
 	tracker.mu.Unlock()
-	var closeErr error
-	if driver != nil {
-		closeErr = driver.Close()
+	if page != nil {
+		page.CloseAsync()
 	}
-	tracker.mu.Lock()
-	tracker.closeErr = closeErr
-	err := tracker.closeErr
-	tracker.mu.Unlock()
-	return err
+	if driver != nil {
+		go func() { _ = driver.Close() }()
+	}
+	return nil
 }
 
 func (tracker *liveDriverTracker) liveBrowserContext() playwright.BrowserContext {
@@ -251,37 +271,80 @@ func (tracker *liveDriverTracker) liveBrowserContext() playwright.BrowserContext
 	return provider.liveBrowserContext()
 }
 
-func (runner *liveRunner) Run(ctx context.Context) (resultErr error) {
-	if runner == nil || runner.db == nil || runner.root == nil || runner.tracker == nil {
+func (runner *liveRunner) Run(ctx context.Context) error {
+	if runner == nil || runner.db == nil || runner.root == nil || runner.tracker == nil ||
+		runner.closeLedger == nil || runner.closeRoot == nil {
 		return fetch.NewPublicError(fetch.ClassVerificationFailed)
 	}
 	invocationContext, cancel := context.WithTimeout(ctx, runner.invocationTimeout)
 	defer cancel()
-	defer func() {
-		closeErr := errors.Join(runner.db.Close(), runner.root.Close())
-		if resultErr == nil && closeErr != nil {
-			resultErr = fetch.NewError(fetch.ClassSQLiteFailure, closeErr)
-		}
-	}()
-
+	deadline, _ := invocationContext.Deadline()
 	result := make(chan error, 1)
 	go func() {
 		result <- runner.invocation.Run(invocationContext)
 	}()
 	timer := time.NewTimer(runner.invocationTimeout)
 	defer timer.Stop()
+
+	var resultErr error
+	expired := false
 	select {
 	case err := <-result:
-		return sanitizeLiveError(err)
+		if invocationContext.Err() != nil {
+			expired = true
+			resultErr = fetch.NewError(fetch.ClassTimeout, invocationContext.Err())
+		} else {
+			resultErr = sanitizeLiveError(err)
+		}
 	case <-invocationContext.Done():
-		_ = runner.tracker.Close()
-		_ = runner.invocation.Lock.Release()
-		return fetch.NewError(fetch.ClassTimeout, invocationContext.Err())
+		expired = true
+		resultErr = fetch.NewError(fetch.ClassTimeout, invocationContext.Err())
 	case <-timer.C:
+		expired = true
+		resultErr = fetch.NewError(fetch.ClassTimeout, context.DeadlineExceeded)
+	}
+	if expired {
 		_ = runner.tracker.Close()
 		_ = runner.invocation.Lock.Release()
-		return fetch.NewError(fetch.ClassTimeout, context.DeadlineExceeded)
+		deadline = time.Now()
 	}
+
+	closeErr, cleanupExpired := runner.closeStorage(deadline)
+	if cleanupExpired {
+		if resultErr == nil {
+			resultErr = fetch.NewPublicError(fetch.ClassTimeout)
+		}
+	} else if resultErr == nil && closeErr != nil {
+		resultErr = fetch.NewError(fetch.ClassSQLiteFailure, closeErr)
+	}
+	return resultErr
+}
+
+// closeStorage starts both owned storage closes independently and waits only
+// inside the remaining invocation budget. Results are buffered so late closes
+// are never adopted after the deadline and their goroutines are not blocked.
+func (runner *liveRunner) closeStorage(deadline time.Time) (error, bool) {
+	results := make(chan error, 2)
+	go func() { results <- runner.closeLedger(runner.db) }()
+	go func() { results <- runner.closeRoot(runner.root) }()
+	remaining := time.Until(deadline)
+	if remaining <= 0 {
+		return nil, true
+	}
+	timer := time.NewTimer(remaining)
+	defer timer.Stop()
+	var closeErrors []error
+	for received := 0; received < 2; received++ {
+		select {
+		case err := <-results:
+			if err != nil {
+				closeErrors = append(closeErrors, err)
+			}
+		case <-timer.C:
+			return errors.Join(closeErrors...), true
+		}
+	}
+	return errors.Join(closeErrors...), false
 }
 
 func sanitizeLiveError(err error) error {
@@ -391,8 +454,14 @@ func productionLiveDependencies() liveDependencies {
 			if !ok || provider.liveBrowserContext() == nil {
 				return nil, errors.New("archive CDP context unavailable")
 			}
+			owner, ok := driver.(interface {
+				livePageOwner() func(browser.OwnedPage)
+			})
+			if !ok {
+				return nil, errors.New("archive page owner unavailable")
+			}
 			context := &livePolicyBrowserContext{BrowserContext: provider.liveBrowserContext()}
-			return browser.NewCDPDetailFetcher(context), nil
+			return browser.NewCDPDetailFetcherWithPageOwner(context, owner.livePageOwner()), nil
 		},
 		newMedia: newLiveHTTPMediaFetcher,
 		newArchiveRunner: func(db *ledger.DB, root *privatefs.Root, detail fetch.DetailFetcher, media fetch.MediaFetcher) targetArchiveRunner {

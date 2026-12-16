@@ -32,14 +32,68 @@ type captureSession interface {
 	Detach() error
 }
 
+// OwnedPage is the limited ownership handoff exposed to the whole-invocation
+// watchdog. It permits only idempotent asynchronous close of an archive page.
+type OwnedPage interface {
+	CloseAsync()
+}
+
+// ownedCapturePage serializes normal and deadline-initiated cleanup without
+// waiting for an earlier blocking Close. The underlying page is closed at most
+// once, and asynchronous cleanup can only target this archive-owned page.
+type ownedCapturePage struct {
+	page capturePage
+
+	mu           sync.Mutex
+	closeStarted bool
+}
+
+func newOwnedCapturePage(page capturePage) *ownedCapturePage {
+	if owned, ok := page.(*ownedCapturePage); ok {
+		return owned
+	}
+	return &ownedCapturePage{page: page}
+}
+
+func (page *ownedCapturePage) Goto(url string, options ...playwright.PageGotoOptions) (playwright.Response, error) {
+	return page.page.Goto(url, options...)
+}
+
+func (page *ownedCapturePage) Content() (string, error) { return page.page.Content() }
+
+func (page *ownedCapturePage) beginClose() bool {
+	page.mu.Lock()
+	defer page.mu.Unlock()
+	if page.closeStarted {
+		return false
+	}
+	page.closeStarted = true
+	return true
+}
+
+func (page *ownedCapturePage) Close(options ...playwright.PageCloseOptions) error {
+	if !page.beginClose() {
+		return nil
+	}
+	return page.page.Close(options...)
+}
+
+func (page *ownedCapturePage) CloseAsync() {
+	if !page.beginClose() {
+		return
+	}
+	go func() { _ = page.page.Close() }()
+}
+
 type capturePageFactory func() (capturePage, captureSession, error)
 
 // CDPDetailFetcher captures the final main-frame HTTP entity through one
 // archive-owned page and CDP session. It never closes the browser or context
 // supplied by the caller.
 type CDPDetailFetcher struct {
-	newPage capturePageFactory
-	now     func() time.Time
+	newPage   capturePageFactory
+	pageOwner func(OwnedPage)
+	now       func() time.Time
 }
 
 var _ fetch.DetailFetcher = (*CDPDetailFetcher)(nil)
@@ -47,18 +101,34 @@ var _ fetch.DetailFetcher = (*CDPDetailFetcher)(nil)
 // NewCDPDetailFetcher constructs the live Playwright adapter. Browser and
 // browser-context ownership remain with the caller.
 func NewCDPDetailFetcher(browserContext playwright.BrowserContext) *CDPDetailFetcher {
-	return &CDPDetailFetcher{newPage: func() (capturePage, captureSession, error) {
+	return NewCDPDetailFetcherWithPageOwner(browserContext, nil)
+}
+
+// NewCDPDetailFetcherWithPageOwner hands each page to the invocation owner
+// immediately after creation, before CDP session construction can block.
+func NewCDPDetailFetcherWithPageOwner(browserContext playwright.BrowserContext, pageOwner func(OwnedPage)) *CDPDetailFetcher {
+	fetcher := &CDPDetailFetcher{pageOwner: pageOwner}
+	fetcher.newPage = func() (capturePage, captureSession, error) {
 		page, err := browserContext.NewPage()
 		if err != nil {
 			return nil, nil, err
 		}
+		owned := newOwnedCapturePage(page)
+		fetcher.adoptPage(owned)
 		session, err := browserContext.NewCDPSession(page)
 		if err != nil {
-			_ = page.Close()
+			_ = owned.Close()
 			return nil, nil, err
 		}
-		return page, session, nil
-	}}
+		return owned, session, nil
+	}
+	return fetcher
+}
+
+func (fetcher *CDPDetailFetcher) adoptPage(page OwnedPage) {
+	if fetcher.pageOwner != nil {
+		fetcher.pageOwner(page)
+	}
 }
 
 // FetchDetail enables Network events and disables cache before navigating. CDP
@@ -87,21 +157,23 @@ func (fetcher *CDPDetailFetcher) FetchDetail(ctx context.Context, request fetch.
 		fail(fetch.ClassBodyUnavailable, proto.FetchOutcome_FETCH_OUTCOME_BODY_UNAVAILABLE, errCaptureFactory)
 		return
 	}
-	page, session, err := fetcher.newPage()
+	rawPage, session, err := fetcher.newPage()
 	if err != nil {
 		classify(err)
 		return
 	}
-	if page == nil || session == nil {
+	if rawPage == nil || session == nil {
 		if session != nil {
 			_ = session.Detach()
 		}
-		if page != nil {
-			_ = page.Close()
+		if rawPage != nil {
+			_ = rawPage.Close()
 		}
 		fail(fetch.ClassBodyUnavailable, proto.FetchOutcome_FETCH_OUTCOME_BODY_UNAVAILABLE, errCaptureFactory)
 		return
 	}
+	page := newOwnedCapturePage(rawPage)
+	fetcher.adoptPage(page)
 	defer func() {
 		_ = session.Detach()
 		_ = page.Close()
@@ -136,7 +208,7 @@ func (fetcher *CDPDetailFetcher) FetchDetail(ctx context.Context, request fetch.
 	navigationContext, cancel := context.WithTimeout(ctx, fetch.NavigationTimeout)
 	defer cancel()
 	timeout := float64(fetch.NavigationTimeout / time.Millisecond)
-	_, err = page.Goto(request.URL, playwright.PageGotoOptions{
+	err = navigateCapturePage(navigationContext, page, request.URL, playwright.PageGotoOptions{
 		WaitUntil: playwright.WaitUntilStateLoad,
 		Timeout:   &timeout,
 	})
@@ -214,6 +286,28 @@ func (fetcher *CDPDetailFetcher) FetchDetail(ctx context.Context, request fetch.
 	capture.Observation.ErrorClass = ""
 	capture.Body = io.NopCloser(bytes.NewReader(decoded.Bytes()))
 	return
+}
+
+// navigateCapturePage applies the navigation deadline outside the driver call.
+// A late Goto result is buffered and discarded; it is never adopted after the
+// timeout has already been returned. Only the archive-owned page is closed.
+func navigateCapturePage(ctx context.Context, page *ownedCapturePage, targetURL string, options playwright.PageGotoOptions) error {
+	result := make(chan error, 1)
+	go func() {
+		_, err := page.Goto(targetURL, options)
+		result <- err
+	}()
+	select {
+	case err := <-result:
+		if ctx.Err() != nil {
+			page.CloseAsync()
+			return ctx.Err()
+		}
+		return err
+	case <-ctx.Done():
+		page.CloseAsync()
+		return ctx.Err()
+	}
 }
 
 func (fetcher *CDPDetailFetcher) initializeCapture(capture *fetch.DetailCapture, request fetch.DetailRequest) {

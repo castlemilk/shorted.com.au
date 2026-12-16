@@ -86,6 +86,30 @@ type liveCloserFunc func() error
 
 func (function liveCloserFunc) Close() error { return function() }
 
+type syntheticLiveOwnedPage struct {
+	once    sync.Once
+	mu      sync.Mutex
+	calls   int
+	started chan struct{}
+}
+
+func (page *syntheticLiveOwnedPage) CloseAsync() {
+	page.once.Do(func() {
+		page.mu.Lock()
+		page.calls++
+		page.mu.Unlock()
+		if page.started != nil {
+			close(page.started)
+		}
+	})
+}
+
+func (page *syntheticLiveOwnedPage) closeCalls() int {
+	page.mu.Lock()
+	defer page.mu.Unlock()
+	return page.calls
+}
+
 type liveDetailFetcherFunc func(context.Context, fetch.DetailRequest) (fetch.DetailCapture, error)
 
 func (function liveDetailFetcherFunc) FetchDetail(ctx context.Context, request fetch.DetailRequest) (fetch.DetailCapture, error) {
@@ -587,6 +611,7 @@ func TestLiveInvocationTimeoutIncludesWorkAndOwnedCleanup(t *testing.T) {
 	default:
 		t.Fatal("stuck work never started")
 	}
+	waitForLiveEvent(t, harness.events, "driver.close", 1)
 	if harness.events.count("driver.close") != 1 || harness.events.count("driver") != 1 {
 		t.Fatalf("timeout did not clean up exactly one owned driver: %v", harness.events.snapshot())
 	}
@@ -627,11 +652,134 @@ func TestLiveDriverAttachmentIsInsideInvocationDeadline(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("synthetic attachment did not return")
 	}
+	waitForLiveEvent(t, harness.events, "driver.close", 1)
 	if harness.events.count("driver.close") != 1 || harness.detailFactoryCalls != 0 || harness.mediaFactoryCalls != 0 {
 		t.Fatalf("late attachment was not cleaned up or reached adapters: %v", harness.events.snapshot())
 	}
 	if _, err := os.Stat(harness.lockDir); !os.IsNotExist(err) {
 		t.Fatalf("attachment timeout did not release lock: %v", err)
+	}
+}
+
+func TestLiveHardTimeoutClosesOwnedPageAndDoesNotAdoptLateSuccess(t *testing.T) {
+	harness := newLiveHarness(t)
+	harness.dependencies.invocationTimeout = 40 * time.Millisecond
+	ownedPage := &syntheticLiveOwnedPage{started: make(chan struct{})}
+	foreignPage := &syntheticLiveOwnedPage{}
+	detailStarted := make(chan struct{})
+	detailRelease := make(chan struct{})
+	archiveReturned := make(chan struct{})
+	driverCloseStarted := make(chan struct{})
+	driverCloseRelease := make(chan struct{})
+	driverCloseReturned := make(chan struct{})
+	var detail fetch.DetailFetcher
+	harness.dependencies.newDriver = func(context.Context) (io.Closer, error) {
+		harness.events.add("driver")
+		return liveCloserFunc(func() error {
+			close(driverCloseStarted)
+			<-driverCloseRelease
+			close(driverCloseReturned)
+			return nil
+		}), nil
+	}
+	harness.dependencies.newDetail = func(driver io.Closer) (fetch.DetailFetcher, error) {
+		provider, ok := driver.(interface {
+			livePageOwner() func(browser.OwnedPage)
+		})
+		if !ok {
+			return nil, errors.New("synthetic page owner unavailable")
+		}
+		provider.livePageOwner()(ownedPage)
+		detail = liveDetailFetcherFunc(func(context.Context, fetch.DetailRequest) (fetch.DetailCapture, error) {
+			close(detailStarted)
+			<-detailRelease // deliberately ignores the whole-invocation context
+			return fetch.DetailCapture{}, nil
+		})
+		return detail, nil
+	}
+	harness.archiveRun = func(context.Context, string, string, string) (archive.Outcome, error) {
+		if _, err := detail.FetchDetail(context.Background(), fetch.DetailRequest{}); err != nil {
+			close(archiveReturned)
+			return archive.Outcome{}, err
+		}
+		close(archiveReturned)
+		return archive.Outcome{ExitCode: 0}, nil
+	}
+	var releaseOnce sync.Once
+	releaseWork := func() {
+		releaseOnce.Do(func() {
+			close(detailRelease)
+			close(driverCloseRelease)
+		})
+	}
+	defer releaseWork()
+
+	begin := time.Now()
+	code, output := harness.runCLI(t)
+	if elapsed := time.Since(begin); elapsed > 150*time.Millisecond {
+		t.Fatalf("hard timeout and owned cleanup took %v", elapsed)
+	}
+	if code == 0 || output != "class=timeout\n" {
+		t.Fatalf("hard timeout code/output = %d/%q", code, output)
+	}
+	waitForLiveTestSignal(t, detailStarted, "stuck detail fetch")
+	waitForLiveTestSignal(t, ownedPage.started, "archive-owned page close")
+	waitForLiveTestSignal(t, driverCloseStarted, "blocking archive-owned driver close")
+
+	releaseWork()
+	waitForLiveTestSignal(t, archiveReturned, "late archive success")
+	waitForLiveTestSignal(t, driverCloseReturned, "blocked driver close after explicit release")
+	if ownedPage.closeCalls() != 1 || foreignPage.closeCalls() != 0 {
+		t.Fatalf("owned/foreign page close calls = %d/%d", ownedPage.closeCalls(), foreignPage.closeCalls())
+	}
+	// The late success completed only the abandoned goroutine. The process result
+	// captured above remains the timeout and no second result is adopted.
+	if output != "class=timeout\n" {
+		t.Fatalf("abandoned success replaced timeout output %q", output)
+	}
+}
+
+func TestLiveBlockingStorageCleanupCannotExtendDeadlineOrChangeOutcome(t *testing.T) {
+	harness := newLiveHarness(t)
+	harness.dependencies.invocationTimeout = 40 * time.Millisecond
+	ledgerCloseStarted := make(chan struct{})
+	rootCloseStarted := make(chan struct{})
+	cleanupRelease := make(chan struct{})
+	harness.dependencies.closeLedger = func(db *ledger.DB) error {
+		_ = db.Close()
+		close(ledgerCloseStarted)
+		<-cleanupRelease
+		return errors.New("late synthetic ledger close failure")
+	}
+	harness.dependencies.closeRoot = func(root *privatefs.Root) error {
+		_ = root.Close()
+		close(rootCloseStarted)
+		<-cleanupRelease
+		return nil
+	}
+	defer func() {
+		select {
+		case <-cleanupRelease:
+		default:
+			close(cleanupRelease)
+		}
+	}()
+
+	begin := time.Now()
+	code, output := harness.runCLI(t)
+	if elapsed := time.Since(begin); elapsed > 150*time.Millisecond {
+		t.Fatalf("blocking storage cleanup extended invocation to %v", elapsed)
+	}
+	if code == 0 || output != "class=timeout\n" {
+		t.Fatalf("cleanup timeout code/output = %d/%q", code, output)
+	}
+	waitForLiveTestSignal(t, ledgerCloseStarted, "ledger close invocation")
+	waitForLiveTestSignal(t, rootCloseStarted, "root close invocation")
+	close(cleanupRelease)
+	// The late ledger error is deliberately not adopted: the invocation already
+	// reached its hard deadline and returned the timeout class.
+	if output != "class=timeout\n" {
+		t.Fatalf("late cleanup error changed outcome to %q", output)
 	}
 }
 
@@ -855,6 +1003,26 @@ type liveRoundTripperFunc func(*http.Request) (*http.Response, error)
 
 func (function liveRoundTripperFunc) RoundTrip(request *http.Request) (*http.Response, error) {
 	return function(request)
+}
+
+func waitForLiveEvent(t *testing.T, events *liveEvents, entry string, count int) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for events.count(entry) < count {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for event %q; events = %v", entry, events.snapshot())
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func waitForLiveTestSignal(t *testing.T, signal <-chan struct{}, description string) {
+	t.Helper()
+	select {
+	case <-signal:
+	case <-time.After(time.Second):
+		t.Fatalf("timed out waiting for %s", description)
+	}
 }
 
 func assertLiveOrder(t *testing.T, events []string, ordered ...string) {

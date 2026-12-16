@@ -42,6 +42,7 @@ type syntheticCDPSession struct {
 	bodyRequests   []string
 	finished       map[string]bool
 	operations     *[]string
+	operationsMu   *sync.Mutex
 	detached       int
 	bodyRead       chan<- struct{}
 	bodyGate       <-chan struct{}
@@ -58,7 +59,9 @@ func (session *syntheticCDPSession) Send(method string, params map[string]any) (
 	session.mu.Lock()
 	defer session.mu.Unlock()
 	session.commands = append(session.commands, syntheticCDPCommand{method: method, params: params})
+	session.operationsMu.Lock()
 	*session.operations = append(*session.operations, "cdp:"+method)
+	session.operationsMu.Unlock()
 	switch method {
 	case "Page.getFrameTree":
 		return map[string]any{"frameTree": map[string]any{"frame": map[string]any{"id": syntheticFrameID}}}, nil
@@ -103,7 +106,9 @@ func (session *syntheticCDPSession) Detach() error {
 	session.mu.Lock()
 	defer session.mu.Unlock()
 	session.detached++
+	session.operationsMu.Lock()
 	*session.operations = append(*session.operations, "session.detach")
+	session.operationsMu.Unlock()
 	return nil
 }
 
@@ -161,23 +166,43 @@ func syntheticEventParams(event testfixture.CDPEvent) map[string]any {
 }
 
 type syntheticCapturePage struct {
-	session        *syntheticCDPSession
-	operations     *[]string
-	gotoURL        string
-	gotoOptions    []playwright.PageGotoOptions
-	afterGoto      func()
-	gotoErr        error
-	manualEvents   bool
-	gotoEventCount int
-	gotoReturned   chan struct{}
-	contentCalls   int
-	closed         int
+	mu               sync.Mutex
+	session          *syntheticCDPSession
+	operations       *[]string
+	operationsMu     *sync.Mutex
+	gotoURL          string
+	gotoOptions      []playwright.PageGotoOptions
+	afterGoto        func()
+	gotoErr          error
+	manualEvents     bool
+	gotoEventCount   int
+	gotoStarted      chan struct{}
+	gotoRelease      chan struct{}
+	gotoReturned     chan struct{}
+	gotoStartedOnce  sync.Once
+	gotoReturnedOnce sync.Once
+	contentCalls     int
+	closed           int
+	closeStarted     chan struct{}
+	closeRelease     chan struct{}
+	closeReturned    chan struct{}
+	closeOnce        sync.Once
 }
 
 func (page *syntheticCapturePage) Goto(url string, options ...playwright.PageGotoOptions) (playwright.Response, error) {
+	page.mu.Lock()
 	page.gotoURL = url
 	page.gotoOptions = options
+	page.operationsMu.Lock()
 	*page.operations = append(*page.operations, "page.goto")
+	page.operationsMu.Unlock()
+	page.mu.Unlock()
+	if page.gotoStarted != nil {
+		page.gotoStartedOnce.Do(func() { close(page.gotoStarted) })
+	}
+	if page.gotoRelease != nil {
+		<-page.gotoRelease
+	}
 	events := page.session.script.Events
 	if page.manualEvents {
 		events = events[:page.gotoEventCount]
@@ -189,19 +214,36 @@ func (page *syntheticCapturePage) Goto(url string, options ...playwright.PageGot
 		page.afterGoto()
 	}
 	if page.gotoReturned != nil {
-		close(page.gotoReturned)
+		page.gotoReturnedOnce.Do(func() { close(page.gotoReturned) })
 	}
 	return nil, page.gotoErr
 }
 
 func (page *syntheticCapturePage) Content() (string, error) {
+	page.mu.Lock()
+	defer page.mu.Unlock()
 	page.contentCalls++
 	return "<html>synthetic serialized DOM</html>", nil
 }
 
 func (page *syntheticCapturePage) Close(options ...playwright.PageCloseOptions) error {
+	page.mu.Lock()
 	page.closed++
+	page.operationsMu.Lock()
 	*page.operations = append(*page.operations, "page.close")
+	page.operationsMu.Unlock()
+	page.mu.Unlock()
+	page.closeOnce.Do(func() {
+		if page.closeStarted != nil {
+			close(page.closeStarted)
+		}
+	})
+	if page.closeRelease != nil {
+		<-page.closeRelease
+	}
+	if page.closeReturned != nil {
+		close(page.closeReturned)
+	}
 	return nil
 }
 
@@ -213,10 +255,11 @@ type syntheticCaptureHarness struct {
 
 func newSyntheticCaptureHarness(script testfixture.CDPScript) *syntheticCaptureHarness {
 	operations := make([]string, 0, 16)
+	operationsMu := &sync.Mutex{}
 	session := &syntheticCDPSession{
-		script: script, handlers: make(map[string]any), finished: make(map[string]bool), operations: &operations,
+		script: script, handlers: make(map[string]any), finished: make(map[string]bool), operations: &operations, operationsMu: operationsMu,
 	}
-	page := &syntheticCapturePage{session: session, operations: &operations}
+	page := &syntheticCapturePage{session: session, operations: &operations, operationsMu: operationsMu}
 	fetcher := &CDPDetailFetcher{}
 	fetcher.newPage = func() (capturePage, captureSession, error) { return page, session, nil }
 	return &syntheticCaptureHarness{fetcher: fetcher, page: page, session: session}
@@ -773,6 +816,99 @@ func TestCaptureConflictingResponseIsAmbiguous(t *testing.T) {
 	assertCaptureFailure(t, &capture, err, fetch.ClassBodyAmbiguous, proto.FetchOutcome_FETCH_OUTCOME_BODY_AMBIGUOUS, true)
 	if len(harness.session.bodyRequests) != 0 {
 		t.Fatalf("ambiguous capture read body: %v", harness.session.bodyRequests)
+	}
+}
+
+func TestCaptureNavigationWatchdogAbandonsStuckGotoWithoutAdoptingLateResponse(t *testing.T) {
+	request := syntheticDetailRequest()
+	harness := newSyntheticCaptureHarness(testfixture.SyntheticCDPScript(request, []byte("late synthetic entity")))
+	harness.page.gotoStarted = make(chan struct{})
+	harness.page.gotoRelease = make(chan struct{})
+	harness.page.gotoReturned = make(chan struct{})
+	harness.page.closeStarted = make(chan struct{})
+	var releaseOnce sync.Once
+	releaseGoto := func() { releaseOnce.Do(func() { close(harness.page.gotoRelease) }) }
+	defer releaseGoto()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	defer cancel()
+	begin := time.Now()
+	result := startSyntheticCapture(ctx, harness.fetcher, request)
+	waitForSyntheticSignal(t, harness.page.gotoStarted, "stuck Goto to start")
+	var completed syntheticCaptureResult
+	select {
+	case completed = <-result:
+	case <-time.After(200 * time.Millisecond):
+		releaseGoto()
+		t.Fatal("context-ignoring Goto was not abandoned at the navigation deadline")
+	}
+	if elapsed := time.Since(begin); elapsed > 150*time.Millisecond {
+		t.Fatalf("navigation watchdog returned after %v", elapsed)
+	}
+	assertCaptureFailure(t, completed.capture, completed.err, fetch.ClassTimeout, proto.FetchOutcome_FETCH_OUTCOME_TIMEOUT, true)
+	waitForSyntheticSignal(t, harness.page.closeStarted, "archive-owned page close")
+
+	// Let the abandoned Goto emit its otherwise-valid matching response. The
+	// already-returned timeout must not adopt it or read its body.
+	releaseGoto()
+	waitForSyntheticSignal(t, harness.page.gotoReturned, "abandoned Goto to return")
+	if got := harness.session.bodyRequestCount(); got != 0 {
+		t.Fatalf("late navigation response adopted %d bodies", got)
+	}
+	if harness.page.closed != 1 || harness.session.detached != 1 {
+		t.Fatalf("timeout cleanup = page close %d, session detach %d", harness.page.closed, harness.session.detached)
+	}
+}
+
+func TestCaptureNavigationTimeoutDoesNotWaitForBlockingPageClose(t *testing.T) {
+	request := syntheticDetailRequest()
+	harness := newSyntheticCaptureHarness(testfixture.SyntheticCDPScript(request, []byte("synthetic")))
+	harness.page.gotoStarted = make(chan struct{})
+	harness.page.gotoRelease = make(chan struct{})
+	harness.page.closeStarted = make(chan struct{})
+	harness.page.closeRelease = make(chan struct{})
+	harness.page.closeReturned = make(chan struct{})
+	var owned OwnedPage
+	harness.fetcher.pageOwner = func(page OwnedPage) { owned = page }
+	var releaseOnce sync.Once
+	releaseResources := func() {
+		releaseOnce.Do(func() {
+			close(harness.page.gotoRelease)
+			close(harness.page.closeRelease)
+		})
+	}
+	defer releaseResources()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	defer cancel()
+	begin := time.Now()
+	result := startSyntheticCapture(ctx, harness.fetcher, request)
+	waitForSyntheticSignal(t, harness.page.gotoStarted, "stuck Goto to start")
+	var completed syntheticCaptureResult
+	select {
+	case completed = <-result:
+	case <-time.After(200 * time.Millisecond):
+		releaseResources()
+		t.Fatal("blocking page cleanup extended the navigation deadline")
+	}
+	if elapsed := time.Since(begin); elapsed > 150*time.Millisecond {
+		t.Fatalf("blocking page close extended return to %v", elapsed)
+	}
+	assertCaptureFailure(t, completed.capture, completed.err, fetch.ClassTimeout, proto.FetchOutcome_FETCH_OUTCOME_TIMEOUT, true)
+	waitForSyntheticSignal(t, harness.page.closeStarted, "blocking archive-owned page close to be invoked")
+	if owned == nil {
+		t.Fatal("archive-owned page was not handed to the invocation owner")
+	}
+	owned.CloseAsync() // a concurrent hard invocation timeout must not close it again
+	select {
+	case <-harness.page.closeReturned:
+		t.Fatal("test page close unexpectedly completed while blocked")
+	default:
+	}
+	releaseResources()
+	waitForSyntheticSignal(t, harness.page.closeReturned, "blocked page close to finish after explicit release")
+	if harness.page.closed != 1 {
+		t.Fatalf("page close calls = %d, want idempotent single close", harness.page.closed)
 	}
 }
 
