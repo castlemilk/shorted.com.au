@@ -123,8 +123,8 @@ func TestMediaRejectNon200Status(t *testing.T) {
 			}))
 			result, err := fetcher.FetchMedia(context.Background(), MediaRequest{URL: "https://media.example.invalid/asset", DeclaredMIME: "image/png"}, io.Discard)
 			assertPublicClass(t, err, ClassHTTPStatus)
-			if result != (MediaResult{}) {
-				t.Fatalf("HTTP failure result = %+v, want zero", result)
+			if result.Status != status || result.MIME != "image/png" || result.ContentEncoding != "" {
+				t.Fatalf("HTTP failure result = %+v, want actual status %d with validated MIME provenance", result, status)
 			}
 		})
 	}

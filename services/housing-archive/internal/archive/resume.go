@@ -277,6 +277,9 @@ func (runner *Runner) downloadMediaGroup(ctx context.Context, member targetMembe
 	if putErr == nil {
 		return nil
 	}
+	if errors.Is(putErr, cas.ErrFileTooLarge) {
+		return runner.commitMediaFailure(ctx, member, runID, owner, links, fetch.ClassOversize, fetch.MediaResult{})
+	}
 	if errors.Is(putErr, cas.ErrArtifactMismatch) || errors.Is(putErr, cas.ErrAllowanceExceeded) || errors.Is(putErr, ledger.ErrFenced) {
 		return putErr
 	}

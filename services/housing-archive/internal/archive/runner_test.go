@@ -6,9 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -52,9 +56,10 @@ func (inspector archiveProcessInspector) InspectProcess(ctx context.Context, pid
 }
 
 type mediaResponse struct {
-	body   []byte
-	result fetch.MediaResult
-	err    error
+	body            []byte
+	result          fetch.MediaResult
+	err             error
+	unboundedStream bool
 }
 
 type controlledMediaFetcher struct {
@@ -86,6 +91,10 @@ func (fetcher *controlledMediaFetcher) FetchMedia(ctx context.Context, request f
 	}
 	if response.err != nil {
 		return response.result, response.err
+	}
+	if response.unboundedStream {
+		_, err := io.Copy(destination, bytes.NewReader(response.body))
+		return response.result, err
 	}
 	if err := fetch.ReadMedia(ctx, io.NopCloser(bytes.NewReader(response.body)), destination); err != nil {
 		return response.result, err
@@ -362,6 +371,65 @@ func TestRunnerSecondDistinctTargetGetsSmokeSequenceTwo(t *testing.T) {
 	}
 	if first, second := fixture.smoke(t, testREATargetID), fixture.smoke(t, testDomainTargetID); first.sequence != 1 || second.sequence != 2 || !second.floorplanSatisfied {
 		t.Fatalf("pair evidence = first %+v second %+v", first, second)
+	}
+}
+
+type archiveRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (roundTrip archiveRoundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
+	return roundTrip(request)
+}
+
+func TestRunnerProductionHTTPAdapterExact404PersistsTerminalWithoutRefetch(t *testing.T) {
+	fixture := newArchiveFixture(t)
+	var requests atomic.Int32
+	production, err := fetch.NewHTTPMediaFetcher(fetch.MediaTransportConfig{
+		Hosts: []fetch.MediaHostPolicy{{
+			Host: "rea-media.invalid", RequireReferer: true, RefererHost: "www.realestate.com.au",
+		}},
+		LookupIP: func(context.Context, string) ([]net.IPAddr, error) {
+			return []net.IPAddr{{IP: net.ParseIP("192.0.2.1")}}, nil
+		},
+		RoundTripper: archiveRoundTripFunc(func(request *http.Request) (*http.Response, error) {
+			requests.Add(1)
+			return &http.Response{
+				StatusCode:    http.StatusNotFound,
+				Header:        http.Header{"Content-Type": []string{"image/jpeg"}},
+				Body:          io.NopCloser(strings.NewReader("synthetic not found")),
+				ContentLength: -1,
+				Request:       request,
+			}, nil
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture.runner.Media = production
+	injected := false
+	fixture.runner.AfterCommit = func(point CommitPoint) error {
+		if point == CommitMedia && !injected {
+			injected = true
+			return errSyntheticCrash
+		}
+		return nil
+	}
+	if _, err := fixture.run(testREATargetID, "run-rea-production-404"); !errors.Is(err, errSyntheticCrash) {
+		t.Fatalf("production 404 run = %v, want crash after terminal media commit", err)
+	}
+	if !injected || requests.Load() != 1 {
+		t.Fatalf("production 404 injected=%v requests=%d, want one request and terminal commit", injected, requests.Load())
+	}
+	if got := fixture.count(`SELECT count(*) FROM media_links WHERE download_outcome = 'asset_not_found'`); got != 2 {
+		t.Fatalf("production 404 relationships = %d, want both duplicate links", got)
+	}
+	fixture.runner.AfterCommit = nil
+	fixture.expireLease()
+	outcome, err := fixture.run(testREATargetID, "run-rea-production-404-resume")
+	if err != nil || outcome.ExitCode != 0 {
+		t.Fatalf("production 404 resume = %+v, %v", outcome, err)
+	}
+	if requests.Load() != 1 {
+		t.Fatalf("production 404 resume refetched: requests=%d", requests.Load())
 	}
 }
 

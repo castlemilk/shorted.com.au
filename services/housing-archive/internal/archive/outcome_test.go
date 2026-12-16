@@ -44,27 +44,28 @@ func TestOutcomeExitMatrix(t *testing.T) {
 
 func TestRunnerIdentityUnknownShapeAndZeroEvidenceFail(t *testing.T) {
 	for _, test := range []struct {
-		name      string
-		body      []byte
-		class     fetch.Class
-		snapshots int
-		raw       int
+		name         string
+		body         []byte
+		class        fetch.Class
+		snapshots    int
+		raw          int
+		observations int
 	}{
 		{
 			name:  "identity mismatch",
 			body:  listingHTML(proto.Source_SOURCE_REA, map[string]any{"listingId": "999", "source": "rea", "displayAddress": "Wrong synthetic listing"}),
-			class: fetch.ClassIdentityMismatch, raw: 1,
+			class: fetch.ClassIdentityMismatch,
 		},
-		{name: "unknown shape", body: []byte(`<html><body>Synthetic unrecognized document</body></html>`), class: fetch.ClassVerificationFailed, raw: 1},
+		{name: "unknown shape", body: []byte(`<html><body>Synthetic unrecognized document</body></html>`), class: fetch.ClassVerificationFailed},
 		{
 			name:  "zero media evidence",
 			body:  listingHTML(proto.Source_SOURCE_REA, map[string]any{"listingId": "101", "source": "rea", "displayAddress": "1 Synthetic Street"}),
-			class: fetch.ClassVerificationFailed, snapshots: 1, raw: 1,
+			class: fetch.ClassVerificationFailed, snapshots: 1, raw: 1, observations: 1,
 		},
 		{
 			name:  "empty recognized metadata",
 			body:  listingHTML(proto.Source_SOURCE_REA, map[string]any{"listingId": "101", "source": "rea", "images": []any{}}),
-			class: fetch.ClassVerificationFailed, raw: 1,
+			class: fetch.ClassVerificationFailed,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -79,6 +80,9 @@ func TestRunnerIdentityUnknownShapeAndZeroEvidenceFail(t *testing.T) {
 			}
 			if got := fixture.count(`SELECT count(*) FROM artifacts WHERE media_type = 'text/html'`); got != test.raw {
 				t.Fatalf("raw artifacts = %d, want %d", got, test.raw)
+			}
+			if got := fixture.count(`SELECT count(*) FROM fetch_observations`); got != test.observations {
+				t.Fatalf("observations = %d, want %d (no observation may be visible without its graph)", got, test.observations)
 			}
 			if fixture.smoke(t, testREATargetID).passed || fixture.media.requestCount() != 0 {
 				t.Fatal("failure produced smoke evidence or downloaded media")
@@ -134,8 +138,11 @@ func TestRunnerDiscoversAndCapsAllMediaBeforeDownloads(t *testing.T) {
 	if got := fixture.media.requestCount(); got != 0 {
 		t.Fatalf("cap exceeded run started %d media downloads", got)
 	}
-	if got := fixture.count(`SELECT count(*) FROM artifacts`); got != 1 {
-		t.Fatalf("cap failure artifacts = %d, want durable raw body only", got)
+	if got := fixture.count(`SELECT count(*) FROM artifacts`); got != 0 {
+		t.Fatalf("cap failure artifacts = %d, want no visible graph before metadata/graph commit", got)
+	}
+	if got := fixture.count(`SELECT count(*) FROM fetch_observations`); got != 0 {
+		t.Fatalf("cap failure observations = %d, want no observation without graph", got)
 	}
 	if got := fixture.count(`SELECT count(*) FROM listing_snapshots`); got != 0 {
 		t.Fatalf("cap failure snapshots = %d, want 0", got)

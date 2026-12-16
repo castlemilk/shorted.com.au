@@ -231,6 +231,19 @@ func TestAllowanceCumulative500MiBAcrossKindsAndRuns(t *testing.T) {
 	}
 }
 
+func TestAllowancePerFileOversizeIsDistinctFromExplorationCap(t *testing.T) {
+	fixture := newStoreFixture(t, 1<<20)
+	request := fixture.request()
+	request.Limit = 4
+	result, err := fixture.put(context.Background(), []byte("12345"), request)
+	if !errors.Is(err, ErrFileTooLarge) || errors.Is(err, ErrAllowanceExceeded) {
+		t.Fatalf("per-file oversize = result %+v err %v, want only ErrFileTooLarge", result, err)
+	}
+	if result != (Result{}) || fixture.artifactCount() != 0 || fixture.reservationCount() != 0 {
+		t.Fatalf("per-file oversize left result/artifacts/reservations = %+v/%d/%d", result, fixture.artifactCount(), fixture.reservationCount())
+	}
+}
+
 func TestAllowanceOverCapRemovesOnlyCurrentTemporaryAndPreservesPriorWork(t *testing.T) {
 	prior := []byte("committed synthetic prior artifact")
 	fixture := newStoreFixture(t, int64(len(prior))+4)

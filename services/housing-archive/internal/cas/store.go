@@ -26,9 +26,12 @@ import (
 const reservationCleanupTimeout = 2 * time.Second
 
 var (
-	// ErrAllowanceExceeded rejects a body that exceeds its per-file or remaining
-	// exploration allowance. No artifact or relationship is committed.
+	// ErrAllowanceExceeded rejects a body whose exact charge exceeds the
+	// remaining exploration allowance. No artifact or relationship is committed.
 	ErrAllowanceExceeded = errors.New("archive allowance exceeded")
+	// ErrFileTooLarge rejects a decoded stream that exceeds its independent
+	// per-file limit. It is deliberately distinct from exploration cap exhaustion.
+	ErrFileTooLarge = errors.New("archive per-file limit exceeded")
 	// ErrArtifactMismatch identifies fatal existing-object or metadata corruption.
 	ErrArtifactMismatch = errors.New("existing artifact mismatch")
 	// ErrReservationCleanup marks a closed, retryable failure to release the exact
@@ -391,7 +394,7 @@ func streamOriginal(ctx context.Context, src io.Reader, dst io.Writer, limit int
 		if n > 0 {
 			emptyReads = 0
 			if int64(n) > limit-total {
-				return 0, ErrAllowanceExceeded
+				return 0, ErrFileTooLarge
 			}
 			if err := writeAll(dst, buffer[:n]); err != nil {
 				return 0, fmt.Errorf("write original CAS temporary: %w", err)

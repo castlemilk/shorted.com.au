@@ -37,6 +37,12 @@ type MediaTransportConfig struct {
 	ResponseHeaderTimeout time.Duration
 	ReadTimeout           time.Duration
 
+	// LookupIP and RoundTripper are deterministic adapter seams for synthetic
+	// acquisition tests. Requests still pass through exact-host, public-IP and
+	// header validation; no live socket is required by a synthetic RoundTripper.
+	LookupIP     func(context.Context, string) ([]net.IPAddr, error)
+	RoundTripper http.RoundTripper
+
 	lookupIP     func(context.Context, string) ([]net.IPAddr, error)
 	roundTripper http.RoundTripper
 }
@@ -66,7 +72,10 @@ func NewHTTPMediaFetcher(config MediaTransportConfig) (*HTTPMediaFetcher, error)
 	if resolver == nil {
 		resolver = net.DefaultResolver
 	}
-	lookup := config.lookupIP
+	lookup := config.LookupIP
+	if lookup == nil {
+		lookup = config.lookupIP
+	}
 	if lookup == nil {
 		lookup = resolver.LookupIPAddr
 	}
@@ -102,7 +111,10 @@ func NewHTTPMediaFetcher(config MediaTransportConfig) (*HTTPMediaFetcher, error)
 		ExpectContinueTimeout: time.Second,
 		DisableCompression:    true,
 	}
-	base := config.roundTripper
+	base := config.RoundTripper
+	if base == nil {
+		base = config.roundTripper
+	}
 	if base == nil {
 		base = transport
 	}

@@ -1,10 +1,12 @@
 package archive
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/fetch"
@@ -21,8 +23,9 @@ func TestResumeAfterEveryDurableCommitPoint(t *testing.T) {
 		wantFinalRuns    int
 		wantObservations int
 	}{
-		{name: "raw observation and artifact", point: CommitRaw, wantFirstMedia: 0, wantFinalDetails: 2, wantFinalRuns: 2, wantObservations: 2},
-		{name: "metadata snapshot price relations", point: CommitExtraction, wantFirstMedia: 0, wantFinalDetails: 2, wantFinalRuns: 2, wantObservations: 2},
+		{name: "raw CAS durable", point: CommitRaw, wantFirstMedia: 0, wantFinalDetails: 2, wantFinalRuns: 2, wantObservations: 1},
+		{name: "metadata CAS durable", point: CommitMetadata, wantFirstMedia: 0, wantFinalDetails: 2, wantFinalRuns: 2, wantObservations: 1},
+		{name: "atomic observation graph", point: CommitExtraction, wantFirstMedia: 0, wantFinalDetails: 2, wantFinalRuns: 2, wantObservations: 2},
 		{name: "downloaded media", point: CommitMedia, wantFirstMedia: 1, wantFinalDetails: 2, wantFinalRuns: 2, wantObservations: 2},
 		{name: "fenced smoke evidence", point: CommitEvidence, wantFirstMedia: 1, wantFinalDetails: 1, wantFinalRuns: 1, wantObservations: 1},
 	} {
@@ -73,6 +76,83 @@ func TestResumeAfterEveryDurableCommitPoint(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRunnerRawMetadataCASPrecedeOneAtomicGraphTransaction(t *testing.T) {
+	for _, test := range []struct {
+		name               string
+		point              CommitPoint
+		wantObjectsAtCrash int
+		wantGraphAtCrash   bool
+	}{
+		{name: "raw durable before metadata", point: CommitRaw, wantObjectsAtCrash: 1},
+		{name: "raw and metadata durable before graph", point: CommitMetadata, wantObjectsAtCrash: 2},
+		{name: "complete graph committed atomically", point: CommitExtraction, wantObjectsAtCrash: 2, wantGraphAtCrash: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newArchiveFixture(t)
+			fixture.runner.AfterCommit = func(point CommitPoint) error {
+				if point == test.point {
+					return errSyntheticCrash
+				}
+				return nil
+			}
+			if _, err := fixture.run(testREATargetID, "run-rea-atomic-1"); !errors.Is(err, errSyntheticCrash) {
+				t.Fatalf("first run = %v, want crash at %s", err, test.point)
+			}
+			if got := countCASObjects(t, fixture.rootPath); got != test.wantObjectsAtCrash {
+				t.Fatalf("durable CAS objects at %s = %d, want %d", test.point, got, test.wantObjectsAtCrash)
+			}
+			artifacts := fixture.count(`SELECT count(*) FROM artifacts`)
+			observations := fixture.count(`SELECT count(*) FROM fetch_observations`)
+			snapshots := fixture.count(`SELECT count(*) FROM listing_snapshots`)
+			prices := fixture.count(`SELECT count(*) FROM asking_price_observations`)
+			relations := fixture.count(`SELECT count(*) FROM property_relations`)
+			if test.wantGraphAtCrash {
+				if artifacts != 2 || observations != 1 || snapshots != 1 || prices != 1 || relations != 1 {
+					t.Fatalf("complete graph visibility = artifacts=%d observations=%d snapshots=%d prices=%d relations=%d", artifacts, observations, snapshots, prices, relations)
+				}
+			} else if artifacts != 0 || observations != 0 || snapshots != 0 || prices != 0 || relations != 0 {
+				t.Fatalf("partial graph visible at %s = artifacts=%d observations=%d snapshots=%d prices=%d relations=%d", test.point, artifacts, observations, snapshots, prices, relations)
+			}
+			fixture.runner.AfterCommit = nil
+			fixture.expireLease()
+			outcome, err := fixture.run(testREATargetID, "run-rea-atomic-2")
+			if err != nil || outcome.ExitCode != 0 {
+				t.Fatalf("resume at %s = %+v, %v", test.point, outcome, err)
+			}
+			if got := len(fixture.detail.Requests()); got != 2 {
+				t.Fatalf("detail requests at %s = %d, want one resume", test.point, got)
+			}
+			if got := countCASObjects(t, fixture.rootPath); got != 3 {
+				t.Fatalf("objects after resume at %s = %d, want deduplicated raw+metadata+one photo", test.point, got)
+			}
+			wantObservations := 1
+			if test.wantGraphAtCrash {
+				wantObservations = 2
+			}
+			if got := fixture.count(`SELECT count(*) FROM fetch_observations`); got != wantObservations {
+				t.Fatalf("observations after resume at %s = %d, want %d", test.point, got, wantObservations)
+			}
+		})
+	}
+}
+
+func countCASObjects(t *testing.T, root string) int {
+	t.Helper()
+	count := 0
+	if err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".zst") {
+			count++
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return count
 }
 
 func TestResumeTerminalAssetNotFoundAndPolicySkipDoNotRetry(t *testing.T) {
@@ -233,6 +313,59 @@ func TestResumeValidatesKnownArtifactWithoutNetwork(t *testing.T) {
 	}
 	if fixture.smoke(t, testREATargetID).passed {
 		t.Fatal("corrupt artifact produced smoke evidence")
+	}
+}
+
+func TestRunnerUnknownLengthStreamedOversizeIsTerminalAndDoesNotRefetch(t *testing.T) {
+	fixture := newArchiveFixture(t)
+	if _, err := fixture.db.Exec(`UPDATE explorations SET media_bytes = 32 WHERE exploration_id = ?`, testExplorationID); err != nil {
+		t.Fatal(err)
+	}
+	photoURL := "https://rea-media.invalid/front.jpg"
+	fixture.media.queue(photoURL, mediaResponse{
+		body: bytes.Repeat([]byte{0x5a}, 33), unboundedStream: true,
+		result: fetch.MediaResult{Status: 200, MIME: "image/jpeg", ContentEncoding: "identity"},
+	})
+	outcome, err := fixture.run(testREATargetID, "run-rea-stream-oversize")
+	if err == nil || outcome.ExitCode == 0 || outcome.Class != fetch.ClassOversize {
+		t.Fatalf("streamed oversize = outcome %+v err %v, want classified oversize", outcome, err)
+	}
+	if got := fixture.count(`SELECT count(*) FROM media_links WHERE download_outcome = 'oversize'`); got != 2 {
+		t.Fatalf("oversize relationships = %d, want both duplicate links", got)
+	}
+	if got := fixture.count(`SELECT count(*) FROM target_media_state WHERE target_id = ? AND download_outcome = 'oversize'`, testREATargetID); got != 1 {
+		t.Fatalf("oversize target state = %d, want one stable asset", got)
+	}
+	if got := fixture.count(`SELECT count(*) FROM artifacts WHERE media_type = 'image/jpeg'`); got != 0 {
+		t.Fatalf("oversize artifacts = %d, want no committed media artifact", got)
+	}
+	fixture.expireLease()
+	outcome, err = fixture.run(testREATargetID, "run-rea-stream-oversize-resume")
+	if err == nil || outcome.ExitCode == 0 {
+		t.Fatalf("terminal oversize resume = %+v, %v", outcome, err)
+	}
+	if got := fixture.media.requestCount(); got != 1 {
+		t.Fatalf("terminal oversize refetched: media requests=%d", got)
+	}
+}
+
+func TestRunnerExplorationCapRemainsDistinctFromPerFileOversize(t *testing.T) {
+	fixture := newArchiveFixture(t)
+	fixture.runner.AfterCommit = func(point CommitPoint) error {
+		if point != CommitExtraction {
+			return nil
+		}
+		_, err := fixture.db.Exec(`UPDATE explorations SET exploration_bytes = (
+			SELECT COALESCE(sum(original_size_bytes), 0) FROM exploration_artifacts WHERE exploration_id = ?
+		) WHERE exploration_id = ?`, testExplorationID, testExplorationID)
+		return err
+	}
+	outcome, err := fixture.run(testREATargetID, "run-rea-exploration-cap")
+	if err == nil || outcome.ExitCode == 0 || outcome.Class != fetch.ClassCapExceeded {
+		t.Fatalf("exploration cap = outcome %+v err %v, want cap_exceeded", outcome, err)
+	}
+	if got := fixture.count(`SELECT count(*) FROM media_links WHERE download_outcome = 'oversize'`); got != 0 {
+		t.Fatalf("exploration cap was mislabeled as per-file oversize in %d links", got)
 	}
 }
 

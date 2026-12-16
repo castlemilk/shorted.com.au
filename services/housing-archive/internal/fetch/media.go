@@ -53,7 +53,16 @@ func (fetcher *HTTPMediaFetcher) FetchMedia(ctx context.Context, request MediaRe
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
-		return MediaResult{}, NewPublicErrorForOperation(ClassHTTPStatus, OperationMedia)
+		result := MediaResult{Status: response.StatusCode}
+		// Preserve the actual status so the runner can classify an exact-target
+		// 404. MIME is included only when it is one unambiguous, supported value;
+		// the error remains the closed HTTP_STATUS class and the body is unread.
+		if values := response.Header.Values("Content-Type"); len(values) == 1 {
+			if normalized, err := normalizeMediaMIME(values[0]); err == nil {
+				result.MIME = normalized
+			}
+		}
+		return result, NewPublicErrorForOperation(ClassHTTPStatus, OperationMedia)
 	}
 	if err := validateIdentityEntity(response); err != nil {
 		return MediaResult{}, err

@@ -24,6 +24,7 @@ type CommitPoint string
 
 const (
 	CommitRaw         CommitPoint = "raw"
+	CommitMetadata    CommitPoint = "metadata"
 	CommitExtraction  CommitPoint = "extraction"
 	CommitMedia       CommitPoint = "media"
 	CommitEvidence    CommitPoint = "evidence"
@@ -199,20 +200,19 @@ func (runner *Runner) execute(ctx context.Context, member targetMember, runID st
 		return Outcome{}, &attemptFailure{class: class}
 	}
 
-	// Store.Put fsyncs the object and every parent before this transaction makes
-	// the final HTTP_ENTITY observation and raw artifact relationship visible.
-	_, err := runner.Store.Put(ctx, bytes.NewReader(body.Bytes()), cas.PutRequest{
+	// Both source objects become durable before any observation graph is visible.
+	// The decoded hash is needed by fail-closed extraction, but is only persisted
+	// later by CommitStaged together with both artifacts and the complete graph.
+	rawStaged, err := runner.Store.Stage(ctx, bytes.NewReader(body.Bytes()), cas.PutRequest{
 		ExplorationID: member.explorationID, RunID: runID, SafeExt: "html", MediaType: "text/html",
 		Owner: owner, Limit: member.caps.GetDetailBytes(),
-	}, func(commitContext context.Context, tx *sql.Tx, result cas.Result) error {
-		observation.DecodedSha256 = result.SHA256
-		observation.Outcome = proto.FetchOutcome_FETCH_OUTCOME_SUCCESS
-		observation.BodyKind = proto.BodyKind_BODY_KIND_HTTP_ENTITY
-		return ledger.InsertObservation(commitContext, tx, observation)
 	})
 	if err != nil {
 		return Outcome{}, err
 	}
+	observation.DecodedSha256 = rawStaged.Result().SHA256
+	observation.Outcome = proto.FetchOutcome_FETCH_OUTCOME_SUCCESS
+	observation.BodyKind = proto.BodyKind_BODY_KIND_HTTP_ENTITY
 	if err := runner.after(CommitRaw); err != nil {
 		return Outcome{}, err
 	}
@@ -230,12 +230,25 @@ func (runner *Runner) execute(ctx context.Context, member targetMember, runID st
 	if len(detail.MetadataJSON) == 0 {
 		return Outcome{}, &attemptFailure{class: fetch.ClassVerificationFailed, cause: extract.ErrMetadataEmpty}
 	}
-	_, err = runner.Store.Put(ctx, bytes.NewReader(detail.MetadataJSON), cas.PutRequest{
+	metadataStaged, err := runner.Store.Stage(ctx, bytes.NewReader(detail.MetadataJSON), cas.PutRequest{
 		ExplorationID: member.explorationID, RunID: runID, SafeExt: "json", MediaType: "application/json",
 		Owner: owner, Limit: member.caps.GetDetailBytes(),
-	}, func(commitContext context.Context, tx *sql.Tx, result cas.Result) error {
-		detail.Snapshot.MetadataArtifactSha256 = result.SHA256
-		return ledger.InsertExtraction(commitContext, tx, observation.GetDecodedSha256(), result.SHA256, detail.Snapshot, detail.Price, detail.Relations)
+	})
+	if err != nil {
+		return Outcome{}, err
+	}
+	if err := runner.after(CommitMetadata); err != nil {
+		return Outcome{}, err
+	}
+	// This is the sole visible detail-graph transaction: observation, raw and
+	// metadata artifacts, snapshot, price and relations all commit or roll back.
+	err = runner.Store.CommitStaged(ctx, []*cas.StagedPut{rawStaged, metadataStaged}, func(commitContext context.Context, tx *sql.Tx, results []cas.Result) error {
+		observation.DecodedSha256 = results[0].SHA256
+		detail.Snapshot.MetadataArtifactSha256 = results[1].SHA256
+		if err := ledger.InsertObservation(commitContext, tx, observation); err != nil {
+			return err
+		}
+		return ledger.InsertExtraction(commitContext, tx, results[0].SHA256, results[1].SHA256, detail.Snapshot, detail.Price, detail.Relations)
 	})
 	if err != nil {
 		return Outcome{}, err
@@ -396,6 +409,8 @@ func classifyAttemptError(err error) fetch.Class {
 		return fetch.ClassFenced
 	case errors.Is(err, cas.ErrArtifactMismatch):
 		return fetch.ClassCASCorrupt
+	case errors.Is(err, cas.ErrFileTooLarge):
+		return fetch.ClassOversize
 	case errors.Is(err, cas.ErrAllowanceExceeded), errors.Is(err, ledger.ErrReuseAllowanceExceeded), errors.Is(err, extract.ErrMediaEntryCap):
 		return fetch.ClassCapExceeded
 	case errors.Is(err, extract.ErrIdentityMismatch):
