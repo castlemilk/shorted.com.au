@@ -5,7 +5,8 @@
 # Two checks:
 #  (a) the public origin the browsers and the MCP clients use:
 #      api.shorted.com.au, a real Connect call (GetTopShorts, limit 1), every 5 min.
-#  (b) the Cloud Run origin behind it, /health, every 1 min.
+#  (b) the Cloud Run origin behind it, /health, every 5 min (matches alert window
+#      without keeping Cloud Run awake every 10s across 6 checker regions).
 # An alert fires when a check fails from at least two checker regions for 5 min.
 #
 # api.shorted.com.au sits behind Cloudflare. Its edge worker limits anonymous
@@ -60,7 +61,7 @@ resource "google_monitoring_uptime_check_config" "run_health" {
   project      = var.project_id
   display_name = "shorts API (Cloud Run /health)"
   timeout      = "10s"
-  period       = "60s"
+  period       = "300s"
 
   monitored_resource {
     type = "uptime_url"

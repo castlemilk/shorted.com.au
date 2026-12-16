@@ -62,7 +62,7 @@ export const metadata: Metadata = {
 // and the shell is served while the page entry is fresh — a short page TTL
 // caps that exposure window. The DATA layer stays cheap regardless (1h
 // unstable_cache, tagged for on-demand busting when the daily sync lands).
-export const revalidate = 900;
+export const revalidate = 3600;
 
 const breadcrumbs = [
   { name: "Home", url: siteConfig.url },

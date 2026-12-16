@@ -212,7 +212,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 // evidence snapshot) or carry an explicit next.revalidate. The per-request
 // auth() read (which forces dynamic) was replaced with client-side session
 // gates.
-export const revalidate = 3600;
+export const revalidate = 86400;
 export const dynamicParams = true;
 
 // Present-but-empty on purpose: a dynamic segment is only statically

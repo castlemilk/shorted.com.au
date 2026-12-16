@@ -26,7 +26,7 @@ import { EventTimeline } from "~/@/components/company/event-timeline-loader";
 // arrives every four hours (`shorted news`, 0 */4 * * *). This was 600 s over a
 // news read the data cache held for a DAY, so the tab regenerated up to 144
 // times a day around a feed that changed at most once.
-export const revalidate = 3600;
+export const revalidate = 86400;
 const NEWS_CACHE_SECONDS = 3600;
 export const dynamicParams = true;
 export function generateStaticParams(): Array<{ stockCode: string }> {

@@ -679,10 +679,10 @@ export default withBundleAnalyzer(
         // there falls back to a plain <img>, so drift degrades, never crashes.
         { protocol: "https", hostname: "upload.wikimedia.org" },
       ],
-      formats: ["image/avif", "image/webp"],
-      deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
-      imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
-      minimumCacheTTL: 86400, // 24 hours — company logos from GCS are essentially static
+      formats: ["image/webp"],
+      deviceSizes: [640, 828, 1080, 1200, 1920],
+      imageSizes: [32, 48, 64, 96, 128, 256],
+      minimumCacheTTL: 2678400, // 31 days — company logos, portraits & news images are static
     },
   }),
 );

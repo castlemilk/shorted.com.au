@@ -35,7 +35,7 @@ import {
 } from "~/app/actions/getEconomyTopic";
 import { JsonLd } from "~/@/components/seo/json-ld";
 
-export const revalidate = 3600;
+export const revalidate = 86400;
 export const maxDuration = 60;
 
 interface PageProps {

@@ -71,7 +71,7 @@ describe("Stock Detail Page Runtime Imports", () => {
     // render tree run inside unstable_cache, so ISR is safe and ~1,600 pages
     // stop re-rendering on every crawl hit.
     expect(PageModule.dynamic).toBeUndefined();
-    expect(PageModule.revalidate).toBe(3600);
+    expect(PageModule.revalidate).toBe(86400);
     expect(PageModule.fetchCache).toBeUndefined();
     // Present-but-empty generateStaticParams is REQUIRED: without it a
     // dynamic segment is never statically optimized and revalidate is inert.

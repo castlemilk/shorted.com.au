@@ -34,7 +34,7 @@ import {
 // On-demand ISR: a fund page is rendered on first visit and cached for an hour. The
 // empty generateStaticParams keeps the segment static (the institution page's rule).
 // The page reads no search parameter: the tab is an island's, read from the URL.
-export const revalidate = 3600;
+export const revalidate = 86400;
 export const dynamicParams = true;
 export function generateStaticParams(): Array<{ fund: string }> {
   return [];

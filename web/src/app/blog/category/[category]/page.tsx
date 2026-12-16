@@ -27,7 +27,7 @@ interface Params {
 
 // One static page per category; anything else is a 404, never a dynamic
 // render.
-export const revalidate = 3600;
+export const revalidate = 86400;
 export const dynamicParams = false;
 
 export function generateStaticParams() {

@@ -37,7 +37,7 @@ import type { GetInstitutionResponse, SubstantialHolding } from "~/gen/shorts/v1
 
 // On-demand ISR: rendered on first visit, cached for an hour. The empty
 // generateStaticParams keeps the segment static (the stock tabs' rule).
-export const revalidate = 3600;
+export const revalidate = 86400;
 export const dynamicParams = true;
 export function generateStaticParams(): Array<{ slug: string }> {
   return [];

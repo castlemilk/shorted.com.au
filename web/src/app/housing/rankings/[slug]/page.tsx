@@ -36,7 +36,7 @@ interface PageProps {
 
 // Static ISR over registry-owned params. No searchParams: reading them here
 // would silently make the page dynamic and discard this hourly route cache.
-export const revalidate = 3600;
+export const revalidate = 86400;
 export const maxDuration = 60;
 
 export function generateStaticParams() {

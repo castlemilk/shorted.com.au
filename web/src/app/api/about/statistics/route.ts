@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getStatisticsWithCache } from "~/lib/statistics";
 
 export const dynamic = "force-dynamic";
-export const revalidate = 60; // Revalidate every minute (cache handles longer TTL)
+export const revalidate = 3600; // Revalidate every minute (cache handles longer TTL)
 
 export async function GET() {
   try {
