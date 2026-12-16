@@ -328,7 +328,7 @@ func TestOrphanCleanupUsesExclusionAndPreservesReferencedSharedObjects(t *testin
 		fixture := newArchiveFixture(t)
 		orphan := createVerifyArtifact(t, fixture, []byte("fenced orphan"), "json", false)
 		insertVerifyRun(t, fixture, "finished-run", testREATargetID, 1, "succeeded")
-		if _, err := fixture.db.Exec(`UPDATE explorations SET fencing_revision = 99 WHERE exploration_id = ?`, testExplorationID); err != nil {
+		if _, err := fixture.db.Exec(`UPDATE explorations SET fencing_revision = 0 WHERE exploration_id = ?`, testExplorationID); err != nil {
 			t.Fatal(err)
 		}
 		_, err := CleanupOrphans(context.Background(), CleanupRequest{Root: fixture.root, DB: fixture.db, Lock: &verifyTestLock{}})
@@ -455,6 +455,76 @@ func TestDoneModePartialPreFinalAndFinal(t *testing.T) {
 		_, err := Verify(context.Background(), VerifyRequest{Root: fixture.root, ExplorationID: testExplorationID, Mode: VerifyPartial})
 		requireVerificationFailure(t, err)
 	})
+}
+
+func TestDoneModeFinalRequiresExplicitRunID(t *testing.T) {
+	fixture := newArchiveFixture(t)
+	writeVerifyManifestAndDone(t, fixture, true, true)
+	_, err := Verify(context.Background(), VerifyRequest{
+		Root: fixture.root, ExplorationID: testExplorationID, Mode: VerifyFinal,
+	})
+	requireVerificationFailure(t, err)
+}
+
+func TestVerifyEveryModeRejectsPresentMarkersOutsideSelectedRun(t *testing.T) {
+	for _, mode := range []VerifyMode{VerifyPartial, VerifyPreFinal, VerifyFinal} {
+		t.Run(string(mode), func(t *testing.T) {
+			fixture := newArchiveFixture(t)
+			_, secondRun := writeVerifyManifestAndDone(t, fixture, true, true)
+			manifest, err := os.ReadFile(filepath.Join(fixture.rootPath, "manifests", secondRun+".protojson.zst"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			done, err := os.ReadFile(filepath.Join(fixture.rootPath, "runs", secondRun+".done"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeVerifyFile(t, fixture.rootPath, "manifests/stale-run.protojson.zst", manifest)
+			writeVerifyFile(t, fixture.rootPath, "runs/stale-run.done", done)
+			_, err = Verify(context.Background(), VerifyRequest{
+				Root: fixture.root, ExplorationID: testExplorationID, RunID: secondRun, Mode: mode,
+			})
+			requireVerificationFailure(t, err)
+		})
+	}
+}
+
+func TestVerifyPartialRejectsCrashLeftoverMarkersAfterTakedown(t *testing.T) {
+	fixture := newArchiveFixture(t)
+	referenced := createVerifyArtifact(t, fixture, []byte("referenced during marker recovery"), "json", true)
+	orphan := createVerifyArtifact(t, fixture, []byte("orphan during marker recovery"), "json", false)
+	firstRun, secondRun := writeVerifyManifestAndDone(t, fixture, true, true)
+	if _, err := fixture.db.Exec(`DELETE FROM run_finalizations WHERE exploration_id = ?`, testExplorationID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.db.Exec(`DELETE FROM runs WHERE run_id IN (?, ?)`, firstRun, secondRun); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := Verify(context.Background(), VerifyRequest{Root: fixture.root, ExplorationID: testExplorationID, Mode: VerifyPartial})
+	requireVerificationFailure(t, err)
+
+	lock := &verifyTestLock{}
+	cleanupReport, err := CleanupOrphans(context.Background(), CleanupRequest{Root: fixture.root, DB: fixture.db, Lock: lock})
+	if err != nil {
+		t.Fatalf("CleanupOrphans under fencing: %v", err)
+	}
+	if lock.acquired != 1 || lock.released != 1 {
+		t.Fatalf("cleanup lock acquire/release = %d/%d, want 1/1", lock.acquired, lock.released)
+	}
+	if _, err := os.Lstat(filepath.Join(fixture.rootPath, filepath.FromSlash(referenced.path))); err != nil {
+		t.Fatalf("cleanup removed referenced artifact: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(fixture.rootPath, filepath.FromSlash(orphan.path))); !os.IsNotExist(err) {
+		t.Fatalf("cleanup left confirmed orphan: %v (report=%+v)", err, cleanupReport)
+	}
+	for _, relative := range []string{"manifests/" + secondRun + ".protojson.zst", "runs/" + secondRun + ".done"} {
+		if _, err := os.Lstat(filepath.Join(fixture.rootPath, filepath.FromSlash(relative))); err != nil {
+			t.Fatalf("CAS cleanup removed stale completion marker %q: %v", relative, err)
+		}
+	}
+	_, err = Verify(context.Background(), VerifyRequest{Root: fixture.root, ExplorationID: testExplorationID, Mode: VerifyPartial})
+	requireVerificationFailure(t, err)
 }
 
 func TestDoneModeRejectsPostTakedownStaleTargetAndMarkerReferences(t *testing.T) {

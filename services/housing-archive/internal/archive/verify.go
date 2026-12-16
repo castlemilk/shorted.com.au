@@ -378,6 +378,11 @@ func privateStat(stat *unix.Stat_t, fileType uint16, mode uint16) bool {
 
 func walkObjects(root *os.File, expected map[string]artifactVerification, report *VerifyReport) ([]cleanupCandidate, error) {
 	var candidates []cleanupCandidate
+	// Duplicated directory descriptors share their directory offset. Rewind so a
+	// preceding verification cannot make a later cleanup miss every candidate.
+	if _, err := root.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
 	rootEntries, err := root.ReadDir(-1)
 	if err != nil {
 		return nil, err
@@ -672,8 +677,12 @@ func checkCleanupExclusion(ctx context.Context, tx *sql.Tx) error {
 		return ledger.ErrLeaseHeld
 	}
 	var inconsistent int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM explorations e
-		WHERE e.fencing_revision <> COALESCE((SELECT max(r.fencing_token) FROM runs r WHERE r.exploration_id = e.exploration_id), 0)`).Scan(&inconsistent); err != nil {
+	// A revision may legitimately exceed every remaining token after takedown
+	// deletes the newest runs. A persisted run ahead of its exploration revision
+	// is always stale and must fail closed before any filesystem mutation.
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM runs r
+		JOIN explorations e ON e.exploration_id = r.exploration_id
+		WHERE r.fencing_token > e.fencing_revision`).Scan(&inconsistent); err != nil {
 		return err
 	}
 	if inconsistent != 0 {
@@ -728,54 +737,134 @@ type runFinalization struct {
 	explorationRev int64
 }
 
+type runMarkerState struct {
+	manifestPresent bool
+	donePresent     bool
+}
+
 func verifyRunMarkers(ctx context.Context, root *os.File, db verificationQuerier, request VerifyRequest) error {
-	runIDs, err := selectedVerificationRuns(ctx, db, request)
+	selected, err := selectedVerificationRuns(ctx, db, request)
 	if err != nil {
 		return err
 	}
+	discovered, err := discoverRunMarkers(root)
+	if err != nil {
+		return err
+	}
+	for _, runID := range selected {
+		discovered[runID] = struct{}{}
+	}
+	runIDs := make([]string, 0, len(discovered))
+	for runID := range discovered {
+		runIDs = append(runIDs, runID)
+	}
+	sort.Strings(runIDs)
+	states := make(map[string]runMarkerState, len(runIDs))
 	for _, runID := range runIDs {
-		finalization, err := loadRunFinalization(ctx, db, request.ExplorationID, runID)
+		state, err := validatePresentRunMarkers(ctx, root, db, request.ExplorationID, runID)
 		if err != nil {
 			return err
 		}
-		manifestRelative := "manifests/" + runID + ".protojson.zst"
-		manifest, manifestSHA, present, err := readRunManifest(root, manifestRelative)
-		if err != nil {
-			return err
-		}
-		done, donePresent, err := readRunDone(root, "runs/"+runID+".done")
-		if err != nil {
-			return err
-		}
-		if present {
-			if err := validateManifestBinding(ctx, db, request.ExplorationID, runID, manifest); err != nil {
-				return err
-			}
-		}
-		if finalization.found {
-			if !present || !donePresent || finalization.manifestSHA != manifestSHA || finalization.revision != int64(manifest.GetCompletionRevision()) ||
-				finalization.revision != finalization.explorationRev || done.RunID != runID || done.ManifestSHA256 != manifestSHA ||
-				done.CompletionRevision == nil || *done.CompletionRevision != uint64(finalization.revision) {
-				return errors.New("finalized markers are missing or mismatched")
-			}
-		}
-		if donePresent {
-			if !present || !finalization.found || done.RunID != runID || done.ManifestSHA256 != manifestSHA ||
-				done.CompletionRevision == nil || *done.CompletionRevision != manifest.GetCompletionRevision() {
-				return errors.New("stale done marker")
-			}
-		}
-		if request.Mode == VerifyPreFinal && !present {
+		states[runID] = state
+	}
+	for _, runID := range selected {
+		state := states[runID]
+		if request.Mode == VerifyPreFinal && !state.manifestPresent {
 			return errors.New("pre-final manifest is missing")
 		}
-		if request.Mode == VerifyFinal && (!present || !donePresent || !finalization.found) {
+		if request.Mode == VerifyFinal && (!state.manifestPresent || !state.donePresent) {
 			return errors.New("final completion is not durable")
 		}
 	}
 	return nil
 }
 
+// discoverRunMarkers examines the marker directories themselves rather than
+// deriving visibility from current run rows. Atomic publication temporaries do
+// not have marker suffixes; every actual marker is no-follow stat checked here
+// and opened and validated later, including markers for deleted runs.
+func discoverRunMarkers(root *os.File) (map[string]struct{}, error) {
+	discovered := make(map[string]struct{})
+	for _, directory := range []struct {
+		name   string
+		suffix string
+	}{{name: "manifests", suffix: ".protojson.zst"}, {name: "runs", suffix: ".done"}} {
+		dir, err := openPrivateDirectory(root, directory.name)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		entries, readErr := dir.ReadDir(-1)
+		if readErr != nil {
+			_ = dir.Close()
+			return nil, readErr
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			if !strings.HasSuffix(name, directory.suffix) {
+				continue
+			}
+			runID := strings.TrimSuffix(name, directory.suffix)
+			if !validTemporaryID(runID) {
+				_ = dir.Close()
+				return nil, errors.New("invalid completion marker filename")
+			}
+			if _, err := statPrivateEntry(dir, name, unix.S_IFREG, 0o600); err != nil {
+				_ = dir.Close()
+				return nil, err
+			}
+			discovered[runID] = struct{}{}
+		}
+		if err := dir.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return discovered, nil
+}
+
+func validatePresentRunMarkers(ctx context.Context, root *os.File, db verificationQuerier, explorationID, runID string) (runMarkerState, error) {
+	state := runMarkerState{}
+	finalization, err := loadRunFinalization(ctx, db, explorationID, runID)
+	if err != nil {
+		return state, err
+	}
+	manifest, manifestSHA, present, err := readRunManifest(root, "manifests/"+runID+".protojson.zst")
+	if err != nil {
+		return state, err
+	}
+	state.manifestPresent = present
+	done, donePresent, err := readRunDone(root, "runs/"+runID+".done")
+	if err != nil {
+		return state, err
+	}
+	state.donePresent = donePresent
+	if present {
+		if err := validateManifestBinding(ctx, db, explorationID, runID, manifest); err != nil {
+			return state, err
+		}
+	}
+	if finalization.found {
+		if !present || !donePresent || finalization.manifestSHA != manifestSHA || finalization.revision != int64(manifest.GetCompletionRevision()) ||
+			finalization.revision != finalization.explorationRev || done.RunID != runID || done.ManifestSHA256 != manifestSHA ||
+			done.CompletionRevision == nil || *done.CompletionRevision != uint64(finalization.revision) {
+			return state, errors.New("finalized markers are missing or mismatched")
+		}
+	}
+	if donePresent {
+		if !present || !finalization.found || done.RunID != runID || done.ManifestSHA256 != manifestSHA ||
+			done.CompletionRevision == nil || *done.CompletionRevision != manifest.GetCompletionRevision() {
+			return state, errors.New("stale done marker")
+		}
+	}
+	return state, nil
+}
+
 func selectedVerificationRuns(ctx context.Context, db verificationQuerier, request VerifyRequest) ([]string, error) {
+	if request.Mode == VerifyFinal && request.RunID == "" {
+		return nil, errors.New("final verification requires an explicit run ID")
+	}
 	if request.RunID != "" {
 		var exists int
 		if err := db.QueryRowContext(ctx, `SELECT 1 FROM runs WHERE run_id = ? AND exploration_id = ?`, request.RunID, request.ExplorationID).Scan(&exists); err != nil {
