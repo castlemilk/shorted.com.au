@@ -14,12 +14,8 @@ import {
 import { siteConfig } from "~/@/config/site";
 import { Icons } from "~/@/components/ui/icons";
 import { stockTabHref } from "~/@/lib/stocks/stock-tabs";
-import {
-  formatAnchorDay,
-  type ChartAnchor,
-} from "~/@/components/charts/chart-anchor";
+import type { ChartAnchor } from "~/@/components/charts/chart-anchor";
 import type { ChartShareAnnotation } from "~/@/lib/embed/chart-annotation";
-import { chartShareUrl, researchPacketUrl } from "~/@/lib/embed/snippet";
 import type {
   ChartPeriod,
   ChartViewId,
@@ -49,6 +45,15 @@ export interface ChartShareViewProps {
   /** Optional sanitized public note, highlighted date, and active indicators. */
   annotation?: ChartShareAnnotation | null;
   company: string | null;
+  pinnedDayLabel?: string | null;
+  shortsCutoffLabel?: string | null;
+  markDayLabel?: string | null;
+  liveChartHref?: string | null;
+  packetLinks?: {
+    csv: string;
+    json: string;
+    markdown: string;
+  };
   /** Open turned sideways on a portrait phone (`?landscape=1`). */
   startLandscape?: boolean;
 }
@@ -66,6 +71,11 @@ export function ChartShareView({
   anchor = null,
   annotation = null,
   company,
+  pinnedDayLabel = null,
+  shortsCutoffLabel = null,
+  markDayLabel = null,
+  liveChartHref = null,
+  packetLinks,
   startLandscape = false,
 }: ChartShareViewProps) {
   // The short-only view came from the Short interest tab; the others from
@@ -74,31 +84,18 @@ export function ChartShareView({
     code,
     view === "short" ? "short-interest" : "overview",
   );
-  const liveChartHref = chartShareUrl(code, view, period, null, annotation);
-  const csvPacketHref = researchPacketUrl(
-    code,
-    view,
-    period,
-    "csv",
-    anchor,
-    annotation,
-  );
-  const jsonPacketHref = researchPacketUrl(
-    code,
-    view,
-    period,
-    "json",
-    anchor,
-    annotation,
-  );
-  const mdPacketHref = researchPacketUrl(
-    code,
-    view,
-    period,
-    "markdown",
-    anchor,
-    annotation,
-  );
+  const csvPacketHref =
+    packetLinks?.csv ??
+    `/api/research/packet?code=${encodeURIComponent(code)}&format=csv&download=1`;
+  const jsonPacketHref =
+    packetLinks?.json ??
+    `/api/research/packet?code=${encodeURIComponent(code)}&format=json&download=1`;
+  const mdPacketHref =
+    packetLinks?.markdown ??
+    `/api/research/packet?code=${encodeURIComponent(code)}&format=markdown&download=1`;
+  const resolvedPinnedDay = pinnedDayLabel ?? anchor?.day ?? null;
+  const resolvedShortsCutoff = shortsCutoffLabel ?? anchor?.shorts ?? null;
+  const resolvedMarkDay = markDayLabel ?? annotation?.mark ?? null;
 
   return (
     <div className="flex h-[100dvh] flex-col">
@@ -112,10 +109,10 @@ export function ChartShareView({
             <Icons.logo className="h-6 w-6" />
             {siteConfig.name}
           </Link>
-          {anchor ? (
+          {anchor && resolvedPinnedDay ? (
             <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
               <Pin aria-hidden className="h-3 w-3" />
-              Pinned as of {formatAnchorDay(anchor.day)}
+              Pinned as of {resolvedPinnedDay}
             </span>
           ) : (
             <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
@@ -192,18 +189,21 @@ export function ChartShareView({
                 {annotation.note}
               </p>
             )}
-            {annotation?.mark && (
+            {resolvedMarkDay && (
               <span className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 font-mono text-[11px] text-foreground">
                 <CalendarDays aria-hidden className="h-3 w-3 text-primary" />
-                Marked: {formatAnchorDay(annotation.mark)}
+                Marked: {resolvedMarkDay}
               </span>
             )}
-            {!annotation?.note && !annotation?.mark && anchor && (
-              <span className="text-muted-foreground">
-                Fixed snapshot as posted on {formatAnchorDay(anchor.day)} (ASIC
-                shorts through {formatAnchorDay(anchor.shorts)}).
-              </span>
-            )}
+            {!annotation?.note &&
+              !resolvedMarkDay &&
+              resolvedPinnedDay &&
+              resolvedShortsCutoff && (
+                <span className="text-muted-foreground">
+                  Fixed snapshot as posted on {resolvedPinnedDay} (ASIC shorts
+                  through {resolvedShortsCutoff}).
+                </span>
+              )}
           </div>
           <div className="flex shrink-0 items-center gap-3">
             <a
@@ -213,7 +213,7 @@ export function ChartShareView({
               <Download aria-hidden className="h-3 w-3" />
               Research Packet
             </a>
-            {anchor && (
+            {liveChartHref && (
               <Link
                 href={liveChartHref}
                 prefetch={false}

@@ -12,6 +12,7 @@ import {
   chartImageUrl,
   chartShareUrl,
   chartSubject,
+  researchPacketUrl,
 } from "~/@/lib/embed/snippet";
 import { getStock } from "~/app/actions/getStock";
 import { isChartCode, parseChartShareParams } from "~/app/embed/chart/params";
@@ -122,6 +123,24 @@ export default async function ChartSharePage({
       anchor={anchor ?? null}
       annotation={annotation ?? null}
       company={company}
+      pinnedDayLabel={anchor ? formatAnchorDay(anchor.day) : null}
+      shortsCutoffLabel={anchor ? formatAnchorDay(anchor.shorts) : null}
+      markDayLabel={annotation?.mark ? formatAnchorDay(annotation.mark) : null}
+      liveChartHref={
+        anchor ? chartShareUrl(code, view, period, null, annotation) : null
+      }
+      packetLinks={{
+        csv: researchPacketUrl(code, view, period, "csv", anchor, annotation),
+        json: researchPacketUrl(code, view, period, "json", anchor, annotation),
+        markdown: researchPacketUrl(
+          code,
+          view,
+          period,
+          "markdown",
+          anchor,
+          annotation,
+        ),
+      }}
       // The bot's "Open on Shorted" link (lib/discord/messages.ts).
       startLandscape={query.landscape === "1"}
     />

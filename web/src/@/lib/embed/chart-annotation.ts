@@ -1,8 +1,5 @@
 import { isIsoDay } from "~/@/components/charts/chart-anchor";
-import {
-  CHART_INDICATOR_IDS,
-  type ChartIndicatorId,
-} from "~/@/components/charts/chart-indicators";
+import type { ChartIndicatorId } from "~/@/components/charts/chart-indicators";
 
 /** Maximum length for a public chart annotation carried in a share URL. */
 export const MAX_CHART_NOTE_LENGTH = 160;
@@ -13,7 +10,29 @@ export const NOTE_PARAM = "note";
 export const MARK_PARAM = "mark";
 export const INDICATORS_PARAM = "ind";
 
-const INDICATOR_SET = new Set<string>(CHART_INDICATOR_IDS);
+/**
+ * Exhaustive allowlist of ChartIndicatorId values kept decoupled from
+ * chart-indicators.ts so URL/share helpers never pull chart math into client
+ * first-load chunks.
+ */
+const INDICATOR_ALLOWLIST: Record<ChartIndicatorId, true> = {
+  sma20: true,
+  sma50: true,
+  ema20: true,
+  wma20: true,
+  "short-avg-30d": true,
+  sma200: true,
+  bb20: true,
+  rsi14: true,
+  macd: true,
+  "price-drawdown": true,
+  "short-avg-90d": true,
+  "short-bb20": true,
+  "short-zscore": true,
+  "short-velocity": true,
+};
+
+const INDICATOR_SET = new Set<string>(Object.keys(INDICATOR_ALLOWLIST));
 
 /**
  * Public annotation state attached to a shared chart link.
