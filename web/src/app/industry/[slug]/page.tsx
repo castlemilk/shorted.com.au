@@ -140,7 +140,7 @@ export async function generateStaticParams() {
 }
 
 // Revalidate every hour
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export default async function IndustryPage({ params }: PageProps) {
   const { slug } = await params;

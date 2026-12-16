@@ -41,7 +41,7 @@ import { StrategyLevelsChart } from "~/@/components/strategy/strategy-levels-cha
 
 // On-demand ISR: the empty generateStaticParams is what makes the segment
 // statically optimisable; without it revalidate is inert (see the overview).
-export const revalidate = 3600;
+export const revalidate = 86400;
 export const dynamicParams = true;
 export function generateStaticParams(): Array<{ stockCode: string }> {
   return [];

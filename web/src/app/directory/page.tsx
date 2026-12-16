@@ -45,7 +45,7 @@ export const metadata: Metadata = {
   },
 };
 
-export const revalidate = 300; // Short window: the build prerender is an empty shell (see [letter]/page.tsx)
+export const revalidate = 3600; // Short window: the build prerender is an empty shell (see [letter]/page.tsx)
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 

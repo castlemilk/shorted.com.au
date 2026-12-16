@@ -71,8 +71,8 @@ describe("the fund page (spec 14.3, ISR segment)", () => {
     mockNotFound.mockClear();
   });
 
-  it("is on-demand ISR for an hour, with an empty static set, so the segment stays static", async () => {
-    expect(revalidate).toBe(3600);
+  it("is on-demand ISR for a day, with an empty static set, so the segment stays static", async () => {
+    expect(revalidate).toBe(86400);
     expect(dynamicParams).toBe(true);
     expect(generateStaticParams()).toEqual([]);
   });

@@ -25,7 +25,7 @@ import { safeExternalHref } from "~/@/lib/safe-external-href";
 // revalidate was inert and every take rendered per request
 // (app/__tests__/isr-static-params.test.ts). Safe because loadTake fails the
 // render on a failed read (app/__tests__/isr-degraded-render.test.ts).
-export const revalidate = 600;
+export const revalidate = 86400;
 export const dynamicParams = true;
 export function generateStaticParams(): Array<{ slug: string }> {
   return [];

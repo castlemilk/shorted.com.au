@@ -35,7 +35,7 @@ interface PageProps {
 //
 // No searchParams are read here — reading them silently forces dynamic
 // rendering and throws the ISR away.
-export const revalidate = 3600;
+export const revalidate = 21600;
 // A cold Cloud Run start plus the constituent news fan-out must not run into
 // the default function budget and 504.
 export const maxDuration = 60;

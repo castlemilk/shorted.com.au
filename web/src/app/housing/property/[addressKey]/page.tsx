@@ -6,7 +6,7 @@ import { LLMMeta } from "@/components/seo/llm-meta";
 import { HousingBreadcrumb } from "@/components/housing/housing-breadcrumb";
 import { PropertyHistoryView } from "@/components/housing/property-history-view-loader";
 
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 // On-demand ISR, the stock pages' rule: a dynamic segment is statically
 // optimised only when generateStaticParams EXISTS. Without it the page

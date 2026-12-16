@@ -35,7 +35,7 @@ import {
 } from "@/lib/economy/topics";
 import { JsonLd } from "~/@/components/seo/json-ld";
 
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 // The chips and the topic readings use only the newest observation of each
 // series. Uncapped, the three chip keys alone return 566 observations (32 KB

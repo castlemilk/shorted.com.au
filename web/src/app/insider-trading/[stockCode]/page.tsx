@@ -26,7 +26,7 @@ import { JsonLd } from "~/@/components/seo/json-ld";
 // revalidate was inert and every page rendered per request
 // (app/__tests__/isr-static-params.test.ts). Safe because both reads fail the
 // render when they fail (app/__tests__/isr-degraded-render.test.ts).
-export const revalidate = 3600;
+export const revalidate = 86400;
 export const dynamicParams = true;
 export function generateStaticParams(): Array<{ stockCode: string }> {
   return [];

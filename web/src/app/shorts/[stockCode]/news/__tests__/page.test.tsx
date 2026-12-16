@@ -77,11 +77,10 @@ describe("/shorts/[stockCode]/news", () => {
     (stockTabLabel as jest.Mock).mockClear();
   });
 
-  it("is on-demand ISR, on the news page's own hourly clock", () => {
+  it("is on-demand ISR, on a daily clock", () => {
     // Without the empty generateStaticParams the segment renders on every
-    // request and revalidate is inert. An hour, over a news read held for the
-    // same hour (news arrives every four hours).
-    expect(revalidate).toBe(3600);
+    // request and revalidate is inert.
+    expect(revalidate).toBe(86400);
     expect(dynamicParams).toBe(true);
     expect(generateStaticParams()).toEqual([]);
   });

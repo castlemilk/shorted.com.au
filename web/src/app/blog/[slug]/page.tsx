@@ -23,7 +23,7 @@ import { stripLeadingHeading } from "~/@/lib/blog/body";
 // Prism theme for fenced code blocks — only blog posts pay for it.
 import "prismjs/themes/prism-tomorrow.css";
 
-export const revalidate = 3600; // Revalidate hourly — blog posts change infrequently
+export const revalidate = 86400; // Revalidate hourly — blog posts change infrequently
 
 // On-demand ISR, the stock pages' rule: a dynamic segment is statically
 // optimised only when generateStaticParams EXISTS. Without it every post
