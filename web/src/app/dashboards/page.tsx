@@ -36,6 +36,7 @@ import {
   WidgetType,
 } from "~/@/types/dashboard";
 import { DashboardVariablesBar } from "~/@/components/dashboard/dashboard-variables-bar";
+import { DashboardChartLookProvider } from "~/@/components/dashboard/dashboard-chart-look-context";
 import { getDashboardTemplate } from "~/@/lib/dashboard-templates";
 import { normalizeDashboardVariables } from "~/@/lib/dashboard-variables";
 import { widgetRegistry } from "~/@/lib/widget-registry";
@@ -675,7 +676,8 @@ export default function Dashboards() {
 
   return (
     <DashboardLayout fullWidth>
-      <div className="flex flex-col gap-4">
+      <DashboardChartLookProvider>
+        <div className="flex flex-col gap-4">
           {/* Header */}
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-3">
@@ -794,6 +796,7 @@ export default function Dashboards() {
             variables={variables}
             onChange={handleVariablesChange}
             showPublishAction
+            showLookAndCacheControls
             exportableDashboard={
               currentDashboard
                 ? {
@@ -832,6 +835,7 @@ export default function Dashboards() {
             onAddWidget={handleAddWidget}
           />
         </div>
+      </DashboardChartLookProvider>
     </DashboardLayout>
   );
 }

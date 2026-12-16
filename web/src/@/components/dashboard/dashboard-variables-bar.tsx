@@ -9,8 +9,17 @@ import {
   hasActiveVariables,
   normalizeDashboardVariables,
 } from "~/@/lib/dashboard-variables";
+import dynamic from "next/dynamic";
 import { Button } from "~/@/components/ui/button";
 import { cn } from "~/@/lib/utils";
+
+const DashboardToolbarControls = dynamic(
+  () =>
+    import("~/@/components/dashboard/dashboard-toolbar-controls").then(
+      (m) => m.DashboardToolbarControls,
+    ),
+  { ssr: false },
+);
 
 interface DashboardVariablesBarProps {
   variables: DashboardVariables;
@@ -23,6 +32,8 @@ interface DashboardVariablesBarProps {
   showTemplatesLink?: boolean;
   /** Show a 1-click "Publish to Community" action (for signed-in workspace owners). */
   showPublishAction?: boolean;
+  /** Show Paprika Look selector and live client-side series cache telemetry controls. */
+  showLookAndCacheControls?: boolean;
   className?: string;
 }
 
@@ -34,6 +45,7 @@ export function DashboardVariablesBar({
   exportableDashboard,
   showTemplatesLink = true,
   showPublishAction = false,
+  showLookAndCacheControls = false,
   className,
 }: DashboardVariablesBarProps) {
   const [tickerDraft, setTickerDraft] = useState(variables.ticker ?? "");
@@ -231,6 +243,7 @@ export function DashboardVariablesBar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        {showLookAndCacheControls && <DashboardToolbarControls />}
         {exportableDashboard && (
           <>
             {showPublishAction && (

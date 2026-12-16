@@ -10,6 +10,7 @@ import {
   useDashboardCursor,
   useDashboardCursorPublisher,
 } from "~/@/components/dashboard/dashboard-cursor-context";
+import { useDashboardChartLook } from "~/@/components/dashboard/dashboard-chart-look-context";
 import {
   fromMultiSeries,
   type MultiSeriesInput,
@@ -50,6 +51,7 @@ export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
   const chartRef = useRef<HandleBrushClearAndReset>(null);
   const cursorPublisher = useDashboardCursorPublisher();
   const sharedCursor = useDashboardCursor();
+  const { seriesColor } = useDashboardChartLook();
   const handleHoverTimeChange = useCallback(
     (t: number | null) => {
       if (t == null) {
@@ -131,7 +133,7 @@ export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
 
       series.push({
         stockCode: code,
-        color: getStockColor(index),
+        color: seriesColor(index, getStockColor(index)),
         points: data.points.map((point: TimeSeriesPoint) => ({
           timestamp:
             typeof point.timestamp === "string"
@@ -182,7 +184,7 @@ export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
       hasDualAxis: false,
       showOscillatorPanel: indicators.some((ind) => isOscillator(ind.type)),
     };
-  }, [stocks, stockData, viewMode, indicators]);
+  }, [stocks, stockData, viewMode, indicators, seriesColor]);
 
   // Settings handlers
   const handleStocksChange = useCallback(
@@ -312,7 +314,9 @@ export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
                 key={code}
                 variant="secondary"
                 className="text-xs"
-                style={{ borderLeft: `3px solid ${getStockColor(index)}` }}
+                style={{
+                  borderLeft: `3px solid ${seriesColor(index, getStockColor(index))}`,
+                }}
               >
                 {code}
               </Badge>
