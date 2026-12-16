@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 )
 
 type syntheticArchiveProcesses struct {
@@ -273,6 +274,136 @@ func TestArchiveLockUnknownHolderFailsClosed(t *testing.T) {
 			t.Fatalf("unknown holder was reclaimed: %v", statErr)
 		}
 	})
+}
+
+func TestArchiveLockConcurrentStaleRecoveryHasSingleWinner(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		stale func(*syntheticArchiveProcesses, ProcessIdentity)
+	}{
+		{name: "dead old owner", stale: func(processes *syntheticArchiveProcesses, old ProcessIdentity) {
+			processes.remove(old.PID)
+		}},
+		{name: "old PID reused with different process start", stale: func(processes *syntheticArchiveProcesses, old ProcessIdentity) {
+			reused := old
+			reused.ProcessStart++
+			processes.put(reused)
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "crawl.lockdir")
+			unrelatedPath := filepath.Join(root, "unrelated.keep")
+			if err := os.WriteFile(unrelatedPath, []byte("do not delete"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			processes := newSyntheticArchiveProcesses()
+			oldOwner := newSyntheticArchiveLock(dir, 470, 1, processes)
+			acquireSyntheticArchiveLock(t, oldOwner)
+			test.stale(processes, syntheticArchiveIdentity(470))
+
+			recoveryRead := make(chan struct{})
+			resumeRecovery := make(chan struct{})
+			var resumeOnce sync.Once
+			resume := func() { resumeOnce.Do(func() { close(resumeRecovery) }) }
+			defer resume()
+			suspended := newSyntheticArchiveLock(dir, 471, 1, processes)
+			suspended.afterReclaimRead = func() {
+				close(recoveryRead)
+				<-resumeRecovery
+			}
+			type acquisition struct {
+				pid int
+				err error
+			}
+			results := make(chan acquisition, 3)
+			go func() {
+				results <- acquisition{pid: suspended.PID, err: suspended.Acquire(context.Background())}
+			}()
+			select {
+			case <-recoveryRead:
+			case <-time.After(5 * time.Second):
+				t.Fatal("suspended reclaimer did not reach the post-read recovery point")
+			}
+
+			// While one reclaimer is suspended after validating the stale record,
+			// two other acquirers race. Without an atomic recovery guard, the
+			// suspended reclaimer resumes after a new owner exists and deletes it.
+			for _, pid := range []int{472, 473} {
+				lock := newSyntheticArchiveLock(dir, pid, 1, processes)
+				go func() {
+					results <- acquisition{pid: lock.PID, err: lock.Acquire(context.Background())}
+				}()
+			}
+			acquired := make([]acquisition, 0, 3)
+			for len(acquired) < 2 {
+				select {
+				case result := <-results:
+					acquired = append(acquired, result)
+				case <-time.After(5 * time.Second):
+					t.Fatal("concurrent acquirers did not finish")
+				}
+			}
+			resume()
+			select {
+			case result := <-results:
+				acquired = append(acquired, result)
+			case <-time.After(5 * time.Second):
+				t.Fatal("suspended reclaimer did not finish")
+			}
+
+			winners := make([]int, 0, 1)
+			for _, result := range acquired {
+				if result.err == nil {
+					winners = append(winners, result.pid)
+					continue
+				}
+				if !errors.Is(result.err, ErrArchiveLockBusy) {
+					t.Errorf("losing acquirer %d error = %v, want busy/retryable contention", result.pid, result.err)
+				}
+			}
+			if len(winners) != 1 {
+				t.Fatalf("successful stale-recovery owners = %v, want exactly one; results=%+v", winners, acquired)
+			}
+			record, err := readArchiveLockRecord(dir)
+			if err != nil {
+				t.Fatalf("new owner record did not survive: %v", err)
+			}
+			if record.ProcessIdentity != syntheticArchiveIdentity(winners[0]) {
+				t.Fatalf("surviving identity = %+v, want winner %d", record.ProcessIdentity, winners[0])
+			}
+			if err := oldOwner.Release(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := readArchiveLockRecord(dir); err != nil {
+				t.Fatalf("dead old owner deleted the replacement record: %v", err)
+			}
+			unrelated, err := os.ReadFile(unrelatedPath)
+			if err != nil || string(unrelated) != "do not delete" {
+				t.Fatalf("unrelated file changed: %q, %v", unrelated, err)
+			}
+		})
+	}
+}
+
+func TestArchiveLockSuspendedLiveOwnerIsNeverRecovered(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "crawl.lockdir")
+	processes := newSyntheticArchiveProcesses()
+	oldOwner := newSyntheticArchiveLock(dir, 480, 1, processes)
+	acquireSyntheticArchiveLock(t, oldOwner)
+	contender := newSyntheticArchiveLock(dir, 481, 1, processes)
+	recoveryReached := false
+	contender.afterReclaimRead = func() { recoveryReached = true }
+	if err := contender.Acquire(context.Background()); !errors.Is(err, ErrArchiveLockBusy) {
+		t.Fatalf("Acquire() error = %v, want live suspended owner busy", err)
+	}
+	if recoveryReached {
+		t.Fatal("live process-start identity entered stale recovery")
+	}
+	record, err := readArchiveLockRecord(dir)
+	if err != nil || record.ProcessIdentity != syntheticArchiveIdentity(480) {
+		t.Fatalf("live owner record = %+v, %v", record, err)
+	}
 }
 
 func TestArchiveLockRaceHasOneOwner(t *testing.T) {

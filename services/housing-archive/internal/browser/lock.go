@@ -39,6 +39,9 @@ type ArchiveLock struct {
 	mu       sync.Mutex
 	owned    bool
 	identity ProcessIdentity
+
+	// afterReclaimRead is a deterministic contention-test suspension point.
+	afterReclaimRead func()
 }
 
 // NewArchiveLock constructs an independent acquirer for this process.
@@ -129,12 +132,12 @@ func (lock *ArchiveLock) Acquire(ctx context.Context) error {
 	if found && !validLockIdentity(identity) {
 		return ErrArchiveLockUnknown
 	}
-	if err := lock.reclaim(record); err != nil {
-		return ErrArchiveLockUnknown
+	acquired, err = lock.recoverStale(record, current)
+	if err != nil {
+		return err
 	}
-	acquired, err = lock.mkdirOwn(current)
-	if err != nil || !acquired {
-		return ErrArchiveLockUnknown
+	if !acquired {
+		return ErrArchiveLockBusy
 	}
 	lock.owned = true
 	lock.identity = current
@@ -218,18 +221,67 @@ func readArchiveLockRecord(dir string) (archiveLockRecord, error) {
 	return record, nil
 }
 
-func (lock *ArchiveLock) reclaim(observed archiveLockRecord) error {
-	current, err := readArchiveLockRecord(lock.Dir)
-	if err != nil || current != observed {
-		return ErrArchiveLockUnknown
+// recoverStale serializes recovery and release with one atomic mkdir guard.
+// The guard remains held through revalidation, atomic quarantine and complete
+// replacement, so no competing reclaimer can rename a newly installed owner.
+func (lock *ArchiveLock) recoverStale(observed archiveLockRecord, current ProcessIdentity) (bool, error) {
+	guardDir := lock.recoveryGuardPath()
+	if err := os.Mkdir(guardDir, 0o700); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return false, ErrArchiveLockBusy
+		}
+		return false, ErrArchiveLockUnknown
 	}
-	if err := os.Remove(filepath.Join(lock.Dir, archiveLockIdentityName)); err != nil {
-		return err
+
+	// A fresh owner-unique quarantine parent guarantees rename cannot overwrite
+	// an earlier quarantine. Any unrelated stale-directory entries are left in
+	// quarantine rather than deleted; only the two protocol files are removed.
+	quarantineParent := lock.Dir + ".recovery-" + strconv.Itoa(current.PID) + "-" + strconv.FormatInt(current.ProcessStart, 10)
+	if err := os.Mkdir(quarantineParent, 0o700); err != nil {
+		_ = os.Remove(guardDir)
+		return false, ErrArchiveLockUnknown
 	}
-	if err := os.Remove(filepath.Join(lock.Dir, archiveLockPIDName)); err != nil {
-		return err
+	quarantineDir := filepath.Join(quarantineParent, "stale")
+	renamed := false
+	defer func() {
+		if renamed {
+			_ = os.Remove(filepath.Join(quarantineDir, archiveLockIdentityName))
+			_ = os.Remove(filepath.Join(quarantineDir, archiveLockPIDName))
+			_ = os.Remove(quarantineDir)
+		}
+		_ = os.Remove(quarantineParent)
+		_ = os.Remove(guardDir)
+	}()
+
+	record, err := readArchiveLockRecord(lock.Dir)
+	if err != nil {
+		return false, ErrArchiveLockUnknown
 	}
-	return os.Remove(lock.Dir)
+	if record != observed {
+		return false, ErrArchiveLockBusy
+	}
+	if lock.afterReclaimRead != nil {
+		lock.afterReclaimRead()
+	}
+	if err := os.Rename(lock.Dir, quarantineDir); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, ErrArchiveLockBusy
+		}
+		return false, ErrArchiveLockUnknown
+	}
+	renamed = true
+
+	// A normal initial acquirer may win the mkdir after quarantine. That is the
+	// single winner; this reclaimer never removes or renames its new directory.
+	acquired, err := lock.mkdirOwn(current)
+	if err != nil {
+		return false, ErrArchiveLockUnknown
+	}
+	return acquired, nil
+}
+
+func (lock *ArchiveLock) recoveryGuardPath() string {
+	return lock.Dir + ".recovery"
 }
 
 // Release removes only the complete identity acquired by this object. A busy,
@@ -246,6 +298,16 @@ func (lock *ArchiveLock) Release() error {
 	identity := lock.identity
 	lock.owned = false
 	lock.identity = ProcessIdentity{}
+	guardDir := lock.recoveryGuardPath()
+	if err := os.Mkdir(guardDir, 0o700); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			// Recovery/release already owns the transition. Do not touch the
+			// directory while it can be quarantined or replaced.
+			return nil
+		}
+		return ErrArchiveLockUnknown
+	}
+	defer func() { _ = os.Remove(guardDir) }()
 	current, err := readArchiveLockRecord(lock.Dir)
 	if err != nil || current.ProcessIdentity != identity {
 		return nil
