@@ -754,7 +754,9 @@ func serverPropertyResolveExit(rc int) int {
 
 // runServerPropertyResolve is -mode server-property-resolve, the schedule's mode.
 func runServerPropertyResolve(ctx context.Context, pool *pgxpool.Pool) int {
-	return serverPropertyResolveExit(runPropertyResolve(ctx, pool))
+	return serverPropertyResolveExit(runPropertyResolveWith(ctx, pool, func(cfg propertyResolveConfig) (crawlFetcher, error) {
+		return newSuggestHTTPFetcher(cfg.timeout), nil
+	}))
 }
 
 // finalizeOps are the steps crawl-finalize runs, in order. They are fields so a test can
