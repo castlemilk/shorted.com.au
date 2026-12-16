@@ -347,6 +347,11 @@ locals {
 
   jobs_on_vke = [
     "house-price-collector-freshness",
+    "house-price-collector-crawl-finalize",
+    "house-price-collector-drop-index",
+    "house-price-collector-council-regional-backup",
+    "house-price-collector-property-resolve",
+    "house-price-collector-monthly",
     "shorted-news-cluster",
     "shorted-index-sync",
     "shorted-news",
@@ -359,6 +364,10 @@ locals {
     "shorted-announcements",
     "shorted-picks",
     "shorted-picks-fundamentals",
+    "shorted-weekly-report",
+    "shorted-weekly-report-monthly",
+    "shorted-signals",
+    "director-trade-extractor",
   ]
 }
 
