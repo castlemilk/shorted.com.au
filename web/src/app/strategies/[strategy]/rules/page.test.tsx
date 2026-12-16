@@ -145,7 +145,7 @@ describe("the Rules tab", () => {
   });
 
   it("is an indexable ISR page with its own canonical URL and card, and no robots override", async () => {
-    expect(revalidate).toBe(3600);
+    expect(revalidate).toBe(21600);
     const meta = await generateMetadata({
       params: Promise.resolve({ strategy: "canslim" }),
     });

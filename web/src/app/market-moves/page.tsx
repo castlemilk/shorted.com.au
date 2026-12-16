@@ -41,7 +41,7 @@ export const metadata: Metadata = {
 // ISR, five minutes. The real refresh is on demand: the API revalidates the
 // "market-moves" tag and this path after each post or retraction. The page
 // reads no request data, so it stays static.
-export const revalidate = 300;
+export const revalidate = 1800;
 
 const breadcrumbs = [
   { name: "Home", url: siteConfig.url },

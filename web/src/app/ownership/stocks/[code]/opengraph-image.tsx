@@ -19,7 +19,7 @@ export const maxDuration = 15;
 export const alt = "Substantial holders from ASX notices, on Shorted";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 const SUBTITLE =
   "Substantial holders as their ASX notices state them, beside the index funds and super options that hold it.";

@@ -5,7 +5,7 @@ import { BattlegroundView } from "~/gen/shorts/v1alpha1/market_pb";
 import { toBattlegroundRows } from "~/app/battlegrounds/types";
 import { buildPulseDigest } from "~/@/lib/pulse/digest";
 
-export const revalidate = 300;
+export const revalidate = 1800;
 
 export default async function EmbedPulsePage() {
   const [topData, battlegroundsResp] = await Promise.all([

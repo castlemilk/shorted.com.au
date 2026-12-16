@@ -72,7 +72,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 // for the full revalidate window after every deploy before the first real
 // regeneration can fill it. A short window bounds the empty period; the
 // underlying screener fetch is a cheap cached MV read.
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export default async function DirectoryLetterPage({ params }: PageProps) {
   const { letter } = await params;

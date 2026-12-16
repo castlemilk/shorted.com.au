@@ -17,7 +17,7 @@ import { TradesIsland } from "./trades-island";
 //
 // Noindex, follow (10.1): the trade list is a working surface, and its summary is
 // on the Backtest page, which is the indexable one.
-export const revalidate = 3600;
+export const revalidate = 21600;
 export const maxDuration = 60;
 
 interface PageProps {

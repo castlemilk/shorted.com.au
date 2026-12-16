@@ -10,7 +10,7 @@ export const maxDuration = 15;
 export const alt = "ASX substantial holding notices, on Shorted";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 const SUBTITLE =
   "Who became substantial, whose holding changed and who ceased, from the ASX notices we could read, newest release first.";

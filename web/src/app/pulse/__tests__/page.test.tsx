@@ -62,7 +62,7 @@ describe("/pulse", () => {
   });
 
   it("sits behind no PremiumGate and exports positive ISR revalidate", () => {
-    expect(revalidate).toBe(300);
+    expect(revalidate).toBe(1800);
     expect(metadata.alternates?.canonical).toBe("https://shorted.com.au/pulse");
     const source = readFileSync(join(__dirname, "../pulse-content.tsx"), "utf8");
     expect(source).not.toMatch(/import .*PremiumGate/);

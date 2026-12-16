@@ -30,7 +30,7 @@ import { bailOnEmptyRender } from "~/app/actions/config";
 //
 // Static ISR like the other tabs, one cached read per source per hour. No
 // searchParams or cookies are read, so the route stays prerendered.
-export const revalidate = 3600;
+export const revalidate = 21600;
 export const maxDuration = 60;
 
 interface PageProps {

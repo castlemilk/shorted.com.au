@@ -46,7 +46,7 @@ interface PageProps {
 // The layout's generateStaticParams and dynamicParams = false answer an unknown
 // slug with the routing 404 before this page runs; the notFound() below is the
 // same answer for a slug the registry does not hold.
-export const revalidate = 3600;
+export const revalidate = 21600;
 // A cold Cloud Run start evaluates the whole universe before it answers; the
 // default function budget must not 504 it.
 export const maxDuration = 60;
