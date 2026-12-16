@@ -10,6 +10,8 @@ import {
   useDashboardCursor,
   useDashboardCursorPublisher,
 } from "~/@/components/dashboard/dashboard-cursor-context";
+import { useDashboardChartLook } from "~/@/components/dashboard/dashboard-chart-look-context";
+import { computeWidgetSignalSummary } from "~/@/lib/widget-signal-summary";
 import { EmbedDialog } from "~/@/components/ui/embed-dialog";
 import { type ChartPeriod, type ChartViewId } from "~/@/components/charts/chart-views";
 import {
@@ -166,6 +168,7 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
 
   const cursorPublisher = useDashboardCursorPublisher();
   const sharedCursor = useDashboardCursor();
+  const { seriesColor } = useDashboardChartLook();
   const handleHoverTimeChange = useCallback(
     (t: number | null) => {
       if (t == null) {
@@ -313,8 +316,11 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
 
           return {
             stockCode: code,
-            // Use red/orange for shorts when showing alongside market data
-            color: hasDualAxis ? getShortsColor(index) : getStockColor(index),
+            // Use red/orange for shorts when showing alongside market data (or active Paprika Look)
+            color: seriesColor(
+              index,
+              hasDualAxis ? getShortsColor(index) : getStockColor(index),
+            ),
             points: data.points.map((point: TimeSeriesPoint) => ({
               timestamp:
                 typeof point.timestamp === "string"
@@ -337,7 +343,15 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
         .map((code, index) => {
           const data = marketData.get(code);
           if (!data || data.length === 0) return null;
-          return transformMarketDataToSeries(code, data, index);
+          const mapped = transformMarketDataToSeries(code, data, index);
+          if (!mapped) return null;
+          return {
+            ...mapped,
+            color: seriesColor(
+              hasDualAxis ? stocks.length + index : index,
+              mapped.color,
+            ),
+          };
         })
         .filter((s): s is MultiSeriesSeries => s !== null)
         .map((s) => ({ ...s, seriesType: "market" as const }));
@@ -410,6 +424,7 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
     indicators,
     dataTypes,
     stockShortsVisibility,
+    seriesColor,
   ]);
 
   // Settings change handlers
@@ -530,6 +545,32 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
     ? "shorts"
     : "market";
 
+  const primarySignalSummary = useMemo(() => {
+    if (!primaryStock) return null;
+    const rawShort = stocksData.get(primaryStock)?.points ?? [];
+    const shortPts = rawShort.map((point: TimeSeriesPoint) => ({
+      timestamp:
+        typeof point.timestamp === "string"
+          ? new Date(point.timestamp).getTime()
+          : Number(point.timestamp?.seconds ?? 0) * 1000,
+      value:
+        typeof point.shortPosition === "number" &&
+        Number.isFinite(point.shortPosition)
+          ? point.shortPosition
+          : null,
+    }));
+    const rawMarket = marketData.get(primaryStock) ?? [];
+    const pricePts = rawMarket.map((point) => ({
+      timestamp: new Date(point.date).getTime(),
+      value:
+        typeof point.close === "number" && Number.isFinite(point.close)
+          ? point.close
+          : null,
+    }));
+    if (shortPts.length === 0 && pricePts.length === 0) return null;
+    return computeWidgetSignalSummary(shortPts, pricePts);
+  }, [primaryStock, stocksData, marketData]);
+
   const handleToggleQuickOverlay = useCallback(
     (preset: (typeof QUICK_OVERLAY_PRESETS)[number]) => {
       if (!primaryStock) return;
@@ -640,7 +681,9 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
                     key={code}
                     variant="secondary"
                     className="text-xs"
-                    style={{ borderLeft: `3px solid ${getStockColor(index)}` }}
+                    style={{
+                      borderLeft: `3px solid ${seriesColor(index, getStockColor(index))}`,
+                    }}
                   >
                     <Link href={`/shorts/${code}`} className="hover:underline">
                       {code}
@@ -759,6 +802,34 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
                     </p>
                   )}
                 </div>
+
+                {primarySignalSummary && (
+                  <div className="rounded-md border bg-muted/30 p-2.5">
+                    <div className="text-[11px] font-medium text-muted-foreground mb-1.5">
+                      Signal Summary ({primaryStock})
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
+                      <div>
+                        <div className="text-[10px] text-muted-foreground">Period Δ</div>
+                        <div className="font-semibold text-foreground">
+                          {primarySignalSummary.formatted.shortPeriodDelta}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-muted-foreground">Coverage</div>
+                        <div className="font-semibold text-foreground">
+                          {primarySignalSummary.formatted.coverage}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-muted-foreground">Price↔Short</div>
+                        <div className="font-semibold text-foreground">
+                          {primarySignalSummary.formatted.correlation}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <h4 className="text-sm font-medium mb-2">
