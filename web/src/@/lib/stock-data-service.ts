@@ -1,9 +1,56 @@
 "use client";
 
 // Stock data service using market data API
+import { createSeriesCache, type SeriesCacheStats } from "@paprika/chart-kit/cache";
 import { isAbortError, retryWithBackoff, shouldRetryConnectError } from "~/@/lib/retry";
 
 export const QUOTE_REFRESH_INTERVAL_MS = 30 * 60 * 1000;
+
+const symbolQuoteCache = createSeriesCache<StockQuote>({
+  ttlMs: 60_000,
+  staleTtlMs: 4 * 60_000,
+  maxEntries: 256,
+});
+
+const quoteBatchCache = createSeriesCache<Map<string, StockQuote>>({
+  ttlMs: 60_000,
+  staleTtlMs: 4 * 60_000,
+  maxEntries: 64,
+  shouldCache: (m) => m.size > 0,
+});
+
+const historicalSeriesCache = createSeriesCache<HistoricalDataPoint[]>({
+  ttlMs: 5 * 60_000,
+  staleTtlMs: 25 * 60_000,
+  maxEntries: 200,
+  shouldCache: (rows) => rows.length > 0,
+});
+
+const correlationMatrixCache = createSeriesCache<CorrelationMatrix>({
+  ttlMs: 5 * 60_000,
+  staleTtlMs: 25 * 60_000,
+  maxEntries: 64,
+  shouldCache: (matrix) => Object.keys(matrix).length > 0,
+});
+
+export function clearStockDataCache(): void {
+  symbolQuoteCache.clear();
+  quoteBatchCache.clear();
+  historicalSeriesCache.clear();
+  correlationMatrixCache.clear();
+}
+
+export function getStockDataCacheStats(): {
+  quotes: SeriesCacheStats;
+  historical: SeriesCacheStats;
+  correlations: SeriesCacheStats;
+} {
+  return {
+    quotes: quoteBatchCache.getStats(),
+    historical: historicalSeriesCache.getStats(),
+    correlations: correlationMatrixCache.getStats(),
+  };
+}
 
 class QuoteRequestError extends Error {
   // Reuse the existing monthly/per-minute retry policy for HTTP 429s.
@@ -80,78 +127,106 @@ export async function getMultipleStockQuotes(
 ): Promise<Map<string, StockQuote>> {
   if (stockCodes.length === 0) return new Map();
 
-  try {
-    return await retryWithBackoff(
-      async () => {
-        const response = await fetch("/api/market-data/multiple-quotes", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            stockCodes: stockCodes.map((code) => code.toUpperCase()),
-          }),
-          signal,
-        });
-
-        if (!response.ok) {
-          throw new QuoteRequestError(response.status, response.headers ?? new Headers());
-        }
-
-        const apiResponse = (await response.json()) as {
-          prices: Record<
-            string,
-            {
-              stockCode: string;
-              date: string;
-              open?: number;
-              high?: number;
-              low?: number;
-              close: number;
-              volume?: string | number;
-              adjustedClose?: number;
-              change?: number;
-              changePercent?: number;
-            }
-          >;
-        };
-
-        const quotes = new Map<string, StockQuote>();
-        if (apiResponse.prices) {
-          Object.entries(apiResponse.prices).forEach(([symbol, price]) => {
-            // Connect's protobuf JSON omits zero-valued scalars. A flat day's
-            // missing change must stay zero in portfolio and sector arithmetic.
-            const change = price.change ?? 0;
-            quotes.set(symbol, {
-              symbol: price.stockCode,
-              price: price.close,
-              change,
-              changePercent: price.changePercent ?? 0,
-              previousClose: price.close - change,
-              volume: Number(price.volume ?? 0),
-              high: price.high ?? 0,
-              low: price.low ?? 0,
-              open: price.open ?? 0,
-            });
-          });
-        }
-        return quotes;
-      },
-      {
-        maxRetries: 3, initialDelayMs: 500, signal,
-        shouldRetry: (error) => {
-          if (error instanceof QuoteRequestError && error.status >= 400 && error.status < 500 &&
-            error.status !== 408 && error.status !== 429) return false;
-          return shouldRetryConnectError(error);
-        },
-      },
-    );
-  } catch (error) {
-    if ((signal?.aborted ?? false) || isAbortError(error)) throw error;
-    console.warn(
-      "Failed to fetch stock quotes after retries:",
-      error instanceof Error ? error.message : String(error),
-    );
-    return new Map();
+  const normalized = stockCodes.map((code) => code.toUpperCase());
+  const cachedAll = new Map<string, StockQuote>();
+  let allCached = true;
+  for (const code of normalized) {
+    const hit = symbolQuoteCache.peek(code);
+    if (hit) {
+      cachedAll.set(code, hit);
+    } else {
+      allCached = false;
+      break;
+    }
   }
+  if (allCached && cachedAll.size > 0) {
+    return cachedAll;
+  }
+
+  const runFetch = async (): Promise<Map<string, StockQuote>> => {
+    try {
+      return await retryWithBackoff(
+        async () => {
+          const response = await fetch("/api/market-data/multiple-quotes", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              stockCodes: normalized,
+            }),
+            signal,
+          });
+
+          if (!response.ok) {
+            throw new QuoteRequestError(response.status, response.headers ?? new Headers());
+          }
+
+          const apiResponse = (await response.json()) as {
+            prices: Record<
+              string,
+              {
+                stockCode: string;
+                date: string;
+                open?: number;
+                high?: number;
+                low?: number;
+                close: number;
+                volume?: string | number;
+                adjustedClose?: number;
+                change?: number;
+                changePercent?: number;
+              }
+            >;
+          };
+
+          const quotes = new Map<string, StockQuote>();
+          if (apiResponse.prices) {
+            Object.entries(apiResponse.prices).forEach(([symbol, price]) => {
+              // Connect's protobuf JSON omits zero-valued scalars. A flat day's
+              // missing change must stay zero in portfolio and sector arithmetic.
+              const change = price.change ?? 0;
+              const quote: StockQuote = {
+                symbol: price.stockCode,
+                price: price.close,
+                change,
+                changePercent: price.changePercent ?? 0,
+                previousClose: price.close - change,
+                volume: Number(price.volume ?? 0),
+                high: price.high ?? 0,
+                low: price.low ?? 0,
+                open: price.open ?? 0,
+              };
+              quotes.set(symbol, quote);
+              symbolQuoteCache.set(symbol.toUpperCase(), quote);
+            });
+          }
+          return quotes;
+        },
+        {
+          maxRetries: 3, initialDelayMs: 500, signal,
+          shouldRetry: (error) => {
+            if (error instanceof QuoteRequestError && error.status >= 400 && error.status < 500 &&
+              error.status !== 408 && error.status !== 429) return false;
+            return shouldRetryConnectError(error);
+          },
+        },
+      );
+    } catch (error) {
+      if ((signal?.aborted ?? false) || isAbortError(error)) throw error;
+      console.warn(
+        "Failed to fetch stock quotes after retries:",
+        error instanceof Error ? error.message : String(error),
+      );
+      return new Map();
+    }
+  };
+
+  if (signal) {
+    return runFetch();
+  }
+
+  const batchKey = [...new Set(normalized)].sort().join(",");
+  const result = await quoteBatchCache.getOrFetch(batchKey, runFetch);
+  return new Map(result);
 }
 
 /**
@@ -161,65 +236,71 @@ export async function getHistoricalData(
   stockCode: string,
   period = "1m",
 ): Promise<HistoricalDataPoint[]> {
-  try {
-    return await retryWithBackoff(
-      async () => {
-        const response = await fetch("/api/market-data/historical", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            stockCode: stockCode.toUpperCase(),
-            period: period.toLowerCase(),
-          }),
-        });
+  const code = stockCode.toUpperCase();
+  const normalizedPeriod = period.toLowerCase();
+  const cacheKey = `${code}:${normalizedPeriod}`;
 
-        if (!response.ok) {
-          throw new Error(
-            `Market data API returned ${response.status} for ${stockCode}`,
-          );
-        }
+  return historicalSeriesCache.getOrFetch(cacheKey, async () => {
+    try {
+      return await retryWithBackoff(
+        async () => {
+          const response = await fetch("/api/market-data/historical", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              stockCode: code,
+              period: normalizedPeriod,
+            }),
+          });
 
-        const apiResponse = (await response.json()) as {
-          prices?: Array<{
-            stockCode: string;
-            date: string;
-            open: number;
-            high: number;
-            low: number;
-            close: number;
-            volume: string;
-            adjustedClose: number;
-            change: number;
-            changePercent: number;
-          }>;
-        };
+          if (!response.ok) {
+            throw new Error(
+              `Market data API returned ${response.status} for ${stockCode}`,
+            );
+          }
 
-        if (!apiResponse.prices || apiResponse.prices.length === 0) {
-          // No data for this stock is not a transient error — don't retry
-          return [];
-        }
+          const apiResponse = (await response.json()) as {
+            prices?: Array<{
+              stockCode: string;
+              date: string;
+              open: number;
+              high: number;
+              low: number;
+              close: number;
+              volume: string;
+              adjustedClose: number;
+              change: number;
+              changePercent: number;
+            }>;
+          };
 
-        return apiResponse.prices.map((price) => ({
-          date:
-            price.date?.split("T")[0] ??
-            new Date().toISOString().split("T")[0]!,
-          open: price.open,
-          high: price.high,
-          low: price.low,
-          close: price.close,
-          volume: parseInt(price.volume, 10),
-          adjustedClose: price.adjustedClose,
-        }));
-      },
-      { maxRetries: 3, initialDelayMs: 500 },
-    );
-  } catch (error) {
-    console.warn(
-      `Failed to fetch historical data for ${stockCode} after retries:`,
-      error instanceof Error ? error.message : String(error),
-    );
-    return [];
-  }
+          if (!apiResponse.prices || apiResponse.prices.length === 0) {
+            // No data for this stock is not a transient error — don't retry
+            return [];
+          }
+
+          return apiResponse.prices.map((price) => ({
+            date:
+              price.date?.split("T")[0] ??
+              new Date().toISOString().split("T")[0]!,
+            open: price.open,
+            high: price.high,
+            low: price.low,
+            close: price.close,
+            volume: parseInt(price.volume, 10),
+            adjustedClose: price.adjustedClose,
+          }));
+        },
+        { maxRetries: 3, initialDelayMs: 500 },
+      );
+    } catch (error) {
+      console.warn(
+        `Failed to fetch historical data for ${stockCode} after retries:`,
+        error instanceof Error ? error.message : String(error),
+      );
+      return [];
+    }
+  });
 }
 
 /**
@@ -229,42 +310,48 @@ export async function getCorrelationMatrix(
   stockCodes: string[],
   period = "1y",
 ): Promise<CorrelationMatrix> {
-  return retryWithBackoff(
-    async () => {
-      const response = await fetch("/api/market-data/correlations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          stockCodes: stockCodes.map((code) => code.toUpperCase()),
-          period: period.toLowerCase(),
-        }),
-      });
+  const normalized = stockCodes.map((code) => code.toUpperCase());
+  const normalizedPeriod = period.toLowerCase();
+  const cacheKey = `${[...new Set(normalized)].sort().join(",")}:${normalizedPeriod}`;
 
-      if (!response.ok) {
-        throw new Error(
-          `Market data API returned ${response.status} for correlations`,
+  return correlationMatrixCache.getOrFetch(cacheKey, () =>
+    retryWithBackoff(
+      async () => {
+        const response = await fetch("/api/market-data/correlations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            stockCodes: normalized,
+            period: normalizedPeriod,
+          }),
+        });
+
+        if (!response.ok) {
+          throw new Error(
+            `Market data API returned ${response.status} for correlations`,
+          );
+        }
+
+        const data = (await response.json()) as {
+          correlations: Record<
+            string,
+            { correlations?: Record<string, number> }
+          >;
+        };
+        const matrix: CorrelationMatrix = {};
+
+        Object.entries(data.correlations ?? {}).forEach(
+          ([stock1, correlationRow]) => {
+            if (correlationRow?.correlations) {
+              matrix[stock1] = correlationRow.correlations;
+            }
+          },
         );
-      }
 
-      const data = (await response.json()) as {
-        correlations: Record<
-          string,
-          { correlations?: Record<string, number> }
-        >;
-      };
-      const matrix: CorrelationMatrix = {};
-
-      Object.entries(data.correlations ?? {}).forEach(
-        ([stock1, correlationRow]) => {
-          if (correlationRow?.correlations) {
-            matrix[stock1] = correlationRow.correlations;
-          }
-        },
-      );
-
-      return matrix;
-    },
-    { maxRetries: 3, initialDelayMs: 500 },
+        return matrix;
+      },
+      { maxRetries: 3, initialDelayMs: 500 },
+    ),
   );
 }
 

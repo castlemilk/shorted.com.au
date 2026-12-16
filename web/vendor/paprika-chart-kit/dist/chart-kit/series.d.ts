@@ -10,3 +10,8 @@ export declare function seriesPath(points: ReadonlyArray<{
     x: number;
     y: number;
 }>, curve: SeriesCurve): string;
+/** Smooth or stepped closed area path for one observed run down to baselineY. */
+export declare function areaPath(points: ReadonlyArray<{
+    x: number;
+    y: number;
+}>, baselineY: number, curve?: SeriesCurve): string;

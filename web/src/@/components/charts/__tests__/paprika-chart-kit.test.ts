@@ -1,11 +1,20 @@
 import { downsamplePoints, observedRuns } from "@paprika/chart-kit";
+import { createSeriesCache } from "@paprika/chart-kit/cache";
 import {
   applyOverlayTransform,
   transformPoints,
   zScore,
 } from "@paprika/chart-kit/math";
-import { seriesPath } from "@paprika/chart-kit/series";
+import {
+  alignSeries,
+  formatMetricValue,
+  niceDomain,
+  summarizeSeries,
+} from "@paprika/chart-kit/metrics";
+import { pieLayout } from "@paprika/chart-kit/pie";
+import { areaPath, seriesPath } from "@paprika/chart-kit/series";
 import { sparklineLayout } from "@paprika/chart-kit/sparkline";
+import { STYLE_LOOKS } from "@paprika/chart-kit/studio";
 
 describe("@paprika/chart-kit integration", () => {
   it("runs core sampling and observedRuns cleanly", () => {
@@ -41,16 +50,39 @@ describe("@paprika/chart-kit integration", () => {
     expect(ptOut.line[2]?.value).toBeCloseTo(-25, 5);
   });
 
-  it("renders D3-backed series paths and sparkline layouts cleanly", () => {
-    const path = seriesPath(
+  it("runs metrics summaries, as-of alignment, niceDomain and SWR series cache", async () => {
+    const summary = summarizeSeries([10, null, 15, 20]);
+    expect(summary.observedCount).toBe(3);
+    expect(summary.missingCount).toBe(1);
+    expect(summary.deltaAbs).toBe(5);
+    expect(formatMetricValue(summary.coverageRatio * 100, "percent", { decimals: 0 })).toBe("75%");
+
+    const aligned = alignSeries(
       [
-        { x: 0, y: 10 },
-        { x: 20, y: 30 },
-        { x: 40, y: 15 },
+        { timestamp: 1000, value: 3.1 },
+        { timestamp: 2000, value: 3.4 },
       ],
-      "monotone",
+      [{ timestamp: 1000, value: 16.2 }],
+      { maxGapMs: 1500 },
     );
-    expect(path.startsWith("M0,10")).toBe(true);
+    expect(aligned[1]?.secondary).toBe(16.2);
+
+    const domain = niceDomain([16.4, 20.5]);
+    expect(domain.ticks.length).toBeGreaterThanOrEqual(3);
+
+    const cache = createSeriesCache<number>({ ttlMs: 10_000 });
+    expect(await cache.getOrFetch("k", async () => 7)).toBe(7);
+    expect(cache.peek("k")).toBe(7);
+  });
+
+  it("renders D3-backed series paths, area washes, sparklines, pies and studio looks", () => {
+    const pts = [
+      { x: 0, y: 10 },
+      { x: 20, y: 30 },
+      { x: 40, y: 15 },
+    ];
+    expect(seriesPath(pts, "monotone").startsWith("M0,10")).toBe(true);
+    expect(areaPath(pts, 100, "monotone")).toContain("100");
 
     const layout = sparklineLayout([
       { timestamp: 1000, value: 5.0 },
@@ -60,5 +92,17 @@ describe("@paprika/chart-kit integration", () => {
     expect(layout.path).toBeTruthy();
     expect(layout.fill).toBeTruthy();
     expect(layout.latestValid?.value).toBe(5.8);
+
+    const donut = pieLayout(
+      [
+        { name: "Lithium", v: 18 },
+        { name: "Uranium", v: 12 },
+      ],
+      (d) => d.v,
+      60,
+      34,
+    );
+    expect(donut.slices).toHaveLength(2);
+    expect(STYLE_LOOKS.length).toBeGreaterThanOrEqual(5);
   });
 });
