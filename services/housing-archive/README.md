@@ -149,7 +149,7 @@ git diff --exit-code -- proto services/gen web/src/gen sdks api/schema/generated
 
 The last command is both the protobuf/generated drift check and the no-public-output gate. Ordinary readiness requires every ordinary test to run non-skipped; the actual-volume test is the sole expected default SKIP. The provenance, isolation, collector, build, and no-public-diff checks must all pass before enabling volume writes.
 
-Only on `gamma-systems-2`, after those checks pass and local private-volume writes are explicitly intended, run the second gate exactly as follows:
+Only on `gamma-systems-2`, after those checks pass and local private-volume writes are explicitly intended, run the second gate exactly as follows. The operator must not run any other archive writer (including seed, live acquisition/resume, finalization, applied deletion, or another gated test) for the complete command. The harness acquires the archive writer lock before inspecting the root and holds it through verification and cleanup; a live competing writer is refused before any archive write or cleanup.
 
 ```sh
 cd services

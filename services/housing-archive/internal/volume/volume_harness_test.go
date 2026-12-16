@@ -58,10 +58,16 @@ type syntheticVolumeHarness struct {
 	root *privatefs.Root
 	db   *ledger.DB
 
-	rootPath      string
-	rootExisted   bool
-	ledgerExisted bool
-	seeded        bool
+	rootPath    string
+	rootExisted bool
+	seeded      bool
+
+	writerLock       archive.WriterExclusion
+	writerAcquired   bool
+	harnessRootStamp volumeFileStamp
+
+	preexistingLedgerFiles map[string]volumeFileStamp
+	harnessLedgerFiles     map[string]volumeFileStamp
 
 	exploration *proto.Exploration
 	token       string
@@ -146,6 +152,15 @@ func newSyntheticVolumeHarnessAtRoot(t *testing.T, rootPath string) *syntheticVo
 		baselineDirs: make(map[string]struct{}), baselineArtifacts: make(map[string]struct{}),
 		ownedFiles: make(map[string]struct{}), ownedArtifacts: make(map[string]struct{}),
 		ownedReservations: make(map[string]struct{}), preservedArtifacts: make(map[string]struct{}),
+		preexistingLedgerFiles: make(map[string]volumeFileStamp), harnessLedgerFiles: make(map[string]volumeFileStamp),
+	}
+	h.inspector.put(browser.ProcessIdentity{PID: volumeFirstPID, ProcessStart: 1_600_000_000_000_000_001, BootID: "synthetic-volume-boot"})
+	if rootPath == privatefs.LiveRoot {
+		h.writerLock = browser.NewArchiveLock("")
+	} else {
+		h.writerLock = &browser.ArchiveLock{
+			Dir: rootPath + ".archive-writer.lockdir", PID: volumeFirstPID, ParentPID: 1, Inspector: h.inspector,
+		}
 	}
 	h.reaBody = syntheticVolumeREABody(t, reaListing)
 	h.domainBody = syntheticVolumeDomainBody(t, domainListing)
@@ -238,19 +253,33 @@ func syntheticVolumeDomainBody(t *testing.T, listingID string) []byte {
 	return append(body, []byte(`</script></html>`)...)
 }
 
+func (h *syntheticVolumeHarness) acquireWriter(ctx context.Context) error {
+	if h.writerLock == nil {
+		return errors.New("synthetic volume writer lock unavailable")
+	}
+	if err := h.writerLock.Acquire(ctx); err != nil {
+		return err
+	}
+	h.writerAcquired = true
+	return nil
+}
+
 func (h *syntheticVolumeHarness) run() {
 	h.t.Helper()
 	ctx := context.Background()
-	if info, err := os.Lstat(h.rootPath); err == nil {
-		h.rootExisted = info.IsDir()
-	} else if !os.IsNotExist(err) {
-		h.t.Fatal("inspect approved synthetic volume root")
+	// No root inspection, open, verification, or cleanup precedes volume-wide
+	// writer exclusion. The defer releases only after every cleanup operation.
+	if err := h.acquireWriter(ctx); err != nil {
+		h.t.Fatal("acquire synthetic volume writer exclusion")
 	}
-	if _, err := os.Lstat(filepath.Join(h.rootPath, "ledger.sqlite")); err == nil {
-		h.ledgerExisted = true
-	} else if !os.IsNotExist(err) {
-		h.t.Fatal("inspect approved synthetic volume ledger")
-	}
+	defer func() {
+		h.finish()
+		if err := h.writerLock.Release(); err != nil {
+			h.t.Error("release synthetic volume writer exclusion")
+		}
+		h.writerAcquired = false
+	}()
+	h.capturePreexistingState()
 
 	var root *privatefs.Root
 	var err error
@@ -263,7 +292,9 @@ func (h *syntheticVolumeHarness) run() {
 		h.t.Fatal("open approved synthetic volume root")
 	}
 	h.root = root
-	defer h.finish()
+	if !h.rootExisted {
+		h.harnessRootStamp = h.pathStamp(".")
+	}
 	db, err := ledger.Open(root)
 	if err != nil {
 		h.t.Fatal("open approved synthetic volume ledger")
@@ -680,6 +711,53 @@ func (h *syntheticVolumeHarness) count(query string, arguments ...any) int {
 	return count
 }
 
+var syntheticVolumeLedgerSidecars = []string{"ledger.sqlite", "ledger.sqlite-wal", "ledger.sqlite-shm"}
+
+func syntheticVolumeIsLedgerSidecar(relative string) bool {
+	for _, name := range syntheticVolumeLedgerSidecars {
+		if relative == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *syntheticVolumeHarness) capturePreexistingState() {
+	h.t.Helper()
+	if _, err := os.Lstat(h.rootPath); err == nil {
+		h.rootExisted = true
+	} else if !os.IsNotExist(err) {
+		h.t.Fatal("inspect approved synthetic volume root")
+	}
+	for _, name := range syntheticVolumeLedgerSidecars {
+		stamp, err := syntheticVolumePathStamp(filepath.Join(h.rootPath, name))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			h.t.Fatal("snapshot pre-existing ledger sidecar")
+		}
+		h.preexistingLedgerFiles[name] = stamp
+	}
+}
+
+func (h *syntheticVolumeHarness) recordHarnessLedgerFiles() error {
+	for _, name := range syntheticVolumeLedgerSidecars {
+		if _, preexisting := h.preexistingLedgerFiles[name]; preexisting {
+			continue
+		}
+		stamp, err := syntheticVolumePathStamp(filepath.Join(h.rootPath, name))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		h.harnessLedgerFiles[name] = stamp
+	}
+	return nil
+}
+
 func (h *syntheticVolumeHarness) captureBaseline() {
 	h.t.Helper()
 	for _, table := range []string{
@@ -740,7 +818,7 @@ func snapshotSyntheticVolumeTree(rootPath string) (map[string]volumeFileStamp, m
 			dirs[relative] = struct{}{}
 			return nil
 		}
-		if strings.HasPrefix(relative, "ledger.sqlite") {
+		if syntheticVolumeIsLedgerSidecar(relative) {
 			return nil
 		}
 		stamp, err := syntheticVolumePathStamp(absolute)
@@ -870,6 +948,8 @@ func (inspector *volumeProcessInspector) remove(pid int) {
 	delete(inspector.processes, pid)
 }
 
+// volumeWriterLock is the finalization adapter for the already-held outer
+// archive writer lock; it must not release that outer lock mid-test.
 type volumeWriterLock struct {
 	acquired int
 	released int
@@ -894,33 +974,88 @@ func (h *syntheticVolumeHarness) finish() {
 	if err := h.cleanup(); err != nil {
 		failed = true
 	}
+	if h.root != nil {
+		if err := h.recordHarnessLedgerFiles(); err != nil {
+			failed = true
+		}
+	}
 	if h.db != nil {
 		if err := h.db.Close(); err != nil {
 			failed = true
 		}
 		h.db = nil
 	}
-	if h.root != nil && !h.ledgerExisted {
-		for _, name := range []string{"ledger.sqlite", "ledger.sqlite-wal", "ledger.sqlite-shm"} {
-			if err := removeSyntheticVolumeFile(h.root, name); err != nil {
-				failed = true
-			}
-		}
-	}
 	if h.root != nil {
+		if err := h.cleanupLedgerFiles(); err != nil {
+			failed = true
+		}
 		if err := h.root.Close(); err != nil {
 			failed = true
 		}
 		h.root = nil
 	}
 	if !h.rootExisted {
-		if err := os.Remove(h.rootPath); err != nil && !os.IsNotExist(err) {
+		stamp, err := syntheticVolumePathStamp(h.rootPath)
+		switch {
+		case os.IsNotExist(err):
+		case err != nil:
 			failed = true
+		case stamp.Device != h.harnessRootStamp.Device || stamp.Inode != h.harnessRootStamp.Inode:
+			failed = true
+		default:
+			if err := os.Remove(h.rootPath); err != nil && !os.IsNotExist(err) {
+				failed = true
+			}
 		}
 	}
 	if failed {
 		h.t.Error("exact synthetic volume cleanup failed")
 	}
+}
+
+func (h *syntheticVolumeHarness) cleanupLedgerFiles() error {
+	if h.root == nil {
+		return nil
+	}
+	var cleanupErrors []error
+	for _, name := range syntheticVolumeLedgerSidecars {
+		if _, preexisting := h.preexistingLedgerFiles[name]; preexisting {
+			// A pre-existing main database, WAL, or SHM is never a harness cleanup
+			// candidate, even when no main ledger existed at the first snapshot.
+			continue
+		}
+		expected, recorded := h.harnessLedgerFiles[name]
+		if err := removeSyntheticVolumeLedgerFile(h.root, name, expected, recorded); err != nil {
+			cleanupErrors = append(cleanupErrors, err)
+		}
+	}
+	return errors.Join(cleanupErrors...)
+}
+
+func removeSyntheticVolumeLedgerFile(root *privatefs.Root, name string, expected volumeFileStamp, recorded bool) error {
+	rootFile, err := root.Duplicate()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rootFile.Close() }()
+	var stat unix.Stat_t
+	err = unix.Fstatat(int(rootFile.Fd()), name, &stat, unix.AT_SYMLINK_NOFOLLOW)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !recorded || uint64(stat.Dev) != expected.Device || stat.Ino != expected.Inode {
+		return errors.New("ledger sidecar identity changed before cleanup")
+	}
+	if stat.Mode&unix.S_IFMT != unix.S_IFREG || stat.Mode&0o7777 != 0o600 || stat.Uid != uint32(os.Getuid()) {
+		return errors.New("unsafe harness-created ledger sidecar")
+	}
+	if err := unix.Unlinkat(int(rootFile.Fd()), name, 0); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return unix.Fsync(int(rootFile.Fd()))
 }
 
 func (h *syntheticVolumeHarness) cleanup() error {
