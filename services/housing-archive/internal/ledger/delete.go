@@ -14,6 +14,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// ErrDeleteTargetNotFound distinguishes an exact target with no pending
+// manifest-guided takedown recovery from a successfully recovered deletion.
+var ErrDeleteTargetNotFound = errors.New("delete_target_not_found")
+
 // DeleteExclusion is the independent archive lock held across ledger, CAS and
 // completion-marker mutation. SQLite BEGIN IMMEDIATE remains the second writer
 // exclusion layer.
@@ -49,11 +53,12 @@ type DeleteSummary struct {
 }
 
 type deleteMutation struct {
-	targetID     string
-	artifactIDs  []string
-	markerRunIDs []string
-	objectPaths  []string
-	targetFound  bool
+	targetID       string
+	artifactIDs    []string
+	markerRunIDs   []string
+	objectPaths    []string
+	explorationIDs []string
+	targetFound    bool
 }
 
 // Delete performs an inert exact-match dry run by default. Applied deletion
@@ -94,8 +99,11 @@ func Delete(ctx context.Context, request DeleteRequest) (DeleteSummary, error) {
 func dryRunDelete(ctx context.Context, request DeleteRequest) (DeleteSummary, error) {
 	var summary DeleteSummary
 	targetID, found, err := findDeleteTarget(ctx, request.DB, request.Source, request.ListingID)
-	if err != nil || !found {
+	if err != nil {
 		return summary, err
+	}
+	if !found {
+		return summary, ErrDeleteTargetNotFound
 	}
 	summary.Targets = 1
 	if err := request.DB.QueryRowContext(ctx, `SELECT count(*) FROM fetch_observations WHERE target_id = ?`, targetID).
@@ -190,8 +198,11 @@ func applyDelete(ctx context.Context, request DeleteRequest) (DeleteSummary, err
 		}
 		return nil
 	})
-	if err != nil || !mutation.targetFound {
+	if err != nil {
 		return summary, err
+	}
+	if !mutation.targetFound {
+		return recoverDelete(ctx, request)
 	}
 	if err := request.DB.Checkpoint(ctx); err != nil {
 		return summary, err
@@ -202,12 +213,34 @@ func applyDelete(ctx context.Context, request DeleteRequest) (DeleteSummary, err
 		}
 	}
 
-	// Artifact rows are removed in a second committed transaction before any
-	// object unlink. A crash can therefore leave harmless orphans, never a
-	// referenced artifact row whose object has already disappeared.
-	err = request.DB.WriteTx(ctx, func(tx *sql.Tx) error {
+	return cleanupDeleteMutation(ctx, request, mutation, summary, false)
+}
+
+func cleanupDeleteMutation(ctx context.Context, request DeleteRequest, mutation deleteMutation, summary DeleteSummary, recovery bool) (DeleteSummary, error) {
+	// Artifact rows are removed in a committed transaction before any object
+	// unlink. A crash can therefore leave harmless orphans, never a referenced
+	// artifact row whose object has already disappeared.
+	err := request.DB.WriteTx(ctx, func(tx *sql.Tx) error {
 		if err := checkDeleteExclusion(ctx, tx); err != nil {
 			return err
+		}
+		if recovery {
+			for _, explorationID := range mutation.explorationIDs {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM run_finalizations WHERE exploration_id = ?`, explorationID); err != nil {
+					return err
+				}
+				if _, err := tx.ExecContext(ctx, `UPDATE runs SET completion_revision = 0 WHERE exploration_id = ?`, explorationID); err != nil {
+					return err
+				}
+				if _, err := tx.ExecContext(ctx, `UPDATE explorations SET completion_revision = 0 WHERE exploration_id = ?`, explorationID); err != nil {
+					return err
+				}
+			}
+			var err error
+			mutation.artifactIDs, err = unreferencedDeleteArtifactIDs(ctx, tx)
+			if err != nil {
+				return err
+			}
 		}
 		for _, digest := range mutation.artifactIDs {
 			references, err := artifactDeleteDataReferences(ctx, tx, digest)
@@ -268,7 +301,7 @@ func applyDelete(ctx context.Context, request DeleteRequest) (DeleteSummary, err
 			return summary, err
 		}
 	}
-	if request.AfterObjectUnlink != nil {
+	if !recovery && request.AfterObjectUnlink != nil {
 		if err := request.AfterObjectUnlink(); err != nil {
 			return summary, err
 		}
@@ -276,7 +309,9 @@ func applyDelete(ctx context.Context, request DeleteRequest) (DeleteSummary, err
 
 	sort.Strings(mutation.markerRunIDs)
 	for _, runID := range mutation.markerRunIDs {
-		for _, relative := range []string{"manifests/" + runID + ".protojson.zst", "runs/" + runID + ".done"} {
+		// Done is removed first. A later interruption leaves the manifest, whose
+		// durable target membership is sufficient to identify the retry cleanup.
+		for _, relative := range []string{"runs/" + runID + ".done", "manifests/" + runID + ".protojson.zst"} {
 			if err := unlinkDeleteGenerated(request.Root, relative); err != nil {
 				return summary, err
 			}

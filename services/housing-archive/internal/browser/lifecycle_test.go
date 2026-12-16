@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -33,14 +35,17 @@ func (lock *lifecycleTestLock) Release() error {
 }
 
 type fakeDedicatedLifecycle struct {
-	profileDir  string
-	lock        *lifecycleTestLock
-	running     bool
-	closeStops  bool
-	processErr  error
-	cdp         DedicatedCDPInspection
-	closeCalls  int
-	signalCalls []int
+	mu                    sync.Mutex
+	profileDir            string
+	lock                  *lifecycleTestLock
+	running               bool
+	closeStops            bool
+	processErr            error
+	cdp                   DedicatedCDPInspection
+	closeCalls            int
+	signalCalls           []int
+	processCalls          int
+	stopAfterProcessCalls int
 }
 
 func (fake *fakeDedicatedLifecycle) inspectors() DedicatedPurgeInspectors {
@@ -49,6 +54,12 @@ func (fake *fakeDedicatedLifecycle) inspectors() DedicatedPurgeInspectors {
 			return ProfileInspection{Found: true, ExactPath: path, OwnerPID: 42, Dedicated: true}, nil
 		},
 		Processes: func(context.Context) ([]DedicatedProcess, error) {
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			fake.processCalls++
+			if fake.stopAfterProcessCalls > 0 && fake.processCalls >= fake.stopAfterProcessCalls {
+				fake.running = false
+			}
 			if fake.processErr != nil {
 				return nil, fake.processErr
 			}
@@ -60,6 +71,8 @@ func (fake *fakeDedicatedLifecycle) inspectors() DedicatedPurgeInspectors {
 			}}, nil
 		},
 		CDP: func(context.Context) (DedicatedCDPInspection, error) {
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
 			if !fake.running {
 				return DedicatedCDPInspection{}, nil
 			}
@@ -73,16 +86,20 @@ func (fake *fakeDedicatedLifecycle) inspectors() DedicatedPurgeInspectors {
 			return inspection, nil
 		},
 		CloseCDP: func(context.Context) error {
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
 			if !fake.lock.owned {
 				return errors.New("CDP close without archive lock")
 			}
 			fake.closeCalls++
-			if fake.closeStops {
+			if fake.closeStops && fake.stopAfterProcessCalls == 0 {
 				fake.running = false
 			}
 			return nil
 		},
 		Signal: func(_ context.Context, pid int) error {
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
 			if !fake.lock.owned {
 				return errors.New("process signal without archive lock")
 			}
@@ -175,6 +192,82 @@ func TestDedicatedPurgeFallsBackOnlyToExactMainProcess(t *testing.T) {
 	}
 }
 
+func TestDedicatedPurgeWaitsForDelayedGracefulExit(t *testing.T) {
+	profile := newDedicatedPurgeProfile(t)
+	lock := &lifecycleTestLock{}
+	fake := &fakeDedicatedLifecycle{profileDir: profile, lock: lock, running: true, closeStops: true, stopAfterProcessCalls: 3}
+	started := time.Now()
+	_, err := PurgeDedicated(context.Background(), DedicatedPurgeRequest{
+		ProfileDir: profile, SourceHosts: []string{"source.invalid"}, Lock: lock, Inspectors: fake.inspectors(),
+		StopTimeout: 250 * time.Millisecond, PollInterval: time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("PurgeDedicated delayed exit: %v", err)
+	}
+	if fake.processCalls < 3 || fake.closeCalls != 1 || len(fake.signalCalls) != 0 {
+		t.Fatalf("delayed-exit process/close/signals = %d/%d/%v", fake.processCalls, fake.closeCalls, fake.signalCalls)
+	}
+	if elapsed := time.Since(started); elapsed < time.Millisecond {
+		t.Fatalf("delayed exit returned without a polling delay: %s", elapsed)
+	}
+	if _, err := os.Lstat(filepath.Join(profile, "Default", "Cache")); !os.IsNotExist(err) {
+		t.Fatalf("cache was not pruned after delayed stopped confirmation: %v", err)
+	}
+}
+
+func TestDedicatedPurgeNeverExitingTimesOutWithoutSignalOrPurge(t *testing.T) {
+	profile := newDedicatedPurgeProfile(t)
+	lock := &lifecycleTestLock{}
+	fake := &fakeDedicatedLifecycle{profileDir: profile, lock: lock, running: true, closeStops: false}
+	started := time.Now()
+	_, err := PurgeDedicated(context.Background(), DedicatedPurgeRequest{
+		ProfileDir: profile, SourceHosts: []string{"source.invalid"}, Lock: lock, Inspectors: fake.inspectors(),
+		StopTimeout: 20 * time.Millisecond, PollInterval: time.Millisecond,
+	})
+	if !errors.Is(err, ErrDedicatedPurgeRefused) || !errors.Is(err, ErrDedicatedPurgeTimeout) {
+		t.Fatalf("never-exiting error = %v, want closed refusal and timeout", err)
+	}
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Fatalf("never-exiting stop exceeded bounded wait: %s", elapsed)
+	}
+	if fake.closeCalls != 1 || len(fake.signalCalls) != 0 {
+		t.Fatalf("never-exiting close/signals = %d/%v", fake.closeCalls, fake.signalCalls)
+	}
+	if _, statErr := os.Stat(filepath.Join(profile, "Default", "Cache")); statErr != nil {
+		t.Fatalf("never-exiting profile cache was pruned: %v", statErr)
+	}
+	assertDedicatedHistoryRows(t, profile, map[string]int{
+		"https://source.invalid/listing/1":         2,
+		"https://cdn.invalid/photo.jpg":            1,
+		"https://other.invalid/keep":               1,
+		"https://cdn.invalid.evil.invalid/keep":    1,
+		"https://source.invalid.evil.invalid/keep": 1,
+		"https://cdn.invalid:443/keep":             1,
+	})
+}
+
+func TestDedicatedPurgeNeverExitingForeignProcessGetsNoCloseOrSignal(t *testing.T) {
+	profile := newDedicatedPurgeProfile(t)
+	lock := &lifecycleTestLock{}
+	fake := &fakeDedicatedLifecycle{profileDir: profile, lock: lock, running: true, closeStops: false}
+	fake.cdp = DedicatedCDPInspection{
+		Running: true, Loopback: true, Browser: "Chrome/ synthetic", ProfileDir: "/foreign/profile", OwnerPID: 99,
+	}
+	_, err := PurgeDedicated(context.Background(), DedicatedPurgeRequest{
+		ProfileDir: profile, SourceHosts: []string{"source.invalid"}, Lock: lock, Inspectors: fake.inspectors(),
+		StopTimeout: 20 * time.Millisecond, PollInterval: time.Millisecond,
+	})
+	if !errors.Is(err, ErrDedicatedPurgeRefused) {
+		t.Fatalf("foreign never-exiting error = %v", err)
+	}
+	if fake.closeCalls != 0 || len(fake.signalCalls) != 0 {
+		t.Fatalf("foreign process received close/signals: %d/%v", fake.closeCalls, fake.signalCalls)
+	}
+	if _, statErr := os.Stat(filepath.Join(profile, "Default", "Cache")); statErr != nil {
+		t.Fatalf("foreign-running profile cache was pruned: %v", statErr)
+	}
+}
+
 func TestDedicatedPurgeRefusesUnsafePersonalForeignAndUnknownProfiles(t *testing.T) {
 	for _, test := range []struct {
 		name      string
@@ -237,7 +330,7 @@ func TestDedicatedPurgeRefusesUnsafePersonalForeignAndUnknownProfiles(t *testing
 			requestedProfile := test.configure(t, profile, fake)
 			_, err := PurgeDedicated(context.Background(), DedicatedPurgeRequest{
 				ProfileDir: requestedProfile, SourceHosts: []string{"source.invalid"}, CDNHosts: []string{"cdn.invalid"},
-				Lock: lock, Inspectors: fake.inspectors(),
+				Lock: lock, Inspectors: fake.inspectors(), StopTimeout: 20 * time.Millisecond, PollInterval: time.Millisecond,
 			})
 			if !errors.Is(err, ErrDedicatedPurgeRefused) {
 				t.Fatalf("PurgeDedicated error = %v, want ErrDedicatedPurgeRefused", err)
@@ -284,6 +377,52 @@ func TestDedicatedPurgeRefusesSymlinkedCacheWithoutFollowingIt(t *testing.T) {
 	}
 	if contents, readErr := os.ReadFile(foreignFile); readErr != nil || string(contents) != "unchanged" {
 		t.Fatalf("foreign symlink target changed: %q, %v", contents, readErr)
+	}
+}
+
+func TestDedicatedPurgeRefusesSymlinkedHistorySidecarsBeforeSQLiteOpen(t *testing.T) {
+	for _, sidecar := range []string{"History-wal", "History-shm"} {
+		t.Run(sidecar, func(t *testing.T) {
+			profile := newDedicatedPurgeProfile(t)
+			foreign := filepath.Join(t.TempDir(), "foreign-sidecar")
+			if err := os.WriteFile(foreign, []byte("must remain unchanged"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			historyBefore, err := os.ReadFile(filepath.Join(profile, "Default", "History"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(foreign, filepath.Join(profile, "Default", sidecar)); err != nil {
+				t.Fatal(err)
+			}
+			originalOpen := openDedicatedHistorySQLite
+			opens := 0
+			openDedicatedHistorySQLite = func(driverName, dataSourceName string) (*sql.DB, error) {
+				opens++
+				return originalOpen(driverName, dataSourceName)
+			}
+			defer func() { openDedicatedHistorySQLite = originalOpen }()
+
+			lock := &lifecycleTestLock{}
+			fake := &fakeDedicatedLifecycle{profileDir: profile, lock: lock, closeStops: true}
+			_, err = PurgeDedicated(context.Background(), DedicatedPurgeRequest{
+				ProfileDir: profile, SourceHosts: []string{"source.invalid"}, Lock: lock, Inspectors: fake.inspectors(),
+			})
+			if !errors.Is(err, ErrDedicatedPurgeRefused) {
+				t.Fatalf("PurgeDedicated sidecar error = %v, want refusal", err)
+			}
+			if opens != 0 {
+				t.Fatalf("SQLite open called %d times before symlinked sidecar refusal", opens)
+			}
+			contents, readErr := os.ReadFile(foreign)
+			if readErr != nil || string(contents) != "must remain unchanged" {
+				t.Fatalf("foreign sidecar target read/modified: %q, %v", contents, readErr)
+			}
+			historyAfter, readErr := os.ReadFile(filepath.Join(profile, "Default", "History"))
+			if readErr != nil || !bytes.Equal(historyBefore, historyAfter) {
+				t.Fatalf("main History changed during sidecar refusal: %v", readErr)
+			}
+		})
 	}
 }
 

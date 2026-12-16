@@ -97,9 +97,25 @@ func TestDeleteDryRunIsInertAndCountsExactTarget(t *testing.T) {
 	otherSource, err := ledger.Delete(context.Background(), ledger.DeleteRequest{
 		Root: fixture.root, DB: fixture.db, Source: "domain", ListingID: "synthetic-rea-listing", Apply: false,
 	})
-	if err != nil || otherSource.Targets != 0 || otherSource.Observations != 0 || otherSource.Artifacts != 0 {
-		t.Fatalf("different-source dry run = %+v, %v; want exact empty match", otherSource, err)
+	if !errors.Is(err, ledger.ErrDeleteTargetNotFound) || otherSource.Targets != 0 || otherSource.Observations != 0 || otherSource.Artifacts != 0 {
+		t.Fatalf("different-source dry run = %+v, %v; want distinct not-found", otherSource, err)
 	}
+}
+
+func TestDeleteAppliedMissingTargetIsNotComplete(t *testing.T) {
+	fixture := newDeleteFixture(t)
+	verifyCalls := 0
+	summary, err := ledger.Delete(context.Background(), ledger.DeleteRequest{
+		Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: "domain", ListingID: "synthetic-rea-listing", Apply: true,
+		Verify: func(context.Context) error { verifyCalls++; return nil },
+	})
+	if !errors.Is(err, ledger.ErrDeleteTargetNotFound) || summary.Targets != 0 || verifyCalls != 0 {
+		t.Fatalf("missing applied delete = %+v, %v, verify %d; want not-found without verification", summary, err, verifyCalls)
+	}
+	if got := fixture.count(`SELECT count(*) FROM targets`); got != 2 {
+		t.Fatalf("missing-target refusal changed targets to %d", got)
+	}
+	assertDeleteFinalVerification(t, fixture)
 }
 
 func TestTakedownEitherContributorClearsFinalizationAndPreservesSharedArtifacts(t *testing.T) {
@@ -195,65 +211,83 @@ func TestTakedownEitherContributorClearsFinalizationAndPreservesSharedArtifacts(
 	}
 }
 
-func TestTakedownCrashBoundariesFollowPersistedState(t *testing.T) {
-	for _, boundary := range []string{"sqlite-commit", "object-unlink"} {
-		t.Run(boundary, func(t *testing.T) {
-			fixture := newDeleteFixture(t)
-			boom := errors.New("synthetic interruption")
-			verifyCalls := 0
-			request := ledger.DeleteRequest{
-				Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: "rea", ListingID: "synthetic-rea-listing", Apply: true,
-				Verify: func(context.Context) error { verifyCalls++; return nil },
-			}
-			if boundary == "sqlite-commit" {
-				request.AfterSQLiteCommit = func() error { return boom }
-			} else {
-				request.AfterObjectUnlink = func() error { return boom }
-			}
-			_, err := ledger.Delete(context.Background(), request)
-			if !errors.Is(err, boom) {
-				t.Fatalf("Delete interruption error = %v, want synthetic boundary", err)
-			}
-			if verifyCalls != 0 {
-				t.Fatal("interrupted deletion ran final verification")
-			}
-			if got := fixture.count(`SELECT count(*) FROM targets WHERE target_id = 'target-rea'`); got != 0 {
-				t.Fatal("SQLite deletion was not committed at crash boundary")
-			}
-			if got := fixture.count(`SELECT count(*) FROM run_finalizations`); got != 0 {
-				t.Fatal("crash left finalized state demanding a marker")
-			}
-			var explorationRevision int
-			if err := fixture.db.QueryRow(`SELECT completion_revision FROM explorations WHERE exploration_id = ?`, deleteExplorationID).Scan(&explorationRevision); err != nil {
-				t.Fatal(err)
-			}
-			if explorationRevision != 0 {
-				t.Fatalf("crash exploration completion revision = %d, want zero", explorationRevision)
-			}
-			assertDeleteObjectPresent(t, fixture, "shared", true)
-			assertDeleteObjectPresent(t, fixture, "rea", boundary != "object-unlink")
-			for _, relative := range []string{"manifests/" + deleteDomainRunID + ".protojson.zst", "runs/" + deleteDomainRunID + ".done"} {
-				if _, err := os.Stat(filepath.Join(fixture.rootPath, filepath.FromSlash(relative))); err != nil {
-					t.Fatalf("crash boundary unexpectedly reached marker cleanup: %v", err)
+func TestTakedownCrashRetryRecoversPersistedCleanup(t *testing.T) {
+	for _, contributor := range []struct {
+		name, source, listingID, deletedTarget, deletedOnly, survivingOnly string
+	}{
+		{name: "first", source: "rea", listingID: "synthetic-rea-listing", deletedTarget: "target-rea", deletedOnly: "rea", survivingOnly: "domain"},
+		{name: "second", source: "domain", listingID: "synthetic-domain-listing", deletedTarget: "target-domain", deletedOnly: "domain", survivingOnly: "rea"},
+	} {
+		for _, boundary := range []string{"sqlite-commit", "object-unlink"} {
+			t.Run(contributor.name+"/"+boundary, func(t *testing.T) {
+				fixture := newDeleteFixture(t)
+				boom := errors.New("synthetic interruption")
+				verifyCalls := 0
+				request := ledger.DeleteRequest{
+					Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: contributor.source, ListingID: contributor.listingID, Apply: true,
+					Verify: func(context.Context) error { verifyCalls++; return nil },
 				}
-			}
-			// The remaining valid manifest names a deleted contributor. Partial
-			// verification must fail closed rather than treating takedown as complete.
-			if _, err := archive.Verify(context.Background(), archive.VerifyRequest{Root: fixture.root, ExplorationID: deleteExplorationID, Mode: archive.VerifyPartial}); err == nil {
-				t.Fatal("partial verification ignored stale crash-boundary markers")
-			}
-			// Once recovery removes those persisted stale markers, the same partial
-			// verifier accepts the exact post-commit/post-unlink database state.
-			for _, relative := range []string{"manifests/" + deleteDomainRunID + ".protojson.zst", "runs/" + deleteDomainRunID + ".done"} {
-				if err := os.Remove(filepath.Join(fixture.rootPath, filepath.FromSlash(relative))); err != nil {
-					t.Fatal(err)
+				if boundary == "sqlite-commit" {
+					request.AfterSQLiteCommit = func() error { return boom }
+				} else {
+					request.AfterObjectUnlink = func() error { return boom }
 				}
-			}
-			if _, err := archive.Verify(context.Background(), archive.VerifyRequest{Root: fixture.root, ExplorationID: deleteExplorationID, Mode: archive.VerifyPartial}); err != nil {
-				t.Fatalf("partial verification of persisted crash state after marker recovery: %v", err)
-			}
-			assertDeleteSecureCheckpoint(t, fixture)
-		})
+				_, err := ledger.Delete(context.Background(), request)
+				if !errors.Is(err, boom) {
+					t.Fatalf("Delete interruption error = %v, want synthetic boundary", err)
+				}
+				if verifyCalls != 0 {
+					t.Fatal("interrupted deletion ran final verification")
+				}
+				if got := fixture.count(`SELECT count(*) FROM targets WHERE target_id = ?`, contributor.deletedTarget); got != 0 {
+					t.Fatal("SQLite deletion was not committed at crash boundary")
+				}
+				if got := fixture.count(`SELECT count(*) FROM run_finalizations`); got != 0 {
+					t.Fatal("crash left finalized state demanding a marker")
+				}
+				assertDeleteObjectPresent(t, fixture, "shared", true)
+				assertDeleteObjectPresent(t, fixture, contributor.deletedOnly, boundary != "object-unlink")
+				if _, err := archive.Verify(context.Background(), archive.VerifyRequest{Root: fixture.root, ExplorationID: deleteExplorationID, Mode: archive.VerifyPartial}); err == nil {
+					t.Fatal("partial verification ignored stale crash-boundary markers")
+				}
+
+				retryVerify := 0
+				summary, err := ledger.Delete(context.Background(), ledger.DeleteRequest{
+					Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: contributor.source, ListingID: contributor.listingID, Apply: true,
+					Verify: func(ctx context.Context) error {
+						retryVerify++
+						_, err := archive.Verify(ctx, archive.VerifyRequest{Root: fixture.root, ExplorationID: deleteExplorationID, Mode: archive.VerifyPartial})
+						return err
+					},
+				})
+				if err != nil {
+					t.Fatalf("retry Delete recovery: %v", err)
+				}
+				if summary.Targets != 1 || summary.Artifacts != map[string]int{"sqlite-commit": 1, "object-unlink": 0}[boundary] || retryVerify != 1 {
+					t.Fatalf("retry summary/verification = %+v/%d", summary, retryVerify)
+				}
+				assertDeleteObjectPresent(t, fixture, "shared", true)
+				assertDeleteObjectPresent(t, fixture, contributor.survivingOnly, true)
+				assertDeleteObjectPresent(t, fixture, contributor.deletedOnly, false)
+				for _, relative := range []string{"manifests/" + deleteDomainRunID + ".protojson.zst", "runs/" + deleteDomainRunID + ".done"} {
+					if _, err := os.Lstat(filepath.Join(fixture.rootPath, filepath.FromSlash(relative))); !os.IsNotExist(err) {
+						t.Fatalf("retry left affected marker %q: %v", relative, err)
+					}
+				}
+				if _, err := archive.Verify(context.Background(), archive.VerifyRequest{Root: fixture.root, ExplorationID: deleteExplorationID, Mode: archive.VerifyPartial}); err != nil {
+					t.Fatalf("partial verification after retry recovery: %v", err)
+				}
+				assertDeleteSecureCheckpoint(t, fixture)
+
+				_, err = ledger.Delete(context.Background(), ledger.DeleteRequest{
+					Root: fixture.root, DB: fixture.db, Lock: &deleteTestLock{}, Source: contributor.source, ListingID: contributor.listingID, Apply: true,
+					Verify: func(context.Context) error { return nil },
+				})
+				if !errors.Is(err, ledger.ErrDeleteTargetNotFound) {
+					t.Fatalf("completed retry outcome = %v, want distinct not-found", err)
+				}
+			})
+		}
 	}
 }
 

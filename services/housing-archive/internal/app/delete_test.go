@@ -4,9 +4,19 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/browser"
+	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/ledger"
+	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/privatefs"
+	_ "unsafe"
 )
+
+//go:linkname openAppDeleteTestRoot github.com/castlemilk/shorted.com.au/services/housing-archive/internal/privatefs.openRoot
+func openAppDeleteTestRoot(root, expected string) (*privatefs.Root, error)
 
 func TestDeleteDryRunPrintsCountsOnlyAndDoesNotApply(t *testing.T) {
 	t.Parallel()
@@ -83,4 +93,121 @@ func TestDeleteApplyAndBrowserFailureReturnClosedCountsOnlyResult(t *testing.T) 
 			t.Fatalf("failure output = %q", output.String())
 		}
 	})
+}
+
+func TestDeleteCLIUsesConcreteArchiveAndPurgeDependencies(t *testing.T) {
+	for _, test := range []struct {
+		name           string
+		args           []string
+		wantTargets    int
+		wantPurgeCalls int
+	}{
+		{name: "dry run", args: []string{"delete", "--source", "rea", "--listing-id", "synthetic-cli-listing"}, wantTargets: 1, wantPurgeCalls: 0},
+		{name: "applied", args: []string{"delete", "--source", "rea", "--listing-id", "synthetic-cli-listing", "--apply"}, wantTargets: 0, wantPurgeCalls: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root, db := newAppDeleteCLIFixture(t)
+			purgeFactoryCalls := 0
+			lockFactoryCalls := 0
+			var purgeRequests []browser.DedicatedPurgeRequest
+			dependencies := deleteDependencies{
+				openRoot:    func() (*privatefs.Root, error) { return root, nil },
+				openLedger:  func(*privatefs.Root) (*ledger.DB, error) { return db, nil },
+				closeRoot:   func(*privatefs.Root) error { return nil },
+				closeLedger: func(*ledger.DB) error { return nil },
+				newLock: func() ledger.DeleteExclusion {
+					lockFactoryCalls++
+					return &appDeleteCLILock{}
+				},
+				newPurge: func() dedicatedPurgeFunc {
+					purgeFactoryCalls++
+					return func(_ context.Context, request browser.DedicatedPurgeRequest) (browser.DedicatedPurgeSummary, error) {
+						purgeRequests = append(purgeRequests, request)
+						return browser.DedicatedPurgeSummary{}, nil
+					}
+				},
+			}
+			var output bytes.Buffer
+			code := Run(context.Background(), test.args, Dependencies{
+				Delete: func(ctx context.Context, request DeleteRequest) (DeleteSummary, error) {
+					return newDeleteWithDependencies(ctx, request, dependencies)
+				},
+				Writer: &output,
+			})
+			if code != 0 {
+				t.Fatalf("Run() code = %d, output = %q", code, output.String())
+			}
+			if output.String() != "targets=1 observations=0 artifacts=0\n" {
+				t.Fatalf("CLI output = %q", output.String())
+			}
+			if purgeFactoryCalls != test.wantPurgeCalls || len(purgeRequests) != test.wantPurgeCalls {
+				t.Fatalf("purge factory/calls = %d/%d, want %d", purgeFactoryCalls, len(purgeRequests), test.wantPurgeCalls)
+			}
+			if test.wantPurgeCalls == 0 && lockFactoryCalls != 0 {
+				t.Fatalf("dry-run constructed %d archive/browser locks", lockFactoryCalls)
+			}
+			var targets int
+			if err := db.QueryRow(`SELECT count(*) FROM targets`).Scan(&targets); err != nil {
+				t.Fatal(err)
+			}
+			if targets != test.wantTargets {
+				t.Fatalf("targets after CLI = %d, want %d", targets, test.wantTargets)
+			}
+			if test.wantPurgeCalls == 1 {
+				request := purgeRequests[0]
+				if len(request.SourceHosts) != 1 || len(request.CDNHosts) != 1 || request.CDNHosts[0] != "cdn.invalid" || request.Lock == nil {
+					t.Fatalf("purge request hosts/lock = %+v/%v/%v", request.SourceHosts, request.CDNHosts, request.Lock)
+				}
+			}
+		})
+	}
+}
+
+type appDeleteCLILock struct{ acquired bool }
+
+func (lock *appDeleteCLILock) Acquire(context.Context) error { lock.acquired = true; return nil }
+func (lock *appDeleteCLILock) Release() error                { lock.acquired = false; return nil }
+
+func newAppDeleteCLIFixture(t *testing.T) (*privatefs.Root, *ledger.DB) {
+	t.Helper()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootPath := filepath.Join(base, "synthetic-cli-archive")
+	if err := os.Mkdir(rootPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := openAppDeleteTestRoot(rootPath, rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := ledger.Open(root)
+	if err != nil {
+		_ = root.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = db.Close()
+		_ = root.Close()
+	})
+	if _, err := db.Exec(`INSERT INTO explorations (
+		exploration_id, allowed_media_hosts_json, detail_bytes, max_redirects, navigation_timeout_ms,
+		invocation_timeout_ms, media_bytes, max_discovered_entries, exploration_bytes, created_at_unix_ms
+	) VALUES ('synthetic-cli-exploration', '["cdn.invalid"]', 10485760, 5, 120000, 3600000, 26214400, 100, 524288000, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO targets (
+		target_id, source, listing_id, requested_url, canonical_url, active,
+		expect_photos, expect_floorplan, media_hosts_json
+	) VALUES ('synthetic-cli-target', 'rea', 'synthetic-cli-listing', 'https://source.invalid/detail',
+		'https://source.invalid/canonical', 1, 0, 0, '["cdn.invalid"]')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO exploration_targets (
+		exploration_id, target_id, photos_expected, floorplan_expected
+	) VALUES ('synthetic-cli-exploration', 'synthetic-cli-target', 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	return root, db
 }

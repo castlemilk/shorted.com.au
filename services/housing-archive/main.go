@@ -8,8 +8,13 @@ import (
 )
 
 func main() {
-	os.Exit(app.Run(context.Background(), os.Args[1:], app.Dependencies{
+	os.Exit(app.Run(context.Background(), os.Args[1:], archiveDependencies()))
+}
+
+func archiveDependencies() app.Dependencies {
+	return app.Dependencies{
 		NewLive: app.NewLive,
+		Delete:  app.NewDelete,
 		Writer:  os.Stderr,
-	}))
+	}
 }

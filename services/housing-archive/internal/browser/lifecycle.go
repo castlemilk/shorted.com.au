@@ -11,13 +11,19 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	_ "github.com/mattn/go-sqlite3"
+	"golang.org/x/sys/unix"
 )
 
 // ErrDedicatedPurgeRefused is the closed lifecycle failure. Process paths,
 // profile names, hosts and inspector details are never exposed by this error.
 var ErrDedicatedPurgeRefused = errors.New("dedicated_purge_refused")
+
+// ErrDedicatedPurgeTimeout reports that the dedicated process did not confirm
+// stopped within the bounded graceful-stop interval. No prune follows it.
+var ErrDedicatedPurgeTimeout = errors.New("dedicated_purge_timeout")
 
 // LifecycleLock is the independent archive exclusion held while Chrome is
 // identified, stopped, confirmed gone and pruned.
@@ -64,6 +70,11 @@ type DedicatedPurgeRequest struct {
 	Lock        LifecycleLock
 	Inspectors  DedicatedPurgeInspectors
 	Writer      io.Writer
+
+	// Zero selects production defaults. Tests may shorten the bounded stop
+	// timeout and initial polling delay; backoff is capped by the implementation.
+	StopTimeout  time.Duration
+	PollInterval time.Duration
 }
 
 // DedicatedPurgeSummary and its log representation contain counts only.
@@ -72,6 +83,8 @@ type DedicatedPurgeSummary struct {
 	HistoryVisits    int
 	HistoryURLs      int
 }
+
+var openDedicatedHistorySQLite = sql.Open
 
 var dedicatedCacheAllowlist = []string{
 	"Default/Cache",
@@ -90,6 +103,9 @@ var dedicatedCacheAllowlist = []string{
 // dedicated Chrome is confirmed stopped under the independent lock.
 func PurgeDedicated(ctx context.Context, request DedicatedPurgeRequest) (DedicatedPurgeSummary, error) {
 	summary, err := purgeDedicated(ctx, request)
+	if errors.Is(err, ErrDedicatedPurgeTimeout) {
+		return summary, errors.Join(ErrDedicatedPurgeRefused, ErrDedicatedPurgeTimeout)
+	}
 	if err != nil {
 		return summary, ErrDedicatedPurgeRefused
 	}
@@ -152,7 +168,26 @@ func purgeDedicated(ctx context.Context, request DedicatedPurgeRequest) (Dedicat
 }
 
 func stopDedicatedChrome(ctx context.Context, request DedicatedPurgeRequest) error {
-	processes, err := request.Inspectors.Processes(ctx)
+	const (
+		defaultStopTimeout  = 15 * time.Second
+		defaultPollInterval = 50 * time.Millisecond
+		maxPollInterval     = 500 * time.Millisecond
+	)
+	timeout := request.StopTimeout
+	if timeout == 0 {
+		timeout = defaultStopTimeout
+	}
+	delay := request.PollInterval
+	if delay == 0 {
+		delay = defaultPollInterval
+	}
+	if timeout < 0 || delay < 0 {
+		return errors.New("invalid dedicated stop bounds")
+	}
+	stopContext, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	processes, err := request.Inspectors.Processes(stopContext)
 	if err != nil {
 		return err
 	}
@@ -160,45 +195,89 @@ func stopDedicatedChrome(ctx context.Context, request DedicatedPurgeRequest) err
 	if err != nil {
 		return err
 	}
-	cdp, err := request.Inspectors.CDP(ctx)
+	cdp, err := request.Inspectors.CDP(stopContext)
 	if err != nil {
 		return err
 	}
+	var stopResult chan error
 	if cdp.Running {
-		main, found := dedicatedMainProcess(exact, cdp.OwnerPID)
+		_, found := dedicatedMainProcess(exact, cdp.OwnerPID)
 		if !cdp.Loopback || !nativeChromeBrowser(cdp.Browser) || cdp.ProfileDir != request.ProfileDir || !found ||
 			request.Inspectors.CloseCDP == nil {
 			return errors.New("CDP endpoint is not exactly dedicated")
 		}
-		_ = main
-		if err := request.Inspectors.CloseCDP(ctx); err != nil {
-			return err
-		}
+		stopResult = make(chan error, 1)
+		go func() { stopResult <- request.Inspectors.CloseCDP(stopContext) }()
 	} else if len(exact) != 0 {
 		main, found := dedicatedMainProcess(exact, 0)
 		if !found || request.Inspectors.Signal == nil {
 			return errors.New("no unique exact dedicated main process")
 		}
-		if err := request.Inspectors.Signal(ctx, main.PID); err != nil {
-			return err
-		}
+		stopResult = make(chan error, 1)
+		go func() { stopResult <- request.Inspectors.Signal(stopContext, main.PID) }()
 	}
 
-	// A close/signal request is not proof of exit. Reinspect both surfaces and
-	// fail closed before touching any cache or history state.
-	remaining, err := request.Inspectors.Processes(ctx)
-	if err != nil {
-		return err
+	for {
+		// A close/signal request is not proof of exit. Poll both surfaces under a
+		// hard deadline, allowing a graceful asynchronous close time to finish.
+		remaining, err := request.Inspectors.Processes(stopContext)
+		if err != nil {
+			if stopContext.Err() != nil {
+				return ErrDedicatedPurgeTimeout
+			}
+			return err
+		}
+		exactRemaining, err := exactDedicatedProcesses(remaining, request.ProfileDir)
+		if err != nil {
+			return err
+		}
+		remainingCDP, err := request.Inspectors.CDP(stopContext)
+		if err != nil {
+			if stopContext.Err() != nil {
+				return ErrDedicatedPurgeTimeout
+			}
+			return err
+		}
+		if len(exactRemaining) == 0 && !remainingCDP.Running {
+			if stopResult != nil {
+				select {
+				case err := <-stopResult:
+					stopResult = nil
+					if err != nil {
+						return err
+					}
+				case <-stopContext.Done():
+					return ErrDedicatedPurgeTimeout
+				}
+			}
+			return nil
+		}
+		if stopContext.Err() != nil {
+			return ErrDedicatedPurgeTimeout
+		}
+
+		timer := time.NewTimer(delay)
+		select {
+		case err := <-stopResult:
+			if !timer.Stop() {
+				<-timer.C
+			}
+			stopResult = nil
+			if err != nil {
+				return err
+			}
+		case <-timer.C:
+		case <-stopContext.Done():
+			if !timer.Stop() {
+				<-timer.C
+			}
+			return ErrDedicatedPurgeTimeout
+		}
+		delay *= 2
+		if delay > maxPollInterval {
+			delay = maxPollInterval
+		}
 	}
-	exactRemaining, err := exactDedicatedProcesses(remaining, request.ProfileDir)
-	if err != nil || len(exactRemaining) != 0 {
-		return errors.New("dedicated Chrome process remains")
-	}
-	remainingCDP, err := request.Inspectors.CDP(ctx)
-	if err != nil || remainingCDP.Running {
-		return errors.New("dedicated CDP endpoint remains")
-	}
-	return ctx.Err()
 }
 
 func exactDedicatedProcesses(processes []DedicatedProcess, profileDir string) ([]DedicatedProcess, error) {
@@ -281,6 +360,9 @@ func purgeDedicatedHistory(ctx context.Context, profileDir string, sourceHosts, 
 		return 0, 0, err
 	}
 	historyPath := filepath.Join(profileDir, "Default", "History")
+	if err := checkDedicatedHistoryFiles(profileDir); err != nil {
+		return 0, 0, err
+	}
 	query := make(url.Values)
 	query.Set("mode", "rw")
 	query.Set("_foreign_keys", "on")
@@ -288,13 +370,18 @@ func purgeDedicatedHistory(ctx context.Context, profileDir string, sourceHosts, 
 	query.Set("_busy_timeout", "5000")
 	query.Set("_journal_mode", "wal")
 	historyURL := (&url.URL{Scheme: "file", Path: historyPath, RawQuery: query.Encode()}).String()
-	db, err := sql.Open("sqlite3", historyURL)
+	db, err := openDedicatedHistorySQLite("sqlite3", historyURL)
 	if err != nil {
 		return 0, 0, err
 	}
 	db.SetMaxOpenConns(1)
 	defer func() { _ = db.Close() }()
 	if err := db.PingContext(ctx); err != nil {
+		return 0, 0, err
+	}
+	// Ping may create WAL/SHM. Validate those new entries before any statement
+	// that can read or write through them.
+	if err := checkDedicatedHistoryFiles(profileDir); err != nil {
 		return 0, 0, err
 	}
 	if _, err := db.ExecContext(ctx, `PRAGMA secure_delete = ON`); err != nil {
@@ -332,14 +419,34 @@ func purgeDedicatedHistory(ctx context.Context, profileDir string, sourceHosts, 
 	if err := tx.Commit(); err != nil {
 		return 0, 0, err
 	}
+	if err := checkDedicatedHistoryFiles(profileDir); err != nil {
+		return 0, 0, err
+	}
 	var busy, logFrames, checkpointed int
 	if err := db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &checkpointed); err != nil || busy != 0 {
 		return 0, 0, errors.New("history WAL checkpoint failed")
 	}
-	if _, err := realDedicatedPath(profileDir, "Default/History", false); err != nil {
+	if err := checkDedicatedHistoryFiles(profileDir); err != nil {
 		return 0, 0, err
 	}
 	return int(visits), int(urls), nil
+}
+
+func checkDedicatedHistoryFiles(profileDir string) error {
+	for index, name := range []string{"History", "History-wal", "History-shm"} {
+		var stat unix.Stat_t
+		err := unix.Lstat(filepath.Join(profileDir, "Default", name), &stat)
+		if os.IsNotExist(err) && index > 0 {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if stat.Mode&unix.S_IFMT != unix.S_IFREG || stat.Mode&0o7777 != 0o600 || stat.Uid != uint32(os.Getuid()) {
+			return errors.New("unsafe dedicated History database or sidecar")
+		}
+	}
+	return nil
 }
 
 func dedicatedHistoryPredicate(hosts []string) (string, []any) {
