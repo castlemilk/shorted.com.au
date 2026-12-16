@@ -59,6 +59,76 @@ func (r *cancelingReader) Read(buffer []byte) (int, error) {
 	return n, nil
 }
 
+func TestAllowanceIdenticalPutAtOrNearCapReusesChargedArtifact(t *testing.T) {
+	contents := []byte("externally supplied identical artifact bytes")
+	for _, remaining := range []int64{0, 1} {
+		t.Run(fmt.Sprintf("remaining_%d", remaining), func(t *testing.T) {
+			fixture := newStoreFixture(t, int64(len(contents))+remaining)
+			request := fixture.request()
+			first, err := fixture.put(context.Background(), contents, request)
+			if err != nil {
+				t.Fatalf("initial Put: %v", err)
+			}
+			if got := fixture.committedBytes(); got != int64(len(contents)) {
+				t.Fatalf("initial committed bytes = %d, want %d", got, len(contents))
+			}
+
+			identical, err := fixture.put(context.Background(), contents, request)
+			if err != nil {
+				t.Fatalf("identical external Put with %d bytes remaining: %v", remaining, err)
+			}
+			if !identical.Reused || identical.SHA256 != first.SHA256 || identical.Original != first.Original || identical.Compressed != first.Compressed {
+				t.Fatalf("identical Result = %+v, first = %+v", identical, first)
+			}
+			if got := fixture.committedBytes(); got != int64(len(contents)) {
+				t.Fatalf("dedup committed bytes = %d, want unchanged %d", got, len(contents))
+			}
+			if got := fixture.reservationCount(); got != 0 {
+				t.Fatalf("reservations after identical Put = %d, want zero", got)
+			}
+			var artifactRows, explorationRows int
+			if err := fixture.db.QueryRow(`SELECT count(*) FROM artifacts`).Scan(&artifactRows); err != nil {
+				t.Fatal(err)
+			}
+			if err := fixture.db.QueryRow(`SELECT count(*) FROM exploration_artifacts`).Scan(&explorationRows); err != nil {
+				t.Fatal(err)
+			}
+			if artifactRows != 1 || explorationRows != 1 {
+				t.Fatalf("artifact/exploration rows = %d/%d, want exactly one of each", artifactRows, explorationRows)
+			}
+		})
+	}
+}
+
+func TestAllowanceDedupAtCapSkipsChargeButPreservesLiveReservation(t *testing.T) {
+	contents := []byte("dedup with a concurrent live reservation")
+	fixture := newStoreFixture(t, int64(len(contents)))
+	request := fixture.request()
+	if _, err := fixture.put(context.Background(), contents, request); err != nil {
+		t.Fatal(err)
+	}
+	fixture.insertReservation("live-reservation", fixture.runID, fixture.owner, 19)
+	identical, err := fixture.put(context.Background(), contents, request)
+	if err != nil {
+		t.Fatalf("dedup at cap with live reservation: %v", err)
+	}
+	if !identical.Reused || fixture.committedBytes() != int64(len(contents)) {
+		t.Fatalf("dedup Result/bytes = %+v/%d", identical, fixture.committedBytes())
+	}
+	assertLiveReservation(t, fixture)
+
+	newRequest := fixture.request()
+	newRequest.SafeExt = "json"
+	newRequest.MediaType = "application/json"
+	if result, err := fixture.put(context.Background(), []byte("distinct new bytes"), newRequest); !errors.Is(err, ErrAllowanceExceeded) || result != (Result{}) {
+		t.Fatalf("new artifact over cap = %+v, %v; want zero Result and ErrAllowanceExceeded", result, err)
+	}
+	if fixture.committedBytes() != int64(len(contents)) {
+		t.Fatalf("failed new artifact changed committed bytes to %d", fixture.committedBytes())
+	}
+	assertLiveReservation(t, fixture)
+}
+
 func TestAllowanceCumulative500MiBAcrossKindsAndRuns(t *testing.T) {
 	const explorationCap = int64(500 * 1024 * 1024)
 	fixture := newStoreFixture(t, explorationCap)
@@ -120,6 +190,13 @@ func TestAllowanceCumulative500MiBAcrossKindsAndRuns(t *testing.T) {
 	}
 	if got := fixture.committedBytes(); got != explorationCap {
 		t.Fatalf("committed bytes = %d, want exactly 500 MiB (%d)", got, explorationCap)
+	}
+	resumedMedia, err := fixture.put(ctx, media, mediaRequest)
+	if err != nil {
+		t.Fatalf("identical media Put at exact 500 MiB: %v", err)
+	}
+	if !resumedMedia.Reused || fixture.committedBytes() != explorationCap {
+		t.Fatalf("exact-cap dedup Result/bytes = %+v/%d", resumedMedia, fixture.committedBytes())
 	}
 
 	unrelated := filepath.Join(fixture.rootPath, ".cas-original-unrelated.tmp")

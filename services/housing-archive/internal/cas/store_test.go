@@ -482,6 +482,75 @@ func TestStoreExistingDestinationMismatchIsFatalAndPreserved(t *testing.T) {
 	}
 }
 
+func TestStoreCreateTemporaryFailureUnlinksOnlyCurrentFile(t *testing.T) {
+	injected := errors.New("injected temporary setup failure")
+	tests := []struct {
+		name string
+		wire func(*Store)
+	}{
+		{
+			name: "os NewFile",
+			wire: func(store *Store) {
+				store.deps.newFile = func(uintptr, string) *os.File { return nil }
+			},
+		},
+		{
+			name: "Fchmod",
+			wire: func(store *Store) {
+				store.deps.fchmod = func(int, uint32) error { return injected }
+			},
+		},
+		{
+			name: "private file validation",
+			wire: func(store *Store) {
+				store.deps.requirePrivateFile = func(*os.File) error { return injected }
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newStoreFixture(t, 1<<20)
+			unrelatedTemporary := filepath.Join(fixture.rootPath, ".cas-original-unrelated.tmp")
+			unrelatedContents := []byte("unrelated live temporary")
+			if err := os.WriteFile(unrelatedTemporary, unrelatedContents, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			objects := filepath.Join(fixture.rootPath, "objects")
+			if err := os.Mkdir(objects, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			nestedContents := []byte("unrelated nested file")
+			if err := os.WriteFile(filepath.Join(objects, "keep.json"), nestedContents, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			test.wire(fixture.store)
+			root, err := fixture.root.Duplicate()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = root.Close() }()
+			reservationID := strings.ReplaceAll(test.name, " ", "-")
+			temporary, err := fixture.store.createOriginal(root, reservationID)
+			if err == nil || temporary != nil {
+				t.Fatalf("createOriginal = %+v, %v; want nil temporary and injected setup failure", temporary, err)
+			}
+			if test.name != "os NewFile" && !errors.Is(err, injected) {
+				t.Fatalf("createOriginal error = %v, want injected cause", err)
+			}
+			current := filepath.Join(fixture.rootPath, ".cas-original-"+reservationID+".tmp")
+			if _, statErr := os.Lstat(current); !os.IsNotExist(statErr) {
+				t.Fatalf("current temporary remains after setup failure or stat failed: %v", statErr)
+			}
+			if got, readErr := os.ReadFile(unrelatedTemporary); readErr != nil || !bytes.Equal(got, unrelatedContents) {
+				t.Fatalf("unrelated temporary changed: %q, %v", got, readErr)
+			}
+			if got, readErr := os.ReadFile(filepath.Join(objects, "keep.json")); readErr != nil || !bytes.Equal(got, nestedContents) {
+				t.Fatalf("unrelated nested file changed: %q, %v", got, readErr)
+			}
+		})
+	}
+}
+
 func writeTestZstd(t *testing.T, path string, contents []byte) {
 	t.Helper()
 	var compressed bytes.Buffer

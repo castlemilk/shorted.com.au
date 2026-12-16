@@ -29,7 +29,10 @@ func (store *Store) reserve(ctx context.Context, request PutRequest) (allowanceR
 	if err != nil {
 		return allowanceReservation{}, err
 	}
-	reservation := allowanceReservation{id: id}
+	// The hash is not known before streaming, so reserve the per-file maximum.
+	// The final fenced transaction replaces this conservative hold with the exact
+	// charge for a new exploration artifact, or zero for validated dedup.
+	reservation := allowanceReservation{id: id, bytes: request.Limit}
 	now := time.Now()
 	if store.Now != nil {
 		now = store.Now()
@@ -44,19 +47,6 @@ func (store *Store) reserve(ctx context.Context, request PutRequest) (allowanceR
 		}
 		if runExploration != request.ExplorationID {
 			return ledger.ErrFenced
-		}
-		var capBytes, committedBytes, activeBytes int64
-		if err := tx.QueryRowContext(ctx, `SELECT e.exploration_bytes,
-			COALESCE((SELECT sum(ea.original_size_bytes) FROM exploration_artifacts ea WHERE ea.exploration_id = e.exploration_id), 0),
-			COALESCE((SELECT sum(br.reserved_bytes) FROM byte_reservations br WHERE br.exploration_id = e.exploration_id), 0)
-			FROM explorations e WHERE e.exploration_id = ?`, request.ExplorationID).
-			Scan(&capBytes, &committedBytes, &activeBytes); err != nil {
-			return fmt.Errorf("read exploration byte allowance: %w", err)
-		}
-		remaining := capBytes - committedBytes - activeBytes
-		reservation.bytes = min(request.Limit, remaining)
-		if reservation.bytes <= 0 {
-			return ErrAllowanceExceeded
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO byte_reservations (
 			reservation_id, exploration_id, run_id, owner_id, fencing_token, reserved_bytes, created_at_unix_ms
@@ -138,6 +128,9 @@ func (store *Store) commit(ctx context.Context, request PutRequest, reservationI
 			Scan(&original, &compressed)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
+			if err := checkExactCharge(ctx, tx, request, reservationID, result.Original); err != nil {
+				return err
+			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO exploration_artifacts (
 				exploration_id, artifact_sha256, original_size_bytes, compressed_size_bytes
 			) VALUES (?, ?, ?, ?)`, request.ExplorationID, result.SHA256, result.Original, result.Compressed); err != nil {
@@ -163,6 +156,30 @@ func (store *Store) commit(ctx context.Context, request PutRequest, reservationI
 		}
 		return nil
 	})
+}
+
+// checkExactCharge runs in the final BEGIN IMMEDIATE transaction. Other live
+// reservations stay conservative; this attempt's placeholder is excluded and
+// replaced by the exact decoded charge. Existing exploration artifacts never
+// reach this check and therefore remain reusable at or above the cap.
+func checkExactCharge(ctx context.Context, tx *sql.Tx, request PutRequest, reservationID string, charge int64) error {
+	if charge == 0 {
+		return nil
+	}
+	var capBytes, committedBytes, otherReservations int64
+	if err := tx.QueryRowContext(ctx, `SELECT e.exploration_bytes,
+		COALESCE((SELECT sum(ea.original_size_bytes) FROM exploration_artifacts ea WHERE ea.exploration_id = e.exploration_id), 0),
+		COALESCE((SELECT sum(br.reserved_bytes) FROM byte_reservations br
+			WHERE br.exploration_id = e.exploration_id AND br.reservation_id <> ?), 0)
+		FROM explorations e WHERE e.exploration_id = ?`, reservationID, request.ExplorationID).
+		Scan(&capBytes, &committedBytes, &otherReservations); err != nil {
+		return fmt.Errorf("read final exploration byte allowance: %w", err)
+	}
+	remaining := capBytes - committedBytes - otherReservations
+	if remaining < 0 || charge > remaining {
+		return ErrAllowanceExceeded
+	}
+	return nil
 }
 
 func readArtifactTx(ctx context.Context, tx *sql.Tx, digest string) (artifactRecord, bool, error) {

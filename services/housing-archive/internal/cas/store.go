@@ -81,13 +81,16 @@ type Store struct {
 }
 
 type storeDeps struct {
-	syncFile         func(*os.File) error
-	syncDir          func(*os.File) error
-	rename           func(*os.File, string, string) error
-	compress         func(context.Context, io.Writer, io.Reader) error
-	validateOriginal func(string, int64) error
-	beforeCommit     func() error
-	writeTx          func(context.Context, func(*sql.Tx) error) error
+	syncFile           func(*os.File) error
+	syncDir            func(*os.File) error
+	rename             func(*os.File, string, string) error
+	compress           func(context.Context, io.Writer, io.Reader) error
+	validateOriginal   func(string, int64) error
+	beforeCommit       func() error
+	writeTx            func(context.Context, func(*sql.Tx) error) error
+	newFile            func(uintptr, string) *os.File
+	fchmod             func(int, uint32) error
+	requirePrivateFile func(*os.File) error
 }
 
 type temporaryFile struct {
@@ -307,11 +310,20 @@ func (store *Store) dependencies() storeDeps {
 	if dependencies.writeTx == nil {
 		dependencies.writeTx = store.DB.WriteTx
 	}
+	if dependencies.newFile == nil {
+		dependencies.newFile = os.NewFile
+	}
+	if dependencies.fchmod == nil {
+		dependencies.fchmod = unix.Fchmod
+	}
+	if dependencies.requirePrivateFile == nil {
+		dependencies.requirePrivateFile = requirePrivateFile
+	}
 	return dependencies
 }
 
 func (store *Store) createOriginal(root *os.File, reservationID string) (*temporaryFile, error) {
-	return createTemporary(root, ".cas-original-"+reservationID+".tmp")
+	return createTemporary(root, ".cas-original-"+reservationID+".tmp", store.dependencies())
 }
 
 func (store *Store) createCompressed(parent *os.File, destinationName string) (*temporaryFile, error) {
@@ -319,7 +331,7 @@ func (store *Store) createCompressed(parent *os.File, destinationName string) (*
 	if err != nil {
 		return nil, err
 	}
-	return createTemporary(parent, "."+destinationName+".tmp-"+suffix)
+	return createTemporary(parent, "."+destinationName+".tmp-"+suffix, store.dependencies())
 }
 
 func (store *Store) randomID() (string, error) {
@@ -336,23 +348,30 @@ func (store *Store) randomID() (string, error) {
 	return hex.EncodeToString(id[:]), nil
 }
 
-func createTemporary(parent *os.File, name string) (*temporaryFile, error) {
+func createTemporary(parent *os.File, name string, dependencies storeDeps) (*temporaryFile, error) {
 	fd, err := unix.Openat(int(parent.Fd()), name, unix.O_RDWR|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("create CAS temporary: %w", err)
 	}
-	file := os.NewFile(uintptr(fd), filepath.Join(parent.Name(), name))
+	file := dependencies.newFile(uintptr(fd), filepath.Join(parent.Name(), name))
+	discard := func(cause error) (*temporaryFile, error) {
+		var closeErr error
+		if file == nil {
+			closeErr = unix.Close(fd)
+		} else {
+			closeErr = file.Close()
+		}
+		unlinkErr := unix.Unlinkat(int(parent.Fd()), name, 0)
+		return nil, errors.Join(cause, closeErr, unlinkErr)
+	}
 	if file == nil {
-		_ = unix.Close(fd)
-		return nil, errors.New("wrap CAS temporary descriptor")
+		return discard(errors.New("wrap CAS temporary descriptor"))
 	}
-	if err := unix.Fchmod(fd, 0o600); err != nil {
-		_ = file.Close()
-		return nil, fmt.Errorf("set CAS temporary mode: %w", err)
+	if err := dependencies.fchmod(fd, 0o600); err != nil {
+		return discard(fmt.Errorf("set CAS temporary mode: %w", err))
 	}
-	if err := requirePrivateFile(file); err != nil {
-		_ = file.Close()
-		return nil, err
+	if err := dependencies.requirePrivateFile(file); err != nil {
+		return discard(err)
 	}
 	return &temporaryFile{file: file, parent: parent, name: name, active: true}, nil
 }
