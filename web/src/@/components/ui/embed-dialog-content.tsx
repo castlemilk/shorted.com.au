@@ -5,7 +5,18 @@ import { Check, CodeXml, Copy, Download, FileCode, Pin, Share2 } from "lucide-re
 
 import { cn } from "~/@/lib/utils";
 import { sydneyDay, type ChartAnchor } from "~/@/components/charts/chart-anchor";
-import { embedNoun, type EmbedTarget } from "~/@/lib/embed/snippet";
+import {
+  MAX_CHART_NOTE_LENGTH,
+  sanitizeChartNote,
+  type ChartShareAnnotation,
+} from "~/@/lib/embed/chart-annotation";
+import {
+  DEFAULT_CHART_PERIOD,
+  DEFAULT_CHART_VIEW,
+  embedNoun,
+  researchPacketUrl,
+  type EmbedTarget,
+} from "~/@/lib/embed/snippet";
 import {
   buildShareKit,
   isShareChannelId,
@@ -184,11 +195,38 @@ export function EmbedDialogContent({
   const [snapshotDay, setSnapshotDay] = useState<string>(() =>
     isChartTarget && target.anchor?.day ? target.anchor.day : sydneyDay(new Date()),
   );
+  const [noteInput, setNoteInput] = useState<string>(() =>
+    isChartTarget ? (target.annotation?.note ?? "") : "",
+  );
+  const [markDate, setMarkDate] = useState<string>(() =>
+    isChartTarget ? (target.annotation?.mark ?? "") : "",
+  );
 
   const effectiveTarget = useMemo<EmbedTarget>(() => {
     if (target.kind !== "chart") return target;
+    const cleanedNote = sanitizeChartNote(noteInput);
+    const activeMark = markDate && (!pinSnapshot || markDate <= snapshotDay) ? markDate : undefined;
+    const hasAnnotation =
+      Boolean(cleanedNote) ||
+      Boolean(activeMark) ||
+      Boolean(target.annotation?.indicators?.length);
+    const annotation: ChartShareAnnotation | undefined = hasAnnotation
+      ? {
+          ...(cleanedNote ? { note: cleanedNote } : {}),
+          ...(activeMark ? { mark: activeMark } : {}),
+          ...(target.annotation?.indicators?.length
+            ? { indicators: target.annotation.indicators }
+            : {}),
+        }
+      : undefined;
     if (!pinSnapshot) {
-      return { kind: "chart", code: target.code, view: target.view, period: target.period };
+      return {
+        kind: "chart",
+        code: target.code,
+        view: target.view,
+        period: target.period,
+        ...(annotation ? { annotation } : {}),
+      };
     }
     const day = snapshotDay || sydneyDay(new Date());
     const anchor: ChartAnchor = {
@@ -202,8 +240,12 @@ export function EmbedDialogContent({
           ? target.anchor.prices
           : day,
     };
-    return { ...target, anchor };
-  }, [target, pinSnapshot, snapshotDay]);
+    return {
+      ...target,
+      anchor,
+      ...(annotation ? { annotation } : {}),
+    };
+  }, [target, pinSnapshot, snapshotDay, noteInput, markDate]);
 
   const kit = useMemo(() => buildShareKit(effectiveTarget), [effectiveTarget]);
   const noun = embedNoun(effectiveTarget);
@@ -252,38 +294,80 @@ export function EmbedDialogContent({
         </DialogHeader>
 
         {isChartTarget && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs">
-            <label className="inline-flex items-center gap-2 font-medium text-foreground cursor-pointer">
-              <input
-                type="checkbox"
-                checked={pinSnapshot}
-                onChange={(e) => setPinSnapshot(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-border accent-primary"
-              />
-              <Pin aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
-              <span>Pin to dated snapshot</span>
-            </label>
-            {pinSnapshot ? (
-              <div className="flex items-center gap-2">
-                <label htmlFor="snapshot-asof-date" className="text-muted-foreground">
-                  As of
-                </label>
+          <div className="space-y-2.5 rounded-lg border bg-muted/30 px-3 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="inline-flex items-center gap-2 font-medium text-foreground cursor-pointer">
                 <input
-                  id="snapshot-asof-date"
-                  type="date"
-                  value={snapshotDay}
-                  max={sydneyDay(new Date())}
-                  onChange={(e) => {
-                    if (e.target.value) setSnapshotDay(e.target.value);
-                  }}
-                  className="h-7 rounded border bg-background px-2 font-mono text-xs text-foreground"
+                  type="checkbox"
+                  checked={pinSnapshot}
+                  onChange={(e) => setPinSnapshot(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-border accent-primary"
+                />
+                <Pin aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+                <span>Pin to dated snapshot</span>
+              </label>
+              {pinSnapshot ? (
+                <div className="flex items-center gap-2">
+                  <label htmlFor="snapshot-asof-date" className="text-muted-foreground">
+                    As of
+                  </label>
+                  <input
+                    id="snapshot-asof-date"
+                    type="date"
+                    value={snapshotDay}
+                    max={sydneyDay(new Date())}
+                    onChange={(e) => {
+                      if (e.target.value) setSnapshotDay(e.target.value);
+                    }}
+                    className="h-7 rounded border bg-background px-2 font-mono text-xs text-foreground"
+                  />
+                </div>
+              ) : (
+                <span className="text-muted-foreground">
+                  Live link updates daily
+                </span>
+              )}
+            </div>
+            <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="share-public-note"
+                    className="text-[11px] font-medium text-muted-foreground"
+                  >
+                    Public chart note (optional)
+                  </label>
+                  <span className="font-mono text-[10px] text-muted-foreground">
+                    {noteInput.length}/{MAX_CHART_NOTE_LENGTH}
+                  </span>
+                </div>
+                <input
+                  id="share-public-note"
+                  type="text"
+                  maxLength={MAX_CHART_NOTE_LENGTH}
+                  value={noteInput}
+                  onChange={(e) => setNoteInput(e.target.value)}
+                  placeholder="e.g. Shorts climbed ahead of half-year guidance"
+                  className="h-8 w-full rounded border bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground/70"
                 />
               </div>
-            ) : (
-              <span className="text-muted-foreground">
-                Live link updates daily
-              </span>
-            )}
+              <div className="space-y-1">
+                <label
+                  htmlFor="share-mark-date"
+                  className="block text-[11px] font-medium text-muted-foreground"
+                >
+                  Highlight date
+                </label>
+                <input
+                  id="share-mark-date"
+                  type="date"
+                  value={markDate}
+                  max={pinSnapshot ? snapshotDay : sydneyDay(new Date())}
+                  onChange={(e) => setMarkDate(e.target.value)}
+                  className="h-8 rounded border bg-background px-2 font-mono text-xs text-foreground"
+                />
+              </div>
+            </div>
           </div>
         )}
 
@@ -374,6 +458,38 @@ export function EmbedDialogContent({
             </TabsContent>
           ))}
         </Tabs>
+
+        {effectiveTarget.kind === "chart" && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-xs">
+            <div className="space-y-0.5">
+              <div className="font-medium text-foreground">
+                Reproducible research packet
+              </div>
+              <div className="text-[11px] text-muted-foreground">
+                Dated ASIC/ASX series with SHA-256 packet ID, cutoffs, and source attribution.
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {(["csv", "json", "markdown"] as const).map((fmt) => (
+                <a
+                  key={fmt}
+                  href={researchPacketUrl(
+                    effectiveTarget.code,
+                    effectiveTarget.view ?? DEFAULT_CHART_VIEW,
+                    effectiveTarget.period ?? DEFAULT_CHART_PERIOD,
+                    fmt,
+                    effectiveTarget.anchor,
+                    effectiveTarget.annotation,
+                  )}
+                  className="inline-flex min-h-8 items-center gap-1 rounded-md border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                >
+                  <Download aria-hidden className="h-3 w-3 text-muted-foreground" />
+                  {fmt === "markdown" ? "MD" : fmt.toUpperCase()}
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
 
         <p className="text-xs text-muted-foreground">
           Free to share and embed. Please keep the credit to Shorted.com.au so
