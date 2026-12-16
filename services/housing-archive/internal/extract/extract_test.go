@@ -49,8 +49,8 @@ func TestExtractREADoubleStringified(t *testing.T) {
 	}
 
 	metadata := snapshot.GetRecognizedMetadata()
-	if metadata == nil || metadata.GetDisplayAddress() != "0 Synthetic Street, Nowhere VIC 0000" ||
-		metadata.GetSuburb() != "Nowhere" || metadata.GetState() != "VIC" || metadata.GetPostcode() != "0000" ||
+	if metadata == nil || metadata.GetDisplayAddress() != "Synthetic Street, Nowhere ZZ 0000" ||
+		metadata.GetSuburb() != "Nowhere" || metadata.GetState() != "ZZ" || metadata.GetPostcode() != "0000" ||
 		metadata.GetPropertyType() != "House" {
 		t.Fatalf("recognized metadata = %+v", metadata)
 	}
@@ -141,16 +141,16 @@ func TestIdentityRequiresSeedFinalAndEmbeddedAgreement(t *testing.T) {
 			listing["source"] = "domain"
 		}},
 		{name: "redirect to another listing", mutate: func(_ *proto.ArchiveTarget, observation *proto.FetchObservation, _ map[string]any) {
-			observation.FinalUrl = "https://www.realestate.com.au/property-house-vic-synthetic-101002"
+			observation.FinalUrl = "https://www.realestate.com.au/synthetic-101002"
 		}},
 		{name: "redirect to another source", mutate: func(_ *proto.ArchiveTarget, observation *proto.FetchObservation, _ map[string]any) {
 			observation.FinalUrl = "https://www.domain.com.au/synthetic-listing-101001"
 		}},
 		{name: "seed canonical identifies another listing", mutate: func(target *proto.ArchiveTarget, _ *proto.FetchObservation, _ map[string]any) {
-			target.CanonicalUrl = "https://www.realestate.com.au/property-house-vic-synthetic-101002"
+			target.CanonicalUrl = "https://www.realestate.com.au/synthetic-101002"
 		}},
 		{name: "capture request does not match seed", mutate: func(_ *proto.ArchiveTarget, observation *proto.FetchObservation, _ map[string]any) {
-			observation.RequestedUrl = "https://www.realestate.com.au/property-house-vic-synthetic-101002"
+			observation.RequestedUrl = "https://www.realestate.com.au/synthetic-101002"
 		}},
 	}
 	for _, test := range tests {
@@ -583,7 +583,7 @@ func reaScript(t *testing.T, listing map[string]any) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return "<script>window.ArgonautExchange = " + string(argonaut) + ";</script>"
+	return "<script>window.__PRERENDERED_STATE__ = " + string(argonaut) + ";</script>"
 }
 
 func domainHTML(t *testing.T, root map[string]any) string {
@@ -655,7 +655,7 @@ func testTargetAndObservation(source proto.Source) (*proto.ArchiveTarget, *proto
 		target.CanonicalUrl = target.RequestedUrl
 		observation.ObservationId = "observation-domain"
 	} else {
-		target.RequestedUrl = "https://www.realestate.com.au/property-house-vic-synthetic-101001"
+		target.RequestedUrl = "https://www.realestate.com.au/synthetic-101001"
 		target.CanonicalUrl = target.RequestedUrl
 	}
 	observation.RequestedUrl = target.RequestedUrl

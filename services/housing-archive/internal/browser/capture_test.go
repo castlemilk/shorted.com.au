@@ -981,7 +981,7 @@ func TestCaptureExactIdentityHandoffAndMediaDiscoveryUncertainty(t *testing.T) {
 		t.Run(source.String(), func(t *testing.T) {
 			listingID := "101"
 			sourceName := "rea"
-			requestedURL := "https://www.realestate.com.au/property-house-nsw-synthetic-101"
+			requestedURL := "https://www.realestate.com.au/synthetic-101"
 			if source == proto.Source_SOURCE_DOMAIN {
 				listingID = "202"
 				sourceName = "domain"
@@ -1029,7 +1029,7 @@ func TestCaptureExactIdentityHandoffAndMediaDiscoveryUncertainty(t *testing.T) {
 			}
 			mismatched := &proto.FetchObservation{RequestedUrl: capture.Observation.GetRequestedUrl()}
 			if source == proto.Source_SOURCE_REA {
-				mismatched.FinalUrl = "https://www.realestate.com.au/property-house-nsw-other-999"
+				mismatched.FinalUrl = "https://www.realestate.com.au/other-999"
 			} else {
 				mismatched.FinalUrl = "https://www.domain.com.au/other-999"
 			}

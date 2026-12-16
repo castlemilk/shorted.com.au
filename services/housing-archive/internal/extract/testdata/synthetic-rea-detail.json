@@ -6,10 +6,10 @@
   "propertyType": "House",
   "address": {
     "display": {
-      "fullAddress": "0 Synthetic Street, Nowhere VIC 0000"
+      "fullAddress": "Synthetic Street, Nowhere ZZ 0000"
     },
     "suburb": "Nowhere",
-    "state": "VIC",
+    "state": "ZZ",
     "postcode": "0000"
   },
   "bedrooms": 3,
@@ -49,8 +49,8 @@
       "address": {
         "displayAddress": "999 Related Road, Elsewhere VIC 9999",
         "suburb": "Elsewhere",
-        "state": "VIC",
-        "postcode": "9999"
+        "state": "ZZ",
+        "postcode": "0000"
       },
       "bedrooms": 99,
       "bathrooms": 88,

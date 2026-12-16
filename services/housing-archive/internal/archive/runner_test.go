@@ -191,7 +191,7 @@ func syntheticExploration() *proto.Exploration {
 			},
 			{
 				TargetId: testREATargetID, Source: proto.Source_SOURCE_REA, ListingId: "101",
-				RequestedUrl: "https://www.realestate.com.au/property-house-nsw-synthetic-101", CanonicalUrl: "https://www.realestate.com.au/property-house-nsw-synthetic-101",
+				RequestedUrl: "https://www.realestate.com.au/synthetic-101", CanonicalUrl: "https://www.realestate.com.au/synthetic-101",
 				Active: true, AddressKey: "address-101", ExpectPhotos: true, ExpectFloorplan: false,
 				MediaHosts: []string{"rea-media.invalid"},
 			},
@@ -210,7 +210,7 @@ func syntheticREATBody(duplicatePhoto, includeFloorplan bool) []byte {
 	}
 	listing := map[string]any{
 		"listingId": "101", "source": "rea", "displayAddress": "1 Synthetic Street",
-		"suburb": "Synthetic", "state": "NSW", "postcode": "2000", "bedrooms": 0,
+		"suburb": "Synthetic", "state": "ZZ", "postcode": "0000", "bedrooms": 0,
 		"price": "$1,000,000", "addressKey": "address-101",
 		"propertyProfileUrl": "https://property.invalid/profile/101", "matchType": "exact",
 		"images": images,
@@ -225,7 +225,7 @@ func syntheticREATBody(duplicatePhoto, includeFloorplan bool) []byte {
 func syntheticDomainBody(includeFloorplan bool) []byte {
 	listing := map[string]any{
 		"listingId": "202", "source": "domain", "displayAddress": "2 Synthetic Street",
-		"suburb": "Synthetic", "state": "VIC", "postcode": "3000", "bedrooms": 2,
+		"suburb": "Synthetic", "state": "ZZ", "postcode": "0000", "bedrooms": 2,
 		"price": "$2,000,000", "addressKey": "address-202",
 		"images": []any{map[string]any{"url": "https://domain-media.invalid/front.jpg", "variant": "image/jpeg"}},
 	}
