@@ -249,7 +249,11 @@ func runStatus(ctx context.Context, args []string, dependencies Dependencies, wr
 	if dependencies.Status == nil {
 		return operationFailed(writer)
 	}
-	if _, err := dependencies.Status(ctx, *explorationID); err != nil {
+	summary, err := dependencies.Status(ctx, *explorationID)
+	if err != nil {
+		return operationFailed(writer)
+	}
+	if err := formatStatusSummary(writer, summary); err != nil {
 		return operationFailed(writer)
 	}
 	return 0

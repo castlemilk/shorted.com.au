@@ -304,7 +304,7 @@ func TestDiscoveryUnknownContainerAndEntryShapesRemainNonVacuous(t *testing.T) {
 	if detail.Discovery != proto.MediaDiscovery_MEDIA_DISCOVERY_UNCERTAIN || detail.Snapshot.GetMediaDiscovery() != detail.Discovery {
 		t.Fatalf("unknown shapes discovery = %v / %v, want uncertain", detail.Discovery, detail.Snapshot.GetMediaDiscovery())
 	}
-	if len(detail.Media) != 1 || detail.Media[0].GetKind() != proto.MediaKind_MEDIA_KIND_PHOTO || detail.Media[0].GetOriginalUrl() != "https://domain-media.invalid/understood.jpg" {
+	if len(detail.Media) != 1 || detail.Media[0].GetKind() != proto.MediaKind_MEDIA_KIND_PHOTO || detail.Media[0].GetOriginalUrl() != "https://domain-media.invalid/example-understood.jpg" {
 		t.Fatalf("understood media was not retained beside unknown shapes: %+v", detail.Media)
 	}
 }

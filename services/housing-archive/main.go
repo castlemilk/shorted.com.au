@@ -15,6 +15,7 @@ func archiveDependencies() app.Dependencies {
 	return app.Dependencies{
 		NewLive: app.NewLive,
 		Delete:  app.NewDelete,
+		Status:  app.NewStatus,
 		Writer:  os.Stderr,
 	}
 }

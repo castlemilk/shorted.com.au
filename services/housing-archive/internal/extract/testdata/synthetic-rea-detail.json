@@ -1,4 +1,5 @@
 {
+  "fixtureProvenance": "synthetic",
   "source": "rea",
   "id": "101001",
   "listingPk": 9101001,
@@ -35,7 +36,7 @@
   },
   "propertyRelation": {
     "addressKey": "synthetic-address-rea",
-    "profileUrl": "https://profiles.invalid/rea/exact",
+    "profileUrl": "https://profiles.invalid/rea/example",
     "exact": true,
     "building": false,
     "ambiguous": false
@@ -47,7 +48,7 @@
       "description": "A deliberately richer related listing must never win.",
       "propertyType": "Penthouse",
       "address": {
-        "displayAddress": "999 Related Road, Elsewhere VIC 9999",
+        "displayAddress": "Synthetic Related Road, Elsewhere ZZ 0000",
         "suburb": "Elsewhere",
         "state": "ZZ",
         "postcode": "0000"

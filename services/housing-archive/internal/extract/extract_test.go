@@ -94,7 +94,7 @@ func TestExtractREADoubleStringified(t *testing.T) {
 		t.Fatalf("relations = %+v, want one explicit exact relation", detail.Relations)
 	}
 	relation := detail.Relations[0]
-	if relation.GetAddressKey() != "synthetic-address-rea" || relation.GetProfileUrl() != "https://profiles.invalid/rea/exact" ||
+	if relation.GetAddressKey() != "synthetic-address-rea" || relation.GetProfileUrl() != "https://profiles.invalid/rea/example" ||
 		!relation.GetExact() || relation.GetBuilding() || relation.GetAmbiguous() || relation.GetSnapshotId() != snapshot.GetSnapshotId() {
 		t.Errorf("relation = %+v", relation)
 	}
@@ -107,7 +107,7 @@ func TestExtractDomainNextData(t *testing.T) {
 		t.Fatalf("ParseDetail() error = %v", err)
 	}
 	metadata := detail.Snapshot.GetRecognizedMetadata()
-	if metadata.GetPropertyType() != "Unit" || metadata.GetDisplayAddress() != "0/0 Synthetic Parade, Nowhere VIC 0000" {
+	if metadata.GetPropertyType() != "Unit" || metadata.GetDisplayAddress() != "Synthetic Parade, Nowhere ZZ 0000" {
 		t.Errorf("Domain metadata = %+v", metadata)
 	}
 	assertUint32(t, "zero car spaces", metadata.CarSpaces, 0)
@@ -141,16 +141,16 @@ func TestIdentityRequiresSeedFinalAndEmbeddedAgreement(t *testing.T) {
 			listing["source"] = "domain"
 		}},
 		{name: "redirect to another listing", mutate: func(_ *proto.ArchiveTarget, observation *proto.FetchObservation, _ map[string]any) {
-			observation.FinalUrl = "https://www.realestate.com.au/synthetic-101002"
+			observation.FinalUrl = "https://www.realestate.com.au/example-101002"
 		}},
 		{name: "redirect to another source", mutate: func(_ *proto.ArchiveTarget, observation *proto.FetchObservation, _ map[string]any) {
-			observation.FinalUrl = "https://www.domain.com.au/synthetic-listing-101001"
+			observation.FinalUrl = "https://www.domain.com.au/example-101001"
 		}},
 		{name: "seed canonical identifies another listing", mutate: func(target *proto.ArchiveTarget, _ *proto.FetchObservation, _ map[string]any) {
-			target.CanonicalUrl = "https://www.realestate.com.au/synthetic-101002"
+			target.CanonicalUrl = "https://www.realestate.com.au/example-101002"
 		}},
 		{name: "capture request does not match seed", mutate: func(_ *proto.ArchiveTarget, observation *proto.FetchObservation, _ map[string]any) {
-			observation.RequestedUrl = "https://www.realestate.com.au/synthetic-101002"
+			observation.RequestedUrl = "https://www.realestate.com.au/example-101002"
 		}},
 	}
 	for _, test := range tests {
@@ -651,11 +651,11 @@ func testTargetAndObservation(source proto.Source) (*proto.ArchiveTarget, *proto
 		target.TargetId = "synthetic-domain-001"
 		target.ListingId = "202002"
 		target.AddressKey = "synthetic-address-domain"
-		target.RequestedUrl = "https://www.domain.com.au/0-synthetic-parade-nowhere-vic-0000-202002"
+		target.RequestedUrl = "https://www.domain.com.au/example-202002"
 		target.CanonicalUrl = target.RequestedUrl
 		observation.ObservationId = "observation-domain"
 	} else {
-		target.RequestedUrl = "https://www.realestate.com.au/synthetic-101001"
+		target.RequestedUrl = "https://www.realestate.com.au/example-101001"
 		target.CanonicalUrl = target.RequestedUrl
 	}
 	observation.RequestedUrl = target.RequestedUrl

@@ -1,4 +1,5 @@
 {
+  "fixtureProvenance": "synthetic",
   "props": {
     "pageProps": {
       "componentProps": {
@@ -9,16 +10,16 @@
           "propertyType": "Unit"
         },
         "address": {
-          "displayAddress": "0/0 Synthetic Parade, Nowhere VIC 0000",
+          "displayAddress": "Synthetic Parade, Nowhere ZZ 0000",
           "suburb": "Nowhere",
-          "state": "VIC",
+          "state": "ZZ",
           "postcode": "0000"
         },
         "bedrooms": 2,
         "media": [
           {
             "category": "photo",
-            "url": "https://domain-media.invalid/understood.jpg",
+            "url": "https://domain-media.invalid/example-understood.jpg",
             "caption": "Understood synthetic photo",
             "variant": "large",
             "width": 800,
@@ -26,14 +27,14 @@
           },
           {
             "category": "hologram",
-            "url": "https://domain-media.invalid/unknown-entry-shape",
+            "url": "https://domain-media.invalid/example-unknown-entry",
             "caption": "Unknown synthetic media kind"
           }
         ],
         "floorplans": {
           "items": [
             {
-              "url": "https://domain-media.invalid/unknown-container-shape.jpg"
+              "url": "https://domain-media.invalid/example-unknown-container.jpg"
             }
           ]
         }

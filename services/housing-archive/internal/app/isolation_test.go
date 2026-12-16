@@ -2,13 +2,16 @@ package app
 
 import (
 	"bytes"
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -191,6 +194,95 @@ func TestIsolationSyntheticFixturesPassProvenance(t *testing.T) {
 	}
 	if !bytes.Contains(output, []byte("Portal content provenance check passed")) {
 		t.Fatalf("synthetic provenance checker output = %q", output)
+	}
+}
+
+func TestIsolationRawJSONFixtureProvenance(t *testing.T) {
+	root := archiveRepoRoot(t)
+	const fixturePrefix = "services/housing-archive/internal/extract/testdata/"
+	fixtures := 0
+	for _, path := range archiveTrackedFiles(t, root) {
+		if !strings.HasPrefix(path, fixturePrefix) || !strings.HasSuffix(path, ".json") {
+			continue
+		}
+		fixtures++
+		source, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var document map[string]any
+		if err := json.Unmarshal(source, &document); err != nil {
+			t.Errorf("%s is not raw synthetic JSON: %v", path, err)
+			continue
+		}
+		if document["fixtureProvenance"] != "synthetic" {
+			t.Errorf("%s lacks fixtureProvenance=synthetic", path)
+		}
+		urlCount := 0
+		validateSyntheticJSONValue(t, path, "", document, &urlCount)
+		if urlCount == 0 {
+			t.Errorf("%s has no invalid synthetic example URLs", path)
+		}
+	}
+	if fixtures != 3 {
+		t.Fatalf("tracked raw extractor JSON fixture count = %d, want all three fixtures", fixtures)
+	}
+
+	extractTest := filepath.Join(root, "services", "housing-archive", "internal", "extract", "extract_test.go")
+	source, err := os.ReadFile(extractTest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	portalListingPath := regexp.MustCompile(`(?i)https://www\.(?:realestate|domain)\.com\.au/[^"\s]*(?:property|listing|vic|nsw|[0-9]+-synthetic)[^"\s]*`)
+	for _, match := range portalListingPath.FindAllString(string(source), -1) {
+		t.Errorf("extract test retains a real-portal listing-shaped path: %s", match)
+	}
+}
+
+func validateSyntheticJSONValue(t *testing.T, fixture, key string, value any, urlCount *int) {
+	t.Helper()
+	switch typed := value.(type) {
+	case map[string]any:
+		for childKey, child := range typed {
+			validateSyntheticJSONValue(t, fixture, childKey, child, urlCount)
+		}
+	case []any:
+		for _, child := range typed {
+			validateSyntheticJSONValue(t, fixture, key, child, urlCount)
+		}
+	case string:
+		lowerKey := strings.ToLower(key)
+		upperValue := strings.ToUpper(typed)
+		if strings.Contains(upperValue, "VIC") {
+			t.Errorf("%s retains VIC locality text in %s", fixture, key)
+		}
+		switch lowerKey {
+		case "state":
+			if typed != "ZZ" {
+				t.Errorf("%s state = %q, want ZZ", fixture, typed)
+			}
+		case "postcode":
+			if typed != "0000" {
+				t.Errorf("%s postcode = %q, want 0000", fixture, typed)
+			}
+		}
+		if strings.Contains(lowerKey, "address") {
+			numberedAddress := regexp.MustCompile(`(?i)(?:^|[, ])\d+(?:/\d+)?\s+[a-z]`)
+			if numberedAddress.MatchString(typed) {
+				t.Errorf("%s retains a numbered synthetic address in %s", fixture, key)
+			}
+		}
+		if strings.Contains(lowerKey, "url") {
+			*urlCount++
+			parsed, err := url.Parse(typed)
+			if err != nil || !strings.HasSuffix(strings.ToLower(parsed.Hostname()), ".invalid") || parsed.Path == "" || parsed.Path == "/" {
+				t.Errorf("%s URL in %s is not an invalid-host example path", fixture, key)
+			}
+			lowerPath := strings.ToLower(parsed.Path)
+			if strings.Contains(lowerPath, "/property-") || strings.Contains(lowerPath, "/listing-") {
+				t.Errorf("%s URL in %s retains a listing-shaped path", fixture, key)
+			}
+		}
 	}
 }
 
