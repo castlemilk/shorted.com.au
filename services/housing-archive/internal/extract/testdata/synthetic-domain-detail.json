@@ -1,0 +1,58 @@
+{
+  "fixtureProvenance": "synthetic",
+  "props": {
+    "pageProps": {
+      "componentProps": {
+        "source": "domain",
+        "listingId": "202002",
+        "listingSummary": {
+          "description": "Synthetic Domain derivative; not captured portal content.",
+          "propertyType": "Unit"
+        },
+        "address": {
+          "displayAddress": "Synthetic Parade, Nowhere ZZ 0000",
+          "suburb": "Nowhere",
+          "state": "ZZ",
+          "postcode": "0000"
+        },
+        "bedrooms": 2,
+        "bathrooms": 1,
+        "carSpaces": 0,
+        "propertySizes": {
+          "building": {
+            "value": 95,
+            "displayValue": "95 m²"
+          }
+        },
+        "geoLocation": {
+          "latitude": -37.75,
+          "longitude": 144.875
+        },
+        "price": {
+          "display": "Guide $850k - $950k",
+          "currency": "AUD"
+        },
+        "listedDate": "2026-12-01",
+        "propertyRelation": {
+          "addressKey": "synthetic-address-domain",
+          "profileUrl": "https://profiles.invalid/domain/example",
+          "exact": false,
+          "building": true,
+          "ambiguous": true
+        },
+        "relatedListings": [
+          {
+            "source": "domain",
+            "listingId": "919999",
+            "propertyType": "House",
+            "displayAddress": "Synthetic Related Avenue, Elsewhere ZZ 0000",
+            "bedrooms": 88,
+            "price": {
+              "display": "$88,000,000"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "exploration_id": "synthetic-exploration-001",
+  "allowed_media_hosts": [
+    "photos.domain.invalid",
+    "photos.rea.invalid"
+  ],
+  "targets": [
+    {
+      "target_id": "synthetic-rea-001",
+      "source": "rea",
+      "listing_id": "101001",
+      "address_key": "synthetic-address-rea",
+      "requested_url": "https://rea.portal.invalid/property/synthetic-rea-101001",
+      "canonical_url": "https://rea.portal.invalid/property/synthetic-rea-101001",
+      "active": true,
+      "licence_warning": "Synthetic REA licence warning; no real listing content.",
+      "identity_warning": "Synthetic REA identity warning; no real address.",
+      "expect_photos": true,
+      "expect_floorplan": true,
+      "media_hosts": [
+        "photos.rea.invalid"
+      ]
+    },
+    {
+      "target_id": "synthetic-domain-001",
+      "source": "domain",
+      "listing_id": "202002",
+      "address_key": "synthetic-address-domain",
+      "requested_url": "https://domain.portal.invalid/listing/synthetic-domain-202002",
+      "canonical_url": "https://domain.portal.invalid/listing/synthetic-domain-202002",
+      "active": true,
+      "licence_warning": "Synthetic Domain licence warning; no real listing content.",
+      "identity_warning": "Synthetic Domain identity warning; no real address.",
+      "expect_photos": true,
+      "expect_floorplan": false,
+      "media_hosts": [
+        "photos.domain.invalid"
+      ]
+    }
+  ]
+}
