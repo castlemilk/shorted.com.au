@@ -4,6 +4,10 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { industryLabel } from "@/lib/industry-placeholder";
 import { safeExternalHref } from "@/lib/safe-external-href";
+import { FunnelGatePromptLazy } from "~/@/components/funnel/funnel-gate-prompt-lazy";
+import { RadarRowGate, visibleRadarRowLimit } from "~/@/components/funnel/radar-row-gate";
+import { useFeatureGate } from "~/@/hooks/use-feature-gate";
+import type { GateStage } from "~/@/lib/funnel/usage-meter";
 import type { CapitalRaisingRow, CapitalRaisingType } from "~/server/radars";
 
 const TYPE_LABELS: Record<CapitalRaisingType, string> = {
@@ -31,6 +35,9 @@ export function CapitalRaisingsExplorer({
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [onlyShorted, setOnlyShorted] = useState(false);
+  const gate = useFeatureGate("radar_export");
+  const [manualGate, setManualGate] = useState<Exclude<GateStage, "none"> | null>(null);
+  const activeGate = gate.blockedGate ?? manualGate;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -64,7 +71,14 @@ export function CapitalRaisingsExplorer({
     [items],
   );
 
+  const rowLimit = visibleRadarRowLimit(gate.tier);
+  const visibleRows = useMemo(
+    () => (Number.isFinite(rowLimit) ? filtered.slice(0, rowLimit) : filtered),
+    [filtered, rowLimit],
+  );
+
   function exportCsv() {
+    if (!gate.attemptUse()) return;
     const header = [
       "Date",
       "Stock",
@@ -185,7 +199,7 @@ export function CapitalRaisingsExplorer({
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {filtered.map((row, idx) => {
+              {visibleRows.map((row, idx) => {
                 const sector = industryLabel(row.industry);
                 const href = safeExternalHref(row.sourceUrl);
                 return (
@@ -241,6 +255,27 @@ export function CapitalRaisingsExplorer({
             </tbody>
           </table>
         </div>
+      )}
+
+      <RadarRowGate
+        tier={gate.tier}
+        totalRows={filtered.length}
+        visibleRows={visibleRows.length}
+        surfacePath="/capital-raisings"
+        onOpenGate={(stage) => setManualGate(stage)}
+      />
+
+      {activeGate && (
+        <FunnelGatePromptLazy
+          feature="radar_export"
+          gate={activeGate}
+          used={gate.usage.used}
+          limit={gate.usage.limit}
+          onDismiss={() => {
+            gate.dismissGate();
+            setManualGate(null);
+          }}
+        />
       )}
 
       <p className="text-[11px] leading-relaxed text-muted-foreground">{methodology}</p>

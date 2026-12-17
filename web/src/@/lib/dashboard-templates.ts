@@ -285,6 +285,132 @@ export const STARTER_DASHBOARD_TEMPLATES: readonly DashboardTemplate[] = [
       },
     ],
   },
+  {
+    id: "asx-squeeze-watch-desk",
+    name: "Short-Squeeze & Days-to-Cover Desk",
+    tagline: "High Days-to-Cover names with elevated short crowding & insider buys",
+    description:
+      "Track heavily shorted ASX stocks where thin trading volume stretches Days-to-Cover alongside short-interest trend velocity and market leaders.",
+    category: "Market",
+    defaultVariables: { period: "6m" },
+    widgets: [
+      {
+        id: "tpl-squeeze-chart",
+        type: WidgetType.STOCK_CHART,
+        title: "High Days-to-Cover Leaders ($period)",
+        dataSource: { endpoint: "/api/shorts/timeseries", refreshInterval: 300 },
+        layout: { x: 0, y: 0, w: 8, h: 11, minW: 5, minH: 6 },
+        settings: {
+          stocks: ["LIC", "MSB", "EDV", "PLS"],
+          period: "6m",
+          viewMode: "absolute",
+          dataTypes: ["shorts", "market"],
+          indicators: [],
+          stockShortsVisibility: {},
+        },
+      },
+      {
+        id: "tpl-squeeze-top",
+        type: WidgetType.TOP_SHORTS,
+        title: "Most Shorted ASX Stocks ($period)",
+        dataSource: { endpoint: "/api/shorts/top", refreshInterval: 300 },
+        layout: { x: 8, y: 0, w: 4, h: 11, minW: 4, minH: 6 },
+        settings: { period: "6m", limit: 15 },
+      },
+      {
+        id: "tpl-squeeze-treemap",
+        type: WidgetType.INDUSTRY_TREEMAP,
+        title: "Sector Crowding Heatmap ($period)",
+        dataSource: {
+          endpoint: "/api/shorts/industry-treemap",
+          refreshInterval: 300,
+        },
+        layout: { x: 0, y: 11, w: 12, h: 10, minW: 6, minH: 6 },
+        settings: {
+          period: "6m",
+          viewMode: "CURRENT_CHANGE",
+          showSectorGrouping: true,
+        },
+      },
+    ],
+  },
+  {
+    id: "small-cap-dilution-watch",
+    name: "Small-Cap Dilution & Cash Runway Watch",
+    tagline: "Monitor heavily shorted explorers & biotechs around capital raisings",
+    description:
+      "Pair short-interest trajectories with price-sensitive capital raising cycles across small-cap resources and biotech names.",
+    category: "Sector",
+    defaultVariables: { period: "6m" },
+    widgets: [
+      {
+        id: "tpl-dilution-series",
+        type: WidgetType.TIME_SERIES_ANALYSIS,
+        title: "Shorted Explorers & Biotechs ($period)",
+        dataSource: { endpoint: "/api/shorts/timeseries", refreshInterval: 300 },
+        layout: { x: 0, y: 0, w: 8, h: 11, minW: 5, minH: 6 },
+        settings: {
+          stocks: ["SX2", "MSB", "BOE", "LTR"],
+          analysisType: "comparison",
+          period: "6m",
+        },
+      },
+      {
+        id: "tpl-dilution-top",
+        type: WidgetType.TOP_SHORTS,
+        title: "Crowded Short Leaders ($period)",
+        dataSource: { endpoint: "/api/shorts/top", refreshInterval: 300 },
+        layout: { x: 8, y: 0, w: 4, h: 11, minW: 4, minH: 6 },
+        settings: { period: "6m", limit: 15 },
+      },
+    ],
+  },
+  {
+    id: "asx-macro-sector-regime",
+    name: "Macro & Sector Rotation Regime",
+    tagline: "Cross-sector short concentration across banks, retail, REITs & resources",
+    description:
+      "Compare short positioning across rate-sensitive ASX sectors alongside a full industry treemap to spot macro regime shifts early.",
+    category: "Macro",
+    defaultVariables: { period: "1y" },
+    widgets: [
+      {
+        id: "tpl-macro-treemap",
+        type: WidgetType.INDUSTRY_TREEMAP,
+        title: "ASX Sector Short Concentration ($period)",
+        dataSource: {
+          endpoint: "/api/shorts/industry-treemap",
+          refreshInterval: 300,
+        },
+        layout: { x: 0, y: 0, w: 7, h: 11, minW: 5, minH: 6 },
+        settings: {
+          period: "1y",
+          viewMode: "CURRENT_CHANGE",
+          showSectorGrouping: true,
+        },
+      },
+      {
+        id: "tpl-macro-top",
+        type: WidgetType.TOP_SHORTS,
+        title: "Top Shorted Leaders ($period)",
+        dataSource: { endpoint: "/api/shorts/top", refreshInterval: 300 },
+        layout: { x: 7, y: 0, w: 5, h: 11, minW: 4, minH: 6 },
+        settings: { period: "1y", limit: 15 },
+      },
+      {
+        id: "tpl-macro-series",
+        type: WidgetType.TIME_SERIES_ANALYSIS,
+        title: "Rate-Sensitive Benchmark Comparison ($period)",
+        dataSource: { endpoint: "/api/shorts/timeseries", refreshInterval: 300 },
+        layout: { x: 0, y: 11, w: 12, h: 10, minW: 6, minH: 6 },
+        settings: {
+          stocks: ["CBA", "JBH", "GMG", "BHP", "PLS"],
+          analysisType: "comparison",
+          period: "1y",
+        },
+      },
+    ],
+  },
 ];
 
 export function getDashboardTemplate(id: string | null | undefined): DashboardTemplate | undefined {

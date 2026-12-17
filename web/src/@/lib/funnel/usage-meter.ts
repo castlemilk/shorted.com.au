@@ -106,6 +106,14 @@ export const METERED_FEATURES = {
     signinBenefit: "Upgrade to Premium for 1-click cited AI short-thesis briefs grounded in ASIC reports and ASX filings.",
     premiumBenefit: "Run up to 40 on-demand cited AI briefs per day, plus 50 email alerts and unlimited research packet exports.",
   },
+  radar_export: {
+    label: "ASX radar table & CSV export",
+    unitPlural: "exports",
+    anonymousLimit: 1,
+    freeLimit: 3,
+    signinBenefit: "Sign in free for 40 radar rows and 3 CSV exports every 30 days across Squeeze Radar, Capital Raisings, T+1 Short Flow, and Cash Runway.",
+    premiumBenefit: "Unlock all 200+ rows, unlimited CSV exports, AI chat, and automated email alerts across every ASX radar.",
+  },
 } as const satisfies Record<string, MeteredFeatureConfig>;
 
 export type MeteredFeatureKey = keyof typeof METERED_FEATURES;

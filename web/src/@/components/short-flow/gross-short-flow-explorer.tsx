@@ -22,6 +22,10 @@ import {
   POLITICS_SELECT_CLASS,
 } from "@/lib/politics/control-classes";
 import { buildCsvDocument, triggerCsvDownload } from "@/lib/politics/csv";
+import { FunnelGatePromptLazy } from "~/@/components/funnel/funnel-gate-prompt-lazy";
+import { RadarRowGate, visibleRadarRowLimit } from "~/@/components/funnel/radar-row-gate";
+import { useFeatureGate } from "~/@/hooks/use-feature-gate";
+import type { GateStage } from "~/@/lib/funnel/usage-meter";
 import type { GrossShortSaleItem } from "~/server/gross-short-sales";
 
 export interface GrossShortFlowExplorerProps {
@@ -252,8 +256,17 @@ export function GrossShortFlowExplorer({
   }, [rows, minGrossPct, industry, normalizedSearch, sortBy]);
 
   const filtersActive = !!normalizedSearch || !!industry || minGrossPct > 0;
+  const gate = useFeatureGate("radar_export");
+  const [manualGate, setManualGate] = useState<Exclude<GateStage, "none"> | null>(null);
+  const activeGate = gate.blockedGate ?? manualGate;
+  const rowLimit = visibleRadarRowLimit(gate.tier);
+  const visibleRows = useMemo(
+    () => (Number.isFinite(rowLimit) ? filteredRows.slice(0, rowLimit) : filteredRows),
+    [filteredRows, rowLimit],
+  );
 
   const handleDownloadCsv = () => {
+    if (!gate.attemptUse()) return;
     const suffix = reportDate ? `-${reportDate}` : "";
     const csv = buildGrossShortFlowCsv(filteredRows);
     triggerCsvDownload(`shorted-asx-t1-gross-short-flow${suffix}.csv`, csv);
@@ -445,7 +458,7 @@ export function GrossShortFlowExplorer({
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredRows.map((row) => {
+                  {visibleRows.map((row) => {
                     const displayIndustry = industryLabel(row.industry);
                     const rowKey = `${row.stockCode}-${row.productClass}`;
                     const showProductBadge =
@@ -522,6 +535,27 @@ export function GrossShortFlowExplorer({
             </div>
           )}
         </div>
+      )}
+
+      <RadarRowGate
+        tier={gate.tier}
+        totalRows={filteredRows.length}
+        visibleRows={visibleRows.length}
+        surfacePath="/short-flow"
+        onOpenGate={(stage) => setManualGate(stage)}
+      />
+
+      {activeGate && (
+        <FunnelGatePromptLazy
+          feature="radar_export"
+          gate={activeGate}
+          used={gate.usage.used}
+          limit={gate.usage.limit}
+          onDismiss={() => {
+            gate.dismissGate();
+            setManualGate(null);
+          }}
+        />
       )}
 
       <section

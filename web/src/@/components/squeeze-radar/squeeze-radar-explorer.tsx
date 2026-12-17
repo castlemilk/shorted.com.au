@@ -3,6 +3,10 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { industryLabel } from "@/lib/industry-placeholder";
+import { FunnelGatePromptLazy } from "~/@/components/funnel/funnel-gate-prompt-lazy";
+import { RadarRowGate, visibleRadarRowLimit } from "~/@/components/funnel/radar-row-gate";
+import { useFeatureGate } from "~/@/hooks/use-feature-gate";
+import type { GateStage } from "~/@/lib/funnel/usage-meter";
 import type { SqueezeRadarRow } from "~/server/radars";
 
 type SortKey = "daysToCover" | "shortPercent" | "insiderBuys90d" | "grossShortPctT1";
@@ -31,6 +35,9 @@ export function SqueezeRadarExplorer({
   const [minDtc, setMinDtc] = useState<number>(0);
   const [onlyInsiderBuys, setOnlyInsiderBuys] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>("daysToCover");
+  const gate = useFeatureGate("radar_export");
+  const [manualGate, setManualGate] = useState<Exclude<GateStage, "none"> | null>(null);
+  const activeGate = gate.blockedGate ?? manualGate;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -72,7 +79,14 @@ export function SqueezeRadarExplorer({
     [items],
   );
 
+  const rowLimit = visibleRadarRowLimit(gate.tier);
+  const visibleRows = useMemo(
+    () => (Number.isFinite(rowLimit) ? filtered.slice(0, rowLimit) : filtered),
+    [filtered, rowLimit],
+  );
+
   function exportCsv() {
+    if (!gate.attemptUse()) return;
     const header = [
       "Stock",
       "Company",
@@ -224,7 +238,7 @@ export function SqueezeRadarExplorer({
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {filtered.map((row) => {
+              {visibleRows.map((row) => {
                 const sector = industryLabel(row.industry);
                 return (
                   <tr key={row.stockCode} className="hover:bg-muted/30">
@@ -285,6 +299,27 @@ export function SqueezeRadarExplorer({
             </tbody>
           </table>
         </div>
+      )}
+
+      <RadarRowGate
+        tier={gate.tier}
+        totalRows={filtered.length}
+        visibleRows={visibleRows.length}
+        surfacePath="/squeeze-radar"
+        onOpenGate={(stage) => setManualGate(stage)}
+      />
+
+      {activeGate && (
+        <FunnelGatePromptLazy
+          feature="radar_export"
+          gate={activeGate}
+          used={gate.usage.used}
+          limit={gate.usage.limit}
+          onDismiss={() => {
+            gate.dismissGate();
+            setManualGate(null);
+          }}
+        />
       )}
 
       <p className="text-[11px] leading-relaxed text-muted-foreground">{methodology}</p>

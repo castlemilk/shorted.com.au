@@ -86,7 +86,7 @@ export const PLANS = {
       `No request limit when you browse signed in (a free account has ${requestLimitsPhrase(BROWSER_RATE_LIMITS.free)})`,
       `API tokens at ${requestLimitsPhrase(API_RATE_LIMITS.premium)}`,
       "CSV export of the evidence tables on Industry Intelligence",
-      "Unlimited CSV, JSON and Markdown exports across Screener, Analyst Tear Sheets, Portfolio Stress-Tester, Divergence Signals, Peak-Short Replay, Strategy Trades and Short-Interest Backtester",
+      "Unlimited CSV, JSON and Markdown exports across Screener, Squeeze Radar, Capital Raisings, T+1 Short Flow, Cash Runway, Analyst Tear Sheets, Portfolio Stress-Tester, Divergence Signals, Peak-Short Replay, Strategy Trades and Short-Interest Backtester",
     ],
   },
   apiAccess: {
