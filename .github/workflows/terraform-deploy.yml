@@ -1183,6 +1183,11 @@ jobs:
             # estimated quarters of funding; replay-safe; stays above 000138).
             run_psql_session -f /migrations/000171_appendix_4c_5b_cash_runway.up.sql
 
+            # 000172 grants least-privilege shorted_api_runtime access and RLS
+            # policies on 000164/000166/000170/000171 tables (lock-free replay;
+            # stays above 000138 so PostgREST remains closed).
+            run_psql_session -f /migrations/000172_grant_shorted_api_runtime_new_tables.up.sql
+
             # 000138 closes the Supabase Data API (PostgREST) on schema public.
             # It revokes everything PUBLIC, anon and authenticated hold on the
             # tables, views, materialized views, sequences and functions there,
