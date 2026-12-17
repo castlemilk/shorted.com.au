@@ -199,6 +199,51 @@ export function GrossShortFlowExplorer({
   const [industry, setIndustry] = useState("");
   const [minGrossPct, setMinGrossPct] = useState<number>(0);
   const [sortBy, setSortBy] = useState<GrossShortFlowSortKey>("gross_short_pct");
+  const [waitlistEmail, setWaitlistEmail] = useState("");
+  const [waitlistNote, setWaitlistNote] = useState("");
+  const [waitlistCompany, setWaitlistCompany] = useState("");
+  const [waitlistState, setWaitlistState] = useState<
+    "idle" | "submitting" | "joined" | "error"
+  >("idle");
+  const [waitlistError, setWaitlistError] = useState<string | null>(null);
+
+  async function handleJoinWaitlist(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedEmail = waitlistEmail.trim();
+    if (!trimmedEmail) {
+      setWaitlistError("Please enter your email address.");
+      setWaitlistState("error");
+      return;
+    }
+    setWaitlistState("submitting");
+    setWaitlistError(null);
+    try {
+      const resp = await fetch("/api/waitlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: trimmedEmail,
+          feature: "t1-short-flow",
+          note: waitlistNote.trim(),
+          company: waitlistCompany,
+        }),
+      });
+      const data = (await resp.json().catch(() => null)) as
+        | { ok?: boolean; error?: string }
+        | null;
+      if (!resp.ok || !data?.ok) {
+        setWaitlistError(
+          data?.error ?? "Could not join the waitlist right now. Please try again.",
+        );
+        setWaitlistState("error");
+        return;
+      }
+      setWaitlistState("joined");
+    } catch {
+      setWaitlistError("Network error while joining the waitlist. Please try again.");
+      setWaitlistState("error");
+    }
+  }
 
   const industries = useMemo(() => {
     const set = new Set<string>();
@@ -276,33 +321,139 @@ export function GrossShortFlowExplorer({
     <div className="space-y-6">
       {rows.length === 0 ? (
         <div
-          role="status"
-          className="rounded-lg border border-dashed border-border bg-muted/20 p-6 text-sm"
+          role="region"
+          aria-label="ASX T+1 Daily Gross Short Sales waitlist"
+          className="rounded-lg border border-border bg-card p-6 text-sm shadow-xs"
         >
-          <p className="font-medium text-foreground">
-            First ASX T+1 gross short sales feed is awaiting ingestion
-          </p>
+          <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+            Coming Soon · Early Access Waitlist
+          </div>
+          <h2 className="mt-3 text-base font-semibold tracking-tight text-foreground">
+            Join the ASX T+1 Daily Gross Short Sales waitlist
+          </h2>
           <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-muted-foreground">
-            ASX publishes daily gross short-sale turnover on T+1 after market
-            settlement. Once the first daily feed lands, every reported ASX
-            security will appear here alongside its latest ASIC T+4 aggregate net
-            short position.
+            Automated access to ASX&rsquo;s daily T+1 gross short-sale feed
+            requires a commercial ASX market-data licence. Our pipeline,
+            explorer, CSV export, and Pro alert triggers are built — drop your
+            email below to get notified first and help us prioritise licensing
+            the feed.
           </p>
-          <div className="mt-4 flex flex-wrap gap-2">
+
+          {waitlistState === "joined" ? (
+            <div
+              role="status"
+              className="mt-4 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-foreground"
+            >
+              <p className="font-medium text-emerald-700 dark:text-emerald-400">
+                You&rsquo;re on the T+1 Short-Flow waitlist
+              </p>
+              <p className="mt-1 text-muted-foreground">
+                We&rsquo;ve recorded{" "}
+                <span className="font-mono text-foreground">{waitlistEmail.trim()}</span>{" "}
+                and will email you as soon as licensed ASX T+1 gross short sales
+                go live.
+              </p>
+            </div>
+          ) : (
+            <form
+              onSubmit={handleJoinWaitlist}
+              className="mt-4 max-w-xl space-y-2.5"
+              noValidate
+            >
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <label className="sr-only" htmlFor={`${controlsId}-waitlist-email`}>
+                  Email address
+                </label>
+                <input
+                  id={`${controlsId}-waitlist-email`}
+                  type="email"
+                  required
+                  autoComplete="email"
+                  placeholder="you@domain.com"
+                  value={waitlistEmail}
+                  onChange={(e) => {
+                    setWaitlistEmail(e.target.value);
+                    if (waitlistState === "error") {
+                      setWaitlistState("idle");
+                      setWaitlistError(null);
+                    }
+                  }}
+                  disabled={waitlistState === "submitting"}
+                  className="h-9 flex-1 rounded-md border border-input bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
+                />
+                <button
+                  type="submit"
+                  disabled={waitlistState === "submitting"}
+                  className="inline-flex h-9 shrink-0 items-center justify-center rounded-md bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
+                >
+                  {waitlistState === "submitting" ? "Joining…" : "Join Waitlist →"}
+                </button>
+              </div>
+              <div>
+                <label className="sr-only" htmlFor={`${controlsId}-waitlist-note`}>
+                  How would you use T+1 short flow? (optional)
+                </label>
+                <input
+                  id={`${controlsId}-waitlist-note`}
+                  type="text"
+                  maxLength={300}
+                  placeholder="Optional: how would you use T+1 short flow? (daily screening, Pro alerts, API)"
+                  value={waitlistNote}
+                  onChange={(e) => setWaitlistNote(e.target.value)}
+                  disabled={waitlistState === "submitting"}
+                  className="h-8 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
+                />
+              </div>
+              <div className="hidden" aria-hidden="true">
+                <label htmlFor={`${controlsId}-waitlist-company`}>Company</label>
+                <input
+                  id={`${controlsId}-waitlist-company`}
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={waitlistCompany}
+                  onChange={(e) => setWaitlistCompany(e.target.value)}
+                />
+              </div>
+              {waitlistError ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {waitlistError}
+                </p>
+              ) : null}
+            </form>
+          )}
+
+          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
             <Link
               href="/shorts"
               prefetch={false}
-              className="inline-flex h-9 items-center rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              className="inline-flex h-8 items-center rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
             >
-              Browse ASIC T+4 Top Shorts →
+              Browse Live ASIC T+4 Shorts →
+            </Link>
+            <Link
+              href="/squeeze-radar"
+              prefetch={false}
+              className="inline-flex h-8 items-center rounded-md border border-input bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              Squeeze Radar
             </Link>
             <Link
               href="/screener"
               prefetch={false}
-              className="inline-flex h-9 items-center rounded-md border border-input bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="inline-flex h-8 items-center rounded-md border border-input bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
               Open Short Screener
             </Link>
+            <span className="ml-auto text-[11px] text-muted-foreground">
+              Or email{" "}
+              <a
+                href="mailto:support@shorted.com.au?subject=Feature%20request%3A%20ASX%20T%2B1%20Daily%20Gross%20Short%20Sales"
+                className="font-mono text-foreground underline decoration-dotted underline-offset-2 hover:text-primary"
+              >
+                support@shorted.com.au
+              </a>
+            </span>
           </div>
         </div>
       ) : (

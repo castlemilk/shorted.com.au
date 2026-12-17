@@ -211,20 +211,50 @@ describe("GrossShortFlowExplorer", () => {
     expect(csv).not.toMatch(/Not Applic/i);
   });
 
-  it("renders a crisp empty state and Pro/Portfolio CTAs before first ingest", () => {
-    render(<GrossShortFlowExplorer rows={[]} reportDate={null} />);
+  it("renders a Coming Soon waitlist form and submits to /api/waitlist", async () => {
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ok: true, feature: "t1-short-flow" }),
+    });
+    const prevFetch = global.fetch;
+    global.fetch = fetchMock as unknown as typeof fetch;
 
-    expect(
-      screen.getByText(/First ASX T\+1 gross short sales feed is awaiting ingestion/i),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: /Weekly Portfolio Digest/i }),
-    ).toHaveAttribute("href", "/portfolio");
-    expect(
-      screen.getByRole("link", { name: /Set T\+1 Short Alert/i }),
-    ).toHaveAttribute(
-      "href",
-      "/alerts?condition=gross-short-spike&threshold=1",
-    );
+    try {
+      render(<GrossShortFlowExplorer rows={[]} reportDate={null} />);
+
+      expect(
+        screen.getByText(/Join the ASX T\+1 Daily Gross Short Sales waitlist/i),
+      ).toBeInTheDocument();
+
+      fireEvent.change(screen.getByPlaceholderText(/you@domain\.com/i), {
+        target: { value: "trader@example.com" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /Join Waitlist/i }));
+
+      expect(
+        await screen.findByText(/You’re on the T\+1 Short-Flow waitlist/i),
+      ).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/waitlist",
+        expect.objectContaining({ method: "POST" }),
+      );
+      expect(
+        screen.getByRole("link", { name: /support@shorted\.com\.au/i }),
+      ).toHaveAttribute(
+        "href",
+        "mailto:support@shorted.com.au?subject=Feature%20request%3A%20ASX%20T%2B1%20Daily%20Gross%20Short%20Sales",
+      );
+      expect(
+        screen.getByRole("link", { name: /Weekly Portfolio Digest/i }),
+      ).toHaveAttribute("href", "/portfolio");
+      expect(
+        screen.getByRole("link", { name: /Set T\+1 Short Alert/i }),
+      ).toHaveAttribute(
+        "href",
+        "/alerts?condition=gross-short-spike&threshold=1",
+      );
+    } finally {
+      global.fetch = prevFetch;
+    }
   });
 });
