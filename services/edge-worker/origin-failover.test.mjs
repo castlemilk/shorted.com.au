@@ -3,6 +3,7 @@ import test from "node:test";
 
 import worker, {
   SHORTS_VKE_BREAKER_THRESHOLD,
+  extractShortsVkeFlaggrContext,
   filterRequestHeaders,
   getShortsPrimaryBreakerState,
   isShortsReadIdempotent,
@@ -349,6 +350,7 @@ test("Flaggr flag false acts as instant kill switch routing back to Cloud Run", 
     });
     const resp = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, makeCtx());
     assert.equal(resp.status, 200);
+    assert.equal(resp.headers.get("X-Shorted-Origin"), "cloudrun");
     assert.deepEqual(originCalls, [`${CLOUDRUN_ORIGIN}/health`]);
   });
 });
@@ -371,6 +373,104 @@ test("Flaggr outage fails safe to static SHORTS_VKE_PRIMARY_ENABLED default with
     });
     const resp = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, makeCtx());
     assert.equal(resp.status, 200);
+    assert.equal(resp.headers.get("X-Shorted-Origin"), "cloudrun");
     assert.deepEqual(originCalls, [`${CLOUDRUN_ORIGIN}/health`]);
   });
+});
+
+function fakeJwt(payload) {
+  const b64 = (obj) =>
+    Buffer.from(JSON.stringify(obj))
+      .toString("base64")
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+  return `${b64({ alg: "RS256", typ: "JWT" })}.${b64(payload)}.sig`;
+}
+
+test("per-user Flaggr targeting routes only targeted user / canary header to VKE while others stay on Cloud Run", async () => {
+  const evaluatedContexts = [];
+  const originCalls = [];
+  await withMockFetch(async (url, init) => {
+    const u = String(url);
+    if (u === "https://flaggr.test/api/flags/evaluate") {
+      const parsed = JSON.parse(init.body);
+      evaluatedContexts.push(parsed.context);
+      const targeted =
+        parsed.context?.targetingKey === "JhKP8T9HoITH07eNBs4BOidsszP2" ||
+        parsed.context?.email === "ben@shorted.com.au" ||
+        parsed.context?.targetingKey === "ben-canary";
+      return new Response(JSON.stringify({ value: targeted, reason: targeted ? "TARGETING_MATCH" : "DEFAULT" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    originCalls.push({ url: u, canaryHeader: init.headers.get("x-shorted-vke-target") });
+    return new Response("ok", { status: 200, headers: { "X-Shorted-Build": "main-11111111" } });
+  }, async () => {
+    const env = vkeEnv({
+      SHORTS_VKE_PRIMARY_ENABLED: "false",
+      FLAGGR_API_URL: "https://flaggr.test",
+      FLAGGR_API_KEY: "fgr_secret_token",
+      FLAGGR_SERVICE_ID: "svc-shorted",
+    });
+
+    // 1. Anonymous user -> Cloud Run
+    const anonResp = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, makeCtx());
+    assert.equal(anonResp.headers.get("X-Shorted-Origin"), "cloudrun");
+
+    // 2. Targeted authenticated user (JWT sub + email) -> VKE
+    const benResp = await worker.fetch(
+      new Request("https://api.shorted.com.au/health", {
+        headers: { Authorization: `Bearer ${fakeJwt({ sub: "JhKP8T9HoITH07eNBs4BOidsszP2", email: "ben@shorted.com.au" })}` },
+      }),
+      env,
+      makeCtx(),
+    );
+    assert.equal(benResp.headers.get("X-Shorted-Origin"), "vke");
+
+    // 3. Other authenticated user -> Cloud Run
+    const otherResp = await worker.fetch(
+      new Request("https://api.shorted.com.au/health", {
+        headers: { Authorization: `Bearer ${fakeJwt({ sub: "other-user-999", email: "other@example.com" })}` },
+      }),
+      env,
+      makeCtx(),
+    );
+    assert.equal(otherResp.headers.get("X-Shorted-Origin"), "cloudrun");
+
+    // 4. Canary header -> VKE (and header stripped before reaching origin)
+    const canaryResp = await worker.fetch(
+      new Request("https://api.shorted.com.au/health", {
+        headers: { "X-Shorted-Vke-Target": "ben-canary" },
+      }),
+      env,
+      makeCtx(),
+    );
+    assert.equal(canaryResp.headers.get("X-Shorted-Origin"), "vke");
+
+    assert.equal(evaluatedContexts.length, 4);
+    assert.equal(evaluatedContexts[1].userId, "JhKP8T9HoITH07eNBs4BOidsszP2");
+    assert.equal(evaluatedContexts[1].email, "ben@shorted.com.au");
+    assert.equal(evaluatedContexts[3].canaryTarget, "ben-canary");
+    assert.deepEqual(
+      originCalls.map((c) => c.url),
+      [
+        `${CLOUDRUN_ORIGIN}/health`,
+        `${VKE_ORIGIN}/health`,
+        `${CLOUDRUN_ORIGIN}/health`,
+        `${VKE_ORIGIN}/health`,
+      ],
+    );
+    assert.equal(originCalls[3].canaryHeader, null, "canary header must be stripped before reaching origin");
+  });
+});
+
+test("extractShortsVkeFlaggrContext handles malformed bearer tokens safely", () => {
+  const ctx = extractShortsVkeFlaggrContext(
+    new Request("https://api.shorted.com.au/health", {
+      headers: { Authorization: "Bearer not-a-jwt" },
+    }),
+  );
+  assert.equal(ctx.targetingKey, "edge-worker");
 });

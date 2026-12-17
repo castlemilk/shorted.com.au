@@ -1685,17 +1685,17 @@ export const SHORTS_VKE_FLAGGR_TIMEOUT_MS = 300;
 const PRE_DISPATCH_TUNNEL_STATUSES = new Set([521, 522, 523, 530]);
 const IDEMPOTENT_INFRA_STATUSES = new Set([502, 503, 504, 521, 522, 523, 524, 530]);
 
+const SHORTS_VKE_FLAGGR_CACHE_MAX = 256;
+
 const shortsPrimaryBreaker = {
   failures: 0,
   openUntil: 0,
 };
 
-const shortsVkeFlagCache = {
-  hasValue: false,
-  value: false,
-  fetchedAt: 0,
-  inflight: null,
-};
+/** @type {Map<string, { value: boolean, fetchedAt: number }>} */
+const shortsVkeFlagCache = new Map();
+/** @type {Map<string, Promise<boolean | null>>} */
+const shortsVkeFlagInflight = new Map();
 
 export function resetShortsPrimaryBreaker() {
   shortsPrimaryBreaker.failures = 0;
@@ -1703,10 +1703,8 @@ export function resetShortsPrimaryBreaker() {
 }
 
 export function resetShortsVkeFlagCache() {
-  shortsVkeFlagCache.hasValue = false;
-  shortsVkeFlagCache.value = false;
-  shortsVkeFlagCache.fetchedAt = 0;
-  shortsVkeFlagCache.inflight = null;
+  shortsVkeFlagCache.clear();
+  shortsVkeFlagInflight.clear();
 }
 
 export function getShortsPrimaryBreakerState(now = Date.now()) {
@@ -1750,13 +1748,81 @@ export function isShortsVkeFlaggrConfigured(env) {
 }
 
 /**
+ * Decode a JWT payload's unverified claims strictly for feature-flag targeting
+ * (NEVER for auth or authorization). Returns null on malformed tokens.
+ */
+function decodeJwtClaimsForTargeting(token) {
+  if (typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 3 || !parts[1] || parts[1].length > 8192) return null;
+  try {
+    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+    const json = atob(padded);
+    const parsed = JSON.parse(json);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * Derive a bounded Flaggr evaluation context from the incoming request:
+ *   1. Explicit canary header `X-Shorted-Vke-Target` (for smoke/canary tests)
+ *   2. Authenticated caller JWT (`sub` / `user_id` / `email`) for per-user rollout
+ *   3. Cloudflare colo fallback (`colo || "edge-worker"`) so anonymous traffic
+ *      shares one cached evaluation per colo per 15s TTL.
+ */
+export function extractShortsVkeFlaggrContext(request) {
+  const colo = (request && request.cf && typeof request.cf.colo === "string") ? request.cf.colo : "";
+  const ctx = {};
+  if (colo) ctx.colo = colo;
+
+  const headers = request && request.headers;
+  const canary = headers && typeof headers.get === "function"
+    ? (headers.get("x-shorted-vke-target") || "").trim().slice(0, 128)
+    : "";
+  if (canary) {
+    ctx.targetingKey = canary;
+    ctx.canaryTarget = canary;
+    return ctx;
+  }
+
+  const auth = headers && typeof headers.get === "function"
+    ? (headers.get("authorization") || "").trim()
+    : "";
+  if (auth.toLowerCase().startsWith("bearer ")) {
+    const claims = decodeJwtClaimsForTargeting(auth.slice(7).trim());
+    if (claims) {
+      const userId = typeof claims.user_id === "string" && claims.user_id.trim()
+        ? claims.user_id.trim().slice(0, 128)
+        : (typeof claims.sub === "string" && claims.sub.trim() ? claims.sub.trim().slice(0, 128) : "");
+      const email = typeof claims.email === "string" && claims.email.trim()
+        ? claims.email.trim().toLowerCase().slice(0, 160)
+        : "";
+      if (userId) ctx.userId = userId;
+      if (email) ctx.email = email;
+      if (userId || email) {
+        ctx.targetingKey = userId || email;
+        return ctx;
+      }
+    }
+  }
+
+  ctx.targetingKey = colo || "edge-worker";
+  return ctx;
+}
+
+/**
  * Resolve whether Omega VKE primary routing is active for this request.
  *
  * When Flaggr bindings (FLAGGR_API_KEY + FLAGGR_SERVICE_ID) are present,
  * evaluates the boolean flag `shorts-api-vke-primary` (overridable via
- * SHORTS_VKE_FLAGGR_KEY) using an in-isolate 15s TTL cache with single-flight
- * coalescing and a tight 300ms timeout. Flipping the flag off in Flaggr shifts
- * all edge isolates back to Cloud Run within 15s with no Terraform apply.
+ * SHORTS_VKE_FLAGGR_KEY) using a bounded per-target 15s TTL cache with
+ * single-flight coalescing and a tight 300ms timeout. Supports per-user
+ * targeting (JWT `userId`/`email`), canary header targeting
+ * (`X-Shorted-Vke-Target`), per-colo targeting, and global instant kill switch
+ * within 15s with no Terraform apply.
  *
  * Fail-safe: any Flaggr error or timeout falls back to the last known value
  * (up to 5m stale) or the static SHORTS_VKE_PRIMARY_ENABLED binding.
@@ -1770,28 +1836,32 @@ export async function resolveShortsVkePrimaryEnabled(env, request = null, now = 
     ? Number(env.SHORTS_VKE_FLAGGR_TTL_MS)
     : SHORTS_VKE_FLAGGR_TTL_MS;
 
-  if (shortsVkeFlagCache.hasValue && (now - shortsVkeFlagCache.fetchedAt) < ttlMs) {
-    return shortsVkeFlagCache.value;
+  const evalCtx = extractShortsVkeFlaggrContext(request);
+  const cacheKey = `${evalCtx.targetingKey}|${evalCtx.email || ""}|${evalCtx.colo || ""}`;
+
+  const cached = shortsVkeFlagCache.get(cacheKey);
+  if (cached && (now - cached.fetchedAt) < ttlMs) {
+    return cached.value;
   }
 
-  if (!shortsVkeFlagCache.inflight) {
+  let flight = shortsVkeFlagInflight.get(cacheKey);
+  if (!flight) {
     const apiUrl = String(env.FLAGGR_API_URL || SHORTS_VKE_FLAGGR_DEFAULT_URL).trim().replace(/\/+$/, "");
     const flagKey = String(env.SHORTS_VKE_FLAGGR_KEY || SHORTS_VKE_FLAGGR_DEFAULT_KEY).trim();
     const environment = String(env.FLAGGR_ENVIRONMENT || "production").trim();
     const timeoutMs = Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS) > 0
       ? Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS)
       : SHORTS_VKE_FLAGGR_TIMEOUT_MS;
-    const colo = (request && request.cf && typeof request.cf.colo === "string") ? request.cf.colo : "";
 
     const body = JSON.stringify({
       flagKey,
       serviceId: env.FLAGGR_SERVICE_ID.trim(),
       environment,
       defaultValue: staticDefault,
-      context: colo ? { targetingKey: colo, colo } : { targetingKey: "edge-worker" },
+      context: evalCtx,
     });
 
-    shortsVkeFlagCache.inflight = (async () => {
+    flight = (async () => {
       try {
         const resp = await fetch(`${apiUrl}/api/flags/evaluate`, {
           method: "POST",
@@ -1807,24 +1877,27 @@ export async function resolveShortsVkePrimaryEnabled(env, request = null, now = 
         if (!resp.ok) return null;
         const data = await resp.json();
         if (data && typeof data.value === "boolean") {
-          shortsVkeFlagCache.hasValue = true;
-          shortsVkeFlagCache.value = data.value;
-          shortsVkeFlagCache.fetchedAt = Date.now();
+          if (shortsVkeFlagCache.size >= SHORTS_VKE_FLAGGR_CACHE_MAX) {
+            const oldestKey = shortsVkeFlagCache.keys().next().value;
+            if (oldestKey !== undefined) shortsVkeFlagCache.delete(oldestKey);
+          }
+          shortsVkeFlagCache.set(cacheKey, { value: data.value, fetchedAt: Date.now() });
           return data.value;
         }
         return null;
       } catch (_) {
         return null;
       } finally {
-        shortsVkeFlagCache.inflight = null;
+        shortsVkeFlagInflight.delete(cacheKey);
       }
     })();
+    shortsVkeFlagInflight.set(cacheKey, flight);
   }
 
-  const evaluated = await shortsVkeFlagCache.inflight;
+  const evaluated = await flight;
   if (typeof evaluated === "boolean") return evaluated;
-  if (shortsVkeFlagCache.hasValue && (Date.now() - shortsVkeFlagCache.fetchedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS) {
-    return shortsVkeFlagCache.value;
+  if (cached && (Date.now() - cached.fetchedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS) {
+    return cached.value;
   }
   return staticDefault;
 }
@@ -2082,8 +2155,12 @@ async function fetchShortsWithVkeFailover(env, request, fallbackUrl, init, meta 
  */
 async function fetchOrigin(env, request, originUrl, init, meta = {}) {
   const origin = resolveOriginName(env, meta.originBase);
-  if (origin === "shorts" && await resolveShortsVkePrimaryEnabled(env, request)) {
-    return fetchShortsWithVkeFailover(env, request, originUrl, init, meta);
+  if (origin === "shorts" && isShortsVkePrimaryConfigured(env)) {
+    if (await resolveShortsVkePrimaryEnabled(env, request)) {
+      return fetchShortsWithVkeFailover(env, request, originUrl, init, meta);
+    }
+    const resp = await fetchSingleOrigin(env, request, origin, originUrl, init, meta);
+    return withOriginHeaders(resp, "cloudrun");
   }
   return fetchSingleOrigin(env, request, origin, originUrl, init, meta);
 }
@@ -3647,6 +3724,7 @@ export function filterRequestHeaders(headers) {
     "host",
     "x-forwarded-for",
     "x-forwarded-proto",
+    "x-shorted-vke-target",
   ];
   for (const h of strip) {
     filtered.delete(h);
