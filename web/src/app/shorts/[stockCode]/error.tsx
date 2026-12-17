@@ -12,6 +12,7 @@ import {
 import { TriangleAlert, RefreshCw, House, TrendingDown } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { reportFlaggrError } from "~/@/lib/analytics-events";
 
 // The stock's code is the segment right after /shorts/, on the Overview
 // (/shorts/BHP) and on every tab beneath it (/shorts/BHP/strategy). The last
@@ -29,6 +30,10 @@ export default function StockError({ error, reset }: StockErrorProps) {
     // Log the error to console in development
     console.error("Stock page error:", error);
     console.error("Error digest:", error?.digest);
+    reportFlaggrError(error, {
+      boundary: "stock-page-error",
+      digest: error?.digest,
+    });
   }, [error]);
 
   const pathname = usePathname();

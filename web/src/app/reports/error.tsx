@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/card";
 import { TriangleAlert, RefreshCw, House, FileText } from "lucide-react";
 import Link from "next/link";
+import { reportFlaggrError } from "~/@/lib/analytics-events";
 
 interface ReportsErrorProps {
   error: Error & { digest?: string };
@@ -20,6 +21,10 @@ interface ReportsErrorProps {
 export default function ReportsError({ error, reset }: ReportsErrorProps) {
   useEffect(() => {
     console.error("Reports page error:", error);
+    reportFlaggrError(error, {
+      boundary: "reports-page-error",
+      digest: error?.digest,
+    });
   }, [error]);
 
   return (

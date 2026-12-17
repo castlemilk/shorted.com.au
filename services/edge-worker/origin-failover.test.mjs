@@ -838,3 +838,40 @@ test("local snapshot evaluations flush batched counts to POST /api/sdk/v1/evalua
     assert.deepEqual(byVariant, { true: 2, false: 1 });
   });
 });
+
+test("responses expose X-Flaggr-Flags and X-Shorted-Origin for browser error correlation without clobbering existing exposed headers", async () => {
+  const envVke = vkeEnv({
+    SHORTS_VKE_PRIMARY_ENABLED: "true",
+    SHORTS_VKE_FLAGGR_KEY: "shorts-api-vke-primary",
+  });
+  const envCloudRun = vkeEnv({
+    SHORTS_VKE_PRIMARY_ENABLED: "false",
+    SHORTS_VKE_FLAGGR_KEY: "shorts-api-vke-primary",
+  });
+
+  await withMockFetch(async () => {
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json",
+        "Access-Control-Expose-Headers": "X-Shorted-Build",
+      },
+    });
+  }, async () => {
+    const vkeResp = await worker.fetch(new Request("https://api.shorted.com.au/health"), envVke);
+    assert.equal(vkeResp.headers.get("X-Shorted-Origin"), "vke");
+    assert.equal(vkeResp.headers.get("X-Flaggr-Flags"), "shorts-api-vke-primary=true");
+    assert.equal(
+      vkeResp.headers.get("Access-Control-Expose-Headers"),
+      "X-Shorted-Build, X-Flaggr-Flags, X-Shorted-Origin",
+    );
+
+    const crResp = await worker.fetch(new Request("https://api.shorted.com.au/health"), envCloudRun);
+    assert.equal(crResp.headers.get("X-Shorted-Origin"), "cloudrun");
+    assert.equal(crResp.headers.get("X-Flaggr-Flags"), "shorts-api-vke-primary=false");
+    assert.equal(
+      crResp.headers.get("Access-Control-Expose-Headers"),
+      "X-Shorted-Build, X-Flaggr-Flags, X-Shorted-Origin",
+    );
+  });
+});
