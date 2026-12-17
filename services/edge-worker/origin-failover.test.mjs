@@ -500,3 +500,61 @@ test("VKE origin responses strip Cloudflare Access CF_Authorization cookie while
     assert.deepEqual(cookies, ["shorted_pref=dark; Path=/; Secure"]);
   });
 });
+
+test("Flaggr stale-while-revalidate returns cached value immediately and refreshes in background via ctx.waitUntil", async () => {
+  const env = vkeEnv({
+    SHORTS_VKE_PRIMARY_ENABLED: "false",
+    FLAGGR_API_KEY: "fgr_test",
+    FLAGGR_SERVICE_ID: "service-1792895635757",
+    SHORTS_VKE_FLAGGR_TTL_MS: "10",
+  });
+  let flaggrCalls = 0;
+  let flaggrValue = true;
+  let resolveSecondFlaggr;
+  const bgTasks = [];
+  const swrCtx = {
+    waitUntil(p) {
+      bgTasks.push(p);
+    },
+  };
+
+  await withMockFetch(async (url) => {
+    if (String(url).includes("flaggr.dev")) {
+      flaggrCalls += 1;
+      if (flaggrCalls === 1) {
+        return new Response(JSON.stringify({ value: flaggrValue }), { status: 200 });
+      }
+      // Second refresh resolves asynchronously after caller already got its response
+      return new Promise((resolve) => {
+        resolveSecondFlaggr = () => resolve(new Response(JSON.stringify({ value: flaggrValue }), { status: 200 }));
+      });
+    }
+    return new Response("OK", {
+      status: 200,
+      headers: { "X-Shorted-Build": "vke-123" },
+    });
+  }, async () => {
+    // 1. Cold isolate awaits initial Flaggr evaluation -> VKE
+    const r1 = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, swrCtx);
+    assert.equal(r1.headers.get("X-Shorted-Origin"), "vke");
+    assert.equal(flaggrCalls, 1);
+
+    // Wait past 10ms TTL so cached value is stale (< 5m max stale)
+    await new Promise((r) => setTimeout(r, 20));
+    flaggrValue = false;
+
+    // 2. Stale cache hit must return IMMEDIATELY without waiting on resolveSecondFlaggr
+    const r2 = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, swrCtx);
+    assert.equal(r2.headers.get("X-Shorted-Origin"), "vke");
+    assert.equal(flaggrCalls, 2);
+    assert.ok(bgTasks.length >= 1, "expected background refresh scheduled on ctx.waitUntil");
+
+    // Complete background Flaggr refresh -> cache updates to false
+    resolveSecondFlaggr();
+    await Promise.all(bgTasks);
+
+    // 3. Subsequent request observes refreshed Flaggr kill-switch value (false -> cloudrun)
+    const r3 = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, swrCtx);
+    assert.equal(r3.headers.get("X-Shorted-Origin"), "cloudrun");
+  });
+});

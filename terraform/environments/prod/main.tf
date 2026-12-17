@@ -2052,13 +2052,15 @@ module "edge" {
 
   # Wire the pre-provisioned Omega VKE Cloudflare Tunnel (shorted-vke-api) + Access
   # service token via Zone DNS + Worker bindings (CI's Cloudflare token only needs
-  # Zone DNS + Workers permissions). Keep vke_api_primary_enabled = false; Flaggr
-  # flag `shorts-api-vke-primary` controls per-user canary / global rollout at runtime.
+  # Zone DNS + Workers permissions). Default vke_api_primary_enabled = true after
+  # full canary validation so cold overseas isolates never leak to Cloud Run;
+  # Flaggr flag `shorts-api-vke-primary` remains an instant kill switch back to
+  # Cloud Run at runtime without a Terraform apply.
   vke_api_tunnel_enabled       = false
   vke_api_external_tunnel_id   = "6800f199-aedb-4553-84fb-03842d3d42f6"
   vke_api_access_client_id     = var.vke_api_access_client_id
   vke_api_access_client_secret = var.vke_api_access_client_secret
-  vke_api_primary_enabled      = false
+  vke_api_primary_enabled      = true
   flaggr_api_key               = var.flaggr_api_key
   flaggr_service_id            = var.flaggr_service_id
   flaggr_environment           = "production"

@@ -500,7 +500,7 @@ const worker = {
 
     // Health checks -> Shorts API
     if (path === "/health" || path === "/healthz") {
-      return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env), "shorts", 0, started);
+      return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env, ctx), "shorts", 0, started);
     }
 
     // MCP -> never cached, explicitly.
@@ -513,7 +513,7 @@ const worker = {
     // enforced it, so a future caching rule that keyed on path or method could
     // have quietly made it cacheable. Now it cannot, and a test says so.
     if (isMcpPath(path)) {
-      return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env), "shorts", 0, started);
+      return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env, ctx), "shorts", 0, started);
     }
 
     // gRPC/Connect streaming indicators -> pass-through to the Shorts API.
@@ -532,7 +532,7 @@ const worker = {
       !path.includes("/chat.v1.") &&
       !path.includes("/marketdata.v1.")
     ) {
-      return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env), "shorts", 0, started);
+      return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env, ctx), "shorts", 0, started);
     }
 
     // Cache purge endpoint (requires shared secret)
@@ -563,7 +563,7 @@ const worker = {
 
     // Auth/register -> Shorts API (never cache)
     if (path.includes("/register.v1.")) {
-      return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env), "shorts", 0, started);
+      return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env, ctx), "shorts", 0, started);
     }
 
     // --- 2. MARKET DATA -> cache with stock_data TTL ---
@@ -574,7 +574,7 @@ const worker = {
     // to align with the actual gRPC path.
     if (path.includes("/marketdata.v1.")) {
       if (!isCacheableRpc(request, path, env)) {
-        return withEdgeAnalytics(request, env, proxyWithHeaders(request, marketDataOrigin, "BYPASS", env), "market-data", 0, started);
+        return withEdgeAnalytics(request, env, proxyWithHeaders(request, marketDataOrigin, "BYPASS", env, ctx), "market-data", 0, started);
       }
       return withEdgeAnalytics(
         request,
@@ -589,7 +589,7 @@ const worker = {
     // --- 3. SHORTS API -> endpoint-aware caching with hot path ---
     if (path.includes("/shorts.v1alpha1.")) {
       if (!isCacheableRpc(request, path, env)) {
-        return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env), "shorts", 0, started);
+        return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env, ctx), "shorts", 0, started);
       }
       const ttl = resolveShortsTtl(path, defaults);
       const cacheVersion = await getCacheVersion(env);
@@ -624,7 +624,7 @@ const worker = {
     }
 
     // --- 4. UNKNOWN -> pass-through to Shorts API ---
-    return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env), "shorts", 0, started);
+    return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env, ctx), "shorts", 0, started);
   },
 };
 
@@ -1678,9 +1678,9 @@ export const SHORTS_VKE_READ_TIMEOUT_MS = 5_000;
 export const SHORTS_VKE_MUTATION_TIMEOUT_MS = 15_000;
 export const SHORTS_VKE_FLAGGR_DEFAULT_KEY = "shorts-api-vke-primary";
 export const SHORTS_VKE_FLAGGR_DEFAULT_URL = "https://flaggr.dev";
-export const SHORTS_VKE_FLAGGR_TTL_MS = 15_000;
+export const SHORTS_VKE_FLAGGR_TTL_MS = 30_000;
 export const SHORTS_VKE_FLAGGR_MAX_STALE_MS = 300_000;
-export const SHORTS_VKE_FLAGGR_TIMEOUT_MS = 300;
+export const SHORTS_VKE_FLAGGR_TIMEOUT_MS = 1_000;
 
 const PRE_DISPATCH_TUNNEL_STATUSES = new Set([521, 522, 523, 530]);
 const IDEMPOTENT_INFRA_STATUSES = new Set([502, 503, 504, 521, 522, 523, 524, 530]);
@@ -1827,7 +1827,7 @@ export function extractShortsVkeFlaggrContext(request) {
  * Fail-safe: any Flaggr error or timeout falls back to the last known value
  * (up to 5m stale) or the static SHORTS_VKE_PRIMARY_ENABLED binding.
  */
-export async function resolveShortsVkePrimaryEnabled(env, request = null, now = Date.now()) {
+export async function resolveShortsVkePrimaryEnabled(env, request = null, now = Date.now(), ctx = null) {
   if (!isShortsVkePrimaryConfigured(env)) return false;
   const staticDefault = isShortsVkePrimaryEnabled(env);
   if (!isShortsVkeFlaggrConfigured(env)) return staticDefault;
@@ -1892,6 +1892,19 @@ export async function resolveShortsVkePrimaryEnabled(env, request = null, now = 
       }
     })();
     shortsVkeFlagInflight.set(cacheKey, flight);
+  }
+
+  // Stale-while-revalidate: when we have a recent cached verdict (< 5m) and an
+  // execution context, return immediately (0ms added latency) and let Flaggr
+  // refresh asynchronously in the background.
+  if (
+    cached &&
+    (now - cached.fetchedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS &&
+    ctx &&
+    typeof ctx.waitUntil === "function"
+  ) {
+    safeWaitUntil(ctx, flight);
+    return cached.value;
   }
 
   const evaluated = await flight;
@@ -2176,7 +2189,7 @@ async function fetchShortsWithVkeFailover(env, request, fallbackUrl, init, meta 
 async function fetchOrigin(env, request, originUrl, init, meta = {}) {
   const origin = resolveOriginName(env, meta.originBase);
   if (origin === "shorts" && isShortsVkePrimaryConfigured(env)) {
-    if (await resolveShortsVkePrimaryEnabled(env, request)) {
+    if (await resolveShortsVkePrimaryEnabled(env, request, Date.now(), meta.ctx || null)) {
       return fetchShortsWithVkeFailover(env, request, originUrl, init, meta);
     }
     const resp = await fetchSingleOrigin(env, request, origin, originUrl, init, meta);
@@ -3360,7 +3373,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
   // Only allowlisted, caller-invariant reads are stored on any tier. Every
   // other request passes through to its origin, uncached.
   if (!isCacheableRpc(request, path, env)) {
-    return proxyWithHeaders(request, origin, "BYPASS", env);
+    return proxyWithHeaders(request, origin, "BYPASS", env, ctx);
   }
   try {
     const activeCacheVersion = cacheVersion || await getCacheVersion(env);
@@ -3436,7 +3449,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
         headers: filterRequestHeaders(request.headers),
         body: cacheBody.bytes.slice(0),
       },
-      { originBase: origin, path }
+      { originBase: origin, path, ctx }
     );
 
     // Only cache successful responses
@@ -3512,7 +3525,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
       },
       // retried: this is the second attempt at the same origin for one client
       // request, so two events for one cf_ray means both attempts failed.
-      { originBase: origin, path, retried: true }
+      { originBase: origin, path, retried: true, ctx }
     );
   }
 }
@@ -3590,7 +3603,7 @@ function prewarmKey(path, version, hash) {
 /**
  * Proxy a request to an origin without caching. Used for pass-through routes.
  */
-async function proxyWithHeaders(request, origin, cacheStatus, env = {}) {
+async function proxyWithHeaders(request, origin, cacheStatus, env = {}, ctx = null) {
   const reqUrl = new URL(request.url);
   const originUrl = buildOriginUrl(origin, reqUrl);
   const path = reqUrl.pathname;
@@ -3609,7 +3622,7 @@ async function proxyWithHeaders(request, origin, cacheStatus, env = {}) {
         headers: filterRequestHeaders(request.headers),
         body: freshBody(),
       },
-      { originBase: origin, path }
+      { originBase: origin, path, ctx }
     );
     const clientResp = new Response(resp.body, resp);
     stampEdgeHeaders(clientResp, cacheStatus);
@@ -3624,7 +3637,7 @@ async function proxyWithHeaders(request, origin, cacheStatus, env = {}) {
         headers: filterRequestHeaders(request.headers),
         body: freshBody(),
       },
-      { originBase: origin, path, retried: true }
+      { originBase: origin, path, retried: true, ctx }
     );
   }
 }

@@ -138,7 +138,7 @@ alerts=shorted-alerts
 [[ "$(field "${tmp}/default.yaml" "${alerts}" '.spec.jobTemplate.spec.backoffLimitPerIndex')" == "0" ]] || fail "shorted-alerts: backoffLimitPerIndex must be 0"
 [[ "$(field "${tmp}/default.yaml" "${alerts}" '.spec.jobTemplate.spec.template.spec.activeDeadlineSeconds')" == "900" ]] || fail "shorted-alerts: per-attempt activeDeadlineSeconds must be 900"
 shorts_url="$(field "${tmp}/default.yaml" "${alerts}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "SHORTS_API_URL") | .value')"
-[[ "${shorts_url}" == *.run.app ]] || fail "shorted-alerts: SHORTS_API_URL must be the Cloud Run origin (.run.app), not the edge"
+[[ "${shorts_url}" == "http://shorts-api.shorted-jobs.svc.cluster.local:9091" || "${shorts_url}" == *.run.app ]] || fail "shorted-alerts: SHORTS_API_URL must be the in-cluster shorts-api service or Cloud Run origin, not the edge"
 [[ -z "$(field "${tmp}/default.yaml" "${alerts}" '.spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "GOOGLE_APPLICATION_CREDENTIALS") | .name')" ]] \
   || fail "shorted-alerts: writes no GCS, so it must have no GOOGLE_APPLICATION_CREDENTIALS"
 pass "shorted-alerts: live, Resend and entitlement secrets isolated, origin URL, no WIF"
