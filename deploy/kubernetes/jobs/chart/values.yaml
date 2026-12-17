@@ -856,10 +856,9 @@ jobs:
     env:
       ALERTS_DRY_RUN: "false"
       PUBLIC_SITE_URL: https://shorted.com.au
-      # The Cloud Run ORIGIN (the edge worker's SHORTS_ORIGIN), not
-      # api.shorted.com.au: per-user entitlement lookups through Cloudflare
-      # land in the 10/10s anonymous bucket.
-      SHORTS_API_URL: https://shorts-uiekqxovma-km.a.run.app
+      # In-cluster Omega VKE shorts-api Service (same namespace, 0.5ms, zero
+      # egress/Cloud Run cost, and avoids Cloudflare's 10/10s anonymous bucket).
+      SHORTS_API_URL: http://shorts-api.shorted-jobs.svc.cluster.local:9091
       ALERTS_FROM: "Shorted Alerts <alerts@shorted.com.au>"
       ALERTS_REPLY_TO: support@shorted.com.au
     secretEnv:
