@@ -394,6 +394,9 @@ export async function buildCoreSitemap(): Promise<SitemapEntry[]> {
     })),
     // Squeeze radar, "short squeeze asx" is a winnable SERP with weak incumbents.
     { url: `${baseUrl}/battlegrounds`, lastModified: latestDataDate },
+    // ASX T+1 Daily Gross Short Sales & Appendix 4C/5B Cash Runway hubs.
+    { url: `${baseUrl}/short-flow`, lastModified: latestDataDate },
+    { url: `${baseUrl}/cash-runway`, lastModified: latestDataDate },
     // Aggregate market statistics, the citable "$X.XB shorted" page.
     { url: `${baseUrl}/statistics`, lastModified: latestDataDate },
     { url: `${baseUrl}/top`, lastModified: latestDataDate },
