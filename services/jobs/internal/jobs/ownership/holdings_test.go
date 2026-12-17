@@ -695,3 +695,75 @@ func TestParseGlobalXRejectsPercentWeights(t *testing.T) {
 		t.Error("a percent-scale workbook was accepted")
 	}
 }
+
+func globalXRows(tickerHeader string) [][]any {
+	return [][]any{
+		{"Fund Name", "Test Fund"},
+		{"Base CCY", "AUD"},
+		{"Trade Date", "20261216"},
+		{"#", "Component Name", "ISIN", "SEDOL", tickerHeader, "Number of Shares", "Local CCY", "Local CCY Price", "Market Value (Base CCY)", "Weight", "Sector", "Country"},
+		{1, "BHP GROUP LTD", "AU000000BHP4", "6144690", "BHP AT Equity", 100, "AUD", 55.56, 5556, 0.1, "Materials", "Australia"},
+	}
+}
+
+func workbookOfSheets(t *testing.T, sheets []string, rows [][][]any) []byte {
+	t.Helper()
+	f := excelize.NewFile()
+	for si, name := range sheets {
+		if si == 0 {
+			if err := f.SetSheetName("Sheet1", name); err != nil {
+				t.Fatal(err)
+			}
+		} else if _, err := f.NewSheet(name); err != nil {
+			t.Fatal(err)
+		}
+		for i, r := range rows[si] {
+			cell, _ := excelize.CoordinatesToCellName(1, i+1)
+			if err := f.SetSheetRow(name, cell, &r); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestParseGlobalXFindsTableBehindCoverSheet(t *testing.T) {
+	cover := [][]any{{"Important information"}, {"This file is provided for information only."}}
+	body := workbookOfSheets(t, []string{"Disclaimer", "Holdings"}, [][][]any{cover, globalXRows("Bloomberg Ticker")})
+	snap, err := parseGlobalXXLSX(globalx("TST", "Test"), body, codesFor("BHP"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.AsAt != "2026-12-16" || len(snap.Holdings) != 1 || snap.Holdings[0].Code != "BHP" {
+		t.Fatalf("as at %q, holdings %+v", snap.AsAt, snap.Holdings)
+	}
+}
+
+func TestParseGlobalXHeaderWhitespace(t *testing.T) {
+	for _, h := range []string{"Bloomberg\u00a0Ticker", "Bloomberg\nTicker", " BLOOMBERG  TICKER "} {
+		snap, err := parseGlobalXXLSX(globalx("TST", "Test"), workbookOf(t, globalXRows(h)), codesFor("BHP"))
+		if err != nil {
+			t.Fatalf("%q: %v", h, err)
+		}
+		if len(snap.Holdings) != 1 {
+			t.Fatalf("%q: %d holdings", h, len(snap.Holdings))
+		}
+	}
+}
+
+func TestParseGlobalXMissingHeaderSaysWhatItSaw(t *testing.T) {
+	rows := globalXRows("Ticker Code")
+	_, err := parseGlobalXXLSX(globalx("TST", "Test"), workbookOf(t, rows), codesFor("BHP"))
+	if err == nil {
+		t.Fatal("a workbook with no Bloomberg Ticker column was accepted")
+	}
+	for _, want := range []string{"no Bloomberg Ticker column", "Sheet1", `"Ticker Code"`, `"Trade Date"`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %s", err, want)
+		}
+	}
+}

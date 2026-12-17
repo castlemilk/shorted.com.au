@@ -524,12 +524,20 @@ func nonEmptyCells(row []string) int {
 func parseGlobalXXLSX(src etfSource, body []byte, codes codeSet) (snapshot, error) {
 	snap := newETFSnapshot(src)
 	var col map[string]int
+	colSheet := ""
 	baseCCY := ""
-	for row, err := range firstSheetRows(body, excelize.Options{RawCellValue: true}) {
+	var seen headerTrail
+	for sr, err := range allSheetRows(body, excelize.Options{RawCellValue: true}) {
 		if err != nil {
 			return snapshot{}, err
 		}
+		row := sr.row
+		if col != nil && sr.sheet != colSheet {
+			// The holdings table ends with its sheet.
+			break
+		}
 		if col == nil {
+			seen.add(sr.sheet, row)
 			if len(row) >= 2 {
 				switch strings.ToLower(strings.TrimSpace(row[0])) {
 				case "trade date":
@@ -540,6 +548,7 @@ func parseGlobalXXLSX(src etfSource, body []byte, codes codeSet) (snapshot, erro
 			}
 			if h := headerColumns(row); hasColumn(h, "bloomberg ticker") {
 				col = h
+				colSheet = sr.sheet
 			}
 			continue
 		}
@@ -584,16 +593,19 @@ func parseGlobalXXLSX(src etfSource, body []byte, codes codeSet) (snapshot, erro
 		return snapshot{}, fmt.Errorf("base currency %s, not AUD: the values would not be AUD", baseCCY)
 	}
 	if col == nil {
-		return snapshot{}, errors.New("no Bloomberg Ticker column in the workbook")
+		return snapshot{}, fmt.Errorf("no Bloomberg Ticker column in the workbook (%s)", seen.String())
 	}
 	return snap, nil
 }
 
-// headerColumns maps a row's cells, lower-cased and trimmed, to their index.
+// headerColumns maps a row's cells, lower-cased with runs of whitespace
+// (line breaks and non-breaking spaces included) collapsed to one space, to
+// their index, so "Bloomberg\u00a0Ticker" or a wrapped "Bloomberg\nTicker"
+// header still matches.
 func headerColumns(row []string) map[string]int {
 	out := map[string]int{}
 	for i, c := range row {
-		if name := strings.ToLower(strings.TrimSpace(c)); name != "" {
+		if name := strings.ToLower(strings.Join(strings.Fields(c), " ")); name != "" {
 			out[name] = i
 		}
 	}
@@ -658,6 +670,98 @@ func readAllLimited(resp *http.Response, limit int64) ([]byte, error) {
 		return nil, fmt.Errorf("response over %d bytes", limit)
 	}
 	return body, nil
+}
+
+// sheetRow is one row and the sheet it came from.
+type sheetRow struct {
+	sheet string
+	row   []string
+}
+
+// allSheetRows reads every sheet in order, so a table that has moved behind a
+// cover or disclaimer sheet is still found. It releases each worksheet as it
+// goes, and stops on the first read error or an early return by the parser.
+func allSheetRows(body []byte, opts ...excelize.Options) iter.Seq2[sheetRow, error] {
+	return func(yield func(sheetRow, error) bool) {
+		book, err := excelize.OpenReader(bytes.NewReader(body))
+		if err != nil {
+			yield(sheetRow{}, fmt.Errorf("open workbook: %w", err))
+			return
+		}
+		defer func() { _ = book.Close() }()
+		sheets := book.GetSheetList()
+		if len(sheets) == 0 {
+			yield(sheetRow{}, errors.New("workbook has no sheets"))
+			return
+		}
+		for _, sheet := range sheets {
+			if !yieldSheet(book, sheet, opts, yield) {
+				return
+			}
+		}
+	}
+}
+
+func yieldSheet(book *excelize.File, sheet string, opts []excelize.Options, yield func(sheetRow, error) bool) bool {
+	rows, err := book.Rows(sheet)
+	if err != nil {
+		yield(sheetRow{}, err)
+		return false
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		row, err := rows.Columns(opts...)
+		if !yield(sheetRow{sheet: sheet, row: row}, err) || err != nil {
+			return false
+		}
+	}
+	if err := rows.Error(); err != nil {
+		yield(sheetRow{}, err)
+		return false
+	}
+	return true
+}
+
+// headerTrail keeps the sheet names and the first few non-empty rows read
+// while looking for a header, so an error says what the workbook holds
+// instead of only what it lacks. Cells are public fund data.
+type headerTrail struct {
+	sheets []string
+	rows   []string
+}
+
+const (
+	trailRows  = 8
+	trailCells = 12
+	trailWidth = 32
+)
+
+func (t *headerTrail) add(sheet string, row []string) {
+	if len(t.sheets) == 0 || t.sheets[len(t.sheets)-1] != sheet {
+		t.sheets = append(t.sheets, sheet)
+	}
+	if len(t.rows) >= trailRows || nonEmptyCells(row) == 0 {
+		return
+	}
+	var cells []string
+	for _, c := range row {
+		c = strings.Join(strings.Fields(c), " ")
+		if c == "" {
+			continue
+		}
+		if r := []rune(c); len(r) > trailWidth {
+			c = string(r[:trailWidth]) + "…"
+		}
+		cells = append(cells, strconv.Quote(c))
+		if len(cells) == trailCells {
+			break
+		}
+	}
+	t.rows = append(t.rows, strings.Join(cells, " "))
+}
+
+func (t headerTrail) String() string {
+	return fmt.Sprintf("sheets [%s]; first rows: %s", strings.Join(t.sheets, ", "), strings.Join(t.rows, " | "))
 }
 
 // firstSheetRows releases the worksheet on exhaustion, a read error or an early
