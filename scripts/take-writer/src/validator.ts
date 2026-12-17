@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import { GoogleGenerativeAI, SchemaType } from "@google/generative-ai";
 import OpenAI from "openai";
 import { Storage } from "@google-cloud/storage";
-import { Client as PgClient } from "pg";
+import { createPgClient } from "./db.js";
 import { z } from "zod";
 import { type LayoutImage, type PlanItem, generateOneLayoutImage, generatePlanHero } from "./art-director.js";
 import { illustrationCaption } from "./illustration-caption.js";
@@ -362,7 +362,7 @@ export async function validateArticle(
   if (!dbUrl) throw new Error("DATABASE_URL not set");
   if (!process.env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY not set");
   if (!process.env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY not set");
-  const pg = new PgClient({ connectionString: dbUrl, keepAlive: true, keepAliveInitialDelayMillis: 5_000 });
+  const pg = createPgClient(dbUrl);
   if (typeof pg.on === "function") {
     pg.on("error", (err) => console.warn(`[pg] connection error: ${err.message}`));
   }

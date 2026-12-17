@@ -19,7 +19,7 @@
 
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { Client as PgClient } from "pg";
+import { createPgClient } from "./db.js";
 import { z } from "zod";
 import { COMPONENT_SCHEMAS, validateMdx } from "./mdxgate.js";
 import type { Citation } from "./narrative.js";
@@ -187,7 +187,7 @@ RETURNING slug, published_at
 
 /** Upsert parsed articles into editorial_takes, one row per slug. */
 async function upsertParsed(dbUrl: string, parsed: ParsedTake[], draftOnly = false): Promise<void> {
-  const pg = new PgClient({ connectionString: dbUrl, keepAlive: true, keepAliveInitialDelayMillis: 5_000 });
+  const pg = createPgClient(dbUrl);
   await pg.connect();
   try {
     for (const p of parsed) {

@@ -8,7 +8,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { TAKE_SYSTEM_PROMPT, SLUG_PROMPT } from "./persona.js";
 import { discoverCandidates } from "./discover.js";
 import { runOrchestrator } from "./run.js";
-import { Client as PgClient } from "pg";
+import { createPgClient } from "./db.js";
 import { buildReport } from "./journalism.js";
 import { synthesiseNarrative, narrativeToBodyMd } from "./narrative.js";
 import { buildAgenda, formatAgendaCandidate } from "./agenda.js";
@@ -463,7 +463,7 @@ async function main(): Promise<void> {
     case "agenda": {
       const dbUrl = process.env.DATABASE_URL;
       if (!dbUrl) throw new Error("DATABASE_URL not set");
-      const pg = new PgClient({ connectionString: dbUrl, keepAlive: true, keepAliveInitialDelayMillis: 5_000 });
+      const pg = createPgClient(dbUrl);
       await pg.connect();
       try {
         const cands = await buildAgenda(pg, {
@@ -490,7 +490,7 @@ async function main(): Promise<void> {
       if (!args.stockCode) throw new Error("--stock=CODE required for narrative");
       const dbUrl = process.env.DATABASE_URL;
       if (!dbUrl) throw new Error("DATABASE_URL not set");
-      const pg = new PgClient({ connectionString: dbUrl, keepAlive: true, keepAliveInitialDelayMillis: 5_000 });
+      const pg = createPgClient(dbUrl);
       await pg.connect();
       try {
         const code = args.stockCode.toUpperCase();

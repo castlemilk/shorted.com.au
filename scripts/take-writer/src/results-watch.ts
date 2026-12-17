@@ -232,11 +232,11 @@ export async function findRecentResultsFilings(
 export async function runResultsWatch(
   opts: { sinceDays?: number; limit?: number } = {},
 ): Promise<void> {
-  const { Client } = await import("pg");
+  const { createPgClient } = await import("./db.js");
   const dbUrl = process.env.DATABASE_URL;
   if (!dbUrl) throw new Error("DATABASE_URL not set");
 
-  const pg = new Client({ connectionString: dbUrl });
+  const pg = createPgClient(dbUrl);
   await pg.connect();
   try {
     const filings = await findRecentResultsFilings(pg, { sinceDays: opts.sinceDays });
