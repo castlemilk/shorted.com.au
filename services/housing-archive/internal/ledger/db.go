@@ -20,7 +20,13 @@ const ledgerName = "ledger.sqlite"
 //go:embed schema.sql
 var schemaSQL string
 
-var errUnsafeLedger = errors.New("unsafe private ledger file")
+var (
+	errUnsafeLedger = errors.New("unsafe private ledger file")
+	// ErrLedgerNotFound reports an absent existing-ledger read-only open.
+	ErrLedgerNotFound = errors.New("private archive ledger not found")
+	// ErrLedgerNotReady refuses an immutable read that could ignore committed WAL data.
+	ErrLedgerNotReady = errors.New("private archive ledger requires checkpoint")
+)
 
 var (
 	duplicateRoot = (*privatefs.Root).Duplicate
@@ -328,6 +334,9 @@ func checkLedgerFile(rootFD int, name string, required bool) error {
 	err := unix.Fstatat(rootFD, name, &stat, unix.AT_SYMLINK_NOFOLLOW)
 	if os.IsNotExist(err) && !required {
 		return nil
+	}
+	if os.IsNotExist(err) && name == ledgerName {
+		return ErrLedgerNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("inspect private ledger file %s: %w", name, err)

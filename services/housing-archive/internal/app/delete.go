@@ -24,12 +24,14 @@ func (deleteWriterAlreadyHeld) Acquire(context.Context) error { return nil }
 func (deleteWriterAlreadyHeld) Release() error                { return nil }
 
 type deleteDependencies struct {
-	openRoot    func() (*privatefs.Root, error)
-	openLedger  func(*privatefs.Root) (*ledger.DB, error)
-	closeLedger func(*ledger.DB) error
-	closeRoot   func(*privatefs.Root) error
-	newLock     func() ledger.DeleteExclusion
-	newPurge    func() dedicatedPurgeFunc
+	openRoot           func() (*privatefs.Root, error)
+	openLedger         func(*privatefs.Root) (*ledger.DB, error)
+	openExistingRoot   func() (*privatefs.Root, error)
+	openReadOnlyLedger func(*privatefs.Root) (*ledger.DB, error)
+	closeLedger        func(*ledger.DB) error
+	closeRoot          func(*privatefs.Root) error
+	newLock            func() ledger.DeleteExclusion
+	newPurge           func() dedicatedPurgeFunc
 }
 
 // NewDelete is the concrete CLI dependency. Dry-run opens only archive storage;
@@ -41,18 +43,26 @@ func NewDelete(ctx context.Context, request DeleteRequest) (DeleteSummary, error
 
 func productionDeleteDependencies() deleteDependencies {
 	return deleteDependencies{
-		openRoot:   privatefs.OpenLiveRoot,
-		openLedger: ledger.Open,
-		newLock:    func() ledger.DeleteExclusion { return browser.NewArchiveLock("") },
-		newPurge:   newProductionDeletePurge,
+		openRoot:           privatefs.OpenLiveRoot,
+		openLedger:         ledger.Open,
+		openExistingRoot:   privatefs.OpenExistingRoot,
+		openReadOnlyLedger: ledger.OpenReadOnlyInert,
+		newLock:            func() ledger.DeleteExclusion { return browser.NewArchiveLock("") },
+		newPurge:           newProductionDeletePurge,
 	}
 }
 
 func newDeleteWithDependencies(ctx context.Context, request DeleteRequest, dependencies deleteDependencies) (summary DeleteSummary, resultErr error) {
-	if dependencies.openRoot == nil || dependencies.openLedger == nil || request.Apply && (dependencies.newLock == nil || dependencies.newPurge == nil) {
+	openRoot := dependencies.openRoot
+	openLedger := dependencies.openLedger
+	if !request.Apply && dependencies.openExistingRoot != nil {
+		openRoot = dependencies.openExistingRoot
+		openLedger = dependencies.openReadOnlyLedger
+	}
+	if openRoot == nil || openLedger == nil || request.Apply && (dependencies.newLock == nil || dependencies.newPurge == nil) {
 		return summary, errors.New("delete dependencies unavailable")
 	}
-	root, err := dependencies.openRoot()
+	root, err := openRoot()
 	if err != nil || root == nil {
 		return summary, errors.New("open delete archive root")
 	}
@@ -63,7 +73,7 @@ func newDeleteWithDependencies(ctx context.Context, request DeleteRequest, depen
 			resultErr = errors.Join(resultErr, root.Close())
 		}
 	}()
-	db, err := dependencies.openLedger(root)
+	db, err := openLedger(root)
 	if err != nil || db == nil {
 		return summary, errors.New("open delete archive ledger")
 	}

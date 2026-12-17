@@ -6,15 +6,27 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 
 	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/privatefs"
+	"golang.org/x/sys/unix"
 )
 
 // OpenReadOnly opens an existing private ledger without creating the database,
 // changing its journal mode, or initializing the schema. Ledger and present WAL
 // and SHM entries are checked without following links before and after native
 // SQLite opens them, then both SQLite consistency checks must pass.
-func OpenReadOnly(root *privatefs.Root) (_ *DB, resultErr error) {
+func OpenReadOnly(root *privatefs.Root) (*DB, error) {
+	return openReadOnly(root, false)
+}
+
+// OpenReadOnlyInert opens a checkpointed ledger with SQLite immutable=1. It
+// refuses a non-empty WAL rather than reading a stale main-database snapshot.
+func OpenReadOnlyInert(root *privatefs.Root) (*DB, error) {
+	return openReadOnly(root, true)
+}
+
+func openReadOnly(root *privatefs.Root, inert bool) (_ *DB, resultErr error) {
 	rootDir, err := duplicateRoot(root)
 	if err != nil {
 		return nil, err
@@ -23,6 +35,12 @@ func OpenReadOnly(root *privatefs.Root) (_ *DB, resultErr error) {
 	if err := checkLedgerFiles(rootFD); err != nil {
 		_ = rootDir.Close()
 		return nil, err
+	}
+	if inert {
+		if err := checkInertLedger(rootFD); err != nil {
+			_ = rootDir.Close()
+			return nil, err
+		}
 	}
 
 	ledgerCWD.mu.Lock()
@@ -45,6 +63,9 @@ func OpenReadOnly(root *privatefs.Root) (_ *DB, resultErr error) {
 
 	query := make(url.Values)
 	query.Set("mode", "ro")
+	if inert {
+		query.Set("immutable", "1")
+	}
 	query.Set("_txlock", "deferred")
 	query.Set("_foreign_keys", "on")
 	query.Set("_busy_timeout", "5000")
@@ -91,6 +112,21 @@ func OpenReadOnly(root *privatefs.Root) (_ *DB, resultErr error) {
 		return closeOnError(err)
 	}
 	return verified, nil
+}
+
+func checkInertLedger(rootFD int) error {
+	var wal unix.Stat_t
+	err := unix.Fstatat(rootFD, ledgerName+"-wal", &wal, unix.AT_SYMLINK_NOFOLLOW)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if wal.Size != 0 {
+		return ErrLedgerNotReady
+	}
+	return nil
 }
 
 // VerifyIntegrity requires SQLite's complete integrity_check result to be ok

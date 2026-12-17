@@ -16,8 +16,10 @@ import (
 const LiveRoot = "/Volumes/gamma-systems-2/shorted-crawl/housing-property-archive"
 
 var (
-	errInvalidRoot = errors.New("invalid private archive root")
-	errUnsafePath  = errors.New("unsafe private archive path")
+	// ErrRootNotFound is returned by read-only opens when the exact root is absent.
+	ErrRootNotFound = errors.New("private archive root not found")
+	errInvalidRoot  = errors.New("invalid private archive root")
+	errUnsafePath   = errors.New("unsafe private archive path")
 )
 
 // directory holds a pinned descriptor. name is diagnostic only: filesystem
@@ -40,6 +42,12 @@ type Root struct {
 // OpenLiveRoot creates or opens only the hard-coded private archive root.
 func OpenLiveRoot() (*Root, error) {
 	return openRoot(LiveRoot, LiveRoot)
+}
+
+// OpenExistingRoot opens only an already-present exact private archive root.
+// It never creates directories, repairs modes, or issues durability writes.
+func OpenExistingRoot() (*Root, error) {
+	return openExistingRoot(LiveRoot, LiveRoot)
 }
 
 // Close releases the pinned root descriptor after all archive operations end.
@@ -82,7 +90,19 @@ func openRoot(root, expected string) (*Root, error) {
 	return openRootWithDeps(root, expected, rootDeps{})
 }
 
+func openExistingRoot(root, expected string) (*Root, error) {
+	return openExistingRootWithDeps(root, expected, rootDeps{})
+}
+
 func openRootWithDeps(root, expected string, dependencies rootDeps) (*Root, error) {
+	return openRootWithOptions(root, expected, dependencies, true)
+}
+
+func openExistingRootWithDeps(root, expected string, dependencies rootDeps) (*Root, error) {
+	return openRootWithOptions(root, expected, dependencies, false)
+}
+
+func openRootWithOptions(root, expected string, dependencies rootDeps, createAndSync bool) (*Root, error) {
 	if !validExactRoot(root) || !validExactRoot(expected) || root != expected || root == string(os.PathSeparator) {
 		return nil, errInvalidRoot
 	}
@@ -103,6 +123,10 @@ func openRootWithDeps(root, expected string, dependencies rootDeps) (*Root, erro
 		child, err := openDirectoryAt(parent, component)
 		created := false
 		if last && os.IsNotExist(err) {
+			if !createAndSync {
+				_ = parent.file.Close()
+				return nil, ErrRootNotFound
+			}
 			if err := unix.Mkdirat(parent.fd(), component, 0o700); err != nil {
 				_ = parent.file.Close()
 				return nil, fmt.Errorf("create private archive root: %w", err)
@@ -136,17 +160,19 @@ func openRootWithDeps(root, expected string, dependencies rootDeps) (*Root, erro
 				_ = parent.file.Close()
 				return nil, errInvalidRoot
 			}
-			// Sync both entries on every open. Reopening an existing root can
-			// therefore repair a creation attempt that failed during either sync.
-			if err := dependencies.syncDir(child); err != nil {
-				_ = child.file.Close()
-				_ = parent.file.Close()
-				return nil, fmt.Errorf("sync private archive root: %w", err)
-			}
-			if err := dependencies.syncDir(parent); err != nil {
-				_ = child.file.Close()
-				_ = parent.file.Close()
-				return nil, fmt.Errorf("sync private archive root parent: %w", err)
+			if createAndSync {
+				// Sync both entries on every read-write open. Reopening an existing
+				// root can therefore repair a failed creation's missing sync.
+				if err := dependencies.syncDir(child); err != nil {
+					_ = child.file.Close()
+					_ = parent.file.Close()
+					return nil, fmt.Errorf("sync private archive root: %w", err)
+				}
+				if err := dependencies.syncDir(parent); err != nil {
+					_ = child.file.Close()
+					_ = parent.file.Close()
+					return nil, fmt.Errorf("sync private archive root parent: %w", err)
+				}
 			}
 			_ = parent.file.Close()
 			return &Root{dir: child}, nil

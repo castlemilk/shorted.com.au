@@ -65,6 +65,36 @@ func TestEveryDescriptorOpenUsesCloseOnExec(t *testing.T) {
 	}
 }
 
+func TestOpenExistingRootNeverCreatesOrSyncs(t *testing.T) {
+	base := resolvedTempDir(t)
+	rootPath := filepath.Join(base, "archive")
+	if _, err := openExistingRoot(rootPath, rootPath); !errors.Is(err, ErrRootNotFound) {
+		t.Fatalf("openExistingRoot absent error = %v, want ErrRootNotFound", err)
+	}
+	if _, err := os.Lstat(rootPath); !os.IsNotExist(err) {
+		t.Fatalf("absent root was created: %v", err)
+	}
+	root, err := openRoot(rootPath, rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Close(); err != nil {
+		t.Fatal(err)
+	}
+	existing, err := openExistingRootWithDeps(rootPath, rootPath, rootDeps{
+		syncDir: func(*directory) error {
+			t.Fatal("existing read-only root issued an fsync")
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("openExistingRoot: %v", err)
+	}
+	if err := existing.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRootCreatesOnlyExactPathWithPrivateModesRegardlessOfUmask(t *testing.T) {
 	base := resolvedTempDir(t)
 	ancestor := filepath.Join(base, "existing-ancestor")

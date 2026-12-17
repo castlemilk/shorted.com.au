@@ -25,11 +25,15 @@ type statusDependencies struct {
 // NewStatus reads only aggregate counts for one persisted exploration. It does
 // not select listing identity, addresses, URLs, text, paths or credentials.
 func NewStatus(ctx context.Context, explorationID string) (StatusSummary, error) {
-	return newStatusWithDependencies(ctx, explorationID, statusDependencies{
-		openRoot:   privatefs.OpenLiveRoot,
-		openLedger: ledger.Open,
+	return newStatusWithDependencies(ctx, explorationID, productionStatusDependencies())
+}
+
+func productionStatusDependencies() statusDependencies {
+	return statusDependencies{
+		openRoot:   privatefs.OpenExistingRoot,
+		openLedger: ledger.OpenReadOnlyInert,
 		freeSpace:  statusFreeSpace,
-	})
+	}
 }
 
 func newStatusWithDependencies(ctx context.Context, explorationID string, dependencies statusDependencies) (summary StatusSummary, resultErr error) {

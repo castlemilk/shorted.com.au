@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -171,6 +172,58 @@ func TestVerifyLedgerStatRejectsWrongOwnerAndNonRegularWithoutOpen(t *testing.T)
 				t.Fatalf("requirePrivateLedgerStat error = %v, want errUnsafeLedger", err)
 			}
 		})
+	}
+}
+
+func TestOpenReadOnlyInertRejectsUncheckpointedWALWithoutChangingIt(t *testing.T) {
+	db, root, rootPath := newTestLedger(t)
+	if _, err := db.Exec(`INSERT INTO explorations (
+		exploration_id, allowed_media_hosts_json, detail_bytes, max_redirects,
+		navigation_timeout_ms, invocation_timeout_ms, media_bytes, max_discovered_entries,
+		exploration_bytes, created_at_unix_ms
+	) VALUES ('inert-wal', '[]', 1, 0, 0, 0, 1, 1, 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	walPath := filepath.Join(rootPath, ledgerName+"-wal")
+	before, err := os.ReadFile(walPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before) == 0 {
+		t.Fatal("test setup did not leave a non-empty WAL")
+	}
+	verified, err := OpenReadOnlyInert(root)
+	if !errors.Is(err, ErrLedgerNotReady) {
+		if verified != nil {
+			_ = verified.Close()
+		}
+		t.Fatalf("OpenReadOnlyInert with WAL error = %v, want ErrLedgerNotReady", err)
+	}
+	after, err := os.ReadFile(walPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("inert read changed the non-checkpointed WAL")
+	}
+}
+
+func TestOpenReadOnlyInertMissingLedgerReturnsNotFound(t *testing.T) {
+	rootPath := newPrivateRootPath(t)
+	root, err := openTestRoot(rootPath, rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	verified, err := OpenReadOnlyInert(root)
+	if !errors.Is(err, ErrLedgerNotFound) {
+		if verified != nil {
+			_ = verified.Close()
+		}
+		t.Fatalf("OpenReadOnlyInert missing ledger error = %v, want ErrLedgerNotFound", err)
+	}
+	if _, statErr := os.Lstat(filepath.Join(rootPath, ledgerName)); !os.IsNotExist(statErr) {
+		t.Fatalf("missing ledger was created: %v", statErr)
 	}
 }
 
