@@ -74,35 +74,7 @@ func TestArchiveProtoLint(t *testing.T) {
 func TestArchiveProtoStaysInternal(t *testing.T) {
 	root := repositoryRoot(t)
 	for _, relativeRoot := range []string{"proto", "services/gen", "web", "sdks", "api", "web/public"} {
-		walkRoot := filepath.Join(root, filepath.FromSlash(relativeRoot))
-		err := filepath.WalkDir(walkRoot, func(path string, entry fs.DirEntry, walkErr error) error {
-			if walkErr != nil {
-				return walkErr
-			}
-			if entry.IsDir() && entry.Name() == "node_modules" {
-				return filepath.SkipDir
-			}
-
-			relativePath, err := filepath.Rel(root, path)
-			if err != nil {
-				return err
-			}
-			if token := forbiddenArchiveToken(filepath.ToSlash(relativePath)); token != "" {
-				return fmt.Errorf("private archive token %q appears in public path %s", token, relativePath)
-			}
-			if entry.IsDir() || !entry.Type().IsRegular() {
-				return nil
-			}
-			contents, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			if token := forbiddenArchiveToken(string(contents)); token != "" {
-				return fmt.Errorf("private archive token %q appears in public file %s", token, relativePath)
-			}
-			return nil
-		})
-		if err != nil {
+		if err := scanArchivePublicSurface(root, relativeRoot); err != nil {
 			t.Fatalf("archive public-surface isolation failed under %s: %v", relativeRoot, err)
 		}
 	}
@@ -121,6 +93,83 @@ func TestArchiveProtoStaysInternal(t *testing.T) {
 			t.Fatalf("root Buf config %s references the private archive: %v", relativePath, err)
 		}
 	}
+}
+
+func TestArchivePublicSurfaceScanCacheExclusions(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		relativePath string
+		wantError    string
+	}{
+		{name: "Next.js cache content is ignored", relativePath: "web/.next/cache/eslint/.cache_test"},
+		{
+			name:         "Next.js build output remains isolated",
+			relativePath: "web/.next/server/app.js",
+			wantError:    `private archive token "ArchiveTarget" appears in public file web/.next/server/app.js`,
+		},
+		{
+			name:         "public content remains isolated",
+			relativePath: "web/public/archive.txt",
+			wantError:    `private archive token "ArchiveTarget" appears in public file web/public/archive.txt`,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, filepath.FromSlash(test.relativePath))
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatalf("create test directory: %v", err)
+			}
+			if err := os.WriteFile(path, []byte("ArchiveTarget"), 0o600); err != nil {
+				t.Fatalf("write test file: %v", err)
+			}
+
+			err := scanArchivePublicSurface(root, "web")
+			if test.wantError == "" {
+				if err != nil {
+					t.Fatalf("scan generated cache: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("scan %s succeeded, want public-surface isolation failure", test.relativePath)
+			}
+			if !strings.Contains(err.Error(), test.wantError) {
+				t.Fatalf("scan error = %q, want it to contain %q", err, test.wantError)
+			}
+		})
+	}
+}
+
+func scanArchivePublicSurface(root, relativeRoot string) error {
+	walkRoot := filepath.Join(root, filepath.FromSlash(relativeRoot))
+	return filepath.WalkDir(walkRoot, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() && (entry.Name() == "node_modules" ||
+			(entry.Name() == "cache" && filepath.Base(filepath.Dir(path)) == ".next")) {
+			return filepath.SkipDir
+		}
+
+		relativePath, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		if token := forbiddenArchiveToken(filepath.ToSlash(relativePath)); token != "" {
+			return fmt.Errorf("private archive token %q appears in public path %s", token, relativePath)
+		}
+		if entry.IsDir() || !entry.Type().IsRegular() {
+			return nil
+		}
+		contents, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if token := forbiddenArchiveToken(string(contents)); token != "" {
+			return fmt.Errorf("private archive token %q appears in public file %s", token, relativePath)
+		}
+		return nil
+	})
 }
 
 func TestArchiveProtoContract(t *testing.T) {
