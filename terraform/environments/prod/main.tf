@@ -189,6 +189,14 @@ resource "google_storage_bucket_iam_member" "company_logos_news_publish_writer" 
   member = "serviceAccount:${module.shorted_job_news_publish.service_account_email}"
 }
 
+# The daily Flaggr-gated automated newsroom job also writes hero/layout artwork
+# to the prod public bucket (takes/<slug>-*.png).
+resource "google_storage_bucket_iam_member" "company_logos_newsroom_daily_writer" {
+  bucket = google_storage_bucket.shared_assets["company_logos"].name
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${module.shorted_job_newsroom_daily.service_account_email}"
+}
+
 resource "google_storage_bucket_iam_member" "financial_reports_writer" {
   bucket = google_storage_bucket.shared_assets["financial_reports"].name
   role   = "roles/storage.objectAdmin"
@@ -1353,6 +1361,66 @@ module "shorted_job_news_publish" {
   max_retries     = 0
   cpu             = "1"
   memory          = "1Gi"
+
+  depends_on = [
+    google_project_service.required_apis,
+    google_artifact_registry_repository.shorted
+  ]
+}
+
+# `newsroom-daily` — Flaggr-gated automated daily newsroom generation.
+#
+# Runs daily at 06:00 AEST (20:00 UTC) and checks Flaggr before spending any
+# LLM or image budget:
+#   - newsroom-daily-enabled      : master ON/OFF switch (fail-closed if unset/unreachable)
+#   - newsroom-daily-auto-publish : auto-publish grounded takes vs draft-only review mode
+#   - newsroom-daily-with-images  : enable/disable OpenAI hero & layout artwork generation
+#
+# max_retries = 0 so a failed run never double-spends on image generation.
+module "shorted_job_newsroom_daily" {
+  source = "../../modules/shorted-job"
+
+  name             = "shorted-newsroom-daily"
+  description      = "Daily Flaggr-gated automated newsroom generation (06:00 AEST)"
+  project_id       = var.project_id
+  region           = var.region
+  scheduler_region = "australia-southeast1"
+  environment      = "production"
+  image_url        = var.take_writer_image
+
+  args     = ["newsroom-daily", "--with-images"]
+  schedule = "0 20 * * *" # Daily 20:00 UTC (06:00 AEST)
+
+  env = merge(
+    {
+      ENVIRONMENT           = "production"
+      CONTENT_DIR           = "/app/content/news"
+      GCS_LOGO_BUCKET       = local.shared_asset_buckets.company_logos
+      VALIDATOR_SCREENSHOT  = "0"
+      MAX_TAKES_PER_DAY     = "3"
+      MAX_DEEPDIVES_PER_DAY = "1"
+      FLAGGR_ENVIRONMENT    = "production"
+      FLAGGR_API_URL        = "https://flaggr.dev"
+    },
+    var.flaggr_service_id != "" ? { FLAGGR_SERVICE_ID = var.flaggr_service_id } : {},
+  )
+
+  # Shares the isolated NEWS Gemini workload key (see gemini-secret-isolation.test.mjs).
+  # FLAGGR_API_KEY is wired from Secret Manager when configured in Cuttlefish.
+  secret_env = merge(
+    {
+      DATABASE_URL        = "DATABASE_URL"
+      GEMINI_API_KEY      = "GEMINI_API_KEY_NEWS"
+      OPENAI_API_KEY      = "OPENAI_API_KEY"
+      REVALIDATION_SECRET = "REVALIDATION_SECRET"
+    },
+    var.flaggr_api_key_secret_name != "" ? { FLAGGR_API_KEY = var.flaggr_api_key_secret_name } : {},
+  )
+
+  timeout_seconds = 1800
+  max_retries     = 0
+  cpu             = "2"
+  memory          = "2Gi"
 
   depends_on = [
     google_project_service.required_apis,
