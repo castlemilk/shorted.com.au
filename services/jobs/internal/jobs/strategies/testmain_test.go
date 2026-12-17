@@ -10,5 +10,7 @@ import (
 // TestMain removes the container the parity suite starts under
 // STRATEGIES_PARITY_TESTCONTAINERS=1. It starts nothing itself.
 func TestMain(m *testing.M) {
-	os.Exit(testpostgres.Main(m))
+	code := testpostgres.Main(m)
+	cleanupDailyTemplates()
+	os.Exit(code)
 }
