@@ -324,7 +324,17 @@ export function investorPageSchema(
           "@type": "ImageObject",
           contentUrl: siteConfig.url + portrait.image,
           creditText: portrait.credit,
+          creator: {
+            "@type": portrait.creatorType,
+            name: portrait.credit,
+            url: portrait.creditUrl,
+          },
+          copyrightNotice:
+            portrait.license === "Public domain" || portrait.license.startsWith("CC0")
+              ? `${portrait.license} (${portrait.credit}, ${portrait.year})`
+              : `© ${portrait.year} ${portrait.credit} (${portrait.license})`,
           license: portrait.licenseUrl,
+          acquireLicensePage: portrait.source,
           isBasedOn: portrait.source,
         },
       }),
