@@ -1705,6 +1705,8 @@ const IDEMPOTENT_INFRA_STATUSES = new Set([502, 503, 504, 521, 522, 523, 524, 53
 
 const SHORTS_VKE_FLAGGR_CACHE_MAX = 256;
 const SHORTS_VKE_FLAGGR_ERROR_COOLDOWN_MS = 5_000;
+const SHORTS_VKE_FLAGGR_EVAL_FLUSH_MS = 30_000;
+const SHORTS_VKE_FLAGGR_EVAL_FLUSH_THRESHOLD = 100;
 
 const shortsPrimaryBreaker = {
   failures: 0,
@@ -1724,6 +1726,9 @@ const shortsVkeSnapshotInflight = new Map();
 const shortsVkeSnapshotUnsupported = new Map();
 /** @type {Map<string, number>} */
 const shortsVkeErrorReportCooldown = new Map();
+/** @type {Map<string, { serviceId: string, environment: string, flagKey: string, variant: string, count: number, maxMs: number }>} */
+const shortsVkeLocalEvalCounts = new Map();
+let shortsVkeLocalEvalLastFlush = 0;
 
 export function resetShortsPrimaryBreaker() {
   shortsPrimaryBreaker.failures = 0;
@@ -1737,6 +1742,8 @@ export function resetShortsVkeFlagCache() {
   shortsVkeSnapshotInflight.clear();
   shortsVkeSnapshotUnsupported.clear();
   shortsVkeErrorReportCooldown.clear();
+  shortsVkeLocalEvalCounts.clear();
+  shortsVkeLocalEvalLastFlush = 0;
 }
 
 export function getShortsPrimaryBreakerState(now = Date.now()) {
@@ -2085,6 +2092,79 @@ async function fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlM
  * Fallback path: if `/api/sdk/v1/flags` is unavailable, gracefully falls back
  * to `POST /api/flags/evaluate` with per-target SWR caching, then static default.
  */
+function recordShortsVkeLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, value, durationMs, now, ctx) {
+  try {
+    const variant = value ? "true" : "false";
+    const key = `${serviceId}|${environment}|${flagKey}|${variant}`;
+    const existing = shortsVkeLocalEvalCounts.get(key);
+    const ms = Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : 0.05;
+    if (existing) {
+      existing.count += 1;
+      if (ms > existing.maxMs) existing.maxMs = ms;
+    } else {
+      shortsVkeLocalEvalCounts.set(key, {
+        serviceId,
+        environment,
+        flagKey,
+        variant,
+        count: 1,
+        maxMs: ms,
+      });
+    }
+
+    if (shortsVkeLocalEvalLastFlush === 0) {
+      shortsVkeLocalEvalLastFlush = now;
+    }
+
+    let bufferedTotal = 0;
+    for (const entry of shortsVkeLocalEvalCounts.values()) {
+      bufferedTotal += entry.count;
+    }
+
+    const flushMs = Number(env.SHORTS_VKE_FLAGGR_EVAL_FLUSH_MS) > 0
+      ? Number(env.SHORTS_VKE_FLAGGR_EVAL_FLUSH_MS)
+      : SHORTS_VKE_FLAGGR_EVAL_FLUSH_MS;
+    const flushThreshold = Number(env.SHORTS_VKE_FLAGGR_EVAL_FLUSH_THRESHOLD) > 0
+      ? Number(env.SHORTS_VKE_FLAGGR_EVAL_FLUSH_THRESHOLD)
+      : SHORTS_VKE_FLAGGR_EVAL_FLUSH_THRESHOLD;
+
+    if ((now - shortsVkeLocalEvalLastFlush) < flushMs && bufferedTotal < flushThreshold) {
+      return;
+    }
+    if (!ctx || typeof ctx.waitUntil !== "function") return;
+
+    const batch = [...shortsVkeLocalEvalCounts.values()];
+    shortsVkeLocalEvalCounts.clear();
+    shortsVkeLocalEvalLastFlush = now;
+
+    const summaries = batch.map((item) => ({
+      flagKey: item.flagKey,
+      variant: item.variant,
+      environment: item.environment,
+      count: item.count,
+      latencyP50: 0.05,
+      latencyP99: Math.max(0.05, Math.round(item.maxMs * 100) / 100),
+    }));
+
+    const task = fetch(`${apiUrl}/api/sdk/v1/evaluations`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${env.FLAGGR_API_KEY.trim()}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        serviceId,
+        environment,
+        summaries,
+      }),
+    }).catch(() => {});
+
+    safeWaitUntil(ctx, task);
+  } catch (_) {
+    // Evaluation telemetry must never affect request handling.
+  }
+}
+
 export async function resolveShortsVkePrimaryEnabled(env, request = null, now = Date.now(), ctx = null) {
   if (!isShortsVkePrimaryConfigured(env)) return false;
   const staticDefault = isShortsVkePrimaryEnabled(env);
@@ -2103,7 +2183,11 @@ export async function resolveShortsVkePrimaryEnabled(env, request = null, now = 
   // Fast path: local evaluation against PoP-cached Flaggr edge snapshot (<0.1ms).
   const snapshot = await fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlMs, now, ctx);
   if (snapshot && snapshot.flags && Object.prototype.hasOwnProperty.call(snapshot.flags, flagKey)) {
-    return evaluateFlaggrBooleanLocally(snapshot.flags[flagKey], evalCtx, staticDefault);
+    const t0 = typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : 0;
+    const result = evaluateFlaggrBooleanLocally(snapshot.flags[flagKey], evalCtx, staticDefault);
+    const durMs = t0 > 0 ? Math.max(0.01, performance.now() - t0) : 0.05;
+    recordShortsVkeLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, result, durMs, now, ctx);
+    return result;
   }
 
   const cacheKey = `${evalCtx.targetingKey}|${evalCtx.email || ""}|${evalCtx.colo || ""}`;
