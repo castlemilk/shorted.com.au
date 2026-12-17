@@ -227,3 +227,21 @@ test("a KV outage falls through to a real origin fill and keeps the local hit", 
   assert.equal(h.calls.length, 1);
   assert.equal(h.events.filter(x => x === "kv-error").length, 2);
 });
+
+test("ownership connections shares cache across unescaped GICS ampersand fragments and UTM params", async t => {
+  const h = harness(t, () => new Response(body("ownership-connections-v1"), { headers: publicHeaders }));
+  const first = await h.run(page("/ownership/connections?sector=Banks"));
+  assert.equal(first.headers.get("x-shorted-document-cache"), "MISS");
+  for (const query of [
+    "?+Services=&+Components=&sector=Health+Care+Equipment+&sel=connection:index_manager%3ETelecommunication+Services",
+    "?sector=Materials&utm_source=google&utm_medium=organic",
+  ]) {
+    const res = await h.run(page("/ownership/connections" + query));
+    assert.equal(res.headers.get("x-shorted-document-cache"), "HIT", query);
+  }
+  assert.equal(h.calls.length, 1);
+  // Unknown non-empty params still bypass.
+  const unknown = page("/ownership/connections?unknown=1");
+  assert.equal((await h.run(unknown)).headers.get("x-shorted-document-cache"), null);
+  assert.equal(h.reasons.at(-1), "other-query");
+});
