@@ -526,10 +526,11 @@ func (s *ShortsServer) Serve(ctx context.Context, logger *log.Logger, address st
 	mux.HandleFunc(PortfolioDigestMarkSentPath, adminAuthMiddleware(s.PortfolioDigestMarkSentHandler()))
 	mux.HandleFunc(PortfolioDigestUnsubscribePath, adminAuthMiddleware(s.PortfolioDigestUnsubscribeHandler()))
 
-	// Public ASX T+1 gross short sales (gross_shorts_http.go) and Appendix 4C/5B
-	// cash runway (cash_runway_http.go) read endpoints.
+	// Public ASX T+1 gross short sales (gross_shorts_http.go), Appendix 4C/5B
+	// cash runway (cash_runway_http.go), and Squeeze/Dilution radars (radars_http.go).
 	s.RegisterGrossShortsRoutes(mux)
 	s.RegisterCashRunwayRoutes(mux)
+	s.RegisterRadarRoutes(mux)
 
 	// Resend delivery feedback: a permanent bounce or a complaint marks the alert
 	// delivery and suppresses the address. Inert (503) until RESEND_WEBHOOK_SECRET is set.
