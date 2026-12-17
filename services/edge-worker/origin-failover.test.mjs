@@ -294,6 +294,9 @@ test("Flaggr flag true enables VKE primary dynamically and caches within TTL", a
   const originCalls = [];
   await withMockFetch(async (url, init) => {
     const u = String(url);
+    if (u.startsWith("https://flaggr.test/api/sdk/v1/flags")) {
+      return new Response("not found", { status: 404 });
+    }
     if (u === "https://flaggr.test/api/flags/evaluate") {
       flaggrCalls.push({
         auth: init.headers.Authorization || (init.headers.get && init.headers.get("Authorization")),
@@ -333,6 +336,9 @@ test("Flaggr flag false acts as instant kill switch routing back to Cloud Run", 
   const originCalls = [];
   await withMockFetch(async (url) => {
     const u = String(url);
+    if (u.startsWith("https://flaggr.test/api/sdk/v1/flags")) {
+      return new Response("not found", { status: 404 });
+    }
     if (u === "https://flaggr.test/api/flags/evaluate") {
       return new Response(JSON.stringify({ value: false, reason: "STATIC" }), {
         status: 200,
@@ -359,6 +365,9 @@ test("Flaggr outage fails safe to static SHORTS_VKE_PRIMARY_ENABLED default with
   const originCalls = [];
   await withMockFetch(async (url) => {
     const u = String(url);
+    if (u.startsWith("https://flaggr.test/api/sdk/v1/flags")) {
+      return new Response("not found", { status: 404 });
+    }
     if (u === "https://flaggr.test/api/flags/evaluate") {
       return new Response("flaggr unavailable", { status: 503 });
     }
@@ -393,6 +402,9 @@ test("per-user Flaggr targeting routes only targeted user / canary header to VKE
   const originCalls = [];
   await withMockFetch(async (url, init) => {
     const u = String(url);
+    if (u.startsWith("https://flaggr.test/api/sdk/v1/flags")) {
+      return new Response("not found", { status: 404 });
+    }
     if (u === "https://flaggr.test/api/flags/evaluate") {
       const parsed = JSON.parse(init.body);
       evaluatedContexts.push(parsed.context);
@@ -519,7 +531,11 @@ test("Flaggr stale-while-revalidate returns cached value immediately and refresh
   };
 
   await withMockFetch(async (url) => {
-    if (String(url).includes("flaggr.dev")) {
+    const s = String(url);
+    if (s.includes("/api/sdk/v1/flags")) {
+      return new Response("not found", { status: 404 });
+    }
+    if (s.includes("/api/flags/evaluate")) {
       flaggrCalls += 1;
       if (flaggrCalls === 1) {
         return new Response(JSON.stringify({ value: flaggrValue }), { status: 200 });
@@ -556,5 +572,106 @@ test("Flaggr stale-while-revalidate returns cached value immediately and refresh
     // 3. Subsequent request observes refreshed Flaggr kill-switch value (false -> cloudrun)
     const r3 = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, swrCtx);
     assert.equal(r3.headers.get("X-Shorted-Origin"), "cloudrun");
+  });
+});
+
+test("Flaggr edge snapshot evaluates multiple users locally with a single GET /api/sdk/v1/flags fetch", async () => {
+  const env = vkeEnv({
+    SHORTS_VKE_PRIMARY_ENABLED: "false",
+    FLAGGR_API_KEY: "fgr_sdk_test",
+    FLAGGR_SERVICE_ID: "service-1792895635757",
+  });
+  let snapshotFetches = 0;
+  let remoteEvalCalls = 0;
+  await withMockFetch(async (url) => {
+    const s = String(url);
+    if (s.includes("/api/sdk/v1/flags")) {
+      snapshotFetches += 1;
+      return new Response(JSON.stringify({
+        version: "1",
+        serviceId: "service-1792895635757",
+        environment: "production",
+        revision: "abcdef0123456789",
+        flagCount: 1,
+        flags: [
+          {
+            key: "shorts-api-vke-primary",
+            type: "boolean",
+            enabled: true,
+            defaultValue: false,
+            variants: [],
+            targeting: [],
+            overrides: [
+              {
+                name: "Owner canary",
+                identifiers: ["ben-canary", "ben@shorted.com.au"],
+                value: true,
+                priority: 10,
+              },
+            ],
+          },
+        ],
+      }), { status: 200, headers: { ETag: '"abcdef0123456789"' } });
+    }
+    if (s.includes("/api/flags/evaluate")) {
+      remoteEvalCalls += 1;
+    }
+    return new Response("OK", { status: 200, headers: { "X-Shorted-Build": "vke-123" } });
+  }, async () => {
+    const r1 = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, makeCtx());
+    const r2 = await worker.fetch(
+      new Request("https://api.shorted.com.au/health", { headers: { "X-Shorted-Vke-Target": "ben-canary" } }),
+      env,
+      makeCtx(),
+    );
+    const r3 = await worker.fetch(
+      new Request("https://api.shorted.com.au/health", { headers: { "X-Shorted-Vke-Target": "someone-else" } }),
+      env,
+      makeCtx(),
+    );
+    assert.equal(r1.headers.get("X-Shorted-Origin"), "cloudrun");
+    assert.equal(r2.headers.get("X-Shorted-Origin"), "vke");
+    assert.equal(r3.headers.get("X-Shorted-Origin"), "cloudrun");
+    assert.equal(snapshotFetches, 1, "snapshot should be fetched once and reused across all users");
+    assert.equal(remoteEvalCalls, 0, "local snapshot eval must not hit /api/flags/evaluate");
+  });
+});
+
+test("VKE failover emits a correlated flag error report to POST /api/sdk/v1/errors via ctx.waitUntil", async () => {
+  const env = vkeEnv({
+    SHORTS_VKE_PRIMARY_ENABLED: "true",
+    FLAGGR_API_KEY: "fgr_sdk_test",
+    FLAGGR_SERVICE_ID: "service-1792895635757",
+  });
+  const bgTasks = [];
+  const ctx = { waitUntil(p) { bgTasks.push(p); } };
+  const reportedErrors = [];
+
+  await withMockFetch(async (url, init) => {
+    const s = String(url);
+    if (s.includes("/api/sdk/v1/flags")) {
+      return new Response(JSON.stringify({
+        version: "1",
+        flags: [{ key: "shorts-api-vke-primary", type: "boolean", enabled: true, defaultValue: true, variants: [], targeting: [], overrides: [] }],
+      }), { status: 200 });
+    }
+    if (s.includes("/api/sdk/v1/errors")) {
+      reportedErrors.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ accepted: 1, rejected: 0, throttled: 0 }), { status: 202 });
+    }
+    if (s.startsWith(VKE_ORIGIN)) {
+      return new Response("Tunnel down", { status: 530 });
+    }
+    return new Response("OK", { status: 200, headers: { "X-Shorted-Build": "cr-123" } });
+  }, async () => {
+    const resp = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, ctx);
+    await Promise.all(bgTasks);
+    assert.equal(resp.status, 200);
+    assert.equal(resp.headers.get("X-Shorted-Origin"), "cloudrun-fallback");
+    assert.equal(reportedErrors.length, 1);
+    assert.equal(reportedErrors[0].flagKey, "shorts-api-vke-primary");
+    assert.equal(reportedErrors[0].variant, "true");
+    assert.equal(reportedErrors[0].statusCode, 530);
+    assert.equal(reportedErrors[0].route, "/health");
   });
 });

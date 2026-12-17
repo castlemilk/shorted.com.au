@@ -1686,6 +1686,7 @@ const PRE_DISPATCH_TUNNEL_STATUSES = new Set([521, 522, 523, 530]);
 const IDEMPOTENT_INFRA_STATUSES = new Set([502, 503, 504, 521, 522, 523, 524, 530]);
 
 const SHORTS_VKE_FLAGGR_CACHE_MAX = 256;
+const SHORTS_VKE_FLAGGR_ERROR_COOLDOWN_MS = 5_000;
 
 const shortsPrimaryBreaker = {
   failures: 0,
@@ -1697,6 +1698,15 @@ const shortsVkeFlagCache = new Map();
 /** @type {Map<string, Promise<boolean | null>>} */
 const shortsVkeFlagInflight = new Map();
 
+/** @type {Map<string, { flags: Record<string, any>, etag: string | null, fetchedAt: number }>} */
+const shortsVkeSnapshotCache = new Map();
+/** @type {Map<string, Promise<{ flags: Record<string, any>, etag: string | null, fetchedAt: number } | null>>} */
+const shortsVkeSnapshotInflight = new Map();
+/** @type {Map<string, number>} */
+const shortsVkeSnapshotUnsupported = new Map();
+/** @type {Map<string, number>} */
+const shortsVkeErrorReportCooldown = new Map();
+
 export function resetShortsPrimaryBreaker() {
   shortsPrimaryBreaker.failures = 0;
   shortsPrimaryBreaker.openUntil = 0;
@@ -1705,6 +1715,10 @@ export function resetShortsPrimaryBreaker() {
 export function resetShortsVkeFlagCache() {
   shortsVkeFlagCache.clear();
   shortsVkeFlagInflight.clear();
+  shortsVkeSnapshotCache.clear();
+  shortsVkeSnapshotInflight.clear();
+  shortsVkeSnapshotUnsupported.clear();
+  shortsVkeErrorReportCooldown.clear();
 }
 
 export function getShortsPrimaryBreakerState(now = Date.now()) {
@@ -1814,18 +1828,244 @@ export function extractShortsVkeFlaggrContext(request) {
 }
 
 /**
+ * Deterministic 0..99 bucket hash (FNV-1a 32-bit) for local percentage rollouts.
+ */
+function rolloutBucket(seed) {
+  let h = 0x811c9dc5;
+  const s = String(seed || "");
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0) % 100;
+}
+
+function matchTargetingCondition(cond, evalCtx) {
+  if (!cond || typeof cond.property !== "string") return false;
+  const actual = evalCtx[cond.property];
+  if (actual === undefined || actual === null) return false;
+  const actualStr = String(actual);
+  const target = cond.value;
+  switch (cond.operator) {
+    case "equals":
+      return actualStr === String(target);
+    case "not_equals":
+      return actualStr !== String(target);
+    case "in":
+      return Array.isArray(target) && target.some((v) => String(v) === actualStr);
+    case "not_in":
+      return Array.isArray(target) && !target.some((v) => String(v) === actualStr);
+    case "contains":
+      return actualStr.includes(String(target));
+    case "starts_with":
+      return actualStr.startsWith(String(target));
+    case "ends_with":
+      return actualStr.endsWith(String(target));
+    default:
+      return false;
+  }
+}
+
+/**
+ * Evaluate a boolean Flaggr snapshot entry locally in <0.1ms (zero network RTT):
+ *   1. Disabled flag -> defaultValue (or false)
+ *   2. Per-user overrides (highest priority first) matching targetingKey/userId/email/canaryTarget
+ *   3. Targeting rules (conditions + optional rolloutPercentage)
+ *   4. Default value
+ */
+export function evaluateFlaggrBooleanLocally(flag, evalCtx, fallback = false) {
+  if (!flag || typeof flag !== "object") return fallback;
+  const defaultVal = typeof flag.defaultValue === "boolean" ? flag.defaultValue : fallback;
+  if (flag.enabled === false) return defaultVal;
+
+  const ids = new Set(
+    [evalCtx.targetingKey, evalCtx.userId, evalCtx.email, evalCtx.canaryTarget]
+      .filter((v) => typeof v === "string" && v.length > 0)
+  );
+
+  if (Array.isArray(flag.overrides) && flag.overrides.length > 0 && ids.size > 0) {
+    const sorted = flag.overrides
+      .slice()
+      .sort((a, b) => (Number(b && b.priority) || 0) - (Number(a && a.priority) || 0));
+    for (const ov of sorted) {
+      if (!ov || !Array.isArray(ov.identifiers)) continue;
+      if (ov.identifiers.some((id) => ids.has(String(id)))) {
+        if (typeof ov.value === "boolean") return ov.value;
+      }
+    }
+  }
+
+  if (Array.isArray(flag.targeting)) {
+    for (const rule of flag.targeting) {
+      if (!rule || typeof rule !== "object") continue;
+      const conds = Array.isArray(rule.conditions) ? rule.conditions : [];
+      const op = rule.conditionOperator === "or" ? "or" : "and";
+      const matched = conds.length === 0
+        ? true
+        : op === "or"
+          ? conds.some((c) => matchTargetingCondition(c, evalCtx))
+          : conds.every((c) => matchTargetingCondition(c, evalCtx));
+      if (!matched) continue;
+      if (typeof rule.rolloutPercentage === "number" && rule.rolloutPercentage < 100) {
+        if (rule.rolloutPercentage <= 0) continue;
+        const bucket = rolloutBucket(`${flag.key}:${evalCtx.targetingKey || ""}`);
+        if (bucket >= rule.rolloutPercentage) continue;
+      }
+      if (typeof rule.value === "boolean") return rule.value;
+    }
+  }
+
+  return defaultVal;
+}
+
+async function fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlMs, now, ctx) {
+  const snapKey = `${apiUrl}|${serviceId}|${environment}`;
+  const unsupportedAt = shortsVkeSnapshotUnsupported.get(snapKey);
+  if (unsupportedAt && (now - unsupportedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS) {
+    return null;
+  }
+
+  const l1 = shortsVkeSnapshotCache.get(snapKey);
+  if (l1 && (now - l1.fetchedAt) < ttlMs) {
+    return l1;
+  }
+
+  // L2: Cloudflare PoP-shared Cache API (shared across all isolates in the PoP)
+  const popCache = typeof caches !== "undefined" && caches && caches.default ? caches.default : null;
+  const popCacheUrl = `https://flaggr-snapshot.internal/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`;
+  let cachedEntry = l1 || null;
+  if (!cachedEntry && popCache) {
+    try {
+      const popResp = await popCache.match(popCacheUrl);
+      if (popResp) {
+        const parsed = await popResp.json();
+        if (parsed && parsed.flags && typeof parsed.fetchedAt === "number") {
+          cachedEntry = parsed;
+          shortsVkeSnapshotCache.set(snapKey, parsed);
+          if ((now - parsed.fetchedAt) < ttlMs) {
+            return parsed;
+          }
+        }
+      }
+    } catch (_) {
+      // Cache API unavailable or corrupt; continue to network fetch.
+    }
+  }
+
+  let flight = shortsVkeSnapshotInflight.get(snapKey);
+  if (!flight) {
+    const timeoutMs = Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS) > 0
+      ? Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS)
+      : SHORTS_VKE_FLAGGR_TIMEOUT_MS;
+    const headers = {
+      "Authorization": `Bearer ${env.FLAGGR_API_KEY.trim()}`,
+      "Accept": "application/json",
+    };
+    if (cachedEntry && cachedEntry.etag) {
+      headers["If-None-Match"] = cachedEntry.etag;
+    }
+    const url = `${apiUrl}/api/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`;
+
+    flight = (async () => {
+      try {
+        const resp = await fetch(url, {
+          method: "GET",
+          headers,
+          signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+            ? AbortSignal.timeout(timeoutMs)
+            : undefined,
+        });
+        if (resp.status === 404 || resp.status === 405) {
+          shortsVkeSnapshotUnsupported.set(snapKey, Date.now());
+          return null;
+        }
+        if (resp.status === 304 && cachedEntry) {
+          const refreshed = { ...cachedEntry, fetchedAt: Date.now() };
+          shortsVkeSnapshotCache.set(snapKey, refreshed);
+          if (popCache) {
+            safeWaitUntil(
+              ctx,
+              popCache.put(
+                popCacheUrl,
+                new Response(JSON.stringify(refreshed), {
+                  headers: {
+                    "Content-Type": "application/json",
+                    "Cache-Control": `public, max-age=${Math.max(30, Math.round(SHORTS_VKE_FLAGGR_MAX_STALE_MS / 1000))}`,
+                  },
+                })
+              )
+            );
+          }
+          return refreshed;
+        }
+        if (!resp.ok) return null;
+        const data = await resp.json();
+        if (!data || !Array.isArray(data.flags)) {
+          shortsVkeSnapshotUnsupported.set(snapKey, Date.now());
+          return null;
+        }
+        const byKey = {};
+        for (const f of data.flags) {
+          if (f && typeof f.key === "string") byKey[f.key] = f;
+        }
+        const entry = {
+          flags: byKey,
+          etag: resp.headers && typeof resp.headers.get === "function" ? resp.headers.get("etag") : null,
+          fetchedAt: Date.now(),
+        };
+        shortsVkeSnapshotCache.set(snapKey, entry);
+        if (popCache) {
+          safeWaitUntil(
+            ctx,
+            popCache.put(
+              popCacheUrl,
+              new Response(JSON.stringify(entry), {
+                headers: {
+                  "Content-Type": "application/json",
+                  "Cache-Control": `public, max-age=${Math.max(30, Math.round(SHORTS_VKE_FLAGGR_MAX_STALE_MS / 1000))}`,
+                },
+              })
+            )
+          );
+        }
+        return entry;
+      } catch (_) {
+        return null;
+      } finally {
+        shortsVkeSnapshotInflight.delete(snapKey);
+      }
+    })();
+    shortsVkeSnapshotInflight.set(snapKey, flight);
+  }
+
+  if (
+    cachedEntry &&
+    (now - cachedEntry.fetchedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS &&
+    ctx &&
+    typeof ctx.waitUntil === "function"
+  ) {
+    safeWaitUntil(ctx, flight);
+    return cachedEntry;
+  }
+
+  const loaded = await flight;
+  if (loaded) return loaded;
+  if (cachedEntry && (Date.now() - cachedEntry.fetchedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS) {
+    return cachedEntry;
+  }
+  return null;
+}
+
+/**
  * Resolve whether Omega VKE primary routing is active for this request.
  *
- * When Flaggr bindings (FLAGGR_API_KEY + FLAGGR_SERVICE_ID) are present,
- * evaluates the boolean flag `shorts-api-vke-primary` (overridable via
- * SHORTS_VKE_FLAGGR_KEY) using a bounded per-target 15s TTL cache with
- * single-flight coalescing and a tight 300ms timeout. Supports per-user
- * targeting (JWT `userId`/`email`), canary header targeting
- * (`X-Shorted-Vke-Target`), per-colo targeting, and global instant kill switch
- * within 15s with no Terraform apply.
+ * Primary path: loads the Flaggr service snapshot (`GET /api/sdk/v1/flags`)
+ * cached in L1 isolate memory + L2 Cloudflare PoP Cache API (`caches.default`)
+ * with 30s SWR and evaluates `shorts-api-vke-primary` locally in <0.1ms for
+ * all users (zero per-user round trips).
  *
- * Fail-safe: any Flaggr error or timeout falls back to the last known value
- * (up to 5m stale) or the static SHORTS_VKE_PRIMARY_ENABLED binding.
+ * Fallback path: if `/api/sdk/v1/flags` is unavailable, gracefully falls back
+ * to `POST /api/flags/evaluate` with per-target SWR caching, then static default.
  */
 export async function resolveShortsVkePrimaryEnabled(env, request = null, now = Date.now(), ctx = null) {
   if (!isShortsVkePrimaryConfigured(env)) return false;
@@ -1836,7 +2076,18 @@ export async function resolveShortsVkePrimaryEnabled(env, request = null, now = 
     ? Number(env.SHORTS_VKE_FLAGGR_TTL_MS)
     : SHORTS_VKE_FLAGGR_TTL_MS;
 
+  const apiUrl = String(env.FLAGGR_API_URL || SHORTS_VKE_FLAGGR_DEFAULT_URL).trim().replace(/\/+$/, "");
+  const flagKey = String(env.SHORTS_VKE_FLAGGR_KEY || SHORTS_VKE_FLAGGR_DEFAULT_KEY).trim();
+  const serviceId = env.FLAGGR_SERVICE_ID.trim();
+  const environment = String(env.FLAGGR_ENVIRONMENT || "production").trim();
   const evalCtx = extractShortsVkeFlaggrContext(request);
+
+  // Fast path: local evaluation against PoP-cached Flaggr edge snapshot (<0.1ms).
+  const snapshot = await fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlMs, now, ctx);
+  if (snapshot && snapshot.flags && Object.prototype.hasOwnProperty.call(snapshot.flags, flagKey)) {
+    return evaluateFlaggrBooleanLocally(snapshot.flags[flagKey], evalCtx, staticDefault);
+  }
+
   const cacheKey = `${evalCtx.targetingKey}|${evalCtx.email || ""}|${evalCtx.colo || ""}`;
 
   const cached = shortsVkeFlagCache.get(cacheKey);
@@ -1846,16 +2097,13 @@ export async function resolveShortsVkePrimaryEnabled(env, request = null, now = 
 
   let flight = shortsVkeFlagInflight.get(cacheKey);
   if (!flight) {
-    const apiUrl = String(env.FLAGGR_API_URL || SHORTS_VKE_FLAGGR_DEFAULT_URL).trim().replace(/\/+$/, "");
-    const flagKey = String(env.SHORTS_VKE_FLAGGR_KEY || SHORTS_VKE_FLAGGR_DEFAULT_KEY).trim();
-    const environment = String(env.FLAGGR_ENVIRONMENT || "production").trim();
     const timeoutMs = Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS) > 0
       ? Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS)
       : SHORTS_VKE_FLAGGR_TIMEOUT_MS;
 
     const body = JSON.stringify({
       flagKey,
-      serviceId: env.FLAGGR_SERVICE_ID.trim(),
+      serviceId,
       environment,
       defaultValue: staticDefault,
       context: evalCtx,
@@ -1988,7 +2236,61 @@ function withOriginHeaders(resp, originTag, failoverReason = "") {
   return out;
 }
 
-function recordOriginFailover(request, env, options) {
+function reportFlaggrVkeFailure(request, env, meta, options) {
+  try {
+    if (!isShortsVkeFlaggrConfigured(env)) return;
+    const reason = options.reason || "unknown";
+    const route = options.path || (request ? new URL(request.url).pathname : "/");
+    const dedupeKey = `${reason}|${route}`;
+    const now = Date.now();
+    const lastSent = shortsVkeErrorReportCooldown.get(dedupeKey) || 0;
+    if ((now - lastSent) < SHORTS_VKE_FLAGGR_ERROR_COOLDOWN_MS) return;
+    shortsVkeErrorReportCooldown.set(dedupeKey, now);
+
+    const apiUrl = String(env.FLAGGR_API_URL || SHORTS_VKE_FLAGGR_DEFAULT_URL).trim().replace(/\/+$/, "");
+    const flagKey = String(env.SHORTS_VKE_FLAGGR_KEY || SHORTS_VKE_FLAGGR_DEFAULT_KEY).trim();
+    const environment = String(env.FLAGGR_ENVIRONMENT || "production").trim();
+    const colo = (request && request.cf && typeof request.cf.colo === "string") ? request.cf.colo : undefined;
+    const method = (request && request.method) || "GET";
+
+    const payload = {
+      serviceId: env.FLAGGR_SERVICE_ID.trim(),
+      environment,
+      flagKey,
+      variant: "true",
+      name: options.name || (options.breakerOpen ? "VkeCircuitOpen" : "VkeOriginFailover"),
+      message: options.message || `VKE primary failure (${reason})`,
+      route,
+      method,
+      statusCode: options.status > 0 ? options.status : undefined,
+      durationMs: Math.max(0, Math.round(options.durationMs || 0)),
+      data: {
+        reason,
+        colo,
+        idempotent: Boolean(options.idempotent),
+        breakerOpen: Boolean(options.breakerOpen),
+        origin: "shorts-vke",
+      },
+    };
+
+    const task = fetch(`${apiUrl}/api/sdk/v1/errors`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${env.FLAGGR_API_KEY.trim()}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    }).catch(() => {});
+
+    if (meta && meta.ctx && typeof meta.ctx.waitUntil === "function") {
+      safeWaitUntil(meta.ctx, task);
+    }
+  } catch (_) {
+    // Flag error reporting must never affect request handling.
+  }
+}
+
+function recordOriginFailover(request, env, options, meta = null) {
   try {
     const ctx = eventContext(request, options.path);
     emitEdgeEvent({
@@ -2003,6 +2305,7 @@ function recordOriginFailover(request, env, options) {
       ...ctx,
       sample_rate: 1,
     });
+    reportFlaggrVkeFailure(request, env, meta, options);
   } catch (_) {
     // Observability must never affect request handling.
   }
@@ -2065,7 +2368,7 @@ async function fetchShortsWithVkeFailover(env, request, fallbackUrl, init, meta 
       idempotent,
       breakerOpen: true,
       durationMs: 0,
-    });
+    }, meta);
     const fbResp = await fetchSingleOrigin(env, request, "shorts", fallbackUrl, buildFallbackInit(), meta);
     return withOriginHeaders(fbResp, "cloudrun-circuit-open", "circuit-open");
   }
@@ -2102,6 +2405,16 @@ async function fetchShortsWithVkeFailover(env, request, fallbackUrl, init, meta 
           durationMs: Date.now() - started,
           retried: meta.retried,
         });
+        reportFlaggrVkeFailure(request, env, meta, {
+          path: meta.path,
+          name: "VkeOriginAppError",
+          reason: `app-status-${primaryResp.status}`,
+          message: `VKE origin returned HTTP ${primaryResp.status}`,
+          status: primaryResp.status,
+          idempotent,
+          breakerOpen: false,
+          durationMs: Date.now() - started,
+        });
       }
       return withOriginHeaders(primaryResp, "vke");
     }
@@ -2122,7 +2435,7 @@ async function fetchShortsWithVkeFailover(env, request, fallbackUrl, init, meta 
       idempotent,
       breakerOpen: shortsPrimaryBreaker.openUntil > Date.now(),
       durationMs: Date.now() - started,
-    });
+    }, meta);
     try {
       if (primaryResp.body && typeof primaryResp.body.cancel === "function") {
         primaryResp.body.cancel().catch(() => {});
@@ -2159,7 +2472,7 @@ async function fetchShortsWithVkeFailover(env, request, fallbackUrl, init, meta 
       idempotent,
       breakerOpen: shortsPrimaryBreaker.openUntil > Date.now(),
       durationMs: Date.now() - started,
-    });
+    }, meta);
     const fbResp = await fetchSingleOrigin(
       env,
       request,
