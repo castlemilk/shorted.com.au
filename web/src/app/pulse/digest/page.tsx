@@ -18,6 +18,8 @@ import { BattlegroundView } from "~/gen/shorts/v1alpha1/market_pb";
 import { toBattlegroundRows } from "~/app/battlegrounds/types";
 import { getIndustryData } from "~/app/actions/industry/getIndustryData";
 import { buildPulseDigest } from "~/@/lib/pulse/digest";
+import { fetchCapitalRaisingsFeed, fetchSqueezeRadarFeed } from "~/server/radars";
+import { safeExternalHref } from "@/lib/safe-external-href";
 import { cn } from "~/@/lib/utils";
 import { CopyDigestButton } from "./copy-digest-button";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
@@ -73,11 +75,15 @@ function squeezeTicks(score: number): number {
 }
 
 export default async function PulseDigestPage() {
-  const [topData, battlegroundsResp, industries] = await Promise.all([
+  const [topData, battlegroundsResp, industries, squeezeFeed, raisingsFeed] = await Promise.all([
     getTopPageData("3m", 100).catch(() => null),
     getBattlegrounds(BattlegroundView.SQUEEZE, 10, 0).catch(() => null),
     getIndustryData().catch(() => []),
+    fetchSqueezeRadarFeed({ minShortPct: 2, limit: 5 }).catch(() => null),
+    fetchCapitalRaisingsFeed({ days: 14, limit: 5 }).catch(() => null),
   ]);
+  const squeezeTop = squeezeFeed?.ok ? squeezeFeed.items.slice(0, 5) : [];
+  const raisingsTop = raisingsFeed?.ok ? raisingsFeed.items.slice(0, 5) : [];
 
   const battlegrounds = (
     battlegroundsResp ? toBattlegroundRows(battlegroundsResp.stocks) : []
@@ -551,6 +557,102 @@ export default async function PulseDigestPage() {
             ))}
           </div>
         </section>
+
+        {(squeezeTop.length > 0 || raisingsTop.length > 0) && (
+          <section className="grid gap-4 md:grid-cols-2">
+            {squeezeTop.length > 0 && (
+              <div className="rounded-lg border border-border bg-card p-4 space-y-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="font-serif text-base font-semibold text-foreground">
+                    Days-to-Cover Squeeze Watch
+                  </h2>
+                  <Link
+                    href="/squeeze-radar"
+                    prefetch={false}
+                    className="font-mono text-[11px] text-primary hover:underline"
+                  >
+                    Full radar →
+                  </Link>
+                </div>
+                <ul className="divide-y divide-border/60 text-xs">
+                  {squeezeTop.map((row) => (
+                    <li key={row.stockCode} className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
+                      <div className="min-w-0">
+                        <Link
+                          href={`/shorts/${row.stockCode}`}
+                          prefetch={false}
+                          className="font-mono font-semibold text-primary hover:underline"
+                        >
+                          {row.stockCode}
+                        </Link>
+                        <span className="ml-2 text-muted-foreground truncate">
+                          {row.companyName}
+                        </span>
+                      </div>
+                      <span className="shrink-0 font-mono tabular-nums text-foreground">
+                        {row.daysToCover !== null ? `${row.daysToCover.toFixed(1)}d DTC` : "—"} ·{" "}
+                        {row.shortPercent.toFixed(1)}%
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {raisingsTop.length > 0 && (
+              <div className="rounded-lg border border-border bg-card p-4 space-y-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="font-serif text-base font-semibold text-foreground">
+                    Recent ASX Capital Raisings
+                  </h2>
+                  <Link
+                    href="/capital-raisings"
+                    prefetch={false}
+                    className="font-mono text-[11px] text-primary hover:underline"
+                  >
+                    All raisings →
+                  </Link>
+                </div>
+                <ul className="divide-y divide-border/60 text-xs">
+                  {raisingsTop.map((row, idx) => {
+                    const href = safeExternalHref(row.sourceUrl);
+                    return (
+                      <li key={`${row.stockCode}-${row.announcementDate}-${idx}`} className="py-2 first:pt-0 last:pb-0 space-y-0.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <Link
+                            href={`/shorts/${row.stockCode}`}
+                            prefetch={false}
+                            className="font-mono font-semibold text-primary hover:underline"
+                          >
+                            {row.stockCode}
+                          </Link>
+                          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                            {row.announcementDate}
+                            {row.shortPercent !== null ? ` · ${row.shortPercent.toFixed(1)}% short` : ""}
+                          </span>
+                        </div>
+                        {href ? (
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block text-[11px] text-muted-foreground hover:text-foreground hover:underline line-clamp-1"
+                          >
+                            {row.headline} ↗
+                          </a>
+                        ) : (
+                          <p className="text-[11px] text-muted-foreground line-clamp-1">
+                            {row.headline}
+                          </p>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </section>
+        )}
 
         <DigestSubscribeStrip context="digest" />
 

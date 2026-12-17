@@ -19,7 +19,9 @@ import { buildReport, type JournalismReport } from "./journalism.js";
 
 export type AgendaAngle =
   | "regulatory_trigger"
+  | "capital_raising"
   | "leadership_change"
+  | "cash_runway_pressure"
   | "earnings_event"
   | "capitulation"
   | "squeeze_setup"
@@ -44,14 +46,46 @@ export interface AgendaCandidate {
 
 // Keyword patterns for each angle.
 const REGULATORY_KEYWORDS = /\b(asic|investigation|probe|lawsuit|settle|fine|class action|regulator|court|ruling|allegation|breach|infringe)\b/i;
+const CAPITAL_RAISING_KEYWORDS = /\b(placement|share purchase plan|spp|entitlement offer|rights issue|proposed issue of securities|appendix\s*3b|capital raising|equity raising)\b/i;
+const CASH_RUNWAY_KEYWORDS = /\b(appendix\s*4c|appendix\s*5b|quarters of funding|cash runway|cash burn|going concern)\b/i;
 const LEADERSHIP_KEYWORDS = /\b(ceo|chief executive|chairman|cfo|chief financial officer|steps down|departs|resign|appoint|new (?:ceo|chairman|cfo))\b/i;
 const EARNINGS_KEYWORDS = /\b(earnings|q[1-4]|quarterly|revenue|results|interim|full[-\s]year|guidance|profit|loss|ebitda)\b/i;
 
+const TRUSTED_SOURCE_RANK: Record<string, number> = {
+  asx: 5,
+  afr: 5,
+  abc: 4,
+  smh: 4,
+  theage: 4,
+  stockhead: 3,
+  livewire: 3,
+  businessnews: 3,
+  marketindex: 2,
+  smallcaps: 2,
+  sharecafe: 2,
+  motleyfool: 1,
+  googlenews: 0,
+};
+
+function sourceQualityRank(source: string, url: string): number {
+  const base = TRUSTED_SOURCE_RANK[source.trim().toLowerCase()] ?? 1;
+  const isGoogleRedirect = url.includes("news.google.com");
+  return isGoogleRedirect ? Math.min(base, 0) : base + 2;
+}
+
 function classifyByKeywords(
   text: string,
-): { regulatory: boolean; leadership: boolean; earnings: boolean } {
+): {
+  regulatory: boolean;
+  capitalRaising: boolean;
+  cashRunway: boolean;
+  leadership: boolean;
+  earnings: boolean;
+} {
   return {
     regulatory: REGULATORY_KEYWORDS.test(text),
+    capitalRaising: CAPITAL_RAISING_KEYWORDS.test(text),
+    cashRunway: CASH_RUNWAY_KEYWORDS.test(text),
     leadership: LEADERSHIP_KEYWORDS.test(text),
     earnings: EARNINGS_KEYWORDS.test(text),
   };
@@ -74,12 +108,16 @@ function scoreCandidate(report: JournalismReport): ScoringResult {
 
   // --- 1. Hard-news triggers from headlines (high weight) ---
   let regulatory = false;
+  let capitalRaising = false;
+  let cashRunway = false;
   let leadership = false;
   let earnings = false;
   const recentNews = report.bundle.news.slice(0, 30);
   for (const a of recentNews) {
     const k = classifyByKeywords(`${a.headline} ${a.summary ?? ""}`);
     if (k.regulatory) regulatory = true;
+    if (k.capitalRaising) capitalRaising = true;
+    if (k.cashRunway) cashRunway = true;
     if (k.leadership) leadership = true;
     if (k.earnings) earnings = true;
   }
@@ -88,6 +126,18 @@ function scoreCandidate(report: JournalismReport): ScoringResult {
     triggered.push("regulatory");
     candidateAngles.push("regulatory_trigger");
     rationale.push("recent news contains regulatory/investigation keywords");
+  }
+  if (capitalRaising) {
+    score += 22;
+    triggered.push("capital_raising");
+    candidateAngles.push("capital_raising");
+    rationale.push("recent ASX/news headlines flag capital raising or dilution activity");
+  }
+  if (cashRunway) {
+    score += 16;
+    triggered.push("cash_runway_pressure");
+    candidateAngles.push("cash_runway_pressure");
+    rationale.push("recent quarterly cash-flow / runway disclosure");
   }
   if (leadership) {
     score += 20;
@@ -196,7 +246,9 @@ function scoreCandidate(report: JournalismReport): ScoringResult {
   // pattern beats anomaly beats density.
   const angleOrder: AgendaAngle[] = [
     "regulatory_trigger",
+    "capital_raising",
     "leadership_change",
+    "cash_runway_pressure",
     "earnings_event",
     "capitulation",
     "squeeze_setup",
@@ -214,8 +266,14 @@ function scoreCandidate(report: JournalismReport): ScoringResult {
     }
   }
 
-  const keyEvents = report.bundle.news
+  const keyEvents = [...report.bundle.news]
     .filter((a) => a.isPriceSensitive || (a.sentiment && a.sentiment !== "neutral"))
+    .sort((a, b) => {
+      const rankDiff =
+        sourceQualityRank(b.source, b.url) - sourceQualityRank(a.source, a.url);
+      if (rankDiff !== 0) return rankDiff;
+      return b.publishedAt.localeCompare(a.publishedAt);
+    })
     .slice(0, 5)
     .map((a) => ({
       date: a.publishedAt.slice(0, 10),

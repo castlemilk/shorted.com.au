@@ -16,11 +16,11 @@ import { safeLinkHref } from "~/@/lib/safe-external-href";
 export function TakeLink({ href, children }: { href?: string; children?: ReactNode }) {
   const safe = safeLinkHref(href);
   if (!safe) return <>{children}</>;
+  const isExternal = /^https?:\/\//i.test(safe);
   return (
     <a
       href={safe}
-      target="_blank"
-      rel="noopener noreferrer"
+      {...(isExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}
       className="text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
     >
       {children}

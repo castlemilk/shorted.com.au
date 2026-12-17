@@ -156,33 +156,46 @@ func ResolveGoogleNews(ctx context.Context, db *pgxpool.Pool, opts ResolveGoogle
 					}
 				}
 
-				if img == "" {
+				// Even when no og:image was found, still persist the canonical
+				// publisher URL when UpdateURL is enabled so opaque
+				// news.google.com redirect links are replaced by direct sources.
+				if img == "" && (!opts.UpdateURL || resolvedURL == c.url) {
 					continue
 				}
 
 				if opts.DryRun {
 					log.Printf("  [%d/%d] %s -> %s (img=%s)", p, len(candidates), c.url, resolvedURL, img)
-					mu.Lock()
-					withImage++
-					mu.Unlock()
+					if img != "" {
+						mu.Lock()
+						withImage++
+						mu.Unlock()
+					}
 					continue
 				}
 
 				updateCtx, updateCancel := context.WithTimeout(ctx, 5*time.Second)
 				var qErr error
-				if opts.UpdateURL {
+				switch {
+				case img != "" && opts.UpdateURL:
 					_, qErr = db.Exec(updateCtx,
 						`UPDATE news_articles
 						 SET image_url = $1, image_pulled_at = NOW(), url = $2
 						 WHERE id = $3 AND image_url IS NULL`,
 						img, resolvedURL, c.id,
 					)
-				} else {
+				case img != "":
 					_, qErr = db.Exec(updateCtx,
 						`UPDATE news_articles
 						 SET image_url = $1, image_pulled_at = NOW()
 						 WHERE id = $2 AND image_url IS NULL`,
 						img, c.id,
+					)
+				default:
+					_, qErr = db.Exec(updateCtx,
+						`UPDATE news_articles
+						 SET url = $1
+						 WHERE id = $2 AND url LIKE '%news.google.com%'`,
+						resolvedURL, c.id,
 					)
 				}
 				updateCancel()

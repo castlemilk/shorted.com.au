@@ -5,9 +5,28 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// genericFirstWordAliases are common English / market descriptors that appear
+// as the first word of many ASX company names and would falsely tag unrelated
+// headlines if indexed as standalone aliases.
+var genericFirstWordAliases = map[string]bool{
+	"american": true, "asset": true, "australia": true, "australian": true,
+	"bank": true, "capital": true, "clean": true, "company": true, "copper": true,
+	"corp": true, "digital": true, "eastern": true, "energy": true, "enterprises": true,
+	"financial": true, "first": true, "future": true, "global": true, "gold": true,
+	"green": true, "group": true, "health": true, "holdings": true, "industries": true,
+	"international": true, "investments": true, "limited": true, "lithium": true,
+	"medical": true, "metals": true, "minerals": true, "mining": true, "national": true,
+	"northern": true, "pacific": true, "partners": true, "property": true, "resources": true,
+	"services": true, "silver": true, "smart": true, "solutions": true, "southern": true,
+	"systems": true, "technologies": true, "united": true, "ventures": true, "wealth": true,
+	"western": true,
+}
 
 // StockMatcher matches headline text to ASX stock codes
 type StockMatcher struct {
@@ -74,10 +93,14 @@ func NewStockMatcher(ctx context.Context, db *pgxpool.Pool) (*StockMatcher, erro
 			// Index by full name
 			aliases[strings.ToLower(name)] = code
 
-			// Index by first word of company name (e.g., "Commonwealth" -> CBA)
+			// Index by first word of company name (e.g., "Commonwealth" -> CBA),
+			// skipping generic market/geographic descriptors that collide widely.
 			words := strings.Fields(name)
 			if len(words) > 0 && len(words[0]) > 3 {
-				aliases[strings.ToLower(words[0])] = code
+				first := strings.ToLower(words[0])
+				if !genericFirstWordAliases[first] {
+					aliases[first] = code
+				}
 			}
 		}
 	}
@@ -138,19 +161,38 @@ func (m *StockMatcher) Match(headline string) string {
 		}
 	}
 
-	// Look for the longest alias anywhere, taking the earliest on equal length.
+	// Look for the longest word-bounded alias anywhere, taking the earliest on
+	// equal length so substrings like "stone" never falsely match "cornerstone".
 	if len(m.byPrefix) == 0 {
 		return ""
 	}
 	lowerHeadline := strings.ToLower(headline)
 	var best stockAlias
 	for i := 0; i+m.prefixBytes <= len(lowerHeadline); i++ {
+		if i > 0 {
+			prevRune, _ := utf8.DecodeLastRuneInString(lowerHeadline[:i])
+			if isAliasWordRune(prevRune) {
+				continue
+			}
+		}
 		rest := lowerHeadline[i:]
 		for _, alias := range m.byPrefix[rest[:m.prefixBytes]] {
-			if len(alias.name) > len(best.name) && strings.HasPrefix(rest, alias.name) {
-				best = alias
+			if len(alias.name) <= len(best.name) || !strings.HasPrefix(rest, alias.name) {
+				continue
 			}
+			end := i + len(alias.name)
+			if end < len(lowerHeadline) {
+				nextRune, _ := utf8.DecodeRuneInString(lowerHeadline[end:])
+				if isAliasWordRune(nextRune) {
+					continue
+				}
+			}
+			best = alias
 		}
 	}
 	return best.code
+}
+
+func isAliasWordRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
 }
