@@ -140,6 +140,13 @@ variable "flaggr_api_key_secret_name" {
   default     = ""
 }
 
+variable "flaggr_api_key" {
+  description = "Optional Flaggr project API token for Cloudflare edge Worker dynamic flag evaluation; empty disables edge Flaggr lookup."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
 variable "flaggr_service_id" {
   description = "Flaggr service id for the chat-model flag; empty until FLAGGR_SERVICE_ID is set"
   type        = string

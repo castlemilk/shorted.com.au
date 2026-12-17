@@ -168,10 +168,47 @@ async function prewarmAll(env, origins) {
   const results = [];
   results.cacheVersion = cacheVersion;
 
-  const useVkePrimary =
+  let useVkePrimary =
     String(env.SHORTS_VKE_PRIMARY_ENABLED || "").toLowerCase() === "true" &&
     typeof env.SHORTS_API_PRIMARY_ORIGIN === "string" &&
     env.SHORTS_API_PRIMARY_ORIGIN.trim().length > 0;
+  if (
+    typeof env.SHORTS_API_PRIMARY_ORIGIN === "string" &&
+    env.SHORTS_API_PRIMARY_ORIGIN.trim().length > 0 &&
+    typeof env.FLAGGR_API_KEY === "string" &&
+    env.FLAGGR_API_KEY.trim().length > 0 &&
+    typeof env.FLAGGR_SERVICE_ID === "string" &&
+    env.FLAGGR_SERVICE_ID.trim().length > 0
+  ) {
+    try {
+      const apiUrl = String(env.FLAGGR_API_URL || "https://flaggr.dev").trim().replace(/\/+$/, "");
+      const fResp = await fetch(`${apiUrl}/api/flags/evaluate`, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${env.FLAGGR_API_KEY.trim()}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          flagKey: String(env.SHORTS_VKE_FLAGGR_KEY || "shorts-api-vke-primary").trim(),
+          serviceId: env.FLAGGR_SERVICE_ID.trim(),
+          environment: String(env.FLAGGR_ENVIRONMENT || "production").trim(),
+          defaultValue: useVkePrimary,
+          context: { targetingKey: "edge-prewarm" },
+        }),
+        signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(1000)
+          : undefined,
+      });
+      if (fResp.ok) {
+        const fData = await fResp.json();
+        if (fData && typeof fData.value === "boolean") {
+          useVkePrimary = fData.value;
+        }
+      }
+    } catch (_) {
+      // Fail safe to static SHORTS_VKE_PRIMARY_ENABLED default.
+    }
+  }
   const vkePrimary = useVkePrimary ? env.SHORTS_API_PRIMARY_ORIGIN.trim().replace(/\/+$/, "") : "";
 
   for (const endpoint of PREWARM_ENDPOINTS) {

@@ -2052,10 +2052,15 @@ module "edge" {
 
   # Provision the Omega VKE Cloudflare Tunnel + Access service token ahead of cutover.
   # Keep vke_api_primary_enabled = false until VKE shorts-api + cloudflared are live
-  # and smoke-tested through origin-vke.shorted.com.au; flipping to true routes primary
-  # traffic to VKE with automatic Cloud Run (min_instances=0) failover.
+  # and smoke-tested through origin-vke.shorted.com.au. Once Flaggr (`shorts-api-vke-primary`)
+  # is configured, you can toggle VKE primary on/off at runtime in Flaggr within 15s
+  # with automatic Cloud Run (min_instances=0) failover.
   vke_api_tunnel_enabled  = true
   vke_api_primary_enabled = false
+  flaggr_api_key          = var.flaggr_api_key
+  flaggr_service_id       = var.flaggr_service_id
+  flaggr_environment      = "production"
+  vke_api_flaggr_key      = "shorts-api-vke-primary"
 }
 
 output "edge_url" {

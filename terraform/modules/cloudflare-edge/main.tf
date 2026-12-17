@@ -415,6 +415,32 @@ resource "cloudflare_workers_script" "edge_cache" {
       name = "VKE_ORIGIN_ACCESS_CLIENT_SECRET"
       text = cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_secret
     },
+    ] : [], (var.flaggr_api_key != "" && var.flaggr_service_id != "") ? [
+    {
+      type = "secret_text"
+      name = "FLAGGR_API_KEY"
+      text = var.flaggr_api_key
+    },
+    {
+      type = "plain_text"
+      name = "FLAGGR_SERVICE_ID"
+      text = var.flaggr_service_id
+    },
+    {
+      type = "plain_text"
+      name = "FLAGGR_ENVIRONMENT"
+      text = var.flaggr_environment
+    },
+    {
+      type = "plain_text"
+      name = "FLAGGR_API_URL"
+      text = var.flaggr_api_url
+    },
+    {
+      type = "plain_text"
+      name = "SHORTS_VKE_FLAGGR_KEY"
+      text = var.vke_api_flaggr_key
+    },
   ] : [])
   main_module = "worker.js"
 }
@@ -546,6 +572,32 @@ resource "cloudflare_workers_script" "prewarm" {
       type = "secret_text"
       name = "VKE_ORIGIN_ACCESS_CLIENT_SECRET"
       text = cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_secret
+    },
+    ] : [], (var.flaggr_api_key != "" && var.flaggr_service_id != "") ? [
+    {
+      type = "secret_text"
+      name = "FLAGGR_API_KEY"
+      text = var.flaggr_api_key
+    },
+    {
+      type = "plain_text"
+      name = "FLAGGR_SERVICE_ID"
+      text = var.flaggr_service_id
+    },
+    {
+      type = "plain_text"
+      name = "FLAGGR_ENVIRONMENT"
+      text = var.flaggr_environment
+    },
+    {
+      type = "plain_text"
+      name = "FLAGGR_API_URL"
+      text = var.flaggr_api_url
+    },
+    {
+      type = "plain_text"
+      name = "SHORTS_VKE_FLAGGR_KEY"
+      text = var.vke_api_flaggr_key
     },
   ] : [])
   main_module = "worker.js"
@@ -1516,7 +1568,7 @@ locals {
     " or ",
     [for ua in var.crawler_redirect_user_agents : format("http.user_agent contains %q", ua)],
   )
-  crawler_redirect_expression      = <<-EOT
+  crawler_redirect_expression = <<-EOT
     (http.host eq "shorted.com.au" or http.host eq "www.shorted.com.au")
     and (${local.crawler_redirect_agent_expression})
     and not (

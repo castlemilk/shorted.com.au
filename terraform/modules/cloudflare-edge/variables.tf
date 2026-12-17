@@ -920,3 +920,34 @@ variable "vke_api_service_url" {
   type        = string
   default     = "http://shorts-api.shorted-jobs.svc.cluster.local:9091"
 }
+
+variable "flaggr_api_key" {
+  description = "Optional Flaggr project API token (fgr_...) for runtime evaluation of vke_api_flaggr_key in the edge Worker. Empty disables dynamic Flaggr lookup."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "flaggr_service_id" {
+  description = "Optional Flaggr service ID for runtime feature flag evaluation in the edge Worker."
+  type        = string
+  default     = ""
+}
+
+variable "flaggr_environment" {
+  description = "Flaggr environment name passed during edge flag evaluation."
+  type        = string
+  default     = "production"
+}
+
+variable "flaggr_api_url" {
+  description = "Flaggr API base URL."
+  type        = string
+  default     = "https://flaggr.dev"
+}
+
+variable "vke_api_flaggr_key" {
+  description = "Boolean Flaggr flag key controlling Omega VKE primary routing for api.shorted.com.au (toggle off in Flaggr to shift back to Cloud Run within 15s)."
+  type        = string
+  default     = "shorts-api-vke-primary"
+}

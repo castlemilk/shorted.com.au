@@ -1676,6 +1676,11 @@ export const SHORTS_VKE_BREAKER_THRESHOLD = 3;
 export const SHORTS_VKE_BREAKER_COOLDOWN_MS = 30_000;
 export const SHORTS_VKE_READ_TIMEOUT_MS = 5_000;
 export const SHORTS_VKE_MUTATION_TIMEOUT_MS = 15_000;
+export const SHORTS_VKE_FLAGGR_DEFAULT_KEY = "shorts-api-vke-primary";
+export const SHORTS_VKE_FLAGGR_DEFAULT_URL = "https://flaggr.dev";
+export const SHORTS_VKE_FLAGGR_TTL_MS = 15_000;
+export const SHORTS_VKE_FLAGGR_MAX_STALE_MS = 300_000;
+export const SHORTS_VKE_FLAGGR_TIMEOUT_MS = 300;
 
 const PRE_DISPATCH_TUNNEL_STATUSES = new Set([521, 522, 523, 530]);
 const IDEMPOTENT_INFRA_STATUSES = new Set([502, 503, 504, 521, 522, 523, 524, 530]);
@@ -1685,9 +1690,23 @@ const shortsPrimaryBreaker = {
   openUntil: 0,
 };
 
+const shortsVkeFlagCache = {
+  hasValue: false,
+  value: false,
+  fetchedAt: 0,
+  inflight: null,
+};
+
 export function resetShortsPrimaryBreaker() {
   shortsPrimaryBreaker.failures = 0;
   shortsPrimaryBreaker.openUntil = 0;
+}
+
+export function resetShortsVkeFlagCache() {
+  shortsVkeFlagCache.hasValue = false;
+  shortsVkeFlagCache.value = false;
+  shortsVkeFlagCache.fetchedAt = 0;
+  shortsVkeFlagCache.inflight = null;
 }
 
 export function getShortsPrimaryBreakerState(now = Date.now()) {
@@ -1710,11 +1729,104 @@ function recordShortsPrimaryFailure(now = Date.now()) {
   }
 }
 
+export function isShortsVkePrimaryConfigured(env) {
+  const e = env || {};
+  return typeof e.SHORTS_API_PRIMARY_ORIGIN === "string" &&
+    e.SHORTS_API_PRIMARY_ORIGIN.trim().length > 0;
+}
+
 export function isShortsVkePrimaryEnabled(env) {
   const e = env || {};
   return String(e.SHORTS_VKE_PRIMARY_ENABLED || "").toLowerCase() === "true" &&
-    typeof e.SHORTS_API_PRIMARY_ORIGIN === "string" &&
-    e.SHORTS_API_PRIMARY_ORIGIN.trim().length > 0;
+    isShortsVkePrimaryConfigured(e);
+}
+
+export function isShortsVkeFlaggrConfigured(env) {
+  const e = env || {};
+  return typeof e.FLAGGR_API_KEY === "string" &&
+    e.FLAGGR_API_KEY.trim().length > 0 &&
+    typeof e.FLAGGR_SERVICE_ID === "string" &&
+    e.FLAGGR_SERVICE_ID.trim().length > 0;
+}
+
+/**
+ * Resolve whether Omega VKE primary routing is active for this request.
+ *
+ * When Flaggr bindings (FLAGGR_API_KEY + FLAGGR_SERVICE_ID) are present,
+ * evaluates the boolean flag `shorts-api-vke-primary` (overridable via
+ * SHORTS_VKE_FLAGGR_KEY) using an in-isolate 15s TTL cache with single-flight
+ * coalescing and a tight 300ms timeout. Flipping the flag off in Flaggr shifts
+ * all edge isolates back to Cloud Run within 15s with no Terraform apply.
+ *
+ * Fail-safe: any Flaggr error or timeout falls back to the last known value
+ * (up to 5m stale) or the static SHORTS_VKE_PRIMARY_ENABLED binding.
+ */
+export async function resolveShortsVkePrimaryEnabled(env, request = null, now = Date.now()) {
+  if (!isShortsVkePrimaryConfigured(env)) return false;
+  const staticDefault = isShortsVkePrimaryEnabled(env);
+  if (!isShortsVkeFlaggrConfigured(env)) return staticDefault;
+
+  const ttlMs = Number(env.SHORTS_VKE_FLAGGR_TTL_MS) > 0
+    ? Number(env.SHORTS_VKE_FLAGGR_TTL_MS)
+    : SHORTS_VKE_FLAGGR_TTL_MS;
+
+  if (shortsVkeFlagCache.hasValue && (now - shortsVkeFlagCache.fetchedAt) < ttlMs) {
+    return shortsVkeFlagCache.value;
+  }
+
+  if (!shortsVkeFlagCache.inflight) {
+    const apiUrl = String(env.FLAGGR_API_URL || SHORTS_VKE_FLAGGR_DEFAULT_URL).trim().replace(/\/+$/, "");
+    const flagKey = String(env.SHORTS_VKE_FLAGGR_KEY || SHORTS_VKE_FLAGGR_DEFAULT_KEY).trim();
+    const environment = String(env.FLAGGR_ENVIRONMENT || "production").trim();
+    const timeoutMs = Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS) > 0
+      ? Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS)
+      : SHORTS_VKE_FLAGGR_TIMEOUT_MS;
+    const colo = (request && request.cf && typeof request.cf.colo === "string") ? request.cf.colo : "";
+
+    const body = JSON.stringify({
+      flagKey,
+      serviceId: env.FLAGGR_SERVICE_ID.trim(),
+      environment,
+      defaultValue: staticDefault,
+      context: colo ? { targetingKey: colo, colo } : { targetingKey: "edge-worker" },
+    });
+
+    shortsVkeFlagCache.inflight = (async () => {
+      try {
+        const resp = await fetch(`${apiUrl}/api/flags/evaluate`, {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${env.FLAGGR_API_KEY.trim()}`,
+            "Content-Type": "application/json",
+          },
+          body,
+          signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+            ? AbortSignal.timeout(timeoutMs)
+            : undefined,
+        });
+        if (!resp.ok) return null;
+        const data = await resp.json();
+        if (data && typeof data.value === "boolean") {
+          shortsVkeFlagCache.hasValue = true;
+          shortsVkeFlagCache.value = data.value;
+          shortsVkeFlagCache.fetchedAt = Date.now();
+          return data.value;
+        }
+        return null;
+      } catch (_) {
+        return null;
+      } finally {
+        shortsVkeFlagCache.inflight = null;
+      }
+    })();
+  }
+
+  const evaluated = await shortsVkeFlagCache.inflight;
+  if (typeof evaluated === "boolean") return evaluated;
+  if (shortsVkeFlagCache.hasValue && (Date.now() - shortsVkeFlagCache.fetchedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS) {
+    return shortsVkeFlagCache.value;
+  }
+  return staticDefault;
 }
 
 export function isShortsReadIdempotent(method, path) {
@@ -1970,7 +2082,7 @@ async function fetchShortsWithVkeFailover(env, request, fallbackUrl, init, meta 
  */
 async function fetchOrigin(env, request, originUrl, init, meta = {}) {
   const origin = resolveOriginName(env, meta.originBase);
-  if (origin === "shorts" && isShortsVkePrimaryEnabled(env)) {
+  if (origin === "shorts" && await resolveShortsVkePrimaryEnabled(env, request)) {
     return fetchShortsWithVkeFailover(env, request, originUrl, init, meta);
   }
   return fetchSingleOrigin(env, request, origin, originUrl, init, meta);
