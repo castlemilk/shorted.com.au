@@ -66,21 +66,27 @@ func newSeedWithDependencies(ctx context.Context, request SelectionRequest, depe
 }
 
 type verifyDependencies struct {
-	openRoot    func() (*privatefs.Root, error)
-	openLedger  func(*privatefs.Root) (*ledger.DB, error)
-	closeRoot   func(*privatefs.Root) error
-	closeLedger func(*ledger.DB) error
-	newLock     func() archive.WriterExclusion
+	openRoot       func() (*privatefs.Root, error)
+	openLedger     func(*privatefs.Root) (*ledger.DB, error)
+	verifyReadOnly func(context.Context, archive.VerifyRequest) (archive.VerifyReport, error)
+	closeRoot      func(*privatefs.Root) error
+	closeLedger    func(*ledger.DB) error
+	newLock        func() archive.WriterExclusion
 }
 
-// NewVerify performs ordinary read-only verification, or constructs the writer
-// lock and read-write ledger only for an explicit finalization request.
+// NewVerify performs storage-inert ordinary verification, or constructs the
+// writer lock and existing read-write ledger only for explicit finalization.
 func NewVerify(ctx context.Context, request VerifyRequest) error {
-	return newVerifyWithDependencies(ctx, request, verifyDependencies{
-		openRoot:   privatefs.OpenLiveRoot,
-		openLedger: ledger.Open,
-		newLock:    func() archive.WriterExclusion { return browser.NewArchiveLock("") },
-	})
+	return newVerifyWithDependencies(ctx, request, productionVerifyDependencies())
+}
+
+func productionVerifyDependencies() verifyDependencies {
+	return verifyDependencies{
+		openRoot:       privatefs.OpenExistingRoot,
+		openLedger:     ledger.OpenExisting,
+		verifyReadOnly: archive.VerifyInert,
+		newLock:        func() archive.WriterExclusion { return browser.NewArchiveLock("") },
+	}
 }
 
 func newVerifyWithDependencies(ctx context.Context, request VerifyRequest, dependencies verifyDependencies) (resultErr error) {
@@ -100,7 +106,11 @@ func newVerifyWithDependencies(ctx context.Context, request VerifyRequest, depen
 		}
 	}()
 	if !request.Finalize {
-		_, err := archive.Verify(ctx, archive.VerifyRequest{
+		verify := dependencies.verifyReadOnly
+		if verify == nil {
+			verify = archive.VerifyInert
+		}
+		_, err := verify(ctx, archive.VerifyRequest{
 			Root: root, ExplorationID: request.ExplorationID, RunID: request.RunID, Mode: archive.VerifyMode(request.Mode),
 		})
 		return err

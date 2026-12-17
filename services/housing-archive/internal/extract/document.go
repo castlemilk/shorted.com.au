@@ -75,7 +75,7 @@ type documentCandidates struct {
 // ParseDetail performs fail-closed candidate selection before harvesting any
 // fields. In particular, a richer related listing cannot displace an exact one.
 func ParseDetail(target *proto.ArchiveTarget, observation *proto.FetchObservation, body []byte) (Detail, error) {
-	if err := validateExactIdentity(target, observation); err != nil {
+	if err := ValidateExactIdentity(target, observation); err != nil {
 		return Detail{}, err
 	}
 	candidate, err := selectDetailCandidate(body, target.GetSource(), target.GetListingId())

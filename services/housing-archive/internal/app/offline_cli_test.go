@@ -113,6 +113,9 @@ func TestConcreteCLISeedRunIDsPartialAndFinalVerification(t *testing.T) {
 	}
 
 	requireCLI(0, "seed", "--selection", selectionPath)
+	if err := db.Checkpoint(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	requireCLI(0, "verify", "--exploration-id", exploration.GetExplorationId(), "--mode", "partial")
 	firstOutput := requireCLI(0, "run", "--live", "--exploration-id", exploration.GetExplorationId(), "--target-id", "synthetic-rea-001")
 	secondOutput := requireCLI(0, "run", "--live", "--exploration-id", exploration.GetExplorationId(), "--target-id", "synthetic-domain-001")
@@ -132,8 +135,14 @@ func TestConcreteCLISeedRunIDsPartialAndFinalVerification(t *testing.T) {
 			t.Fatalf("status output %q lacks %q", statusOutput, expected)
 		}
 	}
+	if err := db.Checkpoint(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	requireCLI(0, "verify", "--exploration-id", exploration.GetExplorationId(), "--mode", "partial")
 	requireCLI(0, "verify", "--exploration-id", exploration.GetExplorationId(), "--run-id", secondRunID, "--mode", "final", "--finalize")
+	if err := db.Checkpoint(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	requireCLI(0, "verify", "--exploration-id", exploration.GetExplorationId(), "--run-id", secondRunID, "--mode", "final")
 	var finalizations int
 	if err := db.QueryRow(`SELECT count(*) FROM run_finalizations WHERE exploration_id = ? AND final_run_id = ?`,

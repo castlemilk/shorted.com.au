@@ -147,6 +147,19 @@ func (runner *Runner) execute(ctx context.Context, member targetMember, runID st
 	}
 	if observation.GetOutcome() == proto.FetchOutcome_FETCH_OUTCOME_DELISTED {
 		observation.DecodedSha256 = ""
+		if err := extract.ValidateExactIdentity(target, observation); err != nil {
+			class := fetch.ClassIdentityMismatch
+			observation.Outcome = proto.FetchOutcome_FETCH_OUTCOME_IDENTITY_MISMATCH
+			observation.BodyKind = proto.BodyKind_BODY_KIND_UNKNOWN
+			observation.ErrorClass = string(class)
+			if commitErr := ledger.CommitObservation(ctx, runner.DB, runID, owner, observation); commitErr != nil {
+				return Outcome{}, commitErr
+			}
+			if err := runner.after(CommitObservation); err != nil {
+				return Outcome{}, err
+			}
+			return Outcome{}, &attemptFailure{class: class, cause: err}
+		}
 		if err := ledger.CommitDelisted(ctx, runner.DB, member.explorationID, runID, owner, observation, runner.now().UnixMilli()); err != nil {
 			return Outcome{}, err
 		}

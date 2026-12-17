@@ -430,6 +430,85 @@ func TestRunnerRejectsNon2xxEvenWhenAdapterMarksSuccess(t *testing.T) {
 	}
 }
 
+func TestRunnerDelistingRequiresExactFinalURLIdentity(t *testing.T) {
+	for _, test := range []struct {
+		name            string
+		adapterOutcome  proto.FetchOutcome
+		status          int32
+		finalURL        string
+		wantDelisted    bool
+		wantStoredState string
+	}{
+		{
+			name: "valid adapter delisting", adapterOutcome: proto.FetchOutcome_FETCH_OUTCOME_DELISTED,
+			status: 404, wantDelisted: true, wantStoredState: "succeeded",
+		},
+		{
+			name: "redirected to another listing", adapterOutcome: proto.FetchOutcome_FETCH_OUTCOME_DELISTED,
+			status: 410, finalURL: "https://www.realestate.com.au/other-listing-999", wantStoredState: "failed",
+		},
+		{
+			name: "non-listing route", adapterOutcome: proto.FetchOutcome_FETCH_OUTCOME_DELISTED,
+			status: 404, finalURL: "https://www.realestate.com.au/sold", wantStoredState: "failed",
+		},
+		{
+			name: "adapter success with 404", adapterOutcome: proto.FetchOutcome_FETCH_OUTCOME_SUCCESS,
+			status: 404, wantDelisted: true, wantStoredState: "succeeded",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newArchiveFixture(t)
+			status := test.status
+			fixture.detail.Observation = proto.FetchObservation{
+				HttpStatus: &status,
+				Outcome:    test.adapterOutcome,
+				BodyKind:   proto.BodyKind_BODY_KIND_HTTP_ENTITY,
+			}
+			if test.finalURL != "" {
+				fixture.detail.Observation.FinalUrl = test.finalURL
+			}
+			outcome, err := fixture.run(testREATargetID, "run-delisted-identity-"+test.name)
+			var active int
+			if queryErr := fixture.db.QueryRow(`SELECT active FROM targets WHERE target_id = ?`, testREATargetID).Scan(&active); queryErr != nil {
+				t.Fatal(queryErr)
+			}
+			if test.wantDelisted {
+				if err != nil || outcome.ExitCode != 0 || outcome.Target.GetOutcome() != proto.FetchOutcome_FETCH_OUTCOME_DELISTED {
+					t.Fatalf("valid delisting = %+v, %v", outcome, err)
+				}
+				if active != 0 {
+					t.Fatal("valid delisting did not deactivate the exact target")
+				}
+			} else {
+				if err == nil || outcome.ExitCode == 0 || outcome.Class != fetch.ClassIdentityMismatch ||
+					outcome.Target.GetOutcome() != proto.FetchOutcome_FETCH_OUTCOME_IDENTITY_MISMATCH {
+					t.Fatalf("mismatched delisting = %+v, %v", outcome, err)
+				}
+				if active != 1 {
+					t.Fatal("mismatched delisting deactivated the seeded target")
+				}
+			}
+			if got := fixture.runState(t, "run-delisted-identity-"+test.name); got != test.wantStoredState {
+				t.Fatalf("run state = %q, want %q", got, test.wantStoredState)
+			}
+			var delistedObservations int
+			if err := fixture.db.QueryRow(`SELECT count(*) FROM fetch_observations WHERE outcome = 'delisted'`).Scan(&delistedObservations); err != nil {
+				t.Fatal(err)
+			}
+			wantDelistedObservations := 0
+			if test.wantDelisted {
+				wantDelistedObservations = 1
+			}
+			if delistedObservations != wantDelistedObservations {
+				t.Fatalf("delisted observations = %d, want %d", delistedObservations, wantDelistedObservations)
+			}
+			if got := fixture.count(`SELECT count(*) FROM artifacts`); got != 0 {
+				t.Fatalf("delisting identity test archived %d artifacts", got)
+			}
+		})
+	}
+}
+
 type archiveRoundTripFunc func(*http.Request) (*http.Response, error)
 
 func (roundTrip archiveRoundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {

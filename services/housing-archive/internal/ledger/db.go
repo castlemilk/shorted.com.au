@@ -48,12 +48,28 @@ type DB struct {
 // serialized with other ledger opens/closes, and the pinned root becomes process
 // cwd before SQLite starts. Relative native opens therefore remain in that
 // directory through root rename/replacement, including WAL and SHM operations.
-func Open(root *privatefs.Root) (_ *DB, resultErr error) {
+func Open(root *privatefs.Root) (*DB, error) {
+	return open(root, false)
+}
+
+// OpenExisting opens a read-write ledger only when its main file already
+// exists. It retains ordinary WAL/schema behavior but never creates a ledger.
+func OpenExisting(root *privatefs.Root) (*DB, error) {
+	return open(root, true)
+}
+
+func open(root *privatefs.Root, requireExisting bool) (_ *DB, resultErr error) {
 	rootDir, err := duplicateRoot(root)
 	if err != nil {
 		return nil, err
 	}
 	rootFD := int(rootDir.Fd())
+	if requireExisting {
+		if err := checkLedgerFiles(rootFD); err != nil {
+			_ = rootDir.Close()
+			return nil, err
+		}
+	}
 	if err := prepareLedger(rootFD); err != nil {
 		_ = rootDir.Close()
 		return nil, err

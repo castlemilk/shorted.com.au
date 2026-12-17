@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/archive"
 	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/ledger"
 	"github.com/castlemilk/shorted.com.au/services/housing-archive/internal/privatefs"
 	_ "unsafe"
@@ -112,6 +113,52 @@ func TestStatusAndDryRunDeleteExistingDatabaseLeaveEveryByteAndModeUnchanged(t *
 	}
 }
 
+func TestVerifyAbsentRootFailsClosedWithoutCreatingStorage(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootPath := filepath.Join(base, "absent-verify-archive")
+	for _, request := range []VerifyRequest{
+		{ExplorationID: "absent-exploration", Mode: "partial"},
+		{ExplorationID: "absent-exploration", RunID: "second-run", Mode: "final", Finalize: true},
+	} {
+		dependencies := productionVerifyDependencies()
+		dependencies.openRoot = func() (*privatefs.Root, error) { return openAppExistingTestRoot(rootPath, rootPath) }
+		if err := newVerifyWithDependencies(context.Background(), request, dependencies); err == nil {
+			t.Fatalf("verify request %+v succeeded with absent root", request)
+		}
+	}
+	if _, err := os.Lstat(rootPath); !os.IsNotExist(err) {
+		t.Fatalf("ordinary/final verify created absent root: %v", err)
+	}
+}
+
+func TestVerifyMissingLedgerLeavesStorageUnchanged(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootPath := filepath.Join(base, "verify-archive-without-ledger")
+	root, err := openAppDeleteTestRoot(rootPath, rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	before := snapshotArchiveStorage(t, rootPath)
+	for _, request := range []VerifyRequest{
+		{ExplorationID: "missing-ledger-exploration", Mode: "partial"},
+		{ExplorationID: "missing-ledger-exploration", RunID: "second-run", Mode: "final", Finalize: true},
+	} {
+		dependencies := productionVerifyDependencies()
+		dependencies.openRoot = func() (*privatefs.Root, error) { return openAppExistingTestRoot(rootPath, rootPath) }
+		if err := newVerifyWithDependencies(context.Background(), request, dependencies); err == nil {
+			t.Fatalf("verify request %+v succeeded with missing ledger", request)
+		}
+	}
+	assertArchiveStorageSnapshot(t, rootPath, before)
+}
+
 func TestProductionReadOnlyCommandsWireExistingRootAndInertLedger(t *testing.T) {
 	status := productionStatusDependencies()
 	if reflect.ValueOf(status.openRoot).Pointer() != reflect.ValueOf(privatefs.OpenExistingRoot).Pointer() ||
@@ -122,6 +169,12 @@ func TestProductionReadOnlyCommandsWireExistingRootAndInertLedger(t *testing.T) 
 	if reflect.ValueOf(deletion.openExistingRoot).Pointer() != reflect.ValueOf(privatefs.OpenExistingRoot).Pointer() ||
 		reflect.ValueOf(deletion.openReadOnlyLedger).Pointer() != reflect.ValueOf(ledger.OpenReadOnlyInert).Pointer() {
 		t.Fatal("dry-run delete does not use existing-root/inert-ledger opens")
+	}
+	verification := productionVerifyDependencies()
+	if reflect.ValueOf(verification.openRoot).Pointer() != reflect.ValueOf(privatefs.OpenExistingRoot).Pointer() ||
+		reflect.ValueOf(verification.openLedger).Pointer() != reflect.ValueOf(ledger.OpenExisting).Pointer() ||
+		reflect.ValueOf(verification.verifyReadOnly).Pointer() != reflect.ValueOf(archive.VerifyInert).Pointer() {
+		t.Fatal("verify does not use existing-root/inert-read/existing-ledger opens")
 	}
 }
 

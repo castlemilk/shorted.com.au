@@ -15,9 +15,10 @@ var (
 	listingURLIDPattern = regexp.MustCompile(`(?:^|-)([1-9][0-9]{0,18})$`)
 )
 
-// validateExactIdentity requires the durable seed, the captured request/final
-// URL and the selected embedded object to identify one source+listing pair.
-func validateExactIdentity(target *proto.ArchiveTarget, observation *proto.FetchObservation) error {
+// ValidateExactIdentity requires the durable seed and captured request/final
+// URLs to identify one normalized source+listing pair. Body extraction applies
+// the same check before selecting its embedded object.
+func ValidateExactIdentity(target *proto.ArchiveTarget, observation *proto.FetchObservation) error {
 	if target == nil || observation == nil || !listingIDPattern.MatchString(target.GetListingId()) ||
 		(target.GetSource() != proto.Source_SOURCE_REA && target.GetSource() != proto.Source_SOURCE_DOMAIN) {
 		return ErrIdentityMismatch

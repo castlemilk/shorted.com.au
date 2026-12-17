@@ -101,11 +101,21 @@ type cleanupCandidate struct {
 // returns the closed verification_failed class; internal details remain in the
 // ID/count report and are never wrapped into the public error.
 func Verify(ctx context.Context, request VerifyRequest) (VerifyReport, error) {
+	return verifyWithLedgerOpen(ctx, request, ledger.OpenReadOnly)
+}
+
+// VerifyInert performs ordinary offline verification without creating or
+// changing storage. A non-checkpointed WAL fails closed instead of being ignored.
+func VerifyInert(ctx context.Context, request VerifyRequest) (VerifyReport, error) {
+	return verifyWithLedgerOpen(ctx, request, ledger.OpenReadOnlyInert)
+}
+
+func verifyWithLedgerOpen(ctx context.Context, request VerifyRequest, openLedger func(*privatefs.Root) (*ledger.DB, error)) (VerifyReport, error) {
 	var report VerifyReport
-	if request.Root == nil || request.ExplorationID == "" || !validVerifyMode(request.Mode) {
+	if request.Root == nil || request.ExplorationID == "" || !validVerifyMode(request.Mode) || openLedger == nil {
 		return report, verificationFailed()
 	}
-	db, err := ledger.OpenReadOnly(request.Root)
+	db, err := openLedger(request.Root)
 	if err != nil {
 		return report, verificationFailed()
 	}
