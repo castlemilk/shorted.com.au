@@ -8,6 +8,7 @@ import CompanyInfo, {
 import { FundamentalsSummary } from "~/@/components/stocks/fundamentals-summary";
 import { StrategyFitStrip } from "~/@/components/stocks/strategy-fit-strip";
 import { RegisterStrip } from "~/@/components/stocks/register-strip";
+import { StockExtraSignals } from "~/@/components/stock/stock-extra-signals";
 import { StockMarketMoves } from "~/@/components/market-moves/stock-market-moves";
 import { CommunityOverviewTeaser } from "~/@/components/company/community/community-overview-teaser";
 import { SignedOutOnly } from "~/@/components/ui/session-gates";
@@ -43,6 +44,9 @@ import { shortPercentFigure, statedShortPercent } from "~/@/lib/stocks/short-per
 import { type StockDetails } from "~/gen/stocks/v1alpha1/stocks_pb";
 import { getRelatedStocks } from "~/app/actions/getRelatedStocks";
 import { getStockHeadlines } from "~/app/actions/getStockNews";
+import { fetchLatestGrossShortSales } from "~/server/gross-short-sales";
+import { fetchCashRunwayFeed } from "~/server/cash-runway";
+import { fetchCommonwealthGrantsByStock } from "~/server/parliament-v2";
 import { getStockOrNotFound } from "~/app/actions/getStock";
 import { getStockDetails } from "~/app/actions/getStockDetails";
 import { getLatestShortDate } from "~/app/actions/getLatestShortDate";
@@ -272,6 +276,13 @@ const Page = async ({ params }: PageProps) => {
     (): StockDetails | null => null,
   );
   const deltasPromise = getShortInterestDeltas(stockCode);
+  const grossShortPromise = fetchLatestGrossShortSales({ stock: stockCode, limit: 1 })
+    .then((res) => res.items[0] ?? null)
+    .catch(() => null);
+  const cashRunwayPromise = fetchCashRunwayFeed({ stock: stockCode, limit: 1 })
+    .then((res) => res.items[0] ?? null)
+    .catch(() => null);
+  const commonwealthGrantsPromise = fetchCommonwealthGrantsByStock(stockCode, 5).catch(() => []);
 
   // 404s an unknown code and FAILS the render on a transient read, so a
   // degraded page is never baked into the ISR cache (see stock-page-data.ts).
@@ -289,6 +300,11 @@ const Page = async ({ params }: PageProps) => {
   const latestShortDate = await latestShortDatePromise;
   const stockDetails = await stockDetailsPromise;
   const deltas = await deltasPromise;
+  const [grossShort, cashRunway, commonwealthGrants] = await Promise.all([
+    grossShortPromise,
+    cashRunwayPromise,
+    commonwealthGrantsPromise,
+  ]);
   const asOfIso = latestShortDate ? latestShortDate.toISOString().slice(0, 10) : null;
   const asOfClause = asOfClauseFor(latestShortDate);
   const companyName = cleanCompanyName(stock.name || stockCode, stockCode);
@@ -682,6 +698,13 @@ const Page = async ({ params }: PageProps) => {
             );
           })()}
 
+          <StockExtraSignals
+            stockCode={stockCode}
+            grossShort={grossShort}
+            cashRunway={cashRunway}
+            grants={commonwealthGrants}
+          />
+
           <nav
             aria-label="Short selling resources"
             className="rounded-lg border bg-card px-4 py-3 text-sm"
@@ -690,6 +713,8 @@ const Page = async ({ params }: PageProps) => {
               Explore
             </p>
             <ul className="mt-2 space-y-1.5">
+              <li><Link href="/short-flow" prefetch={false} className="text-primary hover:underline">ASX T+1 daily gross short sales</Link></li>
+              <li><Link href="/cash-runway" prefetch={false} className="text-primary hover:underline">Appendix 4C/5B cash runway screener</Link></li>
               <li><Link href={`/insider-trading/${stockCode}`} prefetch={false} className="text-primary hover:underline">{stockCode} director trades (Appendix 3Y)</Link></li>
               <li><Link href={`/strategies/short-backtest?code=${encodeURIComponent(stockCode)}`} prefetch={false} className="text-primary hover:underline">Backtest {stockCode} short rules</Link></li>
               <li><Link href="/pulse/divergence" className="text-primary hover:underline">Short vs register divergence signals</Link></li>

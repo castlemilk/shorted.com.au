@@ -24,7 +24,7 @@ data:
       "audience": {{ include "shorted-api.wifAudience" $wi | quote }},
       "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
       "token_url": "https://sts.googleapis.com/v1/token",
-      "service_account_impersonation_url": "https://iamcredentials.googleapis.com/projects/-/serviceAccounts/{{ $wi.gcpServiceAccount }}:generateAccessToken",
+      "service_account_impersonation_url": "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{{ $wi.gcpServiceAccount }}:generateAccessToken",
       "credential_source": {
         "file": "{{ $wi.tokenMountPath }}/{{ $wi.tokenFile }}",
         "format": { "type": "text" }

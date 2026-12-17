@@ -527,9 +527,11 @@ func (s *ShortsServer) Serve(ctx context.Context, logger *log.Logger, address st
 	mux.HandleFunc(PortfolioDigestUnsubscribePath, adminAuthMiddleware(s.PortfolioDigestUnsubscribeHandler()))
 
 	// Public ASX T+1 gross short sales (gross_shorts_http.go), Appendix 4C/5B
-	// cash runway (cash_runway_http.go), and Squeeze/Dilution radars (radars_http.go).
+	// cash runway (cash_runway_http.go), Parliament v2 (parliament_v2_http.go),
+	// and Squeeze/Dilution radars (radars_http.go) read endpoints.
 	s.RegisterGrossShortsRoutes(mux)
 	s.RegisterCashRunwayRoutes(mux)
+	s.RegisterParliamentV2Routes(mux)
 	s.RegisterRadarRoutes(mux)
 
 	// Resend delivery feedback: a permanent bounce or a complaint marks the alert

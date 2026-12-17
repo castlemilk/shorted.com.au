@@ -98,6 +98,8 @@ enabled:
   - shorted-strategies-daily
   - shorted-strategies-backtest
   - shorted-key-metrics
+  - influence-register-appointments
+  - influence-grantconnect-grants
 
 # Jobs that exist ONLY on the cluster: no Cloud Run twin, no Cloud Scheduler
 # trigger, so no `cloudRun` mapping and no local.jobs_on_vke entry. Their schedule
@@ -108,6 +110,8 @@ vkeNative:
   - shorted-strategies-daily
   - shorted-key-metrics
   - shorted-strategies-backtest
+  - influence-register-appointments
+  - influence-grantconnect-grants
 
 # Google Workload Identity Federation for the jobs that write to GCS. Keyless:
 # a projected Kubernetes token is exchanged for a short-lived token of the SAME
@@ -925,3 +929,27 @@ jobs:
       # Leave room above the Go heap for pgx, stacks and native allocations.
       GOMEMLIMIT: "700MiB"
       GOMAXPROCS: "1"
+
+  # APH Parliamentary Handbook ministry, shadow ministry, and committee appointments
+  # (migration 000168). VKE-native weekly sync, keyed by aph_phid.
+  influence-register-appointments:
+    image: jobs
+    args: ["influence", "-mode", "register-appointments"]
+    schedule: "0 22 * * 1"
+    timeoutSeconds: 1800
+    maxRetries: 1
+    resources: { cpuRequest: 100m, memoryRequest: 128Mi, memory: 512Mi }
+    profiles: [db]
+    env:
+      REGISTER_DRY_RUN: "false"
+
+  # GrantConnect (CC-BY 4.0) Commonwealth grant awards joined strictly on exact ABN
+  # (migration 000169). VKE-native weekly sync.
+  influence-grantconnect-grants:
+    image: jobs
+    args: ["influence", "-mode", "grants"]
+    schedule: "0 19 * * 0"
+    timeoutSeconds: 3600
+    maxRetries: 1
+    resources: { cpuRequest: 100m, memoryRequest: 256Mi, memory: 1Gi }
+    profiles: [db]

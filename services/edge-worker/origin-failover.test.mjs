@@ -2,11 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import worker, {
+  SHORTS_VKE_ADMIN_TIMEOUT_MS,
   SHORTS_VKE_BREAKER_THRESHOLD,
+  SHORTS_VKE_MCP_TIMEOUT_MS,
+  SHORTS_VKE_MUTATION_TIMEOUT_MS,
+  SHORTS_VKE_READ_TIMEOUT_MS,
   extractShortsVkeFlaggrContext,
   filterRequestHeaders,
   getShortsPrimaryBreakerState,
   isShortsReadIdempotent,
+  parseShortsPrimaryTimeoutMs,
   resetShortsPrimaryBreaker,
   resetShortsVkeFlagCache,
   shouldFailoverShortsError,
@@ -673,5 +678,118 @@ test("VKE failover emits a correlated flag error report to POST /api/sdk/v1/erro
     assert.equal(reportedErrors[0].variant, "true");
     assert.equal(reportedErrors[0].statusCode, 530);
     assert.equal(reportedErrors[0].route, "/health");
+  });
+});
+
+test("route-aware VKE timeouts give /api/admin/* 30s and /mcp* 90s while keeping public reads at 5s", () => {
+  assert.equal(parseShortsPrimaryTimeoutMs({}, true, "/health"), SHORTS_VKE_READ_TIMEOUT_MS);
+  assert.equal(parseShortsPrimaryTimeoutMs({}, true, "/mcp/catalog.json"), SHORTS_VKE_READ_TIMEOUT_MS);
+  assert.equal(parseShortsPrimaryTimeoutMs({}, false, "/shorts.v1alpha1.ShortedStocksService/UpdateWatchlist"), SHORTS_VKE_MUTATION_TIMEOUT_MS);
+  assert.equal(parseShortsPrimaryTimeoutMs({}, true, "/api/admin/jobs"), SHORTS_VKE_ADMIN_TIMEOUT_MS);
+  assert.equal(parseShortsPrimaryTimeoutMs({}, true, "/api/admin/housing-crawl"), SHORTS_VKE_ADMIN_TIMEOUT_MS);
+  assert.equal(parseShortsPrimaryTimeoutMs({}, false, "/mcp"), SHORTS_VKE_MCP_TIMEOUT_MS);
+  assert.equal(parseShortsPrimaryTimeoutMs({}, false, "/mcp/admin"), SHORTS_VKE_MCP_TIMEOUT_MS);
+  assert.equal(parseShortsPrimaryTimeoutMs({ SHORTS_VKE_ADMIN_TIMEOUT_MS: "45000" }, true, "/api/admin/jobs"), 45_000);
+  assert.equal(parseShortsPrimaryTimeoutMs({ SHORTS_VKE_MCP_TIMEOUT_MS: "120000" }, false, "/mcp/admin"), 120_000);
+
+  // MCP streamable endpoints are never treated as blindly replayable reads,
+  // whereas static /mcp/catalog.json and /api/admin/* GETs remain idempotent.
+  assert.equal(isShortsReadIdempotent("GET", "/mcp"), false);
+  assert.equal(isShortsReadIdempotent("GET", "/mcp/admin"), false);
+  assert.equal(isShortsReadIdempotent("POST", "/mcp/admin"), false);
+  assert.equal(isShortsReadIdempotent("GET", "/mcp/catalog.json"), true);
+  assert.equal(isShortsReadIdempotent("GET", "/api/admin/jobs"), true);
+});
+
+test("headers-only VKE timeout clears after response headers arrive so MCP SSE streams stay alive", async () => {
+  const env = vkeEnv({ SHORTS_VKE_MCP_TIMEOUT_MS: "40" });
+  let capturedSignal = null;
+
+  await withMockFetch(async (url, init) => {
+    if (String(url).startsWith(VKE_ORIGIN)) {
+      capturedSignal = init.signal;
+      return new Response("event: message\ndata: {}\n\n", {
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream",
+          "X-Shorted-Build": "vke-123",
+        },
+      });
+    }
+    throw new Error("should not hit fallback");
+  }, async () => {
+    const resp = await worker.fetch(
+      new Request("https://api.shorted.com.au/mcp/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+      }),
+      env,
+      makeCtx(),
+    );
+    assert.equal(resp.status, 200);
+    assert.equal(resp.headers.get("X-Shorted-Origin"), "vke");
+    assert.ok(capturedSignal, "VKE fetch should receive an AbortSignal");
+    assert.equal(capturedSignal.aborted, false);
+    // Wait past the 40ms headers timeout and verify the signal was cleared
+    // rather than aborting the established SSE stream mid-flight.
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(capturedSignal.aborted, false, "SSE stream signal must NOT abort after headers arrived");
+  });
+});
+
+test("slow /api/admin/* and /mcp/admin timeouts do not trip the global VKE circuit breaker", async () => {
+  const env = vkeEnv({
+    SHORTS_VKE_ADMIN_TIMEOUT_MS: "30",
+    SHORTS_VKE_MCP_TIMEOUT_MS: "30",
+  });
+
+  await withMockFetch(async (url, init) => {
+    if (String(url).startsWith(VKE_ORIGIN)) {
+      return await new Promise((_resolve, reject) => {
+        init.signal.addEventListener("abort", () => {
+          reject(init.signal.reason || new DOMException("aborted", "TimeoutError"));
+        });
+      });
+    }
+    return new Response(JSON.stringify({ jobs: [] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json", "X-Shorted-Build": "cr-123" },
+    });
+  }, async () => {
+    for (let i = 0; i < SHORTS_VKE_BREAKER_THRESHOLD + 1; i++) {
+      const r = await worker.fetch(new Request("https://api.shorted.com.au/api/admin/jobs"), env, makeCtx());
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get("X-Shorted-Origin"), "cloudrun-fallback");
+    }
+    const state = getShortsPrimaryBreakerState();
+    assert.equal(state.open, false, "admin timeouts must not open the global VKE circuit breaker");
+    assert.equal(state.failures, 0);
+  });
+});
+
+test("pre-dispatch tunnel 530 on /mcp/admin still fails over to Cloud Run and advances the breaker", async () => {
+  const env = vkeEnv();
+  await withMockFetch(async (url) => {
+    if (String(url).startsWith(VKE_ORIGIN)) {
+      return new Response("Tunnel down", { status: 530 });
+    }
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }), {
+      status: 200,
+      headers: { "Content-Type": "application/json", "X-Shorted-Build": "cr-123" },
+    });
+  }, async () => {
+    const resp = await worker.fetch(
+      new Request("https://api.shorted.com.au/mcp/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+      }),
+      env,
+      makeCtx(),
+    );
+    assert.equal(resp.status, 200);
+    assert.equal(resp.headers.get("X-Shorted-Origin"), "cloudrun-fallback");
+    assert.equal(getShortsPrimaryBreakerState().failures, 1);
   });
 });

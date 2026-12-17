@@ -623,6 +623,22 @@ const worker = {
       return withEdgeAnalytics(request, env, result, "shorts", ttl, started);
     }
 
+    // --- 3.5. PUBLIC REST GET APIs -> allowlisted, caller-invariant JSON reads ---
+    if (path in PUBLIC_READ_GET_TTLS) {
+      if (!isCacheablePublicGet(request, path)) {
+        return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env, ctx), "shorts", 0, started);
+      }
+      const ttl = PUBLIC_READ_GET_TTLS[path];
+      return withEdgeAnalytics(
+        request,
+        env,
+        handleCachedPublicGet(request, url, env, ctx, shortsApiOrigin, ttl),
+        "shorts",
+        ttl,
+        started
+      );
+    }
+
     // --- 4. UNKNOWN -> pass-through to Shorts API ---
     return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env, ctx), "shorts", 0, started);
   },
@@ -1676,6 +1692,8 @@ export const SHORTS_VKE_BREAKER_THRESHOLD = 3;
 export const SHORTS_VKE_BREAKER_COOLDOWN_MS = 30_000;
 export const SHORTS_VKE_READ_TIMEOUT_MS = 5_000;
 export const SHORTS_VKE_MUTATION_TIMEOUT_MS = 15_000;
+export const SHORTS_VKE_ADMIN_TIMEOUT_MS = 30_000;
+export const SHORTS_VKE_MCP_TIMEOUT_MS = 90_000;
 export const SHORTS_VKE_FLAGGR_DEFAULT_KEY = "shorts-api-vke-primary";
 export const SHORTS_VKE_FLAGGR_DEFAULT_URL = "https://flaggr.dev";
 export const SHORTS_VKE_FLAGGR_TTL_MS = 30_000;
@@ -2163,7 +2181,16 @@ export async function resolveShortsVkePrimaryEnabled(env, request = null, now = 
   return staticDefault;
 }
 
+function isShortsAdminPath(path) {
+  return typeof path === "string" && path.startsWith("/api/admin/");
+}
+
+function isShortsMcpStreamPath(path) {
+  return typeof path === "string" && isMcpPath(path) && path !== "/mcp/catalog.json";
+}
+
 export function isShortsReadIdempotent(method, path) {
+  if (isShortsMcpStreamPath(path)) return false;
   const m = String(method || "GET").toUpperCase();
   if (m === "GET" || m === "HEAD" || m === "OPTIONS") return true;
   if (m === "POST" && typeof path === "string" && isPublicReadEndpoint(path)) return true;
@@ -2188,8 +2215,18 @@ export function shouldFailoverShortsError(err, isIdempotent) {
   return Boolean(isIdempotent && err);
 }
 
-function parseShortsPrimaryTimeoutMs(env, isIdempotent) {
+export function parseShortsPrimaryTimeoutMs(env, isIdempotent, path = "") {
   const e = env || {};
+  if (isShortsMcpStreamPath(path)) {
+    const mcpParsed = Number(e.SHORTS_VKE_MCP_TIMEOUT_MS);
+    if (Number.isFinite(mcpParsed) && mcpParsed > 0) return mcpParsed;
+    return SHORTS_VKE_MCP_TIMEOUT_MS;
+  }
+  if (isShortsAdminPath(path)) {
+    const adminParsed = Number(e.SHORTS_VKE_ADMIN_TIMEOUT_MS);
+    if (Number.isFinite(adminParsed) && adminParsed > 0) return adminParsed;
+    return SHORTS_VKE_ADMIN_TIMEOUT_MS;
+  }
   const raw = isIdempotent
     ? e.SHORTS_VKE_PRIMARY_TIMEOUT_MS
     : (e.SHORTS_VKE_MUTATION_TIMEOUT_MS || e.SHORTS_VKE_PRIMARY_TIMEOUT_MS);
@@ -2380,13 +2417,28 @@ async function fetchShortsWithVkeFailover(env, request, fallbackUrl, init, meta 
     primaryHeaders.set("CF-Access-Client-Id", env.VKE_ORIGIN_ACCESS_CLIENT_ID);
     primaryHeaders.set("CF-Access-Client-Secret", env.VKE_ORIGIN_ACCESS_CLIENT_SECRET);
   }
-  const timeoutMs = parseShortsPrimaryTimeoutMs(env, idempotent);
+  const path = meta.path || "";
+  const timeoutMs = parseShortsPrimaryTimeoutMs(env, idempotent, path);
+  // Use a response-headers-only AbortController instead of AbortSignal.timeout
+  // so established SSE/streaming responses (/mcp, /mcp/admin) are NEVER killed
+  // mid-stream after the origin returns headers.
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  let timeoutId = null;
+  let timedOut = false;
+  if (controller && timeoutMs > 0) {
+    timeoutId = setTimeout(() => {
+      timedOut = true;
+      try {
+        controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+      } catch (_) {
+        controller.abort();
+      }
+    }, timeoutMs);
+  }
   const primaryInit = {
     ...init,
     headers: primaryHeaders,
-    signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-      ? AbortSignal.timeout(timeoutMs)
-      : init.signal,
+    signal: controller ? controller.signal : init.signal,
   };
   if (init && init.body !== undefined) {
     primaryInit.body = cloneFetchBody(init.body);
@@ -2394,7 +2446,15 @@ async function fetchShortsWithVkeFailover(env, request, fallbackUrl, init, meta 
 
   const started = Date.now();
   try {
-    const primaryResp = await fetch(primaryUrl, primaryInit);
+    let primaryResp;
+    try {
+      primaryResp = await fetch(primaryUrl, primaryInit);
+    } finally {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    }
     if (!shouldFailoverShortsResponse(primaryResp, idempotent)) {
       recordShortsPrimarySuccess();
       if (isOriginFailureStatus(primaryResp.status, "shorts")) {
@@ -2452,8 +2512,15 @@ async function fetchShortsWithVkeFailover(env, request, fallbackUrl, init, meta 
     );
     return withOriginHeaders(fbResp, "cloudrun-fallback", reason);
   } catch (err) {
-    const errClass = classifyFetchError(err);
-    recordShortsPrimaryFailure(Date.now());
+    const errClass = timedOut ? "timeout" : classifyFetchError(err);
+    // Slow admin fan-outs and long-running/client-cancelled MCP streams must
+    // not trip the global VKE circuit breaker for unrelated public traffic.
+    const isLongRunningTimeoutOrAbort =
+      (isShortsMcpStreamPath(path) || isShortsAdminPath(path)) &&
+      (errClass === "timeout" || errClass === "aborted");
+    if (!isLongRunningTimeoutOrAbort) {
+      recordShortsPrimaryFailure(Date.now());
+    }
     recordOriginError(request, env, {
       origin: "shorts-vke",
       status: 0,
@@ -4207,6 +4274,101 @@ export function publicReadPaths() {
 export function isKvCacheableEndpoint(path) {
   if (!isPublicReadEndpoint(path)) return false;
   return KV_CACHEABLE_METHODS.has(path.slice(path.lastIndexOf("/") + 1));
+}
+
+/**
+ * Public, caller-invariant REST GET endpoints served by the Shorts API and
+ * their edge cache TTLs (seconds). Identified requests (Authorization,
+ * X-API-Key, Cookie) and non-GET methods always bypass the cache.
+ */
+const PUBLIC_READ_GET_TTLS = {
+  "/api/v1/gross-short-sales": 300,
+  "/api/v1/cash-runway": 600,
+  "/api/v1/commonwealth-grants": 3600,
+  "/api/v1/politician-appointments": 3600,
+  "/api/v1/capital-raisings": 600,
+  "/api/v1/squeeze-radar": 300,
+};
+
+/** Sorted list of allowlisted public REST GET paths. */
+export function publicReadGetPaths() {
+  return Object.keys(PUBLIC_READ_GET_TTLS).sort();
+}
+
+/** True only for anonymous GET requests to an allowlisted public REST endpoint. */
+export function isCacheablePublicGet(request, path) {
+  if (request.method !== "GET") return false;
+  if (!(path in PUBLIC_READ_GET_TTLS)) return false;
+  if (callerIdentityHeaders.some(name => request.headers.has(name))) return false;
+  return true;
+}
+
+function buildPublicGetCacheKey(url, cacheVersion) {
+  const canonical = new URL(url.origin + url.pathname);
+  const entries = [...url.searchParams.entries()].sort((a, b) =>
+    a[0] === b[0] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[0])
+  );
+  for (const [k, v] of entries) {
+    canonical.searchParams.append(k, v);
+  }
+  canonical.searchParams.set("_cv", cacheVersion);
+  return new Request(canonical.toString(), { method: "GET" });
+}
+
+async function handleCachedPublicGet(request, url, env, ctx, origin, cacheTtl) {
+  if (!isCacheablePublicGet(request, url.pathname)) {
+    return proxyWithHeaders(request, origin, "BYPASS", env, ctx);
+  }
+  try {
+    const activeCacheVersion = await getCacheVersion(env);
+    const cache = caches.default;
+    const cacheKey = buildPublicGetCacheKey(url, activeCacheVersion);
+
+    const cached = await cache.match(cacheKey);
+    if (cached) {
+      const resp = new Response(cached.body, cached);
+      stampEdgeHeaders(resp, "HIT");
+      return resp;
+    }
+
+    const originUrl = buildOriginUrl(origin, url);
+    const originResp = await fetchOrigin(
+      env,
+      request,
+      originUrl,
+      { method: "GET", headers: filterRequestHeaders(request.headers) },
+      { originBase: origin, path: url.pathname, ctx }
+    );
+
+    const cc = originResp.headers.get("Cache-Control") || "";
+    const ct = (originResp.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+    const shouldCache =
+      originResp.status === 200 &&
+      ct === "application/json" &&
+      !originResp.headers.has("Set-Cookie") &&
+      !/(?:private|no-store|no-cache)/i.test(cc);
+
+    if (!shouldCache) {
+      const passthrough = new Response(originResp.body, originResp);
+      stampEdgeHeaders(passthrough, "BYPASS");
+      return passthrough;
+    }
+
+    const body = await originResp.arrayBuffer();
+    const storedHeaders = cacheableResponseHeaders(originResp, cacheTtl, "GET");
+    const cors = originResp.headers.get("Access-Control-Allow-Origin");
+    if (cors) storedHeaders.set("Access-Control-Allow-Origin", cors);
+
+    const toStore = new Response(body.slice(0), { status: 200, headers: storedHeaders });
+    stampEdgeHeaders(toStore, "HIT");
+    safeWaitUntil(ctx, cache.put(cacheKey, toStore));
+
+    const clientResp = new Response(body, { status: 200, headers: new Headers(storedHeaders) });
+    stampEdgeHeaders(clientResp, "MISS");
+    return clientResp;
+  } catch {
+    return proxyWithHeaders(request, origin, "BYPASS", env, ctx);
+  }
 }
 
 /**

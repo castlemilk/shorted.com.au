@@ -71,6 +71,8 @@ declare -A want_schedule=(
   [shorted-key-metrics]="40 19 * * *"
   [shorted-strategies-daily]="0,20,40 13-16 * * 1-5"
   [shorted-strategies-backtest]="20 * * * *"
+  [influence-register-appointments]="0 22 * * 1"
+  [influence-grantconnect-grants]="0 19 * * 0"
 )
 
 got_names="$(cronjobs "${tmp}/default.yaml")"
