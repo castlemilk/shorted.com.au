@@ -974,13 +974,14 @@ test("no SQL file grants anything to anon, authenticated or PUBLIC, or makes one
 // Pin the reviewed contents, including dynamic SQL and its inputs. A new role,
 // predicate or statement needs explicit review even in an already approved file.
 const reviewedWorkloadPolicies = new Map([
-  ["scripts/database/shorts-api-runtime.sql", "c523e901d8f7b72fe6ab742136f4d5876112cf683b716cb6e0ca56f7d815827b"],
+  ["scripts/database/shorts-api-runtime.sql", "746e47e9c5966cec6944b572864d5fe67d294eb3262406fa85e49df0cfd1c2c7"],
   ["scripts/database/workloads/collectors.sql", "05e0b1c9043506ab20f7d1cb7a624b5625b6b19cec8604a270b6ec10694775b3"],
   ["scripts/database/workloads/ownership-reviewed-votes.sql", "f3c14e3a63bdf47c299afd8dbba21ee0961619c1466af0ed354b53954c74e5bc"],
   ["scripts/database/workloads/housing-freshness.sql", "9bef990c94a366eae1ebc0213927194d182d70571251d7766dd5270ffaf37203"],
   ["scripts/database/workloads/scheduled.sql", "fc4d107560b58f6b2803c01c613726759e6b2e93ddbdc9b6f4a80465570d2e87"],
   ["scripts/database/workloads/services-and-replay.sql", "ceb53b68fda5162aeec9ab886cfadaaae78d9710f0523507522595f23d1ba6ed"],
   ["services/migrations/000172_grant_shorted_api_runtime_new_tables.up.sql", "b2bf8f62769c7b9a931abdd5c7f0d5f1af3f76e10b6b5fb569b290b7ddbdb433"],
+  ["services/migrations/000173_grant_shorted_api_runtime_parliament_v2.up.sql", "53b2843e77c24211a45533405ca280b588fcab6b00c0e225643536602d9ceff4"],
 ]);
 
 test("the dedicated workload grants and policies match their reviewed definitions", () => {
