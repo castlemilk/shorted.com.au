@@ -24,6 +24,8 @@ import { designImagePlan, generatePlanImages, generatePlanHero, type ArtContext,
 import { deskByline } from "./byline.js";
 import { illustrationCaption, ILLUSTRATION_CREDIT } from "./illustration-caption.js";
 import { EDITORIAL_CRAFT_RULES } from "./editorial-art-policy.js";
+import { resolveNewsroomDailyFlags } from "./flaggr.js";
+import { revalidateNewsSurfaces } from "./publish.js";
 
 export { deskByline } from "./byline.js";
 
@@ -556,10 +558,27 @@ export interface DailyOptions {
 }
 
 export async function runNewsroomDaily(opts: DailyOptions): Promise<void> {
+  const flags = await resolveNewsroomDailyFlags({
+    autoPublish: opts.autoPublish,
+    withImages: opts.withImages,
+  });
+  console.log(
+    `[newsroom-daily] flags: enabled=${flags.enabled} (${flags.sources.enabled}), ` +
+      `autoPublish=${flags.autoPublish} (${flags.sources.autoPublish}), ` +
+      `withImages=${flags.withImages} (${flags.sources.withImages})`,
+  );
+  if (!flags.enabled) {
+    console.log("[newsroom-daily] skipped — disabled via Flaggr (newsroom-daily-enabled=false).");
+    return;
+  }
+
+  const effectiveAutoPublish = flags.autoPublish;
+  const effectiveWithImages = flags.withImages;
+
   const dbUrl = process.env.DATABASE_URL;
   if (!dbUrl) throw new Error("DATABASE_URL not set");
   if (!process.env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY not set");
-  if (opts.withImages && !process.env.OPENAI_API_KEY) {
+  if (effectiveWithImages && !process.env.OPENAI_API_KEY) {
     throw new Error("OPENAI_API_KEY not set (required for --with-images)");
   }
 
@@ -574,7 +593,7 @@ export async function runNewsroomDaily(opts: DailyOptions): Promise<void> {
 
   let openai: OpenAI | null = null;
   let storage: Storage | null = null;
-  if (opts.withImages) {
+  if (effectiveWithImages) {
     const key = process.env.OPENAI_API_KEY;
     if (!key) throw new Error("OPENAI_API_KEY not set (required for --with-images)");
     openai = new OpenAI({ apiKey: key });
@@ -615,14 +634,14 @@ export async function runNewsroomDaily(opts: DailyOptions): Promise<void> {
         if (hold) {
           console.warn(`${tag}   weak grounding (dropped ${take.droppedCitations.join(",") || "none"}; ${take.citations.length} cites) — held as draft`);
         }
-        const publishThis = opts.autoPublish && !hold;
+        const publishThis = effectiveAutoPublish && !hold;
 
         let heroUrl: string | null = null;
         let ogUrl: string | null = null;
         let heroCaption: string | null = null;
         let inlineImages: InlineImageRow[] = [];
         let layoutImages: LayoutImage[] = [];
-        if (opts.withImages && openai && storage) {
+        if (effectiveWithImages && openai && storage) {
           const candidate = { stockCode: a.stockCode, industry: a.industry } as unknown as AgendaCandidate;
           const narrativeShim = { slug: take.slug, headline: take.headline } as unknown as NarrativeTake;
           // Abstract brand art → OG / social card only.
@@ -671,7 +690,12 @@ export async function runNewsroomDaily(opts: DailyOptions): Promise<void> {
         }
 
         await insertDossierTake(pg, take, a.stockCode, a.industry, heroUrl, ogUrl, heroCaption, inlineImages, layoutImages, publishThis, writerModel);
-        if (publishThis) published++;
+        if (publishThis) {
+          published++;
+          await revalidateNewsSurfaces(take.slug).catch((err) => {
+            console.warn(`${tag}   revalidate failed: ${String((err as Error).message ?? err).slice(0, 120)}`);
+          });
+        }
         else if (hold) held++;
         else drafted++;
         console.log(`${tag}   ${publishThis ? "published" : "draft"} /news/${take.slug} (${((Date.now() - t0) / 1000).toFixed(1)}s)`);

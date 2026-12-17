@@ -22,8 +22,9 @@ function moduleBlock(name) {
 test("production uses separate Gemini secrets per paid workload", () => {
   assert.match(moduleBlock("chat_service"), /gemini_secret_name\s+=\s+"GEMINI_API_KEY_CHAT"/);
   assert.match(moduleBlock("shorted_job_news"), /GEMINI_API_KEY\s+=\s+"GEMINI_API_KEY_NEWS"/);
-  // The publish job is the same newsroom workload, so it shares the news key.
+  // The publish and daily newsroom jobs are the same newsroom workload, so they share the news key.
   assert.match(moduleBlock("shorted_job_news_publish"), /GEMINI_API_KEY\s+=\s+"GEMINI_API_KEY_NEWS"/);
+  assert.match(moduleBlock("shorted_job_newsroom_daily"), /GEMINI_API_KEY\s+=\s+"GEMINI_API_KEY_NEWS"/);
   assert.match(moduleBlock("report_extractor"), /gemini_secret_name\s+=\s+"GEMINI_API_KEY_REPORT_EXTRACTOR"/);
 });
 
@@ -42,7 +43,7 @@ test("Gemini-backed modules wire the configured secret into IAM and runtime env"
 });
 
 test("the shared shorted-job module wires secret_env into IAM and runtime env", () => {
-  assert.match(shortedJobModuleTf, /for_each\s+=\s+toset\(values\(var\.secret_env\)\)/);
+  assert.match(shortedJobModuleTf, /for_each\s+=\s+toset\(compact\(concat\(values\(var\.secret_env\), \[var\.database_ca_secret\]\)\)\)/);
   assert.match(shortedJobModuleTf, /secret_id\s+=\s+each\.value/);
   assert.match(shortedJobModuleTf, /secret\s+=\s+env\.value/);
 });
