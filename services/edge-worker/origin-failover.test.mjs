@@ -875,3 +875,60 @@ test("responses expose X-Flaggr-Flags and X-Shorted-Origin for browser error cor
     );
   });
 });
+
+test("HOT cached RPC hits preserve X-Flaggr-Flags, X-Shorted-Origin, and Access-Control-Expose-Headers", async () => {
+  const envVke = vkeEnv({
+    SHORTS_VKE_PRIMARY_ENABLED: "true",
+    SHORTS_VKE_FLAGGR_KEY: "shorts-api-vke-primary",
+  });
+  let originCalls = 0;
+  const body = JSON.stringify({ period: "1m", limit: 99 });
+  const prevCaches = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      match: async () => undefined,
+      put: async () => {},
+    },
+  };
+
+  try {
+    await withMockFetch(async () => {
+      originCalls++;
+      return new Response(JSON.stringify({ timeSeries: [] }), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "Access-Control-Expose-Headers": "X-Shorted-Build",
+        },
+      });
+    }, async () => {
+      const req1 = new Request("https://api.shorted.com.au/shorts.v1alpha1.ShortedStocksService/GetTopShorts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+      });
+      const missResp = await worker.fetch(req1, envVke);
+      assert.equal(missResp.headers.get("X-Shorted-Cache"), "MISS");
+      assert.equal(missResp.headers.get("X-Flaggr-Flags"), "shorts-api-vke-primary=true");
+      assert.equal(originCalls, 1);
+
+      const req2 = new Request("https://api.shorted.com.au/shorts.v1alpha1.ShortedStocksService/GetTopShorts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+      });
+      const hotResp = await worker.fetch(req2, envVke);
+      assert.equal(hotResp.headers.get("X-Shorted-Cache"), "HOT");
+      assert.equal(hotResp.headers.get("X-Flaggr-Flags"), "shorts-api-vke-primary=true");
+      assert.equal(hotResp.headers.get("X-Shorted-Origin"), "vke");
+      assert.equal(
+        hotResp.headers.get("Access-Control-Expose-Headers"),
+        "X-Shorted-Build, X-Flaggr-Flags, X-Shorted-Origin",
+      );
+      assert.equal(originCalls, 1, "HOT hit must not call origin");
+    });
+  } finally {
+    if (prevCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = prevCaches;
+  }
+});

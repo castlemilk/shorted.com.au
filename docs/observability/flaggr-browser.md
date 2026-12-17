@@ -16,13 +16,17 @@ it does not change old events. These are analytics filters, not security
 controls; other automated traffic can still appear in the reports.
 
 Flaggr collects page views, Core Web Vitals, uncaught JavaScript errors,
-unhandled promise rejections, and low-cardinality, non-PII monetisation funnel
-events (`flaggr:event` and `flaggr:conversion` introduced in `a-0.1.13.js` via
+unhandled promise rejections, React/Next error boundary crashes (`flaggr:error`
+introduced in `a-0.1.15.js` via `reportFlaggrError` in
+`web/src/@/lib/analytics-events.ts`), and low-cardinality, non-PII monetisation
+funnel events (`flaggr:event` and `flaggr:conversion` via
 `web/src/@/lib/funnel/funnel-analytics.ts`). It follows client-side navigation.
-Click and scroll tracking are not enabled by the tag. React/Next error boundaries
-and server-side errors caught by application code are not reported by this
-integration; use the existing logs for those. No feature flags are currently
-published by the browser, so reports will not have flag variant attribution.
+Click and scroll tracking are not enabled by the tag. Active edge/backend
+feature flags (such as `shorts-api-vke-primary`) are propagated passively to
+the browser via the `X-Flaggr-Flags` response header on `api.shorted.com.au`
+(including `MISS`, `HIT`, `HOT`, `KV`, and `BYPASS` responses) and merged into
+the Flaggr collector's flag snapshot with zero extra network requests, so
+browser errors carry variant attribution automatically.
 
 The collector sends page URLs, referrers, page titles, performance timings and
 error messages and stacks to Flaggr. Flaggr removes fragments and scrubs

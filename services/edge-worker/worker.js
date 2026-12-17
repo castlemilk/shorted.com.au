@@ -64,7 +64,13 @@ function getHot(request, cacheKeySuffix) {
     hotCache.delete(cacheKeySuffix);
     return null;
   }
-  return { body: entry.body, contentType: entry.contentType };
+  return {
+    body: entry.body,
+    contentType: entry.contentType,
+    flagHeader: entry.flagHeader || "",
+    originTag: entry.originTag || "",
+    exposeHeaders: entry.exposeHeaders || "",
+  };
 }
 
 /**
@@ -72,8 +78,9 @@ function getHot(request, cacheKeySuffix) {
  * @param {string} cacheKeySuffix
  * @param {ArrayBuffer} body
  * @param {string} contentType
+ * @param {{flagHeader?: string, originTag?: string, exposeHeaders?: string}} [meta]
  */
-function setHot(cacheKeySuffix, body, contentType) {
+function setHot(cacheKeySuffix, body, contentType, meta = {}) {
   // Evict if map is getting large (shouldn't happen — only ~10-20 hot entries)
   if (hotCache.size > 50) {
     // Remove oldest entry
@@ -92,6 +99,9 @@ function setHot(cacheKeySuffix, body, contentType) {
     timestamp: Date.now(),
     ttl: HOT_CACHE_TTL_MS,
     contentType,
+    flagHeader: meta.flagHeader || "",
+    originTag: meta.originTag || "",
+    exposeHeaders: meta.exposeHeaders || "",
   });
 }
 
@@ -602,6 +612,7 @@ const worker = {
           headers: { "Content-Type": hot.contentType },
         });
         stampEdgeHeaders(resp, "HOT");
+        stampCachedFlagHeaders(resp, env, request, hot);
         return withEdgeAnalytics(request, env, resp, "shorts", ttl, started);
       }
 
@@ -614,7 +625,11 @@ const worker = {
           // Clone response body before it's consumed
           const body = await result.clone().arrayBuffer();
           const ct = result.headers.get("Content-Type") || "application/json";
-          setHot(hotKey, body, ct);
+          setHot(hotKey, body, ct, {
+            flagHeader: result.headers.get("X-Flaggr-Flags") || "",
+            originTag: result.headers.get("X-Shorted-Origin") || "",
+            exposeHeaders: result.headers.get("Access-Control-Expose-Headers") || "",
+          });
         } catch (_) {
           // Non-fatal — hot cache population is best-effort
         }
@@ -2359,6 +2374,41 @@ function appendExposedHeaders(headers, names) {
   }
 }
 
+function stampCachedFlagHeaders(resp, env, request = null, stored = null) {
+  if (stored && stored.exposeHeaders) {
+    appendExposedHeaders(resp.headers, stored.exposeHeaders.split(",").map((h) => h.trim()).filter(Boolean));
+  }
+  if (stored && stored.originTag && !resp.headers.has("X-Shorted-Origin")) {
+    resp.headers.set("X-Shorted-Origin", stored.originTag);
+  }
+  if (stored && stored.flagHeader) {
+    resp.headers.set("X-Flaggr-Flags", stored.flagHeader);
+    appendExposedHeaders(resp.headers, ["X-Flaggr-Flags", "X-Shorted-Origin"]);
+    return;
+  }
+  if (resp.headers.has("X-Flaggr-Flags")) {
+    appendExposedHeaders(resp.headers, ["X-Flaggr-Flags", "X-Shorted-Origin"]);
+    return;
+  }
+  if (!isShortsVkePrimaryConfigured(env)) return;
+  const flagKey = String(
+    (env && env.SHORTS_VKE_FLAGGR_KEY) || SHORTS_VKE_FLAGGR_DEFAULT_KEY
+  ).trim();
+  if (!flagKey) return;
+  let enabled = isShortsVkePrimaryEnabled(env);
+  if (isShortsVkeFlaggrConfigured(env)) {
+    const apiUrl = String(env.FLAGGR_API_URL || SHORTS_VKE_FLAGGR_DEFAULT_URL).trim().replace(/\/+$/, "");
+    const serviceId = env.FLAGGR_SERVICE_ID.trim();
+    const environment = String(env.FLAGGR_ENVIRONMENT || "production").trim();
+    const snap = shortsVkeSnapshotCache.get(`${apiUrl}|${serviceId}|${environment}`);
+    if (snap && snap.flags && Object.prototype.hasOwnProperty.call(snap.flags, flagKey)) {
+      enabled = evaluateFlaggrBooleanLocally(snap.flags[flagKey], extractShortsVkeFlaggrContext(request), enabled);
+    }
+  }
+  resp.headers.set("X-Flaggr-Flags", `${flagKey}=${enabled ? "true" : "false"}`);
+  appendExposedHeaders(resp.headers, ["X-Flaggr-Flags", "X-Shorted-Origin"]);
+}
+
 function withOriginHeaders(resp, originTag, failoverReason = "", env = null) {
   const out = new Response(resp.body, resp);
   if (originTag === "vke") {
@@ -3355,6 +3405,7 @@ async function handlePublicEdgeRead(request, url, env, ctx, defaults, shortsApiO
       headers: { "Content-Type": hot.contentType },
     });
     stampEdgeHeaders(response, "HOT");
+    stampCachedFlagHeaders(response, env, request, hot);
     promotePublicEdgeReadResponse(response, ttl, staleTtl);
     return response;
   }
@@ -3365,7 +3416,11 @@ async function handlePublicEdgeRead(request, url, env, ctx, defaults, shortsApiO
     try {
       const body = await response.clone().arrayBuffer();
       const contentType = response.headers.get("Content-Type") || "application/json";
-      setHot(hotKey, body, contentType);
+      setHot(hotKey, body, contentType, {
+        flagHeader: response.headers.get("X-Flaggr-Flags") || "",
+        originTag: response.headers.get("X-Shorted-Origin") || "",
+        exposeHeaders: response.headers.get("Access-Control-Expose-Headers") || "",
+      });
     } catch (_) {
       // Non-fatal — hot cache population is best-effort.
     }
@@ -3874,6 +3929,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
     if (cached) {
       const resp = new Response(cached.body, cached);
       stampEdgeHeaders(resp, "HIT");
+      stampCachedFlagHeaders(resp, env, request);
       return resp;
     }
 
@@ -3900,6 +3956,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
             headers: { "Content-Type": "application/json" },
           });
           stampEdgeHeaders(clientResp, "KV");
+          stampCachedFlagHeaders(clientResp, env, request);
           clientResp.headers.set("Cache-Control", edgeCacheControl(request.method, remainingTtl));
 
           // Non-blocking: repopulate CF cache for this PoP from KV. A KV hit
@@ -3911,6 +3968,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
                 headers: { "Content-Type": "application/json" },
               });
               stampEdgeHeaders(cacheResp, "HIT");
+              stampCachedFlagHeaders(cacheResp, env, request);
               cacheResp.headers.set("Cache-Control", edgeCacheControl(request.method, remainingTtl));
               await cache.put(cacheKey, cacheResp);
             } catch (_) { /* non-fatal */ }
@@ -4440,6 +4498,7 @@ async function handleCachedPublicGet(request, url, env, ctx, origin, cacheTtl) {
     if (cached) {
       const resp = new Response(cached.body, cached);
       stampEdgeHeaders(resp, "HIT");
+      stampCachedFlagHeaders(resp, env, request);
       return resp;
     }
 
