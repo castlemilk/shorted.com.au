@@ -201,6 +201,36 @@ describe("housing server actions", () => {
     consoleLog.mockRestore();
   });
 
+  // Running out of the seed's 2s budget is the designed outcome, so it is a
+  // warning, not one of /price-drops' runtime errors.
+  it("logs a seed timeout as a warning, not an error", async () => {
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const consoleWarn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    clientMock.listAddressPriceDrops.mockRejectedValue(connectError(4, "deadline exceeded"));
+    const { listAddressPriceDrops } = await import("../getHousing");
+
+    await expect(listAddressPriceDrops()).resolves.toBeUndefined();
+
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(consoleWarn).toHaveBeenCalledWith(expect.stringContaining("address seed skipped"));
+    consoleError.mockRestore();
+    consoleWarn.mockRestore();
+  });
+
+  it("still logs any other seed failure as an error", async () => {
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const consoleLog = jest.spyOn(console, "log").mockImplementation(() => undefined);
+    clientMock.listAddressPriceDrops.mockRejectedValue(connectError(13, "internal"));
+    const { listAddressPriceDrops } = await import("../getHousing");
+
+    await expect(listAddressPriceDrops()).resolves.toBeUndefined();
+
+    expect(clientMock.listAddressPriceDrops).toHaveBeenCalledTimes(1);
+    expect(consoleError).toHaveBeenCalled();
+    consoleError.mockRestore();
+    consoleLog.mockRestore();
+  });
+
   it("resolves already-indexed suburb slugs with one trailing hyphen", async () => {
     clientMock.listStateSuburbs.mockResolvedValue({
       suburbs: [{

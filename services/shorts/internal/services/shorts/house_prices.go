@@ -832,6 +832,19 @@ func derefOrZero(value *float64) float64 {
 	return *value
 }
 
+// addressPriceDropsCacheTTL holds a filled address board for an hour, not the
+// cache-wide five minutes. The query is a live scan of property_listings and
+// property_price_events that takes seconds cold, while /price-drops is static
+// ISR that regenerates about hourly and waits only ADDRESS_SEED_TIMEOUT_MS (2s)
+// for its server seed. With a five-minute entry nearly every regeneration met
+// a cold cache, gave up the seed and logged "deadline_exceeded", 16 to 20
+// times a day in Dec 2026. An hour lets a visitor's own board fetch, which
+// uses the same key, warm the entry the next regeneration reads. The data is
+// a 90-day window refreshed by a daily crawl, so an hour adds no staleness a
+// reader would see. The takedown flag is checked before the cache, so a kill
+// still applies at once.
+const addressPriceDropsCacheTTL = time.Hour
+
 // ListAddressPriceDrops ranks individual physical addresses (deduped by
 // address_key) by their asking-price reduction over a window, each deep-linking
 // to its per-address history page. Reads ToS-restricted listing rows — SAME
@@ -853,7 +866,7 @@ func (s *ShortsServer) ListAddressPriceDrops(ctx context.Context, req *connect.R
 		return connect.NewResponse(&shortsv1alpha1.ListAddressPriceDropsResponse{}), nil
 	}
 	cacheKey := s.cache.GetAddressPriceDropsKey(params.stateCode, params.sort, params.windowDays, params.limit)
-	cached, err := s.cache.GetOrSet(cacheKey, func() (any, error) {
+	cached, err := s.cache.GetOrSetWithTTL(cacheKey, addressPriceDropsCacheTTL, func() (any, error) {
 		rows, err := s.store.ListAddressPriceDrops(params.stateCode, params.sort, params.windowDays, params.limit)
 		if err != nil {
 			return nil, err
@@ -880,7 +893,13 @@ func (s *ShortsServer) ListAddressPriceDrops(ctx context.Context, req *connect.R
 		s.logger.Errorf("database error in ListAddressPriceDrops: %v", err)
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("failed to list address price drops"))
 	}
-	return connect.NewResponse(cached.(*shortsv1alpha1.ListAddressPriceDropsResponse)), nil
+	resp := cached.(*shortsv1alpha1.ListAddressPriceDropsResponse)
+	if len(resp.Addresses) == 0 {
+		// An empty board is never held for the long TTL: a transient empty
+		// (a crawl mid-swap, a cold replica) would otherwise pin it for an hour.
+		s.cache.Delete(cacheKey)
+	}
+	return connect.NewResponse(resp), nil
 }
 
 // GetPriceDropsOverview returns the per-state rollup of recent asking-price

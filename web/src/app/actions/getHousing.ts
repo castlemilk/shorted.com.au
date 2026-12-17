@@ -268,16 +268,42 @@ export const listAgencyPriceStats = cache(
  */
 export const ADDRESS_SEED_TIMEOUT_MS = 2_000;
 
+// Connect's deadline_exceeded, duck-typed like withRetry.ts so this module
+// keeps @connectrpc/connect's error class out of the SSR bundle path.
+const CODE_DEADLINE_EXCEEDED = 4;
+function isDeadlineExceeded(err: unknown): boolean {
+  return (
+    err !== null &&
+    typeof err === "object" &&
+    (err as { code?: unknown }).code === CODE_DEADLINE_EXCEEDED
+  );
+}
+
 export const listAddressPriceDrops = cache(
   withRetryAndNotFound(
     async (stateCode: string = "", windowDays: number = 90, limit: number = 50, sort: string = "pct"): Promise<ListAddressPriceDropsResponse | undefined> => { // eslint-disable-line @typescript-eslint/no-inferrable-types
       if (skipForBuild()) return undefined;
 
       const client = createHousingClient();
-      return client.listAddressPriceDrops(
-        { stateCode, windowDays, limit, sort },
-        { timeoutMs: ADDRESS_SEED_TIMEOUT_MS },
-      );
+      try {
+        return await client.listAddressPriceDrops(
+          { stateCode, windowDays, limit, sort },
+          { timeoutMs: ADDRESS_SEED_TIMEOUT_MS },
+        );
+      } catch (err) {
+        // Running out of the seed's own time budget is the designed outcome,
+        // not a failure: the board fetches its rows in the browser. Logged as
+        // a warning so it stops reading as a /price-drops runtime error (it was
+        // 16 to 20 "All retries exhausted" errors a day in Dec 2026). Anything
+        // else still goes to withRetryAndNotFound and is logged as an error.
+        if (isDeadlineExceeded(err)) {
+          console.warn(
+            `[listAddressPriceDrops] address seed skipped after ${ADDRESS_SEED_TIMEOUT_MS}ms; the board loads its rows in the browser`,
+          );
+          return undefined;
+        }
+        throw err;
+      }
     },
     { maxRetries: 0 },
   ),

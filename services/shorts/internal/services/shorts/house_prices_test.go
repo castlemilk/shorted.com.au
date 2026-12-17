@@ -129,7 +129,9 @@ func TestHousingHandlers_NormalizeBeforeStoreAndCache(t *testing.T) {
 	t.Run("address drops", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		store := mocks.NewMockShortsStore(ctrl)
-		store.EXPECT().ListAddressPriceDrops("NSW", "recent", int32(90), int32(50)).Return([]*shortsstore.AddressPriceDropRow{}, nil).Times(1)
+		// One row: an empty board is deliberately not cached (see
+		// addressPriceDropsCacheTTL), so it could not prove the shared key.
+		store.EXPECT().ListAddressPriceDrops("NSW", "recent", int32(90), int32(50)).Return([]*shortsstore.AddressPriceDropRow{{AddressKey: "a1"}}, nil).Times(1)
 		srv := newTestServer(t, store)
 		for _, req := range []*shortsv1alpha1.ListAddressPriceDropsRequest{
 			{StateCode: " nsw ", Sort: " RECENT ", WindowDays: 0, Limit: 0},
