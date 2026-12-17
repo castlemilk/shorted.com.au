@@ -8,6 +8,7 @@ import {
 } from "~/@/components/seo/breadcrumbs";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { ArticleHeader } from "~/@/components/news/article-header";
+import { beatFromByline } from "~/@/components/news/masthead/shared";
 import { EditorialMarkdown } from "~/@/components/news/editorial-markdown";
 import { TakeRelated } from "~/@/components/news/take-related";
 import { TakeBody } from "~/@/components/news/take-body";
@@ -209,16 +210,30 @@ export default async function ShortedTakePage({ params }: Params) {
   const stock = take.stockCode
     ? await getStock(take.stockCode).catch(() => undefined)
     : undefined;
+  const description = buildDescription(take.bodyMd);
+  const articleSection = beatFromByline(take.byline);
+  const verifiedCitations = (take.citations ?? [])
+    .map((c) => safeExternalHref(c.url))
+    .filter((u): u is string => Boolean(u));
+  const schemaImages = [
+    `${siteConfig.url}/news/${slug}/opengraph-image`,
+    ...(take.heroImageUrl && safeExternalHref(take.heroImageUrl)
+      ? [take.heroImageUrl]
+      : []),
+  ];
   // Original editorial content — NewsArticle is the highest-value schema on
   // the site. Author/publisher are the Organization (not a fake Person).
   const newsArticleSchema = {
     "@context": "https://schema.org",
     "@type": "NewsArticle",
     headline: take.headline.slice(0, 110),
-    description: buildDescription(take.bodyMd),
+    description,
     url,
     mainEntityOfPage: url,
-    image: [`${siteConfig.url}/news/${slug}/opengraph-image`],
+    image: schemaImages,
+    ...(articleSection ? { articleSection } : {}),
+    ...(take.wordCount && take.wordCount > 0 ? { wordCount: take.wordCount } : {}),
+    ...(verifiedCitations.length > 0 ? { citation: verifiedCitations } : {}),
     ...(publishedISO
       ? { datePublished: publishedISO, dateModified: publishedISO }
       : {}),
@@ -264,8 +279,10 @@ export default async function ShortedTakePage({ params }: Params) {
     <DashboardLayout>
       <LLMMeta
         title={take.headline}
-        description={take.headline}
-        dataSource="ASIC short-position data + Australian news publishers"
+        description={description}
+        url={url}
+        lastUpdated={publishedISO ? publishedISO : undefined}
+        dataSource="ASIC short-position data + verified Australian news publishers"
       />
       <BreadcrumbStructuredData items={breadcrumbItems} />
       <JsonLd data={newsArticleSchema} />
@@ -273,7 +290,18 @@ export default async function ShortedTakePage({ params }: Params) {
       <div className="mx-auto max-w-4xl px-4 py-8">
         <Breadcrumbs items={breadcrumbItems} className="mb-6" />
 
-        <ArticleHeader take={take} />
+        <ArticleHeader
+          take={take}
+          stockContext={
+            take.stockCode
+              ? {
+                  stockCode: take.stockCode,
+                  companyName: formatCompanyName(stock?.name, take.stockCode),
+                  percentageShorted: stock?.percentageShorted ?? null,
+                }
+              : undefined
+          }
+        />
 
         {/* Drop cap is applied inside the body renderers (see drop-cap.ts) —
             the three render paths nest their first paragraph differently. */}

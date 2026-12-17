@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
+	"html"
 	"log"
 	"strings"
 	"time"
@@ -263,13 +264,15 @@ func parseRSSDate(dateStr string) string {
 	return time.Now().Format(time.RFC3339)
 }
 
-// stripHTML removes HTML tags from a string
+// stripHTML removes HTML tags, decodes HTML entities, and collapses whitespace
+// so words separated by markup never concatenate.
 func stripHTML(s string) string {
 	var result strings.Builder
 	inTag := false
 	for _, r := range s {
 		if r == '<' {
 			inTag = true
+			result.WriteRune(' ')
 			continue
 		}
 		if r == '>' {
@@ -280,7 +283,8 @@ func stripHTML(s string) string {
 			result.WriteRune(r)
 		}
 	}
-	return strings.TrimSpace(result.String())
+	unescaped := html.UnescapeString(result.String())
+	return strings.Join(strings.Fields(unescaped), " ")
 }
 
 // truncateSummary truncates a summary to the given max length

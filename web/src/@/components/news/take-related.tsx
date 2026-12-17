@@ -72,8 +72,11 @@ export async function TakeRelated({ stockCode, excludeSlug }: TakeRelatedProps) 
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-primary">
-                {stock.percentageShorted?.toFixed(2) ?? "—"}%
+              <span className="text-2xl font-bold tabular-nums text-primary">
+                {typeof stock.percentageShorted === "number" &&
+                Number.isFinite(stock.percentageShorted)
+                  ? `${stock.percentageShorted.toFixed(2)}%`
+                  : "—"}
               </span>
               <span className="text-xs text-muted-foreground">shorted</span>
             </div>

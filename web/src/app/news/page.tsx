@@ -1,4 +1,5 @@
 import { type Metadata } from "next";
+import Link from "next/link";
 import { siteConfig } from "~/@/config/site";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { NewsCard, type NewsCardArticle } from "~/@/components/news/news-card";
@@ -269,19 +270,26 @@ export default async function NewsIndexPage() {
     .map(({ summary: _summary, imageUrl: _imageUrl, ...a }) => a);
   const grouped = groupByDay(wireArticles);
 
-  // ItemList only: this is an aggregation page, so asserting NewsArticle
-  // entities for third-party publishers' content (with our render timestamps
-  // as datePublished) is misleading structured data — Google may treat it as
-  // spammy markup. NewsArticle belongs on our own /news/[slug] articles.
+  // ItemList combining Shorted's canonical /news/[slug] editorial takes first,
+  // followed by aggregated ASX wire stories. NewsArticle schema stays on the
+  // individual /news/[slug] pages.
+  const takeItems = allTakes.slice(0, 10).map((t) => ({
+    url: `${siteConfig.url}/news/${t.slug}`,
+    name: t.headline,
+  }));
+  const wireItems = articles.slice(0, 15).map((a) => ({
+    url: a.url,
+    name: a.headline,
+  }));
   const itemList = {
     "@context": "https://schema.org",
     "@type": "ItemList",
-    name: "Latest ASX News",
-    itemListElement: articles.slice(0, 20).map((a, i) => ({
+    name: "Latest ASX News & Shorted Editorial Takes",
+    itemListElement: [...takeItems, ...wireItems].map((item, i) => ({
       "@type": "ListItem",
       position: i + 1,
-      url: a.url,
-      name: a.headline,
+      url: item.url,
+      name: item.name,
     })),
   };
 
@@ -327,6 +335,31 @@ export default async function NewsIndexPage() {
           <StoryStack takes={secondaryTakes} />
           <WireList groups={grouped} />
         </div>
+
+        <nav
+          aria-label="Explore Shorted data desks"
+          className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border pt-6 font-mono text-xs text-muted-foreground"
+        >
+          <span className="uppercase tracking-wider">Desks:</span>
+          <Link href="/squeeze-radar" prefetch={false} className="text-primary hover:underline">
+            Squeeze Radar
+          </Link>
+          <Link href="/capital-raisings" prefetch={false} className="text-primary hover:underline">
+            Capital Raisings
+          </Link>
+          <Link href="/short-flow" prefetch={false} className="text-primary hover:underline">
+            T+1 Short Flow
+          </Link>
+          <Link href="/cash-runway" prefetch={false} className="text-primary hover:underline">
+            Cash Runway
+          </Link>
+          <Link href="/reports" prefetch={false} className="hover:text-foreground hover:underline">
+            Weekly &amp; Monthly Reports
+          </Link>
+          <Link href="/blog" prefetch={false} className="hover:text-foreground hover:underline">
+            Blog &amp; Analysis
+          </Link>
+        </nav>
       </div>
     </DashboardLayout>
   );

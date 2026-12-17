@@ -145,7 +145,8 @@ func TestIndexedCompanyNames(t *testing.T) {
 		"café": "CAFE", "rêve": "REVE", "delta": "LEFT", "alpha": "RIGHT",
 	})
 	for headline, want := range map[string]string{
-		"lobbyist": "", "xylophone": "SHORT", "cornerstone": "PART",
+		"lobbyist": "", "xylophone": "", "xy rises": "SHORT",
+		"cornerstone": "", "stone rises": "PART",
 		"stone and riverstone": "FULL", "CAFÉ": "CAFE", "un RÊVE": "REVE",
 		"delta alpha": "LEFT", "alpha delta": "RIGHT",
 	} {

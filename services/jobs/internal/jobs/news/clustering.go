@@ -28,11 +28,12 @@ type ClusterNewsOpts struct {
 
 // clusterCandidate is an unclustered news_articles row.
 type clusterCandidate struct {
-	id          string
-	stockCode   string
-	headline    string
-	publishedAt time.Time
-	shingles    map[string]struct{}
+	id                string
+	stockCode         string
+	headline          string
+	publishedAt       time.Time
+	existingClusterID string
+	shingles          map[string]struct{}
 }
 
 // ClusterNews scans recent unclustered articles, groups duplicate-event
@@ -46,11 +47,14 @@ func ClusterNews(ctx context.Context, db *pgxpool.Pool, opts ClusterNewsOpts) er
 		opts.MinShingleOverlap = 3
 	}
 
+	// Query both unclustered and already-clustered rows in the lookback window
+	// so newly ingested syndicated duplicates attach to existing clusters instead
+	// of remaining singletons across incremental runs. Only columns granted to
+	// shorted_job_news_cluster are read.
 	rows, err := db.Query(ctx, fmt.Sprintf(`
-		SELECT id::text, COALESCE(stock_code, ''), headline, published_at
+		SELECT id::text, COALESCE(stock_code, ''), headline, published_at, COALESCE(cluster_id::text, '')
 		FROM news_articles
-		WHERE cluster_id IS NULL
-		  AND published_at > NOW() - INTERVAL '%d hours'
+		WHERE published_at > NOW() - INTERVAL '%d hours'
 		ORDER BY published_at DESC
 	`, opts.LookbackHours))
 	if err != nil {
@@ -62,7 +66,7 @@ func ClusterNews(ctx context.Context, db *pgxpool.Pool, opts ClusterNewsOpts) er
 	for rows.Next() {
 		var c clusterCandidate
 		var ts time.Time
-		if err := rows.Scan(&c.id, &c.stockCode, &c.headline, &ts); err != nil {
+		if err := rows.Scan(&c.id, &c.stockCode, &c.headline, &ts, &c.existingClusterID); err != nil {
 			return fmt.Errorf("scan candidate: %w", err)
 		}
 		c.publishedAt = ts
@@ -125,7 +129,7 @@ func ClusterNews(ctx context.Context, db *pgxpool.Pool, opts ClusterNewsOpts) er
 		if len(members) < 2 {
 			continue // single-source stories don't need a cluster row
 		}
-		// Pick primary: earliest publication time, tiebreak by source
+		// Pick primary: earliest publication time, tiebreak by ID
 		// alphabetical (deterministic).
 		sort.Slice(members, func(i, j int) bool {
 			if members[i].publishedAt.Equal(members[j].publishedAt) {
@@ -134,7 +138,30 @@ func ClusterNews(ctx context.Context, db *pgxpool.Pool, opts ClusterNewsOpts) er
 			return members[i].publishedAt.Before(members[j].publishedAt)
 		})
 		primary := members[0]
-		clusterID := clusterUUIDFromRoot(root)
+
+		// Reuse an existing cluster_id if any member already belongs to one,
+		// and skip already-converged clusters to avoid needless writes.
+		clusterID := ""
+		allConverged := true
+		for _, m := range members {
+			if m.existingClusterID != "" && clusterID == "" {
+				clusterID = m.existingClusterID
+			}
+		}
+		if clusterID == "" {
+			clusterID = clusterUUIDFromRoot(root)
+			allConverged = false
+		} else {
+			for _, m := range members {
+				if m.existingClusterID != clusterID {
+					allConverged = false
+					break
+				}
+			}
+		}
+		if allConverged {
+			continue
+		}
 
 		if opts.DryRun {
 			headlines := []string{}

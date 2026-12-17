@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { cn } from "~/@/lib/utils";
 import { eyebrow, lede, pageTitle } from "~/@/lib/typography";
 import { beatFromByline, fmtTakeDate } from "./masthead/shared";
@@ -33,7 +34,19 @@ function publishedISO(ts: { seconds?: bigint | number } | undefined): string {
  * Degrades gracefully for legacy takes: standfirst/byline/caption/credit
  * simply don't render when absent.
  */
-export function ArticleHeader({ take }: { take: ArticleHeaderTake }) {
+export interface ArticleHeaderStockContext {
+  stockCode: string;
+  companyName: string;
+  percentageShorted?: number | null;
+}
+
+export function ArticleHeader({
+  take,
+  stockContext,
+}: {
+  take: ArticleHeaderTake;
+  stockContext?: ArticleHeaderStockContext;
+}) {
   const beat = beatFromByline(take.byline);
   const date = fmtTakeDate(take.publishedAt);
   const iso = publishedISO(take.publishedAt);
@@ -79,6 +92,21 @@ export function ArticleHeader({ take }: { take: ArticleHeaderTake }) {
 
       <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 border-y border-border py-4 font-mono text-xs text-muted-foreground">
         {meta}
+        {stockContext ? (
+          <Link
+            href={`/shorts/${stockContext.stockCode}`}
+            prefetch={false}
+            className="ml-auto inline-flex items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1 text-[11px] text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+          >
+            <span className="font-semibold">${stockContext.stockCode}</span>
+            <span className="tabular-nums text-muted-foreground">
+              {typeof stockContext.percentageShorted === "number" &&
+              Number.isFinite(stockContext.percentageShorted)
+                ? `${stockContext.percentageShorted.toFixed(2)}% shorted`
+                : "ASIC position →"}
+            </span>
+          </Link>
+        ) : null}
       </div>
 
       {take.heroImageUrl ? (
