@@ -13,10 +13,12 @@ package strategies
 import (
 	"context"
 	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,14 +31,74 @@ import (
 	"github.com/castlemilk/shorted.com.au/services/pkg/strategy/pgsource"
 )
 
-// paperDB is a database with the daily job's source tables, the economic series,
-// the migrations (000156 through 000159) and the fixture market.
-func paperDB(t *testing.T) *pgxpool.Pool {
+var (
+	paperTplMu        sync.Mutex
+	paperTplByDSN     = map[string]string{}
+	paperFullTplMu    sync.Mutex
+	paperFullTplByDSN = map[string]string{}
+)
+
+func ensurePaperTemplate(t *testing.T, dsn string) string {
 	t.Helper()
-	pool := dailyDB(t)
+	paperTplMu.Lock()
+	defer paperTplMu.Unlock()
+	if tpl, ok := paperTplByDSN[dsn]; ok {
+		return tpl
+	}
+	base := ensureDailyTemplate(t, dsn)
+	ctx := context.Background()
+	tpl := fmt.Sprintf("strat_tpl_paper_%d_%d", time.Now().UnixNano()%1e9, rand.Intn(1e6))
+	require.NoError(t, createDatabaseFromTemplate(ctx, dsn, tpl, base))
+	pool, err := openStrategyDBPool(ctx, dsn, tpl)
+	require.NoError(t, err)
 	paperEconomicTables(t, pool)
 	seedPaperMarket(t, pool)
-	return pool
+	pool.Close()
+	terminateDBConnections(ctx, dsn, tpl)
+	paperTplByDSN[dsn] = tpl
+	recordTemplateForCleanup(dsn, tpl)
+	return tpl
+}
+
+func ensurePaperFullTemplate(t *testing.T, dsn string) string {
+	t.Helper()
+	paperFullTplMu.Lock()
+	defer paperFullTplMu.Unlock()
+	if tpl, ok := paperFullTplByDSN[dsn]; ok {
+		return tpl
+	}
+	base := ensurePaperTemplate(t, dsn)
+	ctx := context.Background()
+	tpl := fmt.Sprintf("strat_tpl_paper_full_%d_%d", time.Now().UnixNano()%1e9, rand.Intn(1e6))
+	require.NoError(t, createDatabaseFromTemplate(ctx, dsn, tpl, base))
+	pool, err := openStrategyDBPool(ctx, dsn, tpl)
+	require.NoError(t, err)
+	runPaperThrough(t, pool, paperRunTo)
+	pool.Close()
+	terminateDBConnections(ctx, dsn, tpl)
+	paperFullTplByDSN[dsn] = tpl
+	recordTemplateForCleanup(dsn, tpl)
+	return tpl
+}
+
+// paperDB is a fresh database cloned from a per-binary template containing the
+// daily job's source tables, the economic series, the migrations (000156
+// through 000159) and the fixture market.
+func paperDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := dailyAdminDSN(t)
+	tpl := ensurePaperTemplate(t, dsn)
+	return cloneStrategyDB(t, dsn, tpl, "strat_paper")
+}
+
+// paperFullRunDB is a fresh isolated database cloned from a single deterministic
+// runPaperThrough(paperRunTo) template so tests verifying the full session span
+// do not repeat the same 85-session pipeline serially.
+func paperFullRunDB(t *testing.T) (*pgxpool.Pool, []civil.Date) {
+	t.Helper()
+	dsn := dailyAdminDSN(t)
+	tpl := ensurePaperFullTemplate(t, dsn)
+	return cloneStrategyDB(t, dsn, tpl, "strat_paper_full"), paperTradingDays(paperRunFrom, paperRunTo)
 }
 
 // runPaperThrough runs the daily job for every session from the first snapshot
@@ -176,9 +238,9 @@ func sortedFlags(f []string) []string {
 // version whose batch the fixture can run is compared: the fundamentals versions
 // need fundamentals history the fixture does not have, and are skipped.
 func TestStepEqualsRun(t *testing.T) {
-	pool := paperDB(t)
+	t.Parallel()
+	pool, _ := paperFullRunDB(t)
 	ctx := context.Background()
-	runPaperThrough(t, pool, paperRunTo)
 	in, err := pgsource.LoadBacktestInputs(ctx, pool, paperRunTo)
 	require.NoError(t, err)
 
@@ -333,6 +395,7 @@ func requireSameTrade(t *testing.T, v paperVersion, got storedTrade, want backte
 // dividend and corporate-action suspect of every code the batch steps, and the
 // cash rate and benchmark. A code the batch never steps must not trigger.
 func TestPaperSessionsEqualTheBatchSessions(t *testing.T) {
+	t.Parallel()
 	pool := paperDB(t)
 	ctx := context.Background()
 	// Run to 7 August: the retained snapshot (the newest fifteen sessions) then still
@@ -435,8 +498,8 @@ func requireSameCodeSession(t *testing.T, d civil.Date, got, want backtest.CodeS
 // TestPaperEquityHasARowForEverySession: each live version has one equity row for
 // every complete session from its first recorded one, and the rows name the engine.
 func TestPaperEquityHasARowForEverySession(t *testing.T) {
-	pool := paperDB(t)
-	days := runPaperThrough(t, pool, paperRunTo)
+	t.Parallel()
+	pool, days := paperFullRunDB(t)
 	first := paperFirstRecorded(t)
 	var want []civil.Date
 	for _, d := range days {
@@ -456,6 +519,7 @@ func TestPaperEquityHasARowForEverySession(t *testing.T) {
 // TestPaperCatchesUpAfterASkippedSession: a session the daily job did not run is
 // stepped by the next run, oldest first, and its equity row is written.
 func TestPaperCatchesUpAfterASkippedSession(t *testing.T) {
+	t.Parallel()
 	pool := paperDB(t)
 	days := paperTradingDays(paperRunFrom, paperRunTo)
 	runPaperThrough(t, pool, days[9])
@@ -474,6 +538,7 @@ func TestPaperCatchesUpAfterASkippedSession(t *testing.T) {
 // error comes back at the end of the run, and every session still completes its
 // three snapshot phases and every other track steps.
 func TestPaperDoesNotHoldTheSnapshot(t *testing.T) {
+	t.Parallel()
 	pool := paperDB(t)
 	ctx := context.Background()
 	days := paperTradingDays(paperRunFrom, paperRunTo)
@@ -520,6 +585,7 @@ func runDailyForDay(t *testing.T, pool *pgxpool.Pool, day civil.Date) (dailyResu
 // TestPaperMissingTablesIdle: a database without the paper tables runs the snapshot
 // and idles the paper phase, with one log line and no error.
 func TestPaperMissingTablesIdle(t *testing.T) {
+	t.Parallel()
 	pool := paperDB(t)
 	days := paperTradingDays(paperRunFrom, paperRunTo)
 	runPaperThrough(t, pool, days[4])
@@ -551,8 +617,8 @@ func TestPaperMissingTablesIdle(t *testing.T) {
 // is the newest XJT close dated on or before its session, and indexLevelOn reads
 // nothing newer and nothing from before the first bar.
 func TestPaperBenchmarkIsTheXJTLevelOnOrBeforeTheSession(t *testing.T) {
-	pool := paperDB(t)
-	runPaperThrough(t, pool, paperRunTo)
+	t.Parallel()
+	pool, _ := paperFullRunDB(t)
 	ctx := context.Background()
 	st := store{pool: pool}
 	for _, v := range versionsOf(t, pool) {
@@ -575,6 +641,7 @@ func TestPaperBenchmarkIsTheXJTLevelOnOrBeforeTheSession(t *testing.T) {
 // TestPaperCheckpointMustMatchItsNewestRow: a checkpoint whose as_of is not the
 // track's newest equity row is an error for that track, and nothing is stepped.
 func TestPaperCheckpointMustMatchItsNewestRow(t *testing.T) {
+	t.Parallel()
 	pool := paperDB(t)
 	days := paperTradingDays(paperRunFrom, paperRunTo)
 	runPaperThrough(t, pool, days[6])
@@ -591,6 +658,7 @@ func TestPaperCheckpointMustMatchItsNewestRow(t *testing.T) {
 // track steps no session from its superseded_on and records its stop. A later
 // re-promotion does not resume it: no rows, and the log line prints once.
 func TestPaperSupersededTrackStopsAndRepromotionDoesNotResume(t *testing.T) {
+	t.Parallel()
 	pool := paperDB(t)
 	ctx := context.Background()
 	days := paperTradingDays(paperRunFrom, paperRunTo)
@@ -633,6 +701,7 @@ func TestPaperSupersededTrackStopsAndRepromotionDoesNotResume(t *testing.T) {
 // registered again by the next run, even when that session's phases are complete,
 // so no checkpoint or trade can reference a recipe that does not exist.
 func TestPaperRecipesAreRegisteredOnEverySessionRun(t *testing.T) {
+	t.Parallel()
 	pool := paperDB(t)
 	days := paperTradingDays(paperRunFrom, paperRunTo)
 	runPaperThrough(t, pool, days[3])
@@ -647,6 +716,7 @@ func TestPaperRecipesAreRegisteredOnEverySessionRun(t *testing.T) {
 // TestPaperFlagsGrowWithoutAStatusMove: a trade whose status stays open takes new
 // flags, and its status and entry are unchanged.
 func TestPaperFlagsGrowWithoutAStatusMove(t *testing.T) {
+	t.Parallel()
 	pool := paperDB(t)
 	ctx := context.Background()
 	runPaperThrough(t, pool, paperRunFrom.AddDays(7))
@@ -677,6 +747,7 @@ func dayAt14(d civil.Date) time.Time {
 // baseline would lose the session's events for good), and a session the run skips
 // is backfilled oldest first.
 func TestPaperThreePhaseSessionsFromBeforeTheDeployAreDiffed(t *testing.T) {
+	t.Parallel()
 	pool := paperDB(t)
 	ctx := context.Background()
 	days := paperTradingDays(paperRunFrom, paperRunTo)
@@ -715,9 +786,9 @@ func TestPaperThreePhaseSessionsFromBeforeTheDeployAreDiffed(t *testing.T) {
 // TestPaperRerunIsIdempotent: a run over sessions already recorded writes nothing:
 // no equity row, no trade row and no change to the checkpoint.
 func TestPaperRerunIsIdempotent(t *testing.T) {
-	pool := paperDB(t)
+	t.Parallel()
+	pool, days := paperFullRunDB(t)
 	ctx := context.Background()
-	days := runPaperThrough(t, pool, paperRunTo)
 	last := days[len(days)-1]
 	equity := countRows(t, pool, `SELECT count(*) FROM strategy_paper_equity`)
 	trades := countRows(t, pool, `SELECT count(*) FROM strategy_paper_trades`)
@@ -737,10 +808,9 @@ func TestPaperRerunIsIdempotent(t *testing.T) {
 // trade does not move back to pending_entry. Both are refused by the database key
 // or by the lifecycle, never silently changed.
 func TestPaperRecordsAreAppendOnly(t *testing.T) {
-	pool := paperDB(t)
+	t.Parallel()
+	pool, days := paperFullRunDB(t)
 	ctx := context.Background()
-	days := paperTradingDays(paperRunFrom, paperRunTo)
-	runPaperThrough(t, pool, paperRunTo)
 	v := batchableVersion(t, pool)
 	st := store{pool: pool}
 
@@ -770,6 +840,7 @@ func TestPaperRecordsAreAppendOnly(t *testing.T) {
 // change, because the paper track reads only the snapshot rows. The batch run over
 // the re-synced prices does change, so the re-sync is not a no-op.
 func TestPaperPriceResyncLeavesRecordedEquityUnchanged(t *testing.T) {
+	t.Parallel()
 	pool := paperDB(t)
 	ctx := context.Background()
 	days := paperTradingDays(paperRunFrom, paperRunTo)
@@ -807,6 +878,7 @@ func TestPaperPriceResyncLeavesRecordedEquityUnchanged(t *testing.T) {
 // track's first recorded session is L+2: its seed is L+1, the first seed that
 // carries ca_known. The start is logged once, with its reason.
 func TestPaperStartsOnTheFirstSeedThatCarriesCAKnown(t *testing.T) {
+	t.Parallel()
 	pool := paperDB(t)
 	ctx := context.Background()
 	days := paperTradingDays(paperRunFrom, paperRunTo)
@@ -874,8 +946,8 @@ func TestPaperStartsOnTheFirstSeedThatCarriesCAKnown(t *testing.T) {
 // snapshot carries none: the test checks that the paper track steps the strategy
 // over those rows without error and records one equity row per recorded session.
 func TestPaperQualityCompoundersStepsOverItsSnapshot(t *testing.T) {
-	pool := paperDB(t)
-	days := runPaperThrough(t, pool, paperRunTo)
+	t.Parallel()
+	pool, days := paperFullRunDB(t)
 	first := paperFirstRecorded(t)
 	var q *paperVersion
 	for _, v := range versionsOf(t, pool) {

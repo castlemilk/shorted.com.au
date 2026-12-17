@@ -55,6 +55,15 @@ jobs:
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
 
+      - name: Cache Next.js build artifacts
+        uses: actions/cache@v5
+        with:
+          path: web/.next/cache
+          key: nextjs-perf-budget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}-${{ hashFiles('web/next.config.mjs') }}-${{ github.sha }}
+          restore-keys: |
+            nextjs-perf-budget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}-${{ hashFiles('web/next.config.mjs') }}-
+            nextjs-perf-budget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}-
+
       - name: Production build
         id: production-build
         run: |

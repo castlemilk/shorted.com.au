@@ -445,7 +445,7 @@ lint-frontend:
 
 lint-backend: lint-backend-install
 	@echo "🔍 Linting backend with golangci-lint..."
-	@cd services && golangci-lint run --concurrency 1 --timeout 300s ./...
+	@cd services && golangci-lint run --allow-parallel-runners --concurrency "$${GOLANGCI_CONCURRENCY:-4}" --timeout 300s ./...
 
 lint-backend-install:
 	@which golangci-lint > /dev/null || { \

@@ -19,7 +19,51 @@ const MARKDOWN_DOC = "web/public/docs/api-markdown.md";
 
 const read = (relativePath) => readFileSync(join(repoRoot, relativePath), "utf8");
 
+const OPENAPI_INPUT_PREFIXES = [
+  "proto/",
+  "api/schema/",
+  "services/cmd/openapi-postprocess/",
+  "services/pkg/protovisibility/",
+  "web/public/openapi.",
+  "web/public/docs/api-markdown.md",
+  "web/src/server/private-docs/",
+  "web/scripts/generate-api-markdown.mjs",
+  "web/scripts/generate-private-docs.mjs",
+  "scripts/generate-openapi-spec.mjs",
+  "scripts/tests/openapi-drift.test.mjs",
+];
+
+function hasLocalOpenApiChanges() {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (key.startsWith("GIT_")) delete env[key];
+  }
+  const probe = (args) => {
+    try {
+      return execFileSync("git", args, { cwd: repoRoot, encoding: "utf8", env });
+    } catch {
+      return null;
+    }
+  };
+  const committed = probe(["diff", "--name-only", "origin/main...HEAD"]);
+  const working = probe(["status", "--porcelain"]);
+  if (committed === null || working === null) {
+    // Fail open to running regeneration when git cannot determine changed files.
+    return true;
+  }
+  const changed = [
+    ...committed.split("\n"),
+    ...working.split("\n").map((line) => line.slice(3).trim()),
+  ].filter(Boolean);
+  return changed.some((file) => OPENAPI_INPUT_PREFIXES.some((prefix) => file.startsWith(prefix)));
+}
+
 test("the generated public and private API docs are up to date with the protos", (t) => {
+  if (!process.env.CI && process.env.LOCAL_VERIFY_SKIP_UNCHANGED_OPENAPI === "1" && !hasLocalOpenApiChanges()) {
+    t.skip("No proto/OpenAPI inputs changed vs origin/main; skipping local buf regeneration (CI enforces on proto/OpenAPI changes).");
+    return;
+  }
+
   const paths = [
     JSON_SPEC,
     YAML_SPEC,

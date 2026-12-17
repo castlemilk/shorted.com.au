@@ -145,13 +145,33 @@ function signatures(source, path) {
   return matches;
 }
 
+// Combined ASCII pre-filter: every regex in signatures() requires at least one
+// of these literal tokens. Checking raw buffers first avoids UTF-8 decoding and
+// 9 backtracking regex passes over hundreds of megabytes of unrelated files.
+const quickCandidatePattern =
+  /ArgonautExchange|canonicalSearchId|__NEXT_DATA__|realestate\.com\.au|domain\.com\.au|fulladdress|shortaddress|streetaddress|["']street["']|listingcompany|listingModel|listingId|resolvedListings/i;
+
+function isBinaryBuffer(buf) {
+  // Same 8 KiB NUL-byte heuristic git uses (buffer_is_binary): skips PNG/WebP/
+  // AVIF/PyTorch/protobuf/ELF binaries and UTF-16LE ASIC CSVs that cannot match
+  // UTF-8 portal markup or JSON signatures.
+  return buf.subarray(0, Math.min(buf.length, 8192)).includes(0);
+}
+
 function main() {
   const root = parseRoot(process.argv.slice(2));
   const files = scopedFiles(root).sort();
   const findings = [];
 
   for (const file of files) {
-    const source = readFileSync(file).toString("utf8");
+    const raw = readFileSync(file);
+    if (isBinaryBuffer(raw)) {
+      continue;
+    }
+    if (!quickCandidatePattern.test(raw.toString("latin1"))) {
+      continue;
+    }
+    const source = raw.toString("utf8");
     const path = relative(root, file).split(sep).join("/");
     for (const signature of signatures(source, path)) {
       findings.push({

@@ -179,7 +179,10 @@ ensure_node_deps() {
 run_static_checks() {
   ensure_node_deps
   run "Git whitespace/conflict check" git diff --check
-  run "Workflow/script guard tests" npm run test:workflow
+  # Skip the ~2m local buf regeneration when no proto/OpenAPI inputs changed;
+  # CI and direct `node --test scripts/tests/openapi-drift.test.mjs` still run it.
+  LOCAL_VERIFY_SKIP_UNCHANGED_OPENAPI="${LOCAL_VERIFY_SKIP_UNCHANGED_OPENAPI:-1}" \
+    run "Workflow/script guard tests" npm run test:workflow
   run "Release pipeline guard tests" npm run test:release-pipeline
 }
 
@@ -188,7 +191,8 @@ run_backend_unit_tests() {
 }
 
 run_frontend_unit_tests() {
-  run_shell "Frontend unit tests" "cd web && npm test -- --runInBand"
+  local workers="${LOCAL_VERIFY_JEST_WORKERS:-50%}"
+  run_shell "Frontend unit tests" "cd web && npm test -- --maxWorkers=${workers}"
 }
 
 run_frontend_build() {
@@ -256,8 +260,39 @@ run_staged() {
       printf 'gofmt needed (run gofmt -w):\n%s' "$unformatted"; exit 1
     fi
     if command -v golangci-lint >/dev/null 2>&1; then
-      run_shell "Backend lint (uncommitted changes)" \
-        "cd services && golangci-lint run --concurrency 1 --timeout 300s --new-from-rev=HEAD ./..."
+      # Scope pre-commit lint to only the Go package directories touched by this
+      # commit (grouped by module) so commits finish in seconds instead of
+      # scanning the entire services tree at concurrency 1. Full `./...` lint
+      # still runs in pre-push and CI.
+      local mod rel_dir pkg_args
+      for mod in services/jobs services/asx-discovery services/market-data-sync services; do
+        pkg_args=""
+        while read -r f; do
+          case "$mod" in
+            services)
+              case "$f" in
+                services/jobs/*|services/asx-discovery/*|services/market-data-sync/*) continue ;;
+              esac
+              rel_dir="$(dirname "${f#services/}")"
+              ;;
+            *)
+              case "$f" in
+                "$mod"/*) rel_dir="$(dirname "${f#"$mod"/}")" ;;
+                *) continue ;;
+              esac
+              ;;
+          esac
+          [ "$rel_dir" = "." ] && rel_dir="." || rel_dir="./$rel_dir"
+          case " $pkg_args " in
+            *" $rel_dir "*) ;;
+            *) pkg_args="${pkg_args:+$pkg_args }$rel_dir" ;;
+          esac
+        done <<<"$go_files"
+        if [ -n "$pkg_args" ]; then
+          run_shell "Backend lint ($mod staged packages)" \
+            "cd $mod && golangci-lint run --allow-parallel-runners --concurrency ${GOMAXPROCS:-4} --timeout 300s --new-from-rev=HEAD $pkg_args"
+        fi
+      done
     fi
   fi
 

@@ -18,6 +18,8 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -51,41 +53,116 @@ CREATE TABLE sync_status (environment text, hostname text, checkpoint_stocks_tot
 CREATE TABLE picks_run_lease (name text PRIMARY KEY, holder text NOT NULL, expires_at timestamptz NOT NULL);
 `
 
-// dailyDB returns a pool on a fresh database with 000156 applied and the source
-// tables created. The database is dropped at cleanup.
-func dailyDB(t *testing.T) *pgxpool.Pool {
+var (
+	pgCloneMu     sync.Mutex
+	dailyTplMu    sync.Mutex
+	dailyTplByDSN = map[string]string{}
+	tplCleanupMu  sync.Mutex
+	tplCleanups   []struct{ dsn, name string }
+)
+
+func recordTemplateForCleanup(dsn, name string) {
+	tplCleanupMu.Lock()
+	tplCleanups = append(tplCleanups, struct{ dsn, name string }{dsn: dsn, name: name})
+	tplCleanupMu.Unlock()
+}
+
+// cleanupDailyTemplates drops template databases when tests ran against an
+// external STRATEGIES_DAILY_DATABASE_URL (testcontainers terminates the whole
+// container in testpostgres.Main).
+func cleanupDailyTemplates() {
+	if os.Getenv("STRATEGIES_DAILY_DATABASE_URL") == "" {
+		return
+	}
+	tplCleanupMu.Lock()
+	items := append([]struct{ dsn, name string }(nil), tplCleanups...)
+	tplCleanups = nil
+	tplCleanupMu.Unlock()
+	for i := len(items) - 1; i >= 0; i-- {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		conn, err := pgx.Connect(ctx, items[i].dsn)
+		if err == nil {
+			_, _ = conn.Exec(ctx, "DROP DATABASE IF EXISTS "+items[i].name+" WITH (FORCE)")
+			_ = conn.Close(ctx)
+		}
+		cancel()
+	}
+}
+
+func openStrategyDBPool(ctx context.Context, dsn, dbName string) (*pgxpool.Pool, error) {
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	cfg.ConnConfig.Database = dbName
+	// Production's pool runs in simple protocol (platform.Connect): the migration
+	// file is a multi-statement script, which only simple protocol accepts.
+	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	cfg.MaxConns = 4
+	return pgxpool.NewWithConfig(ctx, cfg)
+}
+
+func createDatabaseFromTemplate(ctx context.Context, dsn, name, template string) error {
+	pgCloneMu.Lock()
+	defer pgCloneMu.Unlock()
+
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(ctx) }()
+
+	sql := "CREATE DATABASE " + name
+	if template != "" {
+		sql += " TEMPLATE " + template
+	}
+	var lastErr error
+	for attempt := 0; attempt < 8; attempt++ {
+		if _, err := conn.Exec(ctx, sql); err == nil {
+			return nil
+		} else {
+			lastErr = err
+			if template == "" || !strings.Contains(err.Error(), "55006") {
+				return err
+			}
+			_, _ = conn.Exec(ctx, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", template)
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	return lastErr
+}
+
+func terminateDBConnections(ctx context.Context, dsn, dbName string) {
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		return
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	_, _ = conn.Exec(ctx, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", dbName)
+}
+
+func dailyAdminDSN(t *testing.T) string {
 	t.Helper()
 	dsn, err := testpostgres.Admin("STRATEGIES_DAILY_DATABASE_URL", "STRATEGIES_DAILY_TESTCONTAINERS")
 	require.NoError(t, err)
 	if dsn == "" {
 		t.Skip("set STRATEGIES_DAILY_TESTCONTAINERS=1 (with -tags=testcontainers) or STRATEGIES_DAILY_DATABASE_URL")
 	}
+	return dsn
+}
+
+func ensureDailyTemplate(t *testing.T, dsn string) string {
+	t.Helper()
+	dailyTplMu.Lock()
+	defer dailyTplMu.Unlock()
+	if tpl, ok := dailyTplByDSN[dsn]; ok {
+		return tpl
+	}
 	ctx := context.Background()
-	name := fmt.Sprintf("strat_daily_%d_%d", time.Now().UnixNano()%1e9, rand.Intn(1e6))
-
-	admin, err := pgxpool.New(ctx, dsn)
+	tpl := fmt.Sprintf("strat_tpl_daily_%d_%d", time.Now().UnixNano()%1e9, rand.Intn(1e6))
+	require.NoError(t, createDatabaseFromTemplate(ctx, dsn, tpl, ""))
+	pool, err := openStrategyDBPool(ctx, dsn, tpl)
 	require.NoError(t, err)
-	_, err = admin.Exec(ctx, "CREATE DATABASE "+name)
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		admin.Close()
-		cleanup, err := pgxpool.New(context.Background(), dsn)
-		if err != nil {
-			return
-		}
-		defer cleanup.Close()
-		_, _ = cleanup.Exec(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
-	})
-
-	cfg, err := pgxpool.ParseConfig(dsn)
-	require.NoError(t, err)
-	cfg.ConnConfig.Database = name
-	// Production's pool runs in simple protocol (platform.Connect): the migration
-	// file is a multi-statement script, which only simple protocol accepts.
-	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	require.NoError(t, err)
-	t.Cleanup(pool.Close)
 
 	b, err := os.ReadFile(filepath.Join(dailyMigrationsDir, "000156_strategy_engine.up.sql"))
 	require.NoError(t, err)
@@ -97,7 +174,44 @@ func dailyDB(t *testing.T) *pgxpool.Pool {
 	require.NoError(t, err, "applying 000159")
 	_, err = pool.Exec(ctx, dailySourceTables)
 	require.NoError(t, err, "creating the source tables")
+
+	pool.Close()
+	terminateDBConnections(ctx, dsn, tpl)
+	dailyTplByDSN[dsn] = tpl
+	recordTemplateForCleanup(dsn, tpl)
+	return tpl
+}
+
+func cloneStrategyDB(t *testing.T, dsn, template, prefix string) *pgxpool.Pool {
+	t.Helper()
+	ctx := context.Background()
+	name := fmt.Sprintf("%s_%d_%d", prefix, time.Now().UnixNano()%1e9, rand.Intn(1e6))
+	require.NoError(t, createDatabaseFromTemplate(ctx, dsn, name, template))
+	t.Cleanup(func() {
+		dropCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		conn, err := pgx.Connect(dropCtx, dsn)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close(dropCtx) }()
+		_, _ = conn.Exec(dropCtx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
+	})
+
+	pool, err := openStrategyDBPool(ctx, dsn, name)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
 	return pool
+}
+
+// dailyDB returns a pool on a fresh database with 000156/000159 applied and the
+// source tables created, cloned from a per-binary template database. The
+// database is dropped at cleanup.
+func dailyDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := dailyAdminDSN(t)
+	tpl := ensureDailyTemplate(t, dsn)
+	return cloneStrategyDB(t, dsn, tpl, "strat_daily")
 }
 
 // seedDailySession seeds two codes and the index with weekday bars from 2026-06-01
@@ -148,6 +262,7 @@ func countRows(t *testing.T, pool *pgxpool.Pool, query string, args ...any) int 
 // TestDailySnapshotDryRunWritesNothing reads, computes and logs a session, and
 // leaves every table empty.
 func TestDailySnapshotDryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	seedDailySession(t, pool)
 
@@ -166,6 +281,7 @@ func TestDailySnapshotDryRunWritesNothing(t *testing.T) {
 // run log and runs it again: the feature rows and the versions are identical, and
 // the phases are complete after both runs.
 func TestDailySnapshotWritesAndRerunsIdentically(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	seedDailySession(t, pool)
 	ctx := context.Background()
@@ -205,6 +321,7 @@ func TestDailySnapshotWritesAndRerunsIdentically(t *testing.T) {
 // TestDailySnapshotAlreadyCompletedIsAQuietExit: once every phase of the session
 // completed, a later run finds nothing to do.
 func TestDailySnapshotAlreadyCompletedIsAQuietExit(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	seedDailySession(t, pool)
 	ctx := context.Background()
@@ -220,6 +337,7 @@ func TestDailySnapshotAlreadyCompletedIsAQuietExit(t *testing.T) {
 // TestDailySnapshotHoldsAndDoesNotWriteAPartialSession: a session whose XJO bar
 // is missing is held, writes only its held row, and is not counted as complete.
 func TestDailySnapshotHoldsAndDoesNotWriteAPartialSession(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	seedDailySession(t, pool)
 	ctx := context.Background()
@@ -251,6 +369,7 @@ func featureSnapshot(t *testing.T, pool *pgxpool.Pool) string {
 // after a first. The second reads the first back from the stored rows, the blobs
 // and the regime, evaluates it, and completes all three phases.
 func TestDailySnapshotDiffsAgainstTheStoredPreviousSession(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	seedDailySession(t, pool)
 	ctx := context.Background()
@@ -312,6 +431,7 @@ func passingRules(live spec.Registered) []engine.RuleResult {
 // A pick whose rule list is not the version's, by id or by order, fails the run
 // before any event is written: the stored r would credit outcomes to the wrong rules.
 func TestDailySnapshotRuleOrderMismatchFailsTheRun(t *testing.T) {
+	t.Parallel()
 	pivot := 41.64
 	cases := map[string]func(spec.Registered) []engine.RuleResult{
 		"undefined status": func(live spec.Registered) []engine.RuleResult {
@@ -351,6 +471,7 @@ func TestDailySnapshotRuleOrderMismatchFailsTheRun(t *testing.T) {
 // setup against that session's watch is one event, so the guard test's zero is not
 // the diff finding nothing to say.
 func TestDailySnapshotWatchToSetupEventsWhileRowsExist(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	live, evals := diffSetup(t, pool)
 	ctx := context.Background()
@@ -373,6 +494,7 @@ func TestDailySnapshotWatchToSetupEventsWhileRowsExist(t *testing.T) {
 // so diffSession writes no events instead. The same diff with the rows stored is
 // the positive control above, so removing the guard makes this test fail.
 func TestDailySnapshotNoFeatureRowsOnThePreviousSessionMakesNoEvents(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	live, evals := diffSetup(t, pool)
 	ctx := context.Background()
@@ -393,6 +515,7 @@ func TestDailySnapshotNoFeatureRowsOnThePreviousSessionMakesNoEvents(t *testing.
 // price sweep alone. A later ASIC sync row, and a market-data single-stock run,
 // leave it as it was, so the session stays ready.
 func TestDailySnapshotSweepIgnoresASICAndSingleStockRows(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	seedDailySession(t, pool)
 	ctx := context.Background()
@@ -450,6 +573,7 @@ func seedFriday(t *testing.T, pool *pgxpool.Pool) {
 // reads its row back in the diff, so the row must decode, and the code stays out
 // of the universe with its reason.
 func TestDailySnapshotShortHistoryCodeSurvivesTheNextSession(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	seedDailySession(t, pool)
 	ctx := context.Background()
@@ -483,6 +607,7 @@ func TestDailySnapshotShortHistoryCodeSurvivesTheNextSession(t *testing.T) {
 // the next run that can. A hold at 16:40 pages, even when the held session is
 // an earlier one.
 func TestDailySnapshotHeldBackfillRunsOldestFirstAndPagesAtTheDeadline(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	seedDailySession(t, pool)
 	ctx := context.Background()
@@ -527,6 +652,7 @@ func TestDailySnapshotHeldBackfillRunsOldestFirstAndPagesAtTheDeadline(t *testin
 // A promotion keeps the superseded version's live_from and sets its
 // superseded_on, and a later run that registers the same versions changes nothing.
 func TestDailySnapshotPromotionKeepsTheSupersededDates(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	ctx := context.Background()
 	st := store{pool: pool}
@@ -567,6 +693,7 @@ func TestDailySnapshotPromotionKeepsTheSupersededDates(t *testing.T) {
 // with a pass, a fail and an unknown rule, a status change, and an exit. The same
 // key inserted again adds no row.
 func TestDailySnapshotWritesAnEventWithItsEvidence(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	ctx := context.Background()
 	st := store{pool: pool}
@@ -628,6 +755,7 @@ func TestDailySnapshotWritesAnEventWithItsEvidence(t *testing.T) {
 // The window's rows do not answer for a code whose newest qualifying short
 // position is older than two years, so its sf0 reads the whole history.
 func TestDailySnapshotReadsAShortPositionOlderThanTheWindow(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	seedDailySession(t, pool)
 	ctx := context.Background()
@@ -650,6 +778,7 @@ func TestDailySnapshotReadsAShortPositionOlderThanTheWindow(t *testing.T) {
 // again: changed inputs leave its rows as they were, while the phases that were
 // not complete run on the stored rows.
 func TestDailySnapshotSkipsACompletedFeaturesPhase(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	seedDailySession(t, pool)
 	ctx := context.Background()
@@ -676,6 +805,7 @@ func TestDailySnapshotSkipsACompletedFeaturesPhase(t *testing.T) {
 // references stays; the session at the cut-off stays; an event older than three
 // years goes and a recent one stays.
 func TestDailySnapshotPruneDeletesWhatTheRetentionRulesNoLongerNeed(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	ctx := context.Background()
 	newest := civil.Date{Year: 2026, Month: time.November, Day: 12}
@@ -730,6 +860,7 @@ func TestDailySnapshotPruneDeletesWhatTheRetentionRulesNoLongerNeed(t *testing.T
 // yet), then completes it. The completed features row keeps the two holds and the
 // reason of the last one, which its own completed write would otherwise overwrite.
 func TestDailySnapshotKeepsHoldsThroughCompletion(t *testing.T) {
+	t.Parallel()
 	pool := dailyDB(t)
 	seedDailySession(t, pool)
 	ctx := context.Background()
