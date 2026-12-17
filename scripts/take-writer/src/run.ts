@@ -12,7 +12,7 @@
 //
 // Designed for terminal use after `discover` surfaces candidates.
 
-import { Client as PgClient } from "pg";
+import { createPgClient } from "./db.js";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import OpenAI from "openai";
 import { Storage } from "@google-cloud/storage";
@@ -223,7 +223,7 @@ async function insertTake(args: {
 }): Promise<void> {
   const dbUrl = process.env.DATABASE_URL;
   if (!dbUrl) throw new Error("DATABASE_URL not set");
-  const pg = new PgClient({ connectionString: dbUrl, keepAlive: true, keepAliveInitialDelayMillis: 5_000 });
+  const pg = createPgClient(dbUrl);
   await pg.connect();
   try {
     const publishedClause = args.autoPublish ? "NOW()" : "NULL";

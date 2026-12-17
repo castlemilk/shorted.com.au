@@ -2,6 +2,7 @@ package news
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/castlemilk/shorted.com.au/services/jobs/internal/runner"
 	"github.com/castlemilk/shorted.com.au/services/pkg/stealthhttp"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -87,11 +89,13 @@ func ResolveGoogleNews(ctx context.Context, db *pgxpool.Pool, opts ResolveGoogle
 	defer func() { _ = client.Close() }()
 
 	var (
-		mu        sync.Mutex
-		processed int
-		resolved  int
-		withImage int
-		failed    int
+		mu           sync.Mutex
+		processed    int
+		resolved     int
+		withImage    int
+		urlUpdated   int
+		duplicateURL int
+		failed       int
 	)
 
 	work := make(chan googleNewsCandidate, opts.Concurrency*2)
@@ -121,11 +125,11 @@ func ResolveGoogleNews(ctx context.Context, db *pgxpool.Pool, opts ResolveGoogle
 					continue
 				}
 
-				// finalURL is the URL after redirects. If it still points
-				// at news.google.com the resolver failed (Google sometimes
-				// serves an interstitial page).
+				// finalURL is the URL after redirects. Reject Google News and
+				// Google consent/interstitial redirects so we never overwrite a
+				// row's URL with consent.google.com or accounts.google.com.
 				resolvedURL := strings.TrimSpace(finalURL)
-				if resolvedURL == "" || strings.Contains(resolvedURL, "news.google.com") {
+				if isBlockedGoogleRedirectURL(resolvedURL) {
 					// Try to parse the resolved URL from a meta refresh on
 					// the body before giving up.
 					if alt := metaRefreshURL(body); alt != "" {
@@ -133,7 +137,7 @@ func ResolveGoogleNews(ctx context.Context, db *pgxpool.Pool, opts ResolveGoogle
 					}
 				}
 
-				if resolvedURL == "" || strings.Contains(resolvedURL, "news.google.com") {
+				if isBlockedGoogleRedirectURL(resolvedURL) {
 					mu.Lock()
 					failed++
 					mu.Unlock()
@@ -200,15 +204,28 @@ func ResolveGoogleNews(ctx context.Context, db *pgxpool.Pool, opts ResolveGoogle
 				}
 				updateCancel()
 				if qErr != nil {
+					var pgErr *pgconn.PgError
+					if errors.As(qErr, &pgErr) && pgErr.Code == "23505" {
+						// Direct RSS already ingested this canonical publisher URL.
+						mu.Lock()
+						duplicateURL++
+						mu.Unlock()
+						continue
+					}
 					log.Printf("  [%d/%d] update failed for %s: %v", p, len(candidates), c.id, qErr)
 					continue
 				}
 
 				mu.Lock()
-				withImage++
+				if img != "" {
+					withImage++
+				}
+				if opts.UpdateURL && resolvedURL != c.url {
+					urlUpdated++
+				}
 				mu.Unlock()
 				if p%50 == 0 {
-					log.Printf("  [%d/%d] resolved=%d withImage=%d", p, len(candidates), resolved, withImage)
+					log.Printf("  [%d/%d] resolved=%d urlUpdated=%d withImage=%d duplicateURL=%d", p, len(candidates), resolved, urlUpdated, withImage, duplicateURL)
 				}
 			}
 		}(i)
@@ -220,9 +237,45 @@ func ResolveGoogleNews(ctx context.Context, db *pgxpool.Pool, opts ResolveGoogle
 	close(work)
 	wg.Wait()
 
-	log.Printf("ResolveGoogleNews done: processed=%d resolved=%d withImage=%d failed=%d",
-		processed, resolved, withImage, failed)
+	log.Printf("ResolveGoogleNews done: processed=%d resolved=%d urlUpdated=%d withImage=%d duplicateURL=%d failed=%d",
+		processed, resolved, urlUpdated, withImage, duplicateURL, failed)
 	return nil
+}
+
+// isBlockedGoogleRedirectURL reports whether rawURL is blank, non-HTTP(S),
+// still on a Google/consent interstitial domain, or a bare homepage URL.
+func isBlockedGoogleRedirectURL(rawURL string) bool {
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed == "" {
+		return true
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil {
+		return true
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return true
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host == "" {
+		return true
+	}
+	if host == "google.com" ||
+		strings.HasSuffix(host, ".google.com") ||
+		strings.Contains(host, ".google.com.") ||
+		host == "gstatic.com" ||
+		strings.HasSuffix(host, ".gstatic.com") ||
+		host == "googleusercontent.com" ||
+		strings.HasSuffix(host, ".googleusercontent.com") ||
+		strings.HasPrefix(host, "consent.") {
+		return true
+	}
+	// Reject bare root homepage redirects (e.g. https://example.com/).
+	if parsed.Path == "" || parsed.Path == "/" {
+		return true
+	}
+	return false
 }
 
 // metaRefreshURL extracts the destination URL from an HTML meta refresh

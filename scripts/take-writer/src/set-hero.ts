@@ -21,7 +21,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Storage } from "@google-cloud/storage";
-import { Client as PgClient } from "pg";
+import { createPgClient } from "./db.js";
 
 import { ILLUSTRATION_CREDIT, illustrationCaption } from "./illustration-caption.js";
 import { revalidateNewsSurfaces } from "./publish.js";
@@ -117,7 +117,7 @@ export async function setHero(opts: SetHeroOptions): Promise<SetHeroResult> {
   const objectPath = heroObjectPath(opts.slug, buf, image.type);
   const heroUrl = `https://storage.googleapis.com/${bucket}/${objectPath}`;
 
-  const pg = new PgClient({ connectionString: dbUrl, keepAlive: true, keepAliveInitialDelayMillis: 5_000 });
+  const pg = createPgClient(dbUrl);
   await pg.connect();
   try {
     const { rows } = await pg.query<{ published_at: string | null; hero_image_url: string | null }>(

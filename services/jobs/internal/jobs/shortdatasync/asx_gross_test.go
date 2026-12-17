@@ -270,3 +270,14 @@ func TestASXGrossUpsertSQLAndNilPreservation(t *testing.T) {
 	assert.Nil(t, args[14])
 	assert.Nil(t, args[15])
 }
+
+func TestFetchASXGrossShortSalesDetectsWAFInterstitial(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(`<html style="height:100%"><body><iframe src="/_Incapsula_Resource?x=1">Request unsuccessful.</iframe></body></html>`))
+	}))
+	defer srv.Close()
+
+	_, _, err := FetchASXGrossShortSales(context.Background(), srv.Client(), srv.URL)
+	assert.ErrorIs(t, err, ErrASXGrossShortSalesBlocked)
+}

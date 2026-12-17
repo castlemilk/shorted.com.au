@@ -8,7 +8,8 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { Client as PgClient } from "pg";
+import type { Client as PgClient } from "pg";
+import { createPgClient } from "./db.js";
 
 import { regenerateImages } from "./newsroom.js";
 import { validateArticle } from "./validator.js";
@@ -92,7 +93,7 @@ export function warnOnConnectionError(client: PgClient): void {
 }
 
 export async function listDrafts(opts: { slug?: string } = {}): Promise<void> {
-  const pg = new PgClient({ connectionString: requireDb(), keepAlive: true, keepAliveInitialDelayMillis: 5_000 });
+  const pg = createPgClient(requireDb());
   warnOnConnectionError(pg);
   await pg.connect();
   try {
@@ -217,7 +218,7 @@ export async function publishTake(opts: PublishOptions): Promise<void> {
   if (opts.noValidate) throw new Error("publication requires vision validation; --no-validate is not supported");
 
   // 1. Load the take.
-  const pg = new PgClient({ connectionString: requireDb(), keepAlive: true, keepAliveInitialDelayMillis: 5_000 });
+  const pg = createPgClient(requireDb());
   warnOnConnectionError(pg);
   await pg.connect();
   let row: {
@@ -283,7 +284,7 @@ export async function publishTake(opts: PublishOptions): Promise<void> {
   }
 
   // 4. Publish.
-  const pg2 = new PgClient({ connectionString: requireDb(), keepAlive: true, keepAliveInitialDelayMillis: 5_000 });
+  const pg2 = createPgClient(requireDb());
   warnOnConnectionError(pg2);
   await pg2.connect();
   try {
