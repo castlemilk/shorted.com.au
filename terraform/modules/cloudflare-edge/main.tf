@@ -1431,7 +1431,22 @@ resource "cloudflare_ruleset" "app_api_security_skip" {
         phases = ["http_request_sbfm"]
       }
       logging = { enabled = true }
-  }])
+    }], local.vke_api_origin_active ? [{
+      # origin-vke.shorted.com.au is locked down by a Cloudflare Zero Trust Access
+      # non-identity service token policy; skip SBFM/BIC so edge Worker subrequests
+      # and authenticated smoke checks are never bot-challenged before Access.
+      action      = "skip"
+      expression  = "http.host eq \"${var.vke_api_origin_hostname}\""
+      description = "Allow Access-protected Omega VKE API origin through SBFM, BIC, and Security Level checks"
+      enabled     = true
+      action_parameters = {
+        phases   = ["http_request_sbfm"]
+        products = ["bic", "securityLevel"]
+      }
+      logging = {
+        enabled = false
+      }
+  }] : [])
 }
 
 # =============================================================================

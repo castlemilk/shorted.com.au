@@ -228,12 +228,23 @@ test("production Cloudflare DNS imports use provider v5 zone and record IDs", ()
     /tf_import 'module\.edge\.cloudflare_dns_record\.[^']+'[^\n]+/g,
   ) ?? [];
 
-  assert.equal(dnsImports.length, 3);
+  assert.equal(dnsImports.length, 4);
 
   for (const line of dnsImports) {
     assert.match(line, /"\$\{ZONE_ID\}\/[0-9a-f]{32}"/);
     assert.doesNotMatch(line, /zones\/\$\{ZONE_ID\}\/dns_records/);
   }
+});
+
+test("Access-protected Omega VKE API origin skips SBFM without dropping WAF", () => {
+  const vkeSkipBlock = mainTf.match(
+    /local\.vke_api_origin_active \? \[\{[\s\S]*?\}\] : \[\]/,
+  )?.[0];
+  assert.ok(vkeSkipBlock, "expected conditional SBFM skip rule for VKE API origin");
+  assert.match(vkeSkipBlock, /http\.host eq \\"\$\{var\.vke_api_origin_hostname\}\\"/);
+  assert.match(vkeSkipBlock, /phases\s*=\s*\["http_request_sbfm"\]/);
+  assert.match(vkeSkipBlock, /products\s*=\s*\["bic", "securityLevel"\]/);
+  assert.doesNotMatch(vkeSkipBlock, /http_request_firewall_managed|http_ratelimit/);
 });
 
 test("Cloudflare static asset cache rules do not cache non-2xx responses", () => {
