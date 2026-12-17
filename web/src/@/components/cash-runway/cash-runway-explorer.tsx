@@ -25,6 +25,10 @@ import {
   POLITICS_SELECT_CLASS,
 } from "@/lib/politics/control-classes";
 import { buildCsvDocument, triggerCsvDownload } from "@/lib/politics/csv";
+import { FunnelGatePromptLazy } from "~/@/components/funnel/funnel-gate-prompt-lazy";
+import { RadarRowGate, visibleRadarRowLimit } from "~/@/components/funnel/radar-row-gate";
+import { useFeatureGate } from "~/@/hooks/use-feature-gate";
+import type { GateStage } from "~/@/lib/funnel/usage-meter";
 import type {
   AppendixCashRunwayRow,
   AppendixFormType,
@@ -396,7 +400,17 @@ export function CashRunwayExplorer({ rows }: CashRunwayExplorerProps) {
     setMinShort(0);
   };
 
+  const gate = useFeatureGate("radar_export");
+  const [manualGate, setManualGate] = useState<Exclude<GateStage, "none"> | null>(null);
+  const activeGate = gate.blockedGate ?? manualGate;
+  const rowLimit = visibleRadarRowLimit(gate.tier);
+  const visibleRows = useMemo(
+    () => (Number.isFinite(rowLimit) ? filteredRows.slice(0, rowLimit) : filteredRows),
+    [filteredRows, rowLimit],
+  );
+
   const handleDownloadCsv = () => {
+    if (!gate.attemptUse()) return;
     const csv = buildCashRunwayCsv(filteredRows);
     triggerCsvDownload("shorted-asx-cash-runway.csv", csv);
   };
@@ -639,7 +653,7 @@ export function CashRunwayExplorer({ rows }: CashRunwayExplorerProps) {
               </tr>
             </thead>
             <tbody>
-              {filteredRows.map((row) => {
+              {visibleRows.map((row) => {
                 const cleanIndustry = industryLabel(row.industry);
                 const ocfPositive =
                   row.netOperatingCashFlowAud !== null &&
@@ -764,6 +778,27 @@ export function CashRunwayExplorer({ rows }: CashRunwayExplorerProps) {
             </tbody>
           </table>
         </div>
+      )}
+
+      <RadarRowGate
+        tier={gate.tier}
+        totalRows={filteredRows.length}
+        visibleRows={visibleRows.length}
+        surfacePath="/cash-runway"
+        onOpenGate={(stage) => setManualGate(stage)}
+      />
+
+      {activeGate && (
+        <FunnelGatePromptLazy
+          feature="radar_export"
+          gate={activeGate}
+          used={gate.usage.used}
+          limit={gate.usage.limit}
+          onDismiss={() => {
+            gate.dismissGate();
+            setManualGate(null);
+          }}
+        />
       )}
 
       <CtaStrip />
