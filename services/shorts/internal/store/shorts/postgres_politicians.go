@@ -14,9 +14,12 @@ package shorts
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // PoliticianRow is one parliamentarian.
@@ -321,17 +324,117 @@ func (s *postgresStore) ListPoliticians(chamber, stateCode, partyAb, query strin
 	return out, total, nil
 }
 
+// slugQueryRow is the narrow QueryRow contract used by
+// resolveCanonicalPoliticianSlug so both *pgxpool.Pool and in-memory test
+// doubles satisfy it.
+type slugQueryRow interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+const (
+	// resolveSlugDirectSQL looks up a slug in politicians and, when that row has
+	// been merged into another identity, walks merged_into_id (bounded to 8 hops
+	// and cycle-safe) until it reaches the live target row (merged_into_id IS NULL).
+	resolveSlugDirectSQL = `
+		WITH RECURSIVE chain AS (
+		    SELECT id, slug, merged_into_id, 0 AS depth, ARRAY[id] AS visited
+		    FROM politicians
+		    WHERE slug = $1
+		    UNION ALL
+		    SELECT p.id, p.slug, p.merged_into_id, c.depth + 1, c.visited || p.id
+		    FROM chain c
+		    JOIN politicians p ON p.id = c.merged_into_id
+		    WHERE c.merged_into_id IS NOT NULL
+		      AND c.depth < 8
+		      AND NOT (p.id = ANY(c.visited))
+		)
+		SELECT slug, depth > 0 AS redirected
+		FROM chain
+		WHERE merged_into_id IS NULL
+		LIMIT 1`
+
+	// resolveSlugAliasSQL resolves a retired or renamed slug recorded in
+	// politician_aliases (alias_kind = 'slug') and follows merged_into_id
+	// (bounded to 8 hops, cycle-safe) to the live target row.
+	resolveSlugAliasSQL = `
+		WITH RECURSIVE chain AS (
+		    SELECT p.id, p.slug, p.merged_into_id, 0 AS depth, ARRAY[p.id] AS visited
+		    FROM (
+		        SELECT politician_id
+		        FROM politician_aliases
+		        WHERE alias_kind = 'slug'
+		          AND (alias_raw = $1 OR alias_key = lower($1))
+		        ORDER BY CASE WHEN alias_key = lower($1) THEN 0 ELSE 1 END, created_at DESC
+		        LIMIT 1
+		    ) a
+		    JOIN politicians p ON p.id = a.politician_id
+		    UNION ALL
+		    SELECT p.id, p.slug, p.merged_into_id, c.depth + 1, c.visited || p.id
+		    FROM chain c
+		    JOIN politicians p ON p.id = c.merged_into_id
+		    WHERE c.merged_into_id IS NOT NULL
+		      AND c.depth < 8
+		      AND NOT (p.id = ANY(c.visited))
+		)
+		SELECT slug
+		FROM chain
+		WHERE merged_into_id IS NULL
+		LIMIT 1`
+)
+
+// ResolveCanonicalPoliticianSlug resolves a requested politician slug to the
+// live (unmerged) canonical slug.
+//
+// Resolution order:
+//  1. Checks politicians for slug: if merged_into_id IS NULL returns
+//     (slug, false, nil); otherwise walks merged_into_id (max depth 8) to the
+//     live target row and returns (targetSlug, true, nil).
+//  2. Falls back to politician_aliases where alias_kind = 'slug' and walks
+//     merged_into_id to the live target row, returning (targetSlug, true, nil).
+//
+// Returns pgx.ErrNoRows when the slug does not exist or does not reach a live row.
+func (s *postgresStore) ResolveCanonicalPoliticianSlug(ctx context.Context, slug string) (canonicalSlug string, redirected bool, err error) {
+	return resolveCanonicalPoliticianSlug(ctx, s.db, slug)
+}
+
+func resolveCanonicalPoliticianSlug(ctx context.Context, q slugQueryRow, slug string) (string, bool, error) {
+	slug = strings.ToLower(strings.TrimSpace(slug))
+	if slug == "" {
+		return "", false, pgx.ErrNoRows
+	}
+
+	var target string
+	var redirected bool
+	err := q.QueryRow(ctx, resolveSlugDirectSQL, slug).Scan(&target, &redirected)
+	if err == nil {
+		return target, redirected, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return "", false, err
+	}
+
+	if err := q.QueryRow(ctx, resolveSlugAliasSQL, slug).Scan(&target); err != nil {
+		return "", false, err
+	}
+	return target, true, nil
+}
+
 // GetPolitician returns one profile with its full declared history.
 func (s *postgresStore) GetPolitician(slug string) (*PoliticianRow, []*DeclaredInterestRow, []string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	sql := politicianSelect + " AND p.slug = $1 LIMIT 1"
-	row, err := scanPolitician(s.db.QueryRow(ctx, sql, slug).Scan)
+	canonical, _, err := s.ResolveCanonicalPoliticianSlug(ctx, slug)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	row.Terms, err = s.loadPoliticianTerms(ctx, slug)
+
+	sql := politicianSelect + " AND p.slug = $1 LIMIT 1"
+	row, err := scanPolitician(s.db.QueryRow(ctx, sql, canonical).Scan)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	row.Terms, err = s.loadPoliticianTerms(ctx, canonical)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -344,7 +447,7 @@ func (s *postgresStore) GetPolitician(slug string) (*PoliticianRow, []*DeclaredI
 		        source_url, source_licence, COALESCE(entity_kind, '')
 		 FROM mv_register_public_holdings
 		 WHERE slug = $1
-		 ORDER BY item_no, currently_declared DESC, declared_from DESC NULLS LAST, declared_text`, slug)
+		 ORDER BY item_no, currently_declared DESC, declared_from DESC NULLS LAST, declared_text`, canonical)
 	if err != nil {
 		return nil, nil, nil, err
 	}

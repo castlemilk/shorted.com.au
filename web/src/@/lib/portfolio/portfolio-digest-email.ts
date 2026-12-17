@@ -5,10 +5,13 @@ import {
   type RenderedDigestEmail,
 } from "~/@/lib/pulse/digest-email";
 import {
+  REGISTER_ACTIVITY_CAVEAT,
   summarizePortfolioShortExposure,
   type HoldingShortExposure,
+  type PortfolioRegisterActivityItem,
   type PortfolioShortSummary,
 } from "~/app/portfolio/components/portfolio-short-brief";
+import { safeExternalHref } from "~/@/lib/safe-external-href";
 
 export interface PortfolioDigestEmailOptions {
   siteUrl?: string;
@@ -16,6 +19,7 @@ export interface PortfolioDigestEmailOptions {
   unsubscribeUrl?: string;
   subject?: string;
   preheader?: string;
+  registerActivity?: readonly PortfolioRegisterActivityItem[];
 }
 
 // Melbourne Terminal dark CRT phosphor tokens (mirrors digest-email.ts 1:1)
@@ -207,7 +211,57 @@ ${tableRowsHtml}
     ? `<p style="margin:0 0 16px;font-size:11px;color:${T.fgMuted}">Latest ASIC T+4 report date: <strong style="color:${T.fg}">${escHtml(summary.latestAsOfDate)}</strong>. Missing readings are reported as Unavailable and never coerced to zero.</p>`
     : `<p style="margin:0 0 16px;font-size:11px;color:${T.fgMuted}">Missing ASIC T+4 readings are reported as Unavailable and never coerced to zero.</p>`;
 
-  const bodyHtml = `<p style="margin:0 0 14px;color:${T.fg}">${greeting}</p>${asOfLine}${kpiStrip}${spotlightHtml}${positionsTable}${ctaHtml}`;
+  const registerActivity = (options.registerActivity ?? []).slice(0, 10);
+
+  const registerActivityHtml =
+    registerActivity.length > 0
+      ? `<div style="background:${T.card};border:1px solid ${T.border};border-radius:6px;padding:14px 16px;margin:0 0 22px">
+<h2 style="font-family:${SERIF};font-size:16px;font-weight:600;color:${T.fg};margin:0 0 10px">Parliamentary Register Activity</h2>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-family:${MONO};font-size:12px">
+${registerActivity
+  .map((item, idx) => {
+    const borderTop = idx === 0 ? "" : `border-top:1px solid ${T.border};`;
+    const eventLabel = item.eventKind === "added" ? "Added to register" : "Removed from register";
+    const partyLabel = item.partyAb ? ` (${escHtml(item.partyAb)})` : "";
+    const safeSource = safeExternalHref(item.sourceUrl);
+    const sourceHtml = safeSource
+      ? ` &middot; <a href="${escHtml(safeSource)}" style="color:${T.fgMuted};text-decoration:underline">Source PDF</a>`
+      : "";
+    return `<tr>
+  <td style="${borderTop}padding:8px 0;color:${T.fg};line-height:1.5">
+    <a href="${escHtml(`${baseUrl}/shorts/${item.stockCode}`)}" style="color:${T.primary};font-weight:700;text-decoration:none">${escHtml(item.stockCode)}</a>
+    &mdash; <span style="color:${T.fgMuted}">${escHtml(eventLabel)}</span>
+    by <a href="${escHtml(`${baseUrl}/politicians/${item.politicianSlug}`)}" style="color:${T.fg};text-decoration:underline">${escHtml(item.politicianName)}</a>${partyLabel}
+    <div style="font-size:10px;color:${T.fgMuted};margin-top:2px">${escHtml(item.eventDate)}${sourceHtml}</div>
+  </td>
+</tr>`;
+  })
+  .join("")}
+</table>
+<p style="margin:10px 0 6px;font-size:10px;line-height:1.5;color:${T.fgMuted}">${escHtml(REGISTER_ACTIVITY_CAVEAT)}</p>
+<p style="margin:0;font-size:11px"><a href="${escHtml(`${baseUrl}/politicians/changes`)}" style="color:${T.primary};text-decoration:none">View register additions &amp; removals &rarr;</a></p>
+</div>`
+      : "";
+
+  const registerActivityTextLines =
+    registerActivity.length > 0
+      ? [
+          "",
+          "Parliamentary Register Activity:",
+          ...registerActivity.map((item) => {
+            const eventLabel =
+              item.eventKind === "added" ? "Added to register" : "Removed from register";
+            const party = item.partyAb ? ` (${item.partyAb})` : "";
+            const safeSource = safeExternalHref(item.sourceUrl);
+            const source = safeSource ? ` | Source: ${safeSource}` : "";
+            return `- ${item.stockCode}: ${eventLabel} — ${item.politicianName}${party} on ${item.eventDate} | ${baseUrl}/politicians/${item.politicianSlug}${source}`;
+          }),
+          `Note: ${REGISTER_ACTIVITY_CAVEAT}`,
+          `Register changes: ${baseUrl}/politicians/changes`,
+        ]
+      : [];
+
+  const bodyHtml = `<p style="margin:0 0 14px;color:${T.fg}">${greeting}</p>${asOfLine}${kpiStrip}${spotlightHtml}${positionsTable}${registerActivityHtml}${ctaHtml}`;
 
   const bodyTextLines = [
     options.recipientName?.trim()
@@ -228,6 +282,7 @@ ${tableRowsHtml}
           : "Unavailable";
       return `- ${h.symbol} (${h.shares.toLocaleString("en-AU")} sh): ${s} | 30d: ${d} | ${baseUrl}/shorts/${h.symbol}`;
     }),
+    ...registerActivityTextLines,
     "",
     `Live Portfolio: ${baseUrl}/portfolio`,
     `Manage Alerts: ${baseUrl}/alerts`,

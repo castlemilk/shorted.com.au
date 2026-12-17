@@ -555,4 +555,13 @@ describe("donations explorer", () => {
     // largest donation of the year.
     expect(screen.getByText(/it is a receipt, not a donation/)).toBeInTheDocument();
   });
+
+  it("renders the AEC 2027 temporal methodology note citing aec.gov.au/FADReform", () => {
+    render(<DonationsExplorer initialPage={page()} loadPage={noopLoad()} />);
+
+    expect(screen.getByText(/Temporal methodology & AEC 2027 disclosure reform/)).toBeInTheDocument();
+    expect(screen.getByText(/\$16\.9k to \$5k/)).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "aec.gov.au/FADReform" });
+    expect(link).toHaveAttribute("href", "https://www.aec.gov.au/FADReform");
+  });
 });

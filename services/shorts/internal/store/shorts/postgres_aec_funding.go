@@ -791,17 +791,13 @@ func (s *postgresStore) GetPoliticianFunding(slug string) (*PoliticianFundingRow
 
 	slug = strings.ToLower(strings.TrimSpace(slug))
 
-	// Canonical-slug handling exactly as GetPolitician does it: merged rows are
-	// excluded so a retired slug 404s rather than silently resolving, and the
-	// stored slug is echoed back for the consumer's redirect.
-	var canonical string
-	if err := s.db.QueryRow(ctx,
-		`SELECT slug FROM politicians WHERE slug = $1 AND merged_into_id IS NULL`, slug).
-		Scan(&canonical); err != nil {
+	// Resolve merged identities and slug aliases to the surviving canonical slug,
+	// echoing it back so consumers can redirect.
+	canonical, _, err := s.ResolveCanonicalPoliticianSlug(ctx, slug)
+	if err != nil {
 		return nil, err
 	}
 	out := &PoliticianFundingRow{CanonicalSlug: canonical}
-	var err error
 	if out.AsAt, err = s.aecSnapshotAt(ctx); err != nil {
 		return nil, err
 	}

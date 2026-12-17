@@ -14,6 +14,25 @@ export interface HoldingShortExposure {
   asOfDate: string | null;
 }
 
+/**
+ * A dated parliamentary register addition or removal matching a portfolio
+ * holding. Strictly factual — registers disclose what is declared, never
+ * quantity, holding size, or monetary amounts.
+ */
+export interface PortfolioRegisterActivityItem {
+  stockCode: string;
+  politicianName: string;
+  politicianSlug: string;
+  partyAb: string;
+  eventKind: "added" | "removed";
+  eventDate: string;
+  sourceUrl?: string;
+}
+
+/** Mandatory Editorial Rule 5 caveat whenever register events appear in a brief or email. */
+export const REGISTER_ACTIVITY_CAVEAT =
+  "Register additions/removals only — registers disclose what is declared, never quantity, value, or transactions. Source: Parliament of Australia.";
+
 export interface PortfolioShortSummary {
   /** Market-value weighted short % across holdings with both marketValue > 0 and finite shortPct. */
   weightedShortPct: number | null;
@@ -26,10 +45,19 @@ export interface PortfolioShortSummary {
   mostShorted: HoldingShortExposure | null;
   /** Newest ASIC report date across covered holdings. */
   latestAsOfDate: string | null;
+  /** Optional recent parliamentary register additions/removals matching holdings. */
+  registerActivity?: readonly PortfolioRegisterActivityItem[];
+}
+
+export interface PortfolioShortBrief {
+  holdings: readonly HoldingShortExposure[];
+  summary: PortfolioShortSummary;
+  registerActivity?: readonly PortfolioRegisterActivityItem[];
 }
 
 export function summarizePortfolioShortExposure(
   holdings: readonly HoldingShortExposure[],
+  registerActivity?: readonly PortfolioRegisterActivityItem[],
 ): PortfolioShortSummary {
   let weightedSum = 0;
   let weightDenom = 0;
@@ -68,6 +96,7 @@ export function summarizePortfolioShortExposure(
     risingShortHoldings,
     mostShorted,
     latestAsOfDate,
+    ...(registerActivity && registerActivity.length > 0 ? { registerActivity } : {}),
   };
 }
 
@@ -100,7 +129,26 @@ export function buildPortfolioAiBriefPrompt(
 export function buildPortfolioRiskMarkdown(
   holdings: readonly HoldingShortExposure[],
   summary: PortfolioShortSummary,
+  registerActivity?: readonly PortfolioRegisterActivityItem[],
 ): string {
+  const activity = registerActivity ?? summary.registerActivity ?? [];
+  const activityLines =
+    activity.length > 0
+      ? [
+          ``,
+          `## Parliamentary Register Activity`,
+          ...activity.map((item) => {
+            const actionLabel =
+              item.eventKind === "added" ? "Added to register" : "Removed from register";
+            const party = item.partyAb ? ` (${item.partyAb})` : "";
+            const source = item.sourceUrl ? ` — [Source PDF](${item.sourceUrl})` : "";
+            return `- **${item.stockCode}** — ${actionLabel}: ${item.politicianName}${party} on ${item.eventDate}${source}`;
+          }),
+          ``,
+          `> ${REGISTER_ACTIVITY_CAVEAT}`,
+        ]
+      : [];
+
   const lines = [
     `# Shorted — Personalised Portfolio Short-Exposure Brief`,
     ``,
@@ -127,6 +175,7 @@ export function buildPortfolioRiskMarkdown(
           : "Unavailable";
       return `| ${h.symbol} | ${h.shares.toLocaleString("en-AU")} | ${shortStr} | ${deltaStr} | https://shorted.com.au/shorts/${h.symbol} |`;
     }),
+    ...activityLines,
     ``,
     `---`,
     `Data sourced from ASIC Daily Short Position Reports (T+4 delay). Informational research only; not financial advice.`,

@@ -1,8 +1,11 @@
 import {
   buildPortfolioAiBriefPrompt,
   buildPortfolioRiskMarkdown,
+  REGISTER_ACTIVITY_CAVEAT,
   summarizePortfolioShortExposure,
   type HoldingShortExposure,
+  type PortfolioRegisterActivityItem,
+  type PortfolioShortBrief,
 } from "../portfolio-short-brief";
 
 describe("portfolio-short-brief", () => {
@@ -61,5 +64,53 @@ describe("portfolio-short-brief", () => {
     const md = buildPortfolioRiskMarkdown(sample, summary);
     expect(md).toContain("Value-Weighted Short Exposure:** 8.00%");
     expect(md).toContain("| NEW | 500 | Unavailable | Unavailable |");
+    expect(md).not.toContain("Parliamentary Register Activity");
+  });
+
+  it("supports optional parliamentary registerActivity with Editorial Rule 5 caveat and no banned terms", () => {
+    const registerActivity: PortfolioRegisterActivityItem[] = [
+      {
+        stockCode: "BHP",
+        politicianName: "Alex Member",
+        politicianSlug: "alex-member",
+        partyAb: "ALP",
+        eventKind: "added",
+        eventDate: "2026-12-10",
+        sourceUrl: "https://www.aph.gov.au/Register/48p/AM/Member_48P.pdf",
+      },
+      {
+        stockCode: "PLS",
+        politicianName: "Blair Senator",
+        politicianSlug: "blair-senator",
+        partyAb: "LP",
+        eventKind: "removed",
+        eventDate: "2026-12-08",
+      },
+    ];
+
+    const summary = summarizePortfolioShortExposure(sample, registerActivity);
+    const brief: PortfolioShortBrief = {
+      holdings: sample,
+      summary,
+      registerActivity,
+    };
+    expect(brief.registerActivity).toHaveLength(2);
+    expect(summary.registerActivity).toHaveLength(2);
+
+    const md = buildPortfolioRiskMarkdown(sample, summary, registerActivity);
+    const sectionStart = md.indexOf("## Parliamentary Register Activity");
+    expect(sectionStart).toBeGreaterThan(-1);
+    const section = md.slice(sectionStart, md.indexOf("\n---", sectionStart));
+
+    expect(section).toContain("Added to register: Alex Member (ALP) on 2026-12-10");
+    expect(section).toContain("Removed from register: Blair Senator (LP) on 2026-12-08");
+    expect(section).toContain(REGISTER_ACTIVITY_CAVEAT);
+
+    // Strip the mandatory disclaimer sentence (which explicitly negates "value")
+    // and assert zero banned trading/valuation words anywhere in the register copy.
+    const withoutCaveat = section.replace(REGISTER_ACTIVITY_CAVEAT, "");
+    expect(withoutCaveat).not.toMatch(
+      /\b(trade|traded|trades|trading|bought|sold|profit|profited|value|worth|stake)\b/i,
+    );
   });
 });

@@ -21,6 +21,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import {
+  buildRegisterActivityCsv,
+  REGISTER_ACTIVITY_CSV_NOTE,
   RegisterActivityExplorer,
   type ActivityEventRow,
   type RegisterActivityPage,
@@ -564,5 +566,43 @@ describe("register activity explorer", () => {
     expect(within(listbox).getByText(/only the lookup is down/i)).toBeInTheDocument();
     expect(within(listbox).queryAllByRole("option")).toHaveLength(0);
     expect(screen.getByRole("link", { name: "A Member" })).toBeInTheDocument();
+  });
+
+  it("initialises the stock filter from ?stock=CODE on mount without server searchParams", async () => {
+    window.history.pushState({}, "", "/politicians/changes?stock=bhp");
+    try {
+      render(
+        <RegisterActivityExplorer
+          initialPage={page({
+            events: [
+              event({ id: "abc-0", stockCode: "ABC", companyName: "ABC Ltd", displayName: "A Member" }),
+              event({ id: "bhp-0", stockCode: "BHP", companyName: "BHP Group", displayName: "B Member", slug: "b-member" }),
+            ],
+            total: 2,
+          })}
+          loadPage={jest.fn()}
+        />,
+      );
+
+      await waitFor(() => expect(screen.getByLabelText("Stock")).toHaveValue("BHP"));
+      expect(screen.getByRole("link", { name: "B Member" })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "A Member" })).toBeNull();
+      expect(screen.getByText(/1 matching BHP on this page/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+      expect(screen.getByLabelText("Stock")).toHaveValue("");
+      expect(screen.getByRole("link", { name: "A Member" })).toBeInTheDocument();
+    } finally {
+      window.history.pushState({}, "", "/politicians/changes");
+    }
+  });
+
+  it("builds a CSV export with the factual register-events header note", () => {
+    const csv = buildRegisterActivityCsv([event()]);
+    const lines = csv.trim().split("\n");
+    expect(lines[0]).toBe(`# ${REGISTER_ACTIVITY_CSV_NOTE}`);
+    expect(lines[1]).toContain("Date,Event,Member,Party,Holder,Stock Code,Company / Declared Entry,Register Category,Note");
+    expect(lines[2]).toContain("2026-07-02,added,A Member,Labor,Spouse/partner,ABC,ABC Ltd,Shareholdings");
+    expect(csv).toContain("Source: Parliament of Australia");
   });
 });

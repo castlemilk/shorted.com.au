@@ -564,6 +564,69 @@ func TestComparePoliticiansRejectsAMemberAgainstThemself(t *testing.T) {
 	}
 }
 
+func TestComparePoliticiansRejectsMergedSlugOfSamePerson(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	store := mocks.NewMockShortsStore(ctrl)
+	server := newTestServer(t, store)
+
+	store.EXPECT().ComparePoliticians("alice-old-slug", "alice-example").
+		Return(nil, shortsstore.ErrCompareSamePolitician).Times(1)
+
+	_, err := server.ComparePoliticians(t.Context(), connect.NewRequest(
+		&shortsv1alpha1.ComparePoliticiansRequest{SlugA: "alice-old-slug", SlugB: "alice-example"},
+	))
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("code = %v, want InvalidArgument when merged slug resolves to same politician", connect.CodeOf(err))
+	}
+}
+
+func TestMergedOrAliasedSlugsReturnCanonicalSlugInsteadOfNotFound(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	store := mocks.NewMockShortsStore(ctrl)
+	server := newTestServer(t, store)
+
+	// GetPolitician: merged/aliased slug resolves to surviving canonical slug.
+	store.EXPECT().GetPolitician("anthony-albanese-dup").Return(
+		&shortsstore.PoliticianRow{Slug: "anthony-albanese", DisplayName: "Anthony Albanese"},
+		nil, nil, nil,
+	).Times(1)
+	polResp, err := server.GetPolitician(t.Context(),
+		connect.NewRequest(&shortsv1alpha1.GetPoliticianRequest{Slug: "anthony-albanese-dup"}))
+	if err != nil {
+		t.Fatalf("GetPolitician(merged): %v", err)
+	}
+	if got := polResp.Msg.GetCanonicalSlug(); got != "anthony-albanese" {
+		t.Errorf("GetPolitician canonical_slug = %q, want anthony-albanese", got)
+	}
+	if got := polResp.Msg.GetPolitician().GetSlug(); got != "anthony-albanese" {
+		t.Errorf("GetPolitician politician.slug = %q, want anthony-albanese", got)
+	}
+
+	// GetPoliticianExplorerProfile: merged/aliased slug returns canonical_slug.
+	store.EXPECT().GetPoliticianExplorerProfile("anthony-albanese-alias", int32(5)).Return(
+		&shortsstore.PoliticianExplorerProfileRow{
+			Politician:    &shortsstore.PoliticianRow{Slug: "anthony-albanese", DisplayName: "Anthony Albanese"},
+			CanonicalSlug: "anthony-albanese",
+		}, nil,
+	).Times(1)
+	profResp, err := server.GetPoliticianExplorerProfile(t.Context(),
+		connect.NewRequest(&shortsv1alpha1.GetPoliticianExplorerProfileRequest{Slug: "anthony-albanese-alias"}))
+	if err != nil {
+		t.Fatalf("GetPoliticianExplorerProfile(alias): %v", err)
+	}
+	if got := profResp.Msg.GetCanonicalSlug(); got != "anthony-albanese" {
+		t.Errorf("GetPoliticianExplorerProfile canonical_slug = %q, want anthony-albanese", got)
+	}
+
+	// Unknown slug still returns CodeNotFound.
+	store.EXPECT().GetPoliticianExplorerProfile("does-not-exist", int32(5)).
+		Return(nil, pgx.ErrNoRows).Times(1)
+	if _, err := server.GetPoliticianExplorerProfile(t.Context(),
+		connect.NewRequest(&shortsv1alpha1.GetPoliticianExplorerProfileRequest{Slug: "does-not-exist"})); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("unknown explorer profile code = %v, want NotFound", connect.CodeOf(err))
+	}
+}
+
 // Limits are normalised BEFORE the cache key is built, so a key can never
 // describe a different query than the one whose result it holds.
 func TestClampLimit(t *testing.T) {

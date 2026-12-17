@@ -1,6 +1,9 @@
 package influence
 
 import (
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -404,5 +407,122 @@ func TestShareQuantityPrefixStripped(t *testing.T) {
 	}
 	if strings.Contains(c.Norm, "1000") || strings.Contains(c.Norm, "SHARES") {
 		t.Errorf("quantity prefix should be gone, got Norm=%q", c.Norm)
+	}
+}
+
+// Every alias_norm seeded in 000167_expand_register_security_aliases.up.sql
+// must equal normalizeEntityName(alias_norm), otherwise resolveSecurityCandidate
+// can never reach it via aliases[c.Norm].
+func TestAliasMigration000167Normalized(t *testing.T) {
+	migrationPath := filepath.Join("..", "..", "..", "..", "migrations", "000167_expand_register_security_aliases.up.sql")
+	raw, err := os.ReadFile(migrationPath)
+	if err != nil {
+		t.Fatalf("read migration %s: %v", migrationPath, err)
+	}
+
+	// Strip `--` line comments so prose cannot match the tuple regex.
+	commentRe := regexp.MustCompile(`(?m)--.*$`)
+	sql := commentRe.ReplaceAllString(string(raw), "")
+
+	// Matches each tuple: ('ALIAS_NORM', 'CODE'|NULL, 'kind', 'display', 'resolution', 'note', 'curated_by')
+	// Allows SQL-escaped single quotes ('') inside display_name/note.
+	tupleRe := regexp.MustCompile(
+		`\(\s*'((?:[^']|'')*)'\s*,\s*(NULL|'[^']*')\s*,\s*'([^']*)'\s*,\s*'((?:[^']|'')*)'\s*,\s*'([^']*)'\s*,\s*'((?:[^']|'')*)'\s*,\s*'([^']*)'\s*\)`,
+	)
+	matches := tupleRe.FindAllStringSubmatch(sql, -1)
+	if len(matches) < 100 {
+		t.Fatalf("parsed only %d alias tuples from 000167; want at least 100", len(matches))
+	}
+
+	seen := map[string]bool{}
+	loaded := map[string]SecurityAlias{}
+	validKinds := map[string]bool{
+		"equity": true, "etf": true, "lic": true,
+		"managed_fund": true, "foreign": true, "noise": true,
+	}
+	validResolutions := map[string]bool{
+		"resolved": true, "unlisted_fund": true, "not_a_security": true, "foreign": true,
+	}
+
+	for _, m := range matches {
+		aliasNorm := strings.ReplaceAll(m[1], "''", "'")
+		codeToken := m[2]
+		aliasKind := m[3]
+		displayName := strings.ReplaceAll(m[4], "''", "'")
+		resolution := m[5]
+		curatedBy := m[7]
+
+		if aliasNorm == "" {
+			t.Errorf("empty alias_norm in 000167")
+			continue
+		}
+		if got := normalizeEntityName(aliasNorm); got != aliasNorm {
+			t.Errorf("alias_norm %q is unreachable: normalizeEntityName(%q) = %q", aliasNorm, aliasNorm, got)
+		}
+		if seen[aliasNorm] {
+			t.Errorf("duplicate alias_norm %q in 000167", aliasNorm)
+		}
+		seen[aliasNorm] = true
+
+		if !validKinds[aliasKind] {
+			t.Errorf("alias %q has invalid alias_kind %q", aliasNorm, aliasKind)
+		}
+		if !validResolutions[resolution] {
+			t.Errorf("alias %q has invalid resolution %q", aliasNorm, resolution)
+		}
+		if curatedBy != "seed_000167" {
+			t.Errorf("alias %q has curated_by %q, want seed_000167", aliasNorm, curatedBy)
+		}
+
+		stockCode := ""
+		if codeToken != "NULL" {
+			stockCode = strings.Trim(codeToken, "'")
+		}
+		if resolution == "resolved" && stockCode == "" {
+			t.Errorf("resolved alias %q has NULL stock_code", aliasNorm)
+		}
+		if resolution == "not_a_security" && stockCode != "" {
+			t.Errorf("not_a_security alias %q must have NULL stock_code, got %q", aliasNorm, stockCode)
+		}
+		if resolution == "resolved" && tickerStopwords[aliasNorm] {
+			t.Errorf("resolved alias %q collides with tickerStopwords", aliasNorm)
+		}
+
+		loaded[aliasNorm] = SecurityAlias{
+			StockCode:   stockCode,
+			AliasKind:   aliasKind,
+			Resolution:  resolution,
+			DisplayName: displayName,
+		}
+	}
+
+	// Verify end-to-end resolution on realistic register declarations.
+	emptyCodes := map[string]string{}
+	emptyNames := map[string]CompanyNameMapping{}
+	emptyAmbig := map[string]int{}
+	resolvedCases := map[string]string{
+		"Vanguard Australian Shares Index ETF":     "VAS",
+		"iShares Core S&P/ASX 200 ETF":             "IOZ",
+		"Global X Physical Gold":                   "GOLD",
+		"Australian Foundation Investment Company": "AFI",
+		"Washington H. Soul Pattinson Ltd":         "SOL",
+		"Woodside Petroleum Ltd":                   "WDS",
+		"Telstra Corporation Limited":              "TLS",
+		"The Lottery Corporation Limited":          "TLC",
+		"JB Hi-Fi Limited":                         "JBH",
+		"IOOF Holdings Ltd":                        "IFL",
+	}
+
+	for rawDecl, wantCode := range resolvedCases {
+		res := resolveSecurityCandidate(makeCandidate(0, rawDecl), loaded, emptyCodes, emptyNames, emptyAmbig, emptyWide)
+		if res.Status != "resolved" || res.StockCode != wantCode || res.MatchMethod != "curated_alias" {
+			t.Errorf("resolve(%q) = %+v, want resolved/%s/curated_alias", rawDecl, res, wantCode)
+		}
+	}
+
+	// Safety pin: private company "Endeavour Pty Ltd" must NEVER match EDV.
+	endeavourPty := resolveSecurityCandidate(makeCandidate(0, "Endeavour Pty Ltd"), loaded, emptyCodes, emptyNames, emptyAmbig, emptyWide)
+	if endeavourPty.Status == "resolved" || endeavourPty.StockCode != "" {
+		t.Errorf("Endeavour Pty Ltd falsely resolved via 000167 aliases: %+v", endeavourPty)
 	}
 }
