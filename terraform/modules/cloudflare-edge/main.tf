@@ -676,12 +676,12 @@ locals {
     http.request.uri.query eq "" and raw.http.request.uri.query eq "" and
     http.cookie eq "" and len(http.request.headers.names) le 40 and
     any(http.request.headers["accept"][*] contains "text/html") and
+    not any(lower(http.request.headers["cache-control"][*])[*] contains "no-store") and
     not any(lower(http.request.headers.names[*])[*] in {
       "cookie" "authorization" "proxy-authorization"
       "rsc" "next-action" "next-router-state-tree" "next-router-prefetch" "next-router-segment-prefetch" "x-nextjs-data"
       "x-vercel-protection-bypass" "x-prerender-revalidate"
-      "cache-control" "pragma" "range"
-      "if-none-match" "if-modified-since" "if-match" "if-unmodified-since" "if-range"
+      "range" "if-match" "if-unmodified-since" "if-range"
       "x-forwarded-host" "x-shorted-testing-bypass" "x-shorted-ssr-bypass" "x-shorted-browser-proof"
     })
   EXPR
@@ -1027,8 +1027,8 @@ resource "cloudflare_ruleset" "cache_rules" {
     {
       ref         = "cache_next_image_optimizer"
       action      = "set_cache_settings"
-      expression  = "(http.host eq \"shorted.com.au\" or http.host eq \"www.shorted.com.au\") and http.request.method in {\"GET\" \"HEAD\"} and http.request.uri.path eq \"/_next/image\" and http.cookie eq \"\" and any(http.request.headers[\"accept\"][*] contains \"image/avif\")"
-      description = "Cache Next.js optimized AVIF images at edge (path has no extension so HTML bypass would otherwise skip it)"
+      expression  = "(http.host eq \"shorted.com.au\" or http.host eq \"www.shorted.com.au\") and http.request.method in {\"GET\" \"HEAD\"} and http.request.uri.path eq \"/_next/image\" and any(http.request.headers[\"accept\"][*] contains \"image/webp\")"
+      description = "Cache Next.js optimized WebP images at edge (next.config.mjs formats=[\"image/webp\"]; cookie-independent public assets)"
       enabled     = true
       action_parameters = {
         cache = true

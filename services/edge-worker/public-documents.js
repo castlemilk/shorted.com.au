@@ -32,7 +32,7 @@ function bypassReason(request, url, filters) {
   if (headers.has("rsc") || headers.has("next-action") || url.searchParams.has("_rsc")) return "next-navigation";
   if (!headers.get("accept")?.split(",").some(type => type.trim().toLowerCase() === "text/html")) return "representation";
   if (headers.has("sec-fetch-dest") && headers.get("sec-fetch-dest") !== "document") return "representation";
-  if (headers.has("cache-control") || headers.has("pragma")) return "cache-directive";
+  if (/(?:^|,)\s*no-store\b/i.test(headers.get("cache-control") ?? "")) return "cache-directive";
   let headerCount = 0;
   for (const name of headers.keys()) {
     headerCount += 1;

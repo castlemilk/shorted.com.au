@@ -297,10 +297,11 @@ test("only anonymous public HTML navigations override the general bypass", () =>
   }
   for (const fragment of ["ssl and", 'raw.http.request.uri.path', 'http.request.method eq "GET"', 'http.request.uri.query eq ""',
     'http.cookie eq ""', 'len(http.request.headers.names) le 40', 'contains "text/html"',
+    'not any(lower(http.request.headers["cache-control"][*])[*] contains "no-store")',
     'not any(lower(http.request.headers.names[*])[*] in']) assert.ok(request.includes(fragment), fragment);
   assert.doesNotMatch(request, /all\(lower\(http\.request\.headers\.names/);
   for (const header of ["cookie", "authorization", "rsc", "next-action", "next-router-prefetch",
-    "cache-control", "pragma", "range", "x-forwarded-host", "x-shorted-testing-bypass", "x-shorted-ssr-bypass"]) {
+    "range", "x-forwarded-host", "x-shorted-testing-bypass", "x-shorted-ssr-bypass"]) {
     assert.ok(request.includes(`"${header}"`), header);
   }
   const rules = mainTf.split('resource "cloudflare_ruleset" "cache_rules"')[1];
@@ -342,7 +343,7 @@ test("public HTML needs a published, public Vercel response before Cloudflare st
   assert.ok(expandedNoStoreLength < 3500, `unpublished_stock_document_no_store expression too long: ${expandedNoStoreLength}`);
 });
 
-test("Next.js optimized AVIF images and public feeds override the HTML bypass safely", () => {
+test("Next.js optimized WebP images and public feeds override the HTML bypass safely", () => {
   const rules = mainTf.split('resource "cloudflare_ruleset" "cache_rules"')[1];
   const htmlBypass = rules.indexOf("Bypass edge cache for HTML pages");
   const nextImageIdx = rules.indexOf('ref         = "cache_next_image_optimizer"');
@@ -351,7 +352,7 @@ test("Next.js optimized AVIF images and public feeds override the HTML bypass sa
   assert.ok(feedsIdx > htmlBypass, "feeds/metadata cache rule must run after HTML bypass");
   const nextImageRule = rules.slice(nextImageIdx, feedsIdx);
   assert.ok(nextImageRule.includes('/_next/image'));
-  assert.ok(nextImageRule.includes('image/avif'));
+  assert.ok(nextImageRule.includes('image/webp'));
   assert.match(nextImageRule, /from = 300[\s\S]*?value = 0/);
   const feedsRule = rules.slice(feedsIdx, rules.indexOf('ref         = "cache_public_social_cards"'));
   for (const path of ["/sitemap.xml", "/feed.xml", "/llms.txt", "/openapi.json"]) {

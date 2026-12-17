@@ -2083,10 +2083,11 @@ module "edge" {
   manage_dnssec        = true
 
   # Daily-updated ASIC/market data (busted on sync via /api/cache/purge).
-  cache_ttl_seconds    = 300
-  top_shorts_cache_ttl = 1800
-  stock_data_cache_ttl = 900
-  news_cache_ttl       = 600
+  cache_ttl_seconds             = 600
+  top_shorts_cache_ttl          = 3600
+  stock_data_cache_ttl          = 1800
+  news_cache_ttl                = 900
+  edge_events_analytics_dataset = "shorted_edge_events_production"
 
   rate_limit_enabled         = true
   api_rate_limit_requests    = 60

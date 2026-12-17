@@ -601,7 +601,10 @@ const REVIEWED_PUBLIC_READS = [
   "/marketdata.v1.MarketDataService/GetMultipleStockPrices",
   "/marketdata.v1.MarketDataService/GetStockCorrelations",
   "/marketdata.v1.MarketDataService/GetStockPrice",
+  "/shorts.v1alpha1.EconomyService/GetEconomicSeries",
+  "/shorts.v1alpha1.HousingService/GetCouncilProfile",
   "/shorts.v1alpha1.HousingService/GetHousingOverview",
+  "/shorts.v1alpha1.HousingService/GetSuburbProfile",
   "/shorts.v1alpha1.HousingService/ListCouncils",
   "/shorts.v1alpha1.HousingService/ListStateSuburbs",
   "/shorts.v1alpha1.IndustryIntelligenceService/GetIndustryIntelligence",
@@ -610,6 +613,7 @@ const REVIEWED_PUBLIC_READS = [
   "/shorts.v1alpha1.MarketService/GetMarketByDate",
   "/shorts.v1alpha1.MarketService/GetTopShorts",
   "/shorts.v1alpha1.MarketService/ListMarketMoves",
+  "/shorts.v1alpha1.NewsService/GetEditorialTake",
   "/shorts.v1alpha1.NewsService/GetMarketNews",
   "/shorts.v1alpha1.NewsService/GetStockNews",
   "/shorts.v1alpha1.NewsService/ListEditorialTakes",
@@ -630,12 +634,16 @@ const REVIEWED_PUBLIC_READS = [
   "/shorts.v1alpha1.PoliticiansService/ListPoliticianStocks",
   "/shorts.v1alpha1.PoliticiansService/ListStockPoliticians",
   "/shorts.v1alpha1.ReportsService/GetWeeklyReport",
+  "/shorts.v1alpha1.ScreenerService/ScreenStocks",
   "/shorts.v1alpha1.ShortedStocksService/CompareFundSnapshots",
   "/shorts.v1alpha1.ShortedStocksService/GetAnnouncement",
   "/shorts.v1alpha1.ShortedStocksService/GetAvailableDates",
   "/shorts.v1alpha1.ShortedStocksService/GetBacktestRun",
+  "/shorts.v1alpha1.ShortedStocksService/GetCouncilProfile",
   "/shorts.v1alpha1.ShortedStocksService/GetDirectorTrades",
   "/shorts.v1alpha1.ShortedStocksService/GetDividendHistory",
+  "/shorts.v1alpha1.ShortedStocksService/GetEconomicSeries",
+  "/shorts.v1alpha1.ShortedStocksService/GetEditorialTake",
   "/shorts.v1alpha1.ShortedStocksService/GetFundPortfolio",
   "/shorts.v1alpha1.ShortedStocksService/GetIndustryIntelligence",
   "/shorts.v1alpha1.ShortedStocksService/GetIndustryTreeMap",
@@ -664,6 +672,7 @@ const REVIEWED_PUBLIC_READS = [
   "/shorts.v1alpha1.ShortedStocksService/GetStrategyDataStatus",
   "/shorts.v1alpha1.ShortedStocksService/GetStrategyPicks",
   "/shorts.v1alpha1.ShortedStocksService/GetStrategyVersion",
+  "/shorts.v1alpha1.ShortedStocksService/GetSuburbProfile",
   "/shorts.v1alpha1.ShortedStocksService/GetTopShorts",
   "/shorts.v1alpha1.ShortedStocksService/GetWeeklyReport",
   "/shorts.v1alpha1.ShortedStocksService/ListCouncils",
@@ -680,6 +689,7 @@ const REVIEWED_PUBLIC_READS = [
   "/shorts.v1alpha1.ShortedStocksService/ListStrategyEvidence",
   "/shorts.v1alpha1.ShortedStocksService/ListStrategyVersions",
   "/shorts.v1alpha1.ShortedStocksService/ListSubstantialNotices",
+  "/shorts.v1alpha1.ShortedStocksService/ScreenStocks",
   "/shorts.v1alpha1.StockService/GetDirectorTrades",
   "/shorts.v1alpha1.StockService/GetDividendHistory",
   "/shorts.v1alpha1.StockService/GetPeerComparison",
@@ -919,5 +929,138 @@ test("fundamentals, state suburb index, and council list reads are allowlisted w
       assert.equal(second.headers.get("X-Shorted-Cache"), "HOT", path);
       assert.equal(state.originCalls.length, 1, path);
     });
+  }
+});
+
+test("unary Connect binary proto POSTs hit HOT/HIT/KV cleanly and stay isolated from JSON", async () => {
+  const path = "/shorts.v1alpha1.StockService/GetDirectorTrades";
+  const reqBytes = new Uint8Array([0x0a, 0x03, 0x42, 0x48, 0x50]); // field 1 = "BHP"
+  const protoReply = new Uint8Array([0x0a, 0x05, 0x01, 0x02, 0x03, 0x04, 0x05]);
+  const jsonReply = JSON.stringify({ trades: [{ stockCode: "BHP" }] });
+
+  const protoReq = (extraHeaders = {}) =>
+    new Request(`${API}${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/proto",
+        "connect-protocol-version": "1",
+        ...extraHeaders,
+      },
+      body: reqBytes.slice(),
+    });
+
+  // Gate checks: unary Connect proto is allowed; streaming, compressed, or authenticated bypass.
+  assert.equal(isCacheableRpc(protoReq(), path), true);
+  assert.equal(isCacheableRpc(protoReq({ authorization: "Bearer member" }), path), false);
+  assert.equal(isCacheableRpc(protoReq({ "content-encoding": "gzip" }), path), false);
+  assert.equal(
+    isCacheableRpc(
+      new Request(`${API}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/connect+proto", "connect-protocol-version": "1" },
+        body: reqBytes.slice(),
+      }),
+      path,
+    ),
+    false,
+  );
+
+  await withEdge(
+    (_call, _ordinal, headers) => {
+      if (headers.get("content-type") === "application/proto") {
+        return new Response(protoReply.slice(), {
+          status: 200,
+          headers: {
+            "content-type": "application/proto",
+            "x-flaggr-flags": "shorts-api-vke-primary=true",
+            "access-control-expose-headers": "X-Flaggr-Flags, X-Shorted-Origin",
+          },
+        });
+      }
+      return new Response(jsonReply, {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+    async ({ send, state }) => {
+      // 1. Cold unary proto -> MISS, populates hot + Cache API + KV (under :proto: key)
+      const miss = await send(protoReq());
+      assert.equal(miss.headers.get("X-Shorted-Cache"), "MISS");
+      assert.equal(miss.headers.get("Content-Type"), "application/proto");
+      assert.equal(miss.headers.get("X-Flaggr-Flags"), "shorts-api-vke-primary=true");
+      assert.deepEqual(new Uint8Array(await miss.arrayBuffer()), protoReply);
+      assert.equal(state.originCalls.length, 1);
+      assert.equal(state.cacheWrites.length, 1);
+      assert.ok(state.cacheWrites[0].includes("_fmt=proto"));
+      assert.equal(state.kvWrites.length, 1);
+      assert.ok(state.kvWrites[0].includes(":proto:"));
+
+      // 2. Same isolate repeat -> HOT with identical binary bytes + flag header
+      const hot = await send(protoReq());
+      assert.equal(hot.headers.get("X-Shorted-Cache"), "HOT");
+      assert.equal(hot.headers.get("Content-Type"), "application/proto");
+      assert.equal(hot.headers.get("X-Flaggr-Flags"), "shorts-api-vke-primary=true");
+      assert.deepEqual(new Uint8Array(await hot.arrayBuffer()), protoReply);
+      assert.equal(state.originCalls.length, 1);
+
+      // 3. Cold isolate with warm Cache API -> HIT (and promotes to hot cache)
+      const { default: isolateCacheHit } = await import("./worker.js?proto-hit=1");
+      const hit = await send(protoReq(), isolateCacheHit);
+      assert.equal(hit.headers.get("X-Shorted-Cache"), "HIT");
+      assert.equal(hit.headers.get("Content-Type"), "application/proto");
+      assert.deepEqual(new Uint8Array(await hit.arrayBuffer()), protoReply);
+      const promotedHot = await send(protoReq(), isolateCacheHit);
+      assert.equal(promotedHot.headers.get("X-Shorted-Cache"), "HOT");
+      assert.equal(state.originCalls.length, 1);
+
+      // 4. Cold isolate + cold Cache API -> KV binary ArrayBuffer hit
+      state.cacheStore.clear();
+      const { default: isolateKvHit } = await import("./worker.js?proto-kv=1");
+      const kvHit = await send(protoReq(), isolateKvHit);
+      assert.equal(kvHit.headers.get("X-Shorted-Cache"), "KV");
+      assert.equal(kvHit.headers.get("Content-Type"), "application/proto");
+      assert.deepEqual(new Uint8Array(await kvHit.arrayBuffer()), protoReply);
+      assert.equal(state.originCalls.length, 1);
+
+      // 5. Same RPC with JSON and identical raw bytes MUST NOT collide with proto cache
+      const jsonMiss = await send(
+        new Request(`${API}${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "connect-protocol-version": "1" },
+          body: reqBytes.slice(),
+        }),
+      );
+      assert.equal(jsonMiss.headers.get("X-Shorted-Cache"), "MISS");
+      assert.equal(await jsonMiss.text(), jsonReply);
+      assert.equal(state.originCalls.length, 2);
+
+      // 6. Authenticated proto request MUST bypass
+      const authed = await send(protoReq({ authorization: "Bearer member" }));
+      assert.equal(authed.headers.get("X-Shorted-Cache"), "BYPASS");
+      assert.equal(state.originCalls.length, 3);
+    },
+  );
+});
+
+test("suburb/council profiles, screener, economy series, and editorial takes are allowlisted with KV and TTLs", async () => {
+  const defaults = {
+    cacheTtlDefault: 300,
+    cacheTtlTopShorts: 1800,
+    cacheTtlStockData: 900,
+    cacheTtlNews: 600,
+    cacheTtlPublicDaily: 3600,
+  };
+  const cases = [
+    ["/shorts.v1alpha1.HousingService/GetSuburbProfile", 3600],
+    ["/shorts.v1alpha1.HousingService/GetCouncilProfile", 3600],
+    ["/shorts.v1alpha1.EconomyService/GetEconomicSeries", 3600],
+    ["/shorts.v1alpha1.ScreenerService/ScreenStocks", 1800],
+    ["/shorts.v1alpha1.NewsService/GetEditorialTake", 600],
+    ["/shorts.v1alpha1.StrategyService/GetStockStrategyFit", 1800],
+  ];
+  for (const [path, expectedTtl] of cases) {
+    assert.equal(isPublicReadEndpoint(path), true, path);
+    assert.equal(isKvCacheableEndpoint(path), true, path);
+    assert.equal(resolveShortsTtl(path, defaults), expectedTtl, path);
   }
 });
