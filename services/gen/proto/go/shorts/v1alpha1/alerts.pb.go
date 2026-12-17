@@ -85,6 +85,12 @@ const (
 	AlertMonitorCondition_ALERT_MONITOR_CONDITION_DIRECTOR_TRADE AlertMonitorCondition = 4
 	// Fires when an ASX Form 603/604/605 substantial holding notice is filed for the stock or industry.
 	AlertMonitorCondition_ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER AlertMonitorCondition = 5
+	// Fires when a price-sensitive ASX capital raising / dilution announcement (placement, SPP, entitlement offer, Appendix 3B) is lodged.
+	AlertMonitorCondition_ALERT_MONITOR_CONDITION_CAPITAL_RAISING AlertMonitorCondition = 6
+	// Fires when ASX T+1 daily gross short sales (% of issued capital) reach or exceed the threshold.
+	AlertMonitorCondition_ALERT_MONITOR_CONDITION_GROSS_SHORT_SPIKE AlertMonitorCondition = 7
+	// Fires when an Appendix 4C or 5B quarterly filing reports estimated cash runway at or below the threshold (in quarters).
+	AlertMonitorCondition_ALERT_MONITOR_CONDITION_CASH_RUNWAY_BELOW AlertMonitorCondition = 8
 )
 
 // Enum value maps for AlertMonitorCondition.
@@ -96,6 +102,9 @@ var (
 		3: "ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY",
 		4: "ALERT_MONITOR_CONDITION_DIRECTOR_TRADE",
 		5: "ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER",
+		6: "ALERT_MONITOR_CONDITION_CAPITAL_RAISING",
+		7: "ALERT_MONITOR_CONDITION_GROSS_SHORT_SPIKE",
+		8: "ALERT_MONITOR_CONDITION_CASH_RUNWAY_BELOW",
 	}
 	AlertMonitorCondition_value = map[string]int32{
 		"ALERT_MONITOR_CONDITION_UNSPECIFIED":          0,
@@ -104,6 +113,9 @@ var (
 		"ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY":    3,
 		"ALERT_MONITOR_CONDITION_DIRECTOR_TRADE":       4,
 		"ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER":   5,
+		"ALERT_MONITOR_CONDITION_CAPITAL_RAISING":      6,
+		"ALERT_MONITOR_CONDITION_GROSS_SHORT_SPIKE":    7,
+		"ALERT_MONITOR_CONDITION_CASH_RUNWAY_BELOW":    8,
 	}
 )
 
@@ -1501,14 +1513,17 @@ const file_shorts_v1alpha1_alerts_proto_rawDesc = "" +
 	"\x11AlertMonitorScope\x12#\n" +
 	"\x1fALERT_MONITOR_SCOPE_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cALERT_MONITOR_SCOPE_INDUSTRY\x10\x01\x12\x1d\n" +
-	"\x19ALERT_MONITOR_SCOPE_STOCK\x10\x02*\xaf\x02\n" +
+	"\x19ALERT_MONITOR_SCOPE_STOCK\x10\x02*\xba\x03\n" +
 	"\x15AlertMonitorCondition\x12'\n" +
 	"#ALERT_MONITOR_CONDITION_UNSPECIFIED\x10\x00\x120\n" +
 	",ALERT_MONITOR_CONDITION_SHORT_INTEREST_ABOVE\x10\x01\x120\n" +
 	",ALERT_MONITOR_CONDITION_SHORT_INTEREST_RISES\x10\x02\x12-\n" +
 	")ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY\x10\x03\x12*\n" +
 	"&ALERT_MONITOR_CONDITION_DIRECTOR_TRADE\x10\x04\x12.\n" +
-	"*ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER\x10\x05*\x7f\n" +
+	"*ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER\x10\x05\x12+\n" +
+	"'ALERT_MONITOR_CONDITION_CAPITAL_RAISING\x10\x06\x12-\n" +
+	")ALERT_MONITOR_CONDITION_GROSS_SHORT_SPIKE\x10\a\x12-\n" +
+	")ALERT_MONITOR_CONDITION_CASH_RUNWAY_BELOW\x10\b*\x7f\n" +
 	"\x13AlertMonitorCadence\x12%\n" +
 	"!ALERT_MONITOR_CADENCE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bALERT_MONITOR_CADENCE_DAILY\x10\x01\x12 \n" +

@@ -179,6 +179,13 @@ export function CapitalRaisingsExplorer({
         >
           Export CSV
         </button>
+        <Link
+          href="/alerts?condition=capital-raising"
+          prefetch={false}
+          className="inline-flex h-8 items-center rounded-md border border-primary/40 bg-primary/10 px-3 font-mono text-[11px] font-medium text-foreground transition-colors hover:bg-primary/20"
+        >
+          Set Raising Alert →
+        </Link>
       </div>
 
       {filtered.length === 0 ? (

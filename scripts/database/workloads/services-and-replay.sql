@@ -10,7 +10,9 @@ BEGIN
   FOREACH rel IN ARRAY ARRAY['public.stock_prices'::regclass,'public.shorts'::regclass,
     'public."company-metadata"'::regclass,'public.sync_status'::regclass,'public.alert_monitors'::regclass,
     'public.alert_events'::regclass,'public.alert_email_suppressions'::regclass,'public.alert_evaluator_state'::regclass,
-    'public.alert_evaluator_runs'::regclass] LOOP
+    'public.alert_evaluator_runs'::regclass,'public.director_trades'::regclass,
+    'public.substantial_holder_notices'::regclass,'public.asx_announcements'::regclass,
+    'public.asx_gross_short_sales'::regclass,'public.appendix_cash_runway'::regclass] LOOP
     IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid=rel) THEN
       RAISE EXCEPTION 'Expected row-level security on %', rel;
     END IF;
@@ -27,7 +29,9 @@ BEGIN
   FOREACH rel IN ARRAY ARRAY['public.shorts'::regclass,'public."company-metadata"'::regclass,
     'public.sync_status'::regclass,'public.alert_monitors'::regclass,'public.alert_events'::regclass,
     'public.alert_email_suppressions'::regclass,'public.alert_evaluator_state'::regclass,
-    'public.alert_evaluator_runs'::regclass] LOOP
+    'public.alert_evaluator_runs'::regclass,'public.director_trades'::regclass,
+    'public.substantial_holder_notices'::regclass,'public.asx_announcements'::regclass,
+    'public.asx_gross_short_sales'::regclass,'public.appendix_cash_runway'::regclass] LOOP
     EXECUTE format('GRANT SELECT ON %s TO shorted_job_alerts_replay',rel);
     EXECUTE format('CREATE POLICY shorted_alerts_replay_read ON %s FOR SELECT TO shorted_job_alerts_replay USING (true)',rel);
   END LOOP;

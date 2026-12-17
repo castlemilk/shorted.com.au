@@ -586,11 +586,11 @@ export function GrossShortFlowExplorer({
             Weekly Portfolio Digest →
           </Link>
           <Link
-            href="/pricing"
+            href="/alerts?condition=gross-short-spike&threshold=1"
             prefetch={false}
             className="inline-flex h-11 items-center justify-center rounded-md border border-primary/40 bg-primary/10 px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-primary/20 sm:h-9"
           >
-            Pro Alerts
+            Set T+1 Short Alert →
           </Link>
         </div>
       </section>

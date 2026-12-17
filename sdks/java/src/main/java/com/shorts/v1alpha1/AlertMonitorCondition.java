@@ -47,6 +47,30 @@ public enum AlertMonitorCondition
    * <code>ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER = 5;</code>
    */
   ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER(5),
+  /**
+   * <pre>
+   * Fires when a price-sensitive ASX capital raising / dilution announcement (placement, SPP, entitlement offer, Appendix 3B) is lodged.
+   * </pre>
+   *
+   * <code>ALERT_MONITOR_CONDITION_CAPITAL_RAISING = 6;</code>
+   */
+  ALERT_MONITOR_CONDITION_CAPITAL_RAISING(6),
+  /**
+   * <pre>
+   * Fires when ASX T+1 daily gross short sales (% of issued capital) reach or exceed the threshold.
+   * </pre>
+   *
+   * <code>ALERT_MONITOR_CONDITION_GROSS_SHORT_SPIKE = 7;</code>
+   */
+  ALERT_MONITOR_CONDITION_GROSS_SHORT_SPIKE(7),
+  /**
+   * <pre>
+   * Fires when an Appendix 4C or 5B quarterly filing reports estimated cash runway at or below the threshold (in quarters).
+   * </pre>
+   *
+   * <code>ALERT_MONITOR_CONDITION_CASH_RUNWAY_BELOW = 8;</code>
+   */
+  ALERT_MONITOR_CONDITION_CASH_RUNWAY_BELOW(8),
   UNRECOGNIZED(-1),
   ;
 
@@ -91,6 +115,30 @@ public enum AlertMonitorCondition
    * <code>ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER = 5;</code>
    */
   public static final int ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER_VALUE = 5;
+  /**
+   * <pre>
+   * Fires when a price-sensitive ASX capital raising / dilution announcement (placement, SPP, entitlement offer, Appendix 3B) is lodged.
+   * </pre>
+   *
+   * <code>ALERT_MONITOR_CONDITION_CAPITAL_RAISING = 6;</code>
+   */
+  public static final int ALERT_MONITOR_CONDITION_CAPITAL_RAISING_VALUE = 6;
+  /**
+   * <pre>
+   * Fires when ASX T+1 daily gross short sales (% of issued capital) reach or exceed the threshold.
+   * </pre>
+   *
+   * <code>ALERT_MONITOR_CONDITION_GROSS_SHORT_SPIKE = 7;</code>
+   */
+  public static final int ALERT_MONITOR_CONDITION_GROSS_SHORT_SPIKE_VALUE = 7;
+  /**
+   * <pre>
+   * Fires when an Appendix 4C or 5B quarterly filing reports estimated cash runway at or below the threshold (in quarters).
+   * </pre>
+   *
+   * <code>ALERT_MONITOR_CONDITION_CASH_RUNWAY_BELOW = 8;</code>
+   */
+  public static final int ALERT_MONITOR_CONDITION_CASH_RUNWAY_BELOW_VALUE = 8;
 
 
   public final int getNumber() {
@@ -123,6 +171,9 @@ public enum AlertMonitorCondition
       case 3: return ALERT_MONITOR_CONDITION_NEW_TOP_TEN_ENTRY;
       case 4: return ALERT_MONITOR_CONDITION_DIRECTOR_TRADE;
       case 5: return ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER;
+      case 6: return ALERT_MONITOR_CONDITION_CAPITAL_RAISING;
+      case 7: return ALERT_MONITOR_CONDITION_GROSS_SHORT_SPIKE;
+      case 8: return ALERT_MONITOR_CONDITION_CASH_RUNWAY_BELOW;
       default: return null;
     }
   }

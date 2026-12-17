@@ -2,6 +2,7 @@ import { skippedDeliveryNotice } from "../alert-model";
 import {
   buildMonitorSummary,
   conditionHelper,
+  conditionUsesThreshold,
   deliveryCopy,
   formatPoints,
   formatReportDate,
@@ -101,6 +102,36 @@ describe("buildMonitorSummary", () => {
       }),
     ).toBe("BHP - short interest above % - daily");
   });
+
+  it("describes Pro radar conditions cleanly for stock and industry scopes", () => {
+    expect(
+      buildMonitorSummary({
+        target: "SX2",
+        scope: "stock",
+        condition: "capital-raising",
+        threshold: null,
+        cadence: "Daily",
+      }),
+    ).toBe("SX2 - capital raising announcement - daily");
+    expect(
+      buildMonitorSummary({
+        target: "Materials",
+        scope: "industry",
+        condition: "gross-short-spike",
+        threshold: 1.5,
+        cadence: "Daily",
+      }),
+    ).toBe("Materials - any company's T+1 gross short sales >= 1.5% - daily");
+    expect(
+      buildMonitorSummary({
+        target: "CXO",
+        scope: "stock",
+        condition: "cash-runway-below",
+        threshold: 2,
+        cadence: "Weekly",
+      }),
+    ).toBe("CXO - cash runway <= 2 qtrs - weekly");
+  });
 });
 
 describe("conditionHelper", () => {
@@ -130,12 +161,19 @@ describe("conditionHelper", () => {
 });
 
 describe("threshold units", () => {
-  it("uses points for rises and percent otherwise", () => {
+  it("uses points for rises, qtrs for cash runway, and percent otherwise", () => {
     expect(thresholdUnit("short-interest-rises")).toBe("pts");
     expect(thresholdUnit("short-interest-above")).toBe("%");
     expect(thresholdUnit("new-top-ten-entry")).toBe("%");
+    expect(thresholdUnit("gross-short-spike")).toBe("%");
+    expect(thresholdUnit("cash-runway-below")).toBe("qtrs");
+    expect(conditionUsesThreshold("capital-raising")).toBe(false);
+    expect(conditionUsesThreshold("gross-short-spike")).toBe(true);
+    expect(conditionUsesThreshold("cash-runway-below")).toBe(true);
     expect(formatThreshold(2, "short-interest-rises")).toBe("2 pts");
     expect(formatThreshold(2, "short-interest-above")).toBe("2%");
+    expect(formatThreshold(1.5, "gross-short-spike")).toBe("1.5%");
+    expect(formatThreshold(2, "cash-runway-below")).toBe("2 qtrs");
   });
 });
 

@@ -823,6 +823,13 @@ function CtaStrip() {
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <Link
+          href="/alerts?condition=cash-runway-below&threshold=2"
+          prefetch={false}
+          className="inline-flex h-11 items-center justify-center rounded-md border border-primary/40 bg-primary/10 px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-primary/20 sm:h-9"
+        >
+          Set Runway Alert →
+        </Link>
+        <Link
           href="/screener"
           prefetch={false}
           className="inline-flex h-11 items-center justify-center rounded-md border border-input bg-background px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted sm:h-9"

@@ -54,20 +54,32 @@ const (
 	ConditionNewTopTenEntry     = "new_top_ten_entry"
 	ConditionDirectorTrade      = "director_trade"
 	ConditionSubstantialHolder  = "substantial_holder"
+	ConditionCapitalRaising     = "capital_raising"
+	ConditionGrossShortSpike    = "gross_short_spike"
+	ConditionCashRunwayBelow    = "cash_runway_below"
 	CadenceDaily                = "daily"
 	CadenceWeekly               = "weekly"
 )
 
-// ConditionUsesThreshold reports whether condition requires a numeric percentage/points threshold.
+// ConditionUsesThreshold reports whether condition requires a numeric threshold
+// (percentage, percentage points, or quarters of funding).
 func ConditionUsesThreshold(condition string) bool {
-	return condition == ConditionShortInterestAbove || condition == ConditionShortInterestRises
+	return condition == ConditionShortInterestAbove ||
+		condition == ConditionShortInterestRises ||
+		condition == ConditionGrossShortSpike ||
+		condition == ConditionCashRunwayBelow
 }
 
 // IsFilingCondition reports whether condition triggers on ASX corporate filings
-// (Appendix 3Y director trades or Form 603/604/605 substantial holder notices)
-// rather than ASIC short-position threshold moves.
+// or radar signals (Appendix 3Y director trades, Form 603/604/605 substantial
+// holder notices, capital raisings, T+1 gross short spikes, or Appendix 4C/5B
+// cash runway alerts) rather than ASIC T+4 short-position threshold moves.
 func IsFilingCondition(condition string) bool {
-	return condition == ConditionDirectorTrade || condition == ConditionSubstantialHolder
+	return condition == ConditionDirectorTrade ||
+		condition == ConditionSubstantialHolder ||
+		condition == ConditionCapitalRaising ||
+		condition == ConditionGrossShortSpike ||
+		condition == ConditionCashRunwayBelow
 }
 
 // Monitor lifecycle states, as alert_monitors.status stores them.

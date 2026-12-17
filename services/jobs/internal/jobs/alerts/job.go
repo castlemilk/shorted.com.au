@@ -263,29 +263,58 @@ func (a *alertRun) execute(ctx context.Context) (sum summary, err error) {
 	if err != nil {
 		return sum, err
 	}
-	// Load smart-money filing tables only when at least one active monitor uses them,
-	// avoiding unnecessary queries on runs with only short-interest monitors.
-	var needDirector, needSubstantial bool
+	// Load smart-money and radar signal tables only when at least one active monitor
+	// uses them, avoiding unnecessary queries on runs with only short-interest monitors.
+	var needDirector, needSubstantial, needCapitalRaising, needGrossShort, needCashRunway bool
 	for _, m := range monitors {
-		if m.Condition == alertevents.ConditionDirectorTrade {
+		switch m.Condition {
+		case alertevents.ConditionDirectorTrade:
 			needDirector = true
-		} else if m.Condition == alertevents.ConditionSubstantialHolder {
+		case alertevents.ConditionSubstantialHolder:
 			needSubstantial = true
+		case alertevents.ConditionCapitalRaising:
+			needCapitalRaising = true
+		case alertevents.ConditionGrossShortSpike:
+			needGrossShort = true
+		case alertevents.ConditionCashRunwayBelow:
+			needCashRunway = true
 		}
 	}
+	oldestDate, newestDate := reportDates[len(reportDates)-1], reportDates[0]
 	if needDirector {
-		trades, err := a.st.loadDirectorTrades(ctx, reportDates[len(reportDates)-1], reportDates[0])
+		trades, err := a.st.loadDirectorTrades(ctx, oldestDate, newestDate)
 		if err != nil {
 			return sum, err
 		}
 		snap.SetDirectorTrades(trades)
 	}
 	if needSubstantial {
-		notices, err := a.st.loadSubstantialNotices(ctx, reportDates[len(reportDates)-1], reportDates[0])
+		notices, err := a.st.loadSubstantialNotices(ctx, oldestDate, newestDate)
 		if err != nil {
 			return sum, err
 		}
 		snap.SetSubstantialNotices(notices)
+	}
+	if needCapitalRaising {
+		raisings, err := a.st.loadCapitalRaisings(ctx, oldestDate, newestDate)
+		if err != nil {
+			return sum, err
+		}
+		snap.SetCapitalRaisings(raisings)
+	}
+	if needGrossShort {
+		gross, err := a.st.loadGrossShortSales(ctx, oldestDate, newestDate)
+		if err != nil {
+			return sum, err
+		}
+		snap.SetGrossShortSales(gross)
+	}
+	if needCashRunway {
+		runways, err := a.st.loadCashRunwayFilings(ctx, oldestDate, newestDate)
+		if err != nil {
+			return sum, err
+		}
+		snap.SetCashRunwayFilings(runways)
 	}
 	cands := Evaluate(monitors, snap, plan)
 	sum.monitors, sum.candidates = len(monitors), len(cands)

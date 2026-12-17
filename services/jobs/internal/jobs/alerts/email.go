@@ -179,6 +179,15 @@ func renderMessageCharts(charts *chartMemo, site, secret, monitorID string, m Me
 		case alertevents.ConditionSubstantialHolder:
 			viewURL = site + "/shorts/" + m.Target + "/company?" + utmQuery
 			viewLabel = "View " + m.Target + " substantial holders on Shorted"
+		case alertevents.ConditionCapitalRaising:
+			viewURL = site + "/capital-raisings?stock=" + m.Target + "&" + utmQuery
+			viewLabel = "View " + m.Target + " capital raising on Shorted"
+		case alertevents.ConditionGrossShortSpike:
+			viewURL = site + "/short-flow?stock=" + m.Target + "&" + utmQuery
+			viewLabel = "View " + m.Target + " T+1 gross short flow on Shorted"
+		case alertevents.ConditionCashRunwayBelow:
+			viewURL = site + "/cash-runway?stock=" + m.Target + "&" + utmQuery
+			viewLabel = "View " + m.Target + " cash runway on Shorted"
 		default:
 			viewURL = site + "/shorts/" + m.Target + "?" + utmQuery
 			viewLabel = "View " + m.Target + " on Shorted"
@@ -469,6 +478,12 @@ func subjectLine(m Message) string {
 			body = fmt.Sprintf("%s: new Appendix 3Y director trade filed", m.Target)
 		case alertevents.ConditionSubstantialHolder:
 			body = fmt.Sprintf("%s: new substantial holder notice filed", m.Target)
+		case alertevents.ConditionCapitalRaising:
+			body = fmt.Sprintf("%s: capital raising announcement lodged", m.Target)
+		case alertevents.ConditionGrossShortSpike:
+			body = fmt.Sprintf("%s: T+1 gross short sales reached %s%%+", m.Target, numStr(*m.Threshold))
+		case alertevents.ConditionCashRunwayBelow:
+			body = fmt.Sprintf("%s: cash runway below %s quarters", m.Target, numStr(*m.Threshold))
 		}
 	case alertevents.ScopeIndustry:
 		switch m.Condition {
@@ -502,6 +517,24 @@ func subjectLine(m Message) string {
 			} else {
 				body = fmt.Sprintf("%s: %d companies filed substantial holder notices", m.Target, n)
 			}
+		case alertevents.ConditionCapitalRaising:
+			if n == 1 {
+				body = fmt.Sprintf("%s: %s announced a capital raising", m.Target, firstCode(m))
+			} else {
+				body = fmt.Sprintf("%s: %d companies announced capital raisings", m.Target, n)
+			}
+		case alertevents.ConditionGrossShortSpike:
+			if n == 1 {
+				body = fmt.Sprintf("%s: %s T+1 gross short sales hit %s%%+", m.Target, firstCode(m), numStr(*m.Threshold))
+			} else {
+				body = fmt.Sprintf("%s: %d companies hit %s%%+ T+1 gross short sales", m.Target, n, numStr(*m.Threshold))
+			}
+		case alertevents.ConditionCashRunwayBelow:
+			if n == 1 {
+				body = fmt.Sprintf("%s: %s reported cash runway below %s qtrs", m.Target, firstCode(m), numStr(*m.Threshold))
+			} else {
+				body = fmt.Sprintf("%s: %d companies reported cash runway below %s qtrs", m.Target, n, numStr(*m.Threshold))
+			}
 		}
 	}
 	if m.Cadence == alertevents.CadenceWeekly {
@@ -534,6 +567,21 @@ func summaryLine(m Message) string {
 			return fmt.Sprintf("%s - any company's substantial holder notice (603/604/605) - %s", m.Target, m.Cadence)
 		}
 		return fmt.Sprintf("%s - substantial holder notice (603/604/605) - %s", m.Target, m.Cadence)
+	case alertevents.ConditionCapitalRaising:
+		if m.Scope == alertevents.ScopeIndustry {
+			return fmt.Sprintf("%s - any company's capital raising announcement - %s", m.Target, m.Cadence)
+		}
+		return fmt.Sprintf("%s - capital raising announcement - %s", m.Target, m.Cadence)
+	case alertevents.ConditionGrossShortSpike:
+		if m.Scope == alertevents.ScopeIndustry {
+			return fmt.Sprintf("%s - any company's T+1 gross short sales >= %s%% - %s", m.Target, numStr(*m.Threshold), m.Cadence)
+		}
+		return fmt.Sprintf("%s - T+1 gross short sales >= %s%% - %s", m.Target, numStr(*m.Threshold), m.Cadence)
+	case alertevents.ConditionCashRunwayBelow:
+		if m.Scope == alertevents.ScopeIndustry {
+			return fmt.Sprintf("%s - any company's cash runway <= %s qtrs - %s", m.Target, numStr(*m.Threshold), m.Cadence)
+		}
+		return fmt.Sprintf("%s - cash runway <= %s qtrs - %s", m.Target, numStr(*m.Threshold), m.Cadence)
 	default:
 		return fmt.Sprintf("%s - new top-ten entry - %s", m.Target, m.Cadence)
 	}
@@ -546,6 +594,15 @@ func introLine(m Message) string {
 	}
 	if m.Condition == alertevents.ConditionSubstantialHolder {
 		return fmt.Sprintf("ASX Form 603/604/605 substantial holder notices announced after %s through %s.", fmtDay(m.ComparedTo), fmtDay(m.ReportDate))
+	}
+	if m.Condition == alertevents.ConditionCapitalRaising {
+		return fmt.Sprintf("Price-sensitive ASX capital raising announcements lodged after %s through %s.", fmtDay(m.ComparedTo), fmtDay(m.ReportDate))
+	}
+	if m.Condition == alertevents.ConditionGrossShortSpike {
+		return fmt.Sprintf("ASX T+1 Daily Gross Short Sales reported after %s through %s.", fmtDay(m.ComparedTo), fmtDay(m.ReportDate))
+	}
+	if m.Condition == alertevents.ConditionCashRunwayBelow {
+		return fmt.Sprintf("ASX Appendix 4C/5B quarterly cash runway filings announced after %s through %s.", fmtDay(m.ComparedTo), fmtDay(m.ReportDate))
 	}
 	if m.Cadence == alertevents.CadenceWeekly {
 		return fmt.Sprintf("Weekly comparison: the ASIC short position report for %s, compared with the previous week's report for %s.",

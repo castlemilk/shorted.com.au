@@ -36,7 +36,10 @@ export type AlertMonitorConditionInput =
   | "short-interest-rises"
   | "new-top-ten-entry"
   | "director-trade"
-  | "substantial-holder";
+  | "substantial-holder"
+  | "capital-raising"
+  | "gross-short-spike"
+  | "cash-runway-below";
 export type AlertMonitorCadenceInput = "Daily" | "Weekly";
 
 export type CreateAlertMonitorInput = {
@@ -291,6 +294,12 @@ function mapCondition(
       return AlertMonitorCondition.DIRECTOR_TRADE;
     case "substantial-holder":
       return AlertMonitorCondition.SUBSTANTIAL_HOLDER;
+    case "capital-raising":
+      return AlertMonitorCondition.CAPITAL_RAISING;
+    case "gross-short-spike":
+      return AlertMonitorCondition.GROSS_SHORT_SPIKE;
+    case "cash-runway-below":
+      return AlertMonitorCondition.CASH_RUNWAY_BELOW;
   }
 }
 

@@ -422,6 +422,18 @@ func stockEyebrow(m Message) string {
 		return fmt.Sprintf("APPENDIX 3Y · %s ALERT", cad)
 	case alertevents.ConditionSubstantialHolder:
 		return fmt.Sprintf("SUBSTANTIAL HOLDER · %s ALERT", cad)
+	case alertevents.ConditionCapitalRaising:
+		return fmt.Sprintf("CAPITAL RAISING · %s ALERT", cad)
+	case alertevents.ConditionGrossShortSpike:
+		if m.Threshold != nil {
+			return fmt.Sprintf("T+1 GROSS SHORT %s%%+ · %s ALERT", numStr(*m.Threshold), cad)
+		}
+		return fmt.Sprintf("T+1 GROSS SHORT · %s ALERT", cad)
+	case alertevents.ConditionCashRunwayBelow:
+		if m.Threshold != nil {
+			return fmt.Sprintf("RUNWAY <= %s QTRS · %s ALERT", numStr(*m.Threshold), cad)
+		}
+		return fmt.Sprintf("CASH RUNWAY · %s ALERT", cad)
 	case alertevents.ConditionShortInterestRises:
 		if ch := stockChange(m); ch != nil {
 			return fmt.Sprintf("UP %s PTS · %s ALERT", numStr(math.Abs(*ch)), cad)
@@ -447,6 +459,21 @@ func stockHeadline(m Message) string {
 			return fmt.Sprintf("%s: %s", name, m.Payload.Companies[0].FilingSummary)
 		}
 		return name + " filed a substantial holder notice"
+	case alertevents.ConditionCapitalRaising:
+		if len(m.Payload.Companies) > 0 && m.Payload.Companies[0].FilingSummary != "" {
+			return fmt.Sprintf("%s: %s", name, m.Payload.Companies[0].FilingSummary)
+		}
+		return name + " lodged a capital raising announcement"
+	case alertevents.ConditionGrossShortSpike:
+		if len(m.Payload.Companies) > 0 && m.Payload.Companies[0].FilingSummary != "" {
+			return fmt.Sprintf("%s: %s", name, m.Payload.Companies[0].FilingSummary)
+		}
+		return name + " T+1 gross short sales spiked"
+	case alertevents.ConditionCashRunwayBelow:
+		if len(m.Payload.Companies) > 0 && m.Payload.Companies[0].FilingSummary != "" {
+			return fmt.Sprintf("%s: %s", name, m.Payload.Companies[0].FilingSummary)
+		}
+		return name + " reported low quarterly cash runway"
 	case alertevents.ConditionShortInterestRises:
 		if ch := stockChange(m); ch != nil {
 			return fmt.Sprintf("%s short interest rose %s pts", name, numStr(math.Abs(*ch)))
@@ -502,6 +529,18 @@ func industryEyebrow(m Message) string {
 		return fmt.Sprintf("%s · %d %s FILED APPENDIX 3Y", label, n, plural)
 	case alertevents.ConditionSubstantialHolder:
 		return fmt.Sprintf("%s · %d %s FILED SUBSTANTIAL NOTICES", label, n, plural)
+	case alertevents.ConditionCapitalRaising:
+		return fmt.Sprintf("%s · %d %s ANNOUNCED CAPITAL RAISINGS", label, n, plural)
+	case alertevents.ConditionGrossShortSpike:
+		if m.Threshold != nil {
+			return fmt.Sprintf("%s · %d %s HIT %s%%+ T+1 GROSS SHORT", label, n, plural, numStr(*m.Threshold))
+		}
+		return fmt.Sprintf("%s · %d %s T+1 GROSS SHORT SPIKES", label, n, plural)
+	case alertevents.ConditionCashRunwayBelow:
+		if m.Threshold != nil {
+			return fmt.Sprintf("%s · %d %s BELOW %s QTRS RUNWAY", label, n, plural, numStr(*m.Threshold))
+		}
+		return fmt.Sprintf("%s · %d %s LOW CASH RUNWAY", label, n, plural)
 	}
 	if m.Threshold != nil {
 		return fmt.Sprintf("%s · %d %s CROSSED %s%%", label, n, plural, numStr(*m.Threshold))

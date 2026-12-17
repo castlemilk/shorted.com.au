@@ -11,14 +11,20 @@ export type AlertCondition =
   | "short-interest-rises"
   | "new-top-ten-entry"
   | "director-trade"
-  | "substantial-holder";
+  | "substantial-holder"
+  | "capital-raising"
+  | "gross-short-spike"
+  | "cash-runway-below";
 export type AlertCadence = "Daily" | "Weekly";
 export type AlertStatus = "active" | "paused";
 
-/** Whether the condition takes a numeric threshold (% or pts). */
+/** Whether the condition takes a numeric threshold (%, pts, or quarters). */
 export function conditionUsesThreshold(condition: AlertCondition): boolean {
   return (
-    condition === "short-interest-above" || condition === "short-interest-rises"
+    condition === "short-interest-above" ||
+    condition === "short-interest-rises" ||
+    condition === "gross-short-spike" ||
+    condition === "cash-runway-below"
   );
 }
 
@@ -88,6 +94,9 @@ export const conditionLabel: Record<AlertCondition, string> = {
   "new-top-ten-entry": "New top-ten entry",
   "director-trade": "Director trade (Appendix 3Y)",
   "substantial-holder": "Substantial holder notice (603/604/605)",
+  "capital-raising": "Capital raising announcement",
+  "gross-short-spike": "T+1 gross short sales >=",
+  "cash-runway-below": "Cash runway <=",
 };
 
 /**
@@ -117,20 +126,37 @@ export function conditionHelper(
       return scope === "industry"
         ? "Notify when any company in this industry lodges an ASX Form 603, 604 or 605 substantial holder notice."
         : "Notify when an institutional or major holder lodges Form 603, 604 or 605 on this stock.";
+    case "capital-raising":
+      return scope === "industry"
+        ? "Notify when any company in this industry lodges a price-sensitive placement, SPP, entitlement offer or Appendix 3B."
+        : "Notify when this company lodges a price-sensitive placement, SPP, entitlement offer or Appendix 3B.";
+    case "gross-short-spike":
+      return scope === "industry"
+        ? "Notify when any company in this industry prints ASX T+1 daily gross short sales at or above this % of issued capital."
+        : "Notify when ASX T+1 daily gross short sales hit or exceed this % of issued capital (3 days ahead of ASIC T+4).";
+    case "cash-runway-below":
+      return scope === "industry"
+        ? "Notify when any cash-burning company in this industry reports Appendix 4C/5B funding runway at or below this many quarters."
+        : "Notify when an Appendix 4C/5B filing reports estimated funding runway at or below this many quarters (cash-flow positive excluded).";
   }
 }
 
-/** The unit after the threshold box: points for rises, percent otherwise. */
-export function thresholdUnit(condition: AlertCondition): "%" | "pts" {
-  return condition === "short-interest-rises" ? "pts" : "%";
+/** The unit after the threshold box: points for rises, qtrs for cash runway, percent otherwise. */
+export function thresholdUnit(condition: AlertCondition): "%" | "pts" | "qtrs" {
+  if (condition === "short-interest-rises") return "pts";
+  if (condition === "cash-runway-below") return "qtrs";
+  return "%";
 }
 
-/** "5%" for above, "1 pts" for rises. The unit follows the condition, not the scope. */
+/** "5%" for above/gross short, "1 pts" for rises, "2 qtrs" for cash runway. */
 export function formatThreshold(
   value: number | string,
   condition: AlertCondition,
 ): string {
-  return thresholdUnit(condition) === "pts" ? `${value} pts` : `${value}%`;
+  const unit = thresholdUnit(condition);
+  if (unit === "pts") return `${value} pts`;
+  if (unit === "qtrs") return `${value} qtrs`;
+  return `${value}%`;
 }
 
 /**
@@ -155,24 +181,31 @@ export function buildMonitorSummary(spec: {
       ? ` ${formatThreshold(spec.threshold, spec.condition)}`
       : "";
   const cadence = spec.cadence.toLowerCase();
+  const phraseFor = (cond: AlertCondition): string => {
+    switch (cond) {
+      case "short-interest-above":
+        return "short interest above";
+      case "short-interest-rises":
+        return "short interest rises by";
+      case "new-top-ten-entry":
+        return "new top-ten entry";
+      case "director-trade":
+        return "director trade (Appendix 3Y)";
+      case "substantial-holder":
+        return "substantial holder notice (603/604/605)";
+      case "capital-raising":
+        return "capital raising announcement";
+      case "gross-short-spike":
+        return "T+1 gross short sales >=";
+      case "cash-runway-below":
+        return "cash runway <=";
+    }
+  };
+  const phrase = phraseFor(spec.condition);
   if (spec.scope === "industry" && spec.condition !== "new-top-ten-entry") {
-    const verb =
-      spec.condition === "short-interest-above"
-        ? "short interest above"
-        : spec.condition === "short-interest-rises"
-          ? "short interest rises by"
-          : spec.condition === "director-trade"
-            ? "director trade (Appendix 3Y)"
-            : "substantial holder notice (603/604/605)";
-    return `${spec.target} - any company's ${verb}${threshold} - ${cadence}`;
+    return `${spec.target} - any company's ${phrase}${threshold} - ${cadence}`;
   }
-  const label =
-    spec.condition === "director-trade"
-      ? "director trade (Appendix 3Y)"
-      : spec.condition === "substantial-holder"
-        ? "substantial holder notice (603/604/605)"
-        : conditionLabel[spec.condition].toLowerCase();
-  return `${spec.target} - ${label}${threshold} - ${cadence}`;
+  return `${spec.target} - ${phrase}${threshold} - ${cadence}`;
 }
 
 const reportDateFormat = new Intl.DateTimeFormat("en-AU", {

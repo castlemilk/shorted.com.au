@@ -143,6 +143,9 @@ const VALID_ALERT_CONDITIONS: readonly AlertCondition[] = [
   "new-top-ten-entry",
   "director-trade",
   "substantial-holder",
+  "capital-raising",
+  "gross-short-spike",
+  "cash-runway-below",
 ];
 
 function parseInitialCondition(
@@ -198,6 +201,33 @@ const QUICK_ALERT_PRESETS: ReadonlyArray<{
     scope: "stock",
     condition: "substantial-holder",
     threshold: "5",
+    cadence: "Daily",
+  },
+  {
+    id: "capital-raising",
+    label: "Capital raising",
+    detail: "Placement, SPP, entitlement or 3B",
+    scope: "stock",
+    condition: "capital-raising",
+    threshold: "5",
+    cadence: "Daily",
+  },
+  {
+    id: "gross-short-t1",
+    label: "T+1 Short-Flow (≥1%)",
+    detail: "ASX daily gross shorts ≥ 1% of cap",
+    scope: "stock",
+    condition: "gross-short-spike",
+    threshold: "1",
+    cadence: "Daily",
+  },
+  {
+    id: "cash-runway-2q",
+    label: "Cash runway (≤2 qtrs)",
+    detail: "Appendix 4C/5B funding ≤ 2 quarters",
+    scope: "stock",
+    condition: "cash-runway-below",
+    threshold: "2",
     cadence: "Daily",
   },
   {
@@ -494,6 +524,15 @@ export function AlertsWorkspace({
                 </option>
                 <option value="substantial-holder">
                   Substantial holder notice (603/604/605)
+                </option>
+                <option value="capital-raising">
+                  Capital raising (placement / SPP / 3B)
+                </option>
+                <option value="gross-short-spike">
+                  T+1 gross short sales spike (%)
+                </option>
+                <option value="cash-runway-below">
+                  Cash runway below (quarters)
                 </option>
                 {scope === "industry" ? (
                   <option value="new-top-ten-entry">New top-ten entry</option>

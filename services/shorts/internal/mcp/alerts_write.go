@@ -126,9 +126,9 @@ type ListMyAlertsOutput struct {
 type CreateAlertInput struct {
 	Scope     string   `json:"scope" jsonschema:"industry or stock."`
 	Target    string   `json:"target" jsonschema:"An ASX code for a stock alert, or an industry name as listed on Industry Intelligence."`
-	Condition string   `json:"condition" jsonschema:"short_interest_above (crosses the threshold upward), short_interest_rises (rises by at least the threshold in points), new_top_ten_entry (industry only, no threshold), director_trade (ASX Appendix 3Y director trade, no threshold), or substantial_holder (ASX Form 603/604/605 substantial holding notice, no threshold)."`
+	Condition string   `json:"condition" jsonschema:"short_interest_above (crosses the threshold upward), short_interest_rises (rises by at least the threshold in points), new_top_ten_entry (industry only, no threshold), director_trade (ASX Appendix 3Y director trade, no threshold), substantial_holder (ASX Form 603/604/605 substantial holding notice, no threshold), capital_raising (price-sensitive ASX placement/SPP/entitlement/Appendix 3B, no threshold), gross_short_spike (ASX T+1 gross short sales % >= threshold), or cash_runway_below (Appendix 4C/5B estimated cash runway quarters <= threshold)."`
 	Cadence   string   `json:"cadence" jsonschema:"daily or weekly."`
-	Threshold *float64 `json:"threshold,omitempty" jsonschema:"Percent above 0 and at most 100. Required for short_interest_above and short_interest_rises only."`
+	Threshold *float64 `json:"threshold,omitempty" jsonschema:"Numeric threshold above 0 and at most 100 (% for short_interest_above/gross_short_spike, pts for short_interest_rises, quarters for cash_runway_below). Required for thresholded conditions only."`
 }
 
 // AlertStateOutput is one monitor after a pause or a resume.

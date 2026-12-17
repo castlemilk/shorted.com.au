@@ -112,6 +112,36 @@ type SubstantialHolderFiling struct {
 	Ceased      bool
 }
 
+// CapitalRaisingFiling is one price-sensitive ASX capital raising announcement
+// (placement, SPP, entitlement offer, Appendix 3B) loaded into the report window.
+type CapitalRaisingFiling struct {
+	Date        Date
+	Code        string
+	RaisingType string
+	Headline    string
+}
+
+// GrossShortSaleReading is one ASX T+1 Daily Gross Short Sales reading loaded
+// into the report window. GrossShortPct is nil when issued capital was unavailable.
+type GrossShortSaleReading struct {
+	Date             Date
+	Code             string
+	GrossShortShares int64
+	GrossShortPct    *float64
+}
+
+// CashRunwayFiling is one Appendix 4C or 5B quarterly cash runway extraction
+// loaded into the report window.
+type CashRunwayFiling struct {
+	Date               Date
+	Code               string
+	FormType           string
+	EstimatedQuarters  *float64
+	IsCashFlowPositive bool
+	CashAndEquiv       *float64
+	Currency           string
+}
+
 // Snapshot is the report window the planner and the evaluator read: the newest
 // report dates, each date's readings, and the company metadata.
 type Snapshot struct {
@@ -132,6 +162,9 @@ type Snapshot struct {
 	index              map[Date]int        // position of each date in Dates
 	directorTrades     map[string][]DirectorTradeFiling
 	substantialNotices map[string][]SubstantialHolderFiling
+	capitalRaisings    map[string][]CapitalRaisingFiling
+	grossShortSales    map[string][]GrossShortSaleReading
+	cashRunwayFilings  map[string][]CashRunwayFiling
 }
 
 // SetDirectorTrades indexes Appendix 3Y director trades by uppercase stock code.
@@ -160,6 +193,48 @@ func (s *Snapshot) SetSubstantialNotices(notices []SubstantialHolderFiling) {
 		byCode[code] = append(byCode[code], n)
 	}
 	s.substantialNotices = byCode
+}
+
+// SetCapitalRaisings indexes price-sensitive capital raising announcements by uppercase stock code.
+func (s *Snapshot) SetCapitalRaisings(raisings []CapitalRaisingFiling) {
+	byCode := make(map[string][]CapitalRaisingFiling, len(raisings))
+	for _, r := range raisings {
+		code := strings.ToUpper(strings.TrimSpace(r.Code))
+		if code == "" {
+			continue
+		}
+		r.Code = code
+		byCode[code] = append(byCode[code], r)
+	}
+	s.capitalRaisings = byCode
+}
+
+// SetGrossShortSales indexes ASX T+1 Daily Gross Short Sales readings by uppercase stock code.
+func (s *Snapshot) SetGrossShortSales(readings []GrossShortSaleReading) {
+	byCode := make(map[string][]GrossShortSaleReading, len(readings))
+	for _, r := range readings {
+		code := strings.ToUpper(strings.TrimSpace(r.Code))
+		if code == "" {
+			continue
+		}
+		r.Code = code
+		byCode[code] = append(byCode[code], r)
+	}
+	s.grossShortSales = byCode
+}
+
+// SetCashRunwayFilings indexes Appendix 4C/5B quarterly cash runway filings by uppercase stock code.
+func (s *Snapshot) SetCashRunwayFilings(filings []CashRunwayFiling) {
+	byCode := make(map[string][]CashRunwayFiling, len(filings))
+	for _, f := range filings {
+		code := strings.ToUpper(strings.TrimSpace(f.Code))
+		if code == "" {
+			continue
+		}
+		f.Code = code
+		byCode[code] = append(byCode[code], f)
+	}
+	s.cashRunwayFilings = byCode
 }
 
 // NewSnapshot indexes a window of readings. rows maps each report date to the
@@ -709,6 +784,47 @@ func evaluateFilingAt(m Monitor, snap *Snapshot, latestDate, prevDate Date, prev
 				return "", false
 			}
 			return formatSubstantialSummary(matched), true
+		case alertevents.ConditionCapitalRaising:
+			var matched []CapitalRaisingFiling
+			for _, f := range snap.capitalRaisings[code] {
+				if f.Date > prevDate && f.Date <= latestDate {
+					matched = append(matched, f)
+				}
+			}
+			if len(matched) == 0 {
+				return "", false
+			}
+			return formatCapitalRaisingSummary(matched), true
+		case alertevents.ConditionGrossShortSpike:
+			if m.Threshold == nil {
+				return "", false
+			}
+			thr := *m.Threshold
+			var matched []GrossShortSaleReading
+			for _, r := range snap.grossShortSales[code] {
+				if r.Date > prevDate && r.Date <= latestDate && r.GrossShortPct != nil && *r.GrossShortPct >= thr {
+					matched = append(matched, r)
+				}
+			}
+			if len(matched) == 0 {
+				return "", false
+			}
+			return formatGrossShortSummary(matched), true
+		case alertevents.ConditionCashRunwayBelow:
+			if m.Threshold == nil {
+				return "", false
+			}
+			thr := *m.Threshold
+			var matched []CashRunwayFiling
+			for _, f := range snap.cashRunwayFilings[code] {
+				if f.Date > prevDate && f.Date <= latestDate && !f.IsCashFlowPositive && f.EstimatedQuarters != nil && *f.EstimatedQuarters <= thr {
+					matched = append(matched, f)
+				}
+			}
+			if len(matched) == 0 {
+				return "", false
+			}
+			return formatCashRunwaySummary(matched), true
 		}
 		return "", false
 	}
@@ -796,6 +912,69 @@ func formatSubstantialSummary(filings []SubstantialHolderFiling) string {
 	}
 	if len(filings) > 1 {
 		out += fmt.Sprintf(" (+%d more)", len(filings)-1)
+	}
+	return out
+}
+
+func formatCapitalRaisingSummary(filings []CapitalRaisingFiling) string {
+	first := filings[0]
+	label := "Capital raising"
+	switch strings.ToLower(strings.TrimSpace(first.RaisingType)) {
+	case "placement":
+		label = "Placement"
+	case "spp":
+		label = "SPP"
+	case "entitlement_offer":
+		label = "Entitlement offer"
+	case "appendix_3b":
+		label = "Appendix 3B"
+	case "trading_halt_raising":
+		label = "Trading halt (raising)"
+	}
+	headline := strings.TrimSpace(first.Headline)
+	out := label
+	if headline != "" {
+		out += " · " + truncateRunes(headline, 84)
+	}
+	if len(filings) > 1 {
+		out += fmt.Sprintf(" (+%d more)", len(filings)-1)
+	}
+	return out
+}
+
+func formatGrossShortSummary(readings []GrossShortSaleReading) string {
+	peak := readings[0]
+	for _, r := range readings[1:] {
+		if r.GrossShortPct != nil && (peak.GrossShortPct == nil || *r.GrossShortPct > *peak.GrossShortPct) {
+			peak = r
+		}
+	}
+	out := fmt.Sprintf("T+1 gross short %.2f%%", *peak.GrossShortPct)
+	if peak.GrossShortShares > 0 {
+		out += fmt.Sprintf(" (%s shs)", compactInt(peak.GrossShortShares))
+	}
+	if len(readings) > 1 {
+		out += fmt.Sprintf(" · %d days", len(readings))
+	}
+	return out
+}
+
+func formatCashRunwaySummary(filings []CashRunwayFiling) string {
+	first := filings[0]
+	form := "Appendix 4C/5B"
+	switch strings.ToLower(strings.TrimSpace(first.FormType)) {
+	case "appendix_4c":
+		form = "Appendix 4C"
+	case "appendix_5b":
+		form = "Appendix 5B"
+	}
+	out := fmt.Sprintf("%s · %.1f qtrs runway", form, *first.EstimatedQuarters)
+	if first.CashAndEquiv != nil && *first.CashAndEquiv > 0 {
+		prefix := "A$"
+		if cur := strings.ToUpper(strings.TrimSpace(first.Currency)); cur != "" && cur != "AUD" {
+			prefix = cur + " "
+		}
+		out += fmt.Sprintf(" (%s%s cash)", prefix, compactMoney(*first.CashAndEquiv))
 	}
 	return out
 }
