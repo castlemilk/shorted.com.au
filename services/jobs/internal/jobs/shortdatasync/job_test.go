@@ -234,3 +234,42 @@ func TestNarrowRevalidatePingWireFormat(t *testing.T) {
 	}
 }
 
+func TestParseConfigGrossShortFlags(t *testing.T) {
+	cfg, err := parseConfig(context.Background(), []string{
+		"-gross-only",
+		"-skip-gross",
+		"-asx-gross-url", "https://example.test/shortsell.txt",
+	})
+	if err != nil {
+		t.Fatalf("parseConfig: %v", err)
+	}
+	if !cfg.grossOnly || !cfg.skipGross || cfg.asxGrossURL != "https://example.test/shortsell.txt" {
+		t.Fatalf("unexpected gross flags: %+v", cfg)
+	}
+}
+
+func TestSyncASXGrossShortSalesDryRun(t *testing.T) {
+	const sampleReport = `ASX Daily Gross Short Sales
+Gross Short Sales reported for 16-Dec-2026
+Code   Company Name               Product/Class        Reported Gross Short Sales   Issued Capital   % Issued Capital
+----------------------------------------------------------------------------------------------------------------------
+BHP    BHP GROUP LIMITED          ORDINARY                              1,250,000    5,070,000,000               0.02
+PLS    PILBARA MINERALS LIMITED   ORDINARY                              8,400,000    3,010,000,000               0.28
+`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = io.WriteString(w, sampleReport)
+	}))
+	defer srv.Close()
+
+	reportDate, count, err := syncASXGrossShortSales(context.Background(), nil, srv.Client(), srv.URL, true)
+	if err != nil {
+		t.Fatalf("syncASXGrossShortSales dry-run: %v", err)
+	}
+	if reportDate.Format("2006-01-02") != "2026-12-16" {
+		t.Fatalf("reportDate = %s, want 2026-12-16", reportDate.Format("2006-01-02"))
+	}
+	if count != 2 {
+		t.Fatalf("count = %d, want 2", count)
+	}
+}

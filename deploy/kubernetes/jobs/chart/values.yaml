@@ -470,7 +470,7 @@ jobs:
     cloudRun:
       job: shorted-announcements
     image: jobs
-    args: ["announcements", "-director-trades", "-dividends", "-news-table", "-all-announcements", "-years", "2024,2025,2026", "-workers", "6"]
+    args: ["announcements", "-director-trades", "-dividends", "-cash-runway", "-news-table", "-all-announcements", "-years", "2024,2025,2026", "-workers", "6"]
     schedule: "0 11 * * *"
     timeoutSeconds: 5400
     maxRetries: 2

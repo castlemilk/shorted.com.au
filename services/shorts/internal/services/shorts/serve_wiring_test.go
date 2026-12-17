@@ -294,3 +294,83 @@ func TestAdapterOverAStoreWithoutTheStrategyStatusSaysSo(t *testing.T) {
 	_, err := NewStoreAdapter(plainStore{}).StrategyDailyStatus(context.Background(), 5)
 	assert.ErrorContains(t, err, "does not provide the strategy daily status")
 }
+
+type optionalHTTPBackendStore struct {
+	shorts.Store
+	grossCalled  bool
+	runwayCalled bool
+	digestCalled bool
+	funnelCalled bool
+}
+
+func (f *optionalHTTPBackendStore) ListLatestASXGrossShortSales(_ context.Context, _ shorts.ASXGrossShortSalesFilter) (*shorts.ASXGrossShortSalesSnapshot, error) {
+	f.grossCalled = true
+	return &shorts.ASXGrossShortSalesSnapshot{}, nil
+}
+
+func (f *optionalHTTPBackendStore) ListLatestAppendixCashRunway(_ context.Context, _ shorts.AppendixCashRunwayFilter) ([]shorts.AppendixCashRunwayItem, error) {
+	f.runwayCalled = true
+	return []shorts.AppendixCashRunwayItem{}, nil
+}
+
+func (f *optionalHTTPBackendStore) GetPortfolioDigestSubscription(_ context.Context, _ string) (*shorts.PortfolioDigestSubscription, error) {
+	f.digestCalled = true
+	return nil, nil
+}
+
+func (f *optionalHTTPBackendStore) UpsertPortfolioDigestSubscription(_ context.Context, sub shorts.PortfolioDigestSubscription) (*shorts.PortfolioDigestSubscription, error) {
+	return &sub, nil
+}
+
+func (f *optionalHTTPBackendStore) ListActivePortfolioDigestSubscriptions(_ context.Context, _ int) ([]shorts.PortfolioDigestSubscription, error) {
+	return nil, nil
+}
+
+func (f *optionalHTTPBackendStore) MarkPortfolioDigestSent(_ context.Context, _ []string) (int64, error) {
+	return 0, nil
+}
+
+func (f *optionalHTTPBackendStore) UnsubscribePortfolioDigestByToken(_ context.Context, _ string) (bool, error) {
+	return false, nil
+}
+
+func (f *optionalHTTPBackendStore) RecordFunnelEventsBatch(_ context.Context, _ []shorts.FunnelEventRow) error {
+	f.funnelCalled = true
+	return nil
+}
+
+// Production wraps *postgresStore in NewStoreAdapter(storeImpl). Every optional
+// HTTP store helper must unwrap *StoreAdapter so live endpoints reach Postgres
+// instead of answering 503 or silent empty arrays.
+func TestOptionalHTTPStoresReachableThroughStoreAdapter(t *testing.T) {
+	backend := &optionalHTTPBackendStore{}
+	adapter := NewStoreAdapter(backend)
+
+	gs := grossShortsStoreFrom(adapter)
+	require.NotNil(t, gs, "grossShortsStoreFrom must unwrap *StoreAdapter")
+	_, err := gs.ListLatestASXGrossShortSales(context.Background(), shorts.ASXGrossShortSalesFilter{})
+	require.NoError(t, err)
+	assert.True(t, backend.grossCalled)
+
+	cr := cashRunwayStoreFrom(adapter)
+	require.NotNil(t, cr, "cashRunwayStoreFrom must unwrap *StoreAdapter")
+	_, err = cr.ListLatestAppendixCashRunway(context.Background(), shorts.AppendixCashRunwayFilter{})
+	require.NoError(t, err)
+	assert.True(t, backend.runwayCalled)
+
+	pd := portfolioDigestStoreFrom(adapter)
+	require.NotNil(t, pd, "portfolioDigestStoreFrom must unwrap *StoreAdapter")
+	_, err = pd.GetPortfolioDigestSubscription(context.Background(), "uid-1")
+	require.NoError(t, err)
+	assert.True(t, backend.digestCalled)
+
+	fe := funnelEventStoreFrom(adapter)
+	require.NotNil(t, fe, "funnelEventStoreFrom must unwrap *StoreAdapter")
+	require.NoError(t, fe.RecordFunnelEventsBatch(context.Background(), nil))
+	assert.True(t, backend.funnelCalled)
+
+	plain := NewStoreAdapter(plainStore{})
+	assert.Nil(t, grossShortsStoreFrom(plain))
+	assert.Nil(t, cashRunwayStoreFrom(plain))
+	assert.Nil(t, portfolioDigestStoreFrom(plain))
+}

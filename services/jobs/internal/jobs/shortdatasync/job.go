@@ -164,6 +164,12 @@ type config struct {
 	// poll selects runPoll: probe for files newer than MAX("DATE"), ingest
 	// only those, never reconcile. Flag only — see parseConfig.
 	poll bool
+	// grossOnly runs only the ASX T+1 Daily Gross Short Sales ingest (no ASIC T+4 sync).
+	grossOnly bool
+	// skipGross skips the best-effort ASX T+1 gross short sales sync in finishRun.
+	skipGross bool
+	// asxGrossURL overrides DefaultASXGrossShortSalesURL (for tests or operators).
+	asxGrossURL string
 }
 
 // Job returns the `shorted short-data-sync` subcommand.
@@ -217,10 +223,39 @@ func Run(ctx context.Context, args []string) error {
 		// call beyond the ASIC fetch — see artifact.go.
 		return summary.writeJSON(os.Stdout)
 	}
+	if cfg.grossOnly {
+		_, _, err := syncASXGrossShortSales(ctx, store.db, client, cfg.asxGrossURL, cfg.dryRun)
+		return err
+	}
 	if cfg.poll {
 		return runPoll(ctx, cfg, store, client, now)
 	}
 	return runSync(ctx, cfg, store, client, now)
+}
+
+// syncASXGrossShortSales fetches ASX's T+1 daily gross short sales report and
+// upserts it into public.asx_gross_short_sales. Dry runs fetch and parse
+// without writing to Postgres.
+func syncASXGrossShortSales(ctx context.Context, db database, client *http.Client, url string, dryRun bool) (time.Time, int, error) {
+	if strings.TrimSpace(url) == "" {
+		url = DefaultASXGrossShortSalesURL
+	}
+	reportDate, rows, err := FetchASXGrossShortSales(ctx, client, url)
+	if err != nil {
+		return time.Time{}, 0, err
+	}
+	if dryRun {
+		log.Printf("[dry-run] ASX T+1 gross short sales: parsed %d rows for %s (not written)",
+			len(rows), reportDate.Format("2006-01-02"))
+		return reportDate, len(rows), nil
+	}
+	written, err := upsertASXGrossShortSales(ctx, db, rows)
+	if err != nil {
+		return reportDate, written, err
+	}
+	log.Printf("✅ ASX T+1 gross short sales: %d rows upserted for %s",
+		written, reportDate.Format("2006-01-02"))
+	return reportDate, written, nil
 }
 
 // parseConfig parses flags, defaulting each from its env var.
@@ -257,6 +292,12 @@ func parseConfig(ctx context.Context, args []string) (config, error) {
 	// The poll scheduler passes the flag as a per-execution arg override.
 	fs.BoolVar(&cfg.poll, "poll", false,
 		"Intraday probe: ingest only files ASIC published after MAX(\"DATE\"); no reconcile, and no sync_status row when nothing is new")
+	fs.BoolVar(&cfg.grossOnly, "gross-only", false,
+		"Ingest only the ASX T+1 Daily Gross Short Sales report (skips ASIC T+4 sync)")
+	fs.BoolVar(&cfg.skipGross, "skip-gross", false,
+		"Skip the best-effort ASX T+1 Daily Gross Short Sales sync at the end of live runs")
+	fs.StringVar(&cfg.asxGrossURL, "asx-gross-url", DefaultASXGrossShortSalesURL,
+		"Override the ASX T+1 Daily Gross Short Sales report URL")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return config{}, runner.ErrUsage
@@ -476,6 +517,16 @@ func finishRun(ctx context.Context, cfg config, store *pgStore, client *http.Cli
 
 	log.Printf("🔄 REFRESHING MATERIALIZED VIEWS")
 	store.RefreshMaterializedViews(ctx)
+
+	// Best-effort ASX T+1 Daily Gross Short Sales ingest alongside live ASIC runs.
+	// Never fails the primary ASIC T+4 sync if ASX is transiently unavailable.
+	if !cfg.skipGross {
+		grossCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		if _, _, err := syncASXGrossShortSales(grossCtx, store.db, client, cfg.asxGrossURL, false); err != nil {
+			log.Printf("⚠️  ASX T+1 gross short sales sync failed (non-fatal): %v", err)
+		}
+		cancel()
+	}
 
 	// Event-driven ISR bust, only when data actually changed. Best-effort by
 	// construction: nothing here can fail the run.
