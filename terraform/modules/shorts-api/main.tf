@@ -35,6 +35,15 @@ resource "google_service_account" "shorts_api" {
   project      = var.project_id
 }
 
+# Allow the Omega VKE shorts-api pods (namespace shorted-jobs, KSA wif-shorts-api)
+# to impersonate the exact same Google SA via keyless Workload Identity Federation.
+resource "google_service_account_iam_member" "shorts_api_vke_wif" {
+  count              = var.vke_wif_project_number != "" ? 1 : 0
+  service_account_id = google_service_account.shorts_api.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principal://iam.googleapis.com/projects/${var.vke_wif_project_number}/locations/global/workloadIdentityPools/vke-omega/subject/system:serviceaccount:shorted-jobs:wif-shorts-api"
+}
+
 # Read-only access to Cloud Run Jobs/Executions + Cloud Scheduler so the
 # /api/admin/jobs endpoint can report the status of every scheduled async job
 # from GCP's own execution history (no per-job DB instrumentation required).

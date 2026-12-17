@@ -15,6 +15,12 @@ import (
 // running at the deadline (an MCP listen stream holds for up to 90s) is cut.
 const ShutdownGrace = 5 * time.Second
 
+// ServerIdleTimeout keeps idle HTTP/1.1 keep-alive connections open longer than
+// cloudflared's default 90s keepAliveTimeout so the tunnel client always retires
+// a pooled socket before the Go server closes it (avoiding mid-reuse EOFs on
+// non-replayable Connect RPC POST bodies).
+const ServerIdleTimeout = 120 * time.Second
+
 // serveUntilDone serves srv on ln until ctx ends, then shuts it down gracefully
 // within grace. It returns nil for a shutdown the context asked for, and the
 // listener's error when serving fails on its own.

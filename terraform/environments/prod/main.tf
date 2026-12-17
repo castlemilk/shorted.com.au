@@ -1531,6 +1531,9 @@ module "shorts_api" {
   # It lets the admin MCP's housing-crawl status, debugging and smoke tools reach BrandBrain.
   brandbrain_fleet_ops_secret_exists = true
 
+  # Keyless WIF trust so Omega VKE shorts-api pods inherit the exact same GCP IAM.
+  vke_wif_project_number = "334313144667"
+
   depends_on = [
     google_project_service.required_apis,
     google_artifact_registry_repository.shorted
@@ -2046,6 +2049,13 @@ module "edge" {
 
   cache_purge_secret = var.cache_purge_secret
   prewarm_secret     = var.cache_purge_secret # reuse same shared secret for both worker bindings
+
+  # Provision the Omega VKE Cloudflare Tunnel + Access service token ahead of cutover.
+  # Keep vke_api_primary_enabled = false until VKE shorts-api + cloudflared are live
+  # and smoke-tested through origin-vke.shorted.com.au; flipping to true routes primary
+  # traffic to VKE with automatic Cloud Run (min_instances=0) failover.
+  vke_api_tunnel_enabled  = true
+  vke_api_primary_enabled = false
 }
 
 output "edge_url" {
@@ -2061,4 +2071,27 @@ output "edge_worker_name" {
 output "edge_dnssec_ds_record" {
   description = "DNSSEC DS record to publish at the .com.au registrar to activate DNSSEC. Run: terraform output -raw edge_dnssec_ds_record"
   value       = module.edge.dnssec_ds_record
+}
+
+output "vke_api_tunnel_id" {
+  description = "Cloudflare Tunnel ID serving Omega VKE shorts-api."
+  value       = module.edge.vke_api_tunnel_id
+}
+
+output "vke_api_tunnel_token" {
+  description = "Cloudflare Tunnel run token for in-cluster shorts-cloudflared."
+  value       = module.edge.vke_api_tunnel_token
+  sensitive   = true
+}
+
+output "vke_api_access_client_id" {
+  description = "Cloudflare Access service token client ID for origin-vke smoke checks."
+  value       = module.edge.vke_api_access_client_id
+  sensitive   = true
+}
+
+output "vke_api_access_client_secret" {
+  description = "Cloudflare Access service token client secret for origin-vke smoke checks."
+  value       = module.edge.vke_api_access_client_secret
+  sensitive   = true
 }

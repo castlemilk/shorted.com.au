@@ -1,0 +1,37 @@
+apiVersion: pipelines.paprika.io/v1alpha1
+kind: Application
+metadata:
+  name: shorted-api
+  namespace: shorted-jobs
+  labels:
+    app.kubernetes.io/name: shorted-api
+    app.kubernetes.io/part-of: shorted
+spec:
+  project: default
+  source:
+    type: git
+    repoUrl: https://github.com/castlemilk/shorted.com.au.git
+    revision: deploy/vke-jobs
+    path: deploy/kubernetes/api/chart
+    targetNamespace: shorted-jobs
+    pollInterval: 60s
+  stages:
+    - name: omega
+      ring: 1
+      autoPromote: true
+  strategy: Rolling
+  syncPolicy: Auto
+  syncOptions:
+    prune: true
+  selfHeal:
+    autoSyncOnDrift: true
+    autoRevertOnHealthFailure: false
+    cooldown: 5m
+  healthChecks:
+    - name: shorts-api-health
+      interval: 60s
+      httpProbe:
+        method: GET
+        url: http://shorts-api.shorted-jobs.svc.cluster.local:9091/health
+        timeout: 5
+      expression: "http.statusCode == 200"

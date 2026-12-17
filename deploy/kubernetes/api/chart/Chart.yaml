@@ -1,0 +1,6 @@
+apiVersion: v2
+name: shorted-api
+description: Shorted Go API + Cloudflare Tunnel on Omega VKE (with Cloud Run min_instances=0 fallback)
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

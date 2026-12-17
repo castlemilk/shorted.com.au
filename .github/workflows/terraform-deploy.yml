@@ -1578,9 +1578,10 @@ jobs:
             fi
           fi
           deploy/kubernetes/jobs/scripts/bump-image-tag.sh "${IMAGE_TAG}"
+          deploy/kubernetes/api/scripts/bump-image-tag.sh "${IMAGE_TAG}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add deploy/kubernetes/jobs/chart/values.yaml
+          git add deploy/kubernetes/jobs/chart/values.yaml deploy/kubernetes/api/chart/values.yaml
           git commit --allow-empty -q -F - <<MSG
           chore(vke-jobs): promote ${APPLIED_SHA::8} with images ${IMAGE_TAG} [skip ci]
 

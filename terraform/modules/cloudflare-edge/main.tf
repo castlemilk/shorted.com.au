@@ -394,7 +394,28 @@ resource "cloudflare_workers_script" "edge_cache" {
       type = "plain_text"
       name = "MARKET_DATA_ORIGIN"
       text = var.market_data_origin
-  }] : [])
+    }] : [], var.vke_api_tunnel_enabled ? [
+    {
+      type = "plain_text"
+      name = "SHORTS_API_PRIMARY_ORIGIN"
+      text = local.vke_api_origin_url
+    },
+    {
+      type = "plain_text"
+      name = "SHORTS_VKE_PRIMARY_ENABLED"
+      text = var.vke_api_primary_enabled ? "true" : "false"
+    },
+    {
+      type = "secret_text"
+      name = "VKE_ORIGIN_ACCESS_CLIENT_ID"
+      text = cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_id
+    },
+    {
+      type = "secret_text"
+      name = "VKE_ORIGIN_ACCESS_CLIENT_SECRET"
+      text = cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_secret
+    },
+  ] : [])
   main_module = "worker.js"
 }
 
@@ -505,7 +526,28 @@ resource "cloudflare_workers_script" "prewarm" {
       type = "plain_text"
       name = "MARKET_DATA_ORIGIN"
       text = var.market_data_origin
-  }] : [])
+    }] : [], var.vke_api_tunnel_enabled ? [
+    {
+      type = "plain_text"
+      name = "SHORTS_API_PRIMARY_ORIGIN"
+      text = local.vke_api_origin_url
+    },
+    {
+      type = "plain_text"
+      name = "SHORTS_VKE_PRIMARY_ENABLED"
+      text = var.vke_api_primary_enabled ? "true" : "false"
+    },
+    {
+      type = "secret_text"
+      name = "VKE_ORIGIN_ACCESS_CLIENT_ID"
+      text = cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_id
+    },
+    {
+      type = "secret_text"
+      name = "VKE_ORIGIN_ACCESS_CLIENT_SECRET"
+      text = cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_secret
+    },
+  ] : [])
   main_module = "worker.js"
 }
 
@@ -1474,7 +1516,7 @@ locals {
     " or ",
     [for ua in var.crawler_redirect_user_agents : format("http.user_agent contains %q", ua)],
   )
-  crawler_redirect_expression = <<-EOT
+  crawler_redirect_expression      = <<-EOT
     (http.host eq "shorted.com.au" or http.host eq "www.shorted.com.au")
     and (${local.crawler_redirect_agent_expression})
     and not (

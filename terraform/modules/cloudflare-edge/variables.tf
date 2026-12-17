@@ -896,3 +896,27 @@ variable "browser_smoke_verifier" {
     error_message = "Supply a lowercase SHA-256 fingerprint and a positive Unix expiry."
   }
 }
+
+variable "vke_api_tunnel_enabled" {
+  description = "Provision the Cloudflare Tunnel, proxied origin-vke DNS record, and Access service token for Omega VKE shorts-api."
+  type        = bool
+  default     = false
+}
+
+variable "vke_api_primary_enabled" {
+  description = "Route api.shorted.com.au primarily to Omega VKE via Cloudflare Tunnel, with automatic failover to Cloud Run (SHORTS_API_ORIGIN) on tunnel/cluster failure. Requires vke_api_tunnel_enabled = true."
+  type        = bool
+  default     = false
+}
+
+variable "vke_api_origin_hostname" {
+  description = "Access-protected origin hostname routed through the Omega VKE Cloudflare Tunnel."
+  type        = string
+  default     = "origin-vke.shorted.com.au"
+}
+
+variable "vke_api_service_url" {
+  description = "In-cluster HTTP Service URL targeted by the Cloudflare Tunnel ingress rule."
+  type        = string
+  default     = "http://shorts-api.shorted-jobs.svc.cluster.local:9091"
+}

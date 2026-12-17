@@ -168,6 +168,12 @@ async function prewarmAll(env, origins) {
   const results = [];
   results.cacheVersion = cacheVersion;
 
+  const useVkePrimary =
+    String(env.SHORTS_VKE_PRIMARY_ENABLED || "").toLowerCase() === "true" &&
+    typeof env.SHORTS_API_PRIMARY_ORIGIN === "string" &&
+    env.SHORTS_API_PRIMARY_ORIGIN.trim().length > 0;
+  const vkePrimary = useVkePrimary ? env.SHORTS_API_PRIMARY_ORIGIN.trim().replace(/\/+$/, "") : "";
+
   for (const endpoint of PREWARM_ENDPOINTS) {
     const key = await buildKvKey(endpoint, cacheVersion);
     const origin = origins[endpoint.origin] || origins.shorts;
@@ -175,12 +181,38 @@ async function prewarmAll(env, origins) {
       results.push({ key, ok: false, error: `No origin for ${endpoint.origin}` });
       continue;
     }
+    const payload = JSON.stringify(endpoint.body);
     try {
-      const resp = await fetch(`${origin}${endpoint.path}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(endpoint.body),
-      });
+      let resp;
+      if (endpoint.origin === "shorts" && useVkePrimary) {
+        const vkeHeaders = { "Content-Type": "application/json" };
+        if (env.VKE_ORIGIN_ACCESS_CLIENT_ID && env.VKE_ORIGIN_ACCESS_CLIENT_SECRET) {
+          vkeHeaders["CF-Access-Client-Id"] = env.VKE_ORIGIN_ACCESS_CLIENT_ID;
+          vkeHeaders["CF-Access-Client-Secret"] = env.VKE_ORIGIN_ACCESS_CLIENT_SECRET;
+        }
+        try {
+          resp = await fetch(`${vkePrimary}${endpoint.path}`, {
+            method: "POST",
+            headers: vkeHeaders,
+            body: payload,
+            signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+              ? AbortSignal.timeout(8000)
+              : undefined,
+          });
+          if (!resp.ok && !resp.headers.get("X-Shorted-Build") && [502, 503, 504, 521, 522, 523, 524, 530].includes(resp.status)) {
+            resp = null;
+          }
+        } catch (_) {
+          resp = null;
+        }
+      }
+      if (!resp) {
+        resp = await fetch(`${origin}${endpoint.path}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: payload,
+        });
+      }
 
       if (!resp.ok) {
         results.push({ key, ok: false, status: resp.status, error: `HTTP ${resp.status}` });

@@ -1,0 +1,86 @@
+{{- if .Values.cloudflared.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shorts-cloudflared
+  labels:
+    {{- include "shorted-api.labels" . | nindent 4 }}
+    app.kubernetes.io/name: shorts-cloudflared
+spec:
+  replicas: {{ .Values.cloudflared.replicas }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shorts-cloudflared
+  template:
+    metadata:
+      labels:
+        {{- include "shorted-api.labels" . | nindent 8 }}
+        app.kubernetes.io/name: shorts-cloudflared
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: shorts-cloudflared
+      containers:
+        - name: cloudflared
+          image: {{ printf "%s:%s" .Values.images.cloudflared.repository .Values.images.cloudflared.tag | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          args:
+            - tunnel
+            - --no-autoupdate
+            - --metrics
+            - {{ printf "0.0.0.0:%d" (int .Values.cloudflared.metricsPort) | quote }}
+            - run
+          env:
+            - name: TUNNEL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.cloudflared.tunnelTokenSecretName }}
+                  key: {{ .Values.cloudflared.tunnelTokenSecretKey }}
+          ports:
+            - name: metrics
+              containerPort: {{ .Values.cloudflared.metricsPort }}
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: metrics
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: metrics
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.cloudflared.resources | nindent 12 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: shorts-cloudflared
+  labels:
+    {{- include "shorted-api.labels" . | nindent 4 }}
+    app.kubernetes.io/name: shorts-cloudflared
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shorts-cloudflared
+{{- end }}

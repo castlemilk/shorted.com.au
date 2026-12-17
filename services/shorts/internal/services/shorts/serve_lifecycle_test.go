@@ -90,3 +90,13 @@ func TestShutdownGraceLeavesRoomForTheFlush(t *testing.T) {
 		t.Fatalf("ShutdownGrace %v must sit inside Cloud Run's 10s SIGTERM window", ShutdownGrace)
 	}
 }
+
+// cloudflared's default keepAliveTimeout is 90s; the Go server must keep idle
+// sockets open longer so cloudflared always closes first and never hits an EOF
+// race on Connect RPC POSTs.
+func TestServerIdleTimeoutOutlivesTunnelKeepAlive(t *testing.T) {
+	const cloudflaredKeepAlive = 90 * time.Second
+	if ServerIdleTimeout <= cloudflaredKeepAlive {
+		t.Fatalf("ServerIdleTimeout %v must outlive cloudflared keepAliveTimeout %v", ServerIdleTimeout, cloudflaredKeepAlive)
+	}
+}
