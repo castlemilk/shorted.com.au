@@ -317,11 +317,64 @@ func TestOptionalNumericPresenceRoundTrip(t *testing.T) {
 
 func archiveProtoDir(t *testing.T) string {
 	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate archive proto test source")
+	_, file, _, _ := runtime.Caller(0)
+	workingDirectory, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("resolve archive proto working directory: %v", err)
 	}
-	return filepath.Dir(file)
+	directory, err := resolveArchiveProtoDir(file, workingDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return directory
+}
+
+func resolveArchiveProtoDir(callerFile, workingDirectory string) (string, error) {
+	if filepath.IsAbs(callerFile) {
+		candidate := filepath.Dir(callerFile)
+		if regularArchiveTestFile(filepath.Join(candidate, "archive.proto")) {
+			return candidate, nil
+		}
+	}
+	const checkoutPath = "services/housing-archive/internal/proto/housingarchive/v1"
+	for directory := filepath.Clean(workingDirectory); ; directory = filepath.Dir(directory) {
+		candidate := filepath.Join(directory, filepath.FromSlash(checkoutPath))
+		if regularArchiveTestFile(filepath.Join(candidate, "archive.proto")) {
+			return candidate, nil
+		}
+		parent := filepath.Dir(directory)
+		if parent == directory {
+			break
+		}
+	}
+	return "", fmt.Errorf("resolve archive proto directory from caller %q and working directory %q", callerFile, workingDirectory)
+}
+
+func regularArchiveTestFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
+func TestResolveArchiveProtoDirWithTrimmedCaller(t *testing.T) {
+	root := t.TempDir()
+	want := filepath.Join(root, "services", "housing-archive", "internal", "proto", "housingarchive", "v1")
+	if err := os.MkdirAll(want, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(want, "archive.proto"), []byte("syntax = \"proto3\";"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	workingDirectory := filepath.Join(root, "services", "housing-archive", "internal", "app")
+	if err := os.MkdirAll(workingDirectory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := resolveArchiveProtoDir("github.com/castlemilk/shorted.com.au/services/housing-archive/internal/proto/housingarchive/v1/proto_test.go", workingDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("archive proto directory = %q, want %q", got, want)
+	}
 }
 
 func repositoryRoot(t *testing.T) string {

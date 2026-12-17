@@ -2,6 +2,7 @@ package privatefs
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +16,65 @@ import (
 
 const testLiveRoot = "/Volumes/gamma-systems-2/shorted-crawl/housing-property-archive"
 
+func privateFSTestSourceFile(t *testing.T, name string) string {
+	t.Helper()
+	_, callerFile, _, _ := runtime.Caller(0)
+	workingDirectory, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("resolve privatefs working directory: %v", err)
+	}
+	path, err := resolvePrivateFSTestSourceFile(callerFile, workingDirectory, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func resolvePrivateFSTestSourceFile(callerFile, workingDirectory, name string) (string, error) {
+	if filepath.IsAbs(callerFile) {
+		candidate := filepath.Join(filepath.Dir(callerFile), name)
+		if regularPrivateFSTestFile(candidate) {
+			return candidate, nil
+		}
+	}
+	const sourceRoot = "services/housing-archive/internal/privatefs"
+	for directory := filepath.Clean(workingDirectory); ; directory = filepath.Dir(directory) {
+		candidate := filepath.Join(directory, filepath.FromSlash(sourceRoot), name)
+		if regularPrivateFSTestFile(candidate) {
+			return candidate, nil
+		}
+		parent := filepath.Dir(directory)
+		if parent == directory {
+			break
+		}
+	}
+	return "", fmt.Errorf("resolve privatefs source %q from caller %q and working directory %q", name, callerFile, workingDirectory)
+}
+
+func regularPrivateFSTestFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
+func TestResolvePrivateFSTestSourceFileWithTrimmedCaller(t *testing.T) {
+	root := t.TempDir()
+	sourceRoot := filepath.Join(root, "services", "housing-archive", "internal", "privatefs")
+	if err := os.MkdirAll(sourceRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(sourceRoot, "root.go")
+	if err := os.WriteFile(want, []byte("package privatefs"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := resolvePrivateFSTestSourceFile("github.com/castlemilk/shorted.com.au/services/housing-archive/internal/privatefs/root_test.go", sourceRoot, "root.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("privatefs source file = %q, want %q", got, want)
+	}
+}
+
 func TestLiveRootIsExactAndHasNoConfigurableOverride(t *testing.T) {
 	if LiveRoot != testLiveRoot {
 		t.Fatalf("LiveRoot = %q, want exact bytes %q", LiveRoot, testLiveRoot)
@@ -24,11 +84,7 @@ func TestLiveRootIsExactAndHasNoConfigurableOverride(t *testing.T) {
 		t.Fatalf("OpenLiveRoot accepts %d arguments, want zero", typeOfOpen.NumIn())
 	}
 
-	_, source, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate privatefs test source")
-	}
-	contents, err := os.ReadFile(filepath.Join(filepath.Dir(source), "root.go"))
+	contents, err := os.ReadFile(privateFSTestSourceFile(t, "root.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,13 +96,9 @@ func TestLiveRootIsExactAndHasNoConfigurableOverride(t *testing.T) {
 }
 
 func TestEveryDescriptorOpenUsesCloseOnExec(t *testing.T) {
-	_, source, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate privatefs test source")
-	}
 	calls := 0
 	for _, name := range []string{"root.go", "atomic.go"} {
-		contents, err := os.ReadFile(filepath.Join(filepath.Dir(source), name))
+		contents, err := os.ReadFile(privateFSTestSourceFile(t, name))
 		if err != nil {
 			t.Fatal(err)
 		}

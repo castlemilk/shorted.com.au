@@ -191,19 +191,73 @@ func syntheticVolumeListingID() string {
 
 func syntheticVolumeFixture(t *testing.T, name string) map[string]any {
 	t.Helper()
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("resolve synthetic volume fixture root")
-	}
-	contents, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "..", "extract", "testdata", name))
+	_, filename, _, _ := runtime.Caller(0)
+	workingDirectory, err := os.Getwd()
 	if err != nil {
-		t.Fatal("read synthetic volume fixture")
+		t.Fatalf("resolve synthetic volume working directory: %v", err)
+	}
+	fixturePath, err := resolveSyntheticVolumeFixture(filename, workingDirectory, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contents, err := os.ReadFile(fixturePath)
+	if err != nil {
+		t.Fatalf("read synthetic volume fixture: %v", err)
 	}
 	var document map[string]any
 	if err := json.Unmarshal(contents, &document); err != nil || document["fixtureProvenance"] != "synthetic" {
 		t.Fatal("validate synthetic volume fixture provenance")
 	}
 	return document
+}
+
+func resolveSyntheticVolumeFixture(callerFile, workingDirectory, name string) (string, error) {
+	if filepath.IsAbs(callerFile) {
+		candidate := filepath.Join(filepath.Dir(callerFile), "..", "extract", "testdata", name)
+		if regularSyntheticVolumeFile(candidate) {
+			return candidate, nil
+		}
+	}
+	const fixtureRoot = "services/housing-archive/internal/extract/testdata"
+	for directory := filepath.Clean(workingDirectory); ; directory = filepath.Dir(directory) {
+		candidate := filepath.Join(directory, filepath.FromSlash(fixtureRoot), name)
+		if regularSyntheticVolumeFile(candidate) {
+			return candidate, nil
+		}
+		parent := filepath.Dir(directory)
+		if parent == directory {
+			break
+		}
+	}
+	return "", fmt.Errorf("resolve synthetic volume fixture %q from caller %q and working directory %q", name, callerFile, workingDirectory)
+}
+
+func regularSyntheticVolumeFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
+func TestResolveSyntheticVolumeFixtureWithTrimmedCaller(t *testing.T) {
+	root := t.TempDir()
+	fixtureRoot := filepath.Join(root, "services", "housing-archive", "internal", "extract", "testdata")
+	if err := os.MkdirAll(fixtureRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(fixtureRoot, "synthetic-rea-detail.json")
+	if err := os.WriteFile(want, []byte(`{"fixtureProvenance":"synthetic"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	workingDirectory := filepath.Join(root, "services", "housing-archive", "internal", "volume")
+	if err := os.MkdirAll(workingDirectory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := resolveSyntheticVolumeFixture("github.com/castlemilk/shorted.com.au/services/housing-archive/internal/volume/volume_harness_test.go", workingDirectory, "synthetic-rea-detail.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("synthetic volume fixture = %q, want %q", got, want)
+	}
 }
 
 func syntheticVolumeMedia(url string) []any {

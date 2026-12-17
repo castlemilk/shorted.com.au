@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -300,15 +301,55 @@ func validateSyntheticJSONValue(t *testing.T, fixture, key string, value any, ur
 
 func archiveRepoRoot(t *testing.T) string {
 	t.Helper()
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("resolve archive isolation test source")
+	_, filename, _, _ := runtime.Caller(0)
+	workingDirectory, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("resolve archive isolation working directory: %v", err)
 	}
-	root := filepath.Clean(filepath.Join(filepath.Dir(filename), "..", "..", "..", ".."))
-	if info, err := os.Stat(filepath.Join(root, "services", "housing-archive")); err != nil || !info.IsDir() {
-		t.Fatalf("resolve repository root from runtime.Caller: %s", root)
+	root, err := resolveArchiveRepoRoot(filename, workingDirectory)
+	if err != nil {
+		t.Fatal(err)
 	}
 	return root
+}
+
+func resolveArchiveRepoRoot(callerFile, workingDirectory string) (string, error) {
+	if filepath.IsAbs(callerFile) {
+		candidate := filepath.Clean(filepath.Join(filepath.Dir(callerFile), "..", "..", "..", ".."))
+		if archiveRepoRootExists(candidate) {
+			return candidate, nil
+		}
+	}
+	for directory := filepath.Clean(workingDirectory); ; directory = filepath.Dir(directory) {
+		if archiveRepoRootExists(directory) {
+			return directory, nil
+		}
+		parent := filepath.Dir(directory)
+		if parent == directory {
+			break
+		}
+	}
+	return "", fmt.Errorf("resolve archive repository root from caller %q and working directory %q", callerFile, workingDirectory)
+}
+
+func archiveRepoRootExists(root string) bool {
+	info, err := os.Stat(filepath.Join(root, "services", "housing-archive"))
+	return err == nil && info.IsDir()
+}
+
+func TestResolveArchiveRepoRootWithTrimmedCaller(t *testing.T) {
+	want := t.TempDir()
+	workingDirectory := filepath.Join(want, "services", "housing-archive", "internal", "app")
+	if err := os.MkdirAll(workingDirectory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := resolveArchiveRepoRoot("github.com/castlemilk/shorted.com.au/services/housing-archive/internal/app/isolation_test.go", workingDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("archive repository root = %q, want %q", got, want)
+	}
 }
 
 func publicGeneratedProtoImport(path string) bool {
