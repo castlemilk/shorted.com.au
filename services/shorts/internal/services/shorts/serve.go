@@ -553,6 +553,12 @@ func (s *ShortsServer) Serve(ctx context.Context, logger *log.Logger, address st
 		}
 	})
 
+	// Admin-gated Prometheus /metrics on the main API port (in-cluster scrapes
+	// use the unexposed internal METRICS_PORT listener).
+	mux.HandleFunc("/metrics", adminAuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		shortedotel.MetricsHandler().ServeHTTP(w, r)
+	}))
+
 	// Fleet housing crawl ingest (CrawlIngestService). Mounted only when
 	// HOUSING_INGEST_ENABLED is true, and on its own handler: no CORS, no public
 	// interceptors. It is not VISIBILITY_PUBLIC and is absent from the public

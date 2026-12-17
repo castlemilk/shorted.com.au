@@ -26,6 +26,12 @@ variable "min_instances" {
   default     = 0
 }
 
+variable "enable_cloudrun_health_uptime_check" {
+  description = "Enable the direct Cloud Run /health GCP uptime check. Keep false when Omega VKE serves primary traffic so Google checkers do not wake the idle Cloud Run failover service every minute."
+  type        = bool
+  default     = false
+}
+
 variable "max_instances" {
   description = "Maximum number of Cloud Run instances"
   type        = number

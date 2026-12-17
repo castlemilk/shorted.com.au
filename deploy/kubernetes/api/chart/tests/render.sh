@@ -25,7 +25,9 @@ grep -q 'PGSSLMODE' <<<"${rendered}"
 grep -q 'verify-full' <<<"${rendered}"
 grep -q 'BEGIN CERTIFICATE' <<<"${rendered}"
 grep -q 'GOMEMLIMIT' <<<"${rendered}"
-echo "ok   TLS verify-full CA mount and GOMEMLIMIT present"
+grep -q 'METRICS_PORT' <<<"${rendered}"
+grep -q 'prometheus.io/scrape: "true"' <<<"${rendered}"
+echo "ok   TLS verify-full CA mount, GOMEMLIMIT, and Prometheus /metrics present"
 
 if helm template shorted-api "${chart}" --set images.api.tag=latest >/dev/null 2>&1; then
   echo "FAIL: latest tag must be rejected" >&2

@@ -58,6 +58,7 @@ resource "google_monitoring_uptime_check_config" "api_public" {
 }
 
 resource "google_monitoring_uptime_check_config" "run_health" {
+  count        = var.enable_cloudrun_health_uptime_check ? 1 : 0
   project      = var.project_id
   display_name = "shorts API (Cloud Run /health)"
   timeout      = "10s"
@@ -126,6 +127,7 @@ resource "google_monitoring_alert_policy" "api_public_down" {
 }
 
 resource "google_monitoring_alert_policy" "run_health_down" {
+  count        = var.enable_cloudrun_health_uptime_check ? 1 : 0
   project      = var.project_id
   display_name = "shorts API down: Cloud Run /health"
   combiner     = "OR"
@@ -135,7 +137,7 @@ resource "google_monitoring_alert_policy" "run_health_down" {
     display_name = "/health check failing from 2+ regions for 5 min"
 
     condition_threshold {
-      filter          = "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.label.check_id=\"${google_monitoring_uptime_check_config.run_health.uptime_check_id}\" AND resource.type=\"uptime_url\""
+      filter          = "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.label.check_id=\"${google_monitoring_uptime_check_config.run_health[0].uptime_check_id}\" AND resource.type=\"uptime_url\""
       duration        = "300s"
       comparison      = "COMPARISON_GT"
       threshold_value = 1

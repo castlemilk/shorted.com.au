@@ -40,6 +40,7 @@ workloadIdentity:
 api:
   replicas: 2
   port: 9091
+  metricsPort: 9464
   hpa:
     enabled: true
     minReplicas: 2

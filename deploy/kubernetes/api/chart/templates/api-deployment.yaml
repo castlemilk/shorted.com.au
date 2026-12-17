@@ -26,6 +26,12 @@ spec:
       labels:
         {{- include "shorted-api.labels" . | nindent 8 }}
         app.kubernetes.io/name: shorts-api
+      {{- if .Values.api.metricsPort }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.api.metricsPort | quote }}
+        prometheus.io/path: "/metrics"
+      {{- end }}
     spec:
       serviceAccountName: {{ $wi.serviceAccountName }}
       automountServiceAccountToken: false
@@ -51,9 +57,18 @@ spec:
             - name: http
               containerPort: {{ .Values.api.port }}
               protocol: TCP
+            {{- if .Values.api.metricsPort }}
+            - name: metrics
+              containerPort: {{ .Values.api.metricsPort }}
+              protocol: TCP
+            {{- end }}
           env:
             - name: PORT
               value: {{ .Values.api.port | quote }}
+            {{- if .Values.api.metricsPort }}
+            - name: METRICS_PORT
+              value: {{ .Values.api.metricsPort | quote }}
+            {{- end }}
             - name: SERVICE_VERSION
               value: {{ $imgTag | quote }}
             - name: GOOGLE_APPLICATION_CREDENTIALS
@@ -148,6 +163,12 @@ spec:
       port: {{ .Values.api.port }}
       targetPort: http
       protocol: TCP
+    {{- if .Values.api.metricsPort }}
+    - name: metrics
+      port: {{ .Values.api.metricsPort }}
+      targetPort: metrics
+      protocol: TCP
+    {{- end }}
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
