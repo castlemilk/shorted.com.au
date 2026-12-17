@@ -38,7 +38,13 @@ type GrossShortsStore interface {
 }
 
 func grossShortsStoreFrom(s ShortsStore) GrossShortsStore {
-	g, _ := s.(GrossShortsStore)
+	if s == nil {
+		return nil
+	}
+	if g, ok := s.(GrossShortsStore); ok {
+		return g
+	}
+	g, _ := unwrapStoreAdapter(s).(GrossShortsStore)
 	return g
 }
 

@@ -48,7 +48,13 @@ type PortfolioDigestStore interface {
 }
 
 func portfolioDigestStoreFrom(s ShortsStore) PortfolioDigestStore {
-	w, _ := s.(PortfolioDigestStore)
+	if s == nil {
+		return nil
+	}
+	if w, ok := s.(PortfolioDigestStore); ok {
+		return w
+	}
+	w, _ := unwrapStoreAdapter(s).(PortfolioDigestStore)
 	return w
 }
 

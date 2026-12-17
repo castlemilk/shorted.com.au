@@ -21,6 +21,17 @@ func NewStoreAdapter(store shorts.Store) *StoreAdapter {
 	return &StoreAdapter{store: store}
 }
 
+// unwrapStoreAdapter returns the underlying shorts.Store when s is a
+// *StoreAdapter so optional store interfaces implemented directly on
+// *postgresStore stay reachable in production without requiring every mock
+// ShortsStore to implement them.
+func unwrapStoreAdapter(s ShortsStore) any {
+	if a, ok := s.(*StoreAdapter); ok && a != nil {
+		return a.store
+	}
+	return s
+}
+
 func (s *StoreAdapter) GetTopShorts(period string, limit int32, offset int32, summaryOnly bool, productCodes ...string) ([]*stocksv1alpha1.TimeSeriesData, int, error) {
 	return s.store.GetTopShorts(period, limit, offset, summaryOnly, productCodes...)
 }

@@ -35,13 +35,16 @@ func cashRunwayStoreFrom(s ShortsStore) CashRunwayStore {
 	if s == nil {
 		return nil
 	}
-	cs, _ := s.(CashRunwayStore)
+	if cs, ok := s.(CashRunwayStore); ok {
+		return cs
+	}
+	cs, _ := unwrapStoreAdapter(s).(CashRunwayStore)
 	return cs
 }
 
 // RegisterCashRunwayRoutes registers the public GET /api/v1/cash-runway route on mux.
 func (s *ShortsServer) RegisterCashRunwayRoutes(mux *http.ServeMux) {
-	mux.HandleFunc(CashRunwayPath, s.CashRunwayHandler())
+	mux.Handle(CashRunwayPath, withCORS(s.CashRunwayHandler()))
 }
 
 // CashRunwayHandler serves public GET /api/v1/cash-runway requests.
