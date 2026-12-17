@@ -3,6 +3,7 @@
 const housing = /^\/housing\/(act|nsw|nt|qld|sa|tas|vic|wa)$/;
 const housingFilters = new Set(["sal", "overlays", "metric", "level", "boundaries"]);
 const ownershipFilters = new Set(["sel", "sector"]);
+const trackingParams = new Set(["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"]);
 const nextVary = new Set(["accept-encoding", "rsc", "next-router-prefetch", "next-router-state-tree", "next-router-segment-prefetch"]);
 const maxDocumentBytes = 2 * 1024 * 1024;
 
@@ -38,7 +39,13 @@ function bypassReason(request, url, filters) {
     headerCount += 1;
     if (headerCount > 40 || deniedHeaders.has(name)) return "other-header";
   }
-  for (const name of url.searchParams.keys()) if (!filters.has(name)) return "other-query";
+  for (const [name, value] of url.searchParams.entries()) {
+    if (filters.has(name) || trackingParams.has(name)) continue;
+    // Crawlers occasionally split unescaped "&" in GICS sector names on /ownership/connections
+    // (e.g. "Health Care Equipment & Services" -> " Services="). The server HTML ignores all query params.
+    if (filters === ownershipFilters && value === "" && name.startsWith(" ")) continue;
+    return "other-query";
+  }
   return null;
 }
 

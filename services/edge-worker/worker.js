@@ -3898,17 +3898,17 @@ function isCacheableAnalyticsEvent(cacheStatus, cacheTtl) {
 export function resolveShortsTtl(path, defaults) {
   if (
     path === HOUSING_OVERVIEW_PATH ||
-    /\/(ListStateSuburbs|ListCouncils|GetSuburbProfile|GetCouncilProfile|GetEconomicSeries)$/.test(path)
+    /\/(ListStateSuburbs|ListCouncils|GetSuburbProfile|GetCouncilProfile|GetSuburbMetricColumns|GetEconomicSeries|ListEconomicSeries|ListStateCompanies)$/.test(path)
   ) {
     return defaults.cacheTtlPublicDaily;
   }
   if (
-    /GetTopShorts|GetIndustryTreeMap|GetIndustryIntelligence|GetWeeklyReport|GetMarketByDate|GetAvailableDates|GetStockFundamentals|ScreenStocks/.test(path) ||
+    /GetTopShorts|GetIndustryTreeMap|GetIndustryIntelligence|GetWeeklyReport|GetMarketByDate|GetAvailableDates|GetStockFundamentals|ScreenStocks|GetBattlegroundStocks/.test(path) ||
     /\/(ListStrategies|GetStrategyPicks|GetStockStrategyFit|GetStrategyVersion|ListStrategyVersions|ListStrategyEvidence|GetBacktestRun|GetStrategyDataStatus)$/.test(path)
   ) {
     return defaults.cacheTtlTopShorts; // daily ASIC, strategy, screener & filing fundamentals data
   }
-  if (/\/(GetOwnershipOverview|ListInstitutions|GetInstitution|GetStockOwnership|ListSubstantialNotices|ListStockRegisters|GetOwnershipMap|GetOwnershipFlows|GetOwnershipActivity|ListFundPositionChanges|GetStockFundSeries|ListFunds|GetFundPortfolio|CompareFundSnapshots|ListStockPoliticians|ListPoliticianStocks)$/.test(path)) {
+  if (/\/(GetOwnershipOverview|ListInstitutions|GetInstitution|GetStockOwnership|ListSubstantialNotices|ListStockRegisters|GetOwnershipMap|GetOwnershipFlows|GetOwnershipActivity|ListFundPositionChanges|GetStockFundSeries|ListFunds|GetFundPortfolio|CompareFundSnapshots|ListStockPoliticians|ListPoliticianStocks|ListDistinctiveHoldings|GetPoliticianExplorerProfile)$/.test(path)) {
     return defaults.cacheTtlTopShorts; // ownership & parliamentary register records change daily at most
   }
   if (/GetNews|GetAnnouncement|GetMarketNews|ListMarketMoves|ListEditorialTakes|GetEditorialTake/.test(path)) {
@@ -4404,24 +4404,24 @@ const PUBLIC_READ_RPCS = {
     "GetStockFinancialHighlights", "GetStockFundamentals", "GetStockVerdict", "GetStockSignals", "GetStockGraph",
     "GetNews", "GetAnnouncement", "GetMarketNews", "ListEditorialTakes", "GetEditorialTake", "ListMarketMoves",
     "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
-    "ListStateSuburbs", "ListCouncils", "GetSuburbProfile", "GetCouncilProfile",
-    "ScreenStocks", "GetEconomicSeries",
+    "ListStateSuburbs", "ListCouncils", "GetSuburbProfile", "GetCouncilProfile", "GetSuburbMetricColumns",
+    "ScreenStocks", "GetEconomicSeries", "ListEconomicSeries", "ListStateCompanies", "GetBattlegroundStocks",
     // The ownership & parliamentary register reads, mirrored from OwnershipService and
     // PoliticiansService: every one assembles its answer from public data and none reads
     // a caller. A feed page's cursor is in the body, so each page is its own entry.
     "GetOwnershipOverview", "ListInstitutions", "GetInstitution", "GetStockOwnership", "ListSubstantialNotices",
     "ListStockRegisters", "GetOwnershipMap", "GetOwnershipFlows", "GetOwnershipActivity", "ListFundPositionChanges",
     "GetStockFundSeries", "ListFunds", "GetFundPortfolio", "CompareFundSnapshots",
-    "ListStockPoliticians", "ListPoliticianStocks",
+    "ListStockPoliticians", "ListPoliticianStocks", "ListDistinctiveHoldings", "GetPoliticianExplorerProfile",
     // The public strategy reads (PR-18 added the rules-version, evidence and backtest reads
     // to the edge cache), mirrored from StrategyService: caller-invariant, canonical only.
     "ListStrategies", "GetStrategyPicks", "GetStockStrategyFit", "GetStrategyVersion",
     "ListStrategyVersions", "ListStrategyEvidence", "GetBacktestRun", "GetStrategyDataStatus",
   ],
   "shorts.v1alpha1.HousingService": [
-    "GetHousingOverview", "ListStateSuburbs", "ListCouncils", "GetSuburbProfile", "GetCouncilProfile",
+    "GetHousingOverview", "ListStateSuburbs", "ListCouncils", "GetSuburbProfile", "GetCouncilProfile", "GetSuburbMetricColumns",
   ],
-  "shorts.v1alpha1.EconomyService": ["GetEconomicSeries"],
+  "shorts.v1alpha1.EconomyService": ["GetEconomicSeries", "ListEconomicSeries", "ListStateCompanies"],
   "shorts.v1alpha1.ScreenerService": ["ScreenStocks"],
   "shorts.v1alpha1.OwnershipService": [
     "GetOwnershipOverview", "ListInstitutions", "GetInstitution", "GetStockOwnership", "ListSubstantialNotices",
@@ -4429,7 +4429,7 @@ const PUBLIC_READ_RPCS = {
     "GetStockFundSeries", "ListFunds", "GetFundPortfolio", "CompareFundSnapshots",
   ],
   "shorts.v1alpha1.PoliticiansService": [
-    "ListStockPoliticians", "ListPoliticianStocks",
+    "ListStockPoliticians", "ListPoliticianStocks", "ListDistinctiveHoldings", "GetPoliticianExplorerProfile",
   ],
   "shorts.v1alpha1.StockService": [
     "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices",
@@ -4444,7 +4444,7 @@ const PUBLIC_READ_RPCS = {
     "ListStrategyVersions", "ListStrategyEvidence", "GetBacktestRun", "GetStrategyDataStatus",
   ],
   "shorts.v1alpha1.NewsService": ["GetStockNews", "GetMarketNews", "ListEditorialTakes", "GetEditorialTake"],
-  "shorts.v1alpha1.MarketService": ["GetTopShorts", "GetIndustryTreeMap", "GetMarketByDate", "GetAvailableDates", "ListMarketMoves"],
+  "shorts.v1alpha1.MarketService": ["GetTopShorts", "GetIndustryTreeMap", "GetMarketByDate", "GetAvailableDates", "ListMarketMoves", "GetBattlegroundStocks"],
   "shorts.v1alpha1.ReportsService": ["GetWeeklyReport"],
   "shorts.v1alpha1.IndustryIntelligenceService": ["GetIndustryIntelligence"],
   "marketdata.v1.MarketDataService": [
@@ -4455,15 +4455,16 @@ const PUBLIC_READ_RPCS = {
 /** Methods whose responses are also stored in KV (shared across cold PoPs). */
 const KV_CACHEABLE_METHODS = new Set([
   "GetTopShorts", "GetIndustryTreeMap", "GetIndustryIntelligence",
-  "GetWeeklyReport", "GetAvailableDates", "GetMarketByDate", "ListMarketMoves",
-  "GetHousingOverview", "ListStateSuburbs", "ListCouncils", "GetSuburbProfile", "GetCouncilProfile",
+  "GetWeeklyReport", "GetAvailableDates", "GetMarketByDate", "ListMarketMoves", "GetBattlegroundStocks",
+  "GetHousingOverview", "ListStateSuburbs", "ListCouncils", "GetSuburbProfile", "GetCouncilProfile", "GetSuburbMetricColumns",
   "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices", "GetStockNews",
   "GetStockFinancialHighlights", "GetStockFundamentals", "GetStockVerdict", "GetStockSignals", "GetStockGraph",
   "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
   "GetStockOwnership", "GetFundPortfolio", "CompareFundSnapshots", "ListSubstantialNotices",
   "ListStockRegisters", "GetOwnershipOverview", "GetOwnershipMap",
+  "ListDistinctiveHoldings", "GetPoliticianExplorerProfile",
   "GetStockStrategyFit", "GetStrategyPicks", "ListStrategies",
-  "ScreenStocks", "GetEconomicSeries",
+  "ScreenStocks", "GetEconomicSeries", "ListEconomicSeries", "ListStateCompanies",
   "GetNews", "GetAnnouncement", "GetMarketNews", "ListEditorialTakes", "GetEditorialTake",
   "GetStockPrice", "GetMultipleStockPrices", "GetHistoricalPrices",
 ]);
