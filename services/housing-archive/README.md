@@ -51,7 +51,7 @@ housing-archive delete --source <rea|domain> --listing-id <ID> --apply
 
 `run` and `resume` accept exactly one persisted exploration member. All three live flags are mandatory. Repeated live/exploration/target flags, positional targets, extra targets, root/fixture/auto-warm overrides, worklist/remaining-target options, job counts, and scheduler flags are invalid. There is no remaining-target or 38-job path. Running the other member always requires another explicit command.
 
-`seed` performs only local selection parsing and ledger writes. `verify`, `status`, and dry-run `delete` are offline. Ordinary `verify` is read-only; only the explicit final `--finalize` form publishes completion files and finalized ledger state. Delete is a dry run unless `--apply` is present. Status and dry-run output are counts, bytes, and closed outcome classes only.
+`seed` performs only local selection parsing and ledger writes. `verify`, `status`, and dry-run `delete` are offline. Ordinary `verify` is read-only; only the explicit final `--finalize` form publishes completion files and finalized ledger state. Delete is a dry run unless `--apply` is present. Status and dry-run `delete` open only an existing root and a read-only ledger; an absent root/ledger or a non-checkpointed WAL is not created, repaired, or changed. Successful `run`/`resume` prints `run_id=<R>`; failed runs do not print an ID. Status and dry-run output contains only counts, bytes, closed outcome classes, and per-member internal smoke run IDs/sequences needed for verification, never private listing identity.
 
 ## Bounds, stop signals, and cleanup
 
