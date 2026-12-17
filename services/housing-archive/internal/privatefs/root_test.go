@@ -74,6 +74,10 @@ func TestOpenExistingRootNeverCreatesOrSyncs(t *testing.T) {
 	if _, err := os.Lstat(rootPath); !os.IsNotExist(err) {
 		t.Fatalf("absent root was created: %v", err)
 	}
+	nestedAbsent := filepath.Join(base, "absent-parent", "archive")
+	if _, err := openExistingRoot(nestedAbsent, nestedAbsent); !errors.Is(err, ErrRootNotFound) {
+		t.Fatalf("openExistingRoot with absent parent error = %v, want ErrRootNotFound", err)
+	}
 	root, err := openRoot(rootPath, rootPath)
 	if err != nil {
 		t.Fatal(err)

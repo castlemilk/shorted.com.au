@@ -122,11 +122,11 @@ func openRootWithOptions(root, expected string, dependencies rootDeps, createAnd
 		last := index == len(components)-1
 		child, err := openDirectoryAt(parent, component)
 		created := false
+		if os.IsNotExist(err) && !createAndSync {
+			_ = parent.file.Close()
+			return nil, ErrRootNotFound
+		}
 		if last && os.IsNotExist(err) {
-			if !createAndSync {
-				_ = parent.file.Close()
-				return nil, ErrRootNotFound
-			}
 			if err := unix.Mkdirat(parent.fd(), component, 0o700); err != nil {
 				_ = parent.file.Close()
 				return nil, fmt.Errorf("create private archive root: %w", err)
