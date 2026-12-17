@@ -96,6 +96,11 @@ export const PATH_REPORT_ROWS = 10;
 
 // ---------------------------------------------------------------------------
 
+// Next.js image optimizer route. Its failures name only the route, not the
+// picture that failed, so the run looks the source image up separately.
+export const IMAGE_PATH = "/_next/image";
+export const IMAGE_ROWS = 50;
+
 /** ISO-8601 seconds, which is what the Cloudflare `Time` scalar accepts. */
 export function isoSeconds(date) {
   return `${date.toISOString().slice(0, 19)}Z`;
@@ -140,36 +145,34 @@ export function buildQuery() {
   );
 }
 
-export async function fetchSnapshot({
-  fetchImpl = fetch,
-  token,
-  zoneId = ZONE_ID,
-  now = new Date(),
-  windowHours = WINDOW_HOURS,
-} = {}) {
-  if (!token) throw new Error("CLOUDFLARE_ANALYTICS_TOKEN is not set");
+/**
+ * The failing /_next/image requests by query string (which carries the source
+ * image as ?url=) and by the status the origin itself sent. Kept out of
+ * buildQuery() on purpose: it is reporting only, so a field Cloudflare rejects
+ * here must never stop the alarm itself from running.
+ */
+export function buildImageQuery() {
+  const feHosts = JSON.stringify(FRONTEND_HOSTS);
+  const fe =
+    `datetime_geq:$since,datetime_leq:$until,requestSource:"${FRONTEND_REQUEST_SOURCE}",` +
+    `clientRequestHTTPHost_in:${feHosts},clientRequestPath:"${IMAGE_PATH}"`;
+  return (
+    "query($zid:String!,$since:Time!,$until:Time!){viewer{zones(filter:{zoneTag:$zid}){" +
+    `image5xx:httpRequestsAdaptiveGroups(limit:${IMAGE_ROWS},filter:{${fe},edgeResponseStatus_geq:500,edgeResponseStatus_leq:599},orderBy:[count_DESC])` +
+    "{count dimensions{clientRequestQuery edgeResponseStatus originResponseStatus}}" +
+    "}}}"
+  );
+}
 
-  const until = new Date(now.getTime());
-  const since = new Date(now.getTime() - windowHours * 3600 * 1000);
-  const probeSince = new Date(now.getTime() - PROBE_WINDOW_HOURS * 3600 * 1000);
-
+async function graphql({ fetchImpl, token, query, variables }) {
   const res = await fetchImpl(GRAPHQL_ENDPOINT, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      query: buildQuery(),
-      variables: {
-        zid: zoneId,
-        since: isoSeconds(since),
-        until: isoSeconds(until),
-        probeSince: isoSeconds(probeSince),
-      },
-    }),
+    body: JSON.stringify({ query, variables }),
   });
-
   if (!res.ok) {
     throw new Error(`Cloudflare GraphQL HTTP ${res.status}`);
   }
@@ -183,6 +186,75 @@ export async function fetchSnapshot({
   const zone = payload?.data?.viewer?.zones?.[0];
   if (!zone) throw new Error("Cloudflare GraphQL returned no zone data");
   return zone;
+}
+
+export async function fetchImageFailures({
+  fetchImpl = fetch,
+  token,
+  zoneId = ZONE_ID,
+  now = new Date(),
+  windowHours = WINDOW_HOURS,
+} = {}) {
+  const until = new Date(now.getTime());
+  const since = new Date(now.getTime() - windowHours * 3600 * 1000);
+  const zone = await graphql({
+    fetchImpl,
+    token,
+    query: buildImageQuery(),
+    variables: { zid: zoneId, since: isoSeconds(since), until: isoSeconds(until) },
+  });
+  return zone.image5xx || [];
+}
+
+/**
+ * Turn the image rows into one line per source picture: the decoded ?url=,
+ * the status Cloudflare returned and the one the origin sent (0 means the
+ * origin never answered, so Cloudflare made the error itself).
+ */
+export function imageFailureSources(rows) {
+  const bySource = new Map();
+  for (const r of rows || []) {
+    const query = r.dimensions?.clientRequestQuery || "";
+    let source = "(no url)";
+    try {
+      source = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query).get("url") || source;
+    } catch {
+      // A malformed query keeps the placeholder.
+    }
+    const edge = Number(r.dimensions?.edgeResponseStatus);
+    const origin = Number(r.dimensions?.originResponseStatus ?? 0);
+    const key = `${source}\t${edge}\t${origin}`;
+    const prev = bySource.get(key);
+    if (prev) prev.count += r.count;
+    else bySource.set(key, { source, edgeStatus: edge, originStatus: origin, count: r.count });
+  }
+  return [...bySource.values()].sort((a, b) => b.count - a.count);
+}
+
+export async function fetchSnapshot({
+  fetchImpl = fetch,
+  token,
+  zoneId = ZONE_ID,
+  now = new Date(),
+  windowHours = WINDOW_HOURS,
+} = {}) {
+  if (!token) throw new Error("CLOUDFLARE_ANALYTICS_TOKEN is not set");
+
+  const until = new Date(now.getTime());
+  const since = new Date(now.getTime() - windowHours * 3600 * 1000);
+  const probeSince = new Date(now.getTime() - PROBE_WINDOW_HOURS * 3600 * 1000);
+
+  return graphql({
+    fetchImpl,
+    token,
+    query: buildQuery(),
+    variables: {
+      zid: zoneId,
+      since: isoSeconds(since),
+      until: isoSeconds(until),
+      probeSince: isoSeconds(probeSince),
+    },
+  });
 }
 
 function isProbeUA(ua) {
@@ -375,6 +447,21 @@ export async function run({
     for (const r of top(summary.failingPaths)) out.log(`  ${r.status}\t${r.path}\t${r.count}`);
     out.log("genuine frontend 5xx by user-agent:");
     for (const r of top(summary.failingUserAgents)) out.log(`  ${r.count}\t${r.userAgent}`);
+  }
+
+  // Name the pictures behind image optimizer failures. Reporting only: if this
+  // lookup fails, the run says so and the exit code stays the alarm's.
+  if (summary.failingPaths.some((r) => r.path === IMAGE_PATH)) {
+    try {
+      const rows = await fetchImageFailures({ fetchImpl, token, zoneId, now });
+      const sources = imageFailureSources(rows);
+      out.log(`${IMAGE_PATH} 5xx by source image (edge status / origin status, 0 = origin never answered):`);
+      for (const r of sources.slice(0, PATH_REPORT_ROWS)) {
+        out.log(`  ${r.count}\t${r.edgeStatus}/${r.originStatus}\t${r.source}`);
+      }
+    } catch (err) {
+      out.log(`${IMAGE_PATH} source images unavailable: ${err.message}`);
+    }
   }
   return violations.length > 0 ? 1 : 0;
 }

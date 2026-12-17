@@ -14,10 +14,13 @@ import {
   FRONTEND_5XX_PCT,
   MIN_API_REQUESTS,
   MIN_FRONTEND_REQUESTS,
+  IMAGE_PATH,
   PROBE_WINDOW_HOURS,
+  buildImageQuery,
   buildQuery,
   evaluate,
   fetchSnapshot,
+  imageFailureSources,
   isoSeconds,
   run,
   summarize,
@@ -361,4 +364,77 @@ test("a zone without path rows still evaluates, so the alarm never depends on th
   const s = summarize(healthyZone());
   assert.deepEqual(s.failingPaths, []);
   assert.deepEqual(evaluate(s), []);
+});
+
+// ---------------------------------------------------------------------------
+// /_next/image failures name the picture behind them
+// ---------------------------------------------------------------------------
+
+test("the image query asks for the failing image route's query string and origin status", () => {
+  const q = buildImageQuery();
+  assert.match(q, /clientRequestPath:"\/_next\/image"/);
+  assert.match(q, /requestSource:"eyeball"/);
+  assert.match(q, /edgeResponseStatus_geq:500,edgeResponseStatus_leq:599/);
+  assert.match(q, /dimensions\{clientRequestQuery edgeResponseStatus originResponseStatus\}/);
+  // The alarm's own query must not depend on the image fields.
+  assert.doesNotMatch(buildQuery(), /clientRequestQuery/);
+});
+
+test("image failures roll up by decoded source image", () => {
+  const src = "https://www.fool.com.au/wp-content/uploads/a.jpg";
+  const rows = [
+    { count: 5, dimensions: { clientRequestQuery: `?url=${encodeURIComponent(src)}&w=640&q=65`, edgeResponseStatus: 502, originResponseStatus: 502 } },
+    { count: 3, dimensions: { clientRequestQuery: `?url=${encodeURIComponent(src)}&w=828&q=65`, edgeResponseStatus: 502, originResponseStatus: 502 } },
+    { count: 1, dimensions: { clientRequestQuery: "", edgeResponseStatus: 502, originResponseStatus: 0 } },
+  ];
+  assert.deepEqual(imageFailureSources(rows), [
+    { source: src, edgeStatus: 502, originStatus: 502, count: 8 },
+    { source: "(no url)", edgeStatus: 502, originStatus: 0, count: 1 },
+  ]);
+});
+
+function imageFailureZone() {
+  const zone = structuredClone(healthyZone());
+  zone.frontend5xxPaths = [{ count: 19, dimensions: { clientRequestPath: IMAGE_PATH, edgeResponseStatus: 502 } }];
+  return zone;
+}
+
+test("run names the source images behind /_next/image failures", async () => {
+  const src = "https://upload.wikimedia.org/x.jpg";
+  const calls = [];
+  const fetchImpl = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push(body.query);
+    const zone = body.query.includes("image5xx")
+      ? { image5xx: [{ count: 19, dimensions: { clientRequestQuery: `?url=${encodeURIComponent(src)}&w=96&q=75`, edgeResponseStatus: 502, originResponseStatus: 502 } }] }
+      : imageFailureZone();
+    return { ok: true, json: async () => ({ data: { viewer: { zones: [zone] } } }) };
+  };
+  const logs = [];
+  assert.equal(await run({ token: "t", fetchImpl, out: { log: (l) => logs.push(l) } }), 0);
+  assert.equal(calls.length, 2);
+  assert.match(logs.join("\n"), /19\t502\/502\thttps:\/\/upload\.wikimedia\.org\/x\.jpg/);
+});
+
+test("a failed image lookup is reported and never changes the exit code", async () => {
+  const fetchImpl = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.query.includes("image5xx")) {
+      return { ok: true, json: async () => ({ errors: [{ message: "unknown field clientRequestQuery" }] }) };
+    }
+    return { ok: true, json: async () => ({ data: { viewer: { zones: [imageFailureZone()] } } }) };
+  };
+  const logs = [];
+  assert.equal(await run({ token: "t", fetchImpl, out: { log: (l) => logs.push(l) } }), 0);
+  assert.match(logs.join("\n"), /\/_next\/image source images unavailable: Cloudflare GraphQL: unknown field clientRequestQuery/);
+});
+
+test("no image lookup runs when no image request failed", async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls += 1;
+    return { ok: true, json: async () => ({ data: { viewer: { zones: [healthyZone()] } } }) };
+  };
+  await run({ token: "t", fetchImpl, out: { log: () => {} } });
+  assert.equal(calls, 1);
 });
