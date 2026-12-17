@@ -147,6 +147,20 @@ variable "flaggr_api_key" {
   sensitive   = true
 }
 
+variable "vke_api_access_client_id" {
+  description = "Cloudflare Access service token client ID for origin-vke.shorted.com.au."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "vke_api_access_client_secret" {
+  description = "Cloudflare Access service token client secret for origin-vke.shorted.com.au."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
 variable "flaggr_service_id" {
   description = "Flaggr service id for the chat-model flag; empty until FLAGGR_SERVICE_ID is set"
   type        = string

@@ -19,6 +19,10 @@ locals {
     ".shorted.com.au",
     "",
   )
+  vke_api_origin_active            = var.vke_api_tunnel_enabled || var.vke_api_external_tunnel_id != ""
+  vke_api_tunnel_id                = var.vke_api_tunnel_enabled ? cloudflare_zero_trust_tunnel_cloudflared.shorts_vke_api[0].id : var.vke_api_external_tunnel_id
+  vke_api_access_client_id_eff     = var.vke_api_tunnel_enabled ? cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_id : var.vke_api_access_client_id
+  vke_api_access_client_secret_eff = var.vke_api_tunnel_enabled ? cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_secret : var.vke_api_access_client_secret
 }
 
 resource "cloudflare_zero_trust_tunnel_cloudflared" "shorts_vke_api" {
@@ -37,12 +41,12 @@ data "cloudflare_zero_trust_tunnel_cloudflared_token" "shorts_vke_api" {
 }
 
 resource "cloudflare_dns_record" "vke_api_origin" {
-  count = var.vke_api_tunnel_enabled ? 1 : 0
+  count = local.vke_api_origin_active ? 1 : 0
 
   zone_id = var.cloudflare_zone_id
   name    = local.vke_api_record_name
   type    = "CNAME"
-  content = "${cloudflare_zero_trust_tunnel_cloudflared.shorts_vke_api[0].id}.cfargotunnel.com"
+  content = "${local.vke_api_tunnel_id}.cfargotunnel.com"
   proxied = true
   ttl     = 1
 
