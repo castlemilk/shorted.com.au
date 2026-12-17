@@ -785,6 +785,7 @@ func TestCaptureAsyncDeadlineWhilePendingCleansUpWithoutBody(t *testing.T) {
 	harness.page.manualEvents = true
 	harness.page.gotoEventCount = 2
 	harness.page.gotoReturned = make(chan struct{})
+	harness.page.closeStarted = make(chan struct{})
 	ctx := newSyntheticDeadlineContext()
 	defer ctx.expire()
 	result := startSyntheticCapture(ctx, harness.fetcher, request)
@@ -796,6 +797,7 @@ func TestCaptureAsyncDeadlineWhilePendingCleansUpWithoutBody(t *testing.T) {
 	if got := harness.session.bodyRequestCount(); got != 0 {
 		t.Fatalf("deadline pending capture read %d bodies, want zero", got)
 	}
+	waitForSyntheticSignal(t, harness.page.closeStarted, "deadline-initiated page close")
 	if harness.page.closed != 1 || harness.session.detached != 1 {
 		t.Fatalf("deadline cleanup = page close %d, session detach %d", harness.page.closed, harness.session.detached)
 	}
