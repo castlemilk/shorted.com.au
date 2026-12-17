@@ -653,6 +653,18 @@ func runRegisterHandbookMode(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
+// runRegisterAppointmentsMode fetches ministry, shadow ministry, and committee
+// appointments from the APH Parliamentary Handbook OData API and upserts them
+// keyed on politicians.aph_phid. Honours REGISTER_DRY_RUN (defaults true).
+func runRegisterAppointmentsMode(ctx context.Context, pool *pgxpool.Pool) error {
+	n, err := runRegisterAppointments(ctx, pool, registerDryRun())
+	if err != nil {
+		return fmt.Errorf("[register-appointments] %w", err)
+	}
+	log.Printf("[register-appointments] %d appointments resolved (dry_run=%v)", n, registerDryRun())
+	return nil
+}
+
 // runRegisterSenatorsMode MINTS senator identity from the same Handbook feed.
 //
 // A SIBLING of register-handbook, not a part of it: that mode annotates people

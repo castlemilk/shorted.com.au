@@ -7,10 +7,15 @@ package shorts
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 )
+
+// ErrCompareSamePolitician is returned when two comparison slugs resolve to the
+// same live politician (for example, a merged slug compared with its survivor).
+var ErrCompareSamePolitician = errors.New("cannot compare a politician with themself")
 
 type RegisterItemCountRow struct {
 	ItemNo          int32
@@ -670,11 +675,16 @@ func (s *postgresStore) GetPoliticianExplorerProfile(slug string, topIndustries 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	summary, _, err := s.loadPoliticianSummaryBySlug(ctx, slug)
+	canonical, _, err := s.ResolveCanonicalPoliticianSlug(ctx, slug)
 	if err != nil {
 		return nil, err
 	}
-	terms, err := s.loadPoliticianTerms(ctx, slug)
+
+	summary, _, err := s.loadPoliticianSummaryBySlug(ctx, canonical)
+	if err != nil {
+		return nil, err
+	}
+	terms, err := s.loadPoliticianTerms(ctx, canonical)
 	if err != nil {
 		return nil, err
 	}
@@ -692,23 +702,23 @@ func (s *postgresStore) GetPoliticianExplorerProfile(slug string, topIndustries 
 		ItemCounts:    summary.ItemCounts,
 		UndatedCount:  summary.UndatedCount,
 	}
-	profile.HolderCounts, err = s.loadHolderCounts(ctx, slug)
+	profile.HolderCounts, err = s.loadHolderCounts(ctx, canonical)
 	if err != nil {
 		return nil, err
 	}
-	profile.IndustryCounts, err = s.loadIndustryCounts(ctx, slug, topIndustries)
+	profile.IndustryCounts, err = s.loadIndustryCounts(ctx, canonical, topIndustries)
 	if err != nil {
 		return nil, err
 	}
-	profile.Timeline, err = s.loadPoliticianTimeline(ctx, slug)
+	profile.Timeline, err = s.loadPoliticianTimeline(ctx, canonical)
 	if err != nil {
 		return nil, err
 	}
-	profile.RecentChanges, err = s.loadRecentRegisterChanges(ctx, slug, 10, summary.Politician)
+	profile.RecentChanges, err = s.loadRecentRegisterChanges(ctx, canonical, 10, summary.Politician)
 	if err != nil {
 		return nil, err
 	}
-	profile.SourceDocuments, err = s.loadSourceDocuments(ctx, slug)
+	profile.SourceDocuments, err = s.loadSourceDocuments(ctx, canonical)
 	if err != nil {
 		return nil, err
 	}
@@ -997,6 +1007,19 @@ type companyComparisonScanRow struct {
 func (s *postgresStore) ComparePoliticians(slugA, slugB string) (*PoliticianComparisonRow, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
+
+	canonA, _, err := s.ResolveCanonicalPoliticianSlug(ctx, slugA)
+	if err != nil {
+		return nil, err
+	}
+	canonB, _, err := s.ResolveCanonicalPoliticianSlug(ctx, slugB)
+	if err != nil {
+		return nil, err
+	}
+	if canonA == canonB {
+		return nil, ErrCompareSamePolitician
+	}
+	slugA, slugB = canonA, canonB
 
 	summaryA, _, err := s.loadPoliticianSummaryBySlug(ctx, slugA)
 	if err != nil {

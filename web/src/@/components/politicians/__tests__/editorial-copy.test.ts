@@ -134,6 +134,14 @@ const CHANGES_SECTIONS = ["register-activity-explorer.tsx"];
 const DONATIONS_SECTIONS = ["donations-explorer.tsx"];
 
 /**
+ * The /politicians/short-interest explorer island — same class as
+ * CHANGES_SECTIONS and DONATIONS_SECTIONS: it is a "use client" file and
+ * cannot import compliance.tsx. The short-interest page renders the
+ * ShortInterestCaveat, SourceLine and CaveatNote around it.
+ */
+const SHORT_INTEREST_SECTIONS = ["short-interest-overlap-explorer.tsx"];
+
+/**
  * THE ONE PLACE MONEY IS PERMITTED next to a parliamentarian, and why.
  *
  * Every other file in this sweep renders the Registers of Members'/Senators'
@@ -221,6 +229,7 @@ const RENDERING_SURFACES = FILES.filter(
     !HUB_SECTIONS.some((s) => f.endsWith(s)) &&
     !CHANGES_SECTIONS.some((s) => f.endsWith(s)) &&
     !DONATIONS_SECTIONS.some((s) => f.endsWith(s)) &&
+    !SHORT_INTEREST_SECTIONS.some((s) => f.endsWith(s)) &&
     !KIT_PRIMITIVES.some((s) => f.endsWith(s)) &&
     !KIT_PRIMITIVE_DIRS.some((s) => f.includes(s)) &&
     !PROFILE_SECTION_DIRS.some((s) => f.includes(s)) &&
@@ -369,7 +378,12 @@ describe("politician surface copy", () => {
     // name-excluded above. §6.2 editorial re-review covered the four
     // eyebrow/title/subtitle/footer sets; every sentence is reused from
     // reviewed page copy or restates the what-not-how-much rule.
-    expect(FILES.length).toBe(53);
+    // 53 -> 54: `short-interest-overlap-explorer.tsx`, the interactive explorer
+    // island for /politicians/short-interest. Excluded from RENDERING_SURFACES
+    // via SHORT_INTEREST_SECTIONS because it is a client island and cannot
+    // import compliance.tsx; its host page renders ShortInterestCaveat,
+    // SourceLine and CaveatNote (checked below).
+    expect(FILES.length).toBe(54);
     expect(RENDERING_SURFACES.length).toBe(10);
   });
 
@@ -434,6 +448,19 @@ describe("politician surface copy", () => {
     // coverage as much as lodgement.
     expect(changes).toMatch(/DATED register events/);
     expect(changes).toMatch(/coverage, not a finding/);
+  });
+
+  it("the /politicians/short-interest page carries the citation its island relies on", () => {
+    const shortInterest = readFileSync(
+      join(ROOT, "app", "politicians", "short-interest", "page.tsx"),
+      "utf8",
+    );
+    expect(shortInterest).toMatch(/<ShortInterestCaveat/);
+    expect(shortInterest).toMatch(/<SourceLine/);
+    expect(shortInterest).toMatch(/<CaveatNote/);
+    for (const section of SHORT_INTEREST_SECTIONS) {
+      expect(shortInterest).toContain(section.replace(/\.tsx$/, ""));
+    }
   });
 
   // The avatar's exclusion above is conditional on it carrying the credit that

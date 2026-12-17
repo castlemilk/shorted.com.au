@@ -59,6 +59,7 @@ import {
   POLITICS_SELECT_CLASS,
 } from "@/lib/politics/control-classes";
 import { TypeaheadStatus } from "@/components/politicians/explorer/typeahead-status";
+import { buildCsvDocument, triggerCsvDownload } from "@/lib/politics/csv";
 
 /* ------------------------------------------------------------------ shapes */
 
@@ -236,6 +237,56 @@ const SEARCH_INPUT_CLASS = POLITICS_SEARCH_INPUT_CLASS;
 
 const FIELD_LABEL_CLASS = "text-[10px] uppercase tracking-wide text-muted-foreground";
 
+export const REGISTER_ACTIVITY_CSV_NOTE =
+  "Dated register additions and removals — register events only, not transactions, quantities, or values; Source: Parliament of Australia";
+
+export function buildRegisterActivityCsv(events: readonly ActivityEventRow[]): string {
+  return buildCsvDocument(
+    REGISTER_ACTIVITY_CSV_NOTE,
+    [
+      "Date",
+      "Event",
+      "Member",
+      "Party",
+      "Holder",
+      "Stock Code",
+      "Company / Declared Entry",
+      "Register Category",
+      "Note",
+    ],
+    events.map((row) => [
+      row.changedOn || "Date not stated",
+      row.kind,
+      row.displayName,
+      row.partyAb ? partyLabel(row.partyAb) : "Party not recorded",
+      row.holderLabel,
+      row.stockCode,
+      row.companyName || row.declaredText,
+      row.itemLabel,
+      REGISTER_ACTIVITY_CSV_NOTE,
+    ]),
+  );
+}
+
+function DownloadCsvIcon() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="12"
+      height="12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <path d="M8 2.5v7.5m0 0L5.25 7.25M8 10l2.75-2.75M3 12.5h10" />
+    </svg>
+  );
+}
+
 /* ------------------------------------------------------------------ pieces */
 
 /**
@@ -344,6 +395,7 @@ export function RegisterActivityExplorer({
    * reaches here.
    */
   const [pendingQuery, setPendingQuery] = useState<RegisterActivityQuery>(initialPage.query);
+  const [stockFilter, setStockFilter] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const [memberName, setMemberName] = useState(initialMemberName);
   const [memberQuery, setMemberQuery] = useState("");
@@ -373,6 +425,22 @@ export function RegisterActivityExplorer({
 
   /** The query that produced what is on screen — the copy's authority. */
   const query = page.query;
+
+  // Read `?stock=CODE` client-side on mount so /politicians/changes stays a
+  // static ISR route without calling Next's server `searchParams`.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const raw = new URLSearchParams(window.location.search).get("stock");
+    if (!raw) return;
+    const cleaned = raw
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 8);
+    if (cleaned) {
+      setStockFilter(cleaned);
+    }
+  }, []);
 
   const run = useCallback(
     (next: RegisterActivityQuery) => {
@@ -547,22 +615,39 @@ export function RegisterActivityExplorer({
     setFilter({ politicianSlug: "" });
   }, [setFilter]);
 
+  const normalizedStock = stockFilter
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 8);
+
   const events = page.events;
-  const groups = useMemo(() => groupByDay(events), [events]);
+  const visibleEvents = useMemo(
+    () =>
+      normalizedStock
+        ? events.filter((row) =>
+            row.stockCode.toUpperCase().startsWith(normalizedStock),
+          )
+        : events,
+    [events, normalizedStock],
+  );
+  const groups = useMemo(() => groupByDay(visibleEvents), [visibleEvents]);
   /** What the RENDERED page was narrowed by — what the copy may describe. */
   const filtersActive =
     !!query.kind ||
     !!query.chamber ||
     !!query.partyAb ||
     query.itemNo > 0 ||
-    !!query.politicianSlug;
+    !!query.politicianSlug ||
+    !!normalizedStock;
   /** What the CONTROLS currently hold — what "Clear filters" would clear. */
   const controlsFiltered =
     !!pendingQuery.kind ||
     !!pendingQuery.chamber ||
     !!pendingQuery.partyAb ||
     pendingQuery.itemNo > 0 ||
-    !!pendingQuery.politicianSlug;
+    !!pendingQuery.politicianSlug ||
+    !!normalizedStock;
 
   /**
    * What the strip and its count line are ABOUT, in the caption's own words.
@@ -824,22 +909,44 @@ export function RegisterActivityExplorer({
           )}
         </div>
 
+        <label className="flex flex-col gap-1">
+          <span className={FIELD_LABEL_CLASS}>Stock</span>
+          <input
+            id={`${controlsId}-stock`}
+            type="search"
+            autoComplete="off"
+            placeholder="e.g. BHP"
+            value={stockFilter}
+            onChange={(e) => setStockFilter(e.target.value.toUpperCase())}
+            className={`${SELECT_CLASS} sm:w-28 uppercase`}
+          />
+        </label>
+
         {controlsFiltered ? (
           <button
             type="button"
             onClick={() => {
+              setStockFilter("");
               setMemberName("");
               setMemberQuery("");
               setMemberHits([]);
               setMemberOpen(false);
               setMemberActiveIndex(-1);
-              setFilter({
-                kind: "",
-                chamber: "",
-                partyAb: "",
-                itemNo: 0,
-                politicianSlug: "",
-              });
+              if (
+                pendingQuery.kind ||
+                pendingQuery.chamber ||
+                pendingQuery.partyAb ||
+                pendingQuery.itemNo > 0 ||
+                pendingQuery.politicianSlug
+              ) {
+                setFilter({
+                  kind: "",
+                  chamber: "",
+                  partyAb: "",
+                  itemNo: 0,
+                  politicianSlug: "",
+                });
+              }
             }}
             className={POLITICS_FILTER_BUTTON_CLASS}
           >
@@ -922,10 +1029,32 @@ export function RegisterActivityExplorer({
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <section aria-labelledby={`${controlsId}-feed-heading`} className="space-y-4">
-          <h2 id={`${controlsId}-feed-heading`} className="text-sm font-medium">
-            <SectionIcon name="coverage" size="sm" />
-            Additions and removals
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id={`${controlsId}-feed-heading`} className="text-sm font-medium">
+              <SectionIcon name="coverage" size="sm" />
+              Additions and removals
+              {normalizedStock ? (
+                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                  filtered to {normalizedStock}
+                </span>
+              ) : null}
+            </h2>
+            <button
+              type="button"
+              disabled={visibleEvents.length === 0}
+              onClick={() => {
+                const suffix = normalizedStock ? `-${normalizedStock.toLowerCase()}` : "";
+                triggerCsvDownload(
+                  `shorted-register-activity${suffix}.csv`,
+                  buildRegisterActivityCsv(visibleEvents),
+                );
+              }}
+              className={`${POLITICS_PAGER_BUTTON_CLASS} inline-flex items-center gap-1.5 text-[11px]`}
+            >
+              <DownloadCsvIcon />
+              Download CSV
+            </button>
+          </div>
 
           <div aria-busy={status === "loading"} className={status === "loading" ? "opacity-60" : ""}>
             {groups.map((group) => (
@@ -995,7 +1124,7 @@ export function RegisterActivityExplorer({
             ))}
           </div>
 
-          {events.length === 0 && !outage ? (
+          {visibleEvents.length === 0 && !outage ? (
             // The ONLY empty state that says anything about a result rather than
             // about us: the request answered, a filter is set, and nothing
             // matched it.
@@ -1018,9 +1147,11 @@ export function RegisterActivityExplorer({
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
             <span className="tabular-nums">
-              {events.length === 0
-                ? "0 events"
-                : `${query.offset + 1}–${query.offset + events.length} of ${page.total.toLocaleString()}`}
+              {normalizedStock
+                ? `${visibleEvents.length} matching ${normalizedStock} on this page`
+                : events.length === 0
+                  ? "0 events"
+                  : `${query.offset + 1}–${query.offset + events.length} of ${page.total.toLocaleString()}`}
             </span>
             <span className="flex items-center gap-2">
               <button

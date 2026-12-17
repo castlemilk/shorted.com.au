@@ -70,6 +70,9 @@ describe("PoliticianInterestsCard", () => {
     expect(screen.getByText("Australian Labor Party")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Member 1" })).toHaveAttribute("href", "/politicians/member-1");
     expect(screen.getByRole("link", { name: "Member 2" })).toHaveAttribute("href", "/politicians/member-2");
+    expect(
+      screen.getByRole("link", { name: /Recent register additions & removals/i }),
+    ).toHaveAttribute("href", "/politicians/changes?stock=BHP");
     expect(screen.getByTestId("source")).toHaveTextContent("stock BHP");
   });
 

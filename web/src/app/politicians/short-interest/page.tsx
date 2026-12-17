@@ -8,7 +8,15 @@ import {
   ShortInterestCaveat,
   SourceLine,
 } from "@/components/politicians/compliance";
-import { listShortInterestOverlap } from "~/app/actions/getPoliticians";
+import {
+  ShortInterestOverlapExplorer,
+  type ShortInterestOverlapMember,
+  type ShortInterestOverlapRow,
+} from "@/components/politicians/short-interest-overlap-explorer";
+import {
+  listShortInterestOverlap,
+  listStockPoliticians,
+} from "~/app/actions/getPoliticians";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { pageTitle, eyebrow, lede } from "@/lib/typography";
 
@@ -27,9 +35,89 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", creator: "@shorted___" },
 };
 
+const MEMBER_LOOKUP_CONCURRENCY = 8;
+const MEMBER_LOOKUP_TIMEOUT_MS = 2500;
+
+async function fetchMembersForStock(
+  stockCode: string,
+): Promise<ShortInterestOverlapMember[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const resp = await Promise.race([
+      listStockPoliticians(stockCode),
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), MEMBER_LOOKUP_TIMEOUT_MS);
+      }),
+    ]);
+    if (!resp?.interests?.length) return [];
+
+    const bySlug = new Map<string, ShortInterestOverlapMember>();
+    for (const item of resp.interests) {
+      const p = item.politician;
+      if (!p?.slug || bySlug.has(p.slug)) continue;
+      bySlug.set(p.slug, {
+        slug: p.slug,
+        displayName: p.displayName,
+        partyAb: p.partyAb ?? "",
+        chamber: p.chamber ?? "",
+        stateCode: p.stateCode ?? "",
+      });
+    }
+    return [...bySlug.values()].sort((a, b) =>
+      a.displayName.localeCompare(b.displayName),
+    );
+  } catch {
+    return [];
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function enrichMembersBatch(
+  stockCodes: readonly string[],
+): Promise<Map<string, ShortInterestOverlapMember[]>> {
+  const results = new Map<string, ShortInterestOverlapMember[]>();
+  let cursor = 0;
+
+  async function worker(): Promise<void> {
+    while (cursor < stockCodes.length) {
+      const code = stockCodes[cursor++];
+      if (!code) continue;
+      const members = await fetchMembersForStock(code);
+      results.set(code, members);
+    }
+  }
+
+  const workers = Array.from(
+    { length: Math.min(MEMBER_LOOKUP_CONCURRENCY, stockCodes.length) },
+    () => worker(),
+  );
+  await Promise.all(workers);
+  return results;
+}
+
 export default async function ShortInterestOverlapPage() {
   const data = await listShortInterestOverlap(2, 60);
   if (!data || data.overlaps.length === 0) await bailOnEmptyRender();
+
+  const overlaps = data?.overlaps ?? [];
+  const membersByStock = await enrichMembersBatch(
+    overlaps.map((o) => o.stockCode),
+  );
+
+  const rows: ShortInterestOverlapRow[] = overlaps.map((o) => ({
+    stockCode: o.stockCode,
+    companyName: o.companyName,
+    industry: o.industry ?? "",
+    shortPercent: o.shortPercent,
+    politicianCount: o.politicianCount,
+    partyCounts: (o.partyCounts ?? []).map((pc) => ({
+      partyAb: pc.partyAb ?? "",
+      party: pc.party ?? "",
+      politicianCount: pc.politicianCount ?? 0,
+    })),
+    members: membersByStock.get(o.stockCode) ?? [],
+  }));
 
   return (
     <>
@@ -59,40 +147,29 @@ export default async function ShortInterestOverlapPage() {
               place and cannot drift from what the data means. */}
           <ShortInterestCaveat note={data?.disclosureNote} />
 
-          <table className="w-full text-sm">
-            <caption className="sr-only">
-              ASX-listed companies with short interest that federal parliamentarians declare an
-              interest in. The short percentage describes the company, not any holding.
-            </caption>
-            <thead>
-              <tr className="border-b text-left text-xs text-muted-foreground">
-                <th scope="col" className="py-2">Company</th>
-                <th scope="col" className="py-2 text-right">Company short interest</th>
-                <th scope="col" className="py-2 text-right">Members declaring</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(data?.overlaps ?? []).map((o) => (
-                <tr
-                  key={o.stockCode}
-                  className="border-b last:border-0 transition-colors hover:bg-muted/40"
-                >
-                  <th scope="row" className="py-2 text-left font-normal">
-                    <Link href={`/shorts/${o.stockCode}`} className="hover:underline">
-                      <span className="font-medium">{o.stockCode}</span>
-                    </Link>
-                    <span className="block truncate text-[11px] text-muted-foreground">
-                      {o.companyName}
-                    </span>
-                  </th>
-                  <td className="py-2 text-right tabular-nums">{o.shortPercent.toFixed(2)}%</td>
-                  <td className="py-2 text-right tabular-nums text-muted-foreground">
-                    {o.politicianCount}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ShortInterestOverlapExplorer rows={rows} />
+
+          <section
+            aria-label="Weekly portfolio short-exposure brief"
+            className="flex flex-col gap-3 rounded-lg border border-border/80 bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-foreground">
+                Weekly Portfolio Short-Risk Brief
+              </p>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Get a weekly summary of ASIC T+4 short-interest shifts and dated parliamentary
+                register additions or removals matching your own ASX holdings.
+              </p>
+            </div>
+            <Link
+              href="/portfolio"
+              prefetch={false}
+              className="inline-flex h-11 shrink-0 items-center justify-center rounded-md border border-input bg-background px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted sm:h-9"
+            >
+              Open portfolio brief →
+            </Link>
+          </section>
 
           <footer className="space-y-3 border-t pt-6">
             <SourceLine surface="short-interest overlap" />

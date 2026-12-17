@@ -627,11 +627,37 @@ export function DonationsExplorer({ initialPage, loadPage }: DonationsExplorerPr
         {/*
           The two notes that make every figure above readable, rendered from the
           strings the API served rather than restated here — so a wording fix
-          lands in one place and every surface inherits it.
+          lands in one place and every surface inherits it. Followed by the
+          statutory 1 January 2027 temporal-boundary methodology note citing
+          aec.gov.au/FADReform.
         */}
-        <div className="space-y-1.5 rounded-md border border-muted-foreground/20 bg-muted/30 p-3">
+        <div className="space-y-2 rounded-md border border-muted-foreground/20 bg-muted/30 p-3">
           <p className="text-[11px] leading-relaxed text-muted-foreground">{page.notes.censoring}</p>
           <p className="text-[11px] leading-relaxed text-muted-foreground">{page.notes.reform}</p>
+          <aside
+            aria-label="Temporal honesty and AEC 2027 disclosure reform methodology"
+            className="border-t border-muted-foreground/15 pt-2 text-[11px] leading-relaxed text-muted-foreground"
+          >
+            <p className="font-medium text-foreground">
+              Temporal methodology &amp; AEC 2027 disclosure reform
+            </p>
+            <p className="mt-0.5">
+              Pre-2027 annual returns are right-censored at each financial year&rsquo;s statutory
+              threshold (e.g. $16,900 for FY2024&ndash;25): a low declared total is a disclosure
+              fact, not a funding fact. From 1 January 2027, the threshold drops from $16.9k to
+              $5k with near-real-time disclosure notices and caps (1 July 2026 introduced
+              transitional rules only). Pre- and post-1 January 2027 series are not comparable on
+              one continuous line.{" "}
+              <a
+                href="https://www.aec.gov.au/FADReform"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-muted-foreground/50 underline-offset-2 hover:text-foreground"
+              >
+                aec.gov.au/FADReform
+              </a>
+            </p>
+          </aside>
         </div>
       </section>
 

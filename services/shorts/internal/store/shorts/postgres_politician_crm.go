@@ -179,8 +179,13 @@ func (s *postgresStore) GetPoliticianProfile(slug string) (*PoliticianProfileRow
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
+	canonical, _, err := s.ResolveCanonicalPoliticianSlug(ctx, slug)
+	if err != nil {
+		return nil, err
+	}
+
 	out := &PoliticianProfileRow{}
-	summary, err := scanProfileSummary(s.db.QueryRow(ctx, profileSummarySelect+" AND p.slug = $1 LIMIT 1", slug).Scan)
+	summary, err := scanProfileSummary(s.db.QueryRow(ctx, profileSummarySelect+" AND p.slug = $1 LIMIT 1", canonical).Scan)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +194,7 @@ func (s *postgresStore) GetPoliticianProfile(slug string) (*PoliticianProfileRow
 	if err := s.db.QueryRow(ctx, `
 		SELECT COALESCE(photo_url,''), COALESCE(photo_licence,''),
 		       COALESCE(photo_author,''), COALESCE(photo_source_url,'')
-		FROM politicians WHERE slug = $1`, slug).
+		FROM politicians WHERE slug = $1`, canonical).
 		Scan(&out.PhotoURL, &out.PhotoLicence, &out.PhotoAuthor, &out.PhotoSourceURL); err != nil {
 		return nil, err
 	}
@@ -202,7 +207,7 @@ func (s *postgresStore) GetPoliticianProfile(slug string) (*PoliticianProfileRow
 		SELECT parliament, COALESCE(chamber,''), COALESCE(division,''),
 		       COALESCE(state_code,''), COALESCE(party,''), COALESCE(party_ab,'')
 		FROM politician_terms WHERE politician_id = (SELECT id FROM politicians WHERE slug = $1)
-		ORDER BY parliament DESC`, slug)
+		ORDER BY parliament DESC`, canonical)
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +226,7 @@ func (s *postgresStore) GetPoliticianProfile(slug string) (*PoliticianProfileRow
 		       COALESCE(curated_by,''), source_key, source_url, source_licence
 		FROM politician_profile_resolved
 		WHERE politician_id = (SELECT id FROM politicians WHERE slug = $1)
-		ORDER BY field, ordinal`, slug)
+		ORDER BY field, ordinal`, canonical)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +250,7 @@ func (s *postgresStore) GetPoliticianProfile(slug string) (*PoliticianProfileRow
 		WHERE d.merged_into_id IS NULL
 		  AND btrim(d.aph_phid) <> ''
 		  AND d.aph_phid = (SELECT aph_phid FROM politicians WHERE slug = $1)
-		  AND d.slug <> $1`, slug)
+		  AND d.slug <> $1`, canonical)
 	if err != nil {
 		return nil, err
 	}

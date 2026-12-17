@@ -1163,6 +1163,18 @@ jobs:
             # to the Supabase Data API.
             run_psql_session -f /migrations/000166_portfolio_digest_subscriptions.up.sql
 
+            # 000167 seeds 148 verified manual ASX/ETF/LIC security aliases and nil/noise
+            # phrases (ON CONFLICT DO NOTHING, replay-safe).
+            run_psql_session -f /migrations/000167_expand_register_security_aliases.up.sql
+
+            # 000168 adds APH Parliamentary Handbook ministry/shadow/committee appointments
+            # (replay-safe; stays above 000138 so PostgREST remains closed).
+            run_psql_session -f /migrations/000168_aph_ministry_committees.up.sql
+
+            # 000169 adds CC-BY 4.0 GrantConnect Commonwealth grant awards joined strictly
+            # on exact ABN (replay-safe; stays above 000138 so PostgREST remains closed).
+            run_psql_session -f /migrations/000169_grantconnect_grants.up.sql
+
             # 000138 closes the Supabase Data API (PostgREST) on schema public.
             # It revokes everything PUBLIC, anon and authenticated hold on the
             # tables, views, materialized views, sequences and functions there,

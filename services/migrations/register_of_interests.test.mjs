@@ -421,3 +421,23 @@ test("000123 down removes exactly what up adds", () => {
   assert.match(successionDown, /DROP INDEX IF EXISTS idx_register_documents_superseded_by/);
   assert.match(successionDown, /DROP CONSTRAINT IF EXISTS register_documents_not_self_superseded/);
 });
+
+// ---------------------------------------------------------------------------
+// 000167 — expanded curated register_security_aliases seed.
+// ---------------------------------------------------------------------------
+const aliasExpandUp = readFileSync(
+  new URL("./000167_expand_register_security_aliases.up.sql", import.meta.url),
+  "utf8",
+);
+const aliasExpandDown = readFileSync(
+  new URL("./000167_expand_register_security_aliases.down.sql", import.meta.url),
+  "utf8",
+);
+
+test("000167 seeds register_security_aliases idempotently without schema mutations", () => {
+  const code = aliasExpandUp.replace(/--.*$/gm, "");
+  assert.match(code, /INSERT INTO register_security_aliases/i);
+  assert.match(code, /ON CONFLICT \(alias_norm\) DO NOTHING/i);
+  assert.doesNotMatch(code, /\b(CREATE|ALTER|DROP|TRUNCATE|DELETE|UPDATE)\b/i);
+  assert.match(aliasExpandDown, /DELETE FROM register_security_aliases WHERE curated_by = 'seed_000167';/);
+});

@@ -12,6 +12,11 @@ import {
   markPortfolioDigestSent,
   type PersistedPortfolioDigestSubscription,
 } from "~/server/portfolio-digest-store";
+import {
+  fetchRecentPortfolioRegisterActivity,
+  fetchRecentRegisterActivityFeed,
+  filterRegisterActivityForSymbols,
+} from "~/server/portfolio-register-activity";
 
 export const dynamic = "force-dynamic";
 
@@ -141,11 +146,17 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   } | null = null;
 
   if (target) {
-    const exposures = await hydrateExposures(target);
+    const [exposures, registerActivity] = await Promise.all([
+      hydrateExposures(target),
+      fetchRecentPortfolioRegisterActivity(
+        target.holdings.map((h) => h.symbol),
+      ).catch(() => []),
+    ]);
     const rendered = renderPortfolioDigestEmail(exposures, {
       recipientName: target.recipientName ?? null,
       siteUrl: siteConfig.url,
       unsubscribeUrl: unsubscribeUrlFor(target),
+      registerActivity,
     });
     preview = {
       userId: target.userId,
@@ -225,11 +236,17 @@ export async function POST(req: Request): Promise<NextResponse> {
         { status: 404, headers: PRIVATE_HEADERS },
       );
     }
-    const exposures = await hydrateExposures(sub);
+    const [exposures, registerActivity] = await Promise.all([
+      hydrateExposures(sub),
+      fetchRecentPortfolioRegisterActivity(
+        sub.holdings.map((h) => h.symbol),
+      ).catch(() => []),
+    ]);
     const rendered = renderPortfolioDigestEmail(exposures, {
       recipientName: sub.recipientName ?? null,
       siteUrl: siteConfig.url,
       unsubscribeUrl: unsubscribeUrlFor(sub),
+      registerActivity,
     });
     const sent = await sendResendEmail({
       to: parsed.data.testTo,
@@ -262,14 +279,25 @@ export async function POST(req: Request): Promise<NextResponse> {
   const deliveredUserIds: string[] = [];
   const failures: Array<{ userId: string; error: string }> = [];
 
+  // Best-effort single fetch of the last 14 days of parliamentary register
+  // changes across the batch so release dispatch adds at most one lookup.
+  const recentRegisterFeed = await fetchRecentRegisterActivityFeed(14).catch(
+    () => [],
+  );
+
   for (const sub of targets) {
     try {
       const exposures = await hydrateExposures(sub);
       const unsubUrl = unsubscribeUrlFor(sub);
+      const registerActivity = filterRegisterActivityForSymbols(
+        recentRegisterFeed,
+        sub.holdings.map((h) => h.symbol),
+      );
       const rendered = renderPortfolioDigestEmail(exposures, {
         recipientName: sub.recipientName ?? null,
         siteUrl: siteConfig.url,
         unsubscribeUrl: unsubUrl,
+        registerActivity,
       });
       const sent = await sendResendEmail({
         to: sub.email,

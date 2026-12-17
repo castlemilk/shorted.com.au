@@ -153,13 +153,22 @@ export function PoliticianInterestsCard({ stockCode }: { stockCode: string }) {
             reader to the register as a whole. prefetch={false}: this card
             renders on every stock page and the hub payload is not a likely
             next step on most of them. */}
-        <Link
-          href="/politicians"
-          prefetch={false}
-          className="inline-block py-1 text-[11px] underline decoration-dotted underline-offset-2 hover:text-foreground"
-        >
-          Every parliamentarian, and what they declare →
-        </Link>
+        <div className="flex flex-col gap-1">
+          <Link
+            href={`/politicians/changes?stock=${encodeURIComponent(stockCode)}`}
+            prefetch={false}
+            className="inline-block py-1 text-[11px] underline decoration-dotted underline-offset-2 hover:text-foreground"
+          >
+            Recent register additions &amp; removals →
+          </Link>
+          <Link
+            href="/politicians"
+            prefetch={false}
+            className="inline-block py-1 text-[11px] underline decoration-dotted underline-offset-2 hover:text-foreground"
+          >
+            Every parliamentarian, and what they declare →
+          </Link>
+        </div>
 
         <p className="text-[11px] leading-relaxed text-muted-foreground">
           The registers record <strong>what</strong> is held, never quantity or

@@ -25,6 +25,12 @@ jest.mock("~/@/lib/resend-email", () => ({
   sendResendEmail: (...args: unknown[]) => mockSendResendEmail(...args),
 }));
 
+jest.mock("~/server/portfolio-register-activity", () => ({
+  fetchRecentPortfolioRegisterActivity: jest.fn().mockResolvedValue([]),
+  fetchRecentRegisterActivityFeed: jest.fn().mockResolvedValue([]),
+  filterRegisterActivityForSymbols: jest.fn().mockReturnValue([]),
+}));
+
 import { GET, POST } from "../route";
 
 const SAMPLE_SUB = {

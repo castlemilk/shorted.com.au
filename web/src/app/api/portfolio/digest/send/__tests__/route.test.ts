@@ -7,6 +7,9 @@ jest.mock("@/auth", () => ({
 jest.mock("~/@/lib/resend-email", () => ({
   sendResendEmail: jest.fn(),
 }));
+jest.mock("~/server/portfolio-register-activity", () => ({
+  fetchRecentPortfolioRegisterActivity: jest.fn().mockResolvedValue([]),
+}));
 
 import { auth } from "@/auth";
 import { resetPortfolioDigestRateLimit } from "~/@/lib/portfolio/portfolio-digest-rate-limit";

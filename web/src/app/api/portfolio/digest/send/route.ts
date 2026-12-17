@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { renderPortfolioDigestEmail } from "~/@/lib/portfolio/portfolio-digest-email";
 import { checkPortfolioDigestRateLimit } from "~/@/lib/portfolio/portfolio-digest-rate-limit";
 import { sendResendEmail } from "~/@/lib/resend-email";
+import { fetchRecentPortfolioRegisterActivity } from "~/server/portfolio-register-activity";
 
 const holdingSchema = z.object({
   symbol: z
@@ -65,10 +66,15 @@ export async function POST(req: Request): Promise<NextResponse> {
     process.env.NEXT_PUBLIC_SITE_URL ?? "https://shorted.com.au"
   ).replace(/\/+$/, "");
 
+  const registerActivity = await fetchRecentPortfolioRegisterActivity(
+    parsed.data.exposures.map((e) => e.symbol),
+  ).catch(() => []);
+
   const rendered = renderPortfolioDigestEmail(parsed.data.exposures, {
     siteUrl,
     recipientName: session?.user?.name ?? null,
     unsubscribeUrl: `${siteUrl}/alerts?tab=digest`,
+    registerActivity,
   });
 
   const sent = await sendResendEmail({

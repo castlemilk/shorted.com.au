@@ -2,6 +2,7 @@ package shorts
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -363,6 +364,10 @@ func (s *ShortsServer) GetPoliticianExplorerProfile(
 		return politicianExplorerProfileProto(row), nil
 	})
 	if err != nil {
+		if errors.Is(err, shortsstore.ErrCompareSamePolitician) {
+			return nil, connect.NewError(connect.CodeInvalidArgument,
+				fmt.Errorf("slug_a and slug_b must be different politicians"))
+		}
 		if isNoRows(err) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("politician not found"))
 		}
@@ -376,9 +381,9 @@ func (s *ShortsServer) ComparePoliticians(
 	ctx context.Context,
 	req *connect.Request[shortsv1alpha1.ComparePoliticiansRequest],
 ) (*connect.Response[shortsv1alpha1.ComparePoliticiansResponse], error) {
-	// Lower-cased and trimmed IS the canonical form here: slugs are minted once
-	// server-side and never reassigned, and a merged-away person has no live row
-	// to resolve to (the store filters merged_into_id, so that slug 404s).
+	// Lower-case and trim before resolving. Merged or aliased slugs resolve in
+	// the store to their surviving canonical slug; if both sides resolve to the
+	// same live person, the store returns ErrCompareSamePolitician.
 	slugA := strings.ToLower(strings.TrimSpace(req.Msg.SlugA))
 	slugB := strings.ToLower(strings.TrimSpace(req.Msg.SlugB))
 	if slugA == "" || slugB == "" {
@@ -404,6 +409,10 @@ func (s *ShortsServer) ComparePoliticians(
 		return comparePoliticiansProto(row), nil
 	})
 	if err != nil {
+		if errors.Is(err, shortsstore.ErrCompareSamePolitician) {
+			return nil, connect.NewError(connect.CodeInvalidArgument,
+				fmt.Errorf("slug_a and slug_b must be different politicians"))
+		}
 		if isNoRows(err) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("politician not found"))
 		}
