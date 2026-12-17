@@ -44,6 +44,12 @@ export function conditionFromProto(
       return "director-trade";
     case AlertMonitorCondition.SUBSTANTIAL_HOLDER:
       return "substantial-holder";
+    case AlertMonitorCondition.CAPITAL_RAISING:
+      return "capital-raising";
+    case AlertMonitorCondition.GROSS_SHORT_SPIKE:
+      return "gross-short-spike";
+    case AlertMonitorCondition.CASH_RUNWAY_BELOW:
+      return "cash-runway-below";
     default:
       return "short-interest-above";
   }

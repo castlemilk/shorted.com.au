@@ -301,6 +301,12 @@ func alertMonitorConditionToStore(condition shortsv1alpha1.AlertMonitorCondition
 		return alertevents.ConditionDirectorTrade, nil
 	case shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER:
 		return alertevents.ConditionSubstantialHolder, nil
+	case shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_CAPITAL_RAISING:
+		return alertevents.ConditionCapitalRaising, nil
+	case shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_GROSS_SHORT_SPIKE:
+		return alertevents.ConditionGrossShortSpike, nil
+	case shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_CASH_RUNWAY_BELOW:
+		return alertevents.ConditionCashRunwayBelow, nil
 	default:
 		return "", fmt.Errorf("condition is required")
 	}
@@ -437,6 +443,12 @@ func alertMonitorConditionFromStore(condition string) shortsv1alpha1.AlertMonito
 		return shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_DIRECTOR_TRADE
 	case alertevents.ConditionSubstantialHolder:
 		return shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER
+	case alertevents.ConditionCapitalRaising:
+		return shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_CAPITAL_RAISING
+	case alertevents.ConditionGrossShortSpike:
+		return shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_GROSS_SHORT_SPIKE
+	case alertevents.ConditionCashRunwayBelow:
+		return shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_CASH_RUNWAY_BELOW
 	default:
 		return shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_UNSPECIFIED
 	}

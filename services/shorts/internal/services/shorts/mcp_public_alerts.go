@@ -254,8 +254,14 @@ func createRequestFromTool(in mcp.CreateAlertInput) (*shortsv1alpha1.CreateAlert
 		msg.Condition = shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_DIRECTOR_TRADE
 	case "substantial_holder":
 		msg.Condition = shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER
+	case "capital_raising":
+		msg.Condition = shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_CAPITAL_RAISING
+	case "gross_short_spike":
+		msg.Condition = shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_GROSS_SHORT_SPIKE
+	case "cash_runway_below":
+		msg.Condition = shortsv1alpha1.AlertMonitorCondition_ALERT_MONITOR_CONDITION_CASH_RUNWAY_BELOW
 	default:
-		return nil, errors.New("condition must be short_interest_above, short_interest_rises, new_top_ten_entry, director_trade or substantial_holder")
+		return nil, errors.New("condition must be short_interest_above, short_interest_rises, new_top_ten_entry, director_trade, substantial_holder, capital_raising, gross_short_spike or cash_runway_below")
 	}
 	switch in.Cadence {
 	case "daily":

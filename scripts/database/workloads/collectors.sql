@@ -23,7 +23,7 @@ BEGIN
   FOR item IN
     SELECT workload, op, unnest(string_to_array(relations,' ')) AS rel
     FROM (VALUES
-      ('alerts','SELECT','shorts company-metadata sync_status alert_monitors alert_events alert_email_suppressions alert_evaluator_state alert_evaluator_runs'),
+      ('alerts','SELECT','shorts company-metadata sync_status alert_monitors alert_events alert_email_suppressions alert_evaluator_state alert_evaluator_runs director_trades substantial_holder_notices asx_announcements asx_gross_short_sales appendix_cash_runway'),
       ('alerts','INSERT','alert_events alert_evaluator_state alert_evaluator_runs'),
       ('alerts','UPDATE','alert_events alert_evaluator_state alert_evaluator_runs'),
       ('alerts','DELETE','alert_evaluator_runs'),

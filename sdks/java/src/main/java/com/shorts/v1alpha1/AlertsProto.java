@@ -199,7 +199,7 @@ public final class AlertsProto extends com.google.protobuf.GeneratedFile {
       "_paused\030\007 \001(\010R\ralreadyPaused*y\n\021AlertMon" +
       "itorScope\022#\n\037ALERT_MONITOR_SCOPE_UNSPECI" +
       "FIED\020\000\022 \n\034ALERT_MONITOR_SCOPE_INDUSTRY\020\001" +
-      "\022\035\n\031ALERT_MONITOR_SCOPE_STOCK\020\002*\257\002\n\025Aler" +
+      "\022\035\n\031ALERT_MONITOR_SCOPE_STOCK\020\002*\272\003\n\025Aler" +
       "tMonitorCondition\022\'\n#ALERT_MONITOR_CONDI" +
       "TION_UNSPECIFIED\020\000\0220\n,ALERT_MONITOR_COND" +
       "ITION_SHORT_INTEREST_ABOVE\020\001\0220\n,ALERT_MO" +
@@ -207,45 +207,49 @@ public final class AlertsProto extends com.google.protobuf.GeneratedFile {
       "\n)ALERT_MONITOR_CONDITION_NEW_TOP_TEN_EN" +
       "TRY\020\003\022*\n&ALERT_MONITOR_CONDITION_DIRECTO" +
       "R_TRADE\020\004\022.\n*ALERT_MONITOR_CONDITION_SUB" +
-      "STANTIAL_HOLDER\020\005*\177\n\023AlertMonitorCadence" +
-      "\022%\n!ALERT_MONITOR_CADENCE_UNSPECIFIED\020\000\022" +
-      "\037\n\033ALERT_MONITOR_CADENCE_DAILY\020\001\022 \n\034ALER" +
-      "T_MONITOR_CADENCE_WEEKLY\020\002*|\n\022AlertMonit" +
-      "orStatus\022$\n ALERT_MONITOR_STATUS_UNSPECI" +
-      "FIED\020\000\022\037\n\033ALERT_MONITOR_STATUS_ACTIVE\020\001\022" +
-      "\037\n\033ALERT_MONITOR_STATUS_PAUSED\020\002*\245\002\n\023Ale" +
-      "rtDeliveryStatus\022%\n!ALERT_DELIVERY_STATU" +
-      "S_UNSPECIFIED\020\000\022!\n\035ALERT_DELIVERY_STATUS" +
-      "_PENDING\020\001\022\036\n\032ALERT_DELIVERY_STATUS_SENT" +
-      "\020\002\022 \n\034ALERT_DELIVERY_STATUS_FAILED\020\003\022,\n(" +
-      "ALERT_DELIVERY_STATUS_SKIPPED_UNENTITLED" +
-      "\020\004\022*\n&ALERT_DELIVERY_STATUS_SKIPPED_NO_E" +
-      "MAIL\020\005\022(\n$ALERT_DELIVERY_STATUS_SKIPPED_" +
-      "PAUSED\020\0062\347\005\n\rAlertsService\022s\n\022CreateAler" +
-      "tMonitor\022*.shorts.v1alpha1.CreateAlertMo" +
-      "nitorRequest\032+.shorts.v1alpha1.CreateAle" +
-      "rtMonitorResponse\"\004\200\265\030\002\022p\n\021ListAlertMoni" +
-      "tors\022).shorts.v1alpha1.ListAlertMonitors" +
-      "Request\032*.shorts.v1alpha1.ListAlertMonit" +
-      "orsResponse\"\004\200\265\030\002\022j\n\017ListAlertEvents\022\'.s" +
-      "horts.v1alpha1.ListAlertEventsRequest\032(." +
-      "shorts.v1alpha1.ListAlertEventsResponse\"" +
-      "\004\200\265\030\002\022\205\001\n\030UpdateAlertMonitorStatus\0220.sho" +
-      "rts.v1alpha1.UpdateAlertMonitorStatusReq" +
-      "uest\0321.shorts.v1alpha1.UpdateAlertMonito" +
-      "rStatusResponse\"\004\200\265\030\002\022s\n\022DeleteAlertMoni" +
-      "tor\022*.shorts.v1alpha1.DeleteAlertMonitor" +
-      "Request\032+.shorts.v1alpha1.DeleteAlertMon" +
-      "itorResponse\"\004\200\265\030\002\022\205\001\n\030PauseAlertMonitor" +
-      "ByToken\0220.shorts.v1alpha1.PauseAlertMoni" +
-      "torByTokenRequest\0321.shorts.v1alpha1.Paus" +
-      "eAlertMonitorByTokenResponse\"\004\200\265\030\001B\332\001\n\023c" +
-      "om.shorts.v1alpha1B\013AlertsProtoP\001ZYgithu" +
-      "b.com/castlemilk/shorted.com.au/services" +
-      "/gen/proto/go/shorts/v1alpha1;shortsv1al" +
-      "pha1\242\002\003SXX\252\002\017Shorts.V1alpha1\312\002\017Shorts\\V1" +
-      "alpha1\342\002\033Shorts\\V1alpha1\\GPBMetadata\352\002\020S" +
-      "horts::V1alpha1b\006proto3"
+      "STANTIAL_HOLDER\020\005\022+\n\'ALERT_MONITOR_CONDI" +
+      "TION_CAPITAL_RAISING\020\006\022-\n)ALERT_MONITOR_" +
+      "CONDITION_GROSS_SHORT_SPIKE\020\007\022-\n)ALERT_M" +
+      "ONITOR_CONDITION_CASH_RUNWAY_BELOW\020\010*\177\n\023" +
+      "AlertMonitorCadence\022%\n!ALERT_MONITOR_CAD" +
+      "ENCE_UNSPECIFIED\020\000\022\037\n\033ALERT_MONITOR_CADE" +
+      "NCE_DAILY\020\001\022 \n\034ALERT_MONITOR_CADENCE_WEE" +
+      "KLY\020\002*|\n\022AlertMonitorStatus\022$\n ALERT_MON" +
+      "ITOR_STATUS_UNSPECIFIED\020\000\022\037\n\033ALERT_MONIT" +
+      "OR_STATUS_ACTIVE\020\001\022\037\n\033ALERT_MONITOR_STAT" +
+      "US_PAUSED\020\002*\245\002\n\023AlertDeliveryStatus\022%\n!A" +
+      "LERT_DELIVERY_STATUS_UNSPECIFIED\020\000\022!\n\035AL" +
+      "ERT_DELIVERY_STATUS_PENDING\020\001\022\036\n\032ALERT_D" +
+      "ELIVERY_STATUS_SENT\020\002\022 \n\034ALERT_DELIVERY_" +
+      "STATUS_FAILED\020\003\022,\n(ALERT_DELIVERY_STATUS" +
+      "_SKIPPED_UNENTITLED\020\004\022*\n&ALERT_DELIVERY_" +
+      "STATUS_SKIPPED_NO_EMAIL\020\005\022(\n$ALERT_DELIV" +
+      "ERY_STATUS_SKIPPED_PAUSED\020\0062\347\005\n\rAlertsSe" +
+      "rvice\022s\n\022CreateAlertMonitor\022*.shorts.v1a" +
+      "lpha1.CreateAlertMonitorRequest\032+.shorts" +
+      ".v1alpha1.CreateAlertMonitorResponse\"\004\200\265" +
+      "\030\002\022p\n\021ListAlertMonitors\022).shorts.v1alpha" +
+      "1.ListAlertMonitorsRequest\032*.shorts.v1al" +
+      "pha1.ListAlertMonitorsResponse\"\004\200\265\030\002\022j\n\017" +
+      "ListAlertEvents\022\'.shorts.v1alpha1.ListAl" +
+      "ertEventsRequest\032(.shorts.v1alpha1.ListA" +
+      "lertEventsResponse\"\004\200\265\030\002\022\205\001\n\030UpdateAlert" +
+      "MonitorStatus\0220.shorts.v1alpha1.UpdateAl" +
+      "ertMonitorStatusRequest\0321.shorts.v1alpha" +
+      "1.UpdateAlertMonitorStatusResponse\"\004\200\265\030\002" +
+      "\022s\n\022DeleteAlertMonitor\022*.shorts.v1alpha1" +
+      ".DeleteAlertMonitorRequest\032+.shorts.v1al" +
+      "pha1.DeleteAlertMonitorResponse\"\004\200\265\030\002\022\205\001" +
+      "\n\030PauseAlertMonitorByToken\0220.shorts.v1al" +
+      "pha1.PauseAlertMonitorByTokenRequest\0321.s" +
+      "horts.v1alpha1.PauseAlertMonitorByTokenR" +
+      "esponse\"\004\200\265\030\001B\332\001\n\023com.shorts.v1alpha1B\013A" +
+      "lertsProtoP\001ZYgithub.com/castlemilk/shor" +
+      "ted.com.au/services/gen/proto/go/shorts/" +
+      "v1alpha1;shortsv1alpha1\242\002\003SXX\252\002\017Shorts.V" +
+      "1alpha1\312\002\017Shorts\\V1alpha1\342\002\033Shorts\\V1alp" +
+      "ha1\\GPBMetadata\352\002\020Shorts::V1alpha1b\006prot" +
+      "o3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,

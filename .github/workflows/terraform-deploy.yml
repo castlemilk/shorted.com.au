@@ -1193,6 +1193,13 @@ jobs:
             # stays above 000138 so PostgREST remains closed).
             run_psql_session -f /migrations/000173_grant_shorted_api_runtime_parliament_v2.up.sql
 
+            # 000174 expands alert_monitors_condition_check for Pro radar alerts
+            # (capital_raising, gross_short_spike, cash_runway_below) and grants
+            # least-privilege SELECT + RLS policies to shorted_job_alerts and
+            # shorted_job_alerts_replay on the five signal tables (lock-free
+            # replay; stays above 000138 so PostgREST remains closed).
+            run_psql_session -f /migrations/000174_radar_alert_conditions.up.sql
+
             # 000138 closes the Supabase Data API (PostgREST) on schema public.
             # It revokes everything PUBLIC, anon and authenticated hold on the
             # tables, views, materialized views, sequences and functions there,

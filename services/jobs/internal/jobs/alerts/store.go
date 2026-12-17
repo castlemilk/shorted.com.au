@@ -219,6 +219,124 @@ func (s store) loadSubstantialNotices(ctx context.Context, oldest, newest Date) 
 	return out, rows.Err()
 }
 
+// loadCapitalRaisings reads deterministically classified price-sensitive ASX capital
+// raising announcements inside [oldest, newest]. Uses the same classification rules as
+// GET /api/v1/capital-raisings and is served by idx_asx_ann_price_sens.
+func (s store) loadCapitalRaisings(ctx context.Context, oldest, newest Date) ([]CapitalRaisingFiling, error) {
+	rows, err := s.pool.Query(ctx, `
+		WITH matched AS (
+			SELECT
+				announcement_date,
+				UPPER(stock_code) AS stock_code,
+				COALESCE(headline, '') AS headline,
+				CASE
+					WHEN headline ~* '(share purchase plan|\mSPP\M)' THEN 'spp'
+					WHEN headline ~* '(entitlement offer|rights issue|\mANREO\M|\mARE[O0]\M|renounceable)' THEN 'entitlement_offer'
+					WHEN headline ~* '(proposed issue of securities|appendix\s*3b)' THEN 'appendix_3b'
+					WHEN headline ~* '(trading halt)' AND headline ~* '(capital\s+rais|placement|entitlement|equity\s+rais)' THEN 'trading_halt_raising'
+					WHEN headline ~* '(institutional placement|share placement|capital raising|equity raising|\mplacement\M)' THEN 'placement'
+					ELSE ''
+				END AS raising_type
+			FROM public.asx_announcements
+			WHERE is_price_sensitive = true
+			  AND announcement_date >= $1::date AND announcement_date <= $2::date
+			  AND headline ~* '(share purchase plan|\mSPP\M|entitlement offer|rights issue|renounceable|proposed issue of securities|appendix\s*3b|capital raising|equity raising|institutional placement|share placement|\mplacement\M)'
+		)
+		SELECT announcement_date, stock_code, raising_type, headline
+		  FROM matched
+		 WHERE raising_type <> ''
+		 ORDER BY announcement_date DESC, stock_code ASC`, string(oldest), string(newest))
+	if err != nil {
+		return nil, fmt.Errorf("read capital raisings: %w", err)
+	}
+	defer rows.Close()
+	var out []CapitalRaisingFiling
+	for rows.Next() {
+		var (
+			t time.Time
+			f CapitalRaisingFiling
+		)
+		if err := rows.Scan(&t, &f.Code, &f.RaisingType, &f.Headline); err != nil {
+			return nil, fmt.Errorf("scan capital raising: %w", err)
+		}
+		f.Date = dateOf(t)
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// loadGrossShortSales reads ASX T+1 Daily Gross Short Sales inside [oldest, newest].
+// Drops NULL and non-finite gross_short_pct so missing issued capital never triggers
+// or produces invalid JSON. Served by idx_asx_gross_short_sales_date_pct.
+func (s store) loadGrossShortSales(ctx context.Context, oldest, newest Date) ([]GrossShortSaleReading, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT report_date, UPPER(stock_code), gross_short_sales, gross_short_pct
+		  FROM public.asx_gross_short_sales
+		 WHERE report_date >= $1::date AND report_date <= $2::date
+		   AND gross_short_pct IS NOT NULL
+		   AND gross_short_pct = gross_short_pct
+		   AND abs(gross_short_pct) <> 'Infinity'::float8
+		 ORDER BY report_date DESC, gross_short_pct DESC, stock_code ASC`, string(oldest), string(newest))
+	if err != nil {
+		return nil, fmt.Errorf("read gross short sales: %w", err)
+	}
+	defer rows.Close()
+	var out []GrossShortSaleReading
+	for rows.Next() {
+		var (
+			t   time.Time
+			f   GrossShortSaleReading
+			pct float64
+		)
+		if err := rows.Scan(&t, &f.Code, &f.GrossShortShares, &pct); err != nil {
+			return nil, fmt.Errorf("scan gross short sale: %w", err)
+		}
+		f.Date = dateOf(t)
+		v := pct
+		f.GrossShortPct = &v
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// loadCashRunwayFilings reads ASX Appendix 4C/5B quarterly cash runway extractions
+// announced inside [oldest, newest]. Missing estimated_quarters_funding stays NULL
+// and never fires low-runway alerts.
+func (s store) loadCashRunwayFilings(ctx context.Context, oldest, newest Date) ([]CashRunwayFiling, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT announcement_date, UPPER(stock_code), COALESCE(form_type, ''),
+		       estimated_quarters_funding,
+		       COALESCE(is_cash_flow_positive, false),
+		       cash_and_equivalents_aud,
+		       COALESCE(currency, 'AUD')
+		  FROM public.appendix_cash_runway
+		 WHERE announcement_date >= $1::date AND announcement_date <= $2::date
+		   AND estimated_quarters_funding IS NOT NULL
+		   AND estimated_quarters_funding = estimated_quarters_funding
+		   AND abs(estimated_quarters_funding) <> 'Infinity'::float8
+		 ORDER BY announcement_date DESC, estimated_quarters_funding ASC, stock_code ASC`, string(oldest), string(newest))
+	if err != nil {
+		return nil, fmt.Errorf("read cash runway filings: %w", err)
+	}
+	defer rows.Close()
+	var out []CashRunwayFiling
+	for rows.Next() {
+		var (
+			t        time.Time
+			f        CashRunwayFiling
+			quarters float64
+		)
+		if err := rows.Scan(&t, &f.Code, &f.FormType, &quarters, &f.IsCashFlowPositive, &f.CashAndEquiv, &f.Currency); err != nil {
+			return nil, fmt.Errorf("scan cash runway filing: %w", err)
+		}
+		f.Date = dateOf(t)
+		v := quarters
+		f.EstimatedQuarters = &v
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
 // Postgres float8 accepts NaN and Infinity, and encoding/json refuses them. A single
 // such row would fail the whole commit, so both reads drop non-finite readings in SQL,
 // and a non-finite share count is read as NULL: unknown, not an error. stockDetailOf

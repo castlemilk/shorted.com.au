@@ -56,6 +56,12 @@ enum AlertMonitorCondition {
   ALERT_MONITOR_CONDITION_DIRECTOR_TRADE = 4;
   // Fires when an ASX Form 603/604/605 substantial holding notice is filed for the stock or industry.
   ALERT_MONITOR_CONDITION_SUBSTANTIAL_HOLDER = 5;
+  // Fires when a price-sensitive ASX capital raising / dilution announcement (placement, SPP, entitlement offer, Appendix 3B) is lodged.
+  ALERT_MONITOR_CONDITION_CAPITAL_RAISING = 6;
+  // Fires when ASX T+1 daily gross short sales (% of issued capital) reach or exceed the threshold.
+  ALERT_MONITOR_CONDITION_GROSS_SHORT_SPIKE = 7;
+  // Fires when an Appendix 4C or 5B quarterly filing reports estimated cash runway at or below the threshold (in quarters).
+  ALERT_MONITOR_CONDITION_CASH_RUNWAY_BELOW = 8;
 }
 
 // Alert delivery cadence.

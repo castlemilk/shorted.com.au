@@ -220,9 +220,11 @@ describe("GrossShortFlowExplorer", () => {
     expect(
       screen.getByRole("link", { name: /Weekly Portfolio Digest/i }),
     ).toHaveAttribute("href", "/portfolio");
-    expect(screen.getByRole("link", { name: /Pro Alerts/i })).toHaveAttribute(
+    expect(
+      screen.getByRole("link", { name: /Set T\+1 Short Alert/i }),
+    ).toHaveAttribute(
       "href",
-      "/pricing",
+      "/alerts?condition=gross-short-spike&threshold=1",
     );
   });
 });

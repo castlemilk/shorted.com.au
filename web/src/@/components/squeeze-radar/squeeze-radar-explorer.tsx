@@ -286,7 +286,7 @@ export function SqueezeRadarExplorer({
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       <Link
-                        href={`/alerts?stock=${encodeURIComponent(row.stockCode)}`}
+                        href={`/alerts?stock=${encodeURIComponent(row.stockCode)}&condition=gross-short-spike&threshold=1`}
                         prefetch={false}
                         className="font-mono text-[11px] text-primary hover:underline"
                       >
