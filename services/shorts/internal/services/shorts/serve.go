@@ -519,6 +519,13 @@ func (s *ShortsServer) Serve(ctx context.Context, logger *log.Logger, address st
 	// First-party monetisation funnel event ingest (funnel_events_http.go), internal secret only.
 	mux.HandleFunc(FunnelEventsPath, adminAuthMiddleware(s.FunnelEventsHandler()))
 
+	// Persisted weekly portfolio short-exposure digest subscriptions & admin dispatch state
+	// (portfolio_digest_http.go), internal secret only.
+	mux.HandleFunc(PortfolioDigestPath, adminAuthMiddleware(s.PortfolioDigestHandler()))
+	mux.HandleFunc(PortfolioDigestActivePath, adminAuthMiddleware(s.PortfolioDigestActiveHandler()))
+	mux.HandleFunc(PortfolioDigestMarkSentPath, adminAuthMiddleware(s.PortfolioDigestMarkSentHandler()))
+	mux.HandleFunc(PortfolioDigestUnsubscribePath, adminAuthMiddleware(s.PortfolioDigestUnsubscribeHandler()))
+
 	// Resend delivery feedback: a permanent bounce or a complaint marks the alert
 	// delivery and suppresses the address. Inert (503) until RESEND_WEBHOOK_SECRET is set.
 	mux.Handle(ResendWebhookPath, NewResendWebhookHandler(ResendWebhookConfig{

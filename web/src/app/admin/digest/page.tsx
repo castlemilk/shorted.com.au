@@ -10,6 +10,7 @@ import { getBroadcasts } from "~/app/actions/getBroadcasts";
 import { buildPulseDigest } from "~/@/lib/pulse/digest";
 import Container from "@/components/ui/container";
 import { DigestPreviewClient } from "./digest-preview-client";
+import { PortfolioDigestAdminPanel } from "./portfolio-digest-admin-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -97,6 +98,8 @@ export default async function AdminDigestPage({
           recentBroadcasts={broadcasts}
           initialBroadcastId={initialBroadcastId ?? null}
         />
+
+        <PortfolioDigestAdminPanel />
       </div>
     </Container>
   );

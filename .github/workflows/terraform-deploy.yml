@@ -1155,6 +1155,11 @@ jobs:
             # Form 603/604/605 substantial holder notices. Replay-safe catalog guard.
             run_psql_session -f /migrations/000165_smart_money_alert_conditions.up.sql
 
+            # 000166 adds persisted weekly portfolio short-exposure digest subscriptions and
+            # a PII-free Paprika ops audience view; stays above 000138 so the table is closed
+            # to the Supabase Data API.
+            run_psql_session -f /migrations/000166_portfolio_digest_subscriptions.up.sql
+
             # 000138 closes the Supabase Data API (PostgREST) on schema public.
             # It revokes everything PUBLIC, anon and authenticated hold on the
             # tables, views, materialized views, sequences and functions there,
