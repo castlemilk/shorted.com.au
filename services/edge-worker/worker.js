@@ -1654,29 +1654,261 @@ export function recordOriginError(request, env, options) {
   }
 }
 
-/**
- * Fetch an origin with failure instrumentation.
- *
- * Transparent: returns exactly what `fetch` returns and rethrows exactly what
- * `fetch` throws, so every existing caller's control flow (including the
- * retry-on-throw fallbacks) is unchanged. The only addition is that a failure
- * now leaves a trace.
- *
- * @param {Record<string, any>} env
- * @param {Request | null} request the CLIENT request, for dimensions
- * @param {string} originUrl the fully built origin URL
- * @param {RequestInit} init
- * @param {{originBase?: string, path?: string, retried?: boolean}} meta
- */
-async function fetchOrigin(env, request, originUrl, init, meta = {}) {
-  const origin = resolveOriginName(env, meta.originBase);
-  const started = Date.now();
+// --- Shorts VKE primary -> Cloud Run automatic failover --------------------
+//
+// When SHORTS_VKE_PRIMARY_ENABLED === "true" and SHORTS_API_PRIMARY_ORIGIN is
+// configured, Shorts API requests go to Omega VKE via Cloudflare Tunnel
+// (authenticated with a Cloudflare Access service token) and automatically fail
+// over to SHORTS_API_ORIGIN (Cloud Run, min_instances=0 standby) if the tunnel
+// or cluster is unreachable.
+//
+// Invariants:
+//   - Access service token headers are injected ONLY on the primary VKE origin
+//     and stripped from all inbound client headers.
+//   - Application-level errors (responses carrying X-Shorted-Build) NEVER fail
+//     over and NEVER trip the circuit breaker.
+//   - Non-idempotent mutations fail over ONLY on pre-dispatch tunnel/edge
+//     errors (530, 521, 522, 523) where the pod never saw the request, or when
+//     the circuit breaker is already open (routing attempt 1 directly to Cloud
+//     Run). They never retry after an ambiguous mid-flight timeout.
 
+export const SHORTS_VKE_BREAKER_THRESHOLD = 3;
+export const SHORTS_VKE_BREAKER_COOLDOWN_MS = 30_000;
+export const SHORTS_VKE_READ_TIMEOUT_MS = 5_000;
+export const SHORTS_VKE_MUTATION_TIMEOUT_MS = 15_000;
+export const SHORTS_VKE_FLAGGR_DEFAULT_KEY = "shorts-api-vke-primary";
+export const SHORTS_VKE_FLAGGR_DEFAULT_URL = "https://flaggr.dev";
+export const SHORTS_VKE_FLAGGR_TTL_MS = 15_000;
+export const SHORTS_VKE_FLAGGR_MAX_STALE_MS = 300_000;
+export const SHORTS_VKE_FLAGGR_TIMEOUT_MS = 300;
+
+const PRE_DISPATCH_TUNNEL_STATUSES = new Set([521, 522, 523, 530]);
+const IDEMPOTENT_INFRA_STATUSES = new Set([502, 503, 504, 521, 522, 523, 524, 530]);
+
+const shortsPrimaryBreaker = {
+  failures: 0,
+  openUntil: 0,
+};
+
+const shortsVkeFlagCache = {
+  hasValue: false,
+  value: false,
+  fetchedAt: 0,
+  inflight: null,
+};
+
+export function resetShortsPrimaryBreaker() {
+  shortsPrimaryBreaker.failures = 0;
+  shortsPrimaryBreaker.openUntil = 0;
+}
+
+export function resetShortsVkeFlagCache() {
+  shortsVkeFlagCache.hasValue = false;
+  shortsVkeFlagCache.value = false;
+  shortsVkeFlagCache.fetchedAt = 0;
+  shortsVkeFlagCache.inflight = null;
+}
+
+export function getShortsPrimaryBreakerState(now = Date.now()) {
+  return {
+    open: shortsPrimaryBreaker.openUntil > now,
+    failures: shortsPrimaryBreaker.failures,
+    openUntil: shortsPrimaryBreaker.openUntil,
+  };
+}
+
+function recordShortsPrimarySuccess() {
+  shortsPrimaryBreaker.failures = 0;
+  shortsPrimaryBreaker.openUntil = 0;
+}
+
+function recordShortsPrimaryFailure(now = Date.now()) {
+  shortsPrimaryBreaker.failures += 1;
+  if (shortsPrimaryBreaker.failures >= SHORTS_VKE_BREAKER_THRESHOLD) {
+    shortsPrimaryBreaker.openUntil = now + SHORTS_VKE_BREAKER_COOLDOWN_MS;
+  }
+}
+
+export function isShortsVkePrimaryConfigured(env) {
+  const e = env || {};
+  return typeof e.SHORTS_API_PRIMARY_ORIGIN === "string" &&
+    e.SHORTS_API_PRIMARY_ORIGIN.trim().length > 0;
+}
+
+export function isShortsVkePrimaryEnabled(env) {
+  const e = env || {};
+  return String(e.SHORTS_VKE_PRIMARY_ENABLED || "").toLowerCase() === "true" &&
+    isShortsVkePrimaryConfigured(e);
+}
+
+export function isShortsVkeFlaggrConfigured(env) {
+  const e = env || {};
+  return typeof e.FLAGGR_API_KEY === "string" &&
+    e.FLAGGR_API_KEY.trim().length > 0 &&
+    typeof e.FLAGGR_SERVICE_ID === "string" &&
+    e.FLAGGR_SERVICE_ID.trim().length > 0;
+}
+
+/**
+ * Resolve whether Omega VKE primary routing is active for this request.
+ *
+ * When Flaggr bindings (FLAGGR_API_KEY + FLAGGR_SERVICE_ID) are present,
+ * evaluates the boolean flag `shorts-api-vke-primary` (overridable via
+ * SHORTS_VKE_FLAGGR_KEY) using an in-isolate 15s TTL cache with single-flight
+ * coalescing and a tight 300ms timeout. Flipping the flag off in Flaggr shifts
+ * all edge isolates back to Cloud Run within 15s with no Terraform apply.
+ *
+ * Fail-safe: any Flaggr error or timeout falls back to the last known value
+ * (up to 5m stale) or the static SHORTS_VKE_PRIMARY_ENABLED binding.
+ */
+export async function resolveShortsVkePrimaryEnabled(env, request = null, now = Date.now()) {
+  if (!isShortsVkePrimaryConfigured(env)) return false;
+  const staticDefault = isShortsVkePrimaryEnabled(env);
+  if (!isShortsVkeFlaggrConfigured(env)) return staticDefault;
+
+  const ttlMs = Number(env.SHORTS_VKE_FLAGGR_TTL_MS) > 0
+    ? Number(env.SHORTS_VKE_FLAGGR_TTL_MS)
+    : SHORTS_VKE_FLAGGR_TTL_MS;
+
+  if (shortsVkeFlagCache.hasValue && (now - shortsVkeFlagCache.fetchedAt) < ttlMs) {
+    return shortsVkeFlagCache.value;
+  }
+
+  if (!shortsVkeFlagCache.inflight) {
+    const apiUrl = String(env.FLAGGR_API_URL || SHORTS_VKE_FLAGGR_DEFAULT_URL).trim().replace(/\/+$/, "");
+    const flagKey = String(env.SHORTS_VKE_FLAGGR_KEY || SHORTS_VKE_FLAGGR_DEFAULT_KEY).trim();
+    const environment = String(env.FLAGGR_ENVIRONMENT || "production").trim();
+    const timeoutMs = Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS) > 0
+      ? Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS)
+      : SHORTS_VKE_FLAGGR_TIMEOUT_MS;
+    const colo = (request && request.cf && typeof request.cf.colo === "string") ? request.cf.colo : "";
+
+    const body = JSON.stringify({
+      flagKey,
+      serviceId: env.FLAGGR_SERVICE_ID.trim(),
+      environment,
+      defaultValue: staticDefault,
+      context: colo ? { targetingKey: colo, colo } : { targetingKey: "edge-worker" },
+    });
+
+    shortsVkeFlagCache.inflight = (async () => {
+      try {
+        const resp = await fetch(`${apiUrl}/api/flags/evaluate`, {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${env.FLAGGR_API_KEY.trim()}`,
+            "Content-Type": "application/json",
+          },
+          body,
+          signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+            ? AbortSignal.timeout(timeoutMs)
+            : undefined,
+        });
+        if (!resp.ok) return null;
+        const data = await resp.json();
+        if (data && typeof data.value === "boolean") {
+          shortsVkeFlagCache.hasValue = true;
+          shortsVkeFlagCache.value = data.value;
+          shortsVkeFlagCache.fetchedAt = Date.now();
+          return data.value;
+        }
+        return null;
+      } catch (_) {
+        return null;
+      } finally {
+        shortsVkeFlagCache.inflight = null;
+      }
+    })();
+  }
+
+  const evaluated = await shortsVkeFlagCache.inflight;
+  if (typeof evaluated === "boolean") return evaluated;
+  if (shortsVkeFlagCache.hasValue && (Date.now() - shortsVkeFlagCache.fetchedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS) {
+    return shortsVkeFlagCache.value;
+  }
+  return staticDefault;
+}
+
+export function isShortsReadIdempotent(method, path) {
+  const m = String(method || "GET").toUpperCase();
+  if (m === "GET" || m === "HEAD" || m === "OPTIONS") return true;
+  if (m === "POST" && typeof path === "string" && isPublicReadEndpoint(path)) return true;
+  return false;
+}
+
+export function shouldFailoverShortsResponse(resp, isIdempotent) {
+  if (!resp) return false;
+  // App actually answered (even with a 5xx) — never mask app errors or trip
+  // the infrastructure breaker.
+  if (resp.headers && resp.headers.get("X-Shorted-Build")) return false;
+  if (PRE_DISPATCH_TUNNEL_STATUSES.has(resp.status)) return true;
+  if (isIdempotent && IDEMPOTENT_INFRA_STATUSES.has(resp.status)) return true;
+  return false;
+}
+
+export function shouldFailoverShortsError(err, isIdempotent) {
+  // Reads/idempotent RPCs safely fail over on any transport/timeout error.
+  // Mutations stay conservative on ambiguous mid-flight errors to avoid
+  // duplicate writes (the failure still advances the breaker so subsequent
+  // mutations route directly to Cloud Run).
+  return Boolean(isIdempotent && err);
+}
+
+function parseShortsPrimaryTimeoutMs(env, isIdempotent) {
+  const e = env || {};
+  const raw = isIdempotent
+    ? e.SHORTS_VKE_PRIMARY_TIMEOUT_MS
+    : (e.SHORTS_VKE_MUTATION_TIMEOUT_MS || e.SHORTS_VKE_PRIMARY_TIMEOUT_MS);
+  const parsed = Number(raw);
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  return isIdempotent ? SHORTS_VKE_READ_TIMEOUT_MS : SHORTS_VKE_MUTATION_TIMEOUT_MS;
+}
+
+function cloneFetchBody(body) {
+  if (body === undefined || body === null) return undefined;
+  if (body instanceof ArrayBuffer) return body.slice(0);
+  if (ArrayBuffer.isView(body)) {
+    return body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength);
+  }
+  return body;
+}
+
+function withOriginHeaders(resp, originTag, failoverReason = "") {
+  const out = new Response(resp.body, resp);
+  out.headers.set("X-Shorted-Origin", originTag);
+  if (failoverReason) {
+    out.headers.set("X-Shorted-Failover-Reason", failoverReason);
+  }
+  return out;
+}
+
+function recordOriginFailover(request, env, options) {
   try {
-    const response = await fetch(originUrl, init);
-    if (isOriginFailureStatus(response.status, origin)) {
+    const ctx = eventContext(request, options.path);
+    emitEdgeEvent({
+      type: "edge_origin_failover",
+      primary_origin: "shorts-vke",
+      fallback_origin: "shorts-cloudrun",
+      reason: options.reason || "unknown",
+      status: options.status || 0,
+      idempotent: Boolean(options.idempotent),
+      breaker_open: Boolean(options.breakerOpen),
+      duration_ms: Math.max(0, Math.round(options.durationMs || 0)),
+      ...ctx,
+      sample_rate: 1,
+    });
+  } catch (_) {
+    // Observability must never affect request handling.
+  }
+}
+
+async function fetchSingleOrigin(env, request, originName, targetUrl, init, meta = {}) {
+  const started = Date.now();
+  try {
+    const response = await fetch(targetUrl, init);
+    if (isOriginFailureStatus(response.status, originName)) {
       recordOriginError(request, env, {
-        origin,
+        origin: originName,
         status: response.status,
         path: meta.path,
         durationMs: Date.now() - started,
@@ -1686,7 +1918,7 @@ async function fetchOrigin(env, request, originUrl, init, meta = {}) {
     return response;
   } catch (err) {
     recordOriginError(request, env, {
-      origin,
+      origin: originName,
       status: 0,
       errorClass: classifyFetchError(err),
       path: meta.path,
@@ -1695,6 +1927,165 @@ async function fetchOrigin(env, request, originUrl, init, meta = {}) {
     });
     throw err;
   }
+}
+
+async function fetchShortsWithVkeFailover(env, request, fallbackUrl, init, meta = {}) {
+  const primaryBase = env.SHORTS_API_PRIMARY_ORIGIN.trim().replace(/\/+$/, "");
+  const fallbackBase = String(meta.originBase || env.SHORTS_API_ORIGIN || "").replace(/\/+$/, "");
+  const primaryUrl = fallbackBase && fallbackUrl.startsWith(fallbackBase)
+    ? primaryBase + fallbackUrl.slice(fallbackBase.length)
+    : `${primaryBase}${meta.path || ""}`;
+  const method = (init && init.method) || (request && request.method) || "GET";
+  const idempotent = isShortsReadIdempotent(method, meta.path || "");
+  const now = Date.now();
+
+  const buildFallbackInit = () => {
+    const headers = new Headers(init && init.headers ? init.headers : undefined);
+    // Defense-in-depth: never send VKE Access credentials to Cloud Run.
+    headers.delete("cf-access-client-id");
+    headers.delete("cf-access-client-secret");
+    const next = { ...init, headers };
+    delete next.signal;
+    if (init && init.body !== undefined) {
+      next.body = cloneFetchBody(init.body);
+    }
+    return next;
+  };
+
+  if (shortsPrimaryBreaker.openUntil > now) {
+    recordOriginFailover(request, env, {
+      path: meta.path,
+      reason: "circuit-open",
+      idempotent,
+      breakerOpen: true,
+      durationMs: 0,
+    });
+    const fbResp = await fetchSingleOrigin(env, request, "shorts", fallbackUrl, buildFallbackInit(), meta);
+    return withOriginHeaders(fbResp, "cloudrun-circuit-open", "circuit-open");
+  }
+
+  const primaryHeaders = new Headers(init && init.headers ? init.headers : undefined);
+  primaryHeaders.delete("cf-access-client-id");
+  primaryHeaders.delete("cf-access-client-secret");
+  if (env.VKE_ORIGIN_ACCESS_CLIENT_ID && env.VKE_ORIGIN_ACCESS_CLIENT_SECRET) {
+    primaryHeaders.set("CF-Access-Client-Id", env.VKE_ORIGIN_ACCESS_CLIENT_ID);
+    primaryHeaders.set("CF-Access-Client-Secret", env.VKE_ORIGIN_ACCESS_CLIENT_SECRET);
+  }
+  const timeoutMs = parseShortsPrimaryTimeoutMs(env, idempotent);
+  const primaryInit = {
+    ...init,
+    headers: primaryHeaders,
+    signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+      ? AbortSignal.timeout(timeoutMs)
+      : init.signal,
+  };
+  if (init && init.body !== undefined) {
+    primaryInit.body = cloneFetchBody(init.body);
+  }
+
+  const started = Date.now();
+  try {
+    const primaryResp = await fetch(primaryUrl, primaryInit);
+    if (!shouldFailoverShortsResponse(primaryResp, idempotent)) {
+      recordShortsPrimarySuccess();
+      if (isOriginFailureStatus(primaryResp.status, "shorts")) {
+        recordOriginError(request, env, {
+          origin: "shorts",
+          status: primaryResp.status,
+          path: meta.path,
+          durationMs: Date.now() - started,
+          retried: meta.retried,
+        });
+      }
+      return withOriginHeaders(primaryResp, "vke");
+    }
+
+    const reason = `status-${primaryResp.status}`;
+    recordShortsPrimaryFailure(Date.now());
+    recordOriginError(request, env, {
+      origin: "shorts-vke",
+      status: primaryResp.status,
+      path: meta.path,
+      durationMs: Date.now() - started,
+      retried: meta.retried,
+    });
+    recordOriginFailover(request, env, {
+      path: meta.path,
+      reason,
+      status: primaryResp.status,
+      idempotent,
+      breakerOpen: shortsPrimaryBreaker.openUntil > Date.now(),
+      durationMs: Date.now() - started,
+    });
+    try {
+      if (primaryResp.body && typeof primaryResp.body.cancel === "function") {
+        primaryResp.body.cancel().catch(() => {});
+      }
+    } catch (_) {}
+
+    const fbResp = await fetchSingleOrigin(
+      env,
+      request,
+      "shorts",
+      fallbackUrl,
+      buildFallbackInit(),
+      { ...meta, retried: true }
+    );
+    return withOriginHeaders(fbResp, "cloudrun-fallback", reason);
+  } catch (err) {
+    const errClass = classifyFetchError(err);
+    recordShortsPrimaryFailure(Date.now());
+    recordOriginError(request, env, {
+      origin: "shorts-vke",
+      status: 0,
+      errorClass: errClass,
+      path: meta.path,
+      durationMs: Date.now() - started,
+      retried: meta.retried,
+    });
+    if (!shouldFailoverShortsError(err, idempotent)) {
+      throw err;
+    }
+    recordOriginFailover(request, env, {
+      path: meta.path,
+      reason: errClass,
+      status: 0,
+      idempotent,
+      breakerOpen: shortsPrimaryBreaker.openUntil > Date.now(),
+      durationMs: Date.now() - started,
+    });
+    const fbResp = await fetchSingleOrigin(
+      env,
+      request,
+      "shorts",
+      fallbackUrl,
+      buildFallbackInit(),
+      { ...meta, retried: true }
+    );
+    return withOriginHeaders(fbResp, "cloudrun-fallback", errClass);
+  }
+}
+
+/**
+ * Fetch an origin with failure instrumentation and optional Shorts VKE -> Cloud
+ * Run automatic failover.
+ *
+ * Transparent: when Shorts VKE primary is not enabled, returns exactly what
+ * `fetch` returns and rethrows exactly what `fetch` throws, so every existing
+ * caller's control flow is unchanged.
+ *
+ * @param {Record<string, any>} env
+ * @param {Request | null} request the CLIENT request, for dimensions
+ * @param {string} originUrl the fully built origin URL
+ * @param {RequestInit} init
+ * @param {{originBase?: string, path?: string, retried?: boolean}} meta
+ */
+async function fetchOrigin(env, request, originUrl, init, meta = {}) {
+  const origin = resolveOriginName(env, meta.originBase);
+  if (origin === "shorts" && await resolveShortsVkePrimaryEnabled(env, request)) {
+    return fetchShortsWithVkeFailover(env, request, originUrl, init, meta);
+  }
+  return fetchSingleOrigin(env, request, origin, originUrl, init, meta);
 }
 
 // --- edge_upstream_latency -------------------------------------------------
@@ -3246,6 +3637,8 @@ export function filterRequestHeaders(headers) {
 
   const filtered = new Headers(headers);
   const strip = [
+    "cf-access-client-id",
+    "cf-access-client-secret",
     "cf-connecting-ip",
     "cf-ipcountry",
     "cf-ray",

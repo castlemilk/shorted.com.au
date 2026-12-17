@@ -1,0 +1,376 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import worker, {
+  SHORTS_VKE_BREAKER_THRESHOLD,
+  filterRequestHeaders,
+  getShortsPrimaryBreakerState,
+  isShortsReadIdempotent,
+  resetShortsPrimaryBreaker,
+  resetShortsVkeFlagCache,
+  shouldFailoverShortsError,
+  shouldFailoverShortsResponse,
+} from "./worker.js";
+
+const CLOUDRUN_ORIGIN = "https://shorts-cloudrun.test";
+const VKE_ORIGIN = "https://origin-vke.shorted.com.au";
+
+function vkeEnv(overrides = {}) {
+  return {
+    SHORTS_API_ORIGIN: CLOUDRUN_ORIGIN,
+    SHORTS_API_PRIMARY_ORIGIN: VKE_ORIGIN,
+    SHORTS_VKE_PRIMARY_ENABLED: "true",
+    VKE_ORIGIN_ACCESS_CLIENT_ID: "vke-id-123",
+    VKE_ORIGIN_ACCESS_CLIENT_SECRET: "vke-secret-456",
+    SHORTS_VKE_PRIMARY_TIMEOUT_MS: "200",
+    EDGE_ANALYTICS_SAMPLE_RATE: "0",
+    ...overrides,
+  };
+}
+
+function makeCtx() {
+  return { waitUntil() {} };
+}
+
+function withMockFetch(handler, fn) {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = handler;
+  resetShortsPrimaryBreaker();
+  resetShortsVkeFlagCache();
+  return Promise.resolve()
+    .then(fn)
+    .finally(() => {
+      globalThis.fetch = originalFetch;
+      resetShortsPrimaryBreaker();
+      resetShortsVkeFlagCache();
+    });
+}
+
+test("filterRequestHeaders strips spoofed CF-Access headers", () => {
+  const h = new Headers({
+    "CF-Access-Client-Id": "attacker-id",
+    "CF-Access-Client-Secret": "attacker-secret",
+    "Content-Type": "application/json",
+  });
+  const filtered = filterRequestHeaders(h);
+  assert.equal(filtered.get("cf-access-client-id"), null);
+  assert.equal(filtered.get("cf-access-client-secret"), null);
+  assert.equal(filtered.get("content-type"), "application/json");
+});
+
+test("isShortsReadIdempotent distinguishes public read RPCs and GETs from mutations", () => {
+  assert.equal(isShortsReadIdempotent("GET", "/health"), true);
+  assert.equal(isShortsReadIdempotent("HEAD", "/health"), true);
+  assert.equal(
+    isShortsReadIdempotent("POST", "/shorts.v1alpha1.ShortedStocksService/GetTopShorts"),
+    true,
+  );
+  assert.equal(
+    isShortsReadIdempotent("POST", "/shorts.v1alpha1.ShortedStocksService/CreateAlertMonitor"),
+    false,
+  );
+  assert.equal(isShortsReadIdempotent("POST", "/api/stripe/webhook"), false);
+});
+
+test("shouldFailoverShortsResponse never masks app errors carrying X-Shorted-Build", () => {
+  const app503 = new Response("db down", {
+    status: 503,
+    headers: { "X-Shorted-Build": "main-abc12345" },
+  });
+  assert.equal(shouldFailoverShortsResponse(app503, true), false);
+  assert.equal(shouldFailoverShortsResponse(app503, false), false);
+
+  const tunnel530 = new Response("tunnel unreachable", { status: 530 });
+  assert.equal(shouldFailoverShortsResponse(tunnel530, true), true);
+  assert.equal(shouldFailoverShortsResponse(tunnel530, false), true);
+
+  const gateway524 = new Response("origin timeout", { status: 524 });
+  assert.equal(shouldFailoverShortsResponse(gateway524, true), true);
+  assert.equal(shouldFailoverShortsResponse(gateway524, false), false);
+});
+
+test("shouldFailoverShortsError fails over reads only on transport errors", () => {
+  assert.equal(shouldFailoverShortsError(new TypeError("network failed"), true), true);
+  assert.equal(shouldFailoverShortsError(new TypeError("network failed"), false), false);
+});
+
+test("VKE primary serves healthy Shorts requests and injects Access headers only on VKE", async () => {
+  const calls = [];
+  await withMockFetch(async (url, init) => {
+    calls.push({
+      url: String(url),
+      id: init.headers.get("CF-Access-Client-Id"),
+      secret: init.headers.get("CF-Access-Client-Secret"),
+    });
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json", "X-Shorted-Build": "main-11111111" },
+    });
+  }, async () => {
+    const req = new Request("https://api.shorted.com.au/health", {
+      method: "GET",
+      headers: { "CF-Access-Client-Id": "spoofed" },
+    });
+    const resp = await worker.fetch(req, vkeEnv(), makeCtx());
+    assert.equal(resp.status, 200);
+    assert.equal(resp.headers.get("X-Shorted-Origin"), "vke");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, `${VKE_ORIGIN}/health`);
+    assert.equal(calls[0].id, "vke-id-123");
+    assert.equal(calls[0].secret, "vke-secret-456");
+  });
+});
+
+test("read RPC fails over seamlessly to Cloud Run on 530 tunnel error with replayed body and no Access headers", async () => {
+  const calls = [];
+  await withMockFetch(async (url, init) => {
+    const bodyText = init.body ? new TextDecoder().decode(init.body) : "";
+    calls.push({
+      url: String(url),
+      bodyText,
+      id: init.headers.get("CF-Access-Client-Id"),
+      secret: init.headers.get("CF-Access-Client-Secret"),
+    });
+    if (String(url).startsWith(VKE_ORIGIN)) {
+      return new Response("Cloudflare Tunnel error 1033", { status: 530 });
+    }
+    return new Response(JSON.stringify({ stocks: ["BHP"] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json", "X-Shorted-Build": "main-11111111" },
+    });
+  }, async () => {
+    const req = new Request(
+      "https://api.shorted.com.au/shorts.v1alpha1.ShortedStocksService/GetTopShorts",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer user-jwt", // bypass edge cache to hit origin
+        },
+        body: JSON.stringify({ period: "1M", limit: 10 }),
+      },
+    );
+    const resp = await worker.fetch(req, vkeEnv(), makeCtx());
+    assert.equal(resp.status, 200);
+    assert.equal(resp.headers.get("X-Shorted-Origin"), "cloudrun-fallback");
+    assert.equal(resp.headers.get("X-Shorted-Failover-Reason"), "status-530");
+    assert.deepEqual(await resp.json(), { stocks: ["BHP"] });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].url, `${VKE_ORIGIN}/shorts.v1alpha1.ShortedStocksService/GetTopShorts`);
+    assert.equal(calls[0].id, "vke-id-123");
+    assert.equal(calls[1].url, `${CLOUDRUN_ORIGIN}/shorts.v1alpha1.ShortedStocksService/GetTopShorts`);
+    assert.equal(calls[1].bodyText, JSON.stringify({ period: "1M", limit: 10 }));
+    assert.equal(calls[1].id, null, "Access client ID must never leak to Cloud Run");
+    assert.equal(calls[1].secret, null, "Access client secret must never leak to Cloud Run");
+  });
+});
+
+test("app-level 503 with X-Shorted-Build does not fail over or trip breaker", async () => {
+  const calls = [];
+  await withMockFetch(async (url) => {
+    calls.push(String(url));
+    return new Response("app overloaded", {
+      status: 503,
+      headers: { "X-Shorted-Build": "main-11111111" },
+    });
+  }, async () => {
+    const req = new Request("https://api.shorted.com.au/health", { method: "GET" });
+    const resp = await worker.fetch(req, vkeEnv(), makeCtx());
+    assert.equal(resp.status, 503);
+    assert.equal(resp.headers.get("X-Shorted-Origin"), "vke");
+    assert.equal(calls.length, 1);
+    assert.equal(getShortsPrimaryBreakerState().failures, 0);
+  });
+});
+
+test("mutation POST fails over on 530 pre-dispatch error but does not retry on 524 mid-flight timeout", async () => {
+  const calls = [];
+  await withMockFetch(async (url) => {
+    calls.push(String(url));
+    if (String(url).startsWith(VKE_ORIGIN)) {
+      return new Response("origin timed out", { status: 524 });
+    }
+    return new Response(JSON.stringify({ created: true }), { status: 200 });
+  }, async () => {
+    const req = new Request(
+      "https://api.shorted.com.au/shorts.v1alpha1.ShortedStocksService/CreateAlertMonitor",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer jwt" },
+        body: JSON.stringify({ stock: "CBA" }),
+      },
+    );
+    const resp = await worker.fetch(req, vkeEnv(), makeCtx());
+    assert.equal(resp.status, 524);
+    assert.equal(calls.length, 1, "mutation must not retry on ambiguous 524 timeout");
+  });
+
+  const calls530 = [];
+  await withMockFetch(async (url) => {
+    calls530.push(String(url));
+    if (String(url).startsWith(VKE_ORIGIN)) {
+      return new Response("tunnel down", { status: 530 });
+    }
+    return new Response(JSON.stringify({ created: true }), { status: 200 });
+  }, async () => {
+    const req = new Request(
+      "https://api.shorted.com.au/shorts.v1alpha1.ShortedStocksService/CreateAlertMonitor",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer jwt" },
+        body: JSON.stringify({ stock: "CBA" }),
+      },
+    );
+    const resp = await worker.fetch(req, vkeEnv(), makeCtx());
+    assert.equal(resp.status, 200);
+    assert.equal(resp.headers.get("X-Shorted-Origin"), "cloudrun-fallback");
+    assert.equal(calls530.length, 2);
+  });
+});
+
+test("circuit breaker opens after threshold failures and routes straight to Cloud Run without hitting VKE", async () => {
+  const calls = [];
+  await withMockFetch(async (url) => {
+    calls.push(String(url));
+    if (String(url).startsWith(VKE_ORIGIN)) {
+      return new Response("tunnel down", { status: 530 });
+    }
+    return new Response("ok", { status: 200 });
+  }, async () => {
+    for (let i = 0; i < SHORTS_VKE_BREAKER_THRESHOLD; i++) {
+      const resp = await worker.fetch(
+        new Request("https://api.shorted.com.au/health"),
+        vkeEnv(),
+        makeCtx(),
+      );
+      assert.equal(resp.status, 200);
+      assert.equal(resp.headers.get("X-Shorted-Origin"), "cloudrun-fallback");
+    }
+    assert.equal(getShortsPrimaryBreakerState().open, true);
+
+    calls.length = 0;
+    const resp = await worker.fetch(
+      new Request(
+        "https://api.shorted.com.au/shorts.v1alpha1.ShortedStocksService/CreateAlertMonitor",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer jwt" },
+          body: JSON.stringify({ stock: "CBA" }),
+        },
+      ),
+      vkeEnv(),
+      makeCtx(),
+    );
+    assert.equal(resp.status, 200);
+    assert.equal(resp.headers.get("X-Shorted-Origin"), "cloudrun-circuit-open");
+    assert.equal(resp.headers.get("X-Shorted-Failover-Reason"), "circuit-open");
+    assert.deepEqual(calls, [
+      `${CLOUDRUN_ORIGIN}/shorts.v1alpha1.ShortedStocksService/CreateAlertMonitor`,
+    ]);
+  });
+});
+
+test("when SHORTS_VKE_PRIMARY_ENABLED is false, requests go straight to Cloud Run", async () => {
+  const calls = [];
+  await withMockFetch(async (url, init) => {
+    calls.push({ url: String(url), id: init.headers.get("CF-Access-Client-Id") });
+    return new Response("ok", { status: 200 });
+  }, async () => {
+    const resp = await worker.fetch(
+      new Request("https://api.shorted.com.au/health"),
+      vkeEnv({ SHORTS_VKE_PRIMARY_ENABLED: "false" }),
+      makeCtx(),
+    );
+    assert.equal(resp.status, 200);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, `${CLOUDRUN_ORIGIN}/health`);
+    assert.equal(calls[0].id, null);
+  });
+});
+
+test("Flaggr flag true enables VKE primary dynamically and caches within TTL", async () => {
+  const flaggrCalls = [];
+  const originCalls = [];
+  await withMockFetch(async (url, init) => {
+    const u = String(url);
+    if (u === "https://flaggr.test/api/flags/evaluate") {
+      flaggrCalls.push({
+        auth: init.headers.Authorization || (init.headers.get && init.headers.get("Authorization")),
+        body: JSON.parse(init.body),
+      });
+      return new Response(JSON.stringify({ value: true, reason: "TARGETING_MATCH" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    originCalls.push(u);
+    return new Response("ok", { status: 200, headers: { "X-Shorted-Build": "main-11111111" } });
+  }, async () => {
+    const env = vkeEnv({
+      SHORTS_VKE_PRIMARY_ENABLED: "false",
+      FLAGGR_API_URL: "https://flaggr.test",
+      FLAGGR_API_KEY: "fgr_secret_token",
+      FLAGGR_SERVICE_ID: "svc-shorted",
+      FLAGGR_ENVIRONMENT: "production",
+    });
+
+    const resp1 = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, makeCtx());
+    const resp2 = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, makeCtx());
+    assert.equal(resp1.headers.get("X-Shorted-Origin"), "vke");
+    assert.equal(resp2.headers.get("X-Shorted-Origin"), "vke");
+    assert.equal(flaggrCalls.length, 1, "second call inside TTL must reuse in-isolate cache");
+    assert.equal(flaggrCalls[0].auth, "Bearer fgr_secret_token");
+    assert.equal(flaggrCalls[0].body.flagKey, "shorts-api-vke-primary");
+    assert.equal(flaggrCalls[0].body.serviceId, "svc-shorted");
+    assert.equal(flaggrCalls[0].body.environment, "production");
+    assert.equal(flaggrCalls[0].body.defaultValue, false);
+    assert.deepEqual(originCalls, [`${VKE_ORIGIN}/health`, `${VKE_ORIGIN}/health`]);
+  });
+});
+
+test("Flaggr flag false acts as instant kill switch routing back to Cloud Run", async () => {
+  const originCalls = [];
+  await withMockFetch(async (url) => {
+    const u = String(url);
+    if (u === "https://flaggr.test/api/flags/evaluate") {
+      return new Response(JSON.stringify({ value: false, reason: "STATIC" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    originCalls.push(u);
+    return new Response("ok", { status: 200 });
+  }, async () => {
+    const env = vkeEnv({
+      SHORTS_VKE_PRIMARY_ENABLED: "true",
+      FLAGGR_API_URL: "https://flaggr.test",
+      FLAGGR_API_KEY: "fgr_secret_token",
+      FLAGGR_SERVICE_ID: "svc-shorted",
+    });
+    const resp = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, makeCtx());
+    assert.equal(resp.status, 200);
+    assert.deepEqual(originCalls, [`${CLOUDRUN_ORIGIN}/health`]);
+  });
+});
+
+test("Flaggr outage fails safe to static SHORTS_VKE_PRIMARY_ENABLED default without failing request", async () => {
+  const originCalls = [];
+  await withMockFetch(async (url) => {
+    const u = String(url);
+    if (u === "https://flaggr.test/api/flags/evaluate") {
+      return new Response("flaggr unavailable", { status: 503 });
+    }
+    originCalls.push(u);
+    return new Response("ok", { status: 200 });
+  }, async () => {
+    const env = vkeEnv({
+      SHORTS_VKE_PRIMARY_ENABLED: "false",
+      FLAGGR_API_URL: "https://flaggr.test",
+      FLAGGR_API_KEY: "fgr_secret_token",
+      FLAGGR_SERVICE_ID: "svc-shorted",
+    });
+    const resp = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, makeCtx());
+    assert.equal(resp.status, 200);
+    assert.deepEqual(originCalls, [`${CLOUDRUN_ORIGIN}/health`]);
+  });
+});

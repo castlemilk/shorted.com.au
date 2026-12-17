@@ -394,7 +394,54 @@ resource "cloudflare_workers_script" "edge_cache" {
       type = "plain_text"
       name = "MARKET_DATA_ORIGIN"
       text = var.market_data_origin
-  }] : [])
+    }] : [], var.vke_api_tunnel_enabled ? [
+    {
+      type = "plain_text"
+      name = "SHORTS_API_PRIMARY_ORIGIN"
+      text = local.vke_api_origin_url
+    },
+    {
+      type = "plain_text"
+      name = "SHORTS_VKE_PRIMARY_ENABLED"
+      text = var.vke_api_primary_enabled ? "true" : "false"
+    },
+    {
+      type = "secret_text"
+      name = "VKE_ORIGIN_ACCESS_CLIENT_ID"
+      text = cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_id
+    },
+    {
+      type = "secret_text"
+      name = "VKE_ORIGIN_ACCESS_CLIENT_SECRET"
+      text = cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_secret
+    },
+    ] : [], (var.flaggr_api_key != "" && var.flaggr_service_id != "") ? [
+    {
+      type = "secret_text"
+      name = "FLAGGR_API_KEY"
+      text = var.flaggr_api_key
+    },
+    {
+      type = "plain_text"
+      name = "FLAGGR_SERVICE_ID"
+      text = var.flaggr_service_id
+    },
+    {
+      type = "plain_text"
+      name = "FLAGGR_ENVIRONMENT"
+      text = var.flaggr_environment
+    },
+    {
+      type = "plain_text"
+      name = "FLAGGR_API_URL"
+      text = var.flaggr_api_url
+    },
+    {
+      type = "plain_text"
+      name = "SHORTS_VKE_FLAGGR_KEY"
+      text = var.vke_api_flaggr_key
+    },
+  ] : [])
   main_module = "worker.js"
 }
 
@@ -505,7 +552,54 @@ resource "cloudflare_workers_script" "prewarm" {
       type = "plain_text"
       name = "MARKET_DATA_ORIGIN"
       text = var.market_data_origin
-  }] : [])
+    }] : [], var.vke_api_tunnel_enabled ? [
+    {
+      type = "plain_text"
+      name = "SHORTS_API_PRIMARY_ORIGIN"
+      text = local.vke_api_origin_url
+    },
+    {
+      type = "plain_text"
+      name = "SHORTS_VKE_PRIMARY_ENABLED"
+      text = var.vke_api_primary_enabled ? "true" : "false"
+    },
+    {
+      type = "secret_text"
+      name = "VKE_ORIGIN_ACCESS_CLIENT_ID"
+      text = cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_id
+    },
+    {
+      type = "secret_text"
+      name = "VKE_ORIGIN_ACCESS_CLIENT_SECRET"
+      text = cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_secret
+    },
+    ] : [], (var.flaggr_api_key != "" && var.flaggr_service_id != "") ? [
+    {
+      type = "secret_text"
+      name = "FLAGGR_API_KEY"
+      text = var.flaggr_api_key
+    },
+    {
+      type = "plain_text"
+      name = "FLAGGR_SERVICE_ID"
+      text = var.flaggr_service_id
+    },
+    {
+      type = "plain_text"
+      name = "FLAGGR_ENVIRONMENT"
+      text = var.flaggr_environment
+    },
+    {
+      type = "plain_text"
+      name = "FLAGGR_API_URL"
+      text = var.flaggr_api_url
+    },
+    {
+      type = "plain_text"
+      name = "SHORTS_VKE_FLAGGR_KEY"
+      text = var.vke_api_flaggr_key
+    },
+  ] : [])
   main_module = "worker.js"
 }
 

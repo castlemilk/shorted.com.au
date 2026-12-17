@@ -276,3 +276,9 @@ variable "notification_channel_ids" {
   type        = list(string)
   default     = []
 }
+
+variable "vke_wif_project_number" {
+  description = "GCP project number for Omega VKE Workload Identity Federation trust (empty disables the binding). Grants system:serviceaccount:shorted-jobs:wif-shorts-api keyless impersonation of the shorts SA."
+  type        = string
+  default     = ""
+}

@@ -1,0 +1,43 @@
+{{- $wi := .Values.workloadIdentity -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $wi.serviceAccountName }}
+  labels:
+    {{- include "shorted-api.labels" . | nindent 4 }}
+    app.kubernetes.io/name: shorts-api
+  annotations:
+    shorted.com.au/google-service-account: {{ $wi.gcpServiceAccount }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $wi.serviceAccountName }}
+  labels:
+    {{- include "shorted-api.labels" . | nindent 4 }}
+    app.kubernetes.io/name: shorts-api
+data:
+  {{ $wi.credentialConfigFile }}: |
+    {
+      "type": "external_account",
+      "audience": {{ include "shorted-api.wifAudience" $wi | quote }},
+      "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
+      "token_url": "https://sts.googleapis.com/v1/token",
+      "service_account_impersonation_url": "https://iamcredentials.googleapis.com/projects/-/serviceAccounts/{{ $wi.gcpServiceAccount }}:generateAccessToken",
+      "credential_source": {
+        "file": "{{ $wi.tokenMountPath }}/{{ $wi.tokenFile }}",
+        "format": { "type": "text" }
+      }
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shorts-api-supabase-ca
+  labels:
+    {{- include "shorted-api.labels" . | nindent 4 }}
+    app.kubernetes.io/name: shorts-api
+data:
+  shorted-supabase-root.crt: |
+{{ .Files.Get "files/shorted-supabase-root.crt" | indent 4 }}

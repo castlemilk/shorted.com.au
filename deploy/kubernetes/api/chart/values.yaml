@@ -1,0 +1,129 @@
+# shorted-api — Shorted Go API + Cloudflare Tunnel on Omega VKE.
+#
+# Mirrors module.shorts_api in terraform/environments/prod/main.tf so Omega VKE
+# serves primary traffic over a Cloudflare Access-gated tunnel while Cloud Run
+# stays deployed at min_instances = 0 as automatic $0/mo idle failover.
+#
+# Image tag is bumped automatically by CI (.github/workflows/terraform-deploy.yml,
+# `bump-vke-jobs-image`) on the `deploy/vke-jobs` branch after terraform-apply.
+
+images:
+  api:
+    repository: australia-southeast2-docker.pkg.dev/rosy-clover-477102-t5/shorted/shorts
+    tag: main-2beade7c
+  cloudflared:
+    repository: cloudflare/cloudflared
+    tag: "2026.7.1@sha256:188bb03589a32affed3cf4d0590565ffe67b78866e6b5582574afab2b705bafe"
+
+imagePullPolicy: IfNotPresent
+
+imagePullSecrets:
+  - name: shorted-gar
+
+# Kubernetes Secret holding GSM secrets synced by deploy/kubernetes/api/scripts/sync-secrets.sh.
+secretEnv:
+  secretName: shorted-api-env
+
+# Google Workload Identity Federation (reuses vke-omega/omega in shorted-jobs namespace).
+workloadIdentity:
+  projectNumber: "334313144667" # rosy-clover-477102-t5
+  pool: vke-omega
+  provider: omega
+  gcpServiceAccount: shorts@rosy-clover-477102-t5.iam.gserviceaccount.com
+  serviceAccountName: wif-shorts-api
+  credentialConfigMountPath: /var/run/secrets/google/workload-identity
+  credentialConfigFile: credential-configuration.json
+  tokenMountPath: /var/run/secrets/google/tokens
+  tokenFile: token
+  tokenExpirationSeconds: 3600
+
+api:
+  replicas: 2
+  port: 9091
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 4
+    targetCPUUtilizationPercentage: 70
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+    limits:
+      cpu: "1"
+      memory: 768Mi
+  env:
+    ENVIRONMENT: production
+    GOMEMLIMIT: 600MiB
+    GCP_PROJECT_ID: rosy-clover-477102-t5
+    CRAWL_DELTA_TTL_HOURS: "24"
+    JOBS_GCP_PROJECT: rosy-clover-477102-t5
+    JOBS_RUN_REGION: australia-southeast2
+    JOBS_RUN_REGIONS: australia-southeast2,us-central1
+    JOBS_SCHEDULER_REGION: australia-southeast1
+    HOUSING_INGEST_RUN_SERVICE: projects/rosy-clover-477102-t5/locations/australia-southeast2/services/housing-ingest
+    TELESIS_ORG_ID: 2571efb1-144c-4ec4-9757-30cdc23c920f
+    TELESIS_SERVICE_ID: 2d6332a1-f560-4a54-9032-4ef174cd0256
+    SHORTS_DATA_BUCKET: shorted-short-selling-data-prod
+    APP_STORE_POSTGRES_ADDRESS: aws-0-ap-southeast-2.pooler.supabase.com:6543
+    APP_STORE_POSTGRES_DATABASE: postgres
+    APP_STORE_POSTGRES_USERNAME: shorted_api_runtime.xivfykscsdagwsreyqgf
+    SHORTS_DB_MAX_CONNS: "8"
+    SHORTS_DB_MIN_CONNS: "0"
+    PGSSLMODE: verify-full
+    PGSSLROOTCERT: /etc/shorted/db-ca/shorted-supabase-root.crt
+    ALGOLIA_INDEX: stocks
+    RESEND_TO: support@shorted.com.au
+    RESEND_FROM: "Shorted <support@shorted.com.au>"
+    BROADCAST_FROM: "Shorted <updates@shorted.com.au>"
+    BROADCAST_REPLY_TO: support@shorted.com.au
+    PUBLIC_SITE_URL: https://shorted.com.au
+    REVALIDATION_URL: https://shorted.com.au/api/revalidate
+    OTEL_EXPORTER_OTLP_ENDPOINT: https://otlp-gateway-prod-au-southeast-1.grafana.net/otlp
+    OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+    OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: https://origin-vke.telesis.dev/v1/metrics
+    OTEL_EXPORTER_OTLP_METRICS_PROTOCOL: http/protobuf
+    OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE: cumulative
+    RATE_LIMIT_ENABLED: "true"
+    STRATEGY_PUBLIC_SIGNALS_LIMIT: "10"
+    STRATEGY_SOURCE: snapshot
+    RATE_LIMIT_SSR_BYPASS_USER_AGENT: shorted-web-ssr
+    RATE_LIMIT_SSR_BYPASS_HEADER_NAME: x-shorted-ssr-bypass
+    INTERNAL_TIER_USER_IDS: svc-paid-probe,JhKP8T9HoITH07eNBs4BOidsszP2
+    INTERNAL_TIER: enterprise
+  # Maps container env var -> key in Secret Manager / shorted-api-env K8s Secret.
+  secretEnv:
+    APP_STORE_POSTGRES_PASSWORD: shorts-api-db-password
+    ALGOLIA_APP_ID: ALGOLIA_APP_ID
+    ALGOLIA_SEARCH_KEY: ALGOLIA_SEARCH_KEY
+    ALGOLIA_ADMIN_KEY: ALGOLIA_ADMIN_KEY
+    OPENAI_API_KEY: OPENAI_API_KEY
+    RESEND_API_KEY: RESEND_API_KEY
+    UNSUBSCRIBE_SECRET: UNSUBSCRIBE_SECRET
+    INTERNAL_SERVICE_SECRET: INTERNAL_SERVICE_SECRET
+    NEWS_PUBLISH_TOKEN: NEWS_PUBLISH_TOKEN
+    REVALIDATION_SECRET: REVALIDATION_SECRET
+    TOKEN_SECRET: TOKEN_SECRET
+    OTEL_EXPORTER_OTLP_HEADERS: OTEL_EXPORTER_OTLP_HEADERS
+    OTEL_EXPORTER_OTLP_METRICS_HEADERS: TELESIS_OTLP_METRICS_HEADERS
+    TELESIS_API_TOKEN: TELESIS_API_TOKEN
+    BRANDBRAIN_HOUSING_GRANT_TOKEN: brandbrain-housing-grant-token
+    BRANDBRAIN_FLEET_OPS_TOKEN: brandbrain-fleet-ops-token
+    RATE_LIMIT_SSR_BYPASS_SECRET: SSR_BYPASS_SECRET
+  # Optional secrets: bound with optional: true so pods still start if unprovisioned.
+  optionalSecretEnv:
+    RESEND_WEBHOOK_SECRET: RESEND_WEBHOOK_SECRET
+
+cloudflared:
+  enabled: true
+  replicas: 2
+  tunnelTokenSecretName: shorted-cloudflared-tunnel
+  tunnelTokenSecretKey: TUNNEL_TOKEN
+  metricsPort: 2000
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi

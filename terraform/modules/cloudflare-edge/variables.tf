@@ -896,3 +896,58 @@ variable "browser_smoke_verifier" {
     error_message = "Supply a lowercase SHA-256 fingerprint and a positive Unix expiry."
   }
 }
+
+variable "vke_api_tunnel_enabled" {
+  description = "Provision the Cloudflare Tunnel, proxied origin-vke DNS record, and Access service token for Omega VKE shorts-api."
+  type        = bool
+  default     = false
+}
+
+variable "vke_api_primary_enabled" {
+  description = "Route api.shorted.com.au primarily to Omega VKE via Cloudflare Tunnel, with automatic failover to Cloud Run (SHORTS_API_ORIGIN) on tunnel/cluster failure. Requires vke_api_tunnel_enabled = true."
+  type        = bool
+  default     = false
+}
+
+variable "vke_api_origin_hostname" {
+  description = "Access-protected origin hostname routed through the Omega VKE Cloudflare Tunnel."
+  type        = string
+  default     = "origin-vke.shorted.com.au"
+}
+
+variable "vke_api_service_url" {
+  description = "In-cluster HTTP Service URL targeted by the Cloudflare Tunnel ingress rule."
+  type        = string
+  default     = "http://shorts-api.shorted-jobs.svc.cluster.local:9091"
+}
+
+variable "flaggr_api_key" {
+  description = "Optional Flaggr project API token (fgr_...) for runtime evaluation of vke_api_flaggr_key in the edge Worker. Empty disables dynamic Flaggr lookup."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "flaggr_service_id" {
+  description = "Optional Flaggr service ID for runtime feature flag evaluation in the edge Worker."
+  type        = string
+  default     = ""
+}
+
+variable "flaggr_environment" {
+  description = "Flaggr environment name passed during edge flag evaluation."
+  type        = string
+  default     = "production"
+}
+
+variable "flaggr_api_url" {
+  description = "Flaggr API base URL."
+  type        = string
+  default     = "https://flaggr.dev"
+}
+
+variable "vke_api_flaggr_key" {
+  description = "Boolean Flaggr flag key controlling Omega VKE primary routing for api.shorted.com.au (toggle off in Flaggr to shift back to Cloud Run within 15s)."
+  type        = string
+  default     = "shorts-api-vke-primary"
+}

@@ -1271,7 +1271,8 @@ func (s *ShortsServer) Serve(ctx context.Context, logger *log.Logger, address st
 	// served over prior knowledge pass through the same wrapper.
 	//
 	srv := &http.Server{
-		Addr: address,
+		Addr:        address,
+		IdleTimeout: ServerIdleTimeout,
 		// Use h2c so we can serve HTTP/2 without TLS.
 		//
 		// Deprecated in favour of http.Server.Protocols + SetUnencryptedHTTP2, but
