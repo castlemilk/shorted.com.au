@@ -383,7 +383,10 @@ describe("politician surface copy", () => {
     // via SHORT_INTEREST_SECTIONS because it is a client island and cannot
     // import compliance.tsx; its host page renders ShortInterestCaveat,
     // SourceLine and CaveatNote (checked below).
-    expect(FILES.length).toBe(54);
+    // 54 -> 55: `profile/parliamentary-appointments.tsx`, the server section on
+    // /politicians/[slug] rendering verbatim APH Parliamentary Handbook ministry,
+    // shadow ministry, and committee appointments (CC BY-NC-ND 4.0 facts only).
+    expect(FILES.length).toBe(55);
     expect(RENDERING_SURFACES.length).toBe(10);
   });
 
