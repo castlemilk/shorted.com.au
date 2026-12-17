@@ -133,11 +133,12 @@ func TestOfflineSyntheticVolumePreservesReplacedLedgerIdentity(t *testing.T) {
 	if err := h.recordHarnessLedgerFiles(); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(absolute); err != nil {
+	foreign := []byte("foreign replacement with a new inode")
+	replacement := absolute + ".replacement"
+	if err := os.WriteFile(replacement, foreign, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	foreign := []byte("foreign replacement with a new inode")
-	if err := os.WriteFile(absolute, foreign, 0o600); err != nil {
+	if err := os.Rename(replacement, absolute); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.cleanupLedgerFiles(); err == nil {
