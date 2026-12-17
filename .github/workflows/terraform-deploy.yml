@@ -1700,24 +1700,17 @@ jobs:
         if: ${{ success() && steps.release-check.outputs.promote == 'true' }}
         id: resolve-urls
         env:
-          TERRAFORM_SHORTS_URL: ${{ needs.terraform-apply.outputs.shorts-url }}
           TERRAFORM_MARKET_DATA_URL: ${{ needs.terraform-apply.outputs.market-data-url }}
         run: |
-          # Use terraform output if available, otherwise query from gcloud
-          SHORTS_URL="$TERRAFORM_SHORTS_URL"
-          if [ -z "$SHORTS_URL" ]; then
-            echo "⚠️ Terraform output unavailable, querying gcloud for shorts URL..."
-            SHORTS_URL=$(gcloud run services describe shorts \
-              --region ${{ env.GCP_REGION }} \
-              --project "$GCP_PROJECT_ID" \
-              --format 'value(status.url)' 2>/dev/null || echo "")
-          fi
-
-          if [ -z "$SHORTS_URL" ]; then
-            echo "❌ Could not resolve Shorts API URL from terraform or gcloud"
-            exit 1
-          fi
-
+          # Route Vercel SSR and public web requests through the Cloudflare Edge
+          # Worker (api.shorted.com.au) rather than the raw Cloud Run URL:
+          #   - First-party SSR sends X-Shorted-Ssr-Bypass + shorted-web-ssr UA
+          #     (exempt from SBFM & zone rate limits).
+          #   - Edge caches hot public reads in PoP Cache API + KV.
+          #   - Worker routes misses to Omega VKE primary (shorts-api, ~80-110ms)
+          #     behind Flaggr `shorts-api-vke-primary` with automatic failover to
+          #     Cloud Run standby (min_instances=0, $0/mo idle).
+          SHORTS_URL="https://api.shorted.com.au"
           echo "✅ Shorts API URL: $SHORTS_URL"
           echo "shorts_url=$SHORTS_URL" >> $GITHUB_OUTPUT
 
