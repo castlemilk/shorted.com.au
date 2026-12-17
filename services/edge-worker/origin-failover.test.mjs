@@ -793,3 +793,48 @@ test("pre-dispatch tunnel 530 on /mcp/admin still fails over to Cloud Run and ad
     assert.equal(getShortsPrimaryBreakerState().failures, 1);
   });
 });
+
+test("local snapshot evaluations flush batched counts to POST /api/sdk/v1/evaluations via ctx.waitUntil", async () => {
+  const env = vkeEnv({
+    SHORTS_VKE_PRIMARY_ENABLED: "true",
+    FLAGGR_API_KEY: "fgr_sdk_test",
+    FLAGGR_SERVICE_ID: "service-1792895635757",
+    SHORTS_VKE_FLAGGR_EVAL_FLUSH_THRESHOLD: "3",
+  });
+  const bgTasks = [];
+  const ctx = { waitUntil(p) { bgTasks.push(p); } };
+  const evalBatches = [];
+
+  await withMockFetch(async (url, init) => {
+    const s = String(url);
+    if (s.includes("/api/sdk/v1/flags")) {
+      return new Response(JSON.stringify({
+        version: "1",
+        flags: [{
+          key: "shorts-api-vke-primary",
+          type: "boolean",
+          enabled: true,
+          defaultValue: false,
+          variants: [],
+          targeting: [],
+          overrides: [{ name: "owner", identifiers: ["ben-canary"], value: true, priority: 10 }],
+        }],
+      }), { status: 200 });
+    }
+    if (s.includes("/api/sdk/v1/evaluations")) {
+      evalBatches.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ accepted: 2, rejected: 0, totalEvaluations: 3 }), { status: 202 });
+    }
+    return new Response("OK", { status: 200, headers: { "X-Shorted-Build": "ok-1" } });
+  }, async () => {
+    await worker.fetch(new Request("https://api.shorted.com.au/health", { headers: { "X-Shorted-Vke-Target": "ben-canary" } }), env, ctx);
+    await worker.fetch(new Request("https://api.shorted.com.au/health", { headers: { "X-Shorted-Vke-Target": "ben-canary" } }), env, ctx);
+    assert.equal(evalBatches.length, 0, "should buffer below threshold");
+    await worker.fetch(new Request("https://api.shorted.com.au/health", { headers: { "X-Shorted-Vke-Target": "other-user" } }), env, ctx);
+    await Promise.all(bgTasks);
+    assert.equal(evalBatches.length, 1, "should flush batched summaries once threshold is reached");
+    assert.equal(evalBatches[0].serviceId, "service-1792895635757");
+    const byVariant = Object.fromEntries(evalBatches[0].summaries.map((s) => [s.variant, s.count]));
+    assert.deepEqual(byVariant, { true: 2, false: 1 });
+  });
+});
