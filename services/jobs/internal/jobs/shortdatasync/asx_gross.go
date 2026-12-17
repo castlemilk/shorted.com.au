@@ -38,6 +38,10 @@ const (
 // not carry a parseable report date in its header.
 var ErrMissingASXReportDate = errors.New("asx gross short sales: missing report date header")
 
+// ErrASXGrossShortSalesBlocked is returned when the upstream endpoint serves an
+// HTML/WAF anti-bot interstitial instead of the plain-text shortsell.txt report.
+var ErrASXGrossShortSalesBlocked = errors.New("asx gross short sales: upstream returned HTML/anti-bot interstitial instead of plain-text report")
+
 // ASXGrossShortSaleRow represents one deduplicated (report_date, stock_code,
 // product_class) record from the official ASX T+1 Daily Gross Short Sales
 // report.
@@ -207,6 +211,10 @@ func FetchASXGrossShortSales(ctx context.Context, client *http.Client, url strin
 	}
 	if len(body) > asxGrossMaxResponseSize {
 		return time.Time{}, nil, fmt.Errorf("asx gross short sales: response exceeded %d bytes", asxGrossMaxResponseSize)
+	}
+	trimmed := strings.ToLower(strings.TrimSpace(string(body[:min(len(body), 512)])))
+	if strings.HasPrefix(trimmed, "<html") || strings.HasPrefix(trimmed, "<!doctype html") || strings.Contains(trimmed, "_incapsula_resource") {
+		return time.Time{}, nil, ErrASXGrossShortSalesBlocked
 	}
 
 	reportDate, rows, err := ParseASXGrossShortSales(strings.NewReader(string(body)))
