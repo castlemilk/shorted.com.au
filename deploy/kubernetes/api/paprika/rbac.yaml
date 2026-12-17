@@ -1,0 +1,27 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: paprika-shorted-api-hpa
+  namespace: shorted-jobs
+  labels:
+    app.kubernetes.io/part-of: shorted
+rules:
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: paprika-shorted-api-hpa
+  namespace: shorted-jobs
+  labels:
+    app.kubernetes.io/part-of: shorted
+subjects:
+  - kind: ServiceAccount
+    name: paprika-e2e-controller-manager
+    namespace: paprika-e2e
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: paprika-shorted-api-hpa

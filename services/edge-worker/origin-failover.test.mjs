@@ -474,3 +474,29 @@ test("extractShortsVkeFlaggrContext handles malformed bearer tokens safely", () 
   );
   assert.equal(ctx.targetingKey, "edge-worker");
 });
+
+test("VKE origin responses strip Cloudflare Access CF_Authorization cookie while preserving app cookies", async () => {
+  const env = vkeEnv();
+  await withMockFetch(async () => {
+    const headers = new Headers({
+      "Content-Type": "text/plain",
+      "X-Shorted-Build": "vke-abc123",
+    });
+    headers.append(
+      "Set-Cookie",
+      "CF_Authorization=eyJhbGciOiJSUzI1NiJ9.internal; Path=/; Secure; HttpOnly",
+    );
+    headers.append("Set-Cookie", "shorted_pref=dark; Path=/; Secure");
+    return new Response("OK", { status: 200, headers });
+  }, async () => {
+    const resp = await worker.fetch(
+      new Request("https://api.shorted.com.au/health"),
+      env,
+      makeCtx(),
+    );
+    assert.equal(resp.status, 200);
+    assert.equal(resp.headers.get("X-Shorted-Origin"), "vke");
+    const cookies = resp.headers.getSetCookie();
+    assert.deepEqual(cookies, ["shorted_pref=dark; Path=/; Secure"]);
+  });
+});
