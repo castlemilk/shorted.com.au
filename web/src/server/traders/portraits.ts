@@ -3,6 +3,7 @@ export interface InvestorPortrait {
   image: string;
   year: number;
   credit: string;
+  creatorType: "Person" | "Organization";
   creditUrl: string;
   source: string;
   license: string;
@@ -15,6 +16,7 @@ export const portraits: Readonly<Record<string, InvestorPortrait | undefined>> =
       image: "/images/investors/andrew-forrest.webp",
       year: 2025,
       credit: "Xuthoria",
+      creatorType: "Person",
       creditUrl: "https://commons.wikimedia.org/wiki/User:Xuthoria",
       source:
         "https://commons.wikimedia.org/wiki/File:NYCW_2025_-_Andrew_Forrest_02_(cropped).jpg",
@@ -25,6 +27,7 @@ export const portraits: Readonly<Record<string, InvestorPortrait | undefined>> =
       image: "/images/investors/ruslan-kogan.webp",
       year: 2010,
       credit: "Kogan Technologies",
+      creatorType: "Organization",
       creditUrl: "https://www.flickr.com/photos/kogantech/4753161831/",
       source:
         "https://commons.wikimedia.org/wiki/File:Ruslan_Kogan_Founder_and_CEO_Kogan_Technologies.jpg",
@@ -35,6 +38,7 @@ export const portraits: Readonly<Record<string, InvestorPortrait | undefined>> =
       image: "/images/investors/mike-cannon-brookes.webp",
       year: 2018,
       credit: "Atlassian",
+      creatorType: "Organization",
       creditUrl: "https://www.atlassian.com/",
       source:
         "https://commons.wikimedia.org/wiki/File:Mike_Cannon-Brookes_Australian_businessman.jpg",
@@ -46,6 +50,7 @@ export const portraits: Readonly<Record<string, InvestorPortrait | undefined>> =
       year: 2015,
       credit:
         "Department of Foreign Affairs and Trade website – www.dfat.gov.au",
+      creatorType: "Organization",
       creditUrl: "https://www.dfat.gov.au/",
       source:
         "https://commons.wikimedia.org/wiki/File:Gina_Rinehart_June_2015.jpg",
@@ -56,6 +61,7 @@ export const portraits: Readonly<Record<string, InvestorPortrait | undefined>> =
       image: "/images/investors/brad-gerstner.webp",
       year: 2025,
       credit: "Joyce N. Boghosian / The White House",
+      creatorType: "Person",
       creditUrl: "https://www.whitehouse.gov/",
       source:
         "https://commons.wikimedia.org/wiki/File:Brad_Gerstner_at_the_White_House_2025_(54581192563).jpg",

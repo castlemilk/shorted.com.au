@@ -32,7 +32,10 @@ function show(slug: string) {
       image?: {
         contentUrl: string;
         creditText: string;
+        creator: { "@type": string; name: string; url: string };
+        copyrightNotice: string;
         license: string;
+        acquireLicensePage: string;
         isBasedOn: string;
       };
     };
@@ -109,7 +112,14 @@ it("publishes the named portrait with its credit, original and reuse terms", () 
   expect(schema.mainEntity.image).toMatchObject({
     contentUrl: "https://shorted.com.au/images/investors/brad-gerstner.webp",
     creditText: expect.stringMatching(/Boghosian/),
+    creator: {
+      "@type": "Person",
+      name: expect.stringMatching(/Boghosian/),
+      url: "https://www.whitehouse.gov/",
+    },
+    copyrightNotice: expect.stringMatching(/Public domain.*2025/),
     license: expect.stringContaining("publicdomain"),
+    acquireLicensePage: expect.stringContaining("Brad_Gerstner_at_the_White_House"),
     isBasedOn: expect.stringContaining("Brad_Gerstner_at_the_White_House"),
   });
   expect(
