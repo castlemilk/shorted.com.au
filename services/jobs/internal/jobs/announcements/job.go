@@ -63,19 +63,21 @@ type ASXAnnouncement struct {
 // package-level flag vars; inside a shared binary those would leak across
 // subcommands, so they are threaded explicitly instead (see README conventions).
 type config struct {
-	dryRun           bool
-	codes            string
-	years            string
-	limit            int
-	delay            time.Duration
-	verbose          bool
-	allAnnouncements bool
-	newsTable        bool
-	directorTrades   bool
-	dividends        bool
-	dividendNotices  int
-	workers          int
-	pdfMemoryMB      int
+	dryRun            bool
+	codes             string
+	years             string
+	limit             int
+	delay             time.Duration
+	verbose           bool
+	allAnnouncements  bool
+	newsTable         bool
+	directorTrades    bool
+	dividends         bool
+	dividendNotices   int
+	cashRunway        bool
+	cashRunwayNotices int
+	workers           int
+	pdfMemoryMB       int
 }
 
 // crawlStats holds the cross-worker tallies. All fields are int64 and updated
@@ -95,6 +97,7 @@ type crawlStats struct {
 	newsStored     int64
 	dirTrades      atomic.Int64
 	dividends      atomic.Int64
+	cashRunway     atomic.Int64
 }
 
 // record folds a per-stock store result into the shared cross-worker tallies.
@@ -166,6 +169,8 @@ func Run(ctx context.Context, args []string) error {
 	fs.BoolVar(&cfg.directorTrades, "director-trades", false, "Extract director trades from Appendix 3Y announcements into director_trades table")
 	fs.BoolVar(&cfg.dividends, "dividends", false, "Parse ASX dividend notices (Appendix 3A.1 PDFs) into dividend_history")
 	fs.IntVar(&cfg.dividendNotices, "dividend-notices", 200, "With -dividends: the most ASX dividend notices (Appendix 3A.1) to download and parse per run, newest first")
+	fs.BoolVar(&cfg.cashRunway, "cash-runway", false, "Extract quarterly cash runway from Appendix 4C and 5B PDFs into appendix_cash_runway")
+	fs.IntVar(&cfg.cashRunwayNotices, "cash-runway-notices", 150, "With -cash-runway: max pending Appendix 4C/5B PDFs to download and parse per run, newest first")
 	fs.IntVar(&cfg.workers, "workers", 6, "Number of concurrent crawl workers (network-bound; keep modest to respect ASX rate limits)")
 	fs.IntVar(&cfg.pdfMemoryMB, "pdf-memory-mb", 512, "With -dividends: resident memory the notice PDF readers share (each reads in its own process and is killed past its share)")
 	if err := fs.Parse(args); err != nil {
@@ -256,13 +261,28 @@ func Run(ctx context.Context, args []string) error {
 		log.Printf("Dividend notices: selected %d, parsed %d (%d rows), outcomes %v | %s", res.Selected, res.Parsed, res.Rows, res.Outcomes, memoryUse())
 	}
 
+	// Best-effort Appendix 4C / 5B quarterly cash runway pass over stored PDFs.
+	// Never fails the primary announcement crawl on transient PDF/DB issues.
+	if cfg.cashRunway && cfg.cashRunwayNotices > 0 {
+		fetcher := reportextract.NewAnnouncementTextFetcher(reportextract.WithPDFMemory(int64(cfg.pdfMemoryMB) << 20))
+		res, passErr := runCashRunwayPass(ctx, &postgresCashRunwayPassStore{db: db},
+			func(c context.Context, url string) string { return fetcher.Text(c, url, 10) },
+			cfg.cashRunwayNotices, cfg.delay, cfg.dryRun, log.Printf)
+		if passErr != nil {
+			log.Printf("cash runway pass error (non-fatal): %v", passErr)
+		}
+		stats.cashRunway.Add(int64(res.Upserted))
+		log.Printf("Appendix 4C/5B cash runway: selected %d, parsed %d, upserted %d, skipped %d, errors %d | %s",
+			res.Selected, res.Parsed, res.Upserted, res.Skipped, res.Errors, memoryUse())
+	}
+
 	// NOTE: "financial_reports updated" is legitimately near-zero on steady-state
 	// runs (the JSONB merge is idempotent once a stock's report URLs are known).
 	// The real work is the announcements/news/dir-trades/dividends written below.
-	log.Printf("Done! Processed: %d, Reports found: %d (financial_reports updated: %d), Announcements: %d (stored: %d), News: %d, Director trades: %d, Dividends: %d, Errors: %d",
+	log.Printf("Done! Processed: %d, Reports found: %d (financial_reports updated: %d), Announcements: %d (stored: %d), News: %d, Director trades: %d, Dividends: %d, Cash runway: %d, Errors: %d",
 		stats.processed.Load(), stats.reports.Load(), stats.reportsUpdated.Load(),
 		stats.announcements.Load(), atomic.LoadInt64(&stats.annStored), atomic.LoadInt64(&stats.newsStored),
-		stats.dirTrades.Load(), stats.dividends.Load(), stats.errors.Load())
+		stats.dirTrades.Load(), stats.dividends.Load(), stats.cashRunway.Load(), stats.errors.Load())
 
 	// Write-path efficiency: the crawl re-reads the full announcement history
 	// every run, so "skipped" should dominate. If inserted ~= scanned on a
