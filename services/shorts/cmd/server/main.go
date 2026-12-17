@@ -2,10 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/castlemilk/shorted.com.au/services/pkg/health"
 	"github.com/castlemilk/shorted.com.au/services/pkg/log"
@@ -70,10 +74,40 @@ func main() {
 	}
 	g, gCtx := errgroup.WithContext(ctx)
 	healthServer.SetAlive(true)
-	// g.Go(func() error {
-	// 	log.Infof("starting ops server at %s", opsAddr)
-	// 	return opsServer.ListenAndServe()
-	// })
+	if metricsPort := strings.TrimSpace(os.Getenv("METRICS_PORT")); metricsPort != "" && metricsPort != "0" {
+		metricsMux := http.NewServeMux()
+		metricsMux.Handle("/metrics", shortedotel.MetricsHandler())
+		metricsMux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("OK"))
+		})
+		metricsAddr := ":" + metricsPort
+		metricsServer := &http.Server{
+			Addr:              metricsAddr,
+			Handler:           metricsMux,
+			ReadHeaderTimeout: 5 * time.Second,
+		}
+		g.Go(func() error {
+			log.Infof("starting internal metrics server at %s", metricsAddr)
+			errCh := make(chan error, 1)
+			go func() {
+				if err := metricsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+					errCh <- err
+					return
+				}
+				errCh <- nil
+			}()
+			select {
+			case err := <-errCh:
+				return err
+			case <-gCtx.Done():
+				shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				_ = metricsServer.Shutdown(shutCtx)
+				return nil
+			}
+		})
+	}
 	serverAddr := fmt.Sprintf(":%d", cfg.AppSpec.Port)
 	g.Go(func() error {
 		log.Infof("starting server server at %s", serverAddr)

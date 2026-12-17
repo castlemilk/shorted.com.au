@@ -28,9 +28,13 @@ import (
 func preserveGlobalProviders(t *testing.T) {
 	t.Helper()
 	meter, tracer, propagator := otel.GetMeterProvider(), otel.GetTracerProvider(), otel.GetTextMapPropagator()
+	metricsHandlerMu.RLock()
+	prevHandler := metricsHandler
+	metricsHandlerMu.RUnlock()
 	t.Cleanup(func() {
 		otel.SetMeterProvider(meter)
 		otel.SetTracerProvider(tracer)
+		setMetricsHandler(prevHandler)
 		if !reflect.DeepEqual(otel.GetTextMapPropagator(), propagator) {
 			otel.SetTextMapPropagator(propagator)
 		}
@@ -328,5 +332,100 @@ func TestProviderRoutesMetricsSeparatelyFromTraces(t *testing.T) {
 	}
 	if metricCalls.Load() != 1 || traceCalls.Load() != 1 {
 		t.Fatalf("expected one request per signal; metrics=%d traces=%d", metricCalls.Load(), traceCalls.Load())
+	}
+}
+
+func TestProviderDualExportsOTLPAndPrometheusMetrics(t *testing.T) {
+	preserveGlobalProviders(t)
+	var otlpMetrics atomic.Int32
+	sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/metrics" {
+			otlpMetrics.Add(1)
+		}
+		w.Header().Set("Content-Type", "application/x-protobuf")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer sink.Close()
+
+	for _, signal := range []string{"", "_METRICS", "_TRACES"} {
+		for _, option := range []string{"ENDPOINT", "HEADERS", "CERTIFICATE", "CLIENT_CERTIFICATE", "CLIENT_KEY", "COMPRESSION"} {
+			t.Setenv("OTEL_EXPORTER_OTLP"+signal+"_"+option, "")
+		}
+	}
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", sink.URL)
+	t.Setenv("OTEL_PROMETHEUS_ENABLED", "")
+	t.Setenv("METRICS_PORT", "")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	shutdown, err := InitProvider(ctx, "shorted-api")
+	if err != nil {
+		t.Fatal(err)
+	}
+	counter, err := otel.Meter("dual-export-test").Int64Counter("shorted.dual_export.requests")
+	if err != nil {
+		t.Fatal(err)
+	}
+	counter.Add(ctx, 7)
+
+	rec := httptest.NewRecorder()
+	MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /metrics status=%d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "shorted_dual_export_requests") || !strings.Contains(body, "7") {
+		t.Fatalf("Prometheus /metrics missing dual-exported OTel counter:\n%s", body)
+	}
+	if !strings.Contains(body, "go_goroutines") {
+		t.Fatalf("Prometheus /metrics missing Go runtime collector metrics")
+	}
+
+	if err := shutdown(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if otlpMetrics.Load() < 1 {
+		t.Fatalf("expected OTLP /v1/metrics export alongside Prometheus scrape, got %d", otlpMetrics.Load())
+	}
+}
+
+func TestProviderPrometheusOnlyExportsMetricsWithoutOTLP(t *testing.T) {
+	preserveGlobalProviders(t)
+	var otlpCalls atomic.Int32
+	sink := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		otlpCalls.Add(1)
+	}))
+	defer sink.Close()
+
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", sink.URL+"/v1/metrics")
+	t.Setenv("OTEL_PROMETHEUS_ENABLED", "true")
+
+	ctx := context.Background()
+	shutdown, err := InitProvider(ctx, "shorted-api")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = shutdown(ctx) }()
+
+	counter, err := otel.Meter("prom-only-test").Int64Counter("shorted.prom_only.ticks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	counter.Add(ctx, 3)
+
+	rec := httptest.NewRecorder()
+	MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /metrics status=%d, want 200", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "shorted_prom_only_ticks") {
+		t.Fatalf("expected Prometheus-only counter in /metrics output")
+	}
+	if err := shutdown(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if otlpCalls.Load() != 0 {
+		t.Fatalf("Prometheus-only mode must not push OTLP traffic, got %d calls", otlpCalls.Load())
 	}
 }
