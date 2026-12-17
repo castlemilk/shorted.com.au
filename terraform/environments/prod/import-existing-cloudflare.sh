@@ -99,6 +99,7 @@ echo "=== Importing pre-existing Cloudflare resources ==="
 tf_import 'module.edge.cloudflare_dns_record.frontend[0]' "${ZONE_ID}/003b51b8b5a39630b09c5cb663bba1b9"
 tf_import 'module.edge.cloudflare_dns_record.www[0]'      "${ZONE_ID}/8f2b411d8c3bf24cb2c7e603c4fc0bcd"
 tf_import 'module.edge.cloudflare_dns_record.api[0]'      "${ZONE_ID}/91cf9d64108ee15cf2a230c5aab8d909"
+tf_import 'module.edge.cloudflare_dns_record.vke_api_origin[0]' "${ZONE_ID}/7adf4e80e05707f367dd7d04a372a7e8"
 
 # Workers KV namespace (no count → no index)
 tf_import 'module.edge.cloudflare_workers_kv_namespace.edge_cache' "${ACCOUNT_ID}/e08015a2c6324c7b8b3faa810d5b0c73"
