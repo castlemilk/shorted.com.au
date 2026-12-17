@@ -67,16 +67,21 @@ test("production forwarding metadata allows anonymous fills without forwarding v
   assert.deepEqual([...h.calls[0].headers.keys()], ["accept", "user-agent"]);
 });
 
-test("a client reload reaches origin even with Cloudflare's image hint and a warm map", async t => {
+test("routine browser reload headers reuse a warm map while explicit no-store reaches origin", async t => {
   const h = harness(t, () => new Response(body("housing-state-v1"), { headers: publicHeaders }));
   await h.run(page("/housing/nsw"));
-  for (const directive of [{ pragma: "no-cache" }, { "cache-control": "max-age=0" }]) {
+  for (const directive of [{ pragma: "no-cache" }, { "cache-control": "max-age=0" }, { "cache-control": "no-cache" }]) {
     const request = page("/housing/nsw", { headers: { "cf-int-accept-image": "webp", ...directive } });
     const response = await h.run(request);
-    assert.equal(response.headers.get("x-shorted-document-cache"), null);
-    assert.equal(h.calls.at(-1), request);
-    assert.equal(h.reasons.at(-1), "cache-directive");
+    assert.equal(response.headers.get("x-shorted-document-cache"), "HIT");
   }
+  assert.equal(h.calls.length, 1);
+
+  const noStore = page("/housing/nsw", { headers: { "cf-int-accept-image": "webp", "cache-control": "no-store" } });
+  const bypass = await h.run(noStore);
+  assert.equal(bypass.headers.get("x-shorted-document-cache"), null);
+  assert.equal(h.calls.at(-1), noStore);
+  assert.equal(h.reasons.at(-1), "cache-directive");
 });
 
 test("Cloudflare-only cookies share an anonymous fill and mixed cookies keep their original request", async t => {
@@ -104,7 +109,7 @@ test("private, routing, cache-control and unknown variants reach origin even wit
     { headers: { "x-real-ip": "192.0.2.1", "cf-connecting-ip": "192.0.2.2" } },
     { headers: { rsc: "1" } }, { headers: { "next-action": "fixture" } },
     { headers: { "x-vercel-protection-bypass": "fixture" } }, { headers: { range: "bytes=0-9" } },
-    { headers: { "if-none-match": '"x"' } }, { headers: { "cache-control": "no-cache" } },
+    { headers: { "if-none-match": '"x"' } }, { headers: { "cache-control": "no-store" } },
     { headers: { accept: "text/x-component" } }, { method: "HEAD" }, { method: "POST" },
   ];
   for (const input of [

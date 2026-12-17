@@ -41,7 +41,8 @@
 /** @type {Map<string, {body: ArrayBuffer, timestamp: number, ttl: number, contentType: string}>} */
 const hotCache = new Map();
 
-const HOT_CACHE_TTL_MS = 120_000; // 120 seconds — doubled from 60s for better hit rate
+const HOT_CACHE_TTL_MS = 300_000; // 5 minutes — purged immediately via /api/cache/purge
+const HOT_CACHE_MAX_ENTRIES = 250;
 const CACHE_VERSION_KEY = "control:cache-version";
 const DEFAULT_CACHE_VERSION = "v1";
 const CACHE_VERSION_MEMO_MS = 5_000;
@@ -60,7 +61,7 @@ let cacheVersionMemo = {
 function getHot(request, cacheKeySuffix) {
   const entry = hotCache.get(cacheKeySuffix);
   if (!entry) return null;
-  if (Date.now() - entry.timestamp > HOT_CACHE_TTL_MS) {
+  if (Date.now() - entry.timestamp > entry.ttl) {
     hotCache.delete(cacheKeySuffix);
     return null;
   }
@@ -78,11 +79,10 @@ function getHot(request, cacheKeySuffix) {
  * @param {string} cacheKeySuffix
  * @param {ArrayBuffer} body
  * @param {string} contentType
- * @param {{flagHeader?: string, originTag?: string, exposeHeaders?: string}} [meta]
+ * @param {{flagHeader?: string, originTag?: string, exposeHeaders?: string, ttlMs?: number}} [meta]
  */
 function setHot(cacheKeySuffix, body, contentType, meta = {}) {
-  // Evict if map is getting large (shouldn't happen — only ~10-20 hot entries)
-  if (hotCache.size > 50) {
+  if (hotCache.size >= HOT_CACHE_MAX_ENTRIES && !hotCache.has(cacheKeySuffix)) {
     // Remove oldest entry
     let oldestKey = null;
     let oldestTime = Infinity;
@@ -94,10 +94,11 @@ function setHot(cacheKeySuffix, body, contentType, meta = {}) {
     }
     if (oldestKey) hotCache.delete(oldestKey);
   }
+  const entryTtl = meta.ttlMs > 0 ? Math.min(HOT_CACHE_TTL_MS, meta.ttlMs) : HOT_CACHE_TTL_MS;
   hotCache.set(cacheKeySuffix, {
     body,
     timestamp: Date.now(),
-    ttl: HOT_CACHE_TTL_MS,
+    ttl: entryTtl,
     contentType,
     flagHeader: meta.flagHeader || "",
     originTag: meta.originTag || "",
@@ -527,16 +528,17 @@ const worker = {
     }
 
     // gRPC/Connect streaming indicators -> pass-through to the Shorts API.
-    // Unary Connect-Web JSON calls always carry `connect-protocol-version: 1`
-    // with `content-type: application/json`, whereas Connect streaming uses
-    // `application/connect+json` or `application/connect+proto` (not JSON).
-    // Let unary JSON Connect calls reach the allowlist gate below so public
-    // reads hit Hot/Cache/KV instead of unconditionally bypassing; non-allowlisted
-    // RPCs still bypass at `isCacheableRpc`.
+    // Unary Connect calls carry `connect-protocol-version: 1` with either
+    // `content-type: application/json` or `application/proto` (Connect-ES's
+    // default binary format), whereas Connect streaming uses envelope media
+    // types (`application/connect+json` or `application/connect+proto`).
+    // Let unary Connect calls reach the allowlist gate below so public reads
+    // hit Hot/Cache/KV instead of unconditionally bypassing; streaming and
+    // non-allowlisted RPCs still bypass at `isCacheableRpc`.
     const connectVersion = request.headers.get("connect-protocol-version");
-    const unaryConnectJson = connectVersion === "1" && isJsonRequest(request);
+    const unaryConnect = connectVersion === "1" && rpcMediaFormat(request) !== null;
     if (
-      ((connectVersion && !unaryConnectJson) ||
+      ((connectVersion && !unaryConnect) ||
         request.headers.get("grpc-timeout") ||
         request.headers.get("x-grpc-web")) &&
       !path.includes("/chat.v1.") &&
@@ -604,7 +606,10 @@ const worker = {
       const ttl = resolveShortsTtl(path, defaults);
       const cacheVersion = await getCacheVersion(env);
       const cacheBody = await readCacheBody(request);
-      const hotKey = `${cacheVersion}:${path}:${cacheBody.hash}`;
+      const mediaFormat = rpcMediaFormat(request) || "json";
+      const hotKey = mediaFormat === "json"
+        ? `${cacheVersion}:${path}:${cacheBody.hash}`
+        : `${cacheVersion}:${mediaFormat}:${path}:${cacheBody.hash}`;
       const hot = getHot(request, hotKey);
       if (hot) {
         const resp = new Response(hot.body, {
@@ -618,14 +623,17 @@ const worker = {
 
       const result = await handleCachedRequest(request, url, env, ctx, shortsApiOrigin, ttl, cacheVersion, cacheBody);
 
-      // After a successful origin fetch, populate hot cache for top shorts + stocks
-      // Only for read-only requests that were cache misses
-      if (result.headers.get("X-Shorted-Cache") === "MISS") {
+      // Populate isolate-local L1 hot cache on MISS, Cache API HIT, or KV HIT
+      // so cold isolates promote shared cache hits into zero-latency memory.
+      const cacheOutcome = result.headers.get("X-Shorted-Cache");
+      if (cacheOutcome === "MISS" || cacheOutcome === "HIT" || cacheOutcome === "KV") {
         try {
           // Clone response body before it's consumed
           const body = await result.clone().arrayBuffer();
-          const ct = result.headers.get("Content-Type") || "application/json";
+          const defaultCt = mediaFormat === "proto" ? "application/proto" : "application/json";
+          const ct = result.headers.get("Content-Type") || defaultCt;
           setHot(hotKey, body, ct, {
+            ttlMs: ttl * 1000,
             flagHeader: result.headers.get("X-Flaggr-Flags") || "",
             originTag: result.headers.get("X-Shorted-Origin") || "",
             exposeHeaders: result.headers.get("Access-Control-Expose-Headers") || "",
@@ -3888,20 +3896,26 @@ function isCacheableAnalyticsEvent(cacheStatus, cacheTtl) {
  * TTLs are safe and reduce unnecessary origin fetches.
  */
 export function resolveShortsTtl(path, defaults) {
-  if (path === HOUSING_OVERVIEW_PATH || /\/(ListStateSuburbs|ListCouncils)$/.test(path)) {
+  if (
+    path === HOUSING_OVERVIEW_PATH ||
+    /\/(ListStateSuburbs|ListCouncils|GetSuburbProfile|GetCouncilProfile|GetEconomicSeries)$/.test(path)
+  ) {
     return defaults.cacheTtlPublicDaily;
   }
-  if (/GetTopShorts|GetIndustryTreeMap|GetIndustryIntelligence|GetWeeklyReport|GetMarketByDate|GetAvailableDates|GetStockFundamentals/.test(path)) {
-    return defaults.cacheTtlTopShorts; // daily ASIC & filing fundamentals data
+  if (
+    /GetTopShorts|GetIndustryTreeMap|GetIndustryIntelligence|GetWeeklyReport|GetMarketByDate|GetAvailableDates|GetStockFundamentals|ScreenStocks/.test(path) ||
+    /\/(ListStrategies|GetStrategyPicks|GetStockStrategyFit|GetStrategyVersion|ListStrategyVersions|ListStrategyEvidence|GetBacktestRun|GetStrategyDataStatus)$/.test(path)
+  ) {
+    return defaults.cacheTtlTopShorts; // daily ASIC, strategy, screener & filing fundamentals data
   }
   if (/\/(GetOwnershipOverview|ListInstitutions|GetInstitution|GetStockOwnership|ListSubstantialNotices|ListStockRegisters|GetOwnershipMap|GetOwnershipFlows|GetOwnershipActivity|ListFundPositionChanges|GetStockFundSeries|ListFunds|GetFundPortfolio|CompareFundSnapshots|ListStockPoliticians|ListPoliticianStocks)$/.test(path)) {
-    return defaults.cacheTtlTopShorts; // 300s: ownership & parliamentary register records change daily at most
+    return defaults.cacheTtlTopShorts; // ownership & parliamentary register records change daily at most
   }
-  if (/GetNews|GetAnnouncement|GetMarketNews|ListMarketMoves|ListEditorialTakes/.test(path)) {
-    return defaults.cacheTtlNews; // 300s (5min)
+  if (/GetNews|GetAnnouncement|GetMarketNews|ListMarketMoves|ListEditorialTakes|GetEditorialTake/.test(path)) {
+    return defaults.cacheTtlNews; // news, market moves & editorial takes
   }
   if (/GetStock|GetStockDetails|GetStockData|GetStockNews|GetDirectorTrades|GetPeerComparison|GetDividendHistory|GetStockFinancialHighlights/.test(path)) {
-    return defaults.cacheTtlStockData; // 180s (3min) — balance freshness vs origin load
+    return defaults.cacheTtlStockData; // individual stock detail reads
   }
   return defaults.cacheTtlDefault;
 }
@@ -3921,8 +3935,10 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
   try {
     const activeCacheVersion = cacheVersion || await getCacheVersion(env);
     cacheBody ??= await readCacheBody(request);
+    const mediaFormat = rpcMediaFormat(request) || "json";
+    const expectedContentType = mediaFormat === "proto" ? "application/proto" : "application/json";
     const cache = caches.default;
-    const cacheKey = buildCacheKey(url, activeCacheVersion, cacheBody.hash);
+    const cacheKey = buildCacheKey(url, activeCacheVersion, cacheBody.hash, mediaFormat);
 
     // Check edge cache (fastest, per-PoP)
     const cached = await cache.match(cacheKey);
@@ -3935,12 +3951,16 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
 
     // Cache miss — check KV if this is a pre-warmed endpoint
     // A cold PoP can reuse a fill once KV has propagated it.
-    const kvKey = isKvCacheableEndpoint(path) ? prewarmKey(path, activeCacheVersion, cacheBody.hash) : null;
+    const kvKey = isKvCacheableEndpoint(path)
+      ? prewarmKey(path, activeCacheVersion, cacheBody.hash, mediaFormat)
+      : null;
     if (kvKey && env.EDGE_KV) {
       try {
         let kvValue;
         let remainingTtl = cacheTtl;
-        if (path === HOUSING_OVERVIEW_PATH) {
+        if (mediaFormat === "proto") {
+          kvValue = await env.EDGE_KV.get(kvKey, "arrayBuffer");
+        } else if (path === HOUSING_OVERVIEW_PATH) {
           // All PoPs share the original freshness deadline. Reading a near-expiry
           // value must not give the local Cache API another full hour.
           const { value, metadata } = await env.EDGE_KV.getWithMetadata(kvKey);
@@ -3949,11 +3969,14 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
         } else {
           kvValue = await env.EDGE_KV.get(kvKey);
         }
-        if (kvValue && remainingTtl > 0) {
+        const hasKvHit = mediaFormat === "proto" ? kvValue != null : Boolean(kvValue);
+        if (hasKvHit && remainingTtl > 0) {
           // KV hit — serve it and repopulate CF cache in background
-          const clientResp = new Response(kvValue, {
+          const clientBody = kvValue instanceof ArrayBuffer ? kvValue.slice(0) : kvValue;
+          const cacheBodyCopy = kvValue instanceof ArrayBuffer ? kvValue.slice(0) : kvValue;
+          const clientResp = new Response(clientBody, {
             status: 200,
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": expectedContentType },
           });
           stampEdgeHeaders(clientResp, "KV");
           stampCachedFlagHeaders(clientResp, env, request);
@@ -3963,9 +3986,9 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
           // should not immediately create another origin request.
           safeWaitUntil(ctx, (async () => {
             try {
-              const cacheResp = new Response(kvValue, {
+              const cacheResp = new Response(cacheBodyCopy, {
                 status: 200,
-                headers: { "Content-Type": "application/json" },
+                headers: { "Content-Type": expectedContentType },
               });
               stampEdgeHeaders(cacheResp, "HIT");
               stampCachedFlagHeaders(cacheResp, env, request);
@@ -3998,8 +4021,12 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
       { originBase: origin, path, ctx }
     );
 
-    // Only cache successful responses
-    if (!originResp.ok || (path === HOUSING_OVERVIEW_PATH && originResp.status !== 200)) {
+    // Only cache successful responses whose media type cannot cross-contaminate formats
+    const respMediaType = (originResp.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+    const formatMismatch =
+      (mediaFormat === "proto" && respMediaType !== "application/proto") ||
+      (mediaFormat === "json" && (respMediaType === "application/proto" || respMediaType === "text/html"));
+    if (!originResp.ok || formatMismatch || (path === HOUSING_OVERVIEW_PATH && originResp.status !== 200)) {
       const resp = new Response(originResp.body, originResp);
       stampEdgeHeaders(resp, "BYPASS");
       return resp;
@@ -4032,12 +4059,14 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
 
     // Cache-aside: async write to KV on MISS.
     // Next user (any geo) hits KV instead of origin.
-    // Body has already been read into `body` ArrayBuffer — convert back to text for KV.
-    // kvKey is already computed above in this function.
+    // Body has already been read into `body` ArrayBuffer — store raw bytes for
+    // binary proto and UTF-8 text for JSON (keeping prewarm.js compatibility).
     if (kvKey && env.EDGE_KV) {
       safeWaitUntil(ctx, (async () => {
         try {
-          const text = new TextDecoder().decode(body);
+          const kvPayload = mediaFormat === "proto"
+            ? body.slice(0)
+            : new TextDecoder().decode(body);
           // Use the same TTL as CF cache, capped at 3600s for cache-aside writes.
           // KV is a safety net between pre-warms; prewarm writes 24h for static data.
           const kvTtl = Math.min(cacheTtl, 3600); // cap at 1h for cache-aside writes; prewarm uses 24h for static data
@@ -4046,7 +4075,7 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
             if (kvTtl < 60) return; // KV requires a minimum TTL of 60 seconds.
             options.metadata = { expiresAt: Date.now() + kvTtl * 1000 };
           }
-          await env.EDGE_KV.put(kvKey, text, options);
+          await env.EDGE_KV.put(kvKey, kvPayload, options);
         } catch (err) {
           // Non-fatal, but a persistently failing write means the KV tier
           // stops backstopping CF cache expiry across PoPs.
@@ -4137,17 +4166,21 @@ function cacheableResponseHeaders(originResp, cacheTtl, method) {
 
 /**
  * Build a KV cache key for KV-cacheable public reads (see isKvCacheableEndpoint).
- * The key carries a SHA-256 hash of the request body text, so prewarm.js can
- * derive the same key from the body it stores. Returns null otherwise.
+ * The key carries a SHA-256 hash of the request body bytes, and partitions
+ * binary protobuf (`proto`) separately from JSON so prewarm.js JSON entries
+ * stay untouched and formats never collide. Returns null otherwise.
  */
 export async function buildKvCacheKey(request, path, cacheVersion = DEFAULT_CACHE_VERSION) {
   if (request.method !== "POST" || !isKvCacheableEndpoint(path)) return null;
-  return prewarmKey(path, cacheVersion, (await readCacheBody(request)).hash);
+  const mediaFormat = rpcMediaFormat(request) || "json";
+  return prewarmKey(path, cacheVersion, (await readCacheBody(request)).hash, mediaFormat);
 }
 
-function prewarmKey(path, version, hash) {
+function prewarmKey(path, version, hash, mediaFormat = "json") {
   const pathClean = path.replace(/\//g, "_").replace(/^_/, "");
-  return `prewarm:${version}:${pathClean}:${hash}`;
+  return mediaFormat === "json"
+    ? `prewarm:${version}:${pathClean}:${hash}`
+    : `prewarm:${version}:${mediaFormat}:${pathClean}:${hash}`;
 }
 
 /**
@@ -4338,10 +4371,13 @@ function stampEdgeHeaders(resp, cacheStatus) {
  * credential: only allowlisted reads reach this function, and those return the
  * same bytes to every caller (see isCacheableRpc).
  */
-function buildCacheKey(url, cacheVersion, bodyHash) {
+function buildCacheKey(url, cacheVersion, bodyHash, mediaFormat = "json") {
   const cacheUrl = new URL(url.toString());
   cacheUrl.searchParams.set("_cv", cacheVersion);
   cacheUrl.searchParams.set("_bh", bodyHash);
+  if (mediaFormat !== "json") {
+    cacheUrl.searchParams.set("_fmt", mediaFormat);
+  }
 
   // Cache API only supports GET
   return new Request(cacheUrl.toString(), { method: "GET" });
@@ -4366,9 +4402,10 @@ const PUBLIC_READ_RPCS = {
     "GetWeeklyReport", "GetMarketByDate", "GetAvailableDates",
     "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices", "GetStockNews",
     "GetStockFinancialHighlights", "GetStockFundamentals", "GetStockVerdict", "GetStockSignals", "GetStockGraph",
-    "GetNews", "GetAnnouncement", "GetMarketNews", "ListEditorialTakes", "ListMarketMoves",
+    "GetNews", "GetAnnouncement", "GetMarketNews", "ListEditorialTakes", "GetEditorialTake", "ListMarketMoves",
     "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
-    "ListStateSuburbs", "ListCouncils",
+    "ListStateSuburbs", "ListCouncils", "GetSuburbProfile", "GetCouncilProfile",
+    "ScreenStocks", "GetEconomicSeries",
     // The ownership & parliamentary register reads, mirrored from OwnershipService and
     // PoliticiansService: every one assembles its answer from public data and none reads
     // a caller. A feed page's cursor is in the body, so each page is its own entry.
@@ -4381,7 +4418,11 @@ const PUBLIC_READ_RPCS = {
     "ListStrategies", "GetStrategyPicks", "GetStockStrategyFit", "GetStrategyVersion",
     "ListStrategyVersions", "ListStrategyEvidence", "GetBacktestRun", "GetStrategyDataStatus",
   ],
-  "shorts.v1alpha1.HousingService": ["GetHousingOverview", "ListStateSuburbs", "ListCouncils"],
+  "shorts.v1alpha1.HousingService": [
+    "GetHousingOverview", "ListStateSuburbs", "ListCouncils", "GetSuburbProfile", "GetCouncilProfile",
+  ],
+  "shorts.v1alpha1.EconomyService": ["GetEconomicSeries"],
+  "shorts.v1alpha1.ScreenerService": ["ScreenStocks"],
   "shorts.v1alpha1.OwnershipService": [
     "GetOwnershipOverview", "ListInstitutions", "GetInstitution", "GetStockOwnership", "ListSubstantialNotices",
     "ListStockRegisters", "GetOwnershipMap", "GetOwnershipFlows", "GetOwnershipActivity", "ListFundPositionChanges",
@@ -4402,7 +4443,7 @@ const PUBLIC_READ_RPCS = {
     "ListStrategies", "GetStrategyPicks", "GetStockStrategyFit", "GetStrategyVersion",
     "ListStrategyVersions", "ListStrategyEvidence", "GetBacktestRun", "GetStrategyDataStatus",
   ],
-  "shorts.v1alpha1.NewsService": ["GetStockNews", "GetMarketNews", "ListEditorialTakes"],
+  "shorts.v1alpha1.NewsService": ["GetStockNews", "GetMarketNews", "ListEditorialTakes", "GetEditorialTake"],
   "shorts.v1alpha1.MarketService": ["GetTopShorts", "GetIndustryTreeMap", "GetMarketByDate", "GetAvailableDates", "ListMarketMoves"],
   "shorts.v1alpha1.ReportsService": ["GetWeeklyReport"],
   "shorts.v1alpha1.IndustryIntelligenceService": ["GetIndustryIntelligence"],
@@ -4411,12 +4452,19 @@ const PUBLIC_READ_RPCS = {
   ],
 };
 
-/** Methods whose responses are also stored in KV (prewarm.js writes these). */
+/** Methods whose responses are also stored in KV (shared across cold PoPs). */
 const KV_CACHEABLE_METHODS = new Set([
   "GetTopShorts", "GetIndustryTreeMap", "GetIndustryIntelligence",
-  "GetWeeklyReport", "GetAvailableDates", "GetMarketByDate", "GetHousingOverview",
+  "GetWeeklyReport", "GetAvailableDates", "GetMarketByDate", "ListMarketMoves",
+  "GetHousingOverview", "ListStateSuburbs", "ListCouncils", "GetSuburbProfile", "GetCouncilProfile",
   "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices", "GetStockNews",
-  "GetStockFinancialHighlights", "GetNews", "GetAnnouncement", "GetMarketNews",
+  "GetStockFinancialHighlights", "GetStockFundamentals", "GetStockVerdict", "GetStockSignals", "GetStockGraph",
+  "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
+  "GetStockOwnership", "GetFundPortfolio", "CompareFundSnapshots", "ListSubstantialNotices",
+  "ListStockRegisters", "GetOwnershipOverview", "GetOwnershipMap",
+  "GetStockStrategyFit", "GetStrategyPicks", "ListStrategies",
+  "ScreenStocks", "GetEconomicSeries",
+  "GetNews", "GetAnnouncement", "GetMarketNews", "ListEditorialTakes", "GetEditorialTake",
   "GetStockPrice", "GetMultipleStockPrices", "GetHistoricalPrices",
 ]);
 
@@ -4549,10 +4597,12 @@ async function handleCachedPublicGet(request, url, env, ctx, origin, cacheTtl) {
 export function isCacheableRpc(request, path, env = {}) {
   // Even a public RPC needs origin authentication and per-caller metering.
   if (callerIdentityHeaders.some(name => request.headers.has(name))) return false;
+  const format = rpcMediaFormat(request);
+  if (!format) return false;
   // Only the website's verified, anonymous server render can reuse housing
-  // aggregates. Customer traffic still reaches the origin for auth and quota.
-  if (path === HOUSING_OVERVIEW_PATH && !isVerifiedHousingRender(request, env)) return false;
-  return request.method === "POST" && isJsonRequest(request) && isPublicReadEndpoint(path);
+  // aggregates (populatedHousingOverview validates the JSON metrics array).
+  if (path === HOUSING_OVERVIEW_PATH && (format !== "json" || !isVerifiedHousingRender(request, env))) return false;
+  return request.method === "POST" && isPublicReadEndpoint(path);
 }
 
 function isVerifiedHousingRender(request, env) {
@@ -4582,13 +4632,22 @@ function populatedHousingOverview(response, body) {
 }
 
 /**
- * True when the request body is JSON (`application/json`, parameters allowed).
- * Every caller of an allowlisted read sends JSON, and a JSON body is the one
- * whose key and stored response are both text.
+ * Return the cacheable unary RPC request format: "json", "proto", or null.
+ *
+ * - `application/json` (with or without `connect-protocol-version: 1`) -> "json"
+ * - `application/proto` with `connect-protocol-version: 1` (unary Connect binary,
+ *   Connect-ES's default wire format) -> "proto"
+ * - Connect streaming (`application/connect+json`, `application/connect+proto`),
+ *   unversioned binary POSTs, compressed bodies, or other content types -> null.
  */
-function isJsonRequest(request) {
+function rpcMediaFormat(request) {
+  if (request.headers.has("content-encoding")) return null;
   const mediaType = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  return mediaType === "application/json";
+  if (mediaType === "application/json") return "json";
+  if (mediaType === "application/proto" && request.headers.get("connect-protocol-version") === "1") {
+    return "proto";
+  }
+  return null;
 }
 
 /**
