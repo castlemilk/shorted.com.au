@@ -110,6 +110,65 @@ export function sendFlaggrConversion(name: string, value?: number): void {
   }
 }
 
+export interface FlaggrErrorContext {
+  boundary?: string;
+  digest?: string;
+  handled?: boolean;
+  flags?: GaEventParams;
+}
+
+/**
+ * Report a caught frontend/React boundary error to Flaggr (`a-0.1.15.js+`) so
+ * it is automatically stamped with the active feature flag snapshot (including
+ * edge/API flags propagated via `X-Flaggr-Flags`).
+ *
+ * Fire-and-forget, zero UX impact: never throws, no-op off production hosts or
+ * when DNT is set, and buffers up to 5 early errors in `__FLAGGR_ERROR_QUEUE__`
+ * if a crash happens before the async analytics collector finishes loading.
+ */
+export function reportFlaggrError(
+  error: unknown,
+  context: FlaggrErrorContext = {},
+): void {
+  try {
+    if (
+      typeof window === "undefined" ||
+      typeof CustomEvent === "undefined" ||
+      !canCollectAnalytics()
+    ) {
+      return;
+    }
+    if (typeof navigator !== "undefined" && navigator.doNotTrack === "1") {
+      return;
+    }
+    const errObj =
+      error instanceof Error
+        ? { name: error.name, message: error.message, stack: error.stack }
+        : { message: typeof error === "string" ? error : String(error ?? "Unknown error") };
+    const detail = {
+      error: errObj,
+      boundary: context.boundary,
+      digest: context.digest,
+      handled: context.handled ?? true,
+      ...(context.flags ? { flags: context.flags } : {}),
+    };
+    const ev = new CustomEvent("flaggr:error", { cancelable: true, detail });
+    // Flaggr's a-0.1.15.js calls preventDefault() when it consumes the event.
+    // If no listener handled it yet, buffer up to 5 early errors for startup drain.
+    if (window.dispatchEvent(ev)) {
+      const win = window as unknown as { __FLAGGR_ERROR_QUEUE__?: unknown[] };
+      if (!Array.isArray(win.__FLAGGR_ERROR_QUEUE__)) {
+        win.__FLAGGR_ERROR_QUEUE__ = [];
+      }
+      if (win.__FLAGGR_ERROR_QUEUE__.length < 5) {
+        win.__FLAGGR_ERROR_QUEUE__.push(detail);
+      }
+    }
+  } catch {
+    // Telemetry must never throw or block recovery UI.
+  }
+}
+
 /**
  * Send a low-cardinality funnel event to Shorted's first-party beacon
  * (`/api/analytics/funnel`) so monetisation funnels remain observable in Paprika

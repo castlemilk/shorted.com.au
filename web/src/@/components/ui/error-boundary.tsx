@@ -6,10 +6,12 @@ import { Button } from "~/@/components/ui/button";
 import { Card } from "~/@/components/ui/card";
 import { RateLimitNotice } from "~/@/components/rate-limit/rate-limit-notice";
 import { isRateLimitError, parseRateLimitInfo } from "~/@/lib/retry";
+import { reportFlaggrError } from "~/@/lib/analytics-events";
 
 interface Props {
   children: ReactNode;
   fallback?: ReactNode;
+  boundaryName?: string;
   onError?: (error: Error, errorInfo: React.ErrorInfo) => void;
   resetKeys?: Array<string | number>;
   resetOnPropsChange?: boolean;
@@ -34,6 +36,12 @@ export class ErrorBoundary extends Component<Props, State> {
     // Log error to console in development
     if (process.env.NODE_ENV === "development") {
       console.error("ErrorBoundary caught an error:", error, errorInfo);
+    }
+
+    if (!isRateLimitError(error)) {
+      reportFlaggrError(error, {
+        boundary: this.props.boundaryName ?? "error-boundary",
+      });
     }
 
     // Call optional error handler
@@ -135,6 +143,7 @@ export function WidgetErrorBoundary({
 }) {
   return (
     <ErrorBoundary
+      boundaryName={`widget:${widgetName}`}
       fallback={
         <div className="flex h-full flex-col items-center justify-center p-6 text-center">
           <CircleAlert className="mb-2 h-8 w-8 text-muted-foreground" />

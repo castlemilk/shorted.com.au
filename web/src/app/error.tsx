@@ -5,6 +5,7 @@ import { TriangleAlert, RefreshCw, House } from 'lucide-react'
 import { Button } from '~/@/components/ui/button'
 import { RateLimitNotice } from '~/@/components/rate-limit/rate-limit-notice'
 import { isRateLimitError, parseRateLimitInfo } from '~/@/lib/retry'
+import { reportFlaggrError } from '~/@/lib/analytics-events'
 
 export default function Error({
   error,
@@ -21,6 +22,9 @@ export default function Error({
     }
     if (error?.digest) {
       console.error('Error digest:', error.digest)
+    }
+    if (!isRateLimitError(error)) {
+      reportFlaggrError(error, { boundary: 'app-error', digest: error?.digest })
     }
   }, [error])
 

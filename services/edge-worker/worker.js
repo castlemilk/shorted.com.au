@@ -2342,7 +2342,24 @@ function stripCloudflareAccessCookies(headers) {
   }
 }
 
-function withOriginHeaders(resp, originTag, failoverReason = "") {
+function appendExposedHeaders(headers, names) {
+  const existing = (headers.get("Access-Control-Expose-Headers") || "")
+    .split(",")
+    .map((h) => h.trim())
+    .filter(Boolean);
+  const seen = new Set(existing.map((h) => h.toLowerCase()));
+  for (const name of names) {
+    if (!seen.has(name.toLowerCase())) {
+      existing.push(name);
+      seen.add(name.toLowerCase());
+    }
+  }
+  if (existing.length) {
+    headers.set("Access-Control-Expose-Headers", existing.join(", "));
+  }
+}
+
+function withOriginHeaders(resp, originTag, failoverReason = "", env = null) {
   const out = new Response(resp.body, resp);
   if (originTag === "vke") {
     // Cloudflare Zero Trust Access sets CF_Authorization on every service-token
@@ -2351,6 +2368,13 @@ function withOriginHeaders(resp, originTag, failoverReason = "") {
     stripCloudflareAccessCookies(out.headers);
   }
   out.headers.set("X-Shorted-Origin", originTag);
+  const flagKey = String(
+    (env && env.SHORTS_VKE_FLAGGR_KEY) || SHORTS_VKE_FLAGGR_DEFAULT_KEY
+  ).trim();
+  if (flagKey) {
+    out.headers.set("X-Flaggr-Flags", `${flagKey}=${originTag === "cloudrun" ? "false" : "true"}`);
+  }
+  appendExposedHeaders(out.headers, ["X-Flaggr-Flags", "X-Shorted-Origin"]);
   if (failoverReason) {
     out.headers.set("X-Shorted-Failover-Reason", failoverReason);
   }
@@ -2491,7 +2515,7 @@ async function fetchShortsWithVkeFailover(env, request, fallbackUrl, init, meta 
       durationMs: 0,
     }, meta);
     const fbResp = await fetchSingleOrigin(env, request, "shorts", fallbackUrl, buildFallbackInit(), meta);
-    return withOriginHeaders(fbResp, "cloudrun-circuit-open", "circuit-open");
+    return withOriginHeaders(fbResp, "cloudrun-circuit-open", "circuit-open", env);
   }
 
   const primaryHeaders = new Headers(init && init.headers ? init.headers : undefined);
@@ -2560,7 +2584,7 @@ async function fetchShortsWithVkeFailover(env, request, fallbackUrl, init, meta 
           durationMs: Date.now() - started,
         });
       }
-      return withOriginHeaders(primaryResp, "vke");
+      return withOriginHeaders(primaryResp, "vke", "", env);
     }
 
     const reason = `status-${primaryResp.status}`;
@@ -2594,7 +2618,7 @@ async function fetchShortsWithVkeFailover(env, request, fallbackUrl, init, meta 
       buildFallbackInit(),
       { ...meta, retried: true }
     );
-    return withOriginHeaders(fbResp, "cloudrun-fallback", reason);
+    return withOriginHeaders(fbResp, "cloudrun-fallback", reason, env);
   } catch (err) {
     const errClass = timedOut ? "timeout" : classifyFetchError(err);
     // Slow admin fan-outs and long-running/client-cancelled MCP streams must
@@ -2632,7 +2656,7 @@ async function fetchShortsWithVkeFailover(env, request, fallbackUrl, init, meta 
       buildFallbackInit(),
       { ...meta, retried: true }
     );
-    return withOriginHeaders(fbResp, "cloudrun-fallback", errClass);
+    return withOriginHeaders(fbResp, "cloudrun-fallback", errClass, env);
   }
 }
 
@@ -2657,7 +2681,7 @@ async function fetchOrigin(env, request, originUrl, init, meta = {}) {
       return fetchShortsWithVkeFailover(env, request, originUrl, init, meta);
     }
     const resp = await fetchSingleOrigin(env, request, origin, originUrl, init, meta);
-    return withOriginHeaders(resp, "cloudrun");
+    return withOriginHeaders(resp, "cloudrun", "", env);
   }
   return fetchSingleOrigin(env, request, origin, originUrl, init, meta);
 }
@@ -4044,6 +4068,10 @@ function cacheableResponseHeaders(originResp, cacheTtl, method) {
   const contentType = originResp.headers.get("Content-Type") || originResp.headers.get("content-type");
   if (contentType) {
     headers.set("Content-Type", contentType);
+  }
+  for (const name of ["X-Flaggr-Flags", "X-Shorted-Origin", "Access-Control-Expose-Headers"]) {
+    const val = originResp.headers.get(name);
+    if (val) headers.set(name, val);
   }
   headers.set("Cache-Control", edgeCacheControl(method, cacheTtl));
   return headers;
