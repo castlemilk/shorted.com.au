@@ -898,9 +898,29 @@ variable "browser_smoke_verifier" {
 }
 
 variable "vke_api_tunnel_enabled" {
-  description = "Provision the Cloudflare Tunnel, proxied origin-vke DNS record, and Access service token for Omega VKE shorts-api."
+  description = "Provision the Cloudflare Tunnel and Access service token in Terraform (requires Zero Trust Edit on CLOUDFLARE_API_TOKEN). Leave false and supply vke_api_external_tunnel_id when the tunnel is provisioned out-of-band."
   type        = bool
   default     = false
+}
+
+variable "vke_api_external_tunnel_id" {
+  description = "Pre-provisioned Cloudflare Tunnel UUID for Omega VKE shorts-api (used when vke_api_tunnel_enabled = false so CI only needs Zone DNS + Workers permissions)."
+  type        = string
+  default     = ""
+}
+
+variable "vke_api_access_client_id" {
+  description = "Pre-provisioned Cloudflare Access service token client ID for origin-vke.shorted.com.au (used when vke_api_tunnel_enabled = false)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "vke_api_access_client_secret" {
+  description = "Pre-provisioned Cloudflare Access service token client secret for origin-vke.shorted.com.au (used when vke_api_tunnel_enabled = false)."
+  type        = string
+  default     = ""
+  sensitive   = true
 }
 
 variable "vke_api_primary_enabled" {

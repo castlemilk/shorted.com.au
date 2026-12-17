@@ -394,7 +394,7 @@ resource "cloudflare_workers_script" "edge_cache" {
       type = "plain_text"
       name = "MARKET_DATA_ORIGIN"
       text = var.market_data_origin
-    }] : [], var.vke_api_tunnel_enabled ? [
+    }] : [], local.vke_api_origin_active ? [
     {
       type = "plain_text"
       name = "SHORTS_API_PRIMARY_ORIGIN"
@@ -405,15 +405,16 @@ resource "cloudflare_workers_script" "edge_cache" {
       name = "SHORTS_VKE_PRIMARY_ENABLED"
       text = var.vke_api_primary_enabled ? "true" : "false"
     },
+    ] : [], (local.vke_api_origin_active && local.vke_api_access_client_id_eff != "" && local.vke_api_access_client_secret_eff != "") ? [
     {
       type = "secret_text"
       name = "VKE_ORIGIN_ACCESS_CLIENT_ID"
-      text = cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_id
+      text = local.vke_api_access_client_id_eff
     },
     {
       type = "secret_text"
       name = "VKE_ORIGIN_ACCESS_CLIENT_SECRET"
-      text = cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_secret
+      text = local.vke_api_access_client_secret_eff
     },
     ] : [], (var.flaggr_api_key != "" && var.flaggr_service_id != "") ? [
     {
@@ -552,7 +553,7 @@ resource "cloudflare_workers_script" "prewarm" {
       type = "plain_text"
       name = "MARKET_DATA_ORIGIN"
       text = var.market_data_origin
-    }] : [], var.vke_api_tunnel_enabled ? [
+    }] : [], local.vke_api_origin_active ? [
     {
       type = "plain_text"
       name = "SHORTS_API_PRIMARY_ORIGIN"
@@ -563,15 +564,16 @@ resource "cloudflare_workers_script" "prewarm" {
       name = "SHORTS_VKE_PRIMARY_ENABLED"
       text = var.vke_api_primary_enabled ? "true" : "false"
     },
+    ] : [], (local.vke_api_origin_active && local.vke_api_access_client_id_eff != "" && local.vke_api_access_client_secret_eff != "") ? [
     {
       type = "secret_text"
       name = "VKE_ORIGIN_ACCESS_CLIENT_ID"
-      text = cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_id
+      text = local.vke_api_access_client_id_eff
     },
     {
       type = "secret_text"
       name = "VKE_ORIGIN_ACCESS_CLIENT_SECRET"
-      text = cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_secret
+      text = local.vke_api_access_client_secret_eff
     },
     ] : [], (var.flaggr_api_key != "" && var.flaggr_service_id != "") ? [
     {

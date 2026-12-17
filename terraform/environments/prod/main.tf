@@ -2050,17 +2050,19 @@ module "edge" {
   cache_purge_secret = var.cache_purge_secret
   prewarm_secret     = var.cache_purge_secret # reuse same shared secret for both worker bindings
 
-  # Provision the Omega VKE Cloudflare Tunnel + Access service token ahead of cutover.
-  # Keep vke_api_primary_enabled = false until VKE shorts-api + cloudflared are live
-  # and smoke-tested through origin-vke.shorted.com.au. Once Flaggr (`shorts-api-vke-primary`)
-  # is configured, you can toggle VKE primary on/off at runtime in Flaggr within 15s
-  # with automatic Cloud Run (min_instances=0) failover.
-  vke_api_tunnel_enabled  = true
-  vke_api_primary_enabled = false
-  flaggr_api_key          = var.flaggr_api_key
-  flaggr_service_id       = var.flaggr_service_id
-  flaggr_environment      = "production"
-  vke_api_flaggr_key      = "shorts-api-vke-primary"
+  # Wire the pre-provisioned Omega VKE Cloudflare Tunnel (shorted-vke-api) + Access
+  # service token via Zone DNS + Worker bindings (CI's Cloudflare token only needs
+  # Zone DNS + Workers permissions). Keep vke_api_primary_enabled = false; Flaggr
+  # flag `shorts-api-vke-primary` controls per-user canary / global rollout at runtime.
+  vke_api_tunnel_enabled       = false
+  vke_api_external_tunnel_id   = "6800f199-aedb-4553-84fb-03842d3d42f6"
+  vke_api_access_client_id     = var.vke_api_access_client_id
+  vke_api_access_client_secret = var.vke_api_access_client_secret
+  vke_api_primary_enabled      = false
+  flaggr_api_key               = var.flaggr_api_key
+  flaggr_service_id            = var.flaggr_service_id
+  flaggr_environment           = "production"
+  vke_api_flaggr_key           = "shorts-api-vke-primary"
 }
 
 output "edge_url" {

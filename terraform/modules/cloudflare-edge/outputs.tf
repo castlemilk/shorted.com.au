@@ -85,7 +85,7 @@ output "dnssec_details" {
 
 output "vke_api_tunnel_id" {
   description = "Cloudflare Tunnel ID serving Omega VKE shorts-api."
-  value       = var.vke_api_tunnel_enabled ? cloudflare_zero_trust_tunnel_cloudflared.shorts_vke_api[0].id : null
+  value       = local.vke_api_origin_active ? local.vke_api_tunnel_id : null
 }
 
 output "vke_api_tunnel_token" {
@@ -96,17 +96,17 @@ output "vke_api_tunnel_token" {
 
 output "vke_api_origin_url" {
   description = "Access-protected origin URL routed to Omega VKE shorts-api."
-  value       = var.vke_api_tunnel_enabled ? local.vke_api_origin_url : null
+  value       = local.vke_api_origin_active ? local.vke_api_origin_url : null
 }
 
 output "vke_api_access_client_id" {
   description = "Cloudflare Access service token client ID for origin-vke smoke checks."
-  value       = var.vke_api_tunnel_enabled ? cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_id : null
+  value       = local.vke_api_origin_active ? local.vke_api_access_client_id_eff : null
   sensitive   = true
 }
 
 output "vke_api_access_client_secret" {
   description = "Cloudflare Access service token client secret for origin-vke smoke checks."
-  value       = var.vke_api_tunnel_enabled ? cloudflare_zero_trust_access_service_token.vke_api_origin[0].client_secret : null
+  value       = local.vke_api_origin_active ? local.vke_api_access_client_secret_eff : null
   sensitive   = true
 }
