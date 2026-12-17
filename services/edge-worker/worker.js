@@ -1946,8 +1946,28 @@ function cloneFetchBody(body) {
   return body;
 }
 
+function stripCloudflareAccessCookies(headers) {
+  if (!headers) return;
+  const cookies = typeof headers.getSetCookie === "function"
+    ? headers.getSetCookie()
+    : (headers.get("set-cookie") ? [headers.get("set-cookie")] : []);
+  if (!cookies.length) return;
+  const kept = cookies.filter((c) => !/^\s*CF_Authorization=/i.test(String(c)));
+  if (kept.length === cookies.length) return;
+  headers.delete("set-cookie");
+  for (const cookie of kept) {
+    headers.append("set-cookie", cookie);
+  }
+}
+
 function withOriginHeaders(resp, originTag, failoverReason = "") {
   const out = new Response(resp.body, resp);
+  if (originTag === "vke") {
+    // Cloudflare Zero Trust Access sets CF_Authorization on every service-token
+    // subrequest to origin-vke.shorted.com.au; never leak internal origin Access
+    // cookies to public clients or allow them to interfere with edge caching.
+    stripCloudflareAccessCookies(out.headers);
+  }
   out.headers.set("X-Shorted-Origin", originTag);
   if (failoverReason) {
     out.headers.set("X-Shorted-Failover-Reason", failoverReason);
