@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import {
   CheckCircle2,
@@ -8,6 +8,7 @@ import {
   LoaderCircle,
   Mail,
   Monitor,
+  PauseCircle,
   Send,
   Smartphone,
 } from "lucide-react";
@@ -41,9 +42,33 @@ export function PortfolioDigestDialog({
   const [sending, setSending] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
+  const [savedHoldingsCount, setSavedHoldingsCount] = useState<number>(0);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(
     null,
   );
+
+  useEffect(() => {
+    if (!open || !session?.user?.email) return;
+    let cancelled = false;
+    void fetch("/api/portfolio/digest/subscription", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            subscribed?: boolean;
+            holdingsCount?: number;
+          } | null,
+        ) => {
+          if (cancelled || !data) return;
+          setSubscribed(Boolean(data.subscribed));
+          setSavedHoldingsCount(data.holdingsCount ?? 0);
+        },
+      )
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [open, session?.user?.email]);
 
   const rendered = useMemo(
     () =>
@@ -92,36 +117,51 @@ export function PortfolioDigestDialog({
     }
   };
 
-  const handleSubscribeWeekly = async () => {
+  const handleUpdateSubscription = async (enabled: boolean) => {
     const email = session?.user?.email?.trim();
     if (!email) return;
     setSubscribing(true);
     setFeedback(null);
     try {
-      const res = await fetch("/register.v1.RegisterService/RegisterEmail", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Connect-Protocol-Version": "1",
-        },
-        body: JSON.stringify({ email }),
+      const holdingsPayload = exposures.slice(0, 50).map((e) => ({
+        symbol: e.symbol,
+        shares: e.shares,
+        averagePrice:
+          e.marketValue !== null && e.shares > 0
+            ? Number((e.marketValue / e.shares).toFixed(4))
+            : null,
+      }));
+      const res = await fetch("/api/portfolio/digest/subscription", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled, holdings: holdingsPayload }),
       });
-      if (res.ok) {
-        setSubscribed(true);
+      const data = (await res.json()) as {
+        ok?: boolean;
+        subscribed?: boolean;
+        holdingsCount?: number;
+        error?: string;
+      };
+      if (res.ok && data.ok) {
+        const isSub = Boolean(data.subscribed);
+        setSubscribed(isSub);
+        setSavedHoldingsCount(data.holdingsCount ?? holdingsPayload.length);
         setFeedback({
           ok: true,
-          text: `Subscribed ${email} to the Sunday ASX Short-Squeeze Digest.`,
+          text: isSub
+            ? `Saved ${data.holdingsCount ?? holdingsPayload.length} holdings for weekly portfolio digests to ${email}.`
+            : `Paused weekly portfolio digests for ${email}.`,
         });
       } else {
         setFeedback({
           ok: false,
-          text: `Subscription failed (HTTP ${res.status}).`,
+          text: data.error ?? `Subscription update failed (HTTP ${res.status}).`,
         });
       }
     } catch {
       setFeedback({
         ok: false,
-        text: "Network error while subscribing. Please retry.",
+        text: "Network error while saving weekly digest preferences. Please retry.",
       });
     } finally {
       setSubscribing(false);
@@ -179,22 +219,39 @@ export function PortfolioDigestDialog({
             <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
               {(rendered.byteLength / 1024).toFixed(1)} KB · {passedChecks}/{rendered.checks.length} checks
             </span>
-            {session?.user?.email && !subscribed && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={subscribing}
-                onClick={() => void handleSubscribeWeekly()}
-                className="h-7 font-mono text-xs"
-              >
-                {subscribing ? (
-                  <LoaderCircle className="mr-1.5 h-3 w-3 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="mr-1.5 h-3 w-3" />
+            {session?.user?.email && (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={subscribing || exposures.length === 0}
+                  onClick={() => void handleUpdateSubscription(true)}
+                  className="h-7 font-mono text-xs"
+                >
+                  {subscribing ? (
+                    <LoaderCircle className="mr-1.5 h-3 w-3 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="mr-1.5 h-3 w-3" />
+                  )}
+                  {subscribed
+                    ? `Sync Weekly (${savedHoldingsCount || exposures.length})`
+                    : "Save & Subscribe Weekly"}
+                </Button>
+                {subscribed && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={subscribing}
+                    onClick={() => void handleUpdateSubscription(false)}
+                    className="h-7 font-mono text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    <PauseCircle className="mr-1 h-3 w-3" />
+                    Pause
+                  </Button>
                 )}
-                Subscribe Weekly
-              </Button>
+              </>
             )}
             <Button
               type="button"
