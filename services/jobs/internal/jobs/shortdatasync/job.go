@@ -296,8 +296,8 @@ func parseConfig(ctx context.Context, args []string) (config, error) {
 		"Ingest only the ASX T+1 Daily Gross Short Sales report (skips ASIC T+4 sync)")
 	fs.BoolVar(&cfg.skipGross, "skip-gross", false,
 		"Skip the best-effort ASX T+1 Daily Gross Short Sales sync at the end of live runs")
-	fs.StringVar(&cfg.asxGrossURL, "asx-gross-url", DefaultASXGrossShortSalesURL,
-		"Override the ASX T+1 Daily Gross Short Sales report URL")
+	fs.StringVar(&cfg.asxGrossURL, "asx-gross-url", strings.TrimSpace(os.Getenv("ASX_GROSS_SHORT_SALES_URL")),
+		"Licensed ASX T+1 Daily Gross Short Sales report URL (defaults to ASX_GROSS_SHORT_SALES_URL; empty disables best-effort T+1 sync in live runs)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return config{}, runner.ErrUsage
@@ -518,9 +518,10 @@ func finishRun(ctx context.Context, cfg config, store *pgStore, client *http.Cli
 	log.Printf("🔄 REFRESHING MATERIALIZED VIEWS")
 	store.RefreshMaterializedViews(ctx)
 
-	// Best-effort ASX T+1 Daily Gross Short Sales ingest alongside live ASIC runs.
-	// Never fails the primary ASIC T+4 sync if ASX is transiently unavailable.
-	if !cfg.skipGross {
+	// Best-effort ASX T+1 Daily Gross Short Sales ingest alongside live ASIC runs
+	// when an explicit licensed feed URL is configured via ASX_GROSS_SHORT_SALES_URL
+	// or -asx-gross-url. Never fails the primary ASIC T+4 sync.
+	if !cfg.skipGross && strings.TrimSpace(cfg.asxGrossURL) != "" {
 		grossCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 		if _, _, err := syncASXGrossShortSales(grossCtx, store.db, client, cfg.asxGrossURL, false); err != nil {
 			log.Printf("⚠️  ASX T+1 gross short sales sync failed (non-fatal): %v", err)
