@@ -623,6 +623,22 @@ const worker = {
       return withEdgeAnalytics(request, env, result, "shorts", ttl, started);
     }
 
+    // --- 3.5. PUBLIC REST GET APIs -> allowlisted, caller-invariant JSON reads ---
+    if (path in PUBLIC_READ_GET_TTLS) {
+      if (!isCacheablePublicGet(request, path)) {
+        return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env, ctx), "shorts", 0, started);
+      }
+      const ttl = PUBLIC_READ_GET_TTLS[path];
+      return withEdgeAnalytics(
+        request,
+        env,
+        handleCachedPublicGet(request, url, env, ctx, shortsApiOrigin, ttl),
+        "shorts",
+        ttl,
+        started
+      );
+    }
+
     // --- 4. UNKNOWN -> pass-through to Shorts API ---
     return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env, ctx), "shorts", 0, started);
   },
@@ -4258,6 +4274,101 @@ export function publicReadPaths() {
 export function isKvCacheableEndpoint(path) {
   if (!isPublicReadEndpoint(path)) return false;
   return KV_CACHEABLE_METHODS.has(path.slice(path.lastIndexOf("/") + 1));
+}
+
+/**
+ * Public, caller-invariant REST GET endpoints served by the Shorts API and
+ * their edge cache TTLs (seconds). Identified requests (Authorization,
+ * X-API-Key, Cookie) and non-GET methods always bypass the cache.
+ */
+const PUBLIC_READ_GET_TTLS = {
+  "/api/v1/gross-short-sales": 300,
+  "/api/v1/cash-runway": 600,
+  "/api/v1/commonwealth-grants": 3600,
+  "/api/v1/politician-appointments": 3600,
+  "/api/v1/capital-raisings": 600,
+  "/api/v1/squeeze-radar": 300,
+};
+
+/** Sorted list of allowlisted public REST GET paths. */
+export function publicReadGetPaths() {
+  return Object.keys(PUBLIC_READ_GET_TTLS).sort();
+}
+
+/** True only for anonymous GET requests to an allowlisted public REST endpoint. */
+export function isCacheablePublicGet(request, path) {
+  if (request.method !== "GET") return false;
+  if (!(path in PUBLIC_READ_GET_TTLS)) return false;
+  if (callerIdentityHeaders.some(name => request.headers.has(name))) return false;
+  return true;
+}
+
+function buildPublicGetCacheKey(url, cacheVersion) {
+  const canonical = new URL(url.origin + url.pathname);
+  const entries = [...url.searchParams.entries()].sort((a, b) =>
+    a[0] === b[0] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[0])
+  );
+  for (const [k, v] of entries) {
+    canonical.searchParams.append(k, v);
+  }
+  canonical.searchParams.set("_cv", cacheVersion);
+  return new Request(canonical.toString(), { method: "GET" });
+}
+
+async function handleCachedPublicGet(request, url, env, ctx, origin, cacheTtl) {
+  if (!isCacheablePublicGet(request, url.pathname)) {
+    return proxyWithHeaders(request, origin, "BYPASS", env, ctx);
+  }
+  try {
+    const activeCacheVersion = await getCacheVersion(env);
+    const cache = caches.default;
+    const cacheKey = buildPublicGetCacheKey(url, activeCacheVersion);
+
+    const cached = await cache.match(cacheKey);
+    if (cached) {
+      const resp = new Response(cached.body, cached);
+      stampEdgeHeaders(resp, "HIT");
+      return resp;
+    }
+
+    const originUrl = buildOriginUrl(origin, url);
+    const originResp = await fetchOrigin(
+      env,
+      request,
+      originUrl,
+      { method: "GET", headers: filterRequestHeaders(request.headers) },
+      { originBase: origin, path: url.pathname, ctx }
+    );
+
+    const cc = originResp.headers.get("Cache-Control") || "";
+    const ct = (originResp.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+    const shouldCache =
+      originResp.status === 200 &&
+      ct === "application/json" &&
+      !originResp.headers.has("Set-Cookie") &&
+      !/(?:private|no-store|no-cache)/i.test(cc);
+
+    if (!shouldCache) {
+      const passthrough = new Response(originResp.body, originResp);
+      stampEdgeHeaders(passthrough, "BYPASS");
+      return passthrough;
+    }
+
+    const body = await originResp.arrayBuffer();
+    const storedHeaders = cacheableResponseHeaders(originResp, cacheTtl, "GET");
+    const cors = originResp.headers.get("Access-Control-Allow-Origin");
+    if (cors) storedHeaders.set("Access-Control-Allow-Origin", cors);
+
+    const toStore = new Response(body.slice(0), { status: 200, headers: storedHeaders });
+    stampEdgeHeaders(toStore, "HIT");
+    safeWaitUntil(ctx, cache.put(cacheKey, toStore));
+
+    const clientResp = new Response(body, { status: 200, headers: new Headers(storedHeaders) });
+    stampEdgeHeaders(clientResp, "MISS");
+    return clientResp;
+  } catch {
+    return proxyWithHeaders(request, origin, "BYPASS", env, ctx);
+  }
 }
 
 /**

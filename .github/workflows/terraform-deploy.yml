@@ -1188,6 +1188,11 @@ jobs:
             # stays above 000138 so PostgREST remains closed).
             run_psql_session -f /migrations/000172_grant_shorted_api_runtime_new_tables.up.sql
 
+            # 000173 grants least-privilege shorted_api_runtime SELECT access and RLS
+            # policies on 000168/000169 Parliament & Influence v2 tables (lock-free replay;
+            # stays above 000138 so PostgREST remains closed).
+            run_psql_session -f /migrations/000173_grant_shorted_api_runtime_parliament_v2.up.sql
+
             # 000138 closes the Supabase Data API (PostgREST) on schema public.
             # It revokes everything PUBLIC, anon and authenticated hold on the
             # tables, views, materialized views, sequences and functions there,

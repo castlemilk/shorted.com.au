@@ -187,6 +187,14 @@ var catalog = map[string]catalogEntry{
 		DisplayName: "Key Metrics Refresh",
 		Category:    "Market data",
 	},
+	"influence-register-appointments": {
+		DisplayName: "APH Ministry & Committee Appointments",
+		Category:    "Parliament & influence",
+	},
+	"influence-grantconnect-grants": {
+		DisplayName: "GrantConnect Commonwealth Grants",
+		Category:    "Parliament & influence",
+	},
 
 	// --- Retired: deployed + manually executable, schedulers paused ON PURPOSE --
 	// terraform/environments/prod/main.tf marks both modules SUPERSEDED and sets

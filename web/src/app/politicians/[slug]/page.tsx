@@ -31,6 +31,8 @@ import {
 import { DeclarationsTable } from "@/components/politicians/profile/declarations-table";
 import { DistinctiveHoldings } from "@/components/politicians/profile/distinctive-holdings";
 import { FundingReturns } from "@/components/politicians/profile/funding-returns";
+import { ParliamentaryAppointments } from "@/components/politicians/profile/parliamentary-appointments";
+import { fetchPoliticianAppointments } from "~/server/parliament-v2";
 import { buildProfileKeyFacts } from "@/components/politicians/profile/key-facts";
 import {
   IndustryBars,
@@ -208,7 +210,7 @@ export default async function PoliticianPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [data, explorer, distinctive, funding] = await Promise.all([
+  const [data, explorer, distinctive, funding, appointments] = await Promise.all([
     getPolitician(slug),
     getPoliticianExplorerProfile(slug),
     getDistinctiveHoldings(slug),
@@ -217,6 +219,7 @@ export default async function PoliticianPage({
     // are lodged funding figures published under CC BY 4.0. Most members have no
     // linked return and the section then renders nothing at all.
     getPoliticianFunding(slug),
+    fetchPoliticianAppointments(slug).catch(() => []),
   ]);
   const p = data?.politician;
   if (!p) notFound();
@@ -673,6 +676,8 @@ export default async function PoliticianPage({
                 attributionNote={funding?.attributionNote}
                 censoringNote={funding?.censoringNote}
               />
+
+              <ParliamentaryAppointments appointments={appointments} />
 
               {(data?.representedSuburbs?.length ?? 0) > 0 && (
                 <section className="space-y-2 border-t border-border/60 pt-8">

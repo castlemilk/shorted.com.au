@@ -44,6 +44,7 @@ const REQUEST_TIMEOUT_MS = 3000;
 
 export async function fetchCashRunwayFeed(opts?: {
   limit?: number;
+  stock?: string;
 }): Promise<CashRunwayFeedResult> {
   if (skipForBuild()) {
     return { items: [], source: DEFAULT_SOURCE, ok: true };
@@ -55,7 +56,12 @@ export async function fetchCashRunwayFeed(opts?: {
   }
 
   const limit = Math.min(250, Math.max(1, Math.trunc(opts?.limit ?? 250)));
-  const url = buildApiUrl(endpoint, `/api/v1/cash-runway?limit=${limit}`);
+  const qs = new URLSearchParams({ limit: String(limit) });
+  const stock = opts?.stock?.trim().toUpperCase();
+  if (stock) {
+    qs.set("stock", stock);
+  }
+  const url = buildApiUrl(endpoint, `/api/v1/cash-runway?${qs.toString()}`);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
