@@ -142,6 +142,14 @@ const DONATIONS_SECTIONS = ["donations-explorer.tsx"];
 const SHORT_INTEREST_SECTIONS = ["short-interest-overlap-explorer.tsx"];
 
 /**
+ * The /politicians/gifts explorer island — same class as CHANGES_SECTIONS,
+ * DONATIONS_SECTIONS and SHORT_INTEREST_SECTIONS: it is a "use client" file
+ * and cannot import compliance.tsx. The gifts page renders SourceLine,
+ * AboutThisData and CaveatNote around it (checked below).
+ */
+const GIFTS_SECTIONS = ["gifts-registry-explorer.tsx"];
+
+/**
  * THE ONE PLACE MONEY IS PERMITTED next to a parliamentarian, and why.
  *
  * Every other file in this sweep renders the Registers of Members'/Senators'
@@ -230,6 +238,7 @@ const RENDERING_SURFACES = FILES.filter(
     !CHANGES_SECTIONS.some((s) => f.endsWith(s)) &&
     !DONATIONS_SECTIONS.some((s) => f.endsWith(s)) &&
     !SHORT_INTEREST_SECTIONS.some((s) => f.endsWith(s)) &&
+    !GIFTS_SECTIONS.some((s) => f.endsWith(s)) &&
     !KIT_PRIMITIVES.some((s) => f.endsWith(s)) &&
     !KIT_PRIMITIVE_DIRS.some((s) => f.includes(s)) &&
     !PROFILE_SECTION_DIRS.some((s) => f.includes(s)) &&
@@ -386,8 +395,15 @@ describe("politician surface copy", () => {
     // 54 -> 55: `profile/parliamentary-appointments.tsx`, the server section on
     // /politicians/[slug] rendering verbatim APH Parliamentary Handbook ministry,
     // shadow ministry, and committee appointments (CC BY-NC-ND 4.0 facts only).
-    expect(FILES.length).toBe(55);
-    expect(RENDERING_SURFACES.length).toBe(10);
+    // 55 -> 59: the Gifts & Sponsored Travel Registry + shared section nav:
+    //   - `explorer/section-nav.tsx` (kit primitive under explorer/, no register data)
+    //   - `gifts-registry-explorer.tsx` (client island excluded via GIFTS_SECTIONS)
+    //   - `app/politicians/gifts/page.tsx` (RENDERING_SURFACE 10 -> 11, carries
+    //     SourceLine, AboutThisData and CaveatNote)
+    //   - `app/politicians/gifts/opengraph-image.tsx` (rule-8 OG exemption, names
+    //     no individual parliamentarian and carries entry counts only)
+    expect(FILES.length).toBe(59);
+    expect(RENDERING_SURFACES.length).toBe(11);
   });
 
   // The donations island's exclusion above is conditional on this, exactly as
@@ -463,6 +479,18 @@ describe("politician surface copy", () => {
     expect(shortInterest).toMatch(/<CaveatNote/);
     for (const section of SHORT_INTEREST_SECTIONS) {
       expect(shortInterest).toContain(section.replace(/\.tsx$/, ""));
+    }
+  });
+
+  it("the /politicians/gifts page carries the citation its island relies on", () => {
+    const gifts = readFileSync(
+      join(ROOT, "app", "politicians", "gifts", "page.tsx"),
+      "utf8",
+    );
+    expect(gifts).toMatch(/<SourceLine/);
+    expect(gifts).toMatch(/<CaveatNote/);
+    for (const section of GIFTS_SECTIONS) {
+      expect(gifts).toContain(section.replace(/\.tsx$/, ""));
     }
   });
 

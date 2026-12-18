@@ -5,6 +5,7 @@ import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { LLMMeta } from "@/components/seo/llm-meta";
 import { ReportErrorLink } from "@/components/politicians/compliance";
 import { AboutThisData } from "@/components/politicians/explorer/about-this-data";
+import { PoliticiansSectionNav } from "@/components/politicians/explorer/section-nav";
 import { DonationsExplorer } from "@/components/politicians/donations-explorer";
 import {
   clampDonationsQuery,
@@ -116,6 +117,7 @@ export default async function DonationsPage() {
               </Link>
             </p>
             <h1 className={pageTitle}>Party funding and declared donations</h1>
+            <PoliticiansSectionNav active="donations" />
             <p className={lede}>
               What registered political parties declared receiving in each financial year, who the
               payers were, and which of those payers are ASX-listed companies — as lodged with the

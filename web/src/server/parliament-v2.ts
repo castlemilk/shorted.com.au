@@ -4,6 +4,31 @@ import {
   serverFetchOutsideNextCache,
   skipForBuild,
 } from "~/app/actions/config";
+import type {
+  GiftHolderKey,
+  GiftThemeKey,
+  PoliticianGiftEntryRow,
+  PoliticianGiftHolderCountRow,
+  PoliticianGiftMemberCountRow,
+  PoliticianGiftPartyCountRow,
+  PoliticianGiftsPageData,
+  PoliticianGiftsQuery,
+  PoliticianGiftSummaryRow,
+  PoliticianGiftThemeCountRow,
+} from "@/lib/politics/gifts-types";
+
+export type {
+  GiftHolderKey,
+  GiftThemeKey,
+  PoliticianGiftEntryRow,
+  PoliticianGiftHolderCountRow,
+  PoliticianGiftMemberCountRow,
+  PoliticianGiftPartyCountRow,
+  PoliticianGiftsPageData,
+  PoliticianGiftsQuery,
+  PoliticianGiftSummaryRow,
+  PoliticianGiftThemeCountRow,
+};
 
 export type AppointmentKind = "ministry" | "shadow_ministry" | "committee";
 
@@ -166,6 +191,261 @@ export async function fetchCommonwealthGrantsByStock(
     return rows;
   } catch {
     return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const GIFT_HOLDER_LABELS: Record<string, string> = {
+  self: "Self",
+  spouse_partner: "Spouse/partner",
+  dependent_children: "Dependent child",
+  unspecified: "Holder not stated",
+};
+
+function formatGiftIsoDay(iso: string | null): string {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
+  const date = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-AU", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+export function clampGiftsQuery(
+  input: Partial<PoliticianGiftsQuery> = {},
+): PoliticianGiftsQuery {
+  const itemNo: 0 | 11 | 12 =
+    input.itemNo === 11 ? 11 : input.itemNo === 12 ? 12 : 0;
+  const rawChamber = (input.chamber ?? "").trim().toLowerCase();
+  const chamber: "" | "house" | "senate" =
+    rawChamber === "house" ? "house" : rawChamber === "senate" ? "senate" : "";
+  const partyAb = (input.partyAb ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, "")
+    .slice(0, 16);
+  const rawHolder = (input.holder ?? "").trim().toLowerCase();
+  const holder: GiftHolderKey =
+    rawHolder === "self" ||
+    rawHolder === "spouse_partner" ||
+    rawHolder === "dependent_children" ||
+    rawHolder === "unspecified"
+      ? rawHolder
+      : "";
+  const rawTheme = (input.theme ?? "").trim().toLowerCase();
+  const theme: GiftThemeKey =
+    rawTheme === "lounges" ||
+    rawTheme === "sport" ||
+    rawTheme === "travel" ||
+    rawTheme === "arts" ||
+    rawTheme === "clubs"
+      ? rawTheme
+      : "";
+  const slug = (input.slug ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, "")
+    .slice(0, 128);
+  const query = (input.query ?? "").trim().slice(0, 100);
+  const currentOnly = input.currentOnly !== false;
+  const limit = Math.min(200, Math.max(1, Math.trunc(input.limit ?? 50)));
+  const offset = Math.max(0, Math.trunc(input.offset ?? 0));
+
+  return {
+    itemNo,
+    chamber,
+    partyAb,
+    holder,
+    theme,
+    slug,
+    query,
+    currentOnly,
+    limit,
+    offset,
+  };
+}
+
+function emptyGiftsResponse(query: PoliticianGiftsQuery, ok: boolean): PoliticianGiftsPageData {
+  return {
+    query,
+    summary: {
+      totalEntries: 0,
+      giftsCount: 0,
+      travelCount: 0,
+      distinctMembers: 0,
+      datedCount: 0,
+      undatedCount: 0,
+      asAt: "",
+    },
+    total: 0,
+    entries: [],
+    byHolder: [],
+    byParty: [],
+    topMembers: [],
+    topThemes: [],
+    ok,
+  };
+}
+
+export async function fetchPoliticianGifts(
+  input: Partial<PoliticianGiftsQuery> = {},
+): Promise<PoliticianGiftsPageData> {
+  const query = clampGiftsQuery(input);
+  if (skipForBuild()) return emptyGiftsResponse(query, false);
+  const endpoint = getServerShortsApiUrl();
+  if (!endpoint) return emptyGiftsResponse(query, false);
+
+  const params = new URLSearchParams();
+  if (query.itemNo === 11 || query.itemNo === 12) {
+    params.set("item", String(query.itemNo));
+  }
+  if (query.chamber) params.set("chamber", query.chamber);
+  if (query.partyAb) params.set("party", query.partyAb);
+  if (query.holder) params.set("holder", query.holder);
+  if (query.theme) params.set("theme", query.theme);
+  if (query.slug) params.set("slug", query.slug);
+  if (query.query) params.set("q", query.query);
+  params.set("current", query.currentOnly ? "true" : "false");
+  params.set("limit", String(query.limit));
+  if (query.offset > 0) params.set("offset", String(query.offset));
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  if (typeof timer.unref === "function") timer.unref();
+  try {
+    const url = buildApiUrl(endpoint, `/api/v1/politician-gifts?${params.toString()}`);
+    const res = await serverFetchOutsideNextCache(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
+    if (!res.ok) return emptyGiftsResponse(query, false);
+    const body = (await res.json()) as Record<string, unknown>;
+
+    const rawSummary = (body.summary ?? {}) as Record<string, unknown>;
+    const summaryAsAt = asNullableString(rawSummary.asAt) ?? "";
+    const summary: PoliticianGiftSummaryRow = {
+      totalEntries: Number(rawSummary.totalEntries ?? 0),
+      giftsCount: Number(rawSummary.giftsCount ?? 0),
+      travelCount: Number(rawSummary.travelCount ?? 0),
+      distinctMembers: Number(rawSummary.distinctMembers ?? 0),
+      datedCount: Number(rawSummary.datedCount ?? 0),
+      undatedCount: Number(rawSummary.undatedCount ?? 0),
+      asAt: summaryAsAt,
+    };
+
+    const entries: PoliticianGiftEntryRow[] = [];
+    if (Array.isArray(body.entries)) {
+      for (const raw of body.entries) {
+        if (typeof raw !== "object" || raw === null) continue;
+        const r = raw as Record<string, unknown>;
+        const slug = typeof r.slug === "string" ? r.slug.trim() : "";
+        const displayName = typeof r.displayName === "string" ? r.displayName.trim() : "";
+        const declaredText = typeof r.declaredText === "string" ? r.declaredText.trim() : "";
+        if (!slug || !displayName || !declaredText) continue;
+        const itemNo: 11 | 12 = Number(r.itemNo) === 12 ? 12 : 11;
+        const holder = typeof r.holder === "string" ? r.holder.trim() : "unspecified";
+        const declaredFrom = asNullableString(r.declaredFrom) ?? "";
+        const declaredTo = asNullableString(r.declaredTo) ?? "";
+        entries.push({
+          slug,
+          displayName,
+          partyAb: typeof r.partyAb === "string" ? r.partyAb.trim() : "",
+          chamber: typeof r.chamber === "string" ? r.chamber.trim() : "",
+          division: typeof r.division === "string" ? r.division.trim() : "",
+          memberState: typeof r.memberState === "string" ? r.memberState.trim() : "",
+          itemNo,
+          itemLabel: itemNo === 12 ? "Sponsored travel" : "Gift",
+          holder,
+          holderLabel: GIFT_HOLDER_LABELS[holder] ?? "Holder not stated",
+          declaredText,
+          secondaryText: typeof r.secondaryText === "string" ? r.secondaryText.trim() : "",
+          stockCode: typeof r.stockCode === "string" ? r.stockCode.trim() : "",
+          companyName: typeof r.companyName === "string" ? r.companyName.trim() : "",
+          declaredFrom,
+          declaredFromLabel: formatGiftIsoDay(declaredFrom),
+          declaredFromKnown: Boolean(r.declaredFromKnown),
+          declaredTo,
+          declaredToLabel: formatGiftIsoDay(declaredTo),
+          currentlyDeclared: Boolean(r.currentlyDeclared),
+          sourceUrl: typeof r.sourceUrl === "string" ? r.sourceUrl.trim() : "",
+        });
+      }
+    }
+
+    const byHolder: PoliticianGiftHolderCountRow[] = Array.isArray(body.byHolder)
+      ? body.byHolder
+          .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
+          .map((r) => {
+            const holder = typeof r.holder === "string" ? r.holder.trim() : "unspecified";
+            return {
+              holder,
+              holderLabel: GIFT_HOLDER_LABELS[holder] ?? "Holder not stated",
+              count: Number(r.count ?? 0),
+            };
+          })
+          .filter((r) => r.count > 0)
+      : [];
+
+    const byParty: PoliticianGiftPartyCountRow[] = Array.isArray(body.byParty)
+      ? body.byParty
+          .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
+          .map((r) => ({
+            partyAb: typeof r.partyAb === "string" ? r.partyAb.trim() : "",
+            entryCount: Number(r.entryCount ?? 0),
+            memberCount: Number(r.memberCount ?? 0),
+          }))
+          .filter((r) => r.entryCount > 0)
+      : [];
+
+    const topMembers: PoliticianGiftMemberCountRow[] = Array.isArray(body.topMembers)
+      ? body.topMembers
+          .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
+          .map((r) => ({
+            slug: typeof r.slug === "string" ? r.slug.trim() : "",
+            displayName: typeof r.displayName === "string" ? r.displayName.trim() : "",
+            partyAb: typeof r.partyAb === "string" ? r.partyAb.trim() : "",
+            chamber: typeof r.chamber === "string" ? r.chamber.trim() : "",
+            division: typeof r.division === "string" ? r.division.trim() : "",
+            memberState: typeof r.memberState === "string" ? r.memberState.trim() : "",
+            giftsCount: Number(r.giftsCount ?? 0),
+            travelCount: Number(r.travelCount ?? 0),
+            totalCount: Number(r.totalCount ?? 0),
+          }))
+          .filter((r) => !!r.slug && r.totalCount > 0)
+      : [];
+
+    const validThemes = new Set(["lounges", "sport", "travel", "arts", "clubs"]);
+    const topThemes: PoliticianGiftThemeCountRow[] = Array.isArray(body.topThemes)
+      ? body.topThemes
+          .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
+          .filter((r) => typeof r.key === "string" && validThemes.has(r.key))
+          .map((r) => ({
+            key: r.key as Exclude<GiftThemeKey, "">,
+            label: typeof r.label === "string" ? r.label.trim() : String(r.key),
+            entryCount: Number(r.entryCount ?? 0),
+            memberCount: Number(r.memberCount ?? 0),
+          }))
+          .filter((r) => r.entryCount > 0)
+      : [];
+
+    return {
+      query,
+      summary,
+      total: Number(body.total ?? entries.length),
+      entries,
+      byHolder,
+      byParty,
+      topMembers,
+      topThemes,
+      ok: true,
+    };
+  } catch {
+    return emptyGiftsResponse(query, false);
   } finally {
     clearTimeout(timer);
   }

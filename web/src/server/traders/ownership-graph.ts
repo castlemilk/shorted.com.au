@@ -30,6 +30,11 @@ export type GraphRecord = {
 const names: Record<string, string> = {
   WCN: "White Cliff Minerals",
   BM1: "Ballard Mining",
+  LTR: "Liontown Resources",
+  LYC: "Lynas Rare Earths",
+  ARU: "Arafura Rare Earths",
+  SGQ: "St George Mining",
+  CYL: "Catalyst Metals",
   "1AD": "AdAlta",
   RLC: "Reedy Lagoon Corporation",
 };
@@ -71,6 +76,31 @@ const vehicleSources: ReadonlyArray<{
   {
     person: "gina-rinehart",
     code: "BM1",
+    names: [["hancock-prospecting", "Hancock Prospecting Pty Ltd"]],
+  },
+  {
+    person: "gina-rinehart",
+    code: "LTR",
+    names: [["hancock-prospecting", "Hancock Prospecting Pty Ltd"]],
+  },
+  {
+    person: "gina-rinehart",
+    code: "LYC",
+    names: [["hancock-prospecting", "Hancock Prospecting Pty Ltd"]],
+  },
+  {
+    person: "gina-rinehart",
+    code: "ARU",
+    names: [["hancock-prospecting", "Hancock Prospecting Pty Ltd"]],
+  },
+  {
+    person: "gina-rinehart",
+    code: "SGQ",
+    names: [["hancock-prospecting", "Hancock Prospecting Pty Ltd"]],
+  },
+  {
+    person: "gina-rinehart",
+    code: "CYL",
     names: [["hancock-prospecting", "Hancock Prospecting Pty Ltd"]],
   },
   {

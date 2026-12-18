@@ -18,6 +18,7 @@ import {
 import { CountDonut } from "@/components/politicians/explorer/count-donut";
 import { CountTile } from "@/components/politicians/explorer/count-tile";
 import { KeyFacts } from "@/components/politicians/explorer/key-facts";
+import { PoliticiansSectionNav } from "@/components/politicians/explorer/section-nav";
 import { TrendArea } from "@/components/politicians/explorer/trend-area";
 import {
   registerLastUpdated,
@@ -398,13 +399,17 @@ export default async function PoliticianPage({
       />
       <DashboardLayout>
         <div className="mx-auto max-w-6xl space-y-10 px-4 py-8">
-          <header className="space-y-2">
-            <p className={eyebrow}>
-              <Link href="/politicians" className="hover:underline">
-                Parliament&rsquo;s Portfolio
-              </Link>
-            </p>
-            <div className="flex items-start gap-4">
+          <header className="space-y-4">
+            <div className="space-y-2">
+              <p className={eyebrow}>
+                <Link href="/politicians" className="hover:underline">
+                  Parliament&rsquo;s Portfolio
+                </Link>
+              </p>
+              <PoliticiansSectionNav />
+            </div>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex items-start gap-4">
               {/*
                 A portrait where one is freely licensed, a party-tinted monogram
                 otherwise — roughly one member in four has no Commons photograph,
@@ -471,6 +476,32 @@ export default async function PoliticianPage({
                   }}
                 />
               </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={`/politicians/compare?a=${encodeURIComponent(p.slug)}`}
+                  prefetch={false}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-input bg-card px-3 text-xs font-medium text-foreground transition-[background-color,transform] hover:bg-muted active:scale-[0.96] sm:h-8"
+                >
+                  <SectionIcon name="compare" size="sm" />
+                  <span>Compare member</span>
+                </Link>
+                {giftTravelCount > 0 ? (
+                  <Link
+                    href={`/politicians/gifts?member=${encodeURIComponent(p.slug)}`}
+                    prefetch={false}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-input bg-card px-3 text-xs font-medium text-foreground transition-[background-color,transform] hover:bg-muted active:scale-[0.96] sm:h-8"
+                  >
+                    <SectionIcon name="gifts" size="sm" />
+                    <span>
+                      Gifts &amp; travel{" "}
+                      <span className="tabular-nums text-muted-foreground">
+                        ({giftTravelCount})
+                      </span>
+                    </span>
+                  </Link>
+                ) : null}
+              </div>
             </div>
           </header>
 
@@ -505,11 +536,23 @@ export default async function PoliticianPage({
 
           <section className="space-y-2">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-              <CountTile count={currentEntryCount} label="entries currently declared" />
+              <CountTile
+                count={currentEntryCount}
+                label="entries currently declared"
+                href={rows.length > 0 ? "#declared-interests" : undefined}
+              />
               <CountTile count={currentCompanyCount} label="ASX-listed companies named" />
               <CountTile count={realEstateCount} label="real-estate declarations" />
               <CountTile count={liabilityCount} label="liabilities entries" />
-              <CountTile count={giftTravelCount} label="gifts and sponsored travel" />
+              <CountTile
+                count={giftTravelCount}
+                label="gifts and sponsored travel"
+                href={
+                  giftTravelCount > 0
+                    ? `/politicians/gifts?member=${encodeURIComponent(p.slug)}`
+                    : undefined
+                }
+              />
               {/* Omitted, not blanked: a date tile with a dash in it still
                   asserts we know when this register last moved. */}
               {lastUpdated ? (
@@ -587,7 +630,7 @@ export default async function PoliticianPage({
                 </section>
               ) : null}
 
-              <section className="space-y-4 border-t border-border/60 pt-8">
+              <section id="declared-interests" className="scroll-mt-24 space-y-4 border-t border-border/60 pt-8">
                 <h2 className={sectionTitle}>
                   <SectionIcon name="other-interests" />
                   Declared interests
@@ -618,7 +661,11 @@ export default async function PoliticianPage({
                       categories and its own words. The registers record location at suburb or area
                       level only. Each entry links to the original document it was read from.
                     </p>
-                    <DeclarationsTable rows={rows} />
+                    <DeclarationsTable
+                      rows={rows}
+                      memberSlug={p.slug}
+                      memberName={p.displayName}
+                    />
                   </>
                 )}
               </section>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { LLMMeta } from "@/components/seo/llm-meta";
 import { CaveatNote, SourceLine } from "@/components/politicians/compliance";
+import { PoliticiansSectionNav } from "@/components/politicians/explorer/section-nav";
 import { RegisterActivityExplorer } from "@/components/politicians/register-activity-explorer";
 import {
   getRegisterActivityAsAt,
@@ -90,6 +91,7 @@ export default async function RegisterChangesPage() {
               events, not transactions — an entry can disappear because an asset was disposed
               of, because a declaration was corrected, or because the member left parliament.
             </p>
+            <PoliticiansSectionNav active="changes" />
           </header>
 
           <RegisterActivityExplorer

@@ -24,6 +24,7 @@ import { RegisterHeatmap } from "@/components/politicians/register-heatmap";
 import { AboutThisData } from "@/components/politicians/explorer/about-this-data";
 import { CountDonut } from "@/components/politicians/explorer/count-donut";
 import { CountTile } from "@/components/politicians/explorer/count-tile";
+import { PoliticiansSectionNav } from "@/components/politicians/explorer/section-nav";
 import { TopCompanies } from "@/components/politicians/explorer/top-companies";
 import {
   getParliamentOverview,
@@ -331,6 +332,7 @@ export default async function PoliticiansPage() {
     label: string;
     icon: PoliticsIconName;
     meta?: string;
+    href?: string;
   }[] = hasExplorer
     ? [
         {
@@ -346,11 +348,13 @@ export default async function PoliticiansPage() {
           // corpus-scale tile reads as a claim that the registers have stopped,
           // when it usually means we are between crawls.
           meta: changes30d > 0 ? `${changes30d} changes · 30 days` : undefined,
+          href: "/politicians/changes",
         },
         {
           count: explorer?.distinctCompanyCount ?? 0,
           label: "ASX-listed companies declared",
           icon: "shareholdings",
+          href: "#most-declared",
         },
         // LABELLING: item-3 register ENTRIES, never "properties". Roughly a
         // third of item-3 rows merge two or more addresses into one entry, so
@@ -364,6 +368,7 @@ export default async function PoliticiansPage() {
           count: explorer?.giftsTravelCount ?? 0,
           label: "gifts & sponsored travel entries",
           icon: "gifts",
+          href: "/politicians/gifts",
         },
         {
           count: explorer?.liabilityCount ?? 0,
@@ -522,20 +527,24 @@ export default async function PoliticiansPage() {
               stacked version left the whole right half of the first screenful
               empty. Same components, same copy, recomposed. */}
           <div className="space-y-8 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_54rem] 2xl:items-center 2xl:gap-10 2xl:space-y-0">
-            <header className="space-y-1.5">
-              <div className="flex flex-wrap items-baseline gap-x-3">
-                <h1 className={pageTitle}>Parliament&rsquo;s Portfolio</h1>
-                <p className={`${eyebrow} translate-y-[-2px]`}>
-                  Influence layer
+            <header className="space-y-3">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-baseline gap-x-3">
+                  <h1 className={pageTitle}>Parliament&rsquo;s Portfolio</h1>
+                  <p className={`${eyebrow} translate-y-[-2px]`}>
+                    Influence layer
+                  </p>
+                </div>
+                <p className="max-w-[70ch] text-sm leading-relaxed text-muted-foreground">
+                  What federal parliamentarians declare in the Registers of
+                  Members&rsquo; and Senators&rsquo; Interests — the companies,
+                  the suburbs, the gifts and sponsored travel, and how the
+                  declarations change. The registers record{" "}
+                  <strong>what</strong> is held; they do not record quantity or
+                  value.
                 </p>
               </div>
-              <p className="max-w-[70ch] text-sm leading-relaxed text-muted-foreground">
-                What federal parliamentarians declare in the Registers of
-                Members&rsquo; and Senators&rsquo; Interests — the companies,
-                the suburbs, and how the declarations change. The registers
-                record <strong>what</strong> is held; they do not record
-                quantity or value.
-              </p>
+              <PoliticiansSectionNav active="overview" />
             </header>
 
             <section className="space-y-1.5">
@@ -550,6 +559,7 @@ export default async function PoliticiansPage() {
                     label={tile.label}
                     icon={tile.icon}
                     meta={tile.meta}
+                    href={tile.href}
                     flush
                   />
                 ))}
@@ -905,7 +915,7 @@ export default async function PoliticiansPage() {
             them used to leave empty. Below `xl:` they stack as before.
           */}
           <div className="grid gap-8 xl:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] xl:items-start xl:gap-10">
-            <section className="space-y-3">
+            <section id="most-declared" className="scroll-mt-24 space-y-3">
               <h2 className={sectionTitle}>
                 <SectionIcon name="shareholdings" />
                 Most-declared ASX-listed companies
@@ -1137,7 +1147,24 @@ export default async function PoliticiansPage() {
               section — the two plain links keep the same words they always
               had, boxed to match.
             */}
-            <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-5">
+              <div className="space-y-2 rounded-lg border bg-card p-4">
+                <h3 className="text-sm font-medium">
+                  <SectionIcon name="gifts" size="sm" />
+                  Gifts &amp; sponsored travel
+                </h3>
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                  Search verbatim Item 11 (Gifts) and Item 12 (Sponsored travel
+                  or hospitality) declarations across parliament, with topic
+                  filters, holder breakdown, and direct APH PDF links.
+                </p>
+                <Link
+                  href="/politicians/gifts"
+                  className="inline-block text-[11px] underline decoration-dotted hover:text-foreground"
+                >
+                  Open the gifts registry →
+                </Link>
+              </div>
               {/*
                 THE ONE CROSS-LINK TO THE FUNDING LAYER, and its copy does the
                 work of keeping the two apart. The register above records what

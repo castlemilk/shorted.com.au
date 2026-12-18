@@ -1024,6 +1024,7 @@ export async function buildPoliticiansSitemap(): Promise<SitemapEntry[]> {
     { url: `${baseUrl}/politicians` },
     { url: `${baseUrl}/politicians/short-interest` },
     { url: `${baseUrl}/politicians/changes` },
+    { url: `${baseUrl}/politicians/gifts` },
     { url: `${baseUrl}/politicians/compare` },
     // The AEC funding explorer. Gated with the other three on the REGISTER
     // actually being on, deliberately: a takedown of the register empties the

@@ -15,11 +15,13 @@ import (
 
 type fakeParliamentV2Store struct {
 	shortsstore.Store
-	gotSlug  string
-	gotStock string
-	gotLimit int
-	appts    []shortsstore.PoliticianAppointmentItem
-	grants   []shortsstore.CommonwealthGrantItem
+	gotSlug       string
+	gotStock      string
+	gotLimit      int
+	gotGiftFilter shortsstore.PoliticianGiftFilter
+	appts         []shortsstore.PoliticianAppointmentItem
+	grants        []shortsstore.CommonwealthGrantItem
+	gifts         *shortsstore.PoliticianGiftsResponse
 }
 
 func (f *fakeParliamentV2Store) ListPoliticianAppointmentsBySlug(_ context.Context, slug string) (string, []shortsstore.PoliticianAppointmentItem, error) {
@@ -31,6 +33,11 @@ func (f *fakeParliamentV2Store) ListCommonwealthGrantsByStock(_ context.Context,
 	f.gotStock = stockCode
 	f.gotLimit = limit
 	return f.grants, nil
+}
+
+func (f *fakeParliamentV2Store) ListPoliticianGifts(_ context.Context, filter shortsstore.PoliticianGiftFilter) (*shortsstore.PoliticianGiftsResponse, error) {
+	f.gotGiftFilter = filter
+	return f.gifts, nil
 }
 
 func TestParliamentV2Handlers(t *testing.T) {
@@ -63,6 +70,58 @@ func TestParliamentV2Handlers(t *testing.T) {
 				ApprovalDate:    &start,
 				Source:          "grantconnect",
 				SourceURL:       "https://www.grants.gov.au/Ga/Show/GA12345",
+			},
+		},
+		gifts: &shortsstore.PoliticianGiftsResponse{
+			Summary: shortsstore.PoliticianGiftSummary{
+				TotalEntries:    120,
+				GiftsCount:      80,
+				TravelCount:     40,
+				DistinctMembers: 55,
+				DatedCount:      95,
+				UndatedCount:    25,
+				AsAt:            &start,
+			},
+			Total: 1,
+			Entries: []shortsstore.PoliticianGiftEntry{
+				{
+					Slug:              "anthony-albanese",
+					DisplayName:       "Anthony Albanese",
+					PartyAb:           "ALP",
+					Chamber:           "house",
+					Division:          "Grayndler",
+					MemberState:       "NSW",
+					ItemNo:            11,
+					ItemLabel:         "Gift",
+					Holder:            "self",
+					DeclaredText:      "Qantas Chairman's Lounge membership",
+					DeclaredFrom:      &start,
+					DeclaredFromKnown: true,
+					CurrentlyDeclared: true,
+					SourceURL:         "https://www.aph.gov.au/example.pdf",
+				},
+			},
+			ByHolder: []shortsstore.PoliticianGiftHolderCount{
+				{Holder: "self", Count: 100},
+			},
+			ByParty: []shortsstore.PoliticianGiftPartyCount{
+				{PartyAb: "ALP", EntryCount: 60, MemberCount: 30},
+			},
+			TopMembers: []shortsstore.PoliticianGiftMemberCount{
+				{
+					Slug:        "anthony-albanese",
+					DisplayName: "Anthony Albanese",
+					PartyAb:     "ALP",
+					Chamber:     "house",
+					Division:    "Grayndler",
+					MemberState: "NSW",
+					GiftsCount:  4,
+					TravelCount: 2,
+					TotalCount:  6,
+				},
+			},
+			TopThemes: []shortsstore.PoliticianGiftThemeCount{
+				{Key: "lounges", Label: "Airline lounges & upgrades", EntryCount: 45, MemberCount: 38},
 			},
 		},
 	}
@@ -116,6 +175,56 @@ func TestParliamentV2Handlers(t *testing.T) {
 		assert.Equal(t, "exact_abn", body.Items[0].MatchConfidence)
 		require.NotNil(t, body.Items[0].ValueAUD)
 		assert.InDelta(t, 1250000.0, *body.Items[0].ValueAUD, 0.01)
+	})
+
+	t.Run("GET /api/v1/politician-gifts parses filters and returns rollups", func(t *testing.T) {
+		req := httptest.NewRequest(
+			http.MethodGet,
+			PoliticianGiftsPath+"?item=11&chamber=house&party=alp&holder=self&theme=lounges&q=qantas&current=false&limit=25&offset=5",
+			nil,
+		)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, int32(11), fake.gotGiftFilter.ItemNo)
+		assert.Equal(t, "house", fake.gotGiftFilter.Chamber)
+		assert.Equal(t, "ALP", fake.gotGiftFilter.PartyAb)
+		assert.Equal(t, "self", fake.gotGiftFilter.Holder)
+		assert.Equal(t, "lounges", fake.gotGiftFilter.Theme)
+		assert.Equal(t, "qantas", fake.gotGiftFilter.Query)
+		assert.False(t, fake.gotGiftFilter.CurrentOnly)
+		assert.Equal(t, 25, fake.gotGiftFilter.Limit)
+		assert.Equal(t, 5, fake.gotGiftFilter.Offset)
+
+		var body struct {
+			Summary shortsstore.PoliticianGiftSummary `json:"summary"`
+			Total   int32                             `json:"total"`
+			Entries []shortsstore.PoliticianGiftEntry `json:"entries"`
+			Source  string                            `json:"source"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		assert.Equal(t, int32(120), body.Summary.TotalEntries)
+		assert.Equal(t, int32(1), body.Total)
+		require.Len(t, body.Entries, 1)
+		assert.Equal(t, "Qantas Chairman's Lounge membership", body.Entries[0].DeclaredText)
+		assert.Contains(t, body.Source, "Parliament of Australia")
+	})
+
+	t.Run("GET /api/v1/politician-gifts rejects invalid query params", func(t *testing.T) {
+		for _, rawURL := range []string{
+			PoliticianGiftsPath + "?item=1",
+			PoliticianGiftsPath + "?chamber=lords",
+			PoliticianGiftsPath + "?holder=other",
+			PoliticianGiftsPath + "?theme=invalid",
+			PoliticianGiftsPath + "?limit=0",
+			PoliticianGiftsPath + "?offset=-1",
+		} {
+			req := httptest.NewRequest(http.MethodGet, rawURL, nil)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			assert.Equal(t, http.StatusBadRequest, rec.Code, "expected 400 for %s", rawURL)
+		}
 	})
 
 	t.Run("plainStore returns 503 unavailable", func(t *testing.T) {

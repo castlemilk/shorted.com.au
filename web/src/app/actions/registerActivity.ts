@@ -205,6 +205,7 @@ export async function loadRegisterActivity(
         stockCode: event.stockCode ?? "",
         companyName: event.companyName ?? "",
         entityKindLabel: ENTITY_KIND_LABEL[event.entityKind ?? ""] ?? "",
+        sourceUrl: event.sourceUrl ?? "",
       };
     })
     .filter((row): row is ActivityEventRow => row !== null);

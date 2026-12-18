@@ -42,6 +42,7 @@ describe("public REST GET edge caching", () => {
       "/api/v1/commonwealth-grants",
       "/api/v1/gross-short-sales",
       "/api/v1/politician-appointments",
+      "/api/v1/politician-gifts",
       "/api/v1/squeeze-radar",
     ]);
   });

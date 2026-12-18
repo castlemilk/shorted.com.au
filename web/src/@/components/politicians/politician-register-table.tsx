@@ -803,10 +803,15 @@ export function PoliticianRegisterTable({
                   scope="col"
                   className="hidden py-2 pr-3 text-right font-normal lg:table-cell"
                 >
-                  <span className="inline-flex items-center gap-1">
+                  <Link
+                    href="/politicians/gifts"
+                    prefetch={false}
+                    className={`inline-flex items-center gap-1 underline decoration-dotted underline-offset-2 hover:text-foreground ${POLITICS_FOCUS_RING}`}
+                    title="Browse all Item 11 gifts and Item 12 sponsored travel declarations"
+                  >
                     <PoliticsIcon name="gifts" size={13} />
                     Gifts &amp; travel
-                  </span>
+                  </Link>
                 </th>
                 <SortHeader
                   sort="recent_changes"
@@ -927,7 +932,18 @@ export function PoliticianRegisterTable({
                     {row.realEstateEntries}
                   </td>
                   <td className="hidden py-2 pr-3 text-right tabular-nums lg:table-cell">
-                    {row.giftsTravel}
+                    {row.giftsTravel > 0 ? (
+                      <Link
+                        href={`/politicians/gifts?member=${encodeURIComponent(row.slug)}`}
+                        prefetch={false}
+                        className="underline decoration-dotted underline-offset-2 hover:text-foreground"
+                        title={`View ${row.displayName}'s gifts and sponsored travel declarations`}
+                      >
+                        {row.giftsTravel}
+                      </Link>
+                    ) : (
+                      row.giftsTravel
+                    )}
                   </td>
                   <td className="hidden py-2 pr-3 text-right tabular-nums lg:table-cell">
                     {row.changes90d}

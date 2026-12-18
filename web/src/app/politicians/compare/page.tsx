@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Link from "next/link";
 
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { CaveatNote, SourceLine } from "@/components/politicians/compliance";
+import { PoliticiansSectionNav } from "@/components/politicians/explorer/section-nav";
 import { ComparePanel } from "./compare-panel-loader";
 import { eyebrow, lede, pageTitle } from "@/lib/typography";
 
@@ -72,22 +72,14 @@ export default function ComparePoliticiansPage() {
         <header className="space-y-3">
           <p className={eyebrow}>Influence layer</p>
           <h1 className={pageTitle}>Compare declared interests</h1>
-          <p className={lede}>
+            <p className={lede}>
             Two federal parliamentarians, their register entries beside each
             other. Everything on this page is a count of entries on a form: the
             Registers of Members&rsquo; and Senators&rsquo; Interests record{" "}
             <strong>what</strong> is held and record no quantity and no value, so
             there is nothing here to total and nothing to rank.
           </p>
-          <p className="text-sm text-muted-foreground">
-            Back to{" "}
-            <Link
-              href="/politicians"
-              className="font-medium text-primary underline-offset-4 hover:underline"
-            >
-              Parliament&rsquo;s Portfolio →
-            </Link>
-          </p>
+          <PoliticiansSectionNav active="compare" />
         </header>
 
         {/*
