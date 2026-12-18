@@ -469,7 +469,7 @@ resource "cloudflare_workers_route" "web_stock_reads" {
 locals {
   public_map_documents = toset([
     "housing/act", "housing/nsw", "housing/nt", "housing/qld",
-    "housing/sa", "housing/tas", "housing/vic", "housing/wa",
+    "housing/sa", "housing/tas", "housing/vic", "housing/wa", "housing/calculators",
     "ownership/connections", "ownership/notices",
     "calculators", "strategies/short-backtest", "top",
   ])
@@ -508,6 +508,15 @@ resource "cloudflare_workers_route" "document_descendants" {
   for_each = local.public_map_documents
   zone_id  = var.cloudflare_zone_id
   pattern  = "https://shorted.com.au/${each.key}/*"
+}
+
+# Exact root route only (never "/*"): shares the static ISR homepage across
+# returning-visitor Cloudflare edge cookies and UTM query params without
+# intercepting any subpath.
+resource "cloudflare_workers_route" "public_home_document" {
+  zone_id = var.cloudflare_zone_id
+  pattern = "https://shorted.com.au/"
+  script  = cloudflare_workers_script.public_documents.id
 }
 
 # =============================================================================

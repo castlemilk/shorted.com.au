@@ -248,23 +248,26 @@ test("ownership connections shares cache across unescaped GICS ampersand fragmen
 
 test("expanded static ISR hubs cache across filter params, emit Server-Timing, and honour 24h TTL on /top", async t => {
   const routes = [
-    { path: "/calculators", query: "?tab=squeeze&code=BHP", marker: "calculators-v1", age: "600", sMaxAge: 3600 },
-    { path: "/ownership/notices", query: "?holder=vanguard&since=2026-01-01", marker: "ownership-notices-v1", age: "600", sMaxAge: 3600 },
-    { path: "/strategies/short-backtest", query: "?code=PLS&period=1y", marker: "short-backtest-v1", age: "600", sMaxAge: 3600 },
-    { path: "/top", query: "?period=3m&limit=50", marker: "top-shorts-v1", age: "7200", sMaxAge: 86400 },
+    { path: "/", query: "?utm_source=google", marker: "home-v1", age: "7200", sMaxAge: 86400, vercelCache: "HIT" },
+    { path: "/housing/calculators", query: "?price=950000&state=VIC", marker: "housing-calculators-v1", age: "600", sMaxAge: 3600, vercelCache: "REVALIDATED" },
+    { path: "/calculators", query: "?tab=squeeze&code=BHP", marker: "calculators-v1", age: "600", sMaxAge: 3600, vercelCache: "HIT" },
+    { path: "/ownership/notices", query: "?holder=vanguard&since=2026-01-01", marker: "ownership-notices-v1", age: "600", sMaxAge: 3600, vercelCache: "HIT" },
+    { path: "/strategies/short-backtest", query: "?code=PLS&period=1y", marker: "short-backtest-v1", age: "600", sMaxAge: 3600, vercelCache: "PRERENDER" },
+    { path: "/top", query: "?period=3m&limit=50", marker: "top-shorts-v1", age: "7200", sMaxAge: 86400, vercelCache: "HIT" },
   ];
   for (const r of routes) {
     const headers = {
       ...publicHeaders,
+      "x-vercel-cache": r.vercelCache,
       "cache-control": `public, s-maxage=${r.sMaxAge}, stale-while-revalidate=60`,
       age: r.age,
     };
     const h = harness(t, () => new Response(body(r.marker), { headers }));
-    const first = await h.run(page(r.path));
+    const first = await h.run(page(r.path, { headers: { accept: "text/html;q=0.9, application/xhtml+xml;q=0.8" } }));
     assert.equal(first.headers.get("x-shorted-document-cache"), "MISS", r.path);
     assert.match(first.headers.get("server-timing") ?? "", /^doc;desc="MISS", total;dur=\d+$/, r.path);
 
-    const second = await h.run(page(r.path + r.query));
+    const second = await h.run(page(r.path + r.query, { headers: { accept: "text/html;q=0.9,*/*;q=0.8" } }));
     assert.equal(second.headers.get("x-shorted-document-cache"), "HIT", r.path + r.query);
     assert.match(second.headers.get("server-timing") ?? "", /^doc;desc="HIT", total;dur=\d+$/, r.path);
     assert.equal(h.calls.length, 1, r.path);
