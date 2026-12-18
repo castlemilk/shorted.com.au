@@ -99,6 +99,7 @@ export const annualFilingProfiles: AustralianInvestor[] = [
     jointNames: ["John Andrew Henry Forrest", "Nicola Margaret Forrest"],
     description:
       "Fortescue lists Andrew and Nicola Forrest alongside Tattarang and Minderoo Foundation in one substantial holding. The figure covers all four parties.",
+    publicRecordQueries: ["Fortescue", "Tattarang", "Squadron Energy"],
     filings: [
       interest(
         "FMG",
@@ -106,6 +107,7 @@ export const annualFilingProfiles: AustralianInvestor[] = [
         265,
         268,
         { shares: 1131365000, pct: 36.74 },
+        ["Nicola Margaret Forrest"],
       ),
     ],
   },
@@ -114,6 +116,7 @@ export const annualFilingProfiles: AustralianInvestor[] = [
     name: "Chris Ellison",
     description:
       "Mineral Resources identifies Ellison as a substantial holder. Its August register gives the percentage of capital and dates the last change to 11 May 2026.",
+    publicRecordQueries: ["Mineral Resources"],
     filings: [interest("MIN", "CHRIS ELLISON", 326, 167, { pct: 10.54 })],
   },
   {
@@ -121,6 +124,12 @@ export const annualFilingProfiles: AustralianInvestor[] = [
     name: "Kerry Stokes",
     description:
       "SGH reports Kerry Stokes with the North Aston, Wroxby, Tiberius and Australian Capital Equity entities. Its percentage uses the shares on issue on 22 July 2026.",
+    publicRecordQueries: [
+      "Seven West",
+      "Seven Network",
+      "Channel 7",
+      "Kerry Stokes",
+    ],
     filings: [
       interest(
         "SGH",

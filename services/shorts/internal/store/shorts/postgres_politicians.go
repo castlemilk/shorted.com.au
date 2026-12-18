@@ -447,6 +447,7 @@ func (s *postgresStore) GetPolitician(slug string) (*PoliticianRow, []*DeclaredI
 		        source_url, source_licence, COALESCE(entity_kind, '')
 		 FROM mv_register_public_holdings
 		 WHERE slug = $1
+		   AND `+registerTextNotNoiseSQL+`
 		 ORDER BY item_no, currently_declared DESC, declared_from DESC NULLS LAST, declared_text`, canonical)
 	if err != nil {
 		return nil, nil, nil, err
