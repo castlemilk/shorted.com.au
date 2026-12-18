@@ -678,6 +678,10 @@ export default withBundleAnalyzer(
         { protocol: "https", hostname: "www.smallcaps.com.au" },
         { protocol: "https", hostname: "fool.com.au" },
         { protocol: "https", hostname: "www.fool.com.au" },
+        // Kalkine is no longer in OPTIMIZED_HOSTS (its thumbnails load as a
+        // plain <img>). These two entries stay only so pages cached before that
+        // change, which still point at /_next/image for Kalkine, keep loading
+        // until they revalidate. Safe to remove after a few days.
         { protocol: "https", hostname: "kalkinemedia.com" },
         { protocol: "https", hostname: "www.kalkinemedia.com" },
         // Wikimedia Commons — the ONLY host `politicians.photo_url` holds
