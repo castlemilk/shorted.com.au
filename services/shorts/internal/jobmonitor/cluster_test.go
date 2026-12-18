@@ -288,3 +288,57 @@ func TestScheduledServicesAreNeverReadAsClusterJobs(t *testing.T) {
 		t.Errorf("service trigger state = %s, want it left paused", st.Triggers[0].State)
 	}
 }
+
+// The defect this fixes: on 2026-12-18 the financial report extractor read
+// "No successful run for 34h" and paused, while its CronJob had run and
+// reported success to its Telesis monitor the night before. Its paused trigger
+// is named for its cadence (-weekly), not for its CronJob.
+func TestPausedTriggerNamedForItsCadenceTakesTheJobsOwnMonitor(t *testing.T) {
+	st := clusterRow("financial-report-extractor", 34*time.Hour,
+		Trigger{Name: "financial-report-extractor-weekly", Schedule: "0 14 * * *", State: "PAUSED"})
+	src := &fakeCronSource{
+		monitors: []CronMonitor{{ID: "m-fre", Name: "financial-report-extractor", Status: "healthy"}},
+		runs: map[string][]CronRun{"m-fre": {{
+			RunID: "financial-report-extractor-29958600", Status: "succeeded",
+			StartedAt: ago(10 * time.Hour), EndedAt: ago(10*time.Hour - time.Minute), DurationMs: 37000,
+		}}},
+	}
+
+	if err := applyClusterRuns(context.Background(), map[string]*JobStatus{st.Name: st}, src); err != nil {
+		t.Fatal(err)
+	}
+	finish(st)
+
+	if tr := st.Triggers[0]; tr.State != "CLUSTER" || tr.LastStatus != "succeeded" {
+		t.Fatalf("trigger = %+v, want a CLUSTER trigger read from the job's own monitor", tr)
+	}
+	if st.Health != HealthOK || st.ExecutionName != "financial-report-extractor-29958600" {
+		t.Errorf("health = %s (%s), execution = %q; want ok from last night's cluster run", st.Health, st.Message, st.ExecutionName)
+	}
+}
+
+// The job-name fallback never lends a monitor that a trigger already reads by
+// its own name, and never applies to a job with no monitor of its name.
+func TestJobNameFallbackLeavesClaimedAndUnmonitoredTriggersAlone(t *testing.T) {
+	news := clusterRow("shorted-news", time.Hour,
+		Trigger{Name: "shorted-news-schedule", Schedule: "0 */4 * * *", State: "PAUSED"},
+		Trigger{Name: "shorted-news-legacy", Schedule: "0 5 * * *", State: "PAUSED"})
+	retired := clusterRow("signals-collector", time.Hour,
+		Trigger{Name: "signals-collector-weekly", Schedule: "0 13 * * 1", State: "PAUSED"})
+	src := &fakeCronSource{monitors: []CronMonitor{{ID: "m-news", Name: "shorted-news", Status: "healthy"}}}
+
+	rows := map[string]*JobStatus{news.Name: news, retired.Name: retired}
+	if err := applyClusterRuns(context.Background(), rows, src); err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]string{}
+	for _, tr := range news.Triggers {
+		states[tr.Name] = tr.State
+	}
+	if states["shorted-news-schedule"] != "CLUSTER" || states["shorted-news-legacy"] != "PAUSED" {
+		t.Errorf("shorted-news triggers = %v, want the schedule CLUSTER and the legacy trigger PAUSED", states)
+	}
+	if retired.Triggers[0].State != "PAUSED" {
+		t.Errorf("signals-collector trigger = %s, want PAUSED (no monitor of its name)", retired.Triggers[0].State)
+	}
+}
