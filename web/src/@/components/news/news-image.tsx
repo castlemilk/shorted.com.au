@@ -13,8 +13,12 @@ const OPTIMIZED_HOSTS = new Set<string>([
   "www.smallcaps.com.au",
   "fool.com.au",
   "www.fool.com.au",
-  "kalkinemedia.com",
-  "www.kalkinemedia.com",
+  // kalkinemedia.com is deliberately NOT here. Its thumbnails are ~125x75px,
+  // ~2-3KB JPEGs, so the optimizer saves nothing, and its origin fails
+  // intermittently: each failure became a 502 on our own /_next/image route
+  // (45 of the 54 genuine frontend 5xx in the 18 Dec edge error check, every
+  // listed source a Kalkine thumbnail). A plain <img> loads straight from
+  // Kalkine, so a slow or failed fetch is no longer one of our errors.
 ]);
 
 function hostOf(url: string): string | null {
