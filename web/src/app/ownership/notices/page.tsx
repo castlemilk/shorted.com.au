@@ -108,7 +108,10 @@ export default async function NoticesPage() {
       />
       <DashboardLayout fullWidth>
         <BreadcrumbStructuredData items={CRUMBS} />
-        <div className="mx-auto w-full max-w-[100rem] space-y-10">
+        <div
+          className="mx-auto w-full max-w-[100rem] space-y-10"
+          data-public-document={!failed && feed.rows.length > 0 ? "ownership-notices-v1" : undefined}
+        >
           {/* The feed's ASX links point at it. */}
           <ExternalLinkSymbol />
           <Breadcrumbs items={CRUMBS} prefetch={false} />

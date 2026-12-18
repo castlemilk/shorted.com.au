@@ -182,6 +182,7 @@ async function TopPageData() {
       <section
         aria-labelledby="about-short-interest"
         className="container mx-auto px-4 py-12 border-t border-border/40"
+        data-public-document={pageData.timeSeries.length > 0 ? "top-shorts-v1" : undefined}
       >
         <div className="max-w-3xl space-y-4">
           <h2 id="about-short-interest" className={sectionTitle}>

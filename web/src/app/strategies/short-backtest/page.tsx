@@ -92,7 +92,7 @@ export default function ShortBacktestPage() {
         dataFrequency="daily"
       />
 
-      <div className="min-w-0 space-y-6">
+      <div className="min-w-0 space-y-6" data-public-document="short-backtest-v1">
         <Breadcrumbs
           items={[
             { label: "Strategies", href: "/strategies" },

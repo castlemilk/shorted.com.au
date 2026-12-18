@@ -4,10 +4,12 @@ import { serializeJsonLd } from "~/@/lib/seo/json-ld";
 // This is a public site identifier, not a Flaggr API credential. The pinned
 // script and its SRI hash come from https://cdn.flaggr.dev/manifest.json.
 const FLAGGR_SITE_ID = "site_869df5560db33f777d73f0f9";
-const FLAGGR_SCRIPT = "https://cdn.flaggr.dev/a-0.1.15.js";
+const FLAGGR_SCRIPT = "https://cdn.flaggr.dev/a-0.1.16.js";
 const FLAGGR_INTEGRITY =
-  "sha384-OLVcDTT/cfvqoit7uymnE8jBulpTmdr00e/clIH0fPoIWcAz/zqSS059MS2PNt6V";
+  "sha384-4PuIitgbx+jSpQ3WQtilvr8tJFoOdqBvH08TGlstiLhKohQYVZAz+loHtXkQjxMA";
+const FLAGGR_API_ORIGINS = "https://api.shorted.com.au";
 const FLAGGR_CONFIG = serializeJsonLd({
+  apiOrigins: FLAGGR_API_ORIGINS,
   hosts: PRODUCTION_ANALYTICS_HOSTS,
   integrity: FLAGGR_INTEGRITY,
   script: FLAGGR_SCRIPT,
@@ -45,6 +47,9 @@ export const flaggrAnalyticsBootstrap = `(() => {
     script.src = config.script;
     script.setAttribute("data-site-id", config.siteId);
     script.setAttribute("data-track-errors", "true");
+    if (config.apiOrigins) {
+      script.setAttribute("data-api-origins", config.apiOrigins);
+    }
     if (config.releaseVersion && config.releaseVersion !== "local") {
       script.setAttribute("data-release-version", config.releaseVersion);
     }

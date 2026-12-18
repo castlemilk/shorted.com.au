@@ -863,7 +863,7 @@ test("responses expose X-Flaggr-Flags and X-Shorted-Origin for browser error cor
     assert.equal(vkeResp.headers.get("X-Flaggr-Flags"), "shorts-api-vke-primary=true");
     assert.equal(
       vkeResp.headers.get("Access-Control-Expose-Headers"),
-      "X-Shorted-Build, X-Flaggr-Flags, X-Shorted-Origin",
+      "X-Shorted-Build, X-Flaggr-Flags, X-Shorted-Origin, X-Shorted-Cache, Server-Timing",
     );
 
     const crResp = await worker.fetch(new Request("https://api.shorted.com.au/health"), envCloudRun);
@@ -871,7 +871,7 @@ test("responses expose X-Flaggr-Flags and X-Shorted-Origin for browser error cor
     assert.equal(crResp.headers.get("X-Flaggr-Flags"), "shorts-api-vke-primary=false");
     assert.equal(
       crResp.headers.get("Access-Control-Expose-Headers"),
-      "X-Shorted-Build, X-Flaggr-Flags, X-Shorted-Origin",
+      "X-Shorted-Build, X-Flaggr-Flags, X-Shorted-Origin, X-Shorted-Cache, Server-Timing",
     );
   });
 });
@@ -921,10 +921,13 @@ test("HOT cached RPC hits preserve X-Flaggr-Flags, X-Shorted-Origin, and Access-
       assert.equal(hotResp.headers.get("X-Shorted-Cache"), "HOT");
       assert.equal(hotResp.headers.get("X-Flaggr-Flags"), "shorts-api-vke-primary=true");
       assert.equal(hotResp.headers.get("X-Shorted-Origin"), "vke");
-      assert.equal(
-        hotResp.headers.get("Access-Control-Expose-Headers"),
-        "X-Shorted-Build, X-Flaggr-Flags, X-Shorted-Origin",
-      );
+      assert.match(hotResp.headers.get("Server-Timing") ?? "", /edge;desc="HOT"/);
+      const exposed = (hotResp.headers.get("Access-Control-Expose-Headers") ?? "")
+        .split(",")
+        .map((h) => h.trim());
+      for (const expected of ["X-Shorted-Build", "X-Flaggr-Flags", "X-Shorted-Origin", "X-Shorted-Cache", "Server-Timing"]) {
+        assert.ok(exposed.includes(expected), `missing ${expected} in ${exposed.join(", ")}`);
+      }
       assert.equal(originCalls, 1, "HOT hit must not call origin");
     });
   } finally {

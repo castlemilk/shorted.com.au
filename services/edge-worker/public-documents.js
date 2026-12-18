@@ -3,6 +3,17 @@
 const housing = /^\/housing\/(act|nsw|nt|qld|sa|tas|vic|wa)$/;
 const housingFilters = new Set(["sal", "overlays", "metric", "level", "boundaries"]);
 const ownershipFilters = new Set(["sel", "sector"]);
+const staticDocumentRoutes = {
+  "/ownership/connections": { marker: "ownership-connections-v1", filters: ownershipFilters, ttlCap: 3600 },
+  "/ownership/notices": {
+    marker: "ownership-notices-v1",
+    filters: new Set(["window", "stock", "holder", "industry", "since", "until", "type", "q"]),
+    ttlCap: 3600,
+  },
+  "/calculators": { marker: "calculators-v1", filters: new Set(["tab", "code"]), ttlCap: 3600 },
+  "/strategies/short-backtest": { marker: "short-backtest-v1", filters: new Set(["code", "strategy", "period"]), ttlCap: 3600 },
+  "/top": { marker: "top-shorts-v1", filters: new Set(["period", "limit"]), ttlCap: 86400 },
+};
 const trackingParams = new Set(["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"]);
 const nextVary = new Set(["accept-encoding", "rsc", "next-router-prefetch", "next-router-state-tree", "next-router-segment-prefetch"]);
 const maxDocumentBytes = 2 * 1024 * 1024;
@@ -49,12 +60,12 @@ function bypassReason(request, url, filters) {
   return null;
 }
 
-function publishedTTL(response, isHousing) {
+function publishedTTL(response, ttlCap) {
   const h = response.headers;
   if (response.status !== 200 || h.has("set-cookie") || h.has("cf-mitigated") || h.has("content-range") ||
       !/^text\/html(?:;|$)/i.test(h.get("content-type") ?? "") || h.get("x-vercel-cache") !== "HIT") return 0;
   if (!/(?:^|,)\s*public\s*(?:,|$)/i.test(h.get("cache-control") ?? "")) return 0;
-  let freshness = isHousing ? 86400 : 3600;
+  let freshness = ttlCap;
   for (const name of ["cache-control", "cdn-cache-control", "cloudflare-cdn-cache-control", "vercel-cdn-cache-control"]) {
     const directives = h.get(name) ?? "";
     if (/(?:no-store|private|no-cache)/i.test(directives)) return 0;
@@ -129,18 +140,24 @@ async function writeSnapshot(kv, key, headers, body, ttl) {
   await kv.put(key, value, { expirationTtl: ttl });
 }
 
-function view(response, outcome) {
+function view(response, outcome, started) {
   const result = new Response(response.body, response);
   result.headers.set("cache-control", "private, no-store");
   result.headers.set("x-shorted-document-cache", outcome);
+  const dur = Math.max(0, Date.now() - started);
+  result.headers.set("server-timing", `doc;desc="${outcome}", total;dur=${dur}`);
   return result;
 }
 
 export default {
   async fetch(request, env, ctx) {
+    const started = Date.now();
     const url = new URL(request.url);
     const isHousing = housing.test(url.pathname);
-    if (!isHousing && url.pathname !== "/ownership/connections") return fetch(request);
+    const route = isHousing
+      ? { marker: "housing-state-v1", filters: housingFilters, ttlCap: 86400 }
+      : staticDocumentRoutes[url.pathname];
+    if (!route) return fetch(request);
     function record(outcome, reason) {
       try {
         env.DOCUMENT_CACHE?.writeDataPoint({ indexes: [url.pathname], blobs: reason ? [outcome, reason] : [outcome] });
@@ -148,7 +165,7 @@ export default {
         // A telemetry failure must not fail the navigation.
       }
     }
-    const bypass = bypassReason(request, url, isHousing ? housingFilters : ownershipFilters);
+    const bypass = bypassReason(request, url, route.filters);
     if (bypass) {
       record("bypass", bypass);
       return fetch(request);
@@ -167,7 +184,7 @@ export default {
       }
       if (existing) {
         record("hit");
-        return view(existing, "HIT");
+        return view(existing, "HIT", started);
       }
     } catch {
       record("unavailable");
@@ -180,7 +197,7 @@ export default {
         if (snapshot) {
           ctx.waitUntil(cache.put(key, snapshot.clone()).catch(() => record("write-error")));
           record("kv-hit");
-          return view(snapshot, "KV");
+          return view(snapshot, "KV", started);
         }
       } catch {
         record("kv-error");
@@ -194,10 +211,10 @@ export default {
     let rejection = "headers";
     try {
       const response = await fetch(canonical);
-      const ttl = publishedTTL(response, isHousing);
+      const ttl = publishedTTL(response, route.ttlCap);
       if (ttl) {
         rejection = "document";
-        const body = await publishedBody(response, isHousing ? "housing-state-v1" : "ownership-connections-v1");
+        const body = await publishedBody(response, route.marker);
         if (body) {
           const headers = new Headers(response.headers);
           for (const name of ["age", "date", "cf-ray", "cf-cache-status", "x-vercel-id", "x-vercel-cache",
@@ -211,7 +228,7 @@ export default {
               .catch(() => record("kv-error")));
           }
           record("miss");
-          return view(stored, "MISS");
+          return view(stored, "MISS", started);
         }
       } else {
         await response.body?.cancel();

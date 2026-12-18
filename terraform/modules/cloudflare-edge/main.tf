@@ -464,12 +464,14 @@ resource "cloudflare_workers_route" "web_stock_reads" {
   script  = cloudflare_workers_script.edge_cache.id
 }
 
-# Only the nine public map documents share HTML across client-selected filters.
-# More specific no-script routes keep suburb and council pages off this Worker.
+# Static public ISR hubs that share identical HTML across client-selected filters
+# and edge cookies. More specific no-script routes keep subpaths off this Worker.
 locals {
   public_map_documents = toset([
     "housing/act", "housing/nsw", "housing/nt", "housing/qld",
-    "housing/sa", "housing/tas", "housing/vic", "housing/wa", "ownership/connections",
+    "housing/sa", "housing/tas", "housing/vic", "housing/wa",
+    "ownership/connections", "ownership/notices",
+    "calculators", "strategies/short-backtest", "top",
   ])
 }
 
@@ -638,7 +640,9 @@ locals {
   public_document_path = trimspace(<<-EXPR
     http.host eq "shorted.com.au" and
     not http.request.uri.path contains "." and
-    not http.request.uri.path contains "%" and not http.request.uri.path contains "//" and
+    not lower(http.request.uri.path) contains "%2e" and not lower(http.request.uri.path) contains "%2f" and
+    not lower(http.request.uri.path) contains "%5c" and not http.request.uri.path contains "%00" and
+    not http.request.uri.path contains "//" and
     not starts_with(http.request.uri.path, "/api/") and
     not starts_with(http.request.uri.path, "/_next/") and
     not starts_with(http.request.uri.path, "/admin") and
@@ -670,7 +674,8 @@ locals {
   # standard proxy and client-hint headers that would otherwise force DYNAMIC.
   stock_document_request = trimspace(<<-EXPR
     ssl and
-    not raw.http.request.uri.path contains "%" and
+    not lower(raw.http.request.uri.path) contains "%2e" and not lower(raw.http.request.uri.path) contains "%2f" and
+    not lower(raw.http.request.uri.path) contains "%5c" and not raw.http.request.uri.path contains "%00" and
     not raw.http.request.uri.path contains "." and not raw.http.request.uri.path contains "//" and
     (${local.public_document_path}) and http.request.method eq "GET" and
     http.request.uri.query eq "" and raw.http.request.uri.query eq "" and
