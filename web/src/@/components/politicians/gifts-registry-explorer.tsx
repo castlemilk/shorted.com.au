@@ -45,6 +45,7 @@ import { partyLabel } from "@/lib/politics/party-palette";
 import { searchPoliticians } from "@/lib/politics/politician-search";
 import { SENATE_REGISTER_GAP_CORPUS } from "@/lib/politics/register-coverage";
 import { HOLDER_ICON } from "@/lib/politics/register-item-icons";
+import { safeExternalHref } from "@/lib/safe-external-href";
 import type {
   GiftHolderKey,
   GiftThemeKey,
@@ -825,6 +826,7 @@ export function GiftsRegistryExplorer({
                 const itemIcon: PoliticsIconName =
                   entry.itemNo === 12 ? "sponsored-travel" : "gifts";
                 const holderIcon = HOLDER_SPRITE[entry.holder];
+                const safeSourceHref = safeExternalHref(entry.sourceUrl);
                 return (
                   <li
                     key={`${entry.slug}-${entry.itemNo}-${entry.declaredFrom}-${idx}`}
@@ -910,9 +912,9 @@ export function GiftsRegistryExplorer({
                         ) : null}
                       </div>
 
-                      {entry.sourceUrl ? (
+                      {safeSourceHref ? (
                         <a
-                          href={entry.sourceUrl}
+                          href={safeSourceHref}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-[11px] text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground"

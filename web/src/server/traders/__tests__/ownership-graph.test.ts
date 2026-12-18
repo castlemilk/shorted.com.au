@@ -78,7 +78,15 @@ it("links across issuers only when they identify the same organisation", () => {
   const rows = graphRows(
     localGraphNode("organisation", "hancock-prospecting")!,
   );
-  expect(rows.map((r) => r.company.id)).toEqual(["BM1", "WCN"]);
+  expect(rows.map((r) => r.company.id)).toEqual([
+    "ARU",
+    "BM1",
+    "CYL",
+    "LTR",
+    "LYC",
+    "SGQ",
+    "WCN",
+  ]);
   expect(rows.map((r) => r.identitySource)).toEqual(rows.map((r) => r.source));
   expect(rows[0]?.source).not.toBe(rows[1]?.source);
 });

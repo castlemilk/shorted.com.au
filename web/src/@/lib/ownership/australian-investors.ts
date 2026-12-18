@@ -35,6 +35,12 @@ export type AustralianInvestor = {
   alternateName?: string;
   filings: FilingIdentity[];
   jointNames?: readonly [string, string];
+  /**
+   * Verified search terms used to surface factual parliamentary Register of
+   * Interests Item 11/12 (gifts & sponsored travel) declarations mentioning
+   * this investor or their primary corporate vehicle.
+   */
+  publicRecordQueries?: readonly string[];
 };
 
 export const announcementUrl = (id: string) =>
@@ -56,18 +62,65 @@ const filingProfiles: AustralianInvestor[] = [
     name: "Gina Rinehart",
     alternateName: "Georgina Hope Rinehart",
     description:
-      "Georgina Hope Rinehart and Hancock Prospecting report these voting interests together.",
+      "Georgina Hope Rinehart and Hancock Prospecting report these ASX substantial voting interests together across lithium, rare earths, and gold.",
+    publicRecordQueries: ["Rinehart", "Hancock Prospecting"],
     filings: [
       asxFiling(
         "WCN",
         "Mrs Georgina Hope Rinehart, Hancock Prospecting Pty Ltd",
         "03157441",
       ),
+      {
+        ...asxFiling(
+          "BM1",
+          "Mrs Georgina Hope Rinehart, Hancock Prospecting Pty Ltd",
+          "03154868",
+        ),
+        aliases: [
+          "Mrs Georgina Hope Rinehart, Hancock Prospecting Ply Ltd",
+        ],
+      },
+      {
+        ...asxFiling(
+          "LTR",
+          "Mrs Georgina Hope Rinehart and Hancock Prospecting Pty Ltd",
+          "03057356",
+        ),
+        aliases: [
+          "Mrs Georgina Hope Rinehart, Hancock Prospecting Pty Ltd",
+        ],
+      },
+      {
+        ...asxFiling(
+          "LYC",
+          "Mrs Georgina Hope Rinehart, Hancock Prospecting Pty Ltd",
+          "02908924",
+        ),
+        aliases: [
+          "Mrs Georgina Hope Rineh art , Hancock Prospecting Pty Ltd",
+          "Mrs Georgina Hope Rinehart and Hancock Prospecting Pty Ltd",
+        ],
+      },
       asxFiling(
-        "BM1",
+        "ARU",
         "Mrs Georgina Hope Rinehart, Hancock Prospecting Pty Ltd",
-        "03154868",
+        "03114536",
       ),
+      asxFiling(
+        "SGQ",
+        "Mrs Georgina Hope Rinehart, Hancock Prospecting Pty Ltd",
+        "03108046",
+      ),
+      {
+        ...asxFiling(
+          "CYL",
+          "The Georgina Hope Rinehart, Hancock Prospecting Pty Ltd",
+          "02797212",
+        ),
+        aliases: [
+          "Mrs Georgina Hope Rinehart, Hancock Prospecting Pty Ltd",
+        ],
+      },
     ],
   },
   {
@@ -76,6 +129,7 @@ const filingProfiles: AustralianInvestor[] = [
     alternateName: "Gerald Harvey",
     description:
       "Harvey Norman names Gerald Harvey on its share register. His substantial holding notice includes the associates in its annexure.",
+    publicRecordQueries: ["Harvey Norman"],
     filings: [
       asxFiling(
         "HVN",

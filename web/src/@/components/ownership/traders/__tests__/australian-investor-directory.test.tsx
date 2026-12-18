@@ -352,19 +352,30 @@ it("shows successful issuers during an outage and retries just the missing regis
         ]
       : [],
   });
-  readRegisters
-    .mockResolvedValueOnce([reg("BM1", false), reg("WCN", true)])
-    .mockResolvedValueOnce([reg("BM1", true)]);
+  let bm1Attempts = 0;
+  readRegisters.mockImplementation(async (codes: string[]) =>
+    codes.map((code) => {
+      if (code === "BM1") {
+        bm1Attempts += 1;
+        return reg(code, bm1Attempts > 1);
+      }
+      return reg(code, true);
+    }),
+  );
   render(<AustralianInvestorDirectory feed={feed} />);
   await screen.findByText(/Registers unavailable for BM1/);
-  expect(screen.getByText(/1 of 2 issuer registers loaded/)).toBeVisible();
+  expect(screen.getByText(/6 of 7 issuer registers loaded/)).toBeVisible();
   const table = within(screen.getByRole("table", { name: /Filings from/ }));
   expect(table.getByRole("link", { name: "WCN" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: /Retry unavailable/ }));
   await waitFor(() =>
     expect(table.getByRole("link", { name: "BM1" })).toBeVisible(),
   );
-  expect(readRegisters.mock.calls).toEqual([[["BM1", "WCN"]], [["BM1"]]]);
+  expect(readRegisters.mock.calls).toEqual([
+    [["ARU", "BM1", "CYL", "LTR", "LYC", "SGQ"]],
+    [["WCN"]],
+    [["BM1"]],
+  ]);
   expect(screen.queryByText(/Registers unavailable/)).toBeNull();
 });
 

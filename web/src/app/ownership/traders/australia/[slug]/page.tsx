@@ -21,21 +21,27 @@ import {
   InvestorProfileHeader,
 } from "~/@/components/ownership/traders/investor-profile-header";
 import {
+  InvestorPortfolioDeepDive,
+  type InvestorHoldingSnapshot,
+} from "~/@/components/ownership/traders/investor-portfolio-deep-dive";
+import {
   AUSTRALIAN_INVESTORS_PATH,
   annualInterestsForInvestor,
   investorBySlug,
   investorCodes,
   issuerInvestors,
   investorHref,
-  investorPct,
   ranksForInvestor,
 } from "~/@/lib/ownership/australian-investors";
 import { readFilingIdentity } from "~/@/lib/ownership/investor-disclosures";
 import { registerHref } from "~/@/lib/ownership/kinds";
 import { TRADERS_PATH } from "~/@/lib/ownership/traders";
+import type { PoliticianGiftEntryRow } from "@/lib/politics/gifts-types";
 import { sectionTitle } from "~/@/lib/typography";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { getStockOwnership } from "~/app/actions/getOwnership";
+import { getStock } from "~/app/actions/getStock";
+import { fetchPoliticianGifts } from "~/server/parliament-v2";
 import { publicAccounts } from "~/server/traders/public-accounts";
 import {
   investorPageMetadata,
@@ -61,14 +67,87 @@ const link = "text-primary underline underline-offset-4 hover:decoration-2";
 export default async function AustralianInvestorPage({ params }: Props) {
   const person = investorBySlug((await params).slug);
   if (!person) notFound();
-  const registers = await Promise.all(
-    person.filings.map(async (f) =>
-      readFilingIdentity(f, await getStockOwnership(f.code)),
+  const [registers, stockMetrics, parliamentaryMentions] = await Promise.all([
+    Promise.all(
+      person.filings.map(async (f) =>
+        readFilingIdentity(f, await getStockOwnership(f.code)),
+      ),
     ),
-  );
+    Promise.all(
+      person.filings.map(async (f) => ({
+        code: f.code,
+        stock: await getStock(f.code).catch(() => undefined),
+      })),
+    ),
+    (async (): Promise<PoliticianGiftEntryRow[]> => {
+      const queries = person.publicRecordQueries ?? [];
+      if (queries.length === 0) return [];
+      const pages = await Promise.all(
+        queries.map((query) =>
+          fetchPoliticianGifts({ query, currentOnly: false, limit: 15 }).catch(
+            () => undefined,
+          ),
+        ),
+      );
+      const seen = new Set<string>();
+      const deduped: PoliticianGiftEntryRow[] = [];
+      for (const page of pages) {
+        for (const entry of page?.entries ?? []) {
+          const key = `${entry.slug}|${entry.itemNo}|${entry.declaredFrom}|${entry.declaredText.toLowerCase()}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          deduped.push(entry);
+        }
+      }
+      return deduped.slice(0, 12);
+    })(),
+  ]);
   if (registers.some((r) => !r.asOf)) await bailOnEmptyRender();
   registers.sort((a, b) =>
     (b.current?.date ?? "").localeCompare(a.current?.date ?? ""),
+  );
+  const stockByCode = new Map(stockMetrics.map((m) => [m.code, m.stock]));
+  const holdingSnapshots: InvestorHoldingSnapshot[] = registers.map(
+    ({ filing, company, asOf, current }) => {
+      const stock = stockByCode.get(filing.code);
+      const rawMarketCap = Number(stock?.marketCap ?? 0);
+      const marketCapAud =
+        Number.isFinite(rawMarketCap) && rawMarketCap > 0 ? rawMarketCap : null;
+      const estimatedStakeAud =
+        marketCapAud !== null && current && current.pct > 0
+          ? marketCapAud * (current.pct / 100)
+          : null;
+      const rawShort =
+        stock && typeof stock.percentageShorted === "number"
+          ? stock.percentageShorted
+          : null;
+      const shortPercent =
+        rawShort !== null && Number.isFinite(rawShort) && rawShort >= 0
+          ? rawShort
+          : null;
+      const rawDtc =
+        stock && typeof stock.daysToCover === "number"
+          ? stock.daysToCover
+          : null;
+      const daysToCover =
+        rawDtc !== null && Number.isFinite(rawDtc) && rawDtc > 0 ? rawDtc : null;
+      return {
+        code: filing.code,
+        company,
+        filedName: filing.filedName,
+        filingSource: filing.source,
+        filingSourceLabel: filing.sourceLabel,
+        filingBasis: filing.basis,
+        asOf,
+        current,
+        industry: stock?.industry ?? "",
+        tags: stock?.tags ?? [],
+        marketCapAud,
+        estimatedStakeAud,
+        shortPercent,
+        daysToCover,
+      };
+    },
   );
   const history = registers
     .flatMap((r) => r.history)
@@ -150,137 +229,22 @@ export default async function AustralianInvestorPage({ params }: Props) {
                 id="voting-interests"
                 tabIndex={-1}
                 aria-label="Disclosed voting interests"
-                className="scroll-mt-32 space-y-3"
+                className="scroll-mt-32 space-y-4"
               >
-                <h2 className={sectionTitle}>Disclosed voting interests</h2>
-                <p className="max-w-3xl text-sm text-muted-foreground">
-                  {record
-                    ? person.description
-                    : "Includes the associates named in each notice. Voting power can also change when the issuer’s share count changes."}
-                </p>
-                <div
-                  aria-hidden="true"
-                  className="hidden grid-cols-[minmax(0,1.8fr)_minmax(9rem,0.65fr)_minmax(14rem,0.85fr)] gap-x-5 border-t bg-muted/40 py-2 text-xs text-muted-foreground md:grid"
-                >
-                  <span>Issuer / filed name</span>
-                  <span className="text-right">Reported voting power</span>
-                  <span className="pl-4">Latest source</span>
+                <div className="space-y-1.5">
+                  <h2 className={sectionTitle}>Disclosed voting interests</h2>
+                  <p className="max-w-3xl text-sm text-muted-foreground">
+                    {record
+                      ? person.description
+                      : "Includes the associates named in each notice. Voting power can also change when the issuer’s share count changes."}
+                  </p>
                 </div>
-                <ul className="!mt-0 divide-y border-y">
-                  {registers.map(({ filing, company, asOf, current }) => (
-                    <li
-                      key={filing.code}
-                      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-2 py-3.5 md:grid-cols-[minmax(0,1.8fr)_minmax(9rem,0.65fr)_minmax(14rem,0.85fr)]"
-                    >
-                      <div className="min-w-0 max-md:col-span-2">
-                        <Link
-                          href={registerHref(filing.code)}
-                          prefetch={false}
-                          className={link}
-                        >
-                          {filing.code}
-                          {company && ` · ${company}`}
-                        </Link>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                          <Link
-                            href={`/shorts/${filing.code}`}
-                            prefetch={false}
-                            className="hover:text-foreground hover:underline"
-                          >
-                            Short interest
-                          </Link>
-                          <span aria-hidden>·</span>
-                          <Link
-                            href={`/insider-trading/${filing.code}`}
-                            prefetch={false}
-                            className="hover:text-foreground hover:underline"
-                          >
-                            Director trades
-                          </Link>
-                        </div>
-                        <p className="my-0.5 text-pretty break-words text-xs text-muted-foreground">
-                          {current?.name ?? filing.filedName}
-                        </p>
-                        {filing.source !== current?.source && (
-                          <a
-                            href={filing.source}
-                            className={`inline-flex min-h-6 items-center text-xs ${link}`}
-                          >
-                            {filing.sourceLabel ??
-                              (filing.basis === "annual"
-                                ? "Annual register naming this shareholder"
-                                : "Filing establishing this link")}
-                          </a>
-                        )}
-                      </div>
-                      <div
-                        className={
-                          current
-                            ? "text-sm md:text-right"
-                            : "text-sm max-md:col-span-2 md:text-right"
-                        }
-                      >
-                        {current ? (
-                          <>
-                            <span className="block text-xs text-muted-foreground md:sr-only">
-                              Reported voting power
-                            </span>
-                            <p className="text-xl font-semibold leading-tight tabular-nums">
-                              {investorPct(current.pct)}
-                            </p>
-                            {current.votes && (
-                              <p className="mt-1 text-xs text-muted-foreground">
-                                {current.votes} votes
-                              </p>
-                            )}
-                          </>
-                        ) : (
-                          <p>
-                            {asOf
-                              ? "No current matching substantial interest in this register."
-                              : "Company register temporarily unavailable."}
-                          </p>
-                        )}
-                      </div>
-                      <div className="text-xs md:border-l md:pl-4">
-                        {current &&
-                          (current.source ? (
-                            <a
-                              className={`inline-flex min-h-10 flex-wrap items-center gap-x-1 ${link}`}
-                              href={current.source}
-                              aria-label={`${current.form ? "Form " + current.form : "ASX notice"} · ${current.date}, ${filing.code} filing`}
-                            >
-                              {current.form
-                                ? `Form ${current.form}`
-                                : "ASX notice"}{" "}
-                              ·{" "}
-                              <time
-                                dateTime={current.date}
-                                className="whitespace-nowrap"
-                              >
-                                {current.date}
-                              </time>
-                            </a>
-                          ) : (
-                            <p>
-                              Filed{" "}
-                              <time dateTime={current.date}>
-                                {current.date}
-                              </time>
-                            </p>
-                          ))}
-                        {asOf && (
-                          <p className="mt-1 text-muted-foreground">
-                            Register read to{" "}
-                            <time dateTime={asOf} className="whitespace-nowrap">
-                              {asOf}
-                            </time>
-                          </p>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                <InvestorPortfolioDeepDive
+                  investorName={person.name}
+                  holdings={holdingSnapshots}
+                  parliamentaryMentions={parliamentaryMentions}
+                  parliamentaryQuery={person.publicRecordQueries?.[0]}
+                />
                 {(history.length > 0 || ranks.length > 0) && (
                   <nav
                     aria-label="Related investor records"
@@ -306,6 +270,15 @@ export default async function AustralianInvestorPage({ params }: Props) {
                 )}
               </section>
             )}
+            {(registers.length === 0 || annualOnly) &&
+              parliamentaryMentions.length > 0 && (
+                <InvestorPortfolioDeepDive
+                  investorName={person.name}
+                  holdings={[]}
+                  parliamentaryMentions={parliamentaryMentions}
+                  parliamentaryQuery={person.publicRecordQueries?.[0]}
+                />
+              )}
             {ranks.length > 0 && (
               <section
                 id="annual-register"

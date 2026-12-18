@@ -61,6 +61,7 @@ import {
 } from "@/lib/politics/control-classes";
 import { TypeaheadStatus } from "@/components/politicians/explorer/typeahead-status";
 import { buildCsvDocument, triggerCsvDownload } from "@/lib/politics/csv";
+import { safeExternalHref } from "@/lib/safe-external-href";
 
 /* ------------------------------------------------------------------ shapes */
 
@@ -1179,16 +1180,20 @@ export function RegisterActivityExplorer({
                             {row.itemLabel}
                           </span>
                         </div>
-                        {row.sourceUrl ? (
-                          <a
-                            href={row.sourceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[11px] text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground"
-                          >
-                            APH register PDF ↗
-                          </a>
-                        ) : null}
+                        {(() => {
+                          const safeSourceHref = safeExternalHref(row.sourceUrl);
+                          if (!safeSourceHref) return null;
+                          return (
+                            <a
+                              href={safeSourceHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[11px] text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground"
+                            >
+                              APH register PDF ↗
+                            </a>
+                          );
+                        })()}
                       </div>
                     </li>
                   ))}

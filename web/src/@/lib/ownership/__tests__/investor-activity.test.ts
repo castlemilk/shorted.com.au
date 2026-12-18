@@ -77,7 +77,16 @@ it("follows a reviewed person across issuers while preserving issuer and full-na
       name: "Mr Joshua Gordon",
     },
   ];
-  expect(watchCodes(people)).toEqual(["BM1", "RLC", "WCN"]);
+  expect(watchCodes(people)).toEqual([
+    "ARU",
+    "BM1",
+    "CYL",
+    "LTR",
+    "LYC",
+    "RLC",
+    "SGQ",
+    "WCN",
+  ]);
   expect(followedFilings(registers, people)).toEqual([a, amendment, b, raw]);
   expect(filingId({ ...a, name: `  ${a.name.toUpperCase()}  ` })).toBe(
     filingId(a),
