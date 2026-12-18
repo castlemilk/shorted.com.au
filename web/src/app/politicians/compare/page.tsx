@@ -68,7 +68,10 @@ function PanelFallback() {
 export default function ComparePoliticiansPage() {
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-6xl space-y-10 px-4 py-8">
+      <div
+        className="mx-auto max-w-6xl space-y-10 px-4 py-8"
+        data-public-document="politicians-compare-v1"
+      >
         <header className="space-y-3">
           <p className={eyebrow}>Influence layer</p>
           <h1 className={pageTitle}>Compare declared interests</h1>

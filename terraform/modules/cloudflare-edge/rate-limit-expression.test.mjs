@@ -303,7 +303,18 @@ test("only anonymous public HTML navigations override the general bypass", () =>
     assert.ok(responsePath.includes(excluded), excluded);
   }
   const publicMapDocs = mainTf.split("public_map_documents = toset([")[1].split("])")[0];
-  for (const hub of ['"housing/calculators"', '"ownership/connections"', '"ownership/notices"', '"calculators"', '"strategies/short-backtest"', '"top"']) {
+  for (const hub of [
+    '"housing/calculators"',
+    '"ownership/connections"',
+    '"ownership/notices"',
+    '"ownership/changes"',
+    '"ownership/funds"',
+    '"politicians/compare"',
+    '"politicians/gifts"',
+    '"calculators"',
+    '"strategies/short-backtest"',
+    '"top"',
+  ]) {
     assert.ok(publicMapDocs.includes(hub), hub);
   }
   assert.match(mainTf, /resource "cloudflare_workers_route" "public_home_document"[\s\S]*?pattern = "https:\/\/shorted\.com\.au\/"/);

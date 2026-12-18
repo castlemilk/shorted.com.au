@@ -470,7 +470,8 @@ locals {
   public_map_documents = toset([
     "housing/act", "housing/nsw", "housing/nt", "housing/qld",
     "housing/sa", "housing/tas", "housing/vic", "housing/wa", "housing/calculators",
-    "ownership/connections", "ownership/notices",
+    "ownership/connections", "ownership/notices", "ownership/changes", "ownership/funds",
+    "politicians/compare", "politicians/gifts",
     "calculators", "strategies/short-backtest", "top",
   ])
 }

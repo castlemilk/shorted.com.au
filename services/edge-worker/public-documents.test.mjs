@@ -252,6 +252,10 @@ test("expanded static ISR hubs cache across filter params, emit Server-Timing, a
     { path: "/housing/calculators", query: "?price=950000&state=VIC", marker: "housing-calculators-v1", age: "600", sMaxAge: 3600, vercelCache: "REVALIDATED" },
     { path: "/calculators", query: "?tab=squeeze&code=BHP", marker: "calculators-v1", age: "600", sMaxAge: 3600, vercelCache: "HIT" },
     { path: "/ownership/notices", query: "?holder=vanguard&since=2026-01-01", marker: "ownership-notices-v1", age: "600", sMaxAge: 3600, vercelCache: "HIT" },
+    { path: "/ownership/changes", query: "?tab=funds&fund=asx%3AVAS&from=2026-01-01", marker: "ownership-changes-v1", age: "600", sMaxAge: 3600, vercelCache: "HIT" },
+    { path: "/ownership/funds", query: "?type=super&view=holdings&manager=vanguard", marker: "ownership-funds-v1", age: "600", sMaxAge: 3600, vercelCache: "HIT" },
+    { path: "/politicians/compare", query: "?a=albanese&b=dutton", marker: "politicians-compare-v1", age: "600", sMaxAge: 3600, vercelCache: "PRERENDER" },
+    { path: "/politicians/gifts", query: "?theme=lounges&q=qantas", marker: "politicians-gifts-v1", age: "600", sMaxAge: 3600, vercelCache: "HIT" },
     { path: "/strategies/short-backtest", query: "?code=PLS&period=1y", marker: "short-backtest-v1", age: "600", sMaxAge: 3600, vercelCache: "PRERENDER" },
     { path: "/top", query: "?period=3m&limit=50", marker: "top-shorts-v1", age: "7200", sMaxAge: 86400, vercelCache: "HIT" },
   ];

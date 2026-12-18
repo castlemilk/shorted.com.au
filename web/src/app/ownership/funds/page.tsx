@@ -39,7 +39,10 @@ export default async function FundsPage() {
   return (
     <DashboardLayout fullWidth>
       <WorkspacePage inspector={<Inspector resolve={resolveFundSelection} emptyText="Select a fund to inspect its portfolio." />}>
-        <div className="space-y-6">
+        <div
+          className="space-y-6"
+          data-public-document={page.ok ? "ownership-funds-v1" : undefined}
+        >
           <Breadcrumbs items={CRUMBS} />
           <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
             <div>

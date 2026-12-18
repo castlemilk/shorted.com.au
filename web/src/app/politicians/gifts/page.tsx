@@ -126,7 +126,10 @@ export default async function PoliticianGiftsPage() {
         ]}
       />
       <DashboardLayout fullWidth>
-        <div className="mx-auto w-full max-w-[100rem] space-y-8">
+        <div
+          className="mx-auto w-full max-w-[100rem] space-y-8"
+          data-public-document={initialData.ok || initialData.entries.length > 0 ? "politicians-gifts-v1" : undefined}
+        >
           <header className="space-y-4">
             <div className="space-y-2">
               <p className={eyebrow}>
