@@ -51,6 +51,7 @@ import { Input } from "@/components/ui/input";
 import { PoliticsIcon } from "@/components/politicians/politics-icon";
 import { HOLDER_FILTER_ICON, registerItemIcon } from "@/lib/politics/register-item-icons";
 import { POLITICS_FOCUS_RING } from "@/lib/politics/control-classes";
+import { buildCsvDocument, triggerCsvDownload } from "@/lib/politics/csv";
 
 export interface DeclarationRow {
   /** Stable within one render of one profile. */
@@ -80,7 +81,12 @@ export interface DeclarationRow {
 
 export interface DeclarationsTableProps {
   rows: DeclarationRow[];
+  memberSlug?: string;
+  memberName?: string;
 }
+
+const DECLARATIONS_CSV_NOTE =
+  "Register of Members' and Senators' Interests — verbatim declared entries only; registers do not record quantity or value; Source: Parliament of Australia";
 
 const ALL = "all";
 
@@ -135,7 +141,11 @@ const COLUMNS: ColumnDef<DeclarationRow>[] = [
   },
 ];
 
-export function DeclarationsTable({ rows }: DeclarationsTableProps) {
+export function DeclarationsTable({
+  rows,
+  memberSlug,
+  memberName,
+}: DeclarationsTableProps) {
   const [category, setCategory] = useState<string>(ALL);
   const [holder, setHolder] = useState<string>(ALL);
   const [query, setQuery] = useState("");
@@ -339,26 +349,56 @@ export function DeclarationsTable({ rows }: DeclarationsTableProps) {
           ) : null}
         </div>
 
-        <p className="text-[11px] text-muted-foreground" role="status">
-          Showing {visible.length} of {countLabel(rows.length)}.
-          {filtered || sorting.length > 0 ? (
-            <>
-              {" "}
-              <button
-                type="button"
-                onClick={() => {
-                  setCategory(ALL);
-                  setHolder(ALL);
-                  setQuery("");
-                  setSorting([]);
-                }}
-                className="underline decoration-dotted underline-offset-2 hover:text-foreground"
-              >
-                {filtered ? "Clear filters" : "Reset order"}
-              </button>
-            </>
-          ) : null}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] text-muted-foreground" role="status">
+            Showing {visible.length} of {countLabel(rows.length)}.
+            {filtered || sorting.length > 0 ? (
+              <>
+                {" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategory(ALL);
+                    setHolder(ALL);
+                    setQuery("");
+                    setSorting([]);
+                  }}
+                  className="underline decoration-dotted underline-offset-2 hover:text-foreground"
+                >
+                  {filtered ? "Clear filters" : "Reset order"}
+                </button>
+              </>
+            ) : null}
+          </p>
+          <button
+            type="button"
+            disabled={visible.length === 0}
+            onClick={() => {
+              const csv = buildCsvDocument(
+                memberName
+                  ? `${memberName} — ${DECLARATIONS_CSV_NOTE}`
+                  : DECLARATIONS_CSV_NOTE,
+                ["Item", "Category", "Declared", "Declared For", "Declared From"],
+                visible.map((row) => [
+                  String(row.itemNo),
+                  row.categoryLabel,
+                  row.entityText,
+                  row.holderLabel,
+                  row.sinceEpoch > 0
+                    ? new Date(row.sinceEpoch).toISOString().slice(0, 10)
+                    : "Date not stated",
+                ]),
+              );
+              const base = memberSlug
+                ? `shorted-${memberSlug}-declarations`
+                : "shorted-declarations";
+              triggerCsvDownload(`${base}.csv`, csv);
+            }}
+            className={`inline-flex h-7 items-center gap-1 rounded-md border border-input bg-background px-2.5 text-[11px] font-medium text-foreground transition-[background-color,transform] hover:bg-muted active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 ${POLITICS_FOCUS_RING}`}
+          >
+            Export CSV
+          </button>
+        </div>
       </div>
 
       <div id="declaration-panel" role="tabpanel" aria-label="Declared entries">

@@ -4505,6 +4505,7 @@ const PUBLIC_READ_GET_TTLS = {
   "/api/v1/cash-runway": 600,
   "/api/v1/commonwealth-grants": 3600,
   "/api/v1/politician-appointments": 3600,
+  "/api/v1/politician-gifts": 3600,
   "/api/v1/capital-raisings": 600,
   "/api/v1/squeeze-radar": 300,
 };

@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { PoliticsIcon } from "@/components/politicians/politics-icon";
 import type { PoliticsIconName } from "@/components/politicians/politics-icons.generated";
+import { POLITICS_FOCUS_RING } from "@/lib/politics/control-classes";
 
 export interface CountTileDelta {
   count: number;
@@ -38,6 +40,11 @@ export interface CountTileProps {
    * floating objects; one segmented strip reads as one instrument.
    */
   flush?: boolean;
+  /**
+   * Optional destination turning this tile into a navigable drill-down (e.g.
+   * linking the gifts tile directly to `/politicians/gifts`).
+   */
+  href?: string;
 }
 
 function safeCount(count: number): number {
@@ -72,11 +79,22 @@ export function CountTile({
   icon,
   meta,
   flush,
+  href,
 }: CountTileProps) {
-  return (
-    <article className={flush ? "bg-card p-3" : "rounded-lg border bg-card p-4"}>
-      <div className="text-3xl font-semibold tabular-nums tracking-tight text-foreground">
-        {groupDigits(safeCount(count))}
+  const body = (
+    <>
+      <div className="flex items-baseline justify-between gap-2">
+        <div className="text-3xl font-semibold tabular-nums tracking-tight text-foreground">
+          {groupDigits(safeCount(count))}
+        </div>
+        {href ? (
+          <span
+            aria-hidden
+            className="text-xs text-muted-foreground/70 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+          >
+            →
+          </span>
+        ) : null}
       </div>
       {/*
         `break-words` rides on the TEXT, not on the row: the label is the part
@@ -111,6 +129,26 @@ export function CountTile({
           <span>{delta.periodLabel}</span>
         </div>
       ) : null}
+    </>
+  );
+
+  if (href) {
+    return (
+      <Link
+        href={href}
+        prefetch={false}
+        className={`group block transition-colors hover:bg-muted/40 ${POLITICS_FOCUS_RING} ${
+          flush ? "bg-card p-3" : "rounded-lg border bg-card p-4"
+        }`}
+      >
+        {body}
+      </Link>
+    );
+  }
+
+  return (
+    <article className={flush ? "bg-card p-3" : "rounded-lg border bg-card p-4"}>
+      {body}
     </article>
   );
 }

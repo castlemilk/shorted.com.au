@@ -8,6 +8,7 @@ import {
   ShortInterestCaveat,
   SourceLine,
 } from "@/components/politicians/compliance";
+import { PoliticiansSectionNav } from "@/components/politicians/explorer/section-nav";
 import {
   ShortInterestOverlapExplorer,
   type ShortInterestOverlapMember,
@@ -141,6 +142,7 @@ export default async function ShortInterestOverlapPage() {
               Companies carrying short interest that federal parliamentarians declare an interest in.
               Two separate public facts, shown together.
             </p>
+            <PoliticiansSectionNav active="short-interest" />
           </header>
 
           {/* The caveat comes from the API response, so the wording lives in one

@@ -54,6 +54,7 @@ import { SENATE_REGISTER_GAP_CORPUS } from "@/lib/politics/register-coverage";
 import { searchPoliticians } from "@/lib/politics/politician-search";
 import {
   POLITICS_FILTER_BUTTON_CLASS,
+  POLITICS_FOCUS_RING,
   POLITICS_PAGER_BUTTON_CLASS,
   POLITICS_SEARCH_INPUT_CLASS,
   POLITICS_SELECT_CLASS,
@@ -104,6 +105,8 @@ export interface ActivityEventRow {
   companyName: string;
   /** "Family trust", "Private company"… — what kind of thing was named. */
   entityKindLabel: string;
+  /** Direct link to the source APH register PDF, when available. */
+  sourceUrl?: string;
 }
 
 export interface ActivityWeek {
@@ -232,6 +235,15 @@ const ITEM_OPTIONS: { value: number; label: string }[] = [
   })),
 ];
 
+const QUICK_CATEGORY_CHIPS: { itemNo: number; label: string }[] = [
+  { itemNo: 0, label: "All categories" },
+  { itemNo: 1, label: "1. Shareholdings" },
+  { itemNo: 3, label: "3. Real estate" },
+  { itemNo: 4, label: "4. Directorships" },
+  { itemNo: 11, label: "11. Gifts" },
+  { itemNo: 12, label: "12. Sponsored travel" },
+];
+
 const SELECT_CLASS = POLITICS_SELECT_CLASS;
 const SEARCH_INPUT_CLASS = POLITICS_SEARCH_INPUT_CLASS;
 
@@ -328,10 +340,16 @@ function ActivityPartyChip({ partyAb }: { partyAb?: string }) {
 function ActivityEntity({ row }: { row: ActivityEventRow }) {
   if (row.stockCode) {
     return (
-      <Link href={`/shorts/${row.stockCode}`} className="hover:underline">
-        <span className="font-medium">{row.stockCode}</span>
+      <Link
+        href={`/shorts/${row.stockCode}`}
+        prefetch={false}
+        className="inline-flex flex-wrap items-center gap-1.5 hover:underline"
+      >
+        <span className="rounded border border-border/80 bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+          {row.stockCode}
+        </span>
         {row.companyName ? (
-          <span className="text-muted-foreground"> · {row.companyName}</span>
+          <span className="text-sm text-foreground">{row.companyName}</span>
         ) : null}
       </Link>
     );
@@ -396,6 +414,7 @@ export function RegisterActivityExplorer({
    */
   const [pendingQuery, setPendingQuery] = useState<RegisterActivityQuery>(initialPage.query);
   const [stockFilter, setStockFilter] = useState("");
+  const [listedOnly, setListedOnly] = useState(false);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const [memberName, setMemberName] = useState(initialMemberName);
   const [memberQuery, setMemberQuery] = useState("");
@@ -624,12 +643,14 @@ export function RegisterActivityExplorer({
   const events = page.events;
   const visibleEvents = useMemo(
     () =>
-      normalizedStock
-        ? events.filter((row) =>
-            row.stockCode.toUpperCase().startsWith(normalizedStock),
-          )
-        : events,
-    [events, normalizedStock],
+      events.filter((row) => {
+        if (listedOnly && !row.stockCode) return false;
+        if (normalizedStock && !row.stockCode.toUpperCase().startsWith(normalizedStock)) {
+          return false;
+        }
+        return true;
+      }),
+    [events, listedOnly, normalizedStock],
   );
   const groups = useMemo(() => groupByDay(visibleEvents), [visibleEvents]);
   /** What the RENDERED page was narrowed by — what the copy may describe. */
@@ -639,7 +660,8 @@ export function RegisterActivityExplorer({
     !!query.partyAb ||
     query.itemNo > 0 ||
     !!query.politicianSlug ||
-    !!normalizedStock;
+    !!normalizedStock ||
+    listedOnly;
   /** What the CONTROLS currently hold — what "Clear filters" would clear. */
   const controlsFiltered =
     !!pendingQuery.kind ||
@@ -647,7 +669,8 @@ export function RegisterActivityExplorer({
     !!pendingQuery.partyAb ||
     pendingQuery.itemNo > 0 ||
     !!pendingQuery.politicianSlug ||
-    !!normalizedStock;
+    !!normalizedStock ||
+    listedOnly;
 
   /**
    * What the strip and its count line are ABOUT, in the caption's own words.
@@ -680,6 +703,43 @@ export function RegisterActivityExplorer({
 
   return (
     <div className="space-y-6">
+      {/* Quick category presets + ASX-listed filter pill */}
+      <div className="flex flex-wrap items-center gap-1.5" aria-label="Quick category filters">
+        {QUICK_CATEGORY_CHIPS.map((chip) => {
+          const active = pendingQuery.itemNo === chip.itemNo;
+          const icon = chip.itemNo > 0 ? registerItemIcon(chip.itemNo) : undefined;
+          return (
+            <button
+              key={chip.itemNo}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setFilter({ itemNo: chip.itemNo })}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-[background-color,color,border-color,transform] active:scale-[0.96] ${POLITICS_FOCUS_RING} ${
+                active
+                  ? "border-foreground/30 bg-muted font-medium text-foreground"
+                  : "border-border bg-card text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+              }`}
+            >
+              {icon ? <PoliticsIcon name={icon} size={12} /> : null}
+              <span>{chip.label}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          aria-pressed={listedOnly}
+          onClick={() => setListedOnly((prev) => !prev)}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-[background-color,color,border-color,transform] active:scale-[0.96] ${POLITICS_FOCUS_RING} ${
+            listedOnly
+              ? "border-foreground/30 bg-muted font-medium text-foreground"
+              : "border-border bg-card text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+          }`}
+        >
+          <PoliticsIcon name="shareholdings" size={12} />
+          <span>ASX-listed only</span>
+        </button>
+      </div>
+
       {/*
         A TWO-COLUMN GRID ON A PHONE, THE SAME FLEX ROW FROM `sm:` UP.
 
@@ -927,6 +987,7 @@ export function RegisterActivityExplorer({
             type="button"
             onClick={() => {
               setStockFilter("");
+              setListedOnly(false);
               setMemberName("");
               setMemberQuery("");
               setMemberHits([]);
@@ -1101,21 +1162,33 @@ export function RegisterActivityExplorer({
                           {row.holderLabel}
                         </span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <ActivityEntity row={row} />
-                        {/*
-                          The register category, with its own icon — the same
-                          pairing the declaration rows on a profile use, so a
-                          category looks the same wherever a reader meets it.
-                          `row.itemNo` is the register's own item number, so an
-                          item we cannot name renders the label alone.
-                        */}
-                        <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
-                          {registerItemIcon(row.itemNo) ? (
-                            <PoliticsIcon name={registerItemIcon(row.itemNo)!} size={12} />
-                          ) : null}
-                          {row.itemLabel}
-                        </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <ActivityEntity row={row} />
+                          {/*
+                            The register category, with its own icon — the same
+                            pairing the declaration rows on a profile use, so a
+                            category looks the same wherever a reader meets it.
+                            `row.itemNo` is the register's own item number, so an
+                            item we cannot name renders the label alone.
+                          */}
+                          <span className="inline-flex items-center gap-1 rounded border border-border/70 bg-muted/35 px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                            {registerItemIcon(row.itemNo) ? (
+                              <PoliticsIcon name={registerItemIcon(row.itemNo)!} size={12} />
+                            ) : null}
+                            {row.itemLabel}
+                          </span>
+                        </div>
+                        {row.sourceUrl ? (
+                          <a
+                            href={row.sourceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground"
+                          >
+                            APH register PDF ↗
+                          </a>
+                        ) : null}
                       </div>
                     </li>
                   ))}
