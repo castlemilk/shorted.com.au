@@ -42,6 +42,11 @@ export type AustralianInvestor = {
    */
   publicRecordQueries?: readonly string[];
   /**
+   * Verified lowercase substrings used to surface factual AEC Transparency
+   * Register party-funding receipts lodged under this investor's corporate group.
+   */
+  aecDonorQueries?: readonly string[];
+  /**
    * Verified US SEC Form 13F filer linked to this investor's primary holding
    * vehicle (e.g. Hancock Prospecting Pty Ltd, CIK 0002017993).
    */
@@ -72,6 +77,7 @@ const filingProfiles: AustralianInvestor[] = [
     description:
       "Georgina Hope Rinehart and Hancock Prospecting report these ASX substantial voting interests together across lithium, rare earths, and gold, alongside US equity positions reported via SEC Form 13F.",
     publicRecordQueries: ["Rinehart", "Hancock Prospecting"],
+    aecDonorQueries: ["hancock prospecting", "roy hill"],
     sec13f: {
       cik: "0002017993",
       entityName: "Hancock Prospecting Pty Ltd",

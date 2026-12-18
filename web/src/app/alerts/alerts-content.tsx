@@ -14,11 +14,11 @@ import {
   Files,
   MessageSquare,
   Plus,
-  TrendingDown,
   TrendingUp,
 } from "lucide-react";
 
 import { PremiumGate } from "~/@/components/premium/premium-gate";
+import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { Badge } from "~/@/components/ui/badge";
 import { Button } from "~/@/components/ui/button";
 import { cn } from "~/@/lib/utils";
@@ -101,18 +101,18 @@ export function industryLabelFromSlug(slug?: string): string {
 function AlertsPreview({ industry }: { industry: string }) {
   const examples = [
     {
-      label: `${industry} daily movement`,
-      detail: "Any company in an industry crossing or jumping",
-      icon: TrendingDown,
+      label: "Substantial holder filings",
+      detail: "Instant alert when Form 603/604/605 notices land on an ASX stock",
+      icon: Files,
     },
     {
-      label: "Top stock threshold",
-      detail: "Company short interest crossing your selected level",
+      label: `${industry} & stock short spikes`,
+      detail: "Daily ASIC threshold crossings, +1.5pp surges, and top-ten entries",
       icon: TrendingUp,
     },
     {
-      label: "Inbox summary",
-      detail: "Daily or weekly alert cadence",
+      label: "Director trades & cash runway",
+      detail: "Appendix 3Y insider buys, capital raisings, and Appendix 4C/5B flags",
       icon: MessageSquare,
     },
   ];
@@ -793,6 +793,8 @@ export function AlertsContent({
           industryNames={industryNames}
         />
       </PremiumGate>
+
+      <DigestSubscribeStrip context="alerts" stockCode={initialStock} />
 
       <section
         aria-labelledby="alert-monitors-heading"

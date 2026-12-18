@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bell, FileText, Rss } from "lucide-react";
+import { Bell, Briefcase, FileText, Rss } from "lucide-react";
 import type { DigestSource } from "./digest-opt-in-form";
 import { DigestOptInFormLazy } from "./digest-opt-in-lazy";
 
@@ -12,6 +12,7 @@ interface DigestSubscribeStripProps {
 const HEADLINE_BY_CONTEXT: Record<DigestSource, string> = {
   pulse: "Get weekly ASX short-flow shifts delivered every Sunday AEST",
   digest: "Never miss the next Weekly Short-Squeeze Digest",
+  alerts: "Start free with our Sunday ASX Short-Squeeze Digest",
   calculators: "Get the top ASX short-squeeze setups in your inbox every Sunday",
   templates: "Pair your research desks with the Weekly ASX Short-Squeeze Digest",
   stock: "Track weekly ASX short builders, covering and squeeze setups",
@@ -69,13 +70,23 @@ export function DigestSubscribeStrip({
             </Link>
           )}
           <Link
-            href={alertHref}
+            href="/portfolio"
             prefetch={false}
             className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 font-medium text-foreground hover:bg-accent transition-colors"
           >
-            <Bell className="h-3.5 w-3.5" aria-hidden />
-            {stockCode ? `Alert on ${stockCode.toUpperCase()}` : "Custom alerts"}
+            <Briefcase className="h-3.5 w-3.5" aria-hidden />
+            Portfolio digest
           </Link>
+          {context !== "alerts" && (
+            <Link
+              href={alertHref}
+              prefetch={false}
+              className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 font-medium text-foreground hover:bg-accent transition-colors"
+            >
+              <Bell className="h-3.5 w-3.5" aria-hidden />
+              {stockCode ? `Alert on ${stockCode.toUpperCase()}` : "Custom alerts"}
+            </Link>
+          )}
           <a
             href="/pulse/rss.xml"
             className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 font-medium text-foreground hover:bg-accent transition-colors"

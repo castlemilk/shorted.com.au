@@ -100,6 +100,7 @@ export const annualFilingProfiles: AustralianInvestor[] = [
     description:
       "Fortescue lists Andrew and Nicola Forrest alongside Tattarang and Minderoo Foundation in one substantial holding. The figure covers all four parties.",
     publicRecordQueries: ["Fortescue", "Tattarang", "Squadron Energy"],
+    aecDonorQueries: ["fortescue", "tattarang", "minderoo"],
     filings: [
       interest(
         "FMG",
@@ -117,6 +118,7 @@ export const annualFilingProfiles: AustralianInvestor[] = [
     description:
       "Mineral Resources identifies Ellison as a substantial holder. Its August register gives the percentage of capital and dates the last change to 11 May 2026.",
     publicRecordQueries: ["Mineral Resources"],
+    aecDonorQueries: ["mineral resources"],
     filings: [interest("MIN", "CHRIS ELLISON", 326, 167, { pct: 10.54 })],
   },
   {
@@ -129,6 +131,11 @@ export const annualFilingProfiles: AustralianInvestor[] = [
       "Seven Network",
       "Channel 7",
       "Kerry Stokes",
+    ],
+    aecDonorQueries: [
+      "seven west",
+      "seven group",
+      "australian capital equity",
     ],
     filings: [
       interest(

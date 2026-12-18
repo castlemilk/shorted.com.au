@@ -35,11 +35,24 @@ export interface InvestorHoldingSnapshot {
   daysToCover: number | null;
 }
 
+export interface AecDonationCrossLink {
+  donorName: string;
+  totalCents: number;
+  receiptCount: number;
+  recipients: ReadonlyArray<{
+    partyGroup: string;
+    amountCents: number;
+  }>;
+}
+
 export interface InvestorPortfolioDeepDiveProps {
   investorName: string;
   holdings: readonly InvestorHoldingSnapshot[];
   parliamentaryMentions?: readonly PoliticianGiftEntryRow[];
   parliamentaryQuery?: string;
+  aecDonations?: readonly AecDonationCrossLink[];
+  aecFinancialYear?: string;
+  aecCensoringNote?: string;
 }
 
 type SortKey = "stake_value" | "voting_pct" | "short_pct" | "latest_date";
@@ -79,6 +92,9 @@ export function InvestorPortfolioDeepDive({
   holdings,
   parliamentaryMentions = [],
   parliamentaryQuery,
+  aecDonations = [],
+  aecFinancialYear,
+  aecCensoringNote,
 }: InvestorPortfolioDeepDiveProps) {
   const [sortBy, setSortBy] = useState<SortKey>("stake_value");
 
@@ -579,6 +595,114 @@ export function InvestorPortfolioDeepDive({
               </tbody>
             </table>
           </div>
+          {activeHoldings.length > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/20 px-4 py-3 text-xs">
+              <div className="space-y-0.5">
+                <p className="font-medium text-foreground">
+                  Track new Form 603 / 604 / 605 substantial-holder notices
+                </p>
+                <p className="text-muted-foreground">
+                  Get notified when {investorName} or associates lodge a new ASX
+                  substantial holding notice or short interest shifts on these
+                  issuers.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {activeHoldings.slice(0, 4).map((h) => (
+                  <Link
+                    key={`alert-${h.code}`}
+                    href={`/alerts?stock=${encodeURIComponent(h.code)}&condition=substantial-holder`}
+                    prefetch={false}
+                    className="inline-flex min-h-8 items-center rounded-md border bg-background px-2.5 py-1 font-mono text-[11px] font-medium text-foreground transition-colors hover:border-primary/50 hover:text-primary"
+                  >
+                    Alert {h.code}
+                  </Link>
+                ))}
+                <Link
+                  href="/alerts?condition=substantial-holder"
+                  prefetch={false}
+                  className="inline-flex min-h-8 items-center rounded-md bg-primary px-3 py-1 font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                >
+                  All filing alerts →
+                </Link>
+              </div>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {/* AEC Transparency Register Cross-Links (Party Funding Receipts) */}
+      {aecDonations.length > 0 ? (
+        <section
+          id="aec-funding-receipts"
+          aria-label="AEC party funding receipts linked to this investor group"
+          className="space-y-3 rounded-xl border bg-card p-4 shadow-sm"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">
+                AEC party funding receipts
+                {aecFinancialYear ? ` (FY ${aecFinancialYear})` : ""}
+              </h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Itemised receipts lodged with the Australian Electoral
+                Commission under names associated with {investorName}&rsquo;s
+                corporate group. Party funding is separate from individual
+                parliamentarians&rsquo; Registers of Interests.
+              </p>
+            </div>
+            <Link
+              href="/politicians/donations"
+              prefetch={false}
+              className="shrink-0 text-xs text-primary underline underline-offset-4 hover:decoration-2"
+            >
+              Open AEC Funding Explorer →
+            </Link>
+          </div>
+
+          <ul className="divide-y rounded-lg border bg-background">
+            {aecDonations.map((row) => (
+              <li
+                key={row.donorName}
+                className="flex flex-wrap items-start justify-between gap-3 p-3.5 text-xs"
+              >
+                <div className="min-w-0 space-y-1">
+                  <p className="text-sm font-medium text-foreground">
+                    {row.donorName}
+                  </p>
+                  {row.recipients.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {row.recipients.map((rec) => (
+                        <span
+                          key={`${row.donorName}-${rec.partyGroup}`}
+                          className="rounded border border-border/80 bg-muted/40 px-2 py-0.5 text-[11px] text-muted-foreground"
+                        >
+                          {rec.partyGroup}:{" "}
+                          <span className="font-mono text-foreground">
+                            {formatAudCompact(rec.amountCents / 100)}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+                <div className="text-right font-mono">
+                  <p className="text-sm font-semibold text-foreground">
+                    {formatAudCompact(row.totalCents / 100)}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {row.receiptCount}{" "}
+                    {row.receiptCount === 1 ? "receipt" : "receipts"}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          <p className="text-[11px] text-muted-foreground">
+            Source: Australian Electoral Commission Transparency Register (CC BY
+            4.0).{aecCensoringNote ? ` ${aecCensoringNote}` : ""}
+          </p>
         </section>
       ) : null}
 

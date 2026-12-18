@@ -22,6 +22,7 @@ import {
 } from "~/@/components/ownership/traders/investor-profile-header";
 import {
   InvestorPortfolioDeepDive,
+  type AecDonationCrossLink,
   type InvestorHoldingSnapshot,
 } from "~/@/components/ownership/traders/investor-portfolio-deep-dive";
 import { SecPositions } from "~/@/components/ownership/traders/sec-positions";
@@ -42,6 +43,7 @@ import { sectionTitle } from "~/@/lib/typography";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { getStockOwnership } from "~/app/actions/getOwnership";
 import { getStock } from "~/app/actions/getStock";
+import { listTopDonors } from "~/app/actions/getDonations";
 import { fetchPoliticianGifts } from "~/server/parliament-v2";
 import { getSecHoldings } from "~/server/traders/get-sec-holdings";
 import { edgarUrl } from "~/server/traders/sec-filings";
@@ -70,8 +72,13 @@ const link = "text-primary underline underline-offset-4 hover:decoration-2";
 export default async function AustralianInvestorPage({ params }: Props) {
   const person = investorBySlug((await params).slug);
   if (!person) notFound();
-  const [registers, stockMetrics, parliamentaryMentions, secHoldings] =
-    await Promise.all([
+  const [
+    registers,
+    stockMetrics,
+    parliamentaryMentions,
+    secHoldings,
+    topDonorsResp,
+  ] = await Promise.all([
       Promise.all(
         person.filings.map(async (f) =>
           readFilingIdentity(
@@ -111,7 +118,35 @@ export default async function AustralianInvestorPage({ params }: Props) {
       person.sec13f
         ? getSecHoldings(person.sec13f.cik).catch(() => null)
         : Promise.resolve(null),
+      person.aecDonorQueries?.length
+        ? listTopDonors({ limit: 200 }).catch(() => undefined)
+        : Promise.resolve(undefined),
     ]);
+  const aecDonations: AecDonationCrossLink[] = (() => {
+    const terms = (person.aecDonorQueries ?? []).map((q) => q.toLowerCase());
+    if (terms.length === 0 || !topDonorsResp?.donors?.length) return [];
+    const matched: AecDonationCrossLink[] = [];
+    for (const donor of topDonorsResp.donors) {
+      const hay = `${donor.donorName} ${donor.donorNameNorm}`.toLowerCase();
+      if (!terms.some((t) => hay.includes(t))) continue;
+      const totalCents = Number(donor.totalCents ?? 0);
+      if (!Number.isFinite(totalCents) || totalCents <= 0) continue;
+      matched.push({
+        donorName: donor.donorName,
+        totalCents,
+        receiptCount: Number(donor.receiptCount ?? 0),
+        recipients: (donor.recipients ?? [])
+          .map((r) => ({
+            partyGroup: r.partyGroup,
+            amountCents: Number(r.amountCents ?? 0),
+          }))
+          .filter((r) => r.partyGroup && r.amountCents > 0),
+      });
+    }
+    return matched.slice(0, 8);
+  })();
+  const aecFinancialYear = topDonorsResp?.financialYear ?? undefined;
+  const aecCensoringNote = topDonorsResp?.censoringNote ?? undefined;
   if (registers.some((r) => !r.asOf)) await bailOnEmptyRender();
   registers.sort((a, b) =>
     (b.current?.date ?? "").localeCompare(a.current?.date ?? ""),
@@ -285,6 +320,9 @@ export default async function AustralianInvestorPage({ params }: Props) {
                   holdings={holdingSnapshots}
                   parliamentaryMentions={parliamentaryMentions}
                   parliamentaryQuery={person.publicRecordQueries?.[0]}
+                  aecDonations={aecDonations}
+                  aecFinancialYear={aecFinancialYear}
+                  aecCensoringNote={aecCensoringNote}
                 />
                 {(history.length > 0 || ranks.length > 0 || hasSec13f) && (
                   <nav
@@ -321,7 +359,8 @@ export default async function AustralianInvestorPage({ params }: Props) {
             )}
             {(registers.length === 0 || annualOnly) &&
               (holdingSnapshots.some((h) => h.current !== null) ||
-                parliamentaryMentions.length > 0) && (
+                parliamentaryMentions.length > 0 ||
+                aecDonations.length > 0) && (
                 <InvestorPortfolioDeepDive
                   investorName={person.name}
                   holdings={
@@ -331,6 +370,9 @@ export default async function AustralianInvestorPage({ params }: Props) {
                   }
                   parliamentaryMentions={parliamentaryMentions}
                   parliamentaryQuery={person.publicRecordQueries?.[0]}
+                  aecDonations={aecDonations}
+                  aecFinancialYear={aecFinancialYear}
+                  aecCensoringNote={aecCensoringNote}
                 />
               )}
             {hasSec13f && person.sec13f && secHoldings && (
