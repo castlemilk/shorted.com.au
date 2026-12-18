@@ -18,7 +18,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 export const DEFAULT_CLOUDFLARE_ACCOUNT = "2132ccf47ceb5fff234c34d85490470a";
@@ -374,7 +374,7 @@ export function evaluateSlos(report, targets = DEFAULT_SLO_TARGETS) {
   );
   checkMax(
     "api-p95-ms",
-    "VKE API p95 Latency",
+    "VKE API (/rpc) p95 Latency",
     report.prometheus?.p95Ms ?? null,
     targets.apiP95Ms,
     "ms",
@@ -764,7 +764,7 @@ async function fetchPrometheus(windowSpec) {
       `sum(increase(http_server_duration_milliseconds_count{job="shorted-api",http_status_code=~"5.."}[${r}])) or vector(0)`,
     ),
     queryPromQL(
-      `histogram_quantile(0.95, sum by (le) (rate(http_server_duration_milliseconds_bucket{job="shorted-api"}[${r}])))`,
+      `histogram_quantile(0.95, sum by (le) (rate(http_server_duration_milliseconds_bucket{job="shorted-api",http_route="/rpc"}[${r}])))`,
     ),
   ]);
   return summarizePrometheus({ totalReqs, error5xxReqs, p95Ms });
@@ -947,7 +947,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main().catch((err) => {
     console.error(`cache-perf-loop failed: ${err.message}`);
     process.exitCode = 1;
