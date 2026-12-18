@@ -594,5 +594,807 @@
       "totalUsd": 578337040,
       "confidentialOmitted": null
     }
+  ],
+  "0002017993": [
+    {
+      "filing": {
+        "form": "13F-HR",
+        "period": "2026-09-30",
+        "filed": "2026-11-16",
+        "accession": "0001213900-26-120612"
+      },
+      "manager": "Hancock Prospecting Pty Ltd",
+      "positions": [
+        {
+          "issuer": "TECK RESOURCES LTD",
+          "securityClass": "CL B",
+          "cusip": "878742204",
+          "option": "",
+          "unit": "SH",
+          "quantity": 10298293,
+          "usd": 677524696
+        },
+        {
+          "issuer": "NEXGEN ENERGY LTD",
+          "securityClass": "COM",
+          "cusip": "65340P106",
+          "option": "",
+          "unit": "SH",
+          "quantity": 19280959,
+          "usd": 175842346
+        },
+        {
+          "issuer": "MP MATERIALS CORP",
+          "securityClass": "COM CL A",
+          "cusip": "553368101",
+          "option": "",
+          "unit": "SH",
+          "quantity": 14861212,
+          "usd": 702786715
+        },
+        {
+          "issuer": "EQT CORP",
+          "securityClass": "COM",
+          "cusip": "26884L109",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1705502,
+          "usd": 82819177
+        },
+        {
+          "issuer": "ANTERO RESOURCES CORP",
+          "securityClass": "COM",
+          "cusip": "03674X106",
+          "option": "",
+          "unit": "SH",
+          "quantity": 427643,
+          "usd": 14279000
+        },
+        {
+          "issuer": "DELL TECHNOLOGIES INC",
+          "securityClass": "CL C",
+          "cusip": "24703L202",
+          "option": "",
+          "unit": "SH",
+          "quantity": 76890,
+          "usd": 41362976
+        },
+        {
+          "issuer": "EXCHANGE TRADED CONCEPTS TRU",
+          "securityClass": "ROBO GLB ETF",
+          "cusip": "301505707",
+          "option": "",
+          "unit": "SH",
+          "quantity": 21793,
+          "usd": 1753465
+        },
+        {
+          "issuer": "SPDR SERIES TRUST",
+          "securityClass": "ST STR P400MID",
+          "cusip": "78464A847",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1410470,
+          "usd": 88916029
+        },
+        {
+          "issuer": "SPDR SERIES TRUST",
+          "securityClass": "ST STR SP600 SML",
+          "cusip": "78468R853",
+          "option": "",
+          "unit": "SH",
+          "quantity": 342840,
+          "usd": 18122522
+        },
+        {
+          "issuer": "EXPAND ENERGY CORPORATION",
+          "securityClass": "COM",
+          "cusip": "165167735",
+          "option": "",
+          "unit": "SH",
+          "quantity": 276804,
+          "usd": 23276448
+        },
+        {
+          "issuer": "FOX CORP",
+          "securityClass": "CL B COM",
+          "cusip": "35137L204",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1230167,
+          "usd": 69258402
+        },
+        {
+          "issuer": "TRUMP MEDIA & TECHNOLOGY GRO",
+          "securityClass": "COM",
+          "cusip": "25400Q105",
+          "option": "",
+          "unit": "SH",
+          "quantity": 870000,
+          "usd": 7882200
+        },
+        {
+          "issuer": "TESLA INC",
+          "securityClass": "COM",
+          "cusip": "88160R101",
+          "option": "",
+          "unit": "SH",
+          "quantity": 20837,
+          "usd": 7393176
+        },
+        {
+          "issuer": "GLOBAL X FDS",
+          "securityClass": "ARTIFICIAL ETF",
+          "cusip": "37954Y632",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1494534,
+          "usd": 97383835
+        },
+        {
+          "issuer": "GLOBAL X FDS",
+          "securityClass": "RBTCS ARTFL INTE",
+          "cusip": "37954Y715",
+          "option": "",
+          "unit": "SH",
+          "quantity": 45766,
+          "usd": 1612336
+        },
+        {
+          "issuer": "NVIDIA CORPORATION",
+          "securityClass": "COM",
+          "cusip": "67066G104",
+          "option": "",
+          "unit": "SH",
+          "quantity": 226790,
+          "usd": 51794300
+        },
+        {
+          "issuer": "FIRST TR EXCHANGE TRADED FD",
+          "securityClass": "NASDQ ARTFCIAL",
+          "cusip": "33738R720",
+          "option": "",
+          "unit": "SH",
+          "quantity": 27460,
+          "usd": 1626533
+        },
+        {
+          "issuer": "INVESCO QQQ TR",
+          "securityClass": "UNIT SER 1",
+          "cusip": "46090E103",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1277709,
+          "usd": 945210787
+        },
+        {
+          "issuer": "ALPHABET INC",
+          "securityClass": "CAP STK CL A",
+          "cusip": "02079K305",
+          "option": "",
+          "unit": "SH",
+          "quantity": 200000,
+          "usd": 68816000
+        },
+        {
+          "issuer": "AMAZON COM INC",
+          "securityClass": "COM",
+          "cusip": "023135106",
+          "option": "",
+          "unit": "SH",
+          "quantity": 351000,
+          "usd": 87451650
+        },
+        {
+          "issuer": "BROADCOM INC",
+          "securityClass": "COM",
+          "cusip": "11135F101",
+          "option": "",
+          "unit": "SH",
+          "quantity": 140000,
+          "usd": 49166600
+        },
+        {
+          "issuer": "META PLATFORMS INC",
+          "securityClass": "CL A",
+          "cusip": "30303M102",
+          "option": "",
+          "unit": "SH",
+          "quantity": 108000,
+          "usd": 78319440
+        },
+        {
+          "issuer": "MICROSOFT CORP",
+          "securityClass": "COM",
+          "cusip": "594918104",
+          "option": "",
+          "unit": "SH",
+          "quantity": 159000,
+          "usd": 81551100
+        },
+        {
+          "issuer": "ARK ETF TR",
+          "securityClass": "AUTNMUS TECHNLGY",
+          "cusip": "00214Q203",
+          "option": "",
+          "unit": "SH",
+          "quantity": 252500,
+          "usd": 30615625
+        },
+        {
+          "issuer": "SPROTT FDS TR",
+          "securityClass": "NICKE MINER ETF",
+          "cusip": "85208P600",
+          "option": "",
+          "unit": "SH",
+          "quantity": 70000,
+          "usd": 942151
+        },
+        {
+          "issuer": "HUDBAY MINERALS INC",
+          "securityClass": "COM",
+          "cusip": "443628102",
+          "option": "",
+          "unit": "SH",
+          "quantity": 15885729,
+          "usd": 425918474
+        },
+        {
+          "issuer": "EXCHANGE TRADED CONCEPTS TRU",
+          "securityClass": "ROBO GLB ARTIF",
+          "cusip": "301505731",
+          "option": "",
+          "unit": "SH",
+          "quantity": 49756,
+          "usd": 4833502
+        },
+        {
+          "issuer": "ISHARES TR",
+          "securityClass": "FUTU AI TECH ETF",
+          "cusip": "46435U556",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1055190,
+          "usd": 82642481
+        },
+        {
+          "issuer": "WISDOMTREE TR",
+          "securityClass": "ARTI INT INN FD",
+          "cusip": "97717Y543",
+          "option": "",
+          "unit": "SH",
+          "quantity": 274505,
+          "usd": 12015084
+        },
+        {
+          "issuer": "NEWMONT CORP",
+          "securityClass": "COM",
+          "cusip": "651639106",
+          "option": "",
+          "unit": "SH",
+          "quantity": 190000,
+          "usd": 21914600
+        },
+        {
+          "issuer": "LOCKHEED MARTIN CORP",
+          "securityClass": "COM",
+          "cusip": "539830109",
+          "option": "",
+          "unit": "SH",
+          "quantity": 85000,
+          "usd": 43286250
+        },
+        {
+          "issuer": "NORTHROP GRUMMAN CORP",
+          "securityClass": "COM",
+          "cusip": "666807102",
+          "option": "",
+          "unit": "SH",
+          "quantity": 80500,
+          "usd": 38920140
+        },
+        {
+          "issuer": "L3HARRIS TECHNOLOGIES INC",
+          "securityClass": "COM",
+          "cusip": "502431109",
+          "option": "",
+          "unit": "SH",
+          "quantity": 154700,
+          "usd": 36629866
+        },
+        {
+          "issuer": "RTX CORPORATION",
+          "securityClass": "COM",
+          "cusip": "75513E101",
+          "option": "",
+          "unit": "SH",
+          "quantity": 212600,
+          "usd": 39469190
+        },
+        {
+          "issuer": "CROWDSTRIKE HLDGS INC",
+          "securityClass": "CL A",
+          "cusip": "22788C105",
+          "option": "",
+          "unit": "SH",
+          "quantity": 259796,
+          "usd": 68780991
+        },
+        {
+          "issuer": "GENERAL DYNAMICS CORP",
+          "securityClass": "COM",
+          "cusip": "369550108",
+          "option": "",
+          "unit": "SH",
+          "quantity": 80000,
+          "usd": 26546400
+        },
+        {
+          "issuer": "VANGUARD INDEX FDS",
+          "securityClass": "S&P 500 ETF SHS",
+          "cusip": "922908363",
+          "option": "",
+          "unit": "SH",
+          "quantity": 190000,
+          "usd": 133163400
+        },
+        {
+          "issuer": "ISHARES TR",
+          "securityClass": "CORE S&P500 ETF",
+          "cusip": "464287200",
+          "option": "",
+          "unit": "SH",
+          "quantity": 174000,
+          "usd": 133257900
+        },
+        {
+          "issuer": "SPACE EXPLORATION TECHN CORP",
+          "securityClass": "CLASS A COM STK",
+          "cusip": "84615Q103",
+          "option": "",
+          "unit": "SH",
+          "quantity": 8000005,
+          "usd": 1206880754
+        },
+        {
+          "issuer": "RARE EARTHS AMERICAS INC",
+          "securityClass": "COMMON STOCK",
+          "cusip": "75381A108",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1248204,
+          "usd": 12594378
+        },
+        {
+          "issuer": "INFINITY NAT RES INC",
+          "securityClass": "COM CL A",
+          "cusip": "456941103",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1047000,
+          "usd": 13192200
+        },
+        {
+          "issuer": "GULFPORT ENERGY CORP",
+          "securityClass": "COMMON SHARES",
+          "cusip": "402635502",
+          "option": "",
+          "unit": "SH",
+          "quantity": 227500,
+          "usd": 34234200
+        },
+        {
+          "issuer": "TAMBORAN RES CORP",
+          "securityClass": "COM",
+          "cusip": "87507T101",
+          "option": "",
+          "unit": "SH",
+          "quantity": 75206,
+          "usd": 2478790
+        },
+        {
+          "issuer": "RIO TINTO PLC",
+          "securityClass": "SPONSORED ADR",
+          "cusip": "767204100",
+          "option": "",
+          "unit": "SH",
+          "quantity": 51500,
+          "usd": 4849755
+        }
+      ],
+      "totalUsd": 5747315864,
+      "confidentialOmitted": null
+    },
+    {
+      "filing": {
+        "form": "13F-HR",
+        "period": "2026-06-30",
+        "filed": "2026-08-14",
+        "accession": "0001213900-26-089481"
+      },
+      "manager": "Hancock Prospecting Pty Ltd",
+      "positions": [
+        {
+          "issuer": "TECK RESOURCES LTD",
+          "securityClass": "CL B",
+          "cusip": "878742204",
+          "option": "",
+          "unit": "SH",
+          "quantity": 10298293,
+          "usd": 612336502
+        },
+        {
+          "issuer": "MP MATERIALS CORP",
+          "securityClass": "COM CL A",
+          "cusip": "553368101",
+          "option": "",
+          "unit": "SH",
+          "quantity": 14861212,
+          "usd": 832376484
+        },
+        {
+          "issuer": "EQT CORP",
+          "securityClass": "COM",
+          "cusip": "26884L109",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1553042,
+          "usd": 82575243
+        },
+        {
+          "issuer": "ANTERO RESOURCES CORP",
+          "securityClass": "COM",
+          "cusip": "03674X106",
+          "option": "",
+          "unit": "SH",
+          "quantity": 427643,
+          "usd": 15027375
+        },
+        {
+          "issuer": "DELL TECHNOLOGIES INC",
+          "securityClass": "CL C",
+          "cusip": "24703L202",
+          "option": "",
+          "unit": "SH",
+          "quantity": 76890,
+          "usd": 33174959
+        },
+        {
+          "issuer": "EXCHANGE TRADED CONCEPTS TRU",
+          "securityClass": "ROBO GLB ETF",
+          "cusip": "301505707",
+          "option": "",
+          "unit": "SH",
+          "quantity": 21793,
+          "usd": 1866788
+        },
+        {
+          "issuer": "SPDR SERIES TRUST",
+          "securityClass": "ST STR P400MID",
+          "cusip": "78464A847",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1410470,
+          "usd": 95291353
+        },
+        {
+          "issuer": "SPDR SERIES TRUST",
+          "securityClass": "ST STR SP600 SML",
+          "cusip": "78468R853",
+          "option": "",
+          "unit": "SH",
+          "quantity": 342840,
+          "usd": 19771583
+        },
+        {
+          "issuer": "EXPAND ENERGY CORPORATION",
+          "securityClass": "COM",
+          "cusip": "165167735",
+          "option": "",
+          "unit": "SH",
+          "quantity": 276804,
+          "usd": 25241757
+        },
+        {
+          "issuer": "FOX CORP",
+          "securityClass": "CL B COM",
+          "cusip": "35137L204",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1230167,
+          "usd": 57621022
+        },
+        {
+          "issuer": "TRUMP MEDIA & TECHNOLOGY GRO",
+          "securityClass": "COM",
+          "cusip": "25400Q105",
+          "option": "",
+          "unit": "SH",
+          "quantity": 870000,
+          "usd": 6733800
+        },
+        {
+          "issuer": "TESLA INC",
+          "securityClass": "COM",
+          "cusip": "88160R101",
+          "option": "",
+          "unit": "SH",
+          "quantity": 20837,
+          "usd": 8764042
+        },
+        {
+          "issuer": "GLOBAL X FDS",
+          "securityClass": "ARTIFICIAL ETF",
+          "cusip": "37954Y632",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1494534,
+          "usd": 98056376
+        },
+        {
+          "issuer": "GLOBAL X FDS",
+          "securityClass": "RBTCS ARTFL INTE",
+          "cusip": "37954Y715",
+          "option": "",
+          "unit": "SH",
+          "quantity": 45766,
+          "usd": 1736362
+        },
+        {
+          "issuer": "NVIDIA CORPORATION",
+          "securityClass": "COM",
+          "cusip": "67066G104",
+          "option": "",
+          "unit": "SH",
+          "quantity": 226790,
+          "usd": 45378411
+        },
+        {
+          "issuer": "FIRST TR EXCHANGE TRADED FD",
+          "securityClass": "NASDQ ARTFCIAL",
+          "cusip": "33738R720",
+          "option": "",
+          "unit": "SH",
+          "quantity": 27460,
+          "usd": 1544900
+        },
+        {
+          "issuer": "INVESCO QQQ TR",
+          "securityClass": "UNIT SER 1",
+          "cusip": "46090E103",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1277709,
+          "usd": 940904908
+        },
+        {
+          "issuer": "ALPHABET INC",
+          "securityClass": "CAP STK CL A",
+          "cusip": "02079K305",
+          "option": "",
+          "unit": "SH",
+          "quantity": 200000,
+          "usd": 71474000
+        },
+        {
+          "issuer": "AMAZON COM INC",
+          "securityClass": "COM",
+          "cusip": "023135106",
+          "option": "",
+          "unit": "SH",
+          "quantity": 351000,
+          "usd": 83657340
+        },
+        {
+          "issuer": "BROADCOM INC",
+          "securityClass": "COM",
+          "cusip": "11135F101",
+          "option": "",
+          "unit": "SH",
+          "quantity": 140000,
+          "usd": 52885000
+        },
+        {
+          "issuer": "META PLATFORMS INC",
+          "securityClass": "CL A",
+          "cusip": "30303M102",
+          "option": "",
+          "unit": "SH",
+          "quantity": 108000,
+          "usd": 60835320
+        },
+        {
+          "issuer": "MICROSOFT CORP",
+          "securityClass": "COM",
+          "cusip": "594918104",
+          "option": "",
+          "unit": "SH",
+          "quantity": 159000,
+          "usd": 59310180
+        },
+        {
+          "issuer": "ARK ETF TR",
+          "securityClass": "AUTNMUS TECHNLGY",
+          "cusip": "00214Q203",
+          "option": "",
+          "unit": "SH",
+          "quantity": 252500,
+          "usd": 33385550
+        },
+        {
+          "issuer": "SPROTT FDS TR",
+          "securityClass": "NICKE MINER ETF",
+          "cusip": "85208P600",
+          "option": "",
+          "unit": "SH",
+          "quantity": 70000,
+          "usd": 888566
+        },
+        {
+          "issuer": "NETFLIX INC.",
+          "securityClass": "COM",
+          "cusip": "64110L106",
+          "option": "",
+          "unit": "SH",
+          "quantity": 194000,
+          "usd": 13851600
+        },
+        {
+          "issuer": "HUDBAY MINERALS INC",
+          "securityClass": "COM",
+          "cusip": "443628102",
+          "option": "",
+          "unit": "SH",
+          "quantity": 15885729,
+          "usd": 374393430
+        },
+        {
+          "issuer": "NEXGEN ENERGY LTD",
+          "securityClass": "COM",
+          "cusip": "65340P106",
+          "option": "",
+          "unit": "SH",
+          "quantity": 9078245,
+          "usd": 85096568
+        },
+        {
+          "issuer": "EXCHANGE TRADED CONCEPTS TRU",
+          "securityClass": "ROBO GLB ARTIF",
+          "cusip": "301505731",
+          "option": "",
+          "unit": "SH",
+          "quantity": 49756,
+          "usd": 4538245
+        },
+        {
+          "issuer": "ISHARES TR",
+          "securityClass": "FUTU AI TECH ETF",
+          "cusip": "46435U556",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1055190,
+          "usd": 80363270
+        },
+        {
+          "issuer": "WISDOMTREE TR",
+          "securityClass": "ARTI INT INN FD",
+          "cusip": "97717Y543",
+          "option": "",
+          "unit": "SH",
+          "quantity": 274505,
+          "usd": 13030752
+        },
+        {
+          "issuer": "NEWMONT CORP",
+          "securityClass": "COM",
+          "cusip": "651639106",
+          "option": "",
+          "unit": "SH",
+          "quantity": 190000,
+          "usd": 17746000
+        },
+        {
+          "issuer": "LOCKHEED MARTIN CORP",
+          "securityClass": "COM",
+          "cusip": "539830109",
+          "option": "",
+          "unit": "SH",
+          "quantity": 68000,
+          "usd": 34643280
+        },
+        {
+          "issuer": "NORTHROP GRUMMAN CORP",
+          "securityClass": "COM",
+          "cusip": "666807102",
+          "option": "",
+          "unit": "SH",
+          "quantity": 62300,
+          "usd": 31730013
+        },
+        {
+          "issuer": "L3HARRIS TECHNOLOGIES INC",
+          "securityClass": "COM",
+          "cusip": "502431109",
+          "option": "",
+          "unit": "SH",
+          "quantity": 121800,
+          "usd": 35393862
+        },
+        {
+          "issuer": "RTX CORPORATION",
+          "securityClass": "COM",
+          "cusip": "75513E101",
+          "option": "",
+          "unit": "SH",
+          "quantity": 183600,
+          "usd": 34834428
+        },
+        {
+          "issuer": "CROWDSTRIKE HLDGS INC",
+          "securityClass": "CL A",
+          "cusip": "22788C105",
+          "option": "",
+          "unit": "SH",
+          "quantity": 64949,
+          "usd": 49565180
+        },
+        {
+          "issuer": "VANGUARD INDEX FDS",
+          "securityClass": "S&P 500 ETF SHS",
+          "cusip": "922908363",
+          "option": "",
+          "unit": "SH",
+          "quantity": 190000,
+          "usd": 130493900
+        },
+        {
+          "issuer": "ISHARES TR",
+          "securityClass": "CORE S&P500 ETF",
+          "cusip": "464287200",
+          "option": "",
+          "unit": "SH",
+          "quantity": 174000,
+          "usd": 130306860
+        },
+        {
+          "issuer": "SPACE EXPLORATION TECHN CORP",
+          "securityClass": "CLASS A COM STK",
+          "cusip": "84615Q103",
+          "option": "",
+          "unit": "SH",
+          "quantity": 8000000,
+          "usd": 1366880000
+        },
+        {
+          "issuer": "RARE EARTHS AMERICAS INC",
+          "securityClass": "COMMON STOCK",
+          "cusip": "75381A108",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1248204,
+          "usd": 19072557
+        },
+        {
+          "issuer": "INFINITY NAT RES INC",
+          "securityClass": "COM CL A",
+          "cusip": "456941103",
+          "option": "",
+          "unit": "SH",
+          "quantity": 1047000,
+          "usd": 13296900
+        },
+        {
+          "issuer": "GULFPORT ENERGY CORP",
+          "securityClass": "COMMON SHARES",
+          "cusip": "402635502",
+          "option": "",
+          "unit": "SH",
+          "quantity": 227500,
+          "usd": 38606750
+        }
+      ],
+      "totalUsd": 5714681416,
+      "confidentialOmitted": null
+    }
   ]
 }

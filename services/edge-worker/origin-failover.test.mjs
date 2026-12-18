@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import worker, {
+  HOT_CACHE_MAX_ENTRY_BYTES,
+  HOT_CACHE_MAX_TOTAL_BYTES,
   SHORTS_VKE_ADMIN_TIMEOUT_MS,
   SHORTS_VKE_BREAKER_THRESHOLD,
   SHORTS_VKE_MCP_TIMEOUT_MS,
@@ -9,9 +11,11 @@ import worker, {
   SHORTS_VKE_READ_TIMEOUT_MS,
   extractShortsVkeFlaggrContext,
   filterRequestHeaders,
+  getHotCacheStats,
   getShortsPrimaryBreakerState,
   isShortsReadIdempotent,
   parseShortsPrimaryTimeoutMs,
+  resetHotCacheForTests,
   resetShortsPrimaryBreaker,
   resetShortsVkeFlagCache,
   shouldFailoverShortsError,
@@ -928,6 +932,146 @@ test("HOT cached RPC hits preserve X-Flaggr-Flags, X-Shorted-Origin, and Access-
       assert.equal(originCalls, 1, "HOT hit must not call origin");
     });
   } finally {
+    resetHotCacheForTests();
+    if (prevCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = prevCaches;
+  }
+});
+
+test("concurrent Flaggr snapshot SWR requests never share cross-request Promises or double-fetch", async () => {
+  const env = vkeEnv({
+    SHORTS_VKE_PRIMARY_ENABLED: "false",
+    FLAGGR_API_KEY: "fgr_sdk_test",
+    FLAGGR_SERVICE_ID: "service-1792895635757",
+    SHORTS_VKE_FLAGGR_TTL_MS: "10",
+  });
+  let snapshotCalls = 0;
+  let releaseSecondFetch;
+  const req2Tasks = [];
+  const req3Tasks = [];
+
+  await withMockFetch(async (url) => {
+    const s = String(url);
+    if (s.includes("/api/sdk/v1/flags")) {
+      snapshotCalls += 1;
+      if (snapshotCalls === 1) {
+        return new Response(JSON.stringify({
+          version: "1",
+          flags: [{ key: "shorts-api-vke-primary", type: "boolean", enabled: true, defaultValue: true, variants: [], targeting: [], overrides: [] }],
+        }), { status: 200 });
+      }
+      return new Promise((resolve) => {
+        releaseSecondFetch = () =>
+          resolve(new Response(JSON.stringify({
+            version: "2",
+            flags: [{ key: "shorts-api-vke-primary", type: "boolean", enabled: true, defaultValue: false, variants: [], targeting: [], overrides: [] }],
+          }), { status: 200 }));
+      });
+    }
+    return new Response("OK", { status: 200, headers: { "X-Shorted-Build": "ok-1" } });
+  }, async () => {
+    // Warm isolate snapshot
+    const r1 = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, makeCtx());
+    assert.equal(r1.headers.get("X-Shorted-Origin"), "vke");
+    assert.equal(snapshotCalls, 1);
+
+    // Wait past 10ms TTL so snapshot enters SWR stale window
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Request 2 and Request 3 arrive concurrently while refresh is in flight
+    const [r2, r3] = await Promise.all([
+      worker.fetch(new Request("https://api.shorted.com.au/health"), env, { waitUntil(p) { req2Tasks.push(p); } }),
+      worker.fetch(new Request("https://api.shorted.com.au/health"), env, { waitUntil(p) { req3Tasks.push(p); } }),
+    ]);
+
+    assert.equal(r2.headers.get("X-Shorted-Origin"), "vke");
+    assert.equal(r3.headers.get("X-Shorted-Origin"), "vke");
+    assert.equal(snapshotCalls, 2, "concurrent SWR requests must trigger only one background refresh");
+    assert.equal(req2Tasks.length, 1, "first stale request schedules its own background refresh");
+    assert.equal(
+      req3Tasks.length,
+      0,
+      "second concurrent request must NOT waitUntil or share Request 2's fetch Promise (prevents Cloudflare cross-request I/O errors)",
+    );
+
+    releaseSecondFetch();
+    await Promise.all(req2Tasks);
+
+    const r4 = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, makeCtx());
+    assert.equal(r4.headers.get("X-Shorted-Origin"), "cloudrun");
+  });
+});
+
+test("hotCache skips oversized responses and enforces total heap byte budget via LRU eviction", async () => {
+  resetHotCacheForTests();
+  const prevCaches = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      match: async () => undefined,
+      put: async () => {},
+    },
+  };
+  const env = vkeEnv({ SHORTS_VKE_PRIMARY_ENABLED: "false" });
+  const oversizedPayload = "x".repeat(HOT_CACHE_MAX_ENTRY_BYTES + 1024);
+  const mediumPayload = "y".repeat(200 * 1024); // 200 KiB (fits under 256 KiB cap)
+
+  try {
+    await withMockFetch(async (_url, init) => {
+      const reqText = new TextDecoder().decode(init.body);
+      if (reqText.includes("BIG")) {
+        return new Response(oversizedPayload, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            "Content-Length": String(oversizedPayload.length),
+          },
+        });
+      }
+      return new Response(mediumPayload, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": String(mediumPayload.length),
+        },
+      });
+    }, async () => {
+      // Oversized payload must never enter isolate hotCache
+      const bigResp = await worker.fetch(
+        new Request("https://api.shorted.com.au/shorts.v1alpha1.ShortedStocksService/GetStockData", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ productCode: "BIG" }),
+        }),
+        env,
+        makeCtx(),
+      );
+      assert.equal(bigResp.status, 200);
+      assert.equal(getHotCacheStats().entries, 0);
+      assert.equal(getHotCacheStats().totalBytes, 0);
+
+      // Flood with 50 distinct 200 KiB entries (~10 MiB > 8 MiB budget)
+      for (let i = 0; i < 50; i++) {
+        const resp = await worker.fetch(
+          new Request("https://api.shorted.com.au/shorts.v1alpha1.ShortedStocksService/GetStockData", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ productCode: `STK${i}` }),
+          }),
+          env,
+          makeCtx(),
+        );
+        assert.equal(resp.status, 200);
+      }
+
+      const stats = getHotCacheStats();
+      assert.ok(
+        stats.totalBytes <= HOT_CACHE_MAX_TOTAL_BYTES,
+        `hotCache totalBytes (${stats.totalBytes}) must never exceed ${HOT_CACHE_MAX_TOTAL_BYTES}`,
+      );
+      assert.ok(stats.entries > 0 && stats.entries <= Math.floor(HOT_CACHE_MAX_TOTAL_BYTES / (200 * 1024)));
+    });
+  } finally {
+    resetHotCacheForTests();
     if (prevCaches === undefined) delete globalThis.caches;
     else globalThis.caches = prevCaches;
   }

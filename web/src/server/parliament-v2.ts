@@ -4,6 +4,7 @@ import {
   serverFetchOutsideNextCache,
   skipForBuild,
 } from "~/app/actions/config";
+import { CACHE_KEYS, POLITICIANS_TTL, getCached, setCached } from "@/lib/kv-cache";
 import type {
   GiftHolderKey,
   GiftThemeKey,
@@ -291,6 +292,67 @@ function emptyGiftsResponse(query: PoliticianGiftsQuery, ok: boolean): Politicia
   };
 }
 
+function isDefaultGiftsQuery(q: PoliticianGiftsQuery): boolean {
+  return (
+    q.itemNo === 0 &&
+    !q.chamber &&
+    !q.partyAb &&
+    !q.holder &&
+    !q.theme &&
+    !q.slug &&
+    !q.query &&
+    q.currentOnly &&
+    q.limit === 50 &&
+    q.offset === 0
+  );
+}
+
+function isPopulatedGiftsData(
+  value: PoliticianGiftsPageData | null | undefined,
+): value is PoliticianGiftsPageData {
+  return Boolean(
+    value &&
+      value.ok &&
+      Array.isArray(value.entries) &&
+      value.entries.length > 0 &&
+      value.summary &&
+      value.summary.totalEntries > 0,
+  );
+}
+
+async function fetchJsonWithSingleRetry(
+  url: string,
+  timeoutMs: number,
+): Promise<Record<string, unknown> | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    if (typeof timer.unref === "function") timer.unref();
+    try {
+      const res = await serverFetchOutsideNextCache(url, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        return (await res.json()) as Record<string, unknown>;
+      }
+      // Do not retry 4xx client errors; only retry transient 5xx/429 once.
+      if (res.status < 500 && res.status !== 429) {
+        return null;
+      }
+    } catch {
+      // Transient network error or timeout — fall through to single retry.
+    } finally {
+      clearTimeout(timer);
+    }
+    if (attempt === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+  return null;
+}
+
 export async function fetchPoliticianGifts(
   input: Partial<PoliticianGiftsQuery> = {},
 ): Promise<PoliticianGiftsPageData> {
@@ -298,6 +360,20 @@ export async function fetchPoliticianGifts(
   if (skipForBuild()) return emptyGiftsResponse(query, false);
   const endpoint = getServerShortsApiUrl();
   if (!endpoint) return emptyGiftsResponse(query, false);
+
+  const useDefaultKv = isDefaultGiftsQuery(query);
+  if (useDefaultKv) {
+    try {
+      const cached = await getCached<PoliticianGiftsPageData>(
+        CACHE_KEYS.politicianGiftsDefault(),
+      );
+      if (isPopulatedGiftsData(cached)) {
+        return cached;
+      }
+    } catch {
+      // Never let a KV outage block live reads.
+    }
+  }
 
   const params = new URLSearchParams();
   if (query.itemNo === 11 || query.itemNo === 12) {
@@ -313,18 +389,10 @@ export async function fetchPoliticianGifts(
   params.set("limit", String(query.limit));
   if (query.offset > 0) params.set("offset", String(query.offset));
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
-  if (typeof timer.unref === "function") timer.unref();
   try {
     const url = buildApiUrl(endpoint, `/api/v1/politician-gifts?${params.toString()}`);
-    const res = await serverFetchOutsideNextCache(url, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      signal: controller.signal,
-    });
-    if (!res.ok) return emptyGiftsResponse(query, false);
-    const body = (await res.json()) as Record<string, unknown>;
+    const body = await fetchJsonWithSingleRetry(url, 5000);
+    if (!body) return emptyGiftsResponse(query, false);
 
     const rawSummary = (body.summary ?? {}) as Record<string, unknown>;
     const summaryAsAt = asNullableString(rawSummary.asAt) ?? "";
@@ -433,7 +501,7 @@ export async function fetchPoliticianGifts(
           .filter((r) => r.entryCount > 0)
       : [];
 
-    return {
+    const result: PoliticianGiftsPageData = {
       query,
       summary,
       total: Number(body.total ?? entries.length),
@@ -444,9 +512,21 @@ export async function fetchPoliticianGifts(
       topThemes,
       ok: true,
     };
+
+    if (useDefaultKv && isPopulatedGiftsData(result)) {
+      try {
+        void setCached(
+          CACHE_KEYS.politicianGiftsDefault(),
+          result,
+          POLITICIANS_TTL,
+        );
+      } catch {
+        // Never let a cache write break a render.
+      }
+    }
+
+    return result;
   } catch {
     return emptyGiftsResponse(query, false);
-  } finally {
-    clearTimeout(timer);
   }
 }

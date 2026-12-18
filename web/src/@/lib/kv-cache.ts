@@ -287,6 +287,10 @@ export const CACHE_KEYS = {
   // The hub explorer aggregates (GetRegisterExplorer). One entry — the rpc takes
   // no arguments — so nothing can poison it by argument drift.
   politicianExplorer: () => `cache:politicians:explorer`,
+  // Default landing query for /politicians/gifts (current members, limit 50, no
+  // filters). Absorbs transient API blips during ISR regen while staying under
+  // POLITICIANS_DATA_CACHE_PREFIXES so /api/revalidate?flush=politicians clears it.
+  politicianGiftsDefault: () => `cache:politicians:gifts:default`,
   // The hub table (ListPoliticianSummaries). EVERY input is in the key, and the
   // caller normalises/clamps them to the same bounds the backend clamps to
   // BEFORE building it: a key built from the raw request would give
