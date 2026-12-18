@@ -184,7 +184,10 @@ export default async function Page() {
   if (!rankings || rankings.lastGood) await bailOnEmptyRender();
 
   return (
-    <main className="min-h-screen flex flex-col bg-transparent">
+    <main
+      className="min-h-screen flex flex-col bg-transparent"
+      data-public-document={rankings && !rankings.lastGood ? "home-v1" : undefined}
+    >
       {/* Structured Data for rich snippets and knowledge graph */}
       <DatasetStructuredData
         datasetInfo={{

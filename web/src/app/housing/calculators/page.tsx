@@ -78,7 +78,10 @@ export default async function HousingCalculatorsPage() {
       />
       <JsonLd data={jsonLd} />
 
-      <div className="mx-auto max-w-6xl space-y-8 px-4 py-8">
+      <div
+        className="mx-auto max-w-6xl space-y-8 px-4 py-8"
+        data-public-document={national?.value ? "housing-calculators-v1" : undefined}
+      >
         <header>
           <h1 className="flex items-center gap-3 font-serif text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
             <HousingIcon name="mortgage" size={36} /> Home loan calculators

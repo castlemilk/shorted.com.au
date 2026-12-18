@@ -4,6 +4,8 @@ const housing = /^\/housing\/(act|nsw|nt|qld|sa|tas|vic|wa)$/;
 const housingFilters = new Set(["sal", "overlays", "metric", "level", "boundaries"]);
 const ownershipFilters = new Set(["sel", "sector"]);
 const staticDocumentRoutes = {
+  "/": { marker: "home-v1", filters: new Set(), ttlCap: 86400 },
+  "/housing/calculators": { marker: "housing-calculators-v1", filters: new Set(["price", "state"]), ttlCap: 3600 },
   "/ownership/connections": { marker: "ownership-connections-v1", filters: ownershipFilters, ttlCap: 3600 },
   "/ownership/notices": {
     marker: "ownership-notices-v1",
@@ -14,6 +16,7 @@ const staticDocumentRoutes = {
   "/strategies/short-backtest": { marker: "short-backtest-v1", filters: new Set(["code", "strategy", "period"]), ttlCap: 3600 },
   "/top": { marker: "top-shorts-v1", filters: new Set(["period", "limit"]), ttlCap: 86400 },
 };
+const publishedVercelCache = new Set(["HIT", "REVALIDATED", "PRERENDER"]);
 const trackingParams = new Set(["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"]);
 const nextVary = new Set(["accept-encoding", "rsc", "next-router-prefetch", "next-router-state-tree", "next-router-segment-prefetch"]);
 const maxDocumentBytes = 2 * 1024 * 1024;
@@ -42,7 +45,7 @@ function bypassReason(request, url, filters) {
   if (headers.has("authorization") || headers.has("proxy-authorization") || (headers.has("cookie") && !onlyEdgeCookies(headers.get("cookie")))) return "credentials";
   if (headers.has("x-real-ip") && headers.get("x-real-ip") !== headers.get("cf-connecting-ip")) return "forwarding";
   if (headers.has("rsc") || headers.has("next-action") || url.searchParams.has("_rsc")) return "next-navigation";
-  if (!headers.get("accept")?.split(",").some(type => type.trim().toLowerCase() === "text/html")) return "representation";
+  if (!headers.get("accept")?.split(",").some(type => type.split(";")[0].trim().toLowerCase() === "text/html")) return "representation";
   if (headers.has("sec-fetch-dest") && headers.get("sec-fetch-dest") !== "document") return "representation";
   if (/(?:^|,)\s*no-store\b/i.test(headers.get("cache-control") ?? "")) return "cache-directive";
   let headerCount = 0;
@@ -63,7 +66,7 @@ function bypassReason(request, url, filters) {
 function publishedTTL(response, ttlCap) {
   const h = response.headers;
   if (response.status !== 200 || h.has("set-cookie") || h.has("cf-mitigated") || h.has("content-range") ||
-      !/^text\/html(?:;|$)/i.test(h.get("content-type") ?? "") || h.get("x-vercel-cache") !== "HIT") return 0;
+      !/^text\/html(?:;|$)/i.test(h.get("content-type") ?? "") || !publishedVercelCache.has(h.get("x-vercel-cache"))) return 0;
   if (!/(?:^|,)\s*public\s*(?:,|$)/i.test(h.get("cache-control") ?? "")) return 0;
   let freshness = ttlCap;
   for (const name of ["cache-control", "cdn-cache-control", "cloudflare-cdn-cache-control", "vercel-cdn-cache-control"]) {

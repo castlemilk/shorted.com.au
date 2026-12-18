@@ -303,9 +303,10 @@ test("only anonymous public HTML navigations override the general bypass", () =>
     assert.ok(responsePath.includes(excluded), excluded);
   }
   const publicMapDocs = mainTf.split("public_map_documents = toset([")[1].split("])")[0];
-  for (const hub of ['"ownership/connections"', '"ownership/notices"', '"calculators"', '"strategies/short-backtest"', '"top"']) {
+  for (const hub of ['"housing/calculators"', '"ownership/connections"', '"ownership/notices"', '"calculators"', '"strategies/short-backtest"', '"top"']) {
     assert.ok(publicMapDocs.includes(hub), hub);
   }
+  assert.match(mainTf, /resource "cloudflare_workers_route" "public_home_document"[\s\S]*?pattern = "https:\/\/shorted\.com\.au\/"/);
   for (const fragment of ["ssl and", 'raw.http.request.uri.path', 'http.request.method eq "GET"', 'http.request.uri.query eq ""',
     'http.cookie eq ""', 'len(http.request.headers.names) le 40', 'contains "text/html"',
     'not any(lower(http.request.headers["cache-control"][*])[*] contains "no-store")',

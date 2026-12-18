@@ -70,6 +70,7 @@ const NON_PUBLIC_HTML_PREFIXES = [
 
 const STATIC_EXT_RE = /\.(?:js|css|mjs|wasm|png|jpe?g|webp|avif|svg|ico|woff2?|ttf|otf)$/i;
 const HIT_STATUSES = new Set(["hit", "stale", "revalidated", "updating"]);
+const CF_SYNTHETIC_PREFIXES = ["/.webmcp/", "/cdn-cgi/"];
 
 export function parseWindow(raw = "1h") {
   const key = String(raw || "1h").trim().toLowerCase();
@@ -112,6 +113,7 @@ function isPublicHtmlCandidate(path, contentType) {
 export function summarizeZoneCache(rows = []) {
   let staticTotal = 0;
   let staticHits = 0;
+  let cfSynthetic = 0;
   let nextImageTotal = 0;
   let nextImageHits = 0;
   let htmlTotal = 0;
@@ -128,6 +130,13 @@ export function summarizeZoneCache(rows = []) {
     const path = String(row?.dimensions?.clientRequestPath || "/");
     const contentType = String(row?.dimensions?.edgeResponseContentTypeName || "");
     const isHit = HIT_STATUSES.has(status);
+
+    // Cloudflare-injected edge scripts (e.g. /.webmcp/bridge.js, /cdn-cgi/*)
+    // report cacheStatus="none" in GraphQL without ever contacting origin.
+    if (status === "none" && CF_SYNTHETIC_PREFIXES.some((prefix) => path.startsWith(prefix))) {
+      cfSynthetic += count;
+      continue;
+    }
 
     if (isStaticOrImage(path, contentType)) {
       staticTotal += count;
@@ -164,6 +173,7 @@ export function summarizeZoneCache(rows = []) {
       total: staticTotal,
       hits: staticHits,
       hitRatePct: pct(staticHits, staticTotal),
+      cfSyntheticExcluded: cfSynthetic,
     },
     nextImage: {
       total: nextImageTotal,
