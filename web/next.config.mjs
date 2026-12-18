@@ -107,7 +107,7 @@ const config = {
       // Only published ISR documents on these opt-in public routes are eligible at Cloudflare.
       ...[
         "/shorts/:code([A-Z0-9]{1,4})",
-        "/shorts/:code([A-Z0-9]{1,4})/:tab(company|news|financials|short-interest|strategy)",
+        "/shorts/:code([A-Z0-9]{1,4})/:tab(company|news|financials|short-interest|strategy|community)",
       ].map((source) => ({
         source,
         headers: [{ key: "X-Shorted-Document", value: "public-stock-isr-v1" }],

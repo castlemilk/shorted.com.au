@@ -292,22 +292,21 @@ export function summarizeFlaggr(cachePayload = null, impactPayload = null) {
   const recommendations = Array.isArray(cachePayload?.recommendations)
     ? cachePayload.recommendations
     : [];
-  const slowestMissRoutes = Array.isArray(cachePayload?.slowestMissRoutes)
-    ? cachePayload.slowestMissRoutes.slice(0, 5)
-    : [];
-  const slowestMissEndpoints = Array.isArray(cachePayload?.slowestMissEndpoints)
-    ? cachePayload.slowestMissEndpoints.slice(0, 5)
-    : [];
-  const origins = Array.isArray(cachePayload?.origins) ? cachePayload.origins : [];
+  const rawRoutes = cachePayload?.topMissRoutes ?? cachePayload?.slowestMissRoutes;
+  const slowestMissRoutes = Array.isArray(rawRoutes) ? rawRoutes.slice(0, 5) : [];
+  const rawEndpoints = cachePayload?.topMissApis ?? cachePayload?.slowestMissEndpoints;
+  const slowestMissEndpoints = Array.isArray(rawEndpoints) ? rawEndpoints.slice(0, 5) : [];
+  const rawOrigins = cachePayload?.byOrigin ?? cachePayload?.origins;
+  const origins = Array.isArray(rawOrigins) ? rawOrigins : [];
   const flagImpacts = Array.isArray(impactPayload?.impact) ? impactPayload.impact : [];
 
   return {
-    docCacheHitRatePct: summary?.docCacheHitRate ?? null,
-    resourceCacheHitRatePct: summary?.resourceCacheHitRate ?? null,
-    apiCacheHitRatePct: summary?.apiCacheHitRate ?? null,
-    savedBytes: summary?.savedBytes ?? null,
-    transferBytes: summary?.transferBytes ?? null,
-    pageviews: summary?.pageviews ?? null,
+    docCacheHitRatePct: summary?.document?.hitRate ?? summary?.docCacheHitRate ?? null,
+    resourceCacheHitRatePct: summary?.resources?.hitRate ?? summary?.resourceCacheHitRate ?? null,
+    apiCacheHitRatePct: summary?.api?.hitRate ?? summary?.apiCacheHitRate ?? null,
+    savedBytes: summary?.resources?.savedBytes ?? summary?.savedBytes ?? null,
+    transferBytes: summary?.resources?.transferBytes ?? summary?.transferBytes ?? null,
+    pageviews: summary?.document?.total ?? summary?.pageviews ?? null,
     origins,
     slowestMissRoutes,
     slowestMissEndpoints,
@@ -780,21 +779,49 @@ async function fetchPrometheus(windowSpec) {
   return summarizePrometheus({ totalReqs, error5xxReqs, p95Ms });
 }
 
+function resolveFlaggrCredentials() {
+  const envKey = process.env.FLAGGR_API_KEY?.trim();
+  const envUrl = process.env.FLAGGR_API_URL?.trim();
+  if (envKey) {
+    return { apiKey: envKey, baseUrl: (envUrl || DEFAULT_FLAGGR_URL).replace(/\/+$/, "") };
+  }
+  const home = process.env.HOME;
+  if (!home) return null;
+  try {
+    const cfg = JSON.parse(readFileSync(`${home}/.flaggr/config.json`, "utf8"));
+    const apiKey = String(cfg?.api_token || cfg?.apiKey || cfg?.token || "").trim();
+    if (!apiKey) return null;
+    const baseUrl = String(envUrl || cfg?.api_url || DEFAULT_FLAGGR_URL).trim().replace(/\/+$/, "");
+    return { apiKey, baseUrl };
+  } catch {
+    return null;
+  }
+}
+
 async function fetchFlaggr(windowSpec) {
-  const apiKey = process.env.FLAGGR_API_KEY?.trim();
-  if (!apiKey) return null;
-  const baseUrl = (process.env.FLAGGR_API_URL || DEFAULT_FLAGGR_URL).replace(/\/+$/, "");
+  const creds = resolveFlaggrCredentials();
+  if (!creds) return null;
   const siteId = process.env.FLAGGR_SITE_ID || DEFAULT_FLAGGR_SITE_ID;
-  const headers = { Authorization: `Bearer ${apiKey}` };
+  const headers = { Authorization: `Bearer ${creds.apiKey}` };
   const [cacheRes, impactRes] = await Promise.all([
-    fetch(`${baseUrl}/api/analytics/cache?siteId=${encodeURIComponent(siteId)}&range=${windowSpec.flaggrRange}`, {
+    fetch(`${creds.baseUrl}/api/analytics/cache?siteId=${encodeURIComponent(siteId)}&range=${windowSpec.flaggrRange}`, {
       headers,
     }),
     fetch(
-      `${baseUrl}/api/analytics/flag-impact?siteId=${encodeURIComponent(siteId)}&range=${windowSpec.flaggrRange}`,
+      `${creds.baseUrl}/api/analytics/flag-impact?siteId=${encodeURIComponent(siteId)}&range=${windowSpec.flaggrRange}`,
       { headers },
     ),
   ]);
+  if (!cacheRes.ok && !impactRes.ok) {
+    let reason = `HTTP ${cacheRes.status}`;
+    try {
+      const errBody = await cacheRes.json();
+      if (errBody?.error) reason = `HTTP ${cacheRes.status}: ${errBody.error}`;
+    } catch {
+      // Ignore non-JSON error body
+    }
+    throw new Error(`${reason} (siteId=${siteId})`);
+  }
   const cachePayload = cacheRes.ok ? await cacheRes.json() : null;
   const impactPayload = impactRes.ok ? await impactRes.json() : null;
   return summarizeFlaggr(cachePayload, impactPayload);

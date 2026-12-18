@@ -12,6 +12,18 @@ const staticDocumentRoutes = {
     filters: new Set(["window", "stock", "holder", "industry", "since", "until", "type", "q"]),
     ttlCap: 3600,
   },
+  "/ownership/changes": {
+    marker: "ownership-changes-v1",
+    filters: new Set(["tab", "fund", "from", "to", "sel", "window", "since", "until", "event", "kind", "stock", "industry", "holder", "cursor", "type", "q"]),
+    ttlCap: 3600,
+  },
+  "/ownership/funds": {
+    marker: "ownership-funds-v1",
+    filters: new Set(["type", "view", "manager", "coverage", "funds", "sel"]),
+    ttlCap: 3600,
+  },
+  "/politicians/compare": { marker: "politicians-compare-v1", filters: new Set(["a", "b"]), ttlCap: 3600 },
+  "/politicians/gifts": { marker: "politicians-gifts-v1", filters: new Set(["member", "q", "theme"]), ttlCap: 3600 },
   "/calculators": { marker: "calculators-v1", filters: new Set(["tab", "code"]), ttlCap: 3600 },
   "/strategies/short-backtest": { marker: "short-backtest-v1", filters: new Set(["code", "strategy", "period"]), ttlCap: 3600 },
   "/top": { marker: "top-shorts-v1", filters: new Set(["period", "limit"]), ttlCap: 86400 },

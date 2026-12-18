@@ -102,7 +102,10 @@ export default async function ChangesPage() {
   return (
     <DashboardLayout fullWidth>
       <WorkspacePage inspector={<ChangesInspector resolve={resolveChangeSelection} defaults={defaults} />}>
-        <div className="space-y-6">
+        <div
+          className="space-y-6"
+          data-public-document={!failed ? "ownership-changes-v1" : undefined}
+        >
           <Breadcrumbs items={CRUMBS} />
           <header>
             <h1 className={pageTitle}>What changed?</h1>

@@ -77,14 +77,12 @@ test("evaluateSlos, rankNextWins, diffBaseline, and formatMarkdownReport produce
     flaggr: summarizeFlaggr(
       {
         summary: {
-          docCacheHitRate: 92.5,
-          resourceCacheHitRate: 88.2,
-          apiCacheHitRate: 91.0,
-          savedBytes: 5_242_880,
-          transferBytes: 1_048_576,
-          pageviews: 420,
+          document: { hits: 388, misses: 32, bypasses: 0, total: 420, hitRate: 92.5 },
+          resources: { hits: 882, total: 1000, hitRate: 88.2, savedBytes: 5_242_880, transferBytes: 1_048_576 },
+          api: { hits: 910, misses: 90, bypasses: 0, total: 1000, hitRate: 91.0 },
         },
-        slowestMissEndpoints: [{ path: "/shorts.v1alpha1.ScreenerService/ScreenStocks", missRate: 45, requests: 30, p75Ms: 520 }],
+        byOrigin: [{ origin: "vke", requests: 1000, hitRate: 91.0 }],
+        topMissApis: [{ path: "/shorts.v1alpha1.ScreenerService/ScreenStocks", missRate: 45, requests: 30, p75Ms: 520 }],
         recommendations: [{ severity: "warning", title: "Enable edge cache on /calculators", detail: "High miss rate" }],
       },
       { impact: [] },
