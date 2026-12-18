@@ -11,21 +11,17 @@
 
 const BUCKET = "shorted-company-logos-prod";
 
-// Deploy-bound cache-bust suffix. Google's edge caches normalized
-// logo objects for hours even when we update them (and re-scrapes
-// happen on demand — see ZIP, which was inherited as the wrong company
-// "ZipTel" from a legacy scrape). Appending the build SHA forces a
-// fresh fetch after every deploy; logos that haven't changed still
-// hit Google's edge cache for the actual bytes — only the URL key
-// changes per deploy.
-const LOGO_VERSION =
-  process.env.NEXT_PUBLIC_LOGO_VERSION ??
-  process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ??
-  "dev";
+// Explicit logo-asset version suffix. Company logos in GCS only change when
+// a logo normalization batch runs (scripts/logo-normalize), NOT on every app
+// code deploy. Binding ?v= to VERCEL_GIT_COMMIT_SHA busted Cloudflare's
+// /_next/image edge cache, Vercel's Image Optimizer cache, and browser caches
+// for all 2,000+ ASX logos on every single deploy. Set NEXT_PUBLIC_LOGO_VERSION
+// (or bump the fallback constant) only when a logo batch updates assets.
+const LOGO_VERSION = process.env.NEXT_PUBLIC_LOGO_VERSION ?? "2026-12";
 
 /**
  * Returns the normalized (256×256, trimmed, centred) logo URL for an
- * ASX stock code with a deploy-bound cache-bust query string.
+ * ASX stock code with a logo-batch-scoped cache-bust query string.
  */
 export function normalizedLogoUrl(stockCode: string): string {
   const code = stockCode.toUpperCase();

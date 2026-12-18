@@ -273,3 +273,24 @@ test("expanded static ISR hubs cache across filter params, emit Server-Timing, a
     assert.equal(h.calls.length, 1, r.path);
   }
 });
+
+test("crawlers and monitors sending Accept */* or no Accept header reuse cached public HTML while non-HTML bypasses", async t => {
+  const h = harness(t, () => new Response(body("home-v1"), { headers: publicHeaders }));
+  const first = await h.run(page("/"));
+  assert.equal(first.headers.get("x-shorted-document-cache"), "MISS");
+
+  // Accept: */* (e.g. UptimeMonitor, facebookexternalhit, Sogou) and omitted Accept hit cache.
+  const wildcard = await h.run(new Request(base + "/", { headers: { accept: "*/*" } }));
+  assert.equal(wildcard.headers.get("x-shorted-document-cache"), "HIT");
+  const omitted = await h.run(new Request(base + "/"));
+  assert.equal(omitted.headers.get("x-shorted-document-cache"), "HIT");
+  assert.equal(h.calls.length, 1);
+
+  // Explicit non-HTML Accept headers still bypass.
+  for (const accept of ["application/json", "text/x-component", "text/x-component, */*"]) {
+    const req = new Request(base + "/", { headers: { accept } });
+    const res = await h.run(req);
+    assert.equal(res.headers.get("x-shorted-document-cache"), null, accept);
+    assert.equal(h.reasons.at(-1), "representation", accept);
+  }
+});

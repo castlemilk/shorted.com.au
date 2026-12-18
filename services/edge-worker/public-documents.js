@@ -45,7 +45,13 @@ function bypassReason(request, url, filters) {
   if (headers.has("authorization") || headers.has("proxy-authorization") || (headers.has("cookie") && !onlyEdgeCookies(headers.get("cookie")))) return "credentials";
   if (headers.has("x-real-ip") && headers.get("x-real-ip") !== headers.get("cf-connecting-ip")) return "forwarding";
   if (headers.has("rsc") || headers.has("next-action") || url.searchParams.has("_rsc")) return "next-navigation";
-  if (!headers.get("accept")?.split(",").some(type => type.split(";")[0].trim().toLowerCase() === "text/html")) return "representation";
+  const accept = headers.get("accept");
+  if (accept) {
+    const types = accept.split(",").map(type => type.split(";")[0].trim().toLowerCase());
+    if (types.includes("text/x-component") || (!types.includes("text/html") && !types.includes("*/*"))) {
+      return "representation";
+    }
+  }
   if (headers.has("sec-fetch-dest") && headers.get("sec-fetch-dest") !== "document") return "representation";
   if (/(?:^|,)\s*no-store\b/i.test(headers.get("cache-control") ?? "")) return "cache-directive";
   let headerCount = 0;

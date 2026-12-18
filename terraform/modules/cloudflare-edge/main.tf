@@ -689,7 +689,10 @@ locals {
     (${local.public_document_path}) and http.request.method eq "GET" and
     http.request.uri.query eq "" and raw.http.request.uri.query eq "" and
     http.cookie eq "" and len(http.request.headers.names) le 40 and
-    any(http.request.headers["accept"][*] contains "text/html") and
+    (not any(lower(http.request.headers.names[*])[*] eq "accept") or
+     any(http.request.headers["accept"][*] contains "text/html") or
+     any(http.request.headers["accept"][*] contains "*/*")) and
+    not any(http.request.headers["accept"][*] contains "text/x-component") and
     not any(lower(http.request.headers["cache-control"][*])[*] contains "no-store") and
     not any(lower(http.request.headers.names[*])[*] in {
       "cookie" "authorization" "proxy-authorization"

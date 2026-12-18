@@ -308,7 +308,8 @@ test("only anonymous public HTML navigations override the general bypass", () =>
   }
   assert.match(mainTf, /resource "cloudflare_workers_route" "public_home_document"[\s\S]*?pattern = "https:\/\/shorted\.com\.au\/"/);
   for (const fragment of ["ssl and", 'raw.http.request.uri.path', 'http.request.method eq "GET"', 'http.request.uri.query eq ""',
-    'http.cookie eq ""', 'len(http.request.headers.names) le 40', 'contains "text/html"',
+    'http.cookie eq ""', 'len(http.request.headers.names) le 40', 'contains "text/html"', 'contains "*/*"',
+    'not any(http.request.headers["accept"][*] contains "text/x-component")',
     'not any(lower(http.request.headers["cache-control"][*])[*] contains "no-store")',
     'not any(lower(http.request.headers.names[*])[*] in']) assert.ok(request.includes(fragment), fragment);
   assert.doesNotMatch(request, /all\(lower\(http\.request\.headers\.names/);
