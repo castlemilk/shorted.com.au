@@ -1076,3 +1076,73 @@ test("hotCache skips oversized responses and enforces total heap byte budget via
     else globalThis.caches = prevCaches;
   }
 });
+
+test("non-idempotent mutation timeout on VKE is not retried and returns structured 504 instead of throwing", async () => {
+  const calls = [];
+  const env = vkeEnv({ SHORTS_VKE_MUTATION_TIMEOUT_MS: "25" });
+
+  await withMockFetch(async (url, init) => {
+    calls.push(String(url));
+    return await new Promise((_resolve, reject) => {
+      init.signal.addEventListener("abort", () => {
+        reject(init.signal.reason || new DOMException("aborted", "TimeoutError"));
+      });
+    });
+  }, async () => {
+    const req = new Request(
+      "https://api.shorted.com.au/shorts.v1alpha1.ShortedStocksService/CreateAlertMonitor",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer user-jwt",
+        },
+        body: JSON.stringify({ stock: "BHP" }),
+      },
+    );
+    const resp = await worker.fetch(req, env, makeCtx());
+    assert.equal(resp.status, 504);
+    assert.equal(resp.headers.get("X-Shorted-Cache"), "BYPASS");
+    const body = await resp.json();
+    assert.equal(body.code, "deadline_exceeded");
+    assert.equal(calls.length, 1, "mutation timeout must never trigger a second submission");
+  });
+});
+
+test("frontend POST does not retry on upstream transport error and returns 502 instead of throwing", async () => {
+  const calls = [];
+  await withMockFetch(async (url) => {
+    calls.push(String(url));
+    throw new TypeError("fetch failed");
+  }, async () => {
+    const req = new Request("https://shorted.com.au/api/waitlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "reader@example.com" }),
+    });
+    const resp = await worker.fetch(req, vkeEnv(), makeCtx());
+    assert.equal(resp.status, 502);
+    assert.equal(resp.headers.get("X-Shorted-Cache"), "BYPASS");
+    assert.equal(calls.length, 1, "frontend POST must not double-submit on transport error");
+  });
+});
+
+test("client-aborted POST body read on a cacheable RPC returns 499 instead of crashing the worker", async () => {
+  const failingStream = new ReadableStream({
+    start(controller) {
+      controller.error(new TypeError("Network connection lost"));
+    },
+  });
+  const req = new Request(
+    "https://api.shorted.com.au/shorts.v1alpha1.ShortedStocksService/GetTopShorts",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: failingStream,
+      duplex: "half",
+    },
+  );
+  const resp = await worker.fetch(req, vkeEnv({ SHORTS_VKE_PRIMARY_ENABLED: "false" }), makeCtx());
+  assert.equal(resp.status, 499);
+  assert.equal(resp.headers.get("X-Shorted-Cache"), "BYPASS");
+});
