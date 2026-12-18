@@ -14,6 +14,11 @@ const (
 	maxCommonwealthGrantsLimit     = 100
 	defaultPoliticianGiftsLimit    = 50
 	maxPoliticianGiftsLimit        = 200
+
+	// registerTextNotNoiseSQL excludes stray scanned-PDF OCR artifacts (such as
+	// "I NIL", "NIL", or single-digit/bar bleed like "1" or "|") from public
+	// register read surfaces without deleting underlying extracted rows.
+	registerTextNotNoiseSQL = `btrim(declared_text) <> '' AND btrim(declared_text) !~* '^[I|l1\s.,;:/-]*NIL[I|l1\s.,;:/-]*$' AND btrim(declared_text) !~ '^[0-9|lI.,;:/\s*-]{1,2}$'`
 )
 
 // PoliticianAppointmentItem represents one official APH Parliamentary Handbook
@@ -395,13 +400,13 @@ func (s *postgresStore) ListPoliticianGifts(
 		}
 	}
 
-	scopeCond := "item_no IN (11, 12)"
+	scopeCond := "item_no IN (11, 12) AND " + registerTextNotNoiseSQL
 	if filter.CurrentOnly {
 		scopeCond += " AND currently_declared"
 	}
 
 	// Build filtered WHERE clause for the entry feed and filtered total.
-	conds := []string{"item_no IN (11, 12)"}
+	conds := []string{"item_no IN (11, 12)", registerTextNotNoiseSQL}
 	args := []any{}
 	add := func(cond string, val any) {
 		args = append(args, val)

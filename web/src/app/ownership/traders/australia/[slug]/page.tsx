@@ -24,6 +24,7 @@ import {
   InvestorPortfolioDeepDive,
   type InvestorHoldingSnapshot,
 } from "~/@/components/ownership/traders/investor-portfolio-deep-dive";
+import { SecPositions } from "~/@/components/ownership/traders/sec-positions";
 import {
   AUSTRALIAN_INVESTORS_PATH,
   annualInterestsForInvestor,
@@ -42,6 +43,8 @@ import { bailOnEmptyRender } from "~/app/actions/config";
 import { getStockOwnership } from "~/app/actions/getOwnership";
 import { getStock } from "~/app/actions/getStock";
 import { fetchPoliticianGifts } from "~/server/parliament-v2";
+import { getSecHoldings } from "~/server/traders/get-sec-holdings";
+import { edgarUrl } from "~/server/traders/sec-filings";
 import { publicAccounts } from "~/server/traders/public-accounts";
 import {
   investorPageMetadata,
@@ -67,41 +70,45 @@ const link = "text-primary underline underline-offset-4 hover:decoration-2";
 export default async function AustralianInvestorPage({ params }: Props) {
   const person = investorBySlug((await params).slug);
   if (!person) notFound();
-  const [registers, stockMetrics, parliamentaryMentions] = await Promise.all([
-    Promise.all(
-      person.filings.map(async (f) =>
-        readFilingIdentity(f, await getStockOwnership(f.code)),
-      ),
-    ),
-    Promise.all(
-      person.filings.map(async (f) => ({
-        code: f.code,
-        stock: await getStock(f.code).catch(() => undefined),
-      })),
-    ),
-    (async (): Promise<PoliticianGiftEntryRow[]> => {
-      const queries = person.publicRecordQueries ?? [];
-      if (queries.length === 0) return [];
-      const pages = await Promise.all(
-        queries.map((query) =>
-          fetchPoliticianGifts({ query, currentOnly: false, limit: 15 }).catch(
-            () => undefined,
-          ),
+  const [registers, stockMetrics, parliamentaryMentions, secHoldings] =
+    await Promise.all([
+      Promise.all(
+        person.filings.map(async (f) =>
+          readFilingIdentity(f, await getStockOwnership(f.code)),
         ),
-      );
-      const seen = new Set<string>();
-      const deduped: PoliticianGiftEntryRow[] = [];
-      for (const page of pages) {
-        for (const entry of page?.entries ?? []) {
-          const key = `${entry.slug}|${entry.itemNo}|${entry.declaredFrom}|${entry.declaredText.toLowerCase()}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          deduped.push(entry);
+      ),
+      Promise.all(
+        person.filings.map(async (f) => ({
+          code: f.code,
+          stock: await getStock(f.code).catch(() => undefined),
+        })),
+      ),
+      (async (): Promise<PoliticianGiftEntryRow[]> => {
+        const queries = person.publicRecordQueries ?? [];
+        if (queries.length === 0) return [];
+        const pages = await Promise.all(
+          queries.map((query) =>
+            fetchPoliticianGifts({ query, currentOnly: false, limit: 15 }).catch(
+              () => undefined,
+            ),
+          ),
+        );
+        const seen = new Set<string>();
+        const deduped: PoliticianGiftEntryRow[] = [];
+        for (const page of pages) {
+          for (const entry of page?.entries ?? []) {
+            const key = `${entry.slug}|${entry.itemNo}|${entry.declaredFrom}|${entry.declaredText.toLowerCase()}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            deduped.push(entry);
+          }
         }
-      }
-      return deduped.slice(0, 12);
-    })(),
-  ]);
+        return deduped.slice(0, 12);
+      })(),
+      person.sec13f
+        ? getSecHoldings(person.sec13f.cik).catch(() => null)
+        : Promise.resolve(null),
+    ]);
   if (registers.some((r) => !r.asOf)) await bailOnEmptyRender();
   registers.sort((a, b) =>
     (b.current?.date ?? "").localeCompare(a.current?.date ?? ""),
@@ -113,9 +120,30 @@ export default async function AustralianInvestorPage({ params }: Props) {
       const rawMarketCap = Number(stock?.marketCap ?? 0);
       const marketCapAud =
         Number.isFinite(rawMarketCap) && rawMarketCap > 0 ? rawMarketCap : null;
+      const totalIssued = Number(stock?.totalProductInIssue ?? 0);
+      const annual = filing.annualInterest;
+      const annualPct =
+        annual?.amount.pct ??
+        (annual?.amount.shares && totalIssued > 0
+          ? (annual.amount.shares / totalIssued) * 100
+          : undefined);
+      const effectiveCurrent =
+        current ??
+        (annual && annualPct !== undefined && annualPct > 0
+          ? {
+              name: filing.filedName,
+              form: "Annual",
+              pct: Number(annualPct.toFixed(2)),
+              date: annual.date,
+              votes: annual.amount.shares
+                ? annual.amount.shares.toLocaleString("en-AU")
+                : undefined,
+              source: filing.source,
+            }
+          : null);
       const estimatedStakeAud =
-        marketCapAud !== null && current && current.pct > 0
-          ? marketCapAud * (current.pct / 100)
+        marketCapAud !== null && effectiveCurrent && effectiveCurrent.pct > 0
+          ? marketCapAud * (effectiveCurrent.pct / 100)
           : null;
       const rawShort =
         stock && typeof stock.percentageShorted === "number"
@@ -133,13 +161,13 @@ export default async function AustralianInvestorPage({ params }: Props) {
         rawDtc !== null && Number.isFinite(rawDtc) && rawDtc > 0 ? rawDtc : null;
       return {
         code: filing.code,
-        company,
+        company: company.length > 0 ? company : (annual?.company ?? ""),
         filedName: filing.filedName,
         filingSource: filing.source,
         filingSourceLabel: filing.sourceLabel,
         filingBasis: filing.basis,
         asOf,
-        current,
+        current: effectiveCurrent,
         industry: stock?.industry ?? "",
         tags: stock?.tags ?? [],
         marketCapAud,
@@ -148,6 +176,9 @@ export default async function AustralianInvestorPage({ params }: Props) {
         daysToCover,
       };
     },
+  );
+  const hasSec13f = Boolean(
+    person.sec13f && secHoldings && secHoldings.periods.length > 0,
   );
   const history = registers
     .flatMap((r) => r.history)
@@ -176,9 +207,16 @@ export default async function AustralianInvestorPage({ params }: Props) {
       <JsonLd
         data={investorPageSchema(
           person,
-          registers.flatMap((r) =>
-            r.current?.source ? [r.current.source] : [],
-          ),
+          [
+            ...registers.flatMap((r) =>
+              r.current?.source ? [r.current.source] : [],
+            ),
+            ...(person.sec13f && secHoldings
+              ? secHoldings.periods.flatMap((p) =>
+                  p.filings.map((f) => edgarUrl(person.sec13f!.cik, f)),
+                )
+              : []),
+          ],
         )}
       />
       <div className="mx-auto min-w-0 max-w-6xl space-y-5 max-[359px]:-mx-5 sm:space-y-6">
@@ -245,11 +283,19 @@ export default async function AustralianInvestorPage({ params }: Props) {
                   parliamentaryMentions={parliamentaryMentions}
                   parliamentaryQuery={person.publicRecordQueries?.[0]}
                 />
-                {(history.length > 0 || ranks.length > 0) && (
+                {(history.length > 0 || ranks.length > 0 || hasSec13f) && (
                   <nav
                     aria-label="Related investor records"
                     className="flex flex-wrap gap-x-5 text-xs"
                   >
+                    {hasSec13f && (
+                      <a
+                        href="#us-sec-13f"
+                        className={`inline-flex min-h-10 items-center ${link}`}
+                      >
+                        US Form 13F holdings ↓
+                      </a>
+                    )}
                     {history.length > 0 && (
                       <a
                         href="#filing-history"
@@ -271,14 +317,39 @@ export default async function AustralianInvestorPage({ params }: Props) {
               </section>
             )}
             {(registers.length === 0 || annualOnly) &&
-              parliamentaryMentions.length > 0 && (
+              (holdingSnapshots.some((h) => h.current !== null) ||
+                parliamentaryMentions.length > 0) && (
                 <InvestorPortfolioDeepDive
                   investorName={person.name}
-                  holdings={[]}
+                  holdings={
+                    holdingSnapshots.some((h) => h.current !== null)
+                      ? holdingSnapshots
+                      : []
+                  }
                   parliamentaryMentions={parliamentaryMentions}
                   parliamentaryQuery={person.publicRecordQueries?.[0]}
                 />
               )}
+            {hasSec13f && person.sec13f && secHoldings && (
+              <section
+                id="us-sec-13f"
+                tabIndex={-1}
+                aria-label="US Form 13F equity holdings"
+                className="scroll-mt-32 space-y-3 border-t pt-6"
+              >
+                <div className="space-y-1">
+                  <h2 className={sectionTitle}>
+                    US-listed holdings (SEC Form 13F)
+                  </h2>
+                  <p className="max-w-3xl text-sm text-muted-foreground">
+                    Quarterly US equity positions reported directly to the SEC
+                    by {person.sec13f.entityName} (CIK {person.sec13f.cik}).
+                    Values are reported in US dollars as of quarter-end.
+                  </p>
+                </div>
+                <SecPositions cik={person.sec13f.cik} data={secHoldings} />
+              </section>
+            )}
             {ranks.length > 0 && (
               <section
                 id="annual-register"
