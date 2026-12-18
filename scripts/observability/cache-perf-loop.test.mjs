@@ -8,6 +8,7 @@ import {
   rankNextWins,
   summarizeDocumentCacheAE,
   summarizeFlaggr,
+  summarizeImageCacheAE,
   summarizePrometheus,
   summarizeZoneCache,
 } from "./cache-perf-loop.mjs";
@@ -57,6 +58,24 @@ test("summarizeDocumentCacheAE computes overall and eligible hit rates excluding
   assert.equal(summary.eligibleHitRatePct, 92.4);
   assert.equal(summary.bypassReasons[0].reason, "credentials");
   assert.equal(summary.bypassReasons[1].reason, "other-query");
+});
+
+test("summarizeImageCacheAE groups hit rates by format and upstream host", () => {
+  const summary = summarizeImageCacheAE([
+    { host: "storage.googleapis.com", outcome: "hit", fmt: "webp", n: 190 },
+    { host: "storage.googleapis.com", outcome: "miss", fmt: "webp", n: 10 },
+    { host: "kalkinemedia.com", outcome: "hit", fmt: "orig", n: 40 },
+    { host: "kalkinemedia.com", outcome: "miss", fmt: "orig", n: 10 },
+    { host: "kalkinemedia.com", outcome: "uncacheable", fmt: "orig", n: 5 },
+  ]);
+
+  assert.equal(summary.total, 255);
+  assert.equal(summary.hits, 230);
+  assert.equal(summary.misses, 20);
+  assert.equal(summary.bypasses, 5);
+  assert.equal(summary.hitRatePct, 92);
+  assert.equal(summary.byFmt.find((f) => f.fmt === "webp").hitRatePct, 95);
+  assert.equal(summary.byFmt.find((f) => f.fmt === "orig").hitRatePct, 80);
 });
 
 test("evaluateSlos, rankNextWins, diffBaseline, and formatMarkdownReport produce actionable output", () => {
