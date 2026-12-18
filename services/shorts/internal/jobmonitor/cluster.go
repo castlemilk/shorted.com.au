@@ -99,6 +99,11 @@ func applyClusterRuns(ctx context.Context, byName map[string]*JobStatus, src Cro
 		if st.Type != "job" {
 			continue
 		}
+		// The job's own monitor (the CronJob named after the Cloud Run job) once a
+		// trigger has claimed it, so the name fallback below never gives one
+		// monitor's runs to two triggers of the same row.
+		ownClaimed := false
+		var unmatched []int
 		for i := range st.Triggers {
 			t := &st.Triggers[i]
 			// A cluster-only job has no scheduler trigger to be paused, so its own
@@ -106,9 +111,26 @@ func applyClusterRuns(ctx context.Context, byName map[string]*JobStatus, src Cro
 			if t.State != "PAUSED" && !t.clusterOnly {
 				continue
 			}
-			if m, ok := monitorForTrigger(byMonitorName, t.Name); ok && (t.clusterOnly || !m.Paused) {
-				matches = append(matches, match{st: st, trigger: i, monitor: m})
+			m, ok := monitorForTrigger(byMonitorName, t.Name)
+			if !ok {
+				unmatched = append(unmatched, i)
+				continue
 			}
+			if t.clusterOnly || !m.Paused {
+				matches = append(matches, match{st: st, trigger: i, monitor: m})
+				if m.Name == st.Name {
+					ownClaimed = true
+				}
+			}
+		}
+		// A paused trigger named for its cadence rather than its CronJob
+		// (financial-report-extractor-weekly, director-trade-extractor-daily,
+		// asx-discovery-weekly) moved to the CronJob named after the job itself.
+		// Without this its row read paused and overdue while the job ran daily on
+		// the cluster (2026-12-18). Only the first such trigger takes the job's
+		// monitor, and only when no trigger of the row already reads it.
+		if m, ok := byMonitorName[st.Name]; ok && !ownClaimed && !m.Paused && len(unmatched) > 0 {
+			matches = append(matches, match{st: st, trigger: unmatched[0], monitor: m})
 		}
 	}
 	if len(matches) == 0 {
