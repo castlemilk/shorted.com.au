@@ -74,7 +74,10 @@ export default async function AustralianInvestorPage({ params }: Props) {
     await Promise.all([
       Promise.all(
         person.filings.map(async (f) =>
-          readFilingIdentity(f, await getStockOwnership(f.code)),
+          readFilingIdentity(
+            f,
+            await getStockOwnership(f.code).catch(() => undefined),
+          ),
         ),
       ),
       Promise.all(

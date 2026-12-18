@@ -138,6 +138,15 @@ describe("13F lookup", () => {
       "2025-09-30",
       "2025-06-30",
     ]);
+    const hancock = await getSecHoldings("0002017993");
+    expect(hancock.archived).toBe(true);
+    expect(hancock.periods.map((p) => p.snapshot?.filing.period)).toEqual([
+      "2026-09-30",
+      "2026-06-30",
+    ]);
+    expect(hancock.periods[0]?.snapshot?.manager).toBe(
+      "Hancock Prospecting Pty Ltd",
+    );
   });
 });
 

@@ -38,11 +38,14 @@
 // but hot data stays hot across requests to the same worker).
 // ---------------------------------------------------------------------------
 
-/** @type {Map<string, {body: ArrayBuffer, timestamp: number, ttl: number, contentType: string}>} */
+/** @type {Map<string, {body: ArrayBuffer, byteLength: number, timestamp: number, ttl: number, contentType: string, flagHeader: string, originTag: string, exposeHeaders: string}>} */
 const hotCache = new Map();
+let hotCacheTotalBytes = 0;
 
 const HOT_CACHE_TTL_MS = 300_000; // 5 minutes — purged immediately via /api/cache/purge
-const HOT_CACHE_MAX_ENTRIES = 250;
+export const HOT_CACHE_MAX_ENTRIES = 128;
+export const HOT_CACHE_MAX_ENTRY_BYTES = 256 * 1024; // 256 KiB per entry (larger responses live in PoP Cache API & KV)
+export const HOT_CACHE_MAX_TOTAL_BYTES = 8 * 1024 * 1024; // 8 MiB isolate heap budget (Cloudflare Workers hard limit is 128 MiB)
 const CACHE_VERSION_KEY = "control:cache-version";
 const DEFAULT_CACHE_VERSION = "v1";
 const CACHE_VERSION_MEMO_MS = 5_000;
@@ -52,19 +55,55 @@ let cacheVersionMemo = {
   expiresAt: 0,
 };
 
+function deleteHotEntry(key) {
+  const existing = hotCache.get(key);
+  if (!existing) return;
+  hotCache.delete(key);
+  hotCacheTotalBytes = Math.max(0, hotCacheTotalBytes - (existing.byteLength || 0));
+}
+
+function clearHotCache() {
+  hotCache.clear();
+  hotCacheTotalBytes = 0;
+}
+
+export function getHotCacheStats() {
+  return {
+    entries: hotCache.size,
+    totalBytes: hotCacheTotalBytes,
+    maxEntries: HOT_CACHE_MAX_ENTRIES,
+    maxEntryBytes: HOT_CACHE_MAX_ENTRY_BYTES,
+    maxTotalBytes: HOT_CACHE_MAX_TOTAL_BYTES,
+  };
+}
+
+export function resetHotCacheForTests() {
+  clearHotCache();
+}
+
+function isHotCacheSizeEligible(response) {
+  const raw = response && response.headers && response.headers.get("Content-Length");
+  if (!raw) return true;
+  const parsed = Number(raw);
+  return !Number.isFinite(parsed) || (parsed > 0 && parsed <= HOT_CACHE_MAX_ENTRY_BYTES);
+}
+
 /**
  * Check if a request hits the in-memory hot cache.
  * @param {Request} request
  * @param {string} cacheKeySuffix - endpoint-specific suffix for the cache key
- * @returns {{body: ArrayBuffer, contentType: string} | null}
+ * @returns {{body: ArrayBuffer, contentType: string, flagHeader: string, originTag: string, exposeHeaders: string} | null}
  */
 function getHot(request, cacheKeySuffix) {
   const entry = hotCache.get(cacheKeySuffix);
   if (!entry) return null;
   if (Date.now() - entry.timestamp > entry.ttl) {
-    hotCache.delete(cacheKeySuffix);
+    deleteHotEntry(cacheKeySuffix);
     return null;
   }
+  // Refresh LRU recency in O(1) via Map insertion order.
+  hotCache.delete(cacheKeySuffix);
+  hotCache.set(cacheKeySuffix, entry);
   return {
     body: entry.body,
     contentType: entry.contentType,
@@ -75,28 +114,36 @@ function getHot(request, cacheKeySuffix) {
 }
 
 /**
- * Store a response in the in-memory hot cache.
+ * Store a response in the in-memory hot cache with strict per-entry and total
+ * heap budgets so large RPC payloads can never trigger a Workers OOM (Error 1102).
  * @param {string} cacheKeySuffix
  * @param {ArrayBuffer} body
  * @param {string} contentType
  * @param {{flagHeader?: string, originTag?: string, exposeHeaders?: string, ttlMs?: number}} [meta]
+ * @returns {boolean}
  */
 function setHot(cacheKeySuffix, body, contentType, meta = {}) {
-  if (hotCache.size >= HOT_CACHE_MAX_ENTRIES && !hotCache.has(cacheKeySuffix)) {
-    // Remove oldest entry
-    let oldestKey = null;
-    let oldestTime = Infinity;
-    for (const [k, v] of hotCache) {
-      if (v.timestamp < oldestTime) {
-        oldestTime = v.timestamp;
-        oldestKey = k;
-      }
-    }
-    if (oldestKey) hotCache.delete(oldestKey);
+  const byteLength = body && typeof body.byteLength === "number" ? body.byteLength : 0;
+  if (byteLength <= 0 || byteLength > HOT_CACHE_MAX_ENTRY_BYTES) {
+    return false;
+  }
+  if (hotCache.has(cacheKeySuffix)) {
+    deleteHotEntry(cacheKeySuffix);
+  }
+  // Evict least-recently-used entries until both entry count and total byte
+  // budget fit comfortably inside the isolate heap cap.
+  while (
+    hotCache.size > 0 &&
+    (hotCache.size >= HOT_CACHE_MAX_ENTRIES || hotCacheTotalBytes + byteLength > HOT_CACHE_MAX_TOTAL_BYTES)
+  ) {
+    const oldestKey = hotCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    deleteHotEntry(oldestKey);
   }
   const entryTtl = meta.ttlMs > 0 ? Math.min(HOT_CACHE_TTL_MS, meta.ttlMs) : HOT_CACHE_TTL_MS;
   hotCache.set(cacheKeySuffix, {
     body,
+    byteLength,
     timestamp: Date.now(),
     ttl: entryTtl,
     contentType,
@@ -104,6 +151,8 @@ function setHot(cacheKeySuffix, body, contentType, meta = {}) {
     originTag: meta.originTag || "",
     exposeHeaders: meta.exposeHeaders || "",
   });
+  hotCacheTotalBytes += byteLength;
+  return true;
 }
 
 async function getCacheVersion(env) {
@@ -626,7 +675,10 @@ const worker = {
       // Populate isolate-local L1 hot cache on MISS, Cache API HIT, or KV HIT
       // so cold isolates promote shared cache hits into zero-latency memory.
       const cacheOutcome = result.headers.get("X-Shorted-Cache");
-      if (cacheOutcome === "MISS" || cacheOutcome === "HIT" || cacheOutcome === "KV") {
+      if (
+        (cacheOutcome === "MISS" || cacheOutcome === "HIT" || cacheOutcome === "KV") &&
+        isHotCacheSizeEligible(result)
+      ) {
         try {
           // Clone response body before it's consumed
           const body = await result.clone().arrayBuffer();
@@ -1738,13 +1790,19 @@ const shortsPrimaryBreaker = {
 
 /** @type {Map<string, { value: boolean, fetchedAt: number }>} */
 const shortsVkeFlagCache = new Map();
-/** @type {Map<string, Promise<boolean | null>>} */
-const shortsVkeFlagInflight = new Map();
+/**
+ * Plain epoch timestamps (never Promises or I/O objects) gating background SWR
+ * refreshes per key. Cloudflare Workers forbids awaiting or waitUntil-ing a
+ * fetch() Promise created by a different request ("Cannot perform I/O on behalf
+ * of a different request").
+ * @type {Map<string, number>}
+ */
+const shortsVkeFlagRefreshUntil = new Map();
 
 /** @type {Map<string, { flags: Record<string, any>, etag: string | null, fetchedAt: number }>} */
 const shortsVkeSnapshotCache = new Map();
-/** @type {Map<string, Promise<{ flags: Record<string, any>, etag: string | null, fetchedAt: number } | null>>} */
-const shortsVkeSnapshotInflight = new Map();
+/** @type {Map<string, number>} */
+const shortsVkeSnapshotRefreshUntil = new Map();
 /** @type {Map<string, number>} */
 const shortsVkeSnapshotUnsupported = new Map();
 /** @type {Map<string, number>} */
@@ -1760,9 +1818,9 @@ export function resetShortsPrimaryBreaker() {
 
 export function resetShortsVkeFlagCache() {
   shortsVkeFlagCache.clear();
-  shortsVkeFlagInflight.clear();
+  shortsVkeFlagRefreshUntil.clear();
   shortsVkeSnapshotCache.clear();
-  shortsVkeSnapshotInflight.clear();
+  shortsVkeSnapshotRefreshUntil.clear();
   shortsVkeSnapshotUnsupported.clear();
   shortsVkeErrorReportCooldown.clear();
   shortsVkeLocalEvalCounts.clear();
@@ -2000,11 +2058,12 @@ async function fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlM
     }
   }
 
-  let flight = shortsVkeSnapshotInflight.get(snapKey);
-  if (!flight) {
-    const timeoutMs = Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS) > 0
-      ? Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS)
-      : SHORTS_VKE_FLAGGR_TIMEOUT_MS;
+  const timeoutMs = Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS) > 0
+    ? Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS)
+    : SHORTS_VKE_FLAGGR_TIMEOUT_MS;
+  const refreshLockMs = Math.max(timeoutMs + 1_000, 5_000);
+
+  const runSnapshotRefresh = async () => {
     const headers = {
       "Authorization": `Bearer ${env.FLAGGR_API_KEY.trim()}`,
       "Accept": "application/json",
@@ -2013,78 +2072,87 @@ async function fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlM
       headers["If-None-Match"] = cachedEntry.etag;
     }
     const url = `${apiUrl}/api/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`;
-
-    flight = (async () => {
-      try {
-        const resp = await fetch(url, {
-          method: "GET",
-          headers,
-          signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-            ? AbortSignal.timeout(timeoutMs)
-            : undefined,
-        });
-        if (resp.status === 404 || resp.status === 405) {
-          shortsVkeSnapshotUnsupported.set(snapKey, Date.now());
-          return null;
+    try {
+      const resp = await fetch(url, {
+        method: "GET",
+        headers,
+        signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(timeoutMs)
+          : undefined,
+      });
+      if (resp.status === 404 || resp.status === 405) {
+        if (resp.body && typeof resp.body.cancel === "function") {
+          resp.body.cancel().catch(() => {});
         }
-        if (resp.status === 304 && cachedEntry) {
-          const refreshed = { ...cachedEntry, fetchedAt: Date.now() };
-          shortsVkeSnapshotCache.set(snapKey, refreshed);
-          if (popCache) {
-            safeWaitUntil(
-              ctx,
-              popCache.put(
-                popCacheUrl,
-                new Response(JSON.stringify(refreshed), {
-                  headers: {
-                    "Content-Type": "application/json",
-                    "Cache-Control": `public, max-age=${Math.max(30, Math.round(SHORTS_VKE_FLAGGR_MAX_STALE_MS / 1000))}`,
-                  },
-                })
-              )
-            );
-          }
-          return refreshed;
+        shortsVkeSnapshotUnsupported.set(snapKey, Date.now());
+        return null;
+      }
+      if (resp.status === 304 && cachedEntry) {
+        if (resp.body && typeof resp.body.cancel === "function") {
+          resp.body.cancel().catch(() => {});
         }
-        if (!resp.ok) return null;
-        const data = await resp.json();
-        if (!data || !Array.isArray(data.flags)) {
-          shortsVkeSnapshotUnsupported.set(snapKey, Date.now());
-          return null;
-        }
-        const byKey = {};
-        for (const f of data.flags) {
-          if (f && typeof f.key === "string") byKey[f.key] = f;
-        }
-        const entry = {
-          flags: byKey,
-          etag: resp.headers && typeof resp.headers.get === "function" ? resp.headers.get("etag") : null,
-          fetchedAt: Date.now(),
-        };
-        shortsVkeSnapshotCache.set(snapKey, entry);
+        const refreshed = { ...cachedEntry, fetchedAt: Date.now() };
+        shortsVkeSnapshotCache.set(snapKey, refreshed);
         if (popCache) {
-          safeWaitUntil(
-            ctx,
-            popCache.put(
+          try {
+            await popCache.put(
               popCacheUrl,
-              new Response(JSON.stringify(entry), {
+              new Response(JSON.stringify(refreshed), {
                 headers: {
                   "Content-Type": "application/json",
                   "Cache-Control": `public, max-age=${Math.max(30, Math.round(SHORTS_VKE_FLAGGR_MAX_STALE_MS / 1000))}`,
                 },
               })
-            )
-          );
+            );
+          } catch (_) {
+            // Non-fatal PoP cache update.
+          }
         }
-        return entry;
-      } catch (_) {
-        return null;
-      } finally {
-        shortsVkeSnapshotInflight.delete(snapKey);
+        return refreshed;
       }
-    })();
-    shortsVkeSnapshotInflight.set(snapKey, flight);
-  }
+      if (!resp.ok) {
+        if (resp.body && typeof resp.body.cancel === "function") {
+          resp.body.cancel().catch(() => {});
+        }
+        return null;
+      }
+      const data = await resp.json();
+      if (!data || !Array.isArray(data.flags)) {
+        shortsVkeSnapshotUnsupported.set(snapKey, Date.now());
+        return null;
+      }
+      const byKey = {};
+      for (const f of data.flags) {
+        if (f && typeof f.key === "string") byKey[f.key] = f;
+      }
+      const entry = {
+        flags: byKey,
+        etag: resp.headers && typeof resp.headers.get === "function" ? resp.headers.get("etag") : null,
+        fetchedAt: Date.now(),
+      };
+      shortsVkeSnapshotCache.set(snapKey, entry);
+      if (popCache) {
+        try {
+          await popCache.put(
+            popCacheUrl,
+            new Response(JSON.stringify(entry), {
+              headers: {
+                "Content-Type": "application/json",
+                "Cache-Control": `public, max-age=${Math.max(30, Math.round(SHORTS_VKE_FLAGGR_MAX_STALE_MS / 1000))}`,
+              },
+            })
+          );
+        } catch (_) {
+          // Non-fatal PoP cache update.
+        }
+      }
+      return entry;
+    } catch (_) {
+      return null;
+    } finally {
+      shortsVkeSnapshotRefreshUntil.delete(snapKey);
+    }
+  };
 
   if (
     cachedEntry &&
@@ -2092,11 +2160,18 @@ async function fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlM
     ctx &&
     typeof ctx.waitUntil === "function"
   ) {
-    safeWaitUntil(ctx, flight);
+    // Only the first request after TTL expiry triggers a background refresh in
+    // its OWN request I/O context; concurrent requests return stale immediately
+    // with zero cross-request Promise sharing.
+    const lockUntil = shortsVkeSnapshotRefreshUntil.get(snapKey) || 0;
+    if (lockUntil <= now) {
+      shortsVkeSnapshotRefreshUntil.set(snapKey, now + refreshLockMs);
+      safeWaitUntil(ctx, () => runSnapshotRefresh());
+    }
     return cachedEntry;
   }
 
-  const loaded = await flight;
+  const loaded = await runSnapshotRefresh();
   if (loaded) return loaded;
   if (cachedEntry && (Date.now() - cachedEntry.fetchedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS) {
     return cachedEntry;
@@ -2180,7 +2255,13 @@ function recordShortsVkeLocalEvaluation(env, apiUrl, serviceId, environment, fla
         environment,
         summaries,
       }),
-    }).catch(() => {});
+    })
+      .then((resp) => {
+        if (resp && resp.body && typeof resp.body.cancel === "function") {
+          return resp.body.cancel().catch(() => {});
+        }
+      })
+      .catch(() => {});
 
     safeWaitUntil(ctx, task);
   } catch (_) {
@@ -2220,12 +2301,12 @@ export async function resolveShortsVkePrimaryEnabled(env, request = null, now = 
     return cached.value;
   }
 
-  let flight = shortsVkeFlagInflight.get(cacheKey);
-  if (!flight) {
-    const timeoutMs = Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS) > 0
-      ? Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS)
-      : SHORTS_VKE_FLAGGR_TIMEOUT_MS;
+  const timeoutMs = Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS) > 0
+    ? Number(env.SHORTS_VKE_FLAGGR_TIMEOUT_MS)
+    : SHORTS_VKE_FLAGGR_TIMEOUT_MS;
+  const refreshLockMs = Math.max(timeoutMs + 1_000, 5_000);
 
+  const runFlagEval = async () => {
     const body = JSON.stringify({
       flagKey,
       serviceId,
@@ -2233,54 +2314,59 @@ export async function resolveShortsVkePrimaryEnabled(env, request = null, now = 
       defaultValue: staticDefault,
       context: evalCtx,
     });
-
-    flight = (async () => {
-      try {
-        const resp = await fetch(`${apiUrl}/api/flags/evaluate`, {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${env.FLAGGR_API_KEY.trim()}`,
-            "Content-Type": "application/json",
-          },
-          body,
-          signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-            ? AbortSignal.timeout(timeoutMs)
-            : undefined,
-        });
-        if (!resp.ok) return null;
-        const data = await resp.json();
-        if (data && typeof data.value === "boolean") {
-          if (shortsVkeFlagCache.size >= SHORTS_VKE_FLAGGR_CACHE_MAX) {
-            const oldestKey = shortsVkeFlagCache.keys().next().value;
-            if (oldestKey !== undefined) shortsVkeFlagCache.delete(oldestKey);
-          }
-          shortsVkeFlagCache.set(cacheKey, { value: data.value, fetchedAt: Date.now() });
-          return data.value;
+    try {
+      const resp = await fetch(`${apiUrl}/api/flags/evaluate`, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${env.FLAGGR_API_KEY.trim()}`,
+          "Content-Type": "application/json",
+        },
+        body,
+        signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(timeoutMs)
+          : undefined,
+      });
+      if (!resp.ok) {
+        if (resp.body && typeof resp.body.cancel === "function") {
+          resp.body.cancel().catch(() => {});
         }
         return null;
-      } catch (_) {
-        return null;
-      } finally {
-        shortsVkeFlagInflight.delete(cacheKey);
       }
-    })();
-    shortsVkeFlagInflight.set(cacheKey, flight);
-  }
+      const data = await resp.json();
+      if (data && typeof data.value === "boolean") {
+        if (shortsVkeFlagCache.size >= SHORTS_VKE_FLAGGR_CACHE_MAX) {
+          const oldestKey = shortsVkeFlagCache.keys().next().value;
+          if (oldestKey !== undefined) shortsVkeFlagCache.delete(oldestKey);
+        }
+        shortsVkeFlagCache.set(cacheKey, { value: data.value, fetchedAt: Date.now() });
+        return data.value;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      shortsVkeFlagRefreshUntil.delete(cacheKey);
+    }
+  };
 
   // Stale-while-revalidate: when we have a recent cached verdict (< 5m) and an
   // execution context, return immediately (0ms added latency) and let Flaggr
-  // refresh asynchronously in the background.
+  // refresh asynchronously in THIS request's own I/O context.
   if (
     cached &&
     (now - cached.fetchedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS &&
     ctx &&
     typeof ctx.waitUntil === "function"
   ) {
-    safeWaitUntil(ctx, flight);
+    const lockUntil = shortsVkeFlagRefreshUntil.get(cacheKey) || 0;
+    if (lockUntil <= now) {
+      shortsVkeFlagRefreshUntil.set(cacheKey, now + refreshLockMs);
+      safeWaitUntil(ctx, () => runFlagEval());
+    }
     return cached.value;
   }
 
-  const evaluated = await flight;
+  const evaluated = await runFlagEval();
   if (typeof evaluated === "boolean") return evaluated;
   if (cached && (Date.now() - cached.fetchedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS) {
     return cached.value;
@@ -2448,6 +2534,10 @@ function reportFlaggrVkeFailure(request, env, meta, options) {
     const now = Date.now();
     const lastSent = shortsVkeErrorReportCooldown.get(dedupeKey) || 0;
     if ((now - lastSent) < SHORTS_VKE_FLAGGR_ERROR_COOLDOWN_MS) return;
+    if (!meta || !meta.ctx || typeof meta.ctx.waitUntil !== "function") return;
+    if (shortsVkeErrorReportCooldown.size >= 200) {
+      shortsVkeErrorReportCooldown.clear();
+    }
     shortsVkeErrorReportCooldown.set(dedupeKey, now);
 
     const apiUrl = String(env.FLAGGR_API_URL || SHORTS_VKE_FLAGGR_DEFAULT_URL).trim().replace(/\/+$/, "");
@@ -2483,11 +2573,15 @@ function reportFlaggrVkeFailure(request, env, meta, options) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(payload),
-    }).catch(() => {});
+    })
+      .then((resp) => {
+        if (resp && resp.body && typeof resp.body.cancel === "function") {
+          return resp.body.cancel().catch(() => {});
+        }
+      })
+      .catch(() => {});
 
-    if (meta && meta.ctx && typeof meta.ctx.waitUntil === "function") {
-      safeWaitUntil(meta.ctx, task);
-    }
+    safeWaitUntil(meta.ctx, task);
   } catch (_) {
     // Flag error reporting must never affect request handling.
   }
@@ -3420,7 +3514,11 @@ async function handlePublicEdgeRead(request, url, env, ctx, defaults, shortsApiO
 
   const response = await handleCachedRequest(rpcRequest, rpcUrl, env, ctx, origin, ttl, cacheVersion, cacheBody);
   const cacheStatus = response.headers.get("X-Shorted-Cache");
-  if (response.ok && ["MISS", "HIT", "KV"].includes(cacheStatus || "")) {
+  if (
+    response.ok &&
+    ["MISS", "HIT", "KV"].includes(cacheStatus || "") &&
+    isHotCacheSizeEligible(response)
+  ) {
     try {
       const body = await response.clone().arrayBuffer();
       const contentType = response.headers.get("Content-Type") || "application/json";
@@ -4659,7 +4757,7 @@ function rpcMediaFormat(request) {
  */
 async function handlePurge(env, request = null, started = Date.now()) {
   const hotEntriesCleared = hotCache.size;
-  hotCache.clear();
+  clearHotCache();
 
   if (!env.EDGE_KV) {
     recordCachePurge(env, request, {
