@@ -520,6 +520,34 @@ resource "cloudflare_workers_route" "public_home_document" {
   script  = cloudflare_workers_script.public_documents.id
 }
 
+# Format-partitioned edge cache Worker for /_next/image: caches both WebP and
+# non-WebP (Googlebot-Image, Accept: */*) safely under separate Cache API keys,
+# canonicalizes reordered query params, and strips Vary internally.
+resource "cloudflare_workers_script" "image_cache" {
+  account_id         = data.cloudflare_zone.shorted.account.id
+  script_name        = "${var.worker_name}-image-cache"
+  main_module        = "image-cache.js"
+  compatibility_date = "2026-01-15"
+  content            = file("${path.module}/../../../services/edge-worker/image-cache.js")
+  bindings = [{
+    type    = "analytics_engine"
+    name    = "IMAGE_CACHE"
+    dataset = "shorted_image_cache_${var.environment}"
+  }]
+}
+
+resource "cloudflare_workers_route" "image_cache_apex" {
+  zone_id = var.cloudflare_zone_id
+  pattern = "https://shorted.com.au/_next/image*"
+  script  = cloudflare_workers_script.image_cache.id
+}
+
+resource "cloudflare_workers_route" "image_cache_www" {
+  zone_id = var.cloudflare_zone_id
+  pattern = "https://www.shorted.com.au/_next/image*"
+  script  = cloudflare_workers_script.image_cache.id
+}
+
 # =============================================================================
 # KV Namespace — globally distributed cache for pre-warmed responses
 # Single namespace shared by edge_cache (reads) and prewarm (writes).

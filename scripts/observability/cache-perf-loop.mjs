@@ -264,6 +264,59 @@ export function summarizeDocumentCacheAE(rows = []) {
 }
 
 /**
+ * Summarize Cloudflare Analytics Engine `shorted_image_cache_production` rows.
+ */
+export function summarizeImageCacheAE(rows = []) {
+  let total = 0;
+  let hits = 0;
+  let misses = 0;
+  let bypasses = 0;
+  const byFmt = new Map();
+  const byHost = new Map();
+
+  for (const row of rows) {
+    const n = Number(row?.n ?? row?.count ?? 0);
+    if (!Number.isFinite(n) || n <= 0) continue;
+    const host = String(row?.host ?? row?.index1 ?? "unknown");
+    const outcome = String(row?.outcome ?? row?.blob1 ?? "unknown").toLowerCase();
+    const fmt = String(row?.fmt ?? row?.blob2 ?? "unknown").toLowerCase();
+
+    total += n;
+    if (!byFmt.has(fmt)) byFmt.set(fmt, { fmt, total: 0, hits: 0, misses: 0 });
+    if (!byHost.has(host)) byHost.set(host, { host, total: 0, hits: 0, misses: 0 });
+    const f = byFmt.get(fmt);
+    const h = byHost.get(host);
+    f.total += n;
+    h.total += n;
+
+    if (outcome === "hit") {
+      hits += n;
+      f.hits += n;
+      h.hits += n;
+    } else if (outcome === "miss") {
+      misses += n;
+      f.misses += n;
+      h.misses += n;
+    } else {
+      bypasses += n;
+    }
+  }
+
+  return {
+    total,
+    hits,
+    misses,
+    bypasses,
+    hitRatePct: pct(hits, hits + misses),
+    byFmt: [...byFmt.values()].map((f) => ({ ...f, hitRatePct: pct(f.hits, f.hits + f.misses) })),
+    byHost: [...byHost.values()]
+      .map((h) => ({ ...h, hitRatePct: pct(h.hits, h.hits + h.misses) }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 8),
+  };
+}
+
+/**
  * Summarize Omega VKE Prometheus metrics for shorted-api.
  */
 export function summarizePrometheus({ totalReqs = null, error5xxReqs = null, p95Ms = null } = {}) {
@@ -556,6 +609,25 @@ export function formatMarkdownReport(report, diff = null) {
     lines.push("");
   }
 
+  if (report.imageCache && report.imageCache.total > 0) {
+    const img = report.imageCache;
+    lines.push("## Image Worker Cache (Cloudflare AE)");
+    lines.push(
+      `- Hit Rate: **${img.hitRatePct ?? "n/a"}%** (${img.hits}/${img.hits + img.misses}, bypass=${img.bypasses})`,
+    );
+    if (img.byFmt.length > 0) {
+      lines.push(
+        `- By Format: ${img.byFmt.map((f) => `\`${f.fmt}\`=${f.hitRatePct ?? "n/a"}% (${f.hits}/${f.hits + f.misses})`).join(", ")}`,
+      );
+    }
+    if (img.byHost.length > 0) {
+      lines.push(
+        `- By Host: ${img.byHost.slice(0, 5).map((h) => `\`${h.host}\`=${h.hitRatePct ?? "n/a"}% (${h.total})`).join(", ")}`,
+      );
+    }
+    lines.push("");
+  }
+
   if (report.zone) {
     const z = report.zone;
     lines.push("## Cloudflare Zone Edge Cache");
@@ -731,6 +803,32 @@ async function fetchDocumentCacheAE(token, accountId, windowSpec) {
   if (!resp.ok) throw new Error(`Cloudflare AE HTTP ${resp.status}`);
   const data = await resp.json();
   return summarizeDocumentCacheAE(data.data || []);
+}
+
+async function fetchImageCacheAE(token, accountId, windowSpec) {
+  const sql = `
+    SELECT
+      index1 AS host,
+      blob1 AS outcome,
+      blob2 AS fmt,
+      SUM(_sample_interval) AS n
+    FROM shorted_image_cache_production
+    WHERE timestamp >= NOW() - INTERVAL '${windowSpec.intervalSql}' MINUTE
+    GROUP BY host, outcome, fmt
+    ORDER BY n DESC
+    LIMIT 100
+  `;
+  const resp = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${accountId}/analytics_engine/sql`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: sql,
+    },
+  );
+  if (!resp.ok) return null;
+  const data = await resp.json();
+  return summarizeImageCacheAE(data.data || []);
 }
 
 async function queryPromQL(expr) {
@@ -919,15 +1017,18 @@ async function main() {
 
   let zone = null;
   let documentCache = null;
+  let imageCache = null;
   if (cfToken) {
-    const [zoneRes, aeRes] = await Promise.allSettled([
+    const [zoneRes, aeRes, imgRes] = await Promise.allSettled([
       fetchCloudflareZone(cfToken, cfZone, windowSpec),
       fetchDocumentCacheAE(cfToken, cfAccount, windowSpec),
+      fetchImageCacheAE(cfToken, cfAccount, windowSpec),
     ]);
     if (zoneRes.status === "fulfilled") zone = zoneRes.value;
     else warnings.push(`Cloudflare Zone GraphQL unavailable: ${zoneRes.reason?.message}`);
     if (aeRes.status === "fulfilled") documentCache = aeRes.value;
     else warnings.push(`Cloudflare AE unavailable: ${aeRes.reason?.message}`);
+    if (imgRes.status === "fulfilled") imageCache = imgRes.value;
   } else {
     warnings.push("Cloudflare token not found (set CLOUDFLARE_ANALYTICS_TOKEN or connect VKE kubeconfig).");
   }
@@ -954,6 +1055,7 @@ async function main() {
     window: windowSpec.label,
     zone,
     documentCache,
+    imageCache,
     prometheus,
     flaggr,
     liveProbes,
