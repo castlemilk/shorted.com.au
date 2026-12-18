@@ -46,6 +46,7 @@ describe("Flaggr browser analytics", () => {
     expect(script.async).toBe(true);
     expect(script.getAttribute("data-site-id")).toBe("site_869df5560db33f777d73f0f9");
     expect(script.getAttribute("data-track-errors")).toBe("true");
+    expect(script.getAttribute("data-api-origins")).toBe("https://api.shorted.com.au");
     expect(script.getAttribute("data-track-clicks")).toBeNull();
 
     runInNewContext(flaggrAnalyticsBootstrap, context);

@@ -100,7 +100,7 @@ export default async function CalculatorsPage() {
         dataFrequency="daily"
       />
 
-      <div className="space-y-8">
+      <div className="space-y-8" data-public-document="calculators-v1">
         <Breadcrumbs items={[{ label: "Calculators", href: "/calculators" }]} />
 
         <section className="border-b border-border/40 pb-6">

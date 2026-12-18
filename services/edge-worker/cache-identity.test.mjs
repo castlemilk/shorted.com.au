@@ -13,7 +13,13 @@ import worker, {
   resolvePublicEdgeReadRoute,
   resolveShortsTtl,
 } from "./worker.js";
-import { PREWARM_ENDPOINTS, buildKvKey } from "./prewarm.js";
+import {
+  PREWARM_ENDPOINTS,
+  PROTO_PREWARM_ENDPOINTS,
+  buildKvKey,
+  buildProtoKvKey,
+  encodeProtoPayload,
+} from "./prewarm.js";
 
 const API = "https://api.shorted.com.au";
 const ORIGIN = "https://shorts-origin.test";
@@ -1000,6 +1006,9 @@ test("unary Connect binary proto POSTs hit HOT/HIT/KV cleanly and stay isolated 
       assert.equal(miss.headers.get("X-Shorted-Cache"), "MISS");
       assert.equal(miss.headers.get("Content-Type"), "application/proto");
       assert.equal(miss.headers.get("X-Flaggr-Flags"), "shorts-api-vke-primary=true");
+      assert.match(miss.headers.get("Server-Timing") ?? "", /edge;desc="MISS"/);
+      assert.match(miss.headers.get("Access-Control-Expose-Headers") ?? "", /X-Shorted-Cache/);
+      assert.match(miss.headers.get("Access-Control-Expose-Headers") ?? "", /Server-Timing/);
       assert.deepEqual(new Uint8Array(await miss.arrayBuffer()), protoReply);
       assert.equal(state.originCalls.length, 1);
       assert.equal(state.cacheWrites.length, 1);
@@ -1007,9 +1016,10 @@ test("unary Connect binary proto POSTs hit HOT/HIT/KV cleanly and stay isolated 
       assert.equal(state.kvWrites.length, 1);
       assert.ok(state.kvWrites[0].includes(":proto:"));
 
-      // 2. Same isolate repeat -> HOT with identical binary bytes + flag header
+      // 2. Same isolate repeat -> HOT with identical binary bytes + flag header + Server-Timing
       const hot = await send(protoReq());
       assert.equal(hot.headers.get("X-Shorted-Cache"), "HOT");
+      assert.match(hot.headers.get("Server-Timing") ?? "", /edge;desc="HOT"/);
       assert.equal(hot.headers.get("Content-Type"), "application/proto");
       assert.equal(hot.headers.get("X-Flaggr-Flags"), "shorts-api-vke-primary=true");
       assert.deepEqual(new Uint8Array(await hot.arrayBuffer()), protoReply);
@@ -1074,5 +1084,26 @@ test("suburb/council profiles, screener, economy series, and editorial takes are
     assert.equal(isPublicReadEndpoint(path), true, path);
     assert.equal(isKvCacheableEndpoint(path), true, path);
     assert.equal(resolveShortsTtl(path, defaults), expectedTtl, path);
+  }
+});
+
+test("every proto prewarm endpoint is allowlisted and writes the exact :proto: KV key the worker reads", async () => {
+  assert.ok(PROTO_PREWARM_ENDPOINTS.length >= 20);
+  for (const endpoint of PROTO_PREWARM_ENDPOINTS) {
+    assert.equal(isPublicReadEndpoint(endpoint.path), true, endpoint.path);
+    assert.equal(isKvCacheableEndpoint(endpoint.path), true, endpoint.path);
+
+    const payload = encodeProtoPayload(endpoint);
+    assert.ok(payload instanceof Uint8Array);
+    const written = await buildProtoKvKey(endpoint, "v1");
+    assert.ok(written.startsWith("prewarm:v1:proto:"), written);
+
+    const protoReq = new Request(`${API}${endpoint.path}`, {
+      method: "POST",
+      headers: { "content-type": "application/proto", "connect-protocol-version": "1" },
+      body: payload,
+    });
+    const read = await buildKvCacheKey(protoReq, endpoint.path, "v1");
+    assert.equal(written, read, endpoint.path);
   }
 });

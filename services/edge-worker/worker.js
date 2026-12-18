@@ -2473,6 +2473,14 @@ function appendExposedHeaders(headers, names) {
   }
 }
 
+function setServerTiming(headers, cacheStatus) {
+  const parts = [];
+  if (cacheStatus) parts.push(`edge;desc="${cacheStatus}"`);
+  const originTag = headers.get("X-Shorted-Origin");
+  if (originTag) parts.push(`origin;desc="${originTag}"`);
+  if (parts.length) headers.set("Server-Timing", parts.join(", "));
+}
+
 function stampCachedFlagHeaders(resp, env, request = null, stored = null) {
   if (stored && stored.exposeHeaders) {
     appendExposedHeaders(resp.headers, stored.exposeHeaders.split(",").map((h) => h.trim()).filter(Boolean));
@@ -2480,13 +2488,14 @@ function stampCachedFlagHeaders(resp, env, request = null, stored = null) {
   if (stored && stored.originTag && !resp.headers.has("X-Shorted-Origin")) {
     resp.headers.set("X-Shorted-Origin", stored.originTag);
   }
+  setServerTiming(resp.headers, resp.headers.get("X-Shorted-Cache") || "");
   if (stored && stored.flagHeader) {
     resp.headers.set("X-Flaggr-Flags", stored.flagHeader);
-    appendExposedHeaders(resp.headers, ["X-Flaggr-Flags", "X-Shorted-Origin"]);
+    appendExposedHeaders(resp.headers, ["X-Flaggr-Flags", "X-Shorted-Origin", "X-Shorted-Cache", "Server-Timing"]);
     return;
   }
   if (resp.headers.has("X-Flaggr-Flags")) {
-    appendExposedHeaders(resp.headers, ["X-Flaggr-Flags", "X-Shorted-Origin"]);
+    appendExposedHeaders(resp.headers, ["X-Flaggr-Flags", "X-Shorted-Origin", "X-Shorted-Cache", "Server-Timing"]);
     return;
   }
   if (!isShortsVkePrimaryConfigured(env)) return;
@@ -4527,6 +4536,8 @@ export function filterRequestHeaders(headers) {
 function stampEdgeHeaders(resp, cacheStatus) {
   resp.headers.set("X-Shorted-Cache", cacheStatus);
   resp.headers.set("X-Shorted-Edge", "cloudflare");
+  appendExposedHeaders(resp.headers, ["X-Shorted-Cache", "X-Shorted-Origin", "Server-Timing"]);
+  setServerTiming(resp.headers, cacheStatus);
 }
 
 /**

@@ -22,6 +22,102 @@ const CACHE_VERSION_KEY = "control:cache-version";
 const DEFAULT_CACHE_VERSION = "v1";
 
 const STOCK_DETAIL_PREWARM_CODES = ["CBA", "BHP", "PLS", "LYC", "MIN", "ANZ", "WBC", "RIO", "CSL", "FMG"];
+const TOP_PROTO_STOCK_CODES = ["CBA", "BHP", "PLS", "LYC", "MIN"];
+
+// Canonical proto3 field schemas for hot unary Connect binary RPCs prewarmed
+// alongside JSON so browser Connect-ES clients hit KV on cold PoPs.
+const PROTO_REQUEST_SCHEMAS = {
+  "/shorts.v1alpha1.ShortedStocksService/GetTopShorts": [
+    { key: "period", field: 1, type: "string" },
+    { key: "limit", field: 2, type: "varint" },
+    { key: "offset", field: 3, type: "varint" },
+    { key: "summary_only", field: 4, type: "bool" },
+  ],
+  "/shorts.v1alpha1.ShortedStocksService/GetIndustryTreeMap": [
+    { key: "period", field: 1, type: "string" },
+    { key: "limit", field: 2, type: "varint" },
+  ],
+  "/shorts.v1alpha1.ShortedStocksService/GetAvailableDates": [],
+  "/shorts.v1alpha1.ShortedStocksService/GetStock": [
+    { key: "product_code", field: 1, type: "string" },
+  ],
+  "/shorts.v1alpha1.ShortedStocksService/GetStockDetails": [
+    { key: "product_code", field: 1, type: "string" },
+  ],
+  "/shorts.v1alpha1.ShortedStocksService/GetStockData": [
+    { key: "product_code", field: 1, type: "string" },
+    { key: "period", field: 2, type: "string" },
+  ],
+  "/shorts.v1alpha1.EconomyService/ListEconomicSeries": [],
+  "/marketdata.v1.MarketDataService/GetStockPrice": [
+    { key: "stock_code", field: 1, type: "string" },
+  ],
+  "/marketdata.v1.MarketDataService/GetHistoricalPrices": [
+    { key: "stock_code", field: 1, type: "string" },
+    { key: "period", field: 2, type: "string" },
+  ],
+};
+
+function encodeVarint(value, out) {
+  let n = value >>> 0;
+  while (n >= 0x80) {
+    out.push((n & 0x7f) | 0x80);
+    n >>>= 7;
+  }
+  out.push(n);
+}
+
+/**
+ * Minimal proto3 canonical encoder for the hot prewarm request messages.
+ * Omitting default zero/empty/false values matches Connect-ES wire output.
+ */
+export function encodeProtoPayload(endpoint) {
+  const schema = PROTO_REQUEST_SCHEMAS[endpoint.path];
+  if (!schema) {
+    throw new Error(`No proto schema registered for ${endpoint.path}`);
+  }
+  const bytes = [];
+  const body = endpoint.body || {};
+  const textEncoder = new TextEncoder();
+  for (const spec of schema) {
+    const val = body[spec.key];
+    if (spec.type === "string") {
+      if (typeof val !== "string" || val.length === 0) continue;
+      const encoded = textEncoder.encode(val);
+      encodeVarint((spec.field << 3) | 2, bytes);
+      encodeVarint(encoded.length, bytes);
+      for (const b of encoded) bytes.push(b);
+    } else if (spec.type === "varint") {
+      if (typeof val !== "number" || val === 0) continue;
+      encodeVarint((spec.field << 3) | 0, bytes);
+      encodeVarint(val, bytes);
+    } else if (spec.type === "bool") {
+      if (!val) continue;
+      encodeVarint((spec.field << 3) | 0, bytes);
+      bytes.push(1);
+    }
+  }
+  return new Uint8Array(bytes);
+}
+
+// High-traffic unary Connect binary (`application/proto`) RPCs invoked by the
+// browser Connect-ES client. Partitioned in KV under `prewarm:<ver>:proto:...`.
+export const PROTO_PREWARM_ENDPOINTS = [
+  { path: "/shorts.v1alpha1.ShortedStocksService/GetTopShorts", body: { period: "1m", limit: 10, summary_only: true }, origin: "shorts" },
+  { path: "/shorts.v1alpha1.ShortedStocksService/GetTopShorts", body: { period: "3m", limit: 10, summary_only: true }, origin: "shorts" },
+  { path: "/shorts.v1alpha1.ShortedStocksService/GetTopShorts", body: { period: "6m", limit: 10, summary_only: true }, origin: "shorts" },
+  { path: "/shorts.v1alpha1.ShortedStocksService/GetTopShorts", body: { period: "1y", limit: 10, summary_only: true }, origin: "shorts" },
+  { path: "/shorts.v1alpha1.ShortedStocksService/GetIndustryTreeMap", body: { period: "3m", limit: 20 }, origin: "shorts" },
+  { path: "/shorts.v1alpha1.ShortedStocksService/GetIndustryTreeMap", body: { period: "6m", limit: 20 }, origin: "shorts" },
+  { path: "/shorts.v1alpha1.ShortedStocksService/GetAvailableDates", body: {}, origin: "shorts" },
+  { path: "/shorts.v1alpha1.EconomyService/ListEconomicSeries", body: {}, origin: "shorts" },
+  ...TOP_PROTO_STOCK_CODES.flatMap((code) => [
+    { path: "/shorts.v1alpha1.ShortedStocksService/GetStock", body: { product_code: code }, origin: "shorts" },
+    { path: "/shorts.v1alpha1.ShortedStocksService/GetStockDetails", body: { product_code: code }, origin: "shorts" },
+    { path: "/shorts.v1alpha1.ShortedStocksService/GetStockData", body: { product_code: code, period: "3m" }, origin: "shorts" },
+    { path: "/marketdata.v1.MarketDataService/GetStockPrice", body: { stock_code: code }, origin: "market" },
+  ]),
+];
 
 // Hot endpoints to pre-warm after daily sync
 export const PREWARM_ENDPOINTS = [
@@ -211,18 +307,29 @@ async function prewarmAll(env, origins) {
   }
   const vkePrimary = useVkePrimary ? env.SHORTS_API_PRIMARY_ORIGIN.trim().replace(/\/+$/, "") : "";
 
-  for (const endpoint of PREWARM_ENDPOINTS) {
-    const key = await buildKvKey(endpoint, cacheVersion);
+  const targets = [
+    ...PREWARM_ENDPOINTS.map((endpoint) => ({ endpoint, mediaFormat: "json" })),
+    ...PROTO_PREWARM_ENDPOINTS.map((endpoint) => ({ endpoint, mediaFormat: "proto" })),
+  ];
+
+  for (const { endpoint, mediaFormat } of targets) {
+    const isProto = mediaFormat === "proto";
+    const key = isProto
+      ? await buildProtoKvKey(endpoint, cacheVersion)
+      : await buildKvKey(endpoint, cacheVersion);
     const origin = origins[endpoint.origin] || origins.shorts;
     if (!origin) {
-      results.push({ key, ok: false, error: `No origin for ${endpoint.origin}` });
+      results.push({ key, format: mediaFormat, ok: false, error: `No origin for ${endpoint.origin}` });
       continue;
     }
-    const payload = JSON.stringify(endpoint.body);
+    const payload = isProto ? encodeProtoPayload(endpoint) : JSON.stringify(endpoint.body);
+    const reqHeaders = isProto
+      ? { "Content-Type": "application/proto", "Connect-Protocol-Version": "1" }
+      : { "Content-Type": "application/json" };
     try {
       let resp;
       if (endpoint.origin === "shorts" && useVkePrimary) {
-        const vkeHeaders = { "Content-Type": "application/json" };
+        const vkeHeaders = { ...reqHeaders };
         if (env.VKE_ORIGIN_ACCESS_CLIENT_ID && env.VKE_ORIGIN_ACCESS_CLIENT_SECRET) {
           vkeHeaders["CF-Access-Client-Id"] = env.VKE_ORIGIN_ACCESS_CLIENT_ID;
           vkeHeaders["CF-Access-Client-Secret"] = env.VKE_ORIGIN_ACCESS_CLIENT_SECRET;
@@ -246,22 +353,28 @@ async function prewarmAll(env, origins) {
       if (!resp) {
         resp = await fetch(`${origin}${endpoint.path}`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: reqHeaders,
           body: payload,
         });
       }
 
       if (!resp.ok) {
-        results.push({ key, ok: false, status: resp.status, error: `HTTP ${resp.status}` });
+        results.push({ key, format: mediaFormat, ok: false, status: resp.status, error: `HTTP ${resp.status}` });
         continue;
       }
 
-      const text = await resp.text();
-      // Expire at midnight UTC — next pre-warm will refresh within 24 hours
-      await kv.put(key, text, { expirationTtl: 86400 }); // 24h TTL max
-      results.push({ key, ok: true, size: text.length, origin: endpoint.origin });
+      if (isProto) {
+        const buf = await resp.arrayBuffer();
+        await kv.put(key, buf, { expirationTtl: 86400 }); // 24h TTL max
+        results.push({ key, format: mediaFormat, ok: true, size: buf.byteLength, origin: endpoint.origin });
+      } else {
+        const text = await resp.text();
+        // Expire at midnight UTC — next pre-warm will refresh within 24 hours
+        await kv.put(key, text, { expirationTtl: 86400 }); // 24h TTL max
+        results.push({ key, format: mediaFormat, ok: true, size: text.length, origin: endpoint.origin });
+      }
     } catch (err) {
-      results.push({ key, ok: false, error: err.message });
+      results.push({ key, format: mediaFormat, ok: false, error: err.message });
     }
   }
 
@@ -269,13 +382,23 @@ async function prewarmAll(env, origins) {
 }
 
 /**
- * Build a deterministic KV key for an endpoint. Matches buildKvCacheKey in
+ * Build a deterministic KV key for a JSON endpoint. Matches buildKvCacheKey in
  * worker.js: the SHA-256 hex of the body text, under the same prefix.
  */
 export async function buildKvKey(endpoint, cacheVersion = DEFAULT_CACHE_VERSION) {
   const bodyHash = await hashString(JSON.stringify(endpoint.body));
   const pathClean = endpoint.path.replace(/\//g, "_").replace(/^_/, "");
   return `prewarm:${cacheVersion}:${pathClean}:${bodyHash}`;
+}
+
+/**
+ * Build a deterministic KV key for a unary Connect binary (`application/proto`)
+ * endpoint. Matches buildKvCacheKey in worker.js (`prewarm:<ver>:proto:...`).
+ */
+export async function buildProtoKvKey(endpoint, cacheVersion = DEFAULT_CACHE_VERSION) {
+  const bodyHash = await hashBytes(encodeProtoPayload(endpoint));
+  const pathClean = endpoint.path.replace(/\//g, "_").replace(/^_/, "");
+  return `prewarm:${cacheVersion}:proto:${pathClean}:${bodyHash}`;
 }
 
 async function getCacheVersion(kv) {
@@ -290,8 +413,11 @@ async function getCacheVersion(kv) {
  * SHA-256 hex digest of a string. Must match hashString in worker.js.
  */
 async function hashString(text) {
-  const data = new TextEncoder().encode(text);
-  const hash = await crypto.subtle.digest("SHA-256", data);
+  return hashBytes(new TextEncoder().encode(text));
+}
+
+async function hashBytes(bytes) {
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(hash))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");

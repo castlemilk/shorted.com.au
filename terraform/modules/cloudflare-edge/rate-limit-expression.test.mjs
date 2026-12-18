@@ -292,8 +292,19 @@ test("only anonymous public HTML navigations override the general bypass", () =>
   const responsePath = mainTf.split("public_document_path = trimspace(<<-EXPR")[1].split("EXPR")[0];
   assert.doesNotMatch(responsePath, /\bssl\b|raw\.http/);
   assert.ok(responsePath.includes('http.host eq "shorted.com.au"'));
+  for (const encodedTraversal of ['"%2e"', '"%2f"', '"%5c"', '"%00"']) {
+    assert.ok(responsePath.includes(encodedTraversal), encodedTraversal);
+    assert.ok(request.includes(encodedTraversal), encodedTraversal);
+  }
+  // Encoded colons (e.g. /ownership/funds/asx%3A*) must not be blanket-blocked.
+  assert.doesNotMatch(responsePath, /contains "%"/);
+  assert.doesNotMatch(request, /contains "%"/);
   for (const excluded of ['"/api/"', '"/_next/"', '"/admin"', '"/dashboards"', '"/strategies/my"', '"/opengraph-image"']) {
     assert.ok(responsePath.includes(excluded), excluded);
+  }
+  const publicMapDocs = mainTf.split("public_map_documents = toset([")[1].split("])")[0];
+  for (const hub of ['"ownership/connections"', '"ownership/notices"', '"calculators"', '"strategies/short-backtest"', '"top"']) {
+    assert.ok(publicMapDocs.includes(hub), hub);
   }
   for (const fragment of ["ssl and", 'raw.http.request.uri.path', 'http.request.method eq "GET"', 'http.request.uri.query eq ""',
     'http.cookie eq ""', 'len(http.request.headers.names) le 40', 'contains "text/html"',
