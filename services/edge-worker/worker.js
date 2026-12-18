@@ -654,7 +654,12 @@ const worker = {
       }
       const ttl = resolveShortsTtl(path, defaults);
       const cacheVersion = await getCacheVersion(env);
-      const cacheBody = await readCacheBody(request);
+      let cacheBody;
+      try {
+        cacheBody = await readCacheBody(request);
+      } catch (_) {
+        return withEdgeAnalytics(request, env, clientClosedResponse(), "shorts", 0, started);
+      }
       const mediaFormat = rpcMediaFormat(request) || "json";
       const hotKey = mediaFormat === "json"
         ? `${cacheVersion}:${path}:${cacheBody.hash}`
@@ -4186,21 +4191,59 @@ async function handleCachedRequest(request, url, env, ctx, origin, cacheTtl, cac
   } catch {
     // If caching fails, fall through to origin
     const originUrl = buildOriginUrl(origin, url);
-    const retryBody = cacheBody?.bytes ?? await request.clone().arrayBuffer();
-    return fetchOrigin(
-      env,
-      request,
-      originUrl,
-      {
-        method: request.method,
-        headers: filterRequestHeaders(request.headers),
-        body: retryBody.slice(0),
-      },
-      // retried: this is the second attempt at the same origin for one client
-      // request, so two events for one cf_ray means both attempts failed.
-      { originBase: origin, path, retried: true, ctx }
-    );
+    let retryBody;
+    try {
+      retryBody = cacheBody?.bytes ?? await request.clone().arrayBuffer();
+    } catch (_) {
+      return clientClosedResponse();
+    }
+    try {
+      return await fetchOrigin(
+        env,
+        request,
+        originUrl,
+        {
+          method: request.method,
+          headers: filterRequestHeaders(request.headers),
+          body: retryBody.slice(0),
+        },
+        // retried: this is the second attempt at the same origin for one client
+        // request, so two events for one cf_ray means both attempts failed.
+        { originBase: origin, path, retried: true, ctx }
+      );
+    } catch (retryErr) {
+      return originErrorResponse(retryErr, path);
+    }
   }
+}
+
+function clientClosedResponse() {
+  const resp = new Response(null, { status: 499 });
+  stampEdgeHeaders(resp, "BYPASS");
+  resp.headers.set("Cache-Control", "no-store");
+  return resp;
+}
+
+function originErrorResponse(err, path = "") {
+  const errClass = classifyFetchError(err);
+  const status = errClass === "timeout" ? 504 : 502;
+  const code = status === 504 ? "deadline_exceeded" : "unavailable";
+  const message = status === 504
+    ? "Upstream origin timed out."
+    : "Upstream origin is temporarily unavailable.";
+  const isApi = isConnectRpcPath(path) || path.startsWith("/api/") || path.startsWith("/mcp");
+  const resp = isApi
+    ? new Response(JSON.stringify({ code, message }), {
+        status,
+        headers: { "Content-Type": "application/json" },
+      })
+    : new Response(message, {
+        status,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      });
+  stampEdgeHeaders(resp, "BYPASS");
+  resp.headers.set("Cache-Control", "no-store");
+  return resp;
 }
 
 function safeWaitUntil(ctx, task) {
@@ -4288,10 +4331,16 @@ async function proxyWithHeaders(request, origin, cacheStatus, env = {}, ctx = nu
   const reqUrl = new URL(request.url);
   const originUrl = buildOriginUrl(origin, reqUrl);
   const path = reqUrl.pathname;
-  const requestBody = request.method !== "GET" && request.method !== "HEAD"
-    ? await request.clone().arrayBuffer()
-    : undefined;
-  const freshBody = () => requestBody ? requestBody.slice(0) : undefined;
+  let requestBody;
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    try {
+      requestBody = await request.clone().arrayBuffer();
+    } catch (_) {
+      return clientClosedResponse();
+    }
+  }
+  const freshBody = () => requestBody !== undefined ? requestBody.slice(0) : undefined;
+  const vkeManaged = resolveOriginName(env, origin) === "shorts" && isShortsVkePrimaryConfigured(env);
 
   try {
     const resp = await fetchOrigin(
@@ -4308,7 +4357,14 @@ async function proxyWithHeaders(request, origin, cacheStatus, env = {}, ctx = nu
     const clientResp = new Response(resp.body, resp);
     stampEdgeHeaders(clientResp, cacheStatus);
     return clientResp;
-  } catch {
+  } catch (err) {
+    // When VKE primary failover is active, fetchShortsWithVkeFailover has
+    // already either failed over idempotent reads to Cloud Run or refused to
+    // retry an ambiguous mutation timeout. Never double-submit or crash with
+    // an unhandled Worker exception.
+    if (vkeManaged) {
+      return originErrorResponse(err, path);
+    }
     return fetchOrigin(
       env,
       request,
@@ -4330,14 +4386,12 @@ async function proxyWithHeaders(request, origin, cacheStatus, env = {}, ctx = nu
  *   request.ip (which reads CF-Connecting-IP on Vercel) to identify clients.
  * - No edge caching: Vercel handles HTML/asset caching at its CDN layer.
  * - Cloudflare DDoS + WAF protect all frontend traffic at the proxy layer.
+ * - Streams non-GET/HEAD bodies directly without buffering or retrying mutations.
  */
 async function proxyFrontend(request, env, frontendOrigin) {
   const reqUrl = new URL(request.url);
   const originUrl = buildOriginUrl(frontendOrigin, reqUrl);
-  const requestBody = request.method !== "GET" && request.method !== "HEAD"
-    ? await request.clone().arrayBuffer()
-    : undefined;
-  const freshBody = () => requestBody ? requestBody.slice(0) : undefined;
+  const isSafeRetry = request.method === "GET" || request.method === "HEAD";
 
   // Build headers for Vercel — forward the real client IP
   const headers = new Headers();
@@ -4366,7 +4420,12 @@ async function proxyFrontend(request, env, frontendOrigin) {
       env,
       request,
       originUrl,
-      { method: request.method, headers, body: freshBody() },
+      {
+        method: request.method,
+        headers,
+        body: isSafeRetry ? undefined : request.body,
+        ...(!isSafeRetry && request.body ? { duplex: "half" } : {}),
+      },
       meta
     );
 
@@ -4375,14 +4434,21 @@ async function proxyFrontend(request, env, frontendOrigin) {
     clientResp.headers.set("X-Shorted-Edge", "cloudflare");
     clientResp.headers.set("X-Shorted-Cache", "BYPASS");
     return clientResp;
-  } catch {
-    return fetchOrigin(
-      env,
-      request,
-      originUrl,
-      { method: request.method, headers, body: freshBody() },
-      { ...meta, retried: true }
-    );
+  } catch (err) {
+    if (!isSafeRetry) {
+      return originErrorResponse(err, reqUrl.pathname);
+    }
+    try {
+      return await fetchOrigin(
+        env,
+        request,
+        originUrl,
+        { method: request.method, headers },
+        { ...meta, retried: true }
+      );
+    } catch (retryErr) {
+      return originErrorResponse(retryErr, reqUrl.pathname);
+    }
   }
 }
 
