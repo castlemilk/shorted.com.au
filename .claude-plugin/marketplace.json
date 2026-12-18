@@ -1,0 +1,18 @@
+{
+  "name": "shorted",
+  "owner": {
+    "name": "Shorted",
+    "url": "https://shorted.com.au"
+  },
+  "metadata": {
+    "description": "Shorted for Claude: Australian short-interest, market, housing and economic data."
+  },
+  "plugins": [
+    {
+      "name": "shorted",
+      "source": "./plugins/claude",
+      "description": "Explore ASX short positions, stock history and fundamentals, Australian housing and economic series, and politicians' interest registers with Shorted's read-only data.",
+      "category": "finance"
+    }
+  ]
+}
