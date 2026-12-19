@@ -311,12 +311,19 @@ func runETF(ctx context.Context, st *pgStore, client *http.Client, cfg config) (
 		log.Printf("ownership etf: %v", err)
 		return []string{"etf"}, 1
 	}
+	// ISIN/SEDOL pairs stated by earlier files, for the Global X layout that
+	// states no ticker.
+	ids, err := st.Identifiers(ctx)
+	if err != nil {
+		log.Printf("ownership etf: loading identifiers: %v", err)
+		return []string{"etf"}, 1
+	}
 	var failed []string
 	for _, src := range etfSources {
 		if ctx.Err() != nil {
 			return append(failed, "etf:"+src.Code), len(etfSources)
 		}
-		snap, err := fetchETF(ctx, client, src, codes)
+		snap, err := fetchETF(ctx, client, src, codes, ids)
 		if err == nil && len(snap.Holdings) == 0 {
 			err = fmt.Errorf("no ASX holdings among %d rows", snap.RowsTotal)
 		}

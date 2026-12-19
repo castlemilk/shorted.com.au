@@ -14,7 +14,9 @@ func BenchmarkETFReaders(b *testing.B) {
 	}{
 		{"Betashares", "betashares_a200.csv", parseBetashares},
 		{"SPDR", "spdr_stw.xlsx", parseSPDRXLSX},
-		{"GlobalX", "globalx_zyau.xlsx", parseGlobalXXLSX},
+		{"GlobalX", "globalx_zyau.xlsx", func(src etfSource, body []byte, codes codeSet) (snapshot, error) {
+			return parseGlobalXXLSX(src, body, codes, nil)
+		}},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			data, err := os.ReadFile("testdata/holdings/" + tc.file)

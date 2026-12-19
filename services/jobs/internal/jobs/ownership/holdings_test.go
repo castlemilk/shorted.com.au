@@ -503,7 +503,7 @@ func TestParseBetasharesYMAX(t *testing.T) {
 
 func TestParseGlobalXZYAU(t *testing.T) {
 	src := globalx("ZYAU", "Global X S&P/ASX 200 High Dividend ETF")
-	snap, err := parseGlobalXXLSX(src, readFixture(t, "globalx_zyau.xlsx"), codesFor("ANZ", "NAB", "WBC"))
+	snap, err := parseGlobalXXLSX(src, readFixture(t, "globalx_zyau.xlsx"), codesFor("ANZ", "NAB", "WBC"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -527,7 +527,7 @@ func TestParseGlobalXZYAU(t *testing.T) {
 
 func TestParseGlobalXTrimmedAYLD(t *testing.T) {
 	src := globalx("AYLD", "Global X S&P/ASX 200 Covered Call Complex ETF")
-	snap, err := parseGlobalXXLSX(src, readFixture(t, "globalx_ayld_trimmed.xlsx"), codesFor("BHP", "CBA"))
+	snap, err := parseGlobalXXLSX(src, readFixture(t, "globalx_ayld_trimmed.xlsx"), codesFor("BHP", "CBA"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -551,7 +551,7 @@ func TestParseGlobalXRejectsNonAUDBase(t *testing.T) {
 		{"#", "Component Name", "ISIN", "SEDOL", "Bloomberg Ticker", "Number of Shares", "Local CCY", "Local CCY Price", "Market Value (Base CCY)", "Weight", "Sector", "Country"},
 		{1, "BHP GROUP LTD", "AU000000BHP4", "6144690", "BHP AT Equity", 100, "AUD", 55.56, 5556, 0.1, "Materials", "Australia"},
 	}
-	if _, err := parseGlobalXXLSX(globalx("TST", "Test"), workbookOf(t, rows), testCodes); err == nil {
+	if _, err := parseGlobalXXLSX(globalx("TST", "Test"), workbookOf(t, rows), testCodes, nil); err == nil {
 		t.Error("a workbook in USD was accepted; its values would not be AUD")
 	}
 }
@@ -649,7 +649,7 @@ func TestFetchETFISharesWithoutDateFailsClosed(t *testing.T) {
 	defer srv.Close()
 	src := etfSource{Code: "IHD", Name: "IHD", Institution: "blackrock", Format: "ishares",
 		URL: srv.URL + "/ajax?tab=all&fileType=json", DateURL: srv.URL + "/ajax?fileType=csv"}
-	if snap, err := fetchETF(context.Background(), srv.Client(), src, codesFor("ANZ", "NAB")); err == nil {
+	if snap, err := fetchETF(context.Background(), srv.Client(), src, codesFor("ANZ", "NAB"), nil); err == nil {
 		t.Errorf("an undated iShares fund was read: as at %q", snap.AsAt)
 	}
 }
@@ -669,7 +669,7 @@ func TestFetchETFISharesStatedDate(t *testing.T) {
 	defer srv.Close()
 	src := etfSource{Code: "IHD", Name: "IHD", Institution: "blackrock", Format: "ishares",
 		URL: srv.URL + "/ajax?tab=all&fileType=json", DateURL: srv.URL + "/ajax?fileType=csv"}
-	snap, err := fetchETF(context.Background(), srv.Client(), src, codesFor("ANZ", "NAB"))
+	snap, err := fetchETF(context.Background(), srv.Client(), src, codesFor("ANZ", "NAB"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -691,7 +691,7 @@ func TestParseGlobalXRejectsPercentWeights(t *testing.T) {
 		{"#", "Component Name", "ISIN", "SEDOL", "Bloomberg Ticker", "Number of Shares", "Local CCY", "Local CCY Price", "Market Value (Base CCY)", "Weight", "Sector", "Country"},
 		{1, "BHP GROUP LTD", "AU000000BHP4", "6144690", "BHP AT Equity", 100, "AUD", 55.56, 5556, 11.1, "Materials", "Australia"},
 	}
-	if _, err := parseGlobalXXLSX(globalx("TST", "Test"), workbookOf(t, rows), testCodes); err == nil {
+	if _, err := parseGlobalXXLSX(globalx("TST", "Test"), workbookOf(t, rows), testCodes, nil); err == nil {
 		t.Error("a percent-scale workbook was accepted")
 	}
 }
@@ -734,7 +734,7 @@ func workbookOfSheets(t *testing.T, sheets []string, rows [][][]any) []byte {
 func TestParseGlobalXFindsTableBehindCoverSheet(t *testing.T) {
 	cover := [][]any{{"Important information"}, {"This file is provided for information only."}}
 	body := workbookOfSheets(t, []string{"Disclaimer", "Holdings"}, [][][]any{cover, globalXRows("Bloomberg Ticker")})
-	snap, err := parseGlobalXXLSX(globalx("TST", "Test"), body, codesFor("BHP"))
+	snap, err := parseGlobalXXLSX(globalx("TST", "Test"), body, codesFor("BHP"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -745,7 +745,7 @@ func TestParseGlobalXFindsTableBehindCoverSheet(t *testing.T) {
 
 func TestParseGlobalXHeaderWhitespace(t *testing.T) {
 	for _, h := range []string{"Bloomberg\u00a0Ticker", "Bloomberg\nTicker", " BLOOMBERG  TICKER "} {
-		snap, err := parseGlobalXXLSX(globalx("TST", "Test"), workbookOf(t, globalXRows(h)), codesFor("BHP"))
+		snap, err := parseGlobalXXLSX(globalx("TST", "Test"), workbookOf(t, globalXRows(h)), codesFor("BHP"), nil)
 		if err != nil {
 			t.Fatalf("%q: %v", h, err)
 		}
@@ -756,14 +756,112 @@ func TestParseGlobalXHeaderWhitespace(t *testing.T) {
 }
 
 func TestParseGlobalXMissingHeaderSaysWhatItSaw(t *testing.T) {
-	rows := globalXRows("Ticker Code")
-	_, err := parseGlobalXXLSX(globalx("TST", "Test"), workbookOf(t, rows), codesFor("BHP"))
-	if err == nil {
-		t.Fatal("a workbook with no Bloomberg Ticker column was accepted")
+	rows := [][]any{
+		{"Fund Name", "Test Fund"},
+		{"Trade Date", "20261216"},
+		{"#", "Component Name", "Ticker Code", "Number of Shares", "Weight"},
+		{1, "BHP GROUP LTD", "BHP", 100, 0.1},
 	}
-	for _, want := range []string{"no Bloomberg Ticker column", "Sheet1", `"Ticker Code"`, `"Trade Date"`} {
+	_, err := parseGlobalXXLSX(globalx("TST", "Test"), workbookOf(t, rows), codesFor("BHP"), nil)
+	if err == nil {
+		t.Fatal("a workbook with no holdings table header was accepted")
+	}
+	for _, want := range []string{"no holdings table", "Sheet1", `"Ticker Code"`, `"Trade Date"`} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q lacks %s", err, want)
+		}
+	}
+}
+
+// globalXISINRows is the layout Global X switched to on 17 Dec 2026: the bare
+// table, with no ticker, trade date or base currency, then a disclaimer.
+func globalXISINRows() [][]any {
+	return [][]any{
+		{"Component Name", "ISIN", "SEDOL", "Number of Shares", "Local CCY", "Local CCY Price", "Market Value (Base CCY)", "Weight", "Sector", "Country"},
+		{"BHP GROUP LTD", "AU000000BHP4", "6144690", 51217, "AUD", 56.33, 2885054, 0.110822766185919, "Materials", "AUSTRALIA"},
+		{"COMMONWEALTH BANK OF AUSTRAL", "AU000000CBA7", "6215035", 16817, "AUD", 154.43, 2597049, 0.09975973668490416, "Financials", "AUSTRALIA"},
+		{"WOODSIDE ENERGY GROUP LTD", "AU0000224040", "BMGT167", 259476, "AUD", 31.5, 8173494, 0.08343951342047168, "Energy", "AUSTRALIA"},
+		{"BRAMBLES LTD", "AU000000BXB1", "B1FJ0C0", 11539, "AUD", 23.42, 270243, 0.03997981276677123, "Industrials", "AUSTRALIA"},
+		{"SPI 200 FUTURES DEC26", "", "", 3, "AUD", 8700, 0, 0.001, "", ""},
+		{},
+		{"Global X Management (AUS) Limited ACN 150 433 828"},
+	}
+}
+
+func TestParseGlobalXISINLayout(t *testing.T) {
+	src := globalx("A300", "Global X Australia 300 ETF")
+	src.URL = "https://files.globalxetfs.com.au/GXAU_A300_FULL_PCF_20261217.xlsx"
+	codes := codeSet{
+		"BHP": {Code: "BHP", Name: "BHP Group Limited"},
+		"CBA": {Code: "CBA", Name: "Commonwealth Bank of Australia"},
+		"WDS": {Code: "WDS", Name: "Woodside Energy Group Ltd"},
+	}
+	// CBA is known by its ISIN from another issuer's file and Woodside by its
+	// SEDOL; BHP's AU ISIN carries its code and its name is BHP's. Brambles is
+	// not a listed code here and the future has no identifier, so both are
+	// skipped.
+	ids := map[string]identifier{
+		"AU000000CBA7": {Kind: "isin", Code: "CBA"},
+		"BMGT167":      {Kind: "sedol", Code: "WDS"},
+	}
+	snap, err := parseGlobalXXLSX(src, workbookOfSheets(t, []string{"Sheet"}, [][][]any{globalXISINRows()}), codes, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.AsAt != "2026-12-17" || snap.RowsTotal != 5 || len(snap.Holdings) != 3 || snap.Skipped != 2 {
+		t.Fatalf("as at %q rows %d holdings %d skipped %d", snap.AsAt, snap.RowsTotal, len(snap.Holdings), snap.Skipped)
+	}
+	checkCounts(t, snap)
+	bhp := holdingFor(t, snap, "BHP")
+	if bhp.Match != "isin" || !near(*bhp.Units, 51217) || !near(*bhp.Value, 2885054) || !near(*bhp.Weight, 11.0822766185919) {
+		t.Errorf("BHP %s %v %v %v", bhp.Match, *bhp.Units, *bhp.Value, *bhp.Weight)
+	}
+	if cba := holdingFor(t, snap, "CBA"); cba.Match != "isin" {
+		t.Errorf("CBA matched by %s", cba.Match)
+	}
+	if wds := holdingFor(t, snap, "WDS"); wds.Match != "sedol" {
+		t.Errorf("WDS matched by %s", wds.Match)
+	}
+	if len(snap.Identifiers) != 0 {
+		t.Errorf("identifiers %+v from a file that states no ticker", snap.Identifiers)
+	}
+}
+
+func TestParseGlobalXISINLayoutNeedsAFileDate(t *testing.T) {
+	src := globalx("A300", "Global X Australia 300 ETF")
+	src.URL = "https://files.globalxetfs.com.au/holdings.xlsx"
+	snap, err := parseGlobalXXLSX(src, workbookOf(t, globalXISINRows()), codesFor("BHP"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.AsAt != "" {
+		t.Errorf("as at %q from a file name with no date", snap.AsAt)
+	}
+}
+
+func TestParseGlobalXISINLayoutRefusesNonAUDValues(t *testing.T) {
+	rows := globalXISINRows()
+	rows[1][4] = "USD"
+	src := globalx("A300", "Global X Australia 300 ETF")
+	src.URL = "https://files.globalxetfs.com.au/GXAU_A300_FULL_PCF_20261217.xlsx"
+	if _, err := parseGlobalXXLSX(src, workbookOf(t, rows), codesFor("BHP"), nil); err == nil {
+		t.Error("a holding priced in USD was accepted from a workbook with no base currency")
+	}
+	rows = globalXISINRows()
+	rows[1][6] = 1885054 // not 51217 shares at 56.33
+	if _, err := parseGlobalXXLSX(src, workbookOf(t, rows), codesFor("BHP"), nil); err == nil {
+		t.Error("a market value that is not shares at price was accepted with no base currency")
+	}
+}
+
+func TestGlobalXFileDate(t *testing.T) {
+	for url, want := range map[string]string{
+		"https://files.globalxetfs.com.au/GXAU_A300_FULL_PCF_20261217.xlsx": "2026-12-17",
+		"https://files.globalxetfs.com.au/GXAU_A300_FULL_PCF.xlsx":          "",
+		"": "",
+	} {
+		if got := globalXFileDate(url); got != want {
+			t.Errorf("%q: %q, want %q", url, got, want)
 		}
 	}
 }
