@@ -515,15 +515,30 @@ func nonEmptyCells(row []string) int {
 	return n
 }
 
-// parseGlobalXXLSX reads a Global X full holdings (PCF) workbook: a header
-// block (Fund Name, Trade Date as YYYYMMDD, Base CCY), then one table with a
-// Bloomberg Ticker ("BHP AT Equity"), Number of Shares, Market Value (Base CCY)
-// and Weight. The weight is a decimal fraction (0.1112 is 11.12%), so it is
+// parseGlobalXXLSX reads a Global X full holdings (PCF) workbook. Two layouts
+// are known.
+//
+// The first has a header block (Fund Name, Trade Date as YYYYMMDD, Base CCY),
+// then one table with a Bloomberg Ticker ("BHP AT Equity"), Number of Shares,
+// Market Value (Base CCY) and Weight.
+//
+// The second (from 17 Dec 2026) is the bare table on one sheet: Component
+// Name, ISIN, SEDOL, Number of Shares, Local CCY, Local CCY Price, Market
+// Value (Base CCY), Weight, Sector and Country, with no ticker, no trade date
+// and no base currency. A row is matched by its ISIN or SEDOL against the
+// identifiers other issuers' files state (ids), or by an AU ISIN whose code is
+// the row's company, as the super fund files are. The as-at date is the date
+// in the workbook's own file name, and a holding counts only where its local
+// currency is AUD and its market value is its shares at its local price, so
+// an unstated base currency cannot be other than AUD.
+//
+// In both, the weight is a decimal fraction (0.1112 is 11.12%), so it is
 // multiplied by 100 here. The Sector column is not read: the issuer's own
 // tagging is unreliable (NAB is tagged Energy in one fund).
-func parseGlobalXXLSX(src etfSource, body []byte, codes codeSet) (snapshot, error) {
+func parseGlobalXXLSX(src etfSource, body []byte, codes codeSet, ids map[string]identifier) (snapshot, error) {
 	snap := newETFSnapshot(src)
 	var col map[string]int
+	byTicker := false
 	colSheet := ""
 	baseCCY := ""
 	var seen headerTrail
@@ -546,9 +561,13 @@ func parseGlobalXXLSX(src etfSource, body []byte, codes codeSet) (snapshot, erro
 					baseCCY = strings.TrimSpace(row[1])
 				}
 			}
-			if h := headerColumns(row); hasColumn(h, "bloomberg ticker") {
-				col = h
-				colSheet = sr.sheet
+			h := headerColumns(row)
+			switch {
+			case hasColumn(h, "bloomberg ticker"):
+				col, byTicker, colSheet = h, true, sr.sheet
+			case hasColumn(h, "component name") && (hasColumn(h, "isin") || hasColumn(h, "sedol")) &&
+				hasColumn(h, "number of shares") && hasColumn(h, "market value (base ccy)"):
+				col, colSheet = h, sr.sheet
 			}
 			continue
 		}
@@ -558,21 +577,42 @@ func parseGlobalXXLSX(src etfSource, body []byte, codes codeSet) (snapshot, erro
 			}
 			return ""
 		}
-		bbg := cell("bloomberg ticker")
-		if bbg == "" {
-			continue
+		var code, match, label string
+		var ok bool
+		if byTicker {
+			label = cell("bloomberg ticker")
+			if label == "" {
+				continue
+			}
+		} else {
+			label = cell("component name")
+			if label == "" || (cell("isin") == "" && cell("sedol") == "" && cell("number of shares") == "") {
+				// A blank line or the disclaimer under the table.
+				continue
+			}
 		}
 		snap.RowsTotal++
 		raw := numPtr(cell("weight"))
 		if raw != nil && math.Abs(*raw) > 1 {
 			// A decimal weight cannot pass 100%. A workbook in percent would be
 			// stored 100 times too large, so the whole file is refused.
-			return snapshot{}, fmt.Errorf("weight %v on %s is over 1: the workbook's weights are not decimals", *raw, bbg)
+			return snapshot{}, fmt.Errorf("weight %v on %s is over 1: the workbook's weights are not decimals", *raw, label)
 		}
-		code, ok := globalXEquityCode(bbg, codes)
+		if byTicker {
+			code, ok = globalXEquityCode(label, codes)
+			match = "ticker"
+		} else {
+			code, match, ok = globalXIdentifierCode(cell("isin"), cell("sedol"), label, codes, ids)
+		}
 		if !ok {
 			snap.Skipped++
 			continue
+		}
+		units, value := numPtr(cell("number of shares")), numPtr(cell("market value (base ccy)"))
+		if !byTicker && baseCCY == "" {
+			if err := checkAUDValue(label, cell("local ccy"), units, numPtr(cell("local ccy price")), value); err != nil {
+				return snapshot{}, err
+			}
 		}
 		var weight *float64
 		if raw != nil {
@@ -580,8 +620,12 @@ func parseGlobalXXLSX(src etfSource, body []byte, codes codeSet) (snapshot, erro
 			weight = &pct
 		}
 		snap.Holdings = append(snap.Holdings, holding{Code: code, Name: cell("component name"),
-			Units: numPtr(cell("number of shares")), Value: numPtr(cell("market value (base ccy)")),
-			Weight: weight, Match: "ticker"})
+			Units: units, Value: value, Weight: weight, Match: match})
+		if !byTicker {
+			// The identifiers here were read from ids or the ISIN itself;
+			// this file states no ticker to pair them with.
+			continue
+		}
 		if isin := strings.ToUpper(cell("isin")); isinRe.MatchString(isin) {
 			snap.Identifiers[isin] = identifier{Kind: "isin", Code: code}
 		}
@@ -593,9 +637,59 @@ func parseGlobalXXLSX(src etfSource, body []byte, codes codeSet) (snapshot, erro
 		return snapshot{}, fmt.Errorf("base currency %s, not AUD: the values would not be AUD", baseCCY)
 	}
 	if col == nil {
-		return snapshot{}, fmt.Errorf("no Bloomberg Ticker column in the workbook (%s)", seen.String())
+		return snapshot{}, fmt.Errorf("no holdings table (a Bloomberg Ticker, or a Component Name with ISIN or SEDOL) in the workbook (%s)", seen.String())
+	}
+	if snap.AsAt == "" && !byTicker {
+		snap.AsAt = globalXFileDate(src.URL)
 	}
 	return snap, nil
+}
+
+// globalXIdentifierCode maps a row of the ISIN layout to an ASX code: by its
+// ISIN, then its SEDOL, as matchSecurity maps a super fund's row.
+func globalXIdentifierCode(isin, sedol, name string, codes codeSet, ids map[string]identifier) (string, string, bool) {
+	if id := strings.ToUpper(isin); isinRe.MatchString(id) {
+		if code, how, ok := matchSecurity(id, name, codes, ids); ok {
+			return code, how, true
+		}
+	}
+	if id := strings.ToUpper(sedol); sedolRe.MatchString(id) {
+		if ident, ok := ids[id]; ok {
+			if _, listed := codes[ident.Code]; listed {
+				return ident.Code, ident.Kind, true
+			}
+		}
+	}
+	return "", "", false
+}
+
+// checkAUDValue refuses a workbook that states no base currency unless the
+// holding is priced in AUD and its market value is its shares at that price
+// (within 1%), so the value stored is AUD.
+func checkAUDValue(name, localCCY string, units, price, value *float64) error {
+	if !strings.EqualFold(localCCY, "AUD") {
+		return fmt.Errorf("%s is priced in %q and the workbook states no base currency: the values may not be AUD", name, localCCY)
+	}
+	if units == nil || price == nil || value == nil {
+		return nil
+	}
+	want := *units * *price
+	if want != 0 && math.Abs(*value-want) > 0.01*math.Abs(want) {
+		return fmt.Errorf("%s: market value %v is not its %v shares at %v AUD, and the workbook states no base currency", name, *value, *units, *price)
+	}
+	return nil
+}
+
+var globalXFileDateRe = regexp.MustCompile(`_FULL_PCF_(\d{8})\.xlsx$`)
+
+// globalXFileDate is the date in the workbook's file name
+// (GXAU_A300_FULL_PCF_20261217.xlsx), as YYYY-MM-DD, or "".
+func globalXFileDate(url string) string {
+	m := globalXFileDateRe.FindStringSubmatch(url)
+	if m == nil {
+		return ""
+	}
+	return parseYYYYMMDD(m[1])
 }
 
 // headerColumns maps a row's cells, lower-cased with runs of whitespace
@@ -805,7 +899,7 @@ var (
 // fetchETF downloads and parses one ETF's holdings, and logs what it read:
 // the as-at date, the rows, the ASX holdings and the rows skipped. A fund
 // whose file states no as-at date is an error, never stored undated.
-func fetchETF(ctx context.Context, client *http.Client, src etfSource, codes codeSet) (snapshot, error) {
+func fetchETF(ctx context.Context, client *http.Client, src etfSource, codes codeSet, ids map[string]identifier) (snapshot, error) {
 	if err := pauseETF(ctx); err != nil {
 		return snapshot{}, err
 	}
@@ -843,7 +937,7 @@ func fetchETF(ctx context.Context, client *http.Client, src etfSource, codes cod
 	case "betashares":
 		snap, err = parseBetashares(src, body, codes)
 	case "globalx":
-		snap, err = parseGlobalXXLSX(src, body, codes)
+		snap, err = parseGlobalXXLSX(src, body, codes, ids)
 	default:
 		err = fmt.Errorf("unknown format %q", src.Format)
 	}
