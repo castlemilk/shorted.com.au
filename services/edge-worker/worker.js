@@ -4020,7 +4020,7 @@ export function resolveShortsTtl(path, defaults) {
   ) {
     return defaults.cacheTtlTopShorts; // daily ASIC, strategy, screener & filing fundamentals data
   }
-  if (/\/(GetOwnershipOverview|ListInstitutions|GetInstitution|GetStockOwnership|ListSubstantialNotices|ListStockRegisters|GetOwnershipMap|GetOwnershipFlows|GetOwnershipActivity|ListFundPositionChanges|GetStockFundSeries|ListFunds|GetFundPortfolio|CompareFundSnapshots|ListStockPoliticians|ListPoliticianStocks|ListDistinctiveHoldings|GetPoliticianExplorerProfile)$/.test(path)) {
+  if (/\/(GetOwnershipOverview|ListInstitutions|GetInstitution|GetStockOwnership|ListSubstantialNotices|ListStockRegisters|GetOwnershipMap|GetOwnershipFlows|GetOwnershipActivity|ListFundPositionChanges|GetStockFundSeries|ListFunds|GetFundPortfolio|CompareFundSnapshots|ListStockPoliticians|ListPoliticianStocks|ListDistinctiveHoldings|GetPoliticianExplorerProfile|GetParliamentOverview|ListPoliticians|GetPolitician|GetRegisterExplorer|ListPoliticianSummaries|GetRegisterActivity|ListRegisterChanges|ListShortInterestOverlap|GetPoliticianAnalytics|GetDonationsOverview|ListTopDonors|ListPartyFunding)$/.test(path)) {
     return defaults.cacheTtlTopShorts; // ownership & parliamentary register records change daily at most
   }
   if (/GetNews|GetAnnouncement|GetMarketNews|ListMarketMoves|ListEditorialTakes|GetEditorialTake/.test(path)) {
@@ -4604,7 +4604,11 @@ const PUBLIC_READ_RPCS = {
     "GetStockFundSeries", "ListFunds", "GetFundPortfolio", "CompareFundSnapshots",
   ],
   "shorts.v1alpha1.PoliticiansService": [
-    "ListStockPoliticians", "ListPoliticianStocks", "ListDistinctiveHoldings", "GetPoliticianExplorerProfile",
+    "GetDonationsOverview", "GetParliamentOverview", "GetPolitician", "GetPoliticianAnalytics",
+    "GetPoliticianExplorerProfile", "GetRegisterActivity", "GetRegisterExplorer",
+    "ListDistinctiveHoldings", "ListPartyFunding", "ListPoliticianStocks", "ListPoliticianSummaries",
+    "ListPoliticians", "ListRegisterChanges", "ListShortInterestOverlap", "ListStockPoliticians",
+    "ListTopDonors",
   ],
   "shorts.v1alpha1.StockService": [
     "GetStock", "GetStockDetails", "GetStockData", "GetStockPrices",
@@ -4638,6 +4642,8 @@ const KV_CACHEABLE_METHODS = new Set([
   "GetStockOwnership", "GetFundPortfolio", "CompareFundSnapshots", "ListSubstantialNotices",
   "ListStockRegisters", "GetOwnershipOverview", "GetOwnershipMap",
   "ListDistinctiveHoldings", "GetPoliticianExplorerProfile",
+  "GetParliamentOverview", "ListPoliticians", "GetPolitician", "GetRegisterExplorer",
+  "ListPoliticianSummaries", "GetRegisterActivity", "GetDonationsOverview", "ListTopDonors", "ListPartyFunding",
   "GetStockStrategyFit", "GetStrategyPicks", "ListStrategies",
   "ScreenStocks", "GetEconomicSeries", "ListEconomicSeries", "ListStateCompanies",
   "GetNews", "GetAnnouncement", "GetMarketNews", "ListEditorialTakes", "GetEditorialTake",

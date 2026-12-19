@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { siteConfig } from "~/@/config/site";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { AustralianInvestorDirectory } from "~/@/components/ownership/traders/australian-investor-directory";
+import { MarqueeInvestorSpotlight } from "~/@/components/ownership/traders/marquee-investor-spotlight";
 import {
   Breadcrumbs,
   BreadcrumbStructuredData,
@@ -94,6 +95,7 @@ export default async function AustralianInvestorsPage() {
           )}
         </header>
         {feed.status !== "complete" && <span data-isr-shell="empty" hidden />}
+        <MarqueeInvestorSpotlight />
         <AustralianInvestorDirectory feed={feed} />
       </div>
     </DashboardLayout>

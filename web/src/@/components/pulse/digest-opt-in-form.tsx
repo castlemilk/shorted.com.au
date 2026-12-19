@@ -40,6 +40,7 @@ async function subscribeDigestEmail(email: string): Promise<void> {
 export type DigestSource =
   | "pulse"
   | "digest"
+  | "alerts"
   | "calculators"
   | "templates"
   | "stock"

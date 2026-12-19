@@ -128,8 +128,11 @@ export function PremiumGate({
     return <>{children}</>;
   }
 
-  // Not signed in — step 1 of funnel: free account sign-in
+  // Not signed in — step 1 of funnel: free account sign-up / sign-in
   if (!session) {
+    const priceSnippet = annualReady
+      ? `from ${planAnnualPerMonth("premium")} billed yearly (save ${savingsPct}%)`
+      : planPricePerMonth("premium");
     return (
       <GateWrapper variant={variant} fallback={fallback}>
         <div className="flex flex-col items-center gap-3 text-center max-w-sm">
@@ -141,22 +144,30 @@ export function PremiumGate({
               Sign in for {feature}
             </p>
             <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-              Start with a free account for saved dashboards, watchlists and
-              expanded exports, or add Premium ({planPricePerMonth("premium")})
-              for {feature}.
+              Create a free account for saved watchlists, custom dashboards and
+              your weekly Portfolio Short Digest, or unlock {feature} with
+              Premium ({priceSnippet}).
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <Button size="sm" asChild>
               <Link
-                href={`/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`}
-                onClick={() => trackGateCtaClick(feature, "signin", "signin", pathname)}
+                href={`/signup?callbackUrl=${encodeURIComponent(callbackUrl)}`}
+                onClick={() => trackGateCtaClick(feature, "signin", "signup", pathname)}
               >
-                Sign In
+                Create Free Account
                 <ArrowRight className="h-3.5 w-3.5 ml-1.5" aria-hidden />
               </Link>
             </Button>
             <Button size="sm" variant="outline" asChild>
+              <Link
+                href={`/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`}
+                onClick={() => trackGateCtaClick(feature, "signin", "signin", pathname)}
+              >
+                Sign In
+              </Link>
+            </Button>
+            <Button size="sm" variant="ghost" asChild>
               <Link
                 href="/pricing"
                 onClick={() => trackGateCtaClick(feature, "signin", "pricing", pathname)}
