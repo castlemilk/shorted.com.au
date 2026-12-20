@@ -10,9 +10,11 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: Runner labels (JSON array) to run the probe on.
+        description: Cuttlefish Linux only
         required: false
-        type: string
+        type: choice
+        options: ['["self-hosted","cuttlefish","linux"]']
+        default: '["self-hosted","cuttlefish","linux"]'
 
 permissions:
   contents: read
@@ -20,8 +22,8 @@ permissions:
 
 jobs:
   push:
-    # Any rig works: the mechanism is the job's OIDC token plus docker.
-    runs-on: ${{ fromJSON(inputs.runner || '["self-hosted","cuttlefish","linux"]') }}
+    # A dispatch payload cannot redirect this OIDC job to another runner.
+    runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 15
     steps:
       - name: Checkout code
