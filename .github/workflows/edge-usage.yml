@@ -9,9 +9,7 @@ permissions:
 jobs:
   snapshot:
     if: github.ref == 'refs/heads/main'
-    runs-on:
-      group: cuttlefish-operations
-      labels: [self-hosted, cuttlefish, linux, X64, isolated]
+    runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
