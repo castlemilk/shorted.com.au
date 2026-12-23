@@ -68,8 +68,7 @@ COPY api ./api
 COPY scripts ./scripts
 COPY web ./web
 
-# More than Node's default, which a small builder's memory sets too low for two looks.
-RUN cd web && NODE_OPTIONS=--max-old-space-size=3584 npx next build
+RUN cd web && npx next build
 
 # ---- Runtime stage ----
 FROM node:26.13.1-slim AS runner

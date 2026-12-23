@@ -35,6 +35,9 @@ const buildIdentityValues = buildIdentityEnv({
   packageVersion: packageJson.version,
 });
 
+// A production build on a machine with little memory (docs/web-ui-uplift.md, "Building it").
+const LEAN_BUILD = process.env.SHORTED_LEAN_BUILD === "1";
+
 // Bundle analyzer configuration (optional - only if installed)
 // Install with: npm install --save-dev @next/bundle-analyzer
 /**@type {(config: import("next").NextConfig) => import("next").NextConfig} */
@@ -654,6 +657,12 @@ export default withBundleAnalyzer(
       // rate-limit or fallback lines, so 8 would save seconds at up to 8x the
       // concurrent API and database load.
       staticGenerationMaxConcurrency: 1,
+      // For a machine with little memory: the server and browser code compile in
+      // a process each, one after the other. See `webpack` below for the rest.
+      ...(LEAN_BUILD && {
+        webpackBuildWorker: true,
+        webpackMemoryOptimizations: true,
+      }),
       // Next 15 defaults the client router cache for dynamic pages to 0 s
       // (Next 14 used 30 s). Keep 30 s, so a Link to a dynamic page reuses one
       // fetched in the last 30 s and the browser sends the same requests as before.
@@ -678,6 +687,10 @@ export default withBundleAnalyzer(
     },
     // Optimize bundle splitting
     webpack: (config, { isServer }) => {
+      // The build cache holds every compiled module in memory, and nothing reads
+      // it when the machine starts empty each time.
+      if (LEAN_BUILD) config.cache = false;
+
       // Existing webpack config for fallbacks
       config.resolve.fallback = {
         fs: false,

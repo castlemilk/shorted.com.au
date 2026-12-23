@@ -414,10 +414,10 @@ try {
     ALLOW_E2E_AUTH: "false",
     NEXTAUTH_SECRET: randomUUID(),
     NEXT_FONT_GOOGLE_MOCKED_RESPONSES: path.join(directory, "font-fixture.cjs"),
-    // Node allows a build a quarter of the machine's memory. While the site holds
-    // two looks (docs/web-ui-uplift.md) that is too little on the smaller rigs,
-    // and `next build` ends with SIGABRT.
-    NODE_OPTIONS: `--require=${path.join(directory, "local-network-only.cjs")} --max-old-space-size=3584`,
+    // This job's machine is small. Without these the build ends with SIGABRT or
+    // SIGKILL while the site holds two looks (docs/web-ui-uplift.md).
+    SHORTED_LEAN_BUILD: "1",
+    NODE_OPTIONS: `--require=${path.join(directory, "local-network-only.cjs")} --max-old-space-size=2560`,
   };
   for (const key of [
     "SHORTS_SERVICE_ENDPOINT",
