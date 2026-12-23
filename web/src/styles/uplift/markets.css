@@ -512,7 +512,7 @@ a.sh-mk-tile:hover {
   }
 }
 
-.sh-mk-right {
+.sh-table .sh-mk-right {
   text-align: right;
 }
 .sh-mk-figures thead a {

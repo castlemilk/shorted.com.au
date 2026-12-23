@@ -662,6 +662,7 @@
     overflow-x: auto;
     margin: 0 -20px;
     padding: 0 20px 4px;
+    scroll-padding-inline: 20px;
     scroll-snap-type: x proximity;
     scrollbar-width: none;
   }
@@ -723,9 +724,15 @@
   margin-bottom: 0;
 }
 
+/* Logos in a row. Overlapped at this size, each one but the last is cut off. */
+.sh-lstack-item + .sh-lstack-item {
+  margin-left: 4px;
+}
+
 /* A stock in a table: logo, code, name. */
 .sh-stockcell {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   align-items: center;
   gap: 12px;
   min-width: 0;
@@ -787,8 +794,15 @@ a.sh-stockcell:hover b {
   .sh-table :is(th, td):last-child {
     padding-right: 14px;
   }
+  /* The buttons come after the line under the title, not between the two. */
+  .sh-phead-row {
+    display: contents;
+  }
+  .sh-phead-title {
+    flex: none;
+  }
   .sh-phead-actions {
-    flex: 1 1 100%;
+    order: 1;
   }
 }
 
@@ -798,6 +812,9 @@ a.sh-stockcell:hover b {
   font-family: var(--sh-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.sh-table .is-num .sh-spark {
+  margin-left: auto;
 }
 .sh-table .sh-sort {
   display: inline-flex;
@@ -893,5 +910,12 @@ a.sh-stockcell:hover b {
   color: var(--ink-muted);
 }
 .sh-phead-crumbs a:hover {
+  color: var(--ink);
+}
+.sh-phead-crumbs > span {
+  display: inline-flex;
+  gap: 8px;
+}
+.sh-phead-crumbs [aria-current] {
   color: var(--ink);
 }
