@@ -846,3 +846,11 @@ a.sh-stockcell:hover b {
   flex-wrap: wrap;
   gap: 12px;
 }
+.sh-phead-crumbs {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.sh-phead-crumbs a:hover {
+  color: var(--ink);
+}
