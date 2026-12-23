@@ -45,6 +45,28 @@ describe("uplift routes", () => {
     for (const other of ["/top", "/uplift", "/index", "//"]) expect(hasUpliftPage(other)).toBe(false);
   });
 
+  it("matches a stock's page and its tabs, and no picture or unknown tab beside them", () => {
+    for (const page of [
+      "/shorts/BHP",
+      "/shorts/bhp",
+      "/shorts/BHP/short-interest",
+      "/shorts/BHP/news",
+      "/shorts/BHP/community",
+      "/shorts/BHP/community/abc123",
+    ]) {
+      expect([page, hasUpliftPage(page)]).toEqual([page, true]);
+    }
+    for (const other of [
+      "/shorts",
+      "/shorts/opengraph-image-1a2b",
+      "/shorts/BHP/opengraph-image-1a2b",
+      "/shorts/BHP/nothing",
+      "/shorts/BHP/news/x",
+    ]) {
+      expect([other, hasUpliftPage(other)]).toEqual([other, false]);
+    }
+  });
+
   it("maps a public path to the internal one, and knows the internal ones", () => {
     expect(upliftPathFor("/")).toBe("/uplift");
     expect(upliftPathFor("/shorts/BHP")).toBe("/uplift/shorts/BHP");

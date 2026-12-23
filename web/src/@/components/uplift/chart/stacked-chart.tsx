@@ -466,6 +466,8 @@ interface PaneArt {
   trends: { x1: number; y1: number; x2: number; y2: number }[];
   notes: { x: number; y: number; text: string; end: boolean }[];
   threshold?: number;
+  /** The last value in the window, tagged on the axis. */
+  latest?: { x: number; y: number; text: string };
 }
 
 function layout({
@@ -604,6 +606,12 @@ function layout({
       value: (py) => Math.max(low, Math.min(high, low + ((base - py) / (base - top)) * (high - low))),
     });
 
+    const newest = points[range[1]]!;
+    drawn.latest = {
+      x: x(newest.t),
+      y: y(newest.v),
+      text: id === "price" ? newest.v.toFixed(newest.v < 2 ? 3 : 2) : percent(newest.v),
+    };
     const ticks = niceTicks(low, high, pane.height > 120 ? 4 : 3);
     const decimals = tickDecimals(ticks);
     for (const tick of ticks) {
@@ -769,7 +777,7 @@ const Drawn = memo(function Drawn({
           y2={pane.top - GAP / 2}
         />
       ))}
-      {view.art.map(({ pane, ticks, paths, bands, levels, trends, notes, threshold }) => (
+      {view.art.map(({ pane, ticks, paths, bands, levels, trends, notes, threshold, latest }) => (
         <g key={pane.top}>
           {ticks.map(({ y, text }) => (
             <g key={text}>
@@ -782,9 +790,12 @@ const Drawn = memo(function Drawn({
                   y2={y}
                 />
               )}
-              <text className="sh-chart-tick" x={edge + 8} y={y + 4}>
-                {text}
-              </text>
+              {/* Its place on the axis goes to the tag when the two would touch. */}
+              {!(latest && Math.abs(latest.y - y) < 16) && (
+                <text className="sh-chart-tick" x={edge + 8} y={y + 4}>
+                  {text}
+                </text>
+              )}
             </g>
           ))}
           {threshold !== undefined && (
@@ -829,6 +840,15 @@ const Drawn = memo(function Drawn({
               <line key={i} className="sh-sc-draw is-trend" {...trend} />
             ))}
           </g>
+          {latest && (
+            <g className={`sh-sc-latest sh-sc-latest--${pane.id}`}>
+              <circle cx={latest.x} cy={latest.y} r={3} />
+              <rect x={edge + 4} y={latest.y - 9} width={width - edge - 4} height={18} rx={4} />
+              <text x={(edge + 4 + width) / 2} y={latest.y + 4} textAnchor="middle">
+                {latest.text}
+              </text>
+            </g>
+          )}
           {notes.map((note) => (
             <text
               key={note.x}

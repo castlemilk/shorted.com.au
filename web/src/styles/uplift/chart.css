@@ -359,6 +359,23 @@
   stroke: var(--surface-raised);
   stroke-width: 3px;
 }
+.sh-sc-latest--price {
+  fill: var(--chart-2);
+}
+.sh-sc-latest--short {
+  fill: var(--chart-1);
+}
+.sh-sc-latest circle {
+  stroke: var(--surface-raised);
+  stroke-width: 2;
+}
+.sh-sc-latest text {
+  fill: var(--on-coral);
+  font: 600 11px var(--sh-mono);
+}
+html:not(.dark) .sh-sc-latest text {
+  fill: #ffffff;
+}
 .sh-sc-vol {
   fill: var(--chart-8);
   opacity: 0.5;

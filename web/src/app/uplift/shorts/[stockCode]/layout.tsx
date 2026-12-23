@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import "~/styles/uplift/chart.css";
+import "~/styles/uplift/kept.css";
 import "~/styles/uplift/stock.css";
 import { UpliftStockHeader } from "~/@/components/uplift/stock/stock-header";
 import { UpliftStockTabs } from "~/@/components/uplift/stock/stock-tabs";

@@ -82,6 +82,11 @@
   align-items: center;
   gap: 8px;
 }
+@media (max-width: 640px) {
+  .sh-map-tools > [aria-label="Change over"] {
+    order: 1;
+  }
+}
 .sh-treemap--home {
   height: 520px;
 }

@@ -9,7 +9,8 @@ import { isPlainLeftClick } from "~/@/lib/utils";
 import { cx } from "../format";
 import { useUpliftPathname } from "../use-uplift-pathname";
 
-const HEADER = 64;
+/** The floating header and the air above it, as `.sh-stocktabs` docks under it. */
+const HEADER = 72;
 const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** Tells the bar that its link is loading. The status belongs to the link, so it is read here. */
@@ -102,7 +103,7 @@ export function UpliftStockTabs({
           })}
         </div>
       </nav>
-      <div className={cx("sh-reuse", waiting && "is-waiting")} aria-busy={waiting || undefined}>
+      <div className={cx("sh-kept", waiting && "is-waiting")} aria-busy={waiting || undefined}>
         {children}
       </div>
     </>

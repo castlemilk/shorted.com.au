@@ -114,6 +114,8 @@ export function HeroSearch() {
       </label>
       <ul id={listId} role="listbox" aria-label="Stocks" className="sh-hero-matches" hidden={!showing}>
         {matches.map((match, index) => (
+          // The keyboard chooses a match from the input, which keeps the focus.
+          // eslint-disable-next-line jsx-a11y/click-events-have-key-events
           <li
             key={match.productCode}
             id={`${listId}-${index}`}

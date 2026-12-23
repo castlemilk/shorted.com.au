@@ -142,6 +142,7 @@ export function ShortList({
       <div
         ref={box}
         className={cx("sh-slist-scroll", state === "period" && "is-stale")}
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A scroll region needs focus for arrow-key scrolling.
         tabIndex={0}
         role="region"
         aria-label="Ranked list"

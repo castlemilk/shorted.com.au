@@ -58,8 +58,15 @@ week, and `?ui=reset` puts it back. Those responses are `noindex`.
 
 ## Adding a page
 
-1. Create `app/uplift/<path>/page.tsx`. It inherits the uplift header and footer. Repeat the
-   current page's `metadata` and `revalidate`; do not import from its `page.tsx`.
+1. Create `app/uplift/<path>/page.tsx`. It inherits the uplift header and footer. Two ways:
+   - **Rebuilt**, as the home page: write the page and repeat the current one's metadata.
+   - **Kept**, as the stock tabs: re-export the current page's `default` and
+     `generateMetadata`, inside `.sh-kept` (`styles/uplift/kept.css`). Nothing is lost and the
+     two can never disagree. A part that needs a new drawing asks `useUpliftLook()`, as the
+     stock chart's loader does; the part it does not draw is never downloaded.
+
+   Either way write `revalidate`, `dynamicParams` and `generateStaticParams` out in the file.
+   Next reads them from its text and does not follow a re-export.
 2. Add it to `UPLIFT_ROUTES` and its matcher to `config.matcher` in `middleware.ts`. Next reads
    that list at build time, so it cannot be derived. `routes.test.ts` fails if either is missing.
 3. Build it from `@/components/uplift/primitives.tsx` and `styles/uplift/base.css`. Every class

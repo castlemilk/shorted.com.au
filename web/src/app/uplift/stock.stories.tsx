@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
+import UpliftLayout from "./layout";
 import { SessionProvider } from "next-auth/react";
 import { expect, fireEvent, mocked, userEvent, waitFor, within } from "storybook/test";
 import { resetChartPrefsForTests } from "~/@/components/charts/chart-prefs";
@@ -11,8 +12,9 @@ import { getHistoricalData } from "~/@/lib/stock-data-service";
 import { historicalDataFixture, timeSeriesDataFixture } from "~/@/mocks/fixtures/short-data";
 import { StockSchema } from "~/gen/stocks/v1alpha1/stocks_pb";
 import "~/styles/uplift/chart.css";
+import "~/styles/uplift/kept.css";
 import "~/styles/uplift/stock.css";
-import UpliftLayout from "./layout";
+import { figures, settled } from "./_story-frame";
 
 /**
  * The uplift's stock page: header, tab bar and the stacked chart. The company is real; the
@@ -63,9 +65,11 @@ const meta = {
   decorators: [
     (Story) => (
       <SessionProvider session={null}>
-        <UpliftLayout>
-          <Story />
-        </UpliftLayout>
+        <div className={figures.variable}>
+          <UpliftLayout>
+            <Story />
+          </UpliftLayout>
+        </div>
       </SessionProvider>
     ),
   ],
@@ -78,12 +82,14 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Set before the theme provider mounts, and put back after. */
 const inDark = () => {
-  document.documentElement.classList.add("dark");
-  return () => document.documentElement.classList.remove("dark");
+  localStorage.setItem("theme", "dark");
+  return () => localStorage.removeItem("theme");
 };
 
 async function plot(canvasElement: HTMLElement): Promise<SVGSVGElement> {
+  await settled(canvasElement.ownerDocument);
   return waitFor(() => {
     const svg = canvasElement.querySelector<SVGSVGElement>(".sh-sc-svg");
     if (!svg) throw new Error("The chart is not drawn yet");
@@ -143,6 +149,15 @@ export const Measured: Story = {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Measure" }));
     await sweep(svg, 0.3, 0.6);
     await expect(within(canvasElement).getByText(/sessions,/)).toBeInTheDocument();
+  },
+};
+
+/** The chart on its own, for a phone, where the header fills the first screen. */
+export const ChartFirst: Story = {
+  beforeEach: inDark,
+  play: async ({ canvasElement }) => {
+    const svg = await plot(canvasElement);
+    svg.closest(".sh-scp")?.scrollIntoView({ block: "start" });
   },
 };
 
