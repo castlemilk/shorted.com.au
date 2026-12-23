@@ -104,7 +104,7 @@ export function UpliftFooter({ copyrightYear }: { copyrightYear: number }) {
           <Profiles label="Shorted on the web" profiles={SHORTED_PROFILES} feed />
           <p>
             Built in {siteConfig.company.city} by{" "}
-            <a href={founder.website} target="_blank" rel="noopener me" className="sh-footer-founder">
+            <a href={siteConfig.founder.website} target="_blank" rel="noopener me" className="sh-footer-founder">
               {founder.name}
             </a>
             , {founder.jobTitle.toLowerCase()}.
