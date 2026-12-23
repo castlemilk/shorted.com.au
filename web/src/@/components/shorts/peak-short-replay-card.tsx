@@ -75,11 +75,9 @@ export function PeakShortReplayCard({
           return Array.isArray(data.points) ? data.points : [];
         },
       ),
-      fetch("/api/market-data/historical", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stockCode, period: "max" }),
-      }).then(async (res) => {
+      fetch(
+        `/api/market-data/historical?stockCode=${encodeURIComponent(stockCode)}&period=max`,
+      ).then(async (res) => {
         if (!res.ok) throw new Error(`prices ${res.status}`);
         return parseHistoricalPricesResponse(await res.json());
       }),

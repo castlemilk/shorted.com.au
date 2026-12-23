@@ -468,8 +468,10 @@ resource "cloudflare_workers_route" "web_stock_reads" {
 # and edge cookies. More specific no-script routes keep subpaths off this Worker.
 locals {
   public_map_documents = toset([
+    "housing",
     "housing/act", "housing/nsw", "housing/nt", "housing/qld",
     "housing/sa", "housing/tas", "housing/vic", "housing/wa", "housing/calculators",
+    "ownership",
     "ownership/connections", "ownership/notices", "ownership/changes", "ownership/funds",
     "ownership/stocks",
     "politicians/compare", "politicians/gifts",
@@ -520,24 +522,12 @@ resource "cloudflare_workers_route" "public_traders_asx" {
   script  = cloudflare_workers_script.public_documents.id
 }
 
-# Exact root and parent-hub routes (never "/*"): share static ISR HTML across
-# returning-visitor Cloudflare edge cookies and client filter query params
-# without intercepting any child subpath.
+# Exact root route only (never "/*"): shares the static ISR homepage across
+# returning-visitor Cloudflare edge cookies and UTM query params without
+# intercepting any subpath.
 resource "cloudflare_workers_route" "public_home_document" {
   zone_id = var.cloudflare_zone_id
   pattern = "https://shorted.com.au/"
-  script  = cloudflare_workers_script.public_documents.id
-}
-
-resource "cloudflare_workers_route" "public_housing_hub" {
-  zone_id = var.cloudflare_zone_id
-  pattern = "https://shorted.com.au/housing"
-  script  = cloudflare_workers_script.public_documents.id
-}
-
-resource "cloudflare_workers_route" "public_ownership_hub" {
-  zone_id = var.cloudflare_zone_id
-  pattern = "https://shorted.com.au/ownership"
   script  = cloudflare_workers_script.public_documents.id
 }
 
@@ -1173,6 +1163,22 @@ resource "cloudflare_ruleset" "cache_rules" {
         cache       = true
         edge_ttl    = { mode = "bypass_by_default" }
         browser_ttl = { mode = "respect_origin" }
+      }
+    },
+    {
+      ref         = "cache_public_market_data_api"
+      action      = "set_cache_settings"
+      expression  = "(http.host eq \"shorted.com.au\" or http.host eq \"www.shorted.com.au\") and http.request.method in {\"GET\" \"HEAD\"} and (http.request.uri.path eq \"/api/market-data/historical\" or http.request.uri.path eq \"/api/stocks/short-series\") and not any(lower(http.request.headers.names[*])[*] eq \"authorization\")"
+      description = "Cache public read-only historical price and short-series JSON API GET responses at edge"
+      enabled     = true
+      action_parameters = {
+        cache       = true
+        edge_ttl    = { mode = "bypass_by_default" }
+        browser_ttl = { mode = "respect_origin" }
+        cache_key = {
+          cache_by_device_type  = false
+          cache_deception_armor = true
+        }
       }
     }
   ]

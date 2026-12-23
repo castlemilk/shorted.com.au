@@ -11,8 +11,9 @@ import { recordProductEvent } from "~/@/lib/product-events";
 
 const MARKET_DATA_API_URL = getServerMarketDataApiUrl();
 const HISTORICAL_MARKET_DATA_CACHE_SECONDS = 86400;
+const BROWSER_CACHE_SECONDS = 300;
 const CACHE_HEADERS = {
-  "Cache-Control": `public, s-maxage=${HISTORICAL_MARKET_DATA_CACHE_SECONDS}, stale-while-revalidate=${HISTORICAL_MARKET_DATA_CACHE_SECONDS}`,
+  "Cache-Control": `public, max-age=${BROWSER_CACHE_SECONDS}, s-maxage=${HISTORICAL_MARKET_DATA_CACHE_SECONDS}, stale-while-revalidate=${HISTORICAL_MARKET_DATA_CACHE_SECONDS}`,
   "X-Shorted-Market-Cache": "HITABLE",
 };
 
@@ -63,7 +64,11 @@ async function fetchHistoricalPrices({
   return data as Record<string, unknown>;
 }
 
-export async function POST(request: NextRequest) {
+async function handleHistoricalPrices(
+  request: NextRequest,
+  rawStockCode: string | null | undefined,
+  rawPeriod: string | null | undefined,
+) {
   const rateLimitResult = await rateLimit(request, BROWSER_READ_RATE_LIMIT);
 
   if (!rateLimitResult.success) {
@@ -79,13 +84,70 @@ export async function POST(request: NextRequest) {
     });
     return rateLimitResult.response;
   }
+
+  const trimmedPeriod = rawPeriod?.trim().toLowerCase();
+  const requestBody = {
+    stockCode: rawStockCode?.trim().toUpperCase() ?? "",
+    period: trimmedPeriod ? trimmedPeriod : "3m",
+  };
+
+  const data = await unstable_cache(
+    () => fetchHistoricalPrices(requestBody),
+    [
+      "market-data",
+      "historical",
+      requestBody.stockCode,
+      requestBody.period,
+    ],
+    {
+      tags: [
+        "market-data",
+        `market-historical:${requestBody.stockCode}:${requestBody.period}`,
+      ],
+      revalidate: HISTORICAL_MARKET_DATA_CACHE_SECONDS,
+    },
+  )();
+
+  return NextResponse.json(data, { headers: CACHE_HEADERS });
+}
+
+export async function GET(request: NextRequest) {
   try {
+    const stockCode = request.nextUrl.searchParams.get("stockCode");
+    const period = request.nextUrl.searchParams.get("period");
+    return await handleHistoricalPrices(request, stockCode, period);
+  } catch (error) {
+    console.error("Market data proxy error:", error);
+    return NextResponse.json(
+      { error: "Failed to fetch historical data" },
+      { status: 500 },
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const rateLimitResult = await rateLimit(request, BROWSER_READ_RATE_LIMIT);
+
+    if (!rateLimitResult.success) {
+      recordProductEvent({
+        feature: "market_data",
+        action: "historical_prices",
+        status: "rate_limited",
+        properties: {
+          route_group: "/api/market-data/*",
+          limit_kind: "per_minute",
+          tier: rateLimitResult.tier,
+        },
+      });
+      return rateLimitResult.response;
+    }
+
     const body = (await request.json()) as {
       stockCode: string;
       period?: string;
     };
 
-    // Pass the period directly to the market data service
     const requestBody = {
       stockCode: body.stockCode?.toUpperCase() ?? "",
       period: body.period?.toLowerCase() ?? "3m",
@@ -123,7 +185,7 @@ export async function OPTIONS(_request: NextRequest) {
     status: 200,
     headers: {
       "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type",
     },
   });

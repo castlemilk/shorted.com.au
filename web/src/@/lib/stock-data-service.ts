@@ -244,14 +244,9 @@ export async function getHistoricalData(
     try {
       return await retryWithBackoff(
         async () => {
-          const response = await fetch("/api/market-data/historical", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              stockCode: code,
-              period: normalizedPeriod,
-            }),
-          });
+          const response = await fetch(
+            `/api/market-data/historical?stockCode=${encodeURIComponent(code)}&period=${encodeURIComponent(normalizedPeriod)}`,
+          );
 
           if (!response.ok) {
             throw new Error(
