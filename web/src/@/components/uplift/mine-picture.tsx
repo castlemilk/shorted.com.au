@@ -11,11 +11,11 @@ const WIDTHS = [1024, 1536, 2560];
 
 /**
  * The open-cut mine under the footer's links: a still, and over it, only while it is on
- * screen, the pit's glow and (at night) a clip of haul trucks and an excavator at work. The
- * clip shows through a mask, so everything that does not move stays the sharp still.
+ * screen, the pit's glow and a clip of haul trucks and diggers at work. The clip shows through
+ * a mask, so everything that does not move stays the sharp still.
  *
  * Nothing here is fetched until it is needed. Both stills are lazy and CSS shows one, so the
- * other never loads; the clip (0.7 MB) and the glow's map wait until the picture is seen,
+ * other never loads; the theme's clip (0.7 MB) and the glow's map wait until the picture is seen,
  * and never load for reduced motion or a data saver.
  */
 export function MinePicture() {
@@ -45,15 +45,16 @@ export function MinePicture() {
           />
         );
       })}
-      {theme === "dark" && <TruckClip moving={moving} />}
-      <Glow key={theme} theme={theme} moving={moving} />
+      <TruckClip key={`clip-${theme}`} theme={theme} moving={moving} />
+      <Glow key={`glow-${theme}`} theme={theme} moving={moving} />
     </div>
   );
 }
 
-function TruckClip({ moving }: { moving: boolean }) {
+function TruckClip({ theme, moving }: { theme: "dark" | "light"; moving: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
+  const clip = theme === "dark" ? "mine-dark" : "mine-light";
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
@@ -61,11 +62,13 @@ function TruckClip({ moving }: { moving: boolean }) {
       video.pause();
       return;
     }
-    if (!video.src) video.src = `${BASE}/mine-dark.mp4`;
+    // React sets `muted` late, and a clip with sound may not start by itself.
+    video.muted = true;
+    if (!video.src) video.src = `${BASE}/${clip}.mp4`;
     // Refused by a battery saver, for one: the still stays.
     video.play().catch(() => undefined);
-  }, [moving]);
-  const mask = `url(${BASE}/mine-dark-mask.webp)`;
+  }, [moving, clip]);
+  const mask = `url(${BASE}/${clip}-mask.webp)`;
   return (
     <video
       ref={ref}

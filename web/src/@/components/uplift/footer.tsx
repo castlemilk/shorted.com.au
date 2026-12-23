@@ -7,7 +7,7 @@ import {
   YouTubeIcon,
 } from "~/@/components/ui/social-icons";
 import { siteConfig } from "~/@/config/site";
-import { MinePicture } from "./mine-picture";
+import { FooterFrame } from "./footer-frame";
 import { SiteLink } from "./nav-link";
 import { FOOTER_COLUMNS } from "./navigation";
 import { Icon, Logo } from "./primitives";
@@ -75,8 +75,8 @@ function Profiles({
 }
 
 /**
- * The footer: every link of the current one, on the sky of an open-cut mine. The words and
- * links are above the picture and nothing covers it.
+ * The footer: every link of the current one. On the home page they stand on the sky of an
+ * open-cut mine, above the picture, and nothing covers it.
  */
 export function UpliftFooter({ copyrightYear }: { copyrightYear: number }) {
   const version = process.env.NEXT_PUBLIC_APP_VERSION ?? "dev";
@@ -91,7 +91,7 @@ export function UpliftFooter({ copyrightYear }: { copyrightYear: number }) {
     .join("\n");
 
   return (
-    <footer className="sh-footer sh-footer--pic sh-footer--mine">
+    <FooterFrame>
       <div className="sh-footer-top">
         <div className="sh-footer-brand">
           <Link href="/" prefetch={false} aria-label="shorted home">
@@ -147,7 +147,6 @@ export function UpliftFooter({ copyrightYear }: { copyrightYear: number }) {
           </span>
         </span>
       </div>
-      <MinePicture />
-    </footer>
+    </FooterFrame>
   );
 }
