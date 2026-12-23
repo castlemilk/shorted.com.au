@@ -3462,13 +3462,19 @@ const callerIdentityHeaders = [
 ];
 
 const originalChartRequestHeaders = [
-  ...callerIdentityHeaders,
+  "authorization", "proxy-authorization", "x-api-key", "x-user-id", "x-internal-secret",
   "range", "if-range", "if-match", "if-none-match", "if-modified-since", "if-unmodified-since", "cache-control", "pragma",
 ];
+
+function onlyEdgeCookies(value) {
+  return value.split(";").every(pair => /^(?:__cf_bm|cf_clearance)=[A-Za-z0-9._~+/=-]+$/.test(pair.trim()));
+}
 
 function isAnonymousStockChart(request, url) {
   if (request.method !== "GET" || !/^\/edge\/v1\/stock\/[A-Z0-9.-]{1,16}\/data$/.test(url.pathname)) return false;
   if (url.search && (url.searchParams.size !== 1 || !url.searchParams.has("period"))) return false;
+  const cookie = request.headers.get("cookie");
+  if (cookie && !onlyEdgeCookies(cookie)) return false;
   return !originalChartRequestHeaders.some(name => request.headers.has(name));
 }
 
@@ -4015,7 +4021,7 @@ export function resolveShortsTtl(path, defaults) {
     return defaults.cacheTtlPublicDaily;
   }
   if (
-    /GetTopShorts|GetIndustryTreeMap|GetIndustryIntelligence|GetWeeklyReport|GetMarketByDate|GetAvailableDates|GetStockFundamentals|ScreenStocks|GetBattlegroundStocks/.test(path) ||
+    /GetTopShorts|GetIndustryTreeMap|GetIndustryIntelligence|GetWeeklyReport|GetMarketByDate|GetAvailableDates|GetStockFundamentals|ScreenStocks|SearchStocks|GetBattlegroundStocks/.test(path) ||
     /\/(ListStrategies|GetStrategyPicks|GetStockStrategyFit|GetStrategyVersion|ListStrategyVersions|ListStrategyEvidence|GetBacktestRun|GetStrategyDataStatus)$/.test(path)
   ) {
     return defaults.cacheTtlTopShorts; // daily ASIC, strategy, screener & filing fundamentals data
@@ -4580,7 +4586,7 @@ const PUBLIC_READ_RPCS = {
     "GetNews", "GetAnnouncement", "GetMarketNews", "ListEditorialTakes", "GetEditorialTake", "ListMarketMoves",
     "GetDirectorTrades", "GetDividendHistory", "GetPeerComparison",
     "ListStateSuburbs", "ListCouncils", "GetSuburbProfile", "GetCouncilProfile", "GetSuburbMetricColumns",
-    "ScreenStocks", "GetEconomicSeries", "ListEconomicSeries", "ListStateCompanies", "GetBattlegroundStocks",
+    "ScreenStocks", "SearchStocks", "GetEconomicSeries", "ListEconomicSeries", "ListStateCompanies", "GetBattlegroundStocks",
     // The ownership & parliamentary register reads, mirrored from OwnershipService and
     // PoliticiansService: every one assembles its answer from public data and none reads
     // a caller. A feed page's cursor is in the body, so each page is its own entry.
@@ -4598,6 +4604,7 @@ const PUBLIC_READ_RPCS = {
   ],
   "shorts.v1alpha1.EconomyService": ["GetEconomicSeries", "ListEconomicSeries", "ListStateCompanies"],
   "shorts.v1alpha1.ScreenerService": ["ScreenStocks"],
+  "shorts.v1alpha1.SearchService": ["SearchStocks"],
   "shorts.v1alpha1.OwnershipService": [
     "GetOwnershipOverview", "ListInstitutions", "GetInstitution", "GetStockOwnership", "ListSubstantialNotices",
     "ListStockRegisters", "GetOwnershipMap", "GetOwnershipFlows", "GetOwnershipActivity", "ListFundPositionChanges",

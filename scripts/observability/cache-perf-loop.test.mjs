@@ -50,17 +50,19 @@ test("summarizeDocumentCacheAE computes overall and eligible hit rates excluding
     { path: "/housing/nsw", outcome: "kv-hit", reason: "", n: 14 },
     { path: "/housing/nsw", outcome: "miss", reason: "", n: 6 },
     { path: "/ownership/connections", outcome: "bypass", reason: "credentials", n: 20 },
+    { path: "/ownership/connections", outcome: "bypass", reason: "next-navigation", n: 15 },
     { path: "/ownership/connections", outcome: "bypass", reason: "other-query", n: 10 },
   ]);
 
-  assert.equal(summary.total, 230);
+  assert.equal(summary.total, 245);
   assert.equal(summary.eligibleTotal, 210);
   assert.equal(summary.hits, 194);
   assert.equal(summary.kvHits, 14);
-  assert.equal(summary.overallHitRatePct, 84.3);
+  assert.equal(summary.overallHitRatePct, 79.2);
   assert.equal(summary.eligibleHitRatePct, 92.4);
   assert.equal(summary.bypassReasons[0].reason, "credentials");
-  assert.equal(summary.bypassReasons[1].reason, "other-query");
+  assert.equal(summary.bypassReasons[1].reason, "next-navigation");
+  assert.equal(summary.bypassReasons[2].reason, "other-query");
 });
 
 test("summarizeImageCacheAE groups hit rates by format and upstream host", () => {
@@ -89,10 +91,12 @@ test("evaluateSlos, rankNextWins, diffBaseline, and formatMarkdownReport produce
       { count: 950, dimensions: { cacheStatus: "hit", clientRequestPath: "/_next/static/a.js", edgeResponseContentTypeName: "javascript" } },
       { count: 50, dimensions: { cacheStatus: "miss", clientRequestPath: "/_next/image", edgeResponseContentTypeName: "image/webp" } },
       { count: 60, dimensions: { cacheStatus: "dynamic", clientRequestPath: "/calculators", edgeResponseContentTypeName: "text/html" } },
+      { count: 200, dimensions: { cacheStatus: "dynamic", clientRequestPath: "/housing/nsw", edgeResponseContentTypeName: "text/html" } },
     ]),
     documentCache: summarizeDocumentCacheAE([
       { path: "/housing/nsw", outcome: "hit", reason: "", n: 95 },
       { path: "/housing/nsw", outcome: "miss", reason: "", n: 5 },
+      { path: "/housing/nsw", outcome: "bypass", reason: "next-navigation", n: 40 },
       { path: "/top", outcome: "bypass", reason: "other-query", n: 12 },
     ]),
     prometheus: summarizePrometheus({ totalReqs: 10000, error5xxReqs: 5, p95Ms: 142 }),
@@ -124,6 +128,8 @@ test("evaluateSlos, rankNextWins, diffBaseline, and formatMarkdownReport produce
   assert.ok(report.nextWins.length >= 3);
   assert.ok(report.nextWins.some((w) => w.title.includes("other-query")));
   assert.ok(report.nextWins.some((w) => w.title.includes("/calculators")));
+  assert.ok(!report.nextWins.some((w) => w.title.includes("next-navigation")));
+  assert.ok(!report.nextWins.some((w) => w.title.includes("/housing/nsw")));
 
   const diff = diffBaseline(report, {
     timestamp: "2026-12-17T00:00:00.000Z",
