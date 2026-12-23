@@ -79,3 +79,17 @@ export const WholeTools: Story = { render: () => whole(["dcf-dark", "backtest-da
 export const WholeMarkets: Story = { render: () => whole(["market-dark", "industry-dark"], "markets") };
 export const WholePair: Story = { render: () => whole(["pair-dark", "divergence-dark"], "markets") };
 export const WholeIdeas: Story = { render: () => whole(["strategies-dark", "themes-dark"], "ideas") };
+export const Accounts: Story = { render: () => frames(["pricing-light", "sign-in-light", "consent-light"], "accounts") };
+export const People: Story = {
+  render: () => frames(["members-light", "register-light", "ownership-light"], "ownership-directors-and-politicians"),
+};
+export const Places: Story = { render: () => frames(["housing-light", "price-drops-light", "economy-light"], "places") };
+export const Reading: Story = { render: () => frames(["report-light", "lesson-light", "glossary-light"], "reading") };
+export const Docs: Story = { render: () => frames(["docs-light", "scan-light", "chat-light"], "docs-chat-and-scans") };
+export const WholeAccounts: Story = { render: () => whole(["pricing-dark", "success-dark"], "accounts") };
+export const WholePeople: Story = {
+  render: () => whole(["members-dark", "ownership-dark"], "ownership-directors-and-politicians"),
+};
+export const WholePlaces: Story = { render: () => whole(["housing-dark", "economy-dark"], "places") };
+export const WholeReading: Story = { render: () => whole(["report-dark", "learn-dark"], "reading") };
+export const WholeDocs: Story = { render: () => whole(["docs-dark", "statistics-dark"], "docs-chat-and-scans") };
