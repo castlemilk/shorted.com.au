@@ -135,9 +135,11 @@ a.sh-tm-group-label:hover {
 
 /* Short list */
 .sh-card.sh-slist {
+  padding: 0;
+}
+.sh-slist {
   display: flex;
   flex-direction: column;
-  padding: 0;
   overflow: hidden;
   --sh-slist-cols: 28px 32px minmax(0, 1fr) 92px 92px var(--sh-slist-spark);
 }
