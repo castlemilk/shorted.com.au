@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { readBooleanFlag, type FlagIdentity } from "./flaggr";
 import {
+  UPLIFT_CLASSIC_VALUE,
   UPLIFT_FLAG_KEY,
   UPLIFT_PREVIEW_COOKIE,
   UPLIFT_PREVIEW_MAX_AGE,
@@ -41,11 +42,17 @@ export async function upliftResponse(
   if (!hasUpliftPage(pathname)) return null;
 
   const choice = request.nextUrl.searchParams.get(UPLIFT_PREVIEW_PARAM);
-  if (choice === UPLIFT_PREVIEW_VALUE || choice === UPLIFT_RESET_VALUE) {
+  if (
+    choice === UPLIFT_PREVIEW_VALUE ||
+    choice === UPLIFT_CLASSIC_VALUE ||
+    choice === UPLIFT_RESET_VALUE
+  ) {
     return rememberChoice(request, choice);
   }
 
-  const previewing = request.cookies.get(UPLIFT_PREVIEW_COOKIE)?.value === UPLIFT_PREVIEW_VALUE;
+  const remembered = request.cookies.get(UPLIFT_PREVIEW_COOKIE)?.value;
+  if (remembered === UPLIFT_CLASSIC_VALUE) return null;
+  const previewing = remembered === UPLIFT_PREVIEW_VALUE;
   if (!previewing) {
     const identity = hasSession ? await identify() : {};
     if (!(await readBooleanFlag(UPLIFT_FLAG_KEY, identity, defer))) return null;
@@ -67,7 +74,7 @@ function rememberChoice(request: NextRequest, choice: string): NextResponse {
   if (choice === UPLIFT_RESET_VALUE) {
     response.cookies.delete(UPLIFT_PREVIEW_COOKIE);
   } else {
-    response.cookies.set(UPLIFT_PREVIEW_COOKIE, UPLIFT_PREVIEW_VALUE, {
+    response.cookies.set(UPLIFT_PREVIEW_COOKIE, choice, {
       httpOnly: true,
       maxAge: UPLIFT_PREVIEW_MAX_AGE,
       path: "/",

@@ -155,11 +155,13 @@ const MAX_STALE_MS = 5 * 60_000;
 const TIMEOUT_MS = 500;
 /** After a failed read nobody waits again for this long. */
 const RETRY_AFTER_MS = 15_000;
+/** A read that has not settled by now never will: the next request may start another. */
+const GIVE_UP_AFTER_MS = 5_000;
 
 type Snapshot = { flags: Map<string, FlaggrFlag>; etag: string | null; at: number };
 
 let snapshot: Snapshot | null = null;
-let refreshing: Promise<Snapshot | null> | null = null;
+let refreshing: { read: Promise<Snapshot | null>; since: number } | null = null;
 let failedAt = -Infinity;
 
 /** For tests: forget everything held in memory. */
@@ -167,6 +169,11 @@ export function resetFlaggrSnapshot(): void {
   snapshot = null;
   refreshing = null;
   failedAt = -Infinity;
+}
+
+/** Frees the connection of a response whose body nobody reads. */
+function discard(response: Response): void {
+  void response.body?.cancel().catch(() => undefined);
 }
 
 /** A set value with its spaces gone, or undefined: an empty variable is one that is not set. */
@@ -205,10 +212,14 @@ async function fetchSnapshot(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (response.status === 304 && snapshot) {
+      discard(response);
       snapshot = { ...snapshot, at: Date.now() };
       return snapshot;
     }
-    if (!response.ok) throw new Error(`Flaggr answered ${response.status}`);
+    if (!response.ok) {
+      discard(response);
+      throw new Error(`Flaggr answered ${response.status}`);
+    }
     const body = (await response.json()) as { flags?: FlaggrFlag[] };
     if (!Array.isArray(body.flags)) throw new Error("Flaggr sent no flags");
     snapshot = {
@@ -236,13 +247,18 @@ export async function readBooleanFlag(
   const config = flaggrConfig();
   if (!config) return false;
 
-  const age = snapshot ? Date.now() - snapshot.at : Infinity;
-  if (age >= FRESH_MS && Date.now() - failedAt >= RETRY_AFTER_MS) {
-    refreshing ??= fetchSnapshot(config).finally(() => {
-      refreshing = null;
-    });
-    if (age < MAX_STALE_MS) defer?.(refreshing);
-    else await refreshing;
+  const now = Date.now();
+  const age = snapshot ? now - snapshot.at : Infinity;
+  if (age >= FRESH_MS && now - failedAt >= RETRY_AFTER_MS) {
+    if (!refreshing || now - refreshing.since >= GIVE_UP_AFTER_MS) {
+      const started = { read: fetchSnapshot(config), since: now };
+      refreshing = started;
+      void started.read.finally(() => {
+        if (refreshing === started) refreshing = null;
+      });
+    }
+    if (age < MAX_STALE_MS) defer?.(refreshing.read);
+    else await refreshing.read;
   }
   if (!snapshot || Date.now() - snapshot.at >= MAX_STALE_MS) return false;
   return evaluateBooleanFlag(snapshot.flags.get(key), identity);
