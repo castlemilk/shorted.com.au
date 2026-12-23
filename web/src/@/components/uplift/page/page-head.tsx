@@ -30,7 +30,7 @@ export function PageHead({
         <nav className="sh-phead-crumbs" aria-label="Breadcrumb">
           {crumbs.map(({ label, href }, index) => (
             <span key={label}>
-              {index > 0 && <span aria-hidden>/ </span>}
+              {index > 0 && <span aria-hidden>/</span>}
               {href ? (
                 <Link href={href} prefetch={false}>
                   {label}
