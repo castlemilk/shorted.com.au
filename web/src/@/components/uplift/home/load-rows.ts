@@ -8,6 +8,10 @@ export async function loadRows(
   offset: number,
   fresh = false,
 ): Promise<HomeRow[]> {
-  const { timeSeries } = await getTopShortsDataClient(period, count, offset, fresh);
-  return timeSeries.map((raw, index) => toHomeRow(raw, offset + index + 1));
+  return (await loadSeries(period, count, offset, fresh)).map((raw, index) => toHomeRow(raw, offset + index + 1));
+}
+
+/** The same answer as it comes, for a list that keeps something else of each stock. */
+export async function loadSeries(period: HomePeriod, count: number, offset: number, fresh = false) {
+  return (await getTopShortsDataClient(period, count, offset, fresh)).timeSeries;
 }

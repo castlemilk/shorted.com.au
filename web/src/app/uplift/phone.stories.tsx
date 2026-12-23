@@ -48,3 +48,5 @@ export const Stock: Story = { render: () => frames(["light", "short-view"], "sto
 export const StockDark: Story = { render: () => frames(["dark-with-indicators", "chart-first"], "stock") };
 export const Kept: Story = { render: () => frames(["reading", "form"], "kept") };
 export const KeptDark: Story = { render: () => frames(["cards-dark", "table-dark"], "kept") };
+export const Pages: Story = { render: () => frames(["top-light"], "pages") };
+export const PagesDark: Story = { render: () => frames(["top-dark"], "pages") };
