@@ -21,9 +21,10 @@ export async function settled(page: Document): Promise<void> {
   const onScreen = () =>
     Array.from(page.images).filter((image) => {
       const { top, bottom, width } = image.getBoundingClientRect();
-      // A lazy image that only touches the edge of the window may never be asked for.
-      return width > 0 && bottom > 0 && top < height - 8;
+      return width > 0 && bottom > 0 && top < height;
     });
+  // A lazy image that something clips, or that only touches the edge, is never asked for.
+  for (const image of onScreen()) image.loading = "eager";
   await waitFor(() => {
     const waiting = onScreen().find(
       // A logo that failed is complete too, until the next address or the code takes its place.
