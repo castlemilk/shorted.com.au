@@ -261,7 +261,7 @@ export default async function OwnershipPage() {
         {/* A flex column, not space-y, so the order classes below can move the band, the records and the
             method after the panes on a phone (backlog D2). The DOM order is unchanged: the focus order
             still runs the band first, and the order classes only change what a sighted reader sees. */}
-        <div className="mx-auto flex w-full max-w-[100rem] flex-col gap-8">
+        <div className="mx-auto flex w-full max-w-[100rem] flex-col gap-8" data-public-document="ownership-hub-v1">
           {/* Kept by backlog B2 for the record links that use it; nothing on the hub references it today. */}
           <ExternalLinkSymbol />
           <header className="space-y-1.5">

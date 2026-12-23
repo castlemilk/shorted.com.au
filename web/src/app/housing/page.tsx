@@ -165,7 +165,7 @@ export default async function HousingPage() {
       />
       <JsonLd data={jsonLd} />
 
-      <div className="mx-auto max-w-6xl space-y-10 px-4 py-8">
+      <div className="mx-auto max-w-6xl space-y-10 px-4 py-8" data-public-document={metrics.length > 0 ? "housing-hub-v1" : undefined}>
         <header>
           <h1 className="font-serif text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
             Australian house prices
