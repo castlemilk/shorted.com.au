@@ -54,8 +54,8 @@ describe("/battlegrounds", () => {
 
   // No revalidate export made the route static with no lifetime: regenerated
   // only when purged, and (with the untagged read) never successfully.
-  it("is ISR with an hourly lifetime, not static or per request", () => {
-    expect(segment.revalidate).toBe(3600);
+  it("is ISR with a 6-hour lifetime, not static or per request", () => {
+    expect(segment.revalidate).toBe(21600);
     expect("dynamic" in segment).toBe(false);
   });
 

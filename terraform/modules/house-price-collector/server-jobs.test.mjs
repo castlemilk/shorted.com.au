@@ -109,8 +109,8 @@ test("the residential pause selects only the residential producers and their sig
   assert.match(block(variables, 'variable "residential_crawl_schedules_paused"'), /default\s*=\s*false\b/);
   assert.match(
     block(prodMain, 'module "house_price_collector"'),
-    /residential_crawl_schedules_paused\s*=\s*false\b/,
-    "prod keeps the recovered residential producers and sighting alarm enabled",
+    /residential_crawl_schedules_paused\s*=\s*true\b/,
+    "prod pauses the residential producers, address resolver, and portal sighting alarm per docs/feature/housing/operations.md",
   );
   for (const [resource, variable] of [["monthly", "monthly_scheduler_paused"], ["daily_drop_index", "drop_index_scheduler_paused"]]) {
     assert.match(block(main, `resource "google_cloud_scheduler_job" "${resource}"`), new RegExp(`paused\\s*=\\s*var\\.${variable}\\b`));

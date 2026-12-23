@@ -93,6 +93,34 @@ export function appendSsrUserAgent(userAgent: string | null): string {
     : `${userAgent} ${SSR_USER_AGENT}`;
 }
 
+// NextAuth session cookies — mirrors services/edge-worker/auth-session.js.
+// Any request carrying a session token must keep its Cookie header so the edge
+// worker bypasses shared caches and never serves cached data to a signed-in user.
+const SESSION_COOKIE_RE =
+  /(?:^|;\s*)(?:__(?:Secure|Host)-)?(?:next-auth|authjs)\.session-token(?:\.\d+)?=/i;
+
+/**
+ * Remove non-session web cookies (`_ga`, `__cf_bm`, `cf_clearance`, CSRF) from
+ * anonymous rewrite-proxied API requests before forwarding to api.shorted.com.au.
+ *
+ * The Go Shorts API never authenticates via cookies; forwarding anonymous browser
+ * cookies caused services/edge-worker/worker.js (`isCacheableRpc`) to treat 96%+
+ * of real-browser public RPC reads as credentialed and bypass all 3 cache tiers.
+ * Signed-in sessions and API-key / Bearer requests are left completely untouched.
+ */
+export function stripAnonymousRewriteCookies(headers: Headers): void {
+  const cookie = headers.get("cookie");
+  if (!cookie) return;
+  if (
+    SESSION_COOKIE_RE.test(cookie) ||
+    headers.has("authorization") ||
+    headers.has("x-api-key")
+  ) {
+    return;
+  }
+  headers.delete("cookie");
+}
+
 /**
  * Stamp the first-party marker onto a rewrite-proxied request.
  *
@@ -110,8 +138,8 @@ export function withFirstPartyMarker(request: NextRequest): NextResponse | null 
 
   const headers = new Headers(request.headers);
   headers.set(SSR_BYPASS_HEADER, secret);
-
   headers.set("user-agent", appendSsrUserAgent(headers.get("user-agent")));
+  stripAnonymousRewriteCookies(headers);
 
   return NextResponse.next({ request: { headers } });
 }

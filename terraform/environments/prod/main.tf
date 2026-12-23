@@ -354,11 +354,9 @@ locals {
   price_sync_on_vke = contains(local.jobs_on_vke, "shorted-price-sync")
 
   jobs_on_vke = [
-    "house-price-collector-freshness",
     "house-price-collector-crawl-finalize",
     "house-price-collector-drop-index",
     "house-price-collector-council-regional-backup",
-    "house-price-collector-property-resolve",
     "house-price-collector-monthly",
     "shorted-news-cluster",
     "shorted-index-sync",
@@ -524,10 +522,12 @@ module "house_price_collector" {
   # housing cache busting after a crawl-driven MV refresh.
   manage_revalidation_secret = true
 
-  # Keep the recovered residential producers and portal sighting alarm enabled.
-  # Continue view finalization independently of the residential schedules.
+  # Residential portal collection is paused (docs/feature/housing/operations.md):
+  # pause enqueue-delta, enqueue-full, freshness, and property-resolve on both
+  # Cloud Scheduler and Omega-HA while keeping view finalization, drop-index,
+  # council backup, and monthly official feeds running on Omega-HA.
   server_schedules_paused            = false
-  residential_crawl_schedules_paused = false
+  residential_crawl_schedules_paused = true
   server_schedule_on_kubernetes = {
     enqueue-delta    = contains(local.jobs_on_vke, "house-price-collector-enqueue-delta")
     enqueue-full     = contains(local.jobs_on_vke, "house-price-collector-enqueue-full")
