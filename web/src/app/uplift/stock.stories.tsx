@@ -4,6 +4,7 @@ import UpliftLayout from "./layout";
 import { SessionProvider } from "next-auth/react";
 import { expect, fireEvent, mocked, userEvent, waitFor, within } from "storybook/test";
 import { resetChartPrefsForTests } from "~/@/components/charts/chart-prefs";
+import { StockChartHeading } from "~/@/components/charts/stock-chart-section";
 import { UpliftStockChartPanel } from "~/@/components/uplift/chart/stock-chart-panel";
 import { UpliftStockHeader } from "~/@/components/uplift/stock/stock-header";
 import { UpliftStockTabs } from "~/@/components/uplift/stock/stock-tabs";
@@ -47,7 +48,7 @@ function StockPage({ view }: { view?: "combined" | "short" | "price" }) {
       />
       <UpliftStockTabs stockCode="WTC">
         <section aria-labelledby="stock-chart-heading">
-          <h2 id="stock-chart-heading">Price &amp; short interest</h2>
+          <StockChartHeading />
           <UpliftStockChartPanel stockCode="WTC" defaultView={view} />
         </section>
       </UpliftStockTabs>

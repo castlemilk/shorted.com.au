@@ -59,7 +59,7 @@ export function UpliftStockHeader({
     figures.push({
       label: "Shares short",
       value: formatNumber(observation.reportedShortPositions),
-      sub: issue === undefined ? undefined : `Of ${formatNumber(issue, 3)} on issue`,
+      sub: issue === undefined ? undefined : `Of ${formatNumber(issue, 1)} on issue`,
     });
   } else if (issue !== undefined) {
     figures.push({ label: "Shares on issue", value: formatNumber(issue, 3) });
