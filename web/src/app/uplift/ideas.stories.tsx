@@ -24,7 +24,7 @@ import { strategyTiles } from "~/@/lib/uplift/strategies";
 import RedrawnLayout from "./(pages)/layout";
 import UpliftLayout from "./layout";
 import "~/styles/uplift/ideas.css";
-import { figures, settled } from "./_story-frame";
+import { figures, settled, still } from "./_story-frame";
 
 /**
  * Strategies, themes, the portfolio and the dashboards, by the parts of them that need no
@@ -54,6 +54,7 @@ const meta: Meta = {
       </SessionProvider>
     ),
   ],
+  beforeEach: still,
   play: ({ canvasElement }) => settled(canvasElement.ownerDocument),
 };
 export default meta;

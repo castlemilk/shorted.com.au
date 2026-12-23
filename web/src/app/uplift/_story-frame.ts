@@ -34,3 +34,12 @@ export async function settled(page: Document): Promise<void> {
   }, wait);
   await Promise.all(onScreen().map((image) => image.decode().catch(() => undefined)));
 }
+
+/** Asks for less motion, so that a drawing the code moves is still when its picture is taken. */
+export function still(): () => void {
+  const ask = window.matchMedia;
+  window.matchMedia = (query) => ask.call(window, query.includes("prefers-reduced-motion") ? "all" : query);
+  return () => {
+    window.matchMedia = ask;
+  };
+}
