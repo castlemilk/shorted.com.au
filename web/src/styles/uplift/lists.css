@@ -134,7 +134,7 @@ a.sh-tm-group-label:hover {
 }
 
 /* Short list */
-.sh-slist {
+.sh-card.sh-slist {
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -332,7 +332,7 @@ a.sh-slist-row:focus-visible {
 .sh-slist-end {
   margin: 0;
 }
-.sh-slist-more {
+.sh-slist .sh-slist-more {
   display: none;
 }
 .sh-slist-status .sh-lnk {

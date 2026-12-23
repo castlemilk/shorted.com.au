@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
+import UpliftLayout from "./layout";
 import { SessionProvider } from "next-auth/react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { shortDate } from "~/@/components/uplift/format";
@@ -14,7 +15,7 @@ import {
 } from "~/@/mocks/fixtures/uplift-home";
 import "~/styles/uplift/lists.css";
 import "~/styles/uplift/home.css";
-import UpliftLayout from "./layout";
+import { figures, settled } from "./_story-frame";
 
 /**
  * The uplift shell and the parts of its home page that need no server, on the real report of
@@ -61,14 +62,17 @@ const meta: Meta = {
   decorators: [
     (Story) => (
       <SessionProvider session={null} refetchOnWindowFocus={false}>
-        <UpliftLayout>
-          <main id="content" className="sh-page">
-            <Story />
-          </main>
-        </UpliftLayout>
+        <div className={figures.variable}>
+          <UpliftLayout>
+            <main id="content" className="sh-page">
+              <Story />
+            </main>
+          </UpliftLayout>
+        </div>
       </SessionProvider>
     ),
   ],
+  play: ({ canvasElement }) => settled(canvasElement.ownerDocument),
 };
 export default meta;
 type Story = StoryObj;
@@ -107,15 +111,24 @@ const still = () => {
     window.matchMedia = real;
   };
 };
-/** The shell with nothing in it, so the footer is what the first screen shows. */
-export const FooterLight: Story = { render: () => <></>, beforeEach: still };
+/** The end of the page: the links and the picture under them. */
+const atTheEnd: Story["play"] = async ({ canvasElement }) => {
+  const picture = canvasElement.querySelector(".sh-footer-pic");
+  await expect(picture).not.toBeNull();
+  picture?.scrollIntoView({ block: "end" });
+  await settled(canvasElement.ownerDocument);
+};
+export const FooterLight: Story = { render: () => <></>, beforeEach: still, play: atTheEnd };
 export const FooterDark: Story = {
   render: () => <></>,
   beforeEach: () => {
     const undo = [still(), inDark()];
     return () => undo.forEach((run) => run());
   },
+  play: atTheEnd,
 };
+/** The links alone, which on a phone fill the screen. */
+export const FooterLinks: Story = { render: () => <></>, beforeEach: still };
 
 const openMenu =
   (name: "Products" | "Views"): NonNullable<Story["play"]> =>
@@ -127,6 +140,7 @@ const openMenu =
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
     // It fades in, and a first frame at no opacity counts as not visible.
     await waitFor(() => expect(panel).toBeVisible());
+    await settled(canvasElement.ownerDocument);
   };
 export const MenuViewsDark: Story = {
   render: () => <Hero />,
