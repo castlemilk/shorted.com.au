@@ -1061,8 +1061,9 @@ function PaneNames({
           ? [pane.panel]
           : []
         : indicators.filter(({ seriesId }) => seriesId.endsWith(`:${pane.id}`));
-    const points =
-      pane.id === "short" || pane.panel?.seriesId?.endsWith(":short") || !price.length ? short : price;
+    const onShorts =
+      pane.id === "short" || (pane.panel?.seriesId.endsWith(":short") ?? false) || !price.length;
+    const points = onShorts ? short : price;
     const index = lastAtOrBefore(points, at);
     const title = { price: "Price", volume: "Volume", short: "Short interest", panel: null }[pane.id];
     return (

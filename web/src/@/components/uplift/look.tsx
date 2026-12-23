@@ -19,5 +19,6 @@ export function useUpliftLook(): boolean {
  * download. Only in the browser.
  */
 export function isUpliftDocument(): boolean {
-  return typeof document !== "undefined" && document.querySelector(".sh-root") !== null;
+  if (typeof document === "undefined") return false;
+  return document.querySelector(".sh-root") !== null;
 }
