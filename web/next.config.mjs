@@ -10,6 +10,7 @@ import { legacyTabRedirects } from "./src/config/stock-tab-redirects.mjs";
 import { strategyRedirects } from "./src/config/strategy-redirects.mjs";
 import { discordActivityRedirect } from "./src/config/discord-activity.mjs";
 import { buildIdentityEnv } from "./src/config/build-identity.mjs";
+import { upliftRewrites } from "./src/config/uplift-rewrites.mjs";
 import { execSync } from "child_process";
 
 // Version from git if available, fallback to package.json
@@ -480,6 +481,7 @@ const config = {
   },
   async rewrites() {
     return [
+      ...upliftRewrites(),
       {
         // RFC 9727 API catalog — app router can't host dot-prefixed paths
         source: "/.well-known/api-catalog",
