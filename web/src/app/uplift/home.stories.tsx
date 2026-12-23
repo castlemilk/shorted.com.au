@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { SessionProvider } from "next-auth/react";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { shortDate } from "~/@/components/uplift/format";
 import { HeroSearch } from "~/@/components/uplift/home/hero-search";
 import { MoversCard } from "~/@/components/uplift/home/movers";
@@ -125,7 +125,8 @@ const openMenu =
     await expect(panel).not.toBeVisible();
     await userEvent.click(trigger);
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    await expect(panel).toBeVisible();
+    // It fades in, and a first frame at no opacity counts as not visible.
+    await waitFor(() => expect(panel).toBeVisible());
   };
 export const MenuViewsDark: Story = {
   render: () => <Hero />,
