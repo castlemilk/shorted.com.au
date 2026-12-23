@@ -135,6 +135,9 @@ export const DarkWithIndicators: Story = {
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: "Remove SMA 50" })).toBeInTheDocument(),
     );
+    // The clicks scroll the page by an amount that varies, and the picture needs one place.
+    const heading = canvas.getByRole("heading", { name: "Price & short interest" });
+    window.scrollBy(0, heading.getBoundingClientRect().top - 130);
   },
 };
 
