@@ -49,6 +49,14 @@ share of users leaves all of them out.
 week. `?ui=classic` holds today's look in the same way, to compare the two once the flag is on, and
 `?ui=reset` hands the choice back to the flag. Previewed pages are `noindex`.
 
+## Building it
+
+While both looks are in the repository the build compiles most pages twice, and `next build` needs
+about 2.6 GB of heap. Node's default is a quarter of the machine's memory, which on the smaller
+rigs is less than that: the build ends with SIGABRT. So the live deploy (`terraform-deploy.yml`),
+`web/Dockerfile` and the community integration check ask for 3.5 GB. The need falls again when the
+current look is taken out.
+
 ## Caching and search
 
 - Uplift responses carry `Cloudflare-CDN-Cache-Control: no-store`, so Cloudflare and the edge
