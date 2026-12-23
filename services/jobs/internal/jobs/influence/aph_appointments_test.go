@@ -323,6 +323,8 @@ func TestAphAppointmentsDateParsing(t *testing.T) {
 		{"23 May 2022", "2022-05-23"},
 		{"1900-01-01", ""},
 		{"1900-01-01T00:00:00Z", ""},
+		{"0001-01-01", ""},
+		{"0001-01-01T00:00:00Z", ""},
 		{"", ""},
 		{"not-a-date", ""},
 	}
@@ -337,5 +339,122 @@ func TestAphAppointmentsDateParsing(t *testing.T) {
 		if got == nil || got.Format("2006-01-02") != tc.want {
 			t.Errorf("parseAppointmentDate(%q) = %v, want %s", tc.in, got, tc.want)
 		}
+	}
+}
+
+func TestAphAppointmentsLiveWadsworthODataSchema(t *testing.T) {
+	httpClient := &http.Client{
+		Transport: appointmentsRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+			switch r.URL.Path {
+			case "/api/ministryrecords":
+				return jsonResponse(http.StatusOK, `{
+					"value": [
+						{
+							"MID": 75,
+							"PHID": "R36",
+							"Role": "Prime Minister",
+							"Prep": "",
+							"Entity": "",
+							"Ministry": "Albanese Ministry (2nd)",
+							"RDateStart": "2022-05-23",
+							"RDateEnd": ""
+						},
+						{
+							"MID": 75,
+							"PHID": "13050",
+							"Role": "Minister",
+							"Prep": "for",
+							"Entity": "International Development",
+							"Ministry": "Albanese Ministry (2nd)",
+							"RDateStart": "2025-05-13",
+							"RDateEnd": ""
+						}
+					]
+				}`), nil
+			case "/api/shadowministryrecords":
+				return jsonResponse(http.StatusOK, `{
+					"value": [
+						{
+							"SMID": 47,
+							"PHID": "F4P",
+							"Role": "Leader",
+							"Prep": "of the",
+							"Entity": "Opposition",
+							"Ministry": "Opposition Shadow Ministry",
+							"RDateStart": "2022-05-30",
+							"RDateEnd": "2025-05-03"
+						}
+					]
+				}`), nil
+			case "/api/committees":
+				return jsonResponse(http.StatusOK, `{
+					"value": [
+						{
+							"CID": "CH1",
+							"CommitteeName": "Historic 1901 Committee",
+							"Current": false,
+							"ParliamentList": [1, 2]
+						},
+						{
+							"CID": "CH106",
+							"CommitteeName": "Climate Change, Energy, Environment and Water",
+							"Current": true,
+							"ParliamentList": [47, 48]
+						}
+					]
+				}`), nil
+			case "/api/committeemembers/CH106":
+				return jsonResponse(http.StatusOK, `{
+					"value": [
+						{
+							"CID": "CH106",
+							"PHID": "13050",
+							"MemberTypes": "Chair",
+							"ServiceStartDate": "2022-07-28T00:00:00+10:00",
+							"ServiceEndDate": "0001-01-01T00:00:00Z"
+						}
+					]
+				}`), nil
+			default:
+				return jsonResponse(http.StatusNotFound, `{"error":"not found"}`), nil
+			}
+		}),
+	}
+
+	client := &handbookAppointmentsClient{
+		httpClient:          httpClient,
+		ministryURL:         "https://handbookapi.aph.gov.au/api/ministryrecords",
+		shadowMinistryURL:   "https://handbookapi.aph.gov.au/api/shadowministryrecords",
+		committeesURL:       "https://handbookapi.aph.gov.au/api/committees",
+		committeeMembersURL: "https://handbookapi.aph.gov.au/api/committeemembers",
+		userAgent:           appointmentsUserAgent,
+	}
+
+	records, ministryCount, committeeCount, err := client.fetchAll(context.Background())
+	if err != nil {
+		t.Fatalf("fetchAll: %v", err)
+	}
+	if ministryCount != 3 || committeeCount != 1 {
+		t.Fatalf("counts = (%d, %d), want (3, 1)", ministryCount, committeeCount)
+	}
+	if len(records) != 4 {
+		t.Fatalf("len(records) = %d, want 4: %+v", len(records), records)
+	}
+
+	byKey := map[string]APHAppointmentRecord{}
+	for _, r := range records {
+		byKey[r.AppointmentKind+"|"+r.PHID+"|"+r.Title] = r
+	}
+	if pm, ok := byKey["ministry|R36|Prime Minister"]; !ok || !pm.IsCurrent || pm.StartDate == nil || pm.StartDate.Format("2006-01-02") != "2022-05-23" {
+		t.Errorf("unexpected PM record: %+v", pm)
+	}
+	if intl, ok := byKey["ministry|13050|International Development"]; !ok || intl.Role != "Minister" || !intl.IsCurrent {
+		t.Errorf("unexpected ministry Entity record: %+v", intl)
+	}
+	if sh, ok := byKey["shadow_ministry|F4P|Opposition"]; !ok || sh.IsCurrent || sh.EndDate == nil || sh.EndDate.Format("2006-01-02") != "2025-05-03" {
+		t.Errorf("unexpected shadow ministry record: %+v", sh)
+	}
+	if cm, ok := byKey["committee|13050|Climate Change, Energy, Environment and Water"]; !ok || cm.Role != "Chair" || !cm.IsCurrent || cm.EndDate != nil {
+		t.Errorf("unexpected committee member record: %+v", cm)
 	}
 }

@@ -27,6 +27,12 @@ permissions:
 env:
   DATABASE_URL: ${{ secrets.DATABASE_URL_PROD }}
   CRAWL_FRESHNESS_WEBHOOK: ${{ secrets.CRAWL_FRESHNESS_WEBHOOK }}
+  # Mirrors residential_crawl_schedules_paused=true in terraform/environments/prod/main.tf
+  # and docs/feature/housing/operations.md: while residential portal collection is paused,
+  # portal-crawl checks (RIG_STATUS, EVENT_SILENCE, CATALOG_STALENESS) are recorded as INFO
+  # rather than paging daily, while official feeds (INGEST_ERROR, PERIOD_REGRESSION),
+  # DROP_INDEX_STALENESS, MV_REFRESH_AGE, and SUBURB_VIEW_STALENESS stay strictly gating.
+  RESIDENTIAL_PORTAL_PAUSED: "true"
   # No PGOPTIONS. This used to carry "-c default_transaction_read_only=on
   # -c statement_timeout=60000" with the comment "PostgreSQL enforces read-only
   # access even if this workflow is edited badly". It enforced nothing:
@@ -533,7 +539,12 @@ jobs:
 
           # INFO rows describe the run; everything else is a violation.
           grep $'^INFO\t' "$raw_file" >"$info_file" || true
-          grep -v $'^INFO\t' "$raw_file" >"$report_file" || true
+          if [[ "${RESIDENTIAL_PORTAL_PAUSED:-false}" == "true" ]]; then
+            grep -E $'^(RIG_STATUS|EVENT_SILENCE|CATALOG_STALENESS)\t' "$raw_file" >>"$info_file" || true
+            grep -Ev $'^(INFO|RIG_STATUS|EVENT_SILENCE|CATALOG_STALENESS)\t' "$raw_file" >"$report_file" || true
+          else
+            grep -v $'^INFO\t' "$raw_file" >"$report_file" || true
+          fi
 
           if (( check_rc != 0 )); then
             query_error="$(sed -n '1,20p' "$query_error_file" | tr '\r\n\t' '   ' | sed -E 's/[[:space:]]+/ /g' | cut -c1-2000)"

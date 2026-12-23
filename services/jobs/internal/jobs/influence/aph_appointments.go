@@ -6,7 +6,8 @@ package influence
 // Joins directly on `politicians.aph_phid` (populated by `-mode register-handbook`
 // and `-mode register-senators`) against the official APH Handbook OData feeds:
 //   - https://handbookapi.aph.gov.au/api/ministryrecords
-//   - https://handbookapi.aph.gov.au/api/committeerecords
+//   - https://handbookapi.aph.gov.au/api/shadowministryrecords
+//   - https://handbookapi.aph.gov.au/api/committees + /api/committeemembers/{CID}
 //
 // LICENCE & EDITORIAL POSTURE (docs/feature/politicians/data-sources.md):
 //   - aph.gov.au is CC BY-NC-ND 4.0. Only structured facts are extracted; every
@@ -34,8 +35,12 @@ import (
 )
 
 const (
-	handbookMinistryRecordsURL  = "https://handbookapi.aph.gov.au/api/ministryrecords"
-	handbookCommitteeRecordsURL = "https://handbookapi.aph.gov.au/api/committeerecords"
+	handbookMinistryRecordsURL       = "https://handbookapi.aph.gov.au/api/ministryrecords"
+	handbookShadowMinistryRecordsURL = "https://handbookapi.aph.gov.au/api/shadowministryrecords"
+	handbookCommitteesURL            = "https://handbookapi.aph.gov.au/api/committees"
+	handbookCommitteeMembersURL      = "https://handbookapi.aph.gov.au/api/committeemembers"
+	handbookMinCommitteeParliament   = 44
+	handbookZeroOngoingDate          = "0001-01-01"
 
 	appointmentsSource        = "aph-parliamentary-handbook"
 	appointmentsSourceLicence = "cc-by-nc-nd-4.0-facts-only"
@@ -55,14 +60,18 @@ const (
 // and never retry with evasive headers.
 var errAppointmentsSourceUnavailable = errors.New("aph handbook appointments source unavailable")
 
-// APHMinistryRecord models one row from handbookapi.aph.gov.au/api/ministryrecords.
-// Multiple tag aliases handle minor field-name differences across OData versions
-// without ever mutating the underlying verbatim strings.
+// APHMinistryRecord models one row from handbookapi.aph.gov.au/api/ministryrecords
+// or /api/shadowministryrecords. Multiple tag aliases handle both the live APH
+// Wadsworth OData schema (Entity, Ministry, RDateStart, RDateEnd) and legacy
+// field names without ever mutating the underlying verbatim strings.
 type APHMinistryRecord struct {
 	PHID            string `json:"PHID"`
 	Title           string `json:"Title"`
 	Portfolio       string `json:"Portfolio"`
 	PortfolioName   string `json:"PortfolioName"`
+	Entity          string `json:"Entity"`
+	Prep            string `json:"Prep"`
+	Ministry        string `json:"Ministry"`
 	MinistryName    string `json:"MinistryName"`
 	Office          string `json:"Office"`
 	Role            string `json:"Role"`
@@ -75,25 +84,42 @@ type APHMinistryRecord struct {
 	IsShadow        *bool  `json:"IsShadow"`
 	DateStart       string `json:"DateStart"`
 	StartDate       string `json:"StartDate"`
+	RDateStart      string `json:"RDateStart"`
+	MDateStart      string `json:"MDateStart"`
 	DateEnd         string `json:"DateEnd"`
 	EndDate         string `json:"EndDate"`
+	RDateEnd        string `json:"RDateEnd"`
+	MDateEnd        string `json:"MDateEnd"`
 	IsCurrent       *bool  `json:"IsCurrent"`
 }
 
-// APHCommitteeRecord models one row from handbookapi.aph.gov.au/api/committeerecords.
+// APHCommittee models one committee metadata row from /api/committees.
+type APHCommittee struct {
+	CID            string `json:"CID"`
+	CommitteeName  string `json:"CommitteeName"`
+	Current        bool   `json:"Current"`
+	ParliamentList []int  `json:"ParliamentList"`
+}
+
+// APHCommitteeRecord models one row from /api/committeemembers/{CID} (or a
+// flat committee records feed).
 type APHCommitteeRecord struct {
-	PHID          string `json:"PHID"`
-	CommitteeName string `json:"CommitteeName"`
-	Title         string `json:"Title"`
-	Name          string `json:"Name"`
-	Role          string `json:"Role"`
-	Capacity      string `json:"Capacity"`
-	Position      string `json:"Position"`
-	DateStart     string `json:"DateStart"`
-	StartDate     string `json:"StartDate"`
-	DateEnd       string `json:"DateEnd"`
-	EndDate       string `json:"EndDate"`
-	IsCurrent     *bool  `json:"IsCurrent"`
+	CID              string `json:"CID"`
+	PHID             string `json:"PHID"`
+	CommitteeName    string `json:"CommitteeName"`
+	Title            string `json:"Title"`
+	Name             string `json:"Name"`
+	Role             string `json:"Role"`
+	MemberTypes      string `json:"MemberTypes"`
+	Capacity         string `json:"Capacity"`
+	Position         string `json:"Position"`
+	DateStart        string `json:"DateStart"`
+	StartDate        string `json:"StartDate"`
+	ServiceStartDate string `json:"ServiceStartDate"`
+	DateEnd          string `json:"DateEnd"`
+	EndDate          string `json:"EndDate"`
+	ServiceEndDate   string `json:"ServiceEndDate"`
+	IsCurrent        *bool  `json:"IsCurrent"`
 }
 
 // APHAppointmentRecord is the normalized, verbatim-atom record extracted from
@@ -137,18 +163,24 @@ func (r PoliticianAppointmentRow) NaturalKey() string {
 }
 
 type handbookAppointmentsClient struct {
-	httpClient   *http.Client
-	ministryURL  string
+	httpClient          *http.Client
+	ministryURL         string
+	shadowMinistryURL   string
+	committeesURL       string
+	committeeMembersURL string
+	// committeeURL is an optional flat committee-records URL used by tests.
 	committeeURL string
 	userAgent    string
 }
 
 func newHandbookAppointmentsClient() *handbookAppointmentsClient {
 	return &handbookAppointmentsClient{
-		httpClient:   &http.Client{Timeout: 180 * time.Second},
-		ministryURL:  handbookMinistryRecordsURL,
-		committeeURL: handbookCommitteeRecordsURL,
-		userAgent:    appointmentsUserAgent,
+		httpClient:          &http.Client{Timeout: 180 * time.Second},
+		ministryURL:         handbookMinistryRecordsURL,
+		shadowMinistryURL:   handbookShadowMinistryRecordsURL,
+		committeesURL:       handbookCommitteesURL,
+		committeeMembersURL: handbookCommitteeMembersURL,
+		userAgent:           appointmentsUserAgent,
 	}
 }
 
@@ -250,28 +282,99 @@ func resolveNextLink(baseRaw, nextRaw string) (string, error) {
 	return base.ResolveReference(next).String(), nil
 }
 
+func committeeInScope(cm APHCommittee) bool {
+	if strings.TrimSpace(cm.CID) == "" || strings.TrimSpace(cm.CommitteeName) == "" {
+		return false
+	}
+	if cm.Current {
+		return true
+	}
+	for _, p := range cm.ParliamentList {
+		if p >= handbookMinCommitteeParliament {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *handbookAppointmentsClient) fetchCommitteeRecords(ctx context.Context) ([]APHAppointmentRecord, int, error) {
+	if c.committeeURL != "" {
+		committeeRaw, err := fetchODataPages[APHCommitteeRecord](ctx, c.httpClient, c.committeeURL, c.userAgent)
+		if err != nil {
+			return nil, 0, fmt.Errorf("fetch committeerecords: %w", err)
+		}
+		out := make([]APHAppointmentRecord, 0, len(committeeRaw))
+		for _, cm := range committeeRaw {
+			if rec, ok := convertCommitteeRecord(cm, c.committeeURL); ok {
+				out = append(out, rec)
+			}
+		}
+		return out, len(committeeRaw), nil
+	}
+
+	if c.committeesURL == "" || c.committeeMembersURL == "" {
+		return nil, 0, nil
+	}
+	committees, err := fetchODataPages[APHCommittee](ctx, c.httpClient, c.committeesURL, c.userAgent)
+	if err != nil {
+		return nil, 0, fmt.Errorf("fetch committees: %w", err)
+	}
+
+	var out []APHAppointmentRecord
+	rawCount := 0
+	baseMembers := strings.TrimRight(c.committeeMembersURL, "/")
+	for _, committee := range committees {
+		if !committeeInScope(committee) {
+			continue
+		}
+		memberEndpoint := baseMembers + "/" + url.PathEscape(strings.TrimSpace(committee.CID))
+		members, err := fetchODataPages[APHCommitteeRecord](ctx, c.httpClient, memberEndpoint, c.userAgent)
+		if err != nil {
+			return nil, rawCount, fmt.Errorf("fetch committee members %s: %w", committee.CID, err)
+		}
+		rawCount += len(members)
+		for _, member := range members {
+			if strings.TrimSpace(member.CommitteeName) == "" {
+				member.CommitteeName = committee.CommitteeName
+			}
+			if rec, ok := convertCommitteeRecord(member, memberEndpoint); ok {
+				out = append(out, rec)
+			}
+		}
+	}
+	return out, rawCount, nil
+}
+
 func (c *handbookAppointmentsClient) fetchAll(ctx context.Context) ([]APHAppointmentRecord, int, int, error) {
 	ministryRaw, err := fetchODataPages[APHMinistryRecord](ctx, c.httpClient, c.ministryURL, c.userAgent)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("fetch ministryrecords: %w", err)
 	}
-	committeeRaw, err := fetchODataPages[APHCommitteeRecord](ctx, c.httpClient, c.committeeURL, c.userAgent)
+	var shadowRaw []APHMinistryRecord
+	if c.shadowMinistryURL != "" {
+		shadowRaw, err = fetchODataPages[APHMinistryRecord](ctx, c.httpClient, c.shadowMinistryURL, c.userAgent)
+		if err != nil {
+			return nil, len(ministryRaw), 0, fmt.Errorf("fetch shadowministryrecords: %w", err)
+		}
+	}
+	committeeRecs, committeeCount, err := c.fetchCommitteeRecords(ctx)
 	if err != nil {
-		return nil, len(ministryRaw), 0, fmt.Errorf("fetch committeerecords: %w", err)
+		return nil, len(ministryRaw) + len(shadowRaw), 0, err
 	}
 
-	out := make([]APHAppointmentRecord, 0, len(ministryRaw)+len(committeeRaw))
+	out := make([]APHAppointmentRecord, 0, len(ministryRaw)+len(shadowRaw)+len(committeeRecs))
 	for _, m := range ministryRaw {
-		if rec, ok := convertMinistryRecord(m, c.ministryURL); ok {
+		if rec, ok := convertMinistryRecord(m, c.ministryURL, false); ok {
 			out = append(out, rec)
 		}
 	}
-	for _, cm := range committeeRaw {
-		if rec, ok := convertCommitteeRecord(cm, c.committeeURL); ok {
+	for _, sm := range shadowRaw {
+		if rec, ok := convertMinistryRecord(sm, c.shadowMinistryURL, true); ok {
 			out = append(out, rec)
 		}
 	}
-	return out, len(ministryRaw), len(committeeRaw), nil
+	out = append(out, committeeRecs...)
+	return out, len(ministryRaw) + len(shadowRaw), committeeCount, nil
 }
 
 // firstNonBlank trims outer whitespace ONLY so internal formatting, casing, and
@@ -293,10 +396,10 @@ func parseAppointmentDate(raw string) *time.Time {
 	if s == "" {
 		return nil
 	}
-	// Strip time suffix on ISO-8601 timestamps before checking the ongoing sentinel.
+	// Strip time suffix on ISO-8601 timestamps before checking ongoing sentinels.
 	if len(s) >= 10 && s[4] == '-' && s[7] == '-' {
 		prefix := s[:10]
-		if prefix == handbookOngoingDate {
+		if prefix == handbookOngoingDate || prefix == handbookZeroOngoingDate {
 			return nil
 		}
 		if t, err := time.Parse("2006-01-02", prefix); err == nil {
@@ -306,7 +409,7 @@ func parseAppointmentDate(raw string) *time.Time {
 	}
 	for _, layout := range []string{"2/01/2006", "02/01/2006", "2/1/2006", "2 Jan 2006", "02 Jan 2006"} {
 		if t, err := time.ParseInLocation(layout, s, time.UTC); err == nil {
-			if t.Format("2006-01-02") == handbookOngoingDate {
+			if formatted := t.Format("2006-01-02"); formatted == handbookOngoingDate || formatted == handbookZeroOngoingDate {
 				return nil
 			}
 			u := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
@@ -348,19 +451,23 @@ func appointmentSourceURL(baseURL, phid string) string {
 	return baseURL + "?$filter=PHID%20eq%20'" + url.QueryEscape(phid) + "'"
 }
 
-func convertMinistryRecord(m APHMinistryRecord, baseURL string) (APHAppointmentRecord, bool) {
+func convertMinistryRecord(m APHMinistryRecord, baseURL string, forceShadow bool) (APHAppointmentRecord, bool) {
 	phid := strings.TrimSpace(m.PHID)
-	title := firstNonBlank(m.Title, m.Portfolio, m.PortfolioName, m.Office, m.MinistryName)
+	title := firstNonBlank(m.Title, m.Portfolio, m.PortfolioName, m.Entity, m.Office, m.Role, m.Ministry, m.MinistryName)
 	if phid == "" || title == "" {
 		return APHAppointmentRecord{}, false
 	}
 	role := firstNonBlank(m.Role, m.Position, m.Capacity)
-	startDate := parseAppointmentDate(firstNonBlank(m.DateStart, m.StartDate))
-	endDate := parseAppointmentDate(firstNonBlank(m.DateEnd, m.EndDate))
+	startDate := parseAppointmentDate(firstNonBlank(m.DateStart, m.StartDate, m.RDateStart, m.MDateStart))
+	endDate := parseAppointmentDate(firstNonBlank(m.DateEnd, m.EndDate, m.RDateEnd, m.MDateEnd))
+	kind := AppointmentKindShadowMinistry
+	if !forceShadow {
+		kind = classifyMinistryKind(m, title, role)
+	}
 
 	return APHAppointmentRecord{
 		PHID:            phid,
-		AppointmentKind: classifyMinistryKind(m, title, role),
+		AppointmentKind: kind,
 		Title:           title,
 		Role:            role,
 		StartDate:       startDate,
@@ -376,9 +483,9 @@ func convertCommitteeRecord(c APHCommitteeRecord, baseURL string) (APHAppointmen
 	if phid == "" || title == "" {
 		return APHAppointmentRecord{}, false
 	}
-	role := firstNonBlank(c.Role, c.Capacity, c.Position)
-	startDate := parseAppointmentDate(firstNonBlank(c.DateStart, c.StartDate))
-	endDate := parseAppointmentDate(firstNonBlank(c.DateEnd, c.EndDate))
+	role := firstNonBlank(c.Role, c.MemberTypes, c.Capacity, c.Position)
+	startDate := parseAppointmentDate(firstNonBlank(c.DateStart, c.StartDate, c.ServiceStartDate))
+	endDate := parseAppointmentDate(firstNonBlank(c.DateEnd, c.EndDate, c.ServiceEndDate))
 
 	return APHAppointmentRecord{
 		PHID:            phid,

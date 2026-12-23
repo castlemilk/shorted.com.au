@@ -11,7 +11,12 @@
 import { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 // Import middleware function - Next.js middleware files export as named export
-import { appendSsrUserAgent, config, middleware } from "../middleware";
+import {
+  appendSsrUserAgent,
+  config,
+  middleware,
+  stripAnonymousRewriteCookies,
+} from "../middleware";
 
 // Mock next-auth/jwt
 jest.mock("next-auth/jwt", () => ({
@@ -278,6 +283,37 @@ describe("Middleware Authentication", () => {
       it("falls back to the canonical SSR UA when there is none", () => {
         expect(appendSsrUserAgent(null)).toContain("shorted-web-ssr");
         expect(appendSsrUserAgent("")).toContain("shorted-web-ssr");
+      });
+    });
+
+    describe("stripAnonymousRewriteCookies", () => {
+      it("strips analytics, Cloudflare, and CSRF cookies from anonymous rewrites so public RPCs hit edge cache", () => {
+        const headers = new Headers({
+          cookie: "__cf_bm=abc; cf_clearance=xyz; _ga=GA1.1.123; __Host-next-auth.csrf-token=tok",
+        });
+        stripAnonymousRewriteCookies(headers);
+        expect(headers.has("cookie")).toBe(false);
+      });
+
+      it.each([
+        ["__Secure-next-auth.session-token=jwt123"],
+        ["next-auth.session-token=jwt123"],
+        ["_ga=1; __Secure-next-auth.session-token.0=chunk0"],
+        ["__Host-authjs.session-token=jwt456"],
+      ])("preserves Cookie header when a session cookie is present (%s)", (cookie) => {
+        const headers = new Headers({ cookie });
+        stripAnonymousRewriteCookies(headers);
+        expect(headers.get("cookie")).toBe(cookie);
+      });
+
+      it("preserves Cookie header when Authorization or X-API-Key is present", () => {
+        const withAuth = new Headers({ cookie: "_ga=1", authorization: "Bearer tok" });
+        stripAnonymousRewriteCookies(withAuth);
+        expect(withAuth.get("cookie")).toBe("_ga=1");
+
+        const withKey = new Headers({ cookie: "_ga=1", "x-api-key": "sk_test" });
+        stripAnonymousRewriteCookies(withKey);
+        expect(withKey.get("cookie")).toBe("_ga=1");
       });
     });
 

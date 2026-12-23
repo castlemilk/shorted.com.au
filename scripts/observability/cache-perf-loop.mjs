@@ -218,7 +218,7 @@ export function summarizeDocumentCacheAE(rows = []) {
 
     total += n;
     if (!byPath.has(path)) {
-      byPath.set(path, { path, total: 0, hits: 0, misses: 0, bypasses: 0 });
+      byPath.set(path, { path, total: 0, ineligibleBypasses: 0, hits: 0, misses: 0, bypasses: 0 });
     }
     const entry = byPath.get(path);
     entry.total += n;
@@ -236,8 +236,9 @@ export function summarizeDocumentCacheAE(rows = []) {
     } else if (outcome === "bypass") {
       bypasses += n;
       entry.bypasses += n;
-      if (reason === "credentials" || reason === "method-or-origin") {
+      if (reason === "credentials" || reason === "method-or-origin" || reason === "next-navigation") {
         ineligibleBypasses += n;
+        entry.ineligibleBypasses += n;
       }
       const key = reason || "unspecified";
       bypassReasons.set(key, (bypassReasons.get(key) || 0) + n);
@@ -261,7 +262,18 @@ export function summarizeDocumentCacheAE(rows = []) {
       .sort((a, b) => b[1] - a[1])
       .map(([reason, count]) => ({ reason, count })),
     byPath: [...byPath.values()]
-      .map((p) => ({ ...p, hitRatePct: pct(p.hits, p.total) }))
+      .map((p) => {
+        const eligible = Math.max(0, p.total - p.ineligibleBypasses);
+        return {
+          path: p.path,
+          total: p.total,
+          hits: p.hits,
+          misses: p.misses,
+          bypasses: p.bypasses,
+          hitRatePct: pct(p.hits, p.total),
+          eligibleHitRatePct: pct(p.hits, eligible),
+        };
+      })
       .sort((a, b) => b.total - a.total)
       .slice(0, 15),
   };
@@ -460,7 +472,7 @@ export function rankNextWins(report) {
   const wins = [];
 
   for (const r of report.documentCache?.bypassReasons || []) {
-    if (r.reason === "credentials" || r.reason === "method-or-origin") continue;
+    if (r.reason === "credentials" || r.reason === "method-or-origin" || r.reason === "next-navigation") continue;
     if (r.count >= 5) {
       wins.push({
         priority: r.count >= 50 ? "high" : "medium",
@@ -472,7 +484,14 @@ export function rankNextWins(report) {
     }
   }
 
-  for (const row of (report.zone?.topDynamicHtml || []).slice(0, 5)) {
+  const workerCachedPaths = new Set(
+    (report.documentCache?.byPath || [])
+      .filter((p) => p.total >= 5 && (p.eligibleHitRatePct ?? p.hitRatePct ?? 0) >= 80)
+      .map((p) => p.path),
+  );
+
+  for (const row of report.zone?.topDynamicHtml || []) {
+    if (workerCachedPaths.has(row.path)) continue;
     if (row.requests >= 10) {
       wins.push({
         priority: row.requests >= 50 ? "high" : "medium",

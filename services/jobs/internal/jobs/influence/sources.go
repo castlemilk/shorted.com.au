@@ -103,10 +103,11 @@ var industrySourceDefinitions = []IndustrySourceDefinition{
 		SourceURL:           "https://www.grants.gov.au/",
 		Licence:             "CC-BY-4.0",
 		Cadence:             "Daily",
-		CollectionMethod:    "csv",
+		CollectionMethod:    "ckan",
 		Enabled:             true,
 		ExactEntityRequired: true,
 		Notes:               "Grant awards need exact ABN/entity resolution before public company-level surfacing.",
+		ProbeURL:            "https://data.gov.au/data/api/3/action/package_show?id=" + grantConnectCKANPackage,
 	},
 	{
 		SourceKey:           "aec-transparency-register",
