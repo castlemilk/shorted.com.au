@@ -471,6 +471,7 @@ locals {
     "housing/act", "housing/nsw", "housing/nt", "housing/qld",
     "housing/sa", "housing/tas", "housing/vic", "housing/wa", "housing/calculators",
     "ownership/connections", "ownership/notices", "ownership/changes", "ownership/funds",
+    "ownership/stocks",
     "politicians/compare", "politicians/gifts",
     "calculators", "strategies/short-backtest", "top",
   ])
@@ -511,12 +512,24 @@ resource "cloudflare_workers_route" "document_descendants" {
   pattern  = "https://shorted.com.au/${each.key}/*"
 }
 
-# Exact root route only (never "/*"): shares the static ISR homepage across
-# returning-visitor Cloudflare edge cookies and UTM query params without
-# intercepting any subpath.
+# Exact root and parent-hub routes (never "/*"): share static ISR HTML across
+# returning-visitor Cloudflare edge cookies and client filter query params
+# without intercepting any child subpath.
 resource "cloudflare_workers_route" "public_home_document" {
   zone_id = var.cloudflare_zone_id
   pattern = "https://shorted.com.au/"
+  script  = cloudflare_workers_script.public_documents.id
+}
+
+resource "cloudflare_workers_route" "public_housing_hub" {
+  zone_id = var.cloudflare_zone_id
+  pattern = "https://shorted.com.au/housing"
+  script  = cloudflare_workers_script.public_documents.id
+}
+
+resource "cloudflare_workers_route" "public_ownership_hub" {
+  zone_id = var.cloudflare_zone_id
+  pattern = "https://shorted.com.au/ownership"
   script  = cloudflare_workers_script.public_documents.id
 }
 

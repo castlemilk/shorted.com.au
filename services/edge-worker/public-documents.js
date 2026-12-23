@@ -5,11 +5,26 @@ const housingFilters = new Set(["sal", "overlays", "metric", "level", "boundarie
 const ownershipFilters = new Set(["sel", "sector"]);
 const staticDocumentRoutes = {
   "/": { marker: "home-v1", filters: new Set(), ttlCap: 86400 },
+  "/housing": {
+    marker: "housing-hub-v1",
+    filters: new Set(["state", "view", "sal", "overlays", "metric", "level", "boundaries"]),
+    ttlCap: 3600,
+  },
   "/housing/calculators": { marker: "housing-calculators-v1", filters: new Set(["price", "state"]), ttlCap: 3600 },
+  "/ownership": {
+    marker: "ownership-hub-v1",
+    filters: new Set(["window", "since", "until", "lens", "sector", "from", "to", "sel", "sort"]),
+    ttlCap: 3600,
+  },
+  "/ownership/stocks": {
+    marker: "ownership-stocks-v1",
+    filters: new Set(["sort", "dir", "industry", "kind", "short", "q", "offset"]),
+    ttlCap: 3600,
+  },
   "/ownership/connections": { marker: "ownership-connections-v1", filters: ownershipFilters, ttlCap: 3600 },
   "/ownership/notices": {
     marker: "ownership-notices-v1",
-    filters: new Set(["window", "stock", "holder", "industry", "since", "until", "type", "q"]),
+    filters: new Set(["window", "stock", "holder", "industry", "since", "until", "type", "q", "kind", "event", "cursor"]),
     ttlCap: 3600,
   },
   "/ownership/changes": {

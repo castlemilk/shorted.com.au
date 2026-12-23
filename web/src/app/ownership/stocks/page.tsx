@@ -151,7 +151,7 @@ export default async function RegistersPage() {
       />
       <DashboardLayout fullWidth>
         <BreadcrumbStructuredData items={CRUMBS} />
-        <div className="mx-auto w-full max-w-[100rem] space-y-10">
+        <div className="mx-auto w-full max-w-[100rem] space-y-10" data-public-document={!shell ? "ownership-stocks-v1" : undefined}>
           <Breadcrumbs items={CRUMBS} prefetch={false} />
           <header className="space-y-1.5">
             <div className="flex flex-wrap items-baseline gap-x-3">

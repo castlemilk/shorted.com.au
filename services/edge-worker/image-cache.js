@@ -20,6 +20,23 @@ const CACHE_NAME = "shorted-image-cache-v1";
 const EDGE_TTL_SECONDS = 604800; // 7 days (matches cache_next_image_optimizer)
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_PARAMS = new Set(["url", "w", "q"]);
+// External news publisher CDNs render exclusively inside fixed-aspect NewsCard
+// slots (~380–512px wide). Next.js <Image fill> emits 7 srcset widths (256..2048)
+// which image crawlers scrape exhaustively, causing ~54% of /_next/image traffic
+// to miss on unique one-shot widths. Collapsing them to a single crisp 640px/q65
+// variant cuts origin transforms ~6-7x while preserving visual fidelity.
+const NEWS_PUBLISHER_HOSTS = new Set([
+  "kalkinemedia.com",
+  "www.kalkinemedia.com",
+  "stockhead.com.au",
+  "www.stockhead.com.au",
+  "fool.com.au",
+  "www.fool.com.au",
+  "smallcaps.com.au",
+  "www.smallcaps.com.au",
+]);
+const NEWS_CANONICAL_WIDTH = "640";
+const NEWS_CANONICAL_QUALITY = "65";
 const STRIP_STORED_HEADERS = [
   "age",
   "date",
@@ -46,11 +63,16 @@ export function parseImageRequest(request, url) {
   }
 
   const rawUrl = url.searchParams.get("url");
-  const w = url.searchParams.get("w");
-  const q = url.searchParams.get("q") ?? "75";
+  const rawW = url.searchParams.get("w");
+  const rawQ = url.searchParams.get("q") ?? "75";
   if (!rawUrl || rawUrl.length > 2048) return null;
-  if (!w || !/^\d{2,4}$/.test(w)) return null;
-  if (!/^\d{1,3}$/.test(q)) return null;
+  if (!rawW || !/^\d{2,4}$/.test(rawW)) return null;
+  if (!/^\d{1,3}$/.test(rawQ)) return null;
+
+  const host = upstreamHost(rawUrl);
+  const isNewsPublisher = NEWS_PUBLISHER_HOSTS.has(host);
+  const w = isNewsPublisher ? NEWS_CANONICAL_WIDTH : rawW;
+  const q = isNewsPublisher ? NEWS_CANONICAL_QUALITY : rawQ;
 
   const accept = request.headers.get("accept") ?? "";
   const fmt = /\bimage\/webp\b/i.test(accept) ? "webp" : "orig";
@@ -61,6 +83,7 @@ export function parseImageRequest(request, url) {
     w,
     q,
     rawUrl,
+    host,
     cacheKeyUrl: `https://shorted.com.au/_next/image?_fmt=${fmt}&q=${q}&url=${encodedUrl}&w=${w}`,
     originUrl: `${url.origin}/_next/image?url=${encodedUrl}&w=${w}&q=${q}`,
   };
@@ -125,7 +148,7 @@ export default {
     }
 
     let cache;
-    const cacheKey = new Request(parsed.cacheKeyUrl, { cf: { cacheEverything: true } });
+    const cacheKey = new Request(parsed.cacheKeyUrl);
     try {
       cache = await caches.open(CACHE_NAME);
       const existing = await cache.match(cacheKey);
@@ -144,6 +167,10 @@ export default {
     }
 
     // Anonymous canonical origin fetch — never forward visitor cookies or auth.
+    // For webp fills we also opt into Cloudflare's regional tiered cache via
+    // cf.cacheEverything so cold PoP evictions don't re-hit Vercel. Never set
+    // cacheEverything for orig on the unpartitioned originUrl so WebP/JPEG
+    // cannot collide in tiered cache.
     const canonical = new Request(parsed.originUrl, {
       method: "GET",
       headers: {
@@ -155,7 +182,14 @@ export default {
 
     let originResp;
     try {
-      originResp = await fetch(canonical);
+      originResp = parsed.fmt === "webp"
+        ? await fetch(canonical, {
+            cf: {
+              cacheEverything: true,
+              cacheTtlByStatus: { "200-299": EDGE_TTL_SECONDS },
+            },
+          })
+        : await fetch(canonical);
     } catch {
       record("origin-error");
       return fetch(request);

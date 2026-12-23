@@ -17,9 +17,9 @@ function harness(t, origin) {
   const prev = Object.getOwnPropertyDescriptor(globalThis, "caches");
   Object.defineProperty(globalThis, "caches", { configurable: true, value: { open: async () => cache } });
   t.after(() => (prev ? Object.defineProperty(globalThis, "caches", prev) : delete globalThis.caches));
-  t.mock.method(globalThis, "fetch", async (req) => {
-    calls.push(req);
-    return origin(req);
+  t.mock.method(globalThis, "fetch", async (req, init) => {
+    calls.push({ req, init });
+    return origin(req, init);
   });
   return {
     store,
@@ -92,7 +92,8 @@ test("caches both webp and non-webp images separately, shares across reordered q
   assert.equal(r1.headers.get("x-vercel-id"), null);
   assert.match(r1.headers.get("server-timing") ?? "", /^img;desc="MISS", fmt;desc="webp", total;dur=\d+$/);
   assert.deepEqual(new Uint8Array(await r1.arrayBuffer()), webpBytes);
-  assert.equal(h.calls[0].headers.has("cookie"), false);
+  assert.equal(h.calls[0].req.headers.has("cookie"), false);
+  assert.equal(h.calls[0].init?.cf?.cacheEverything, true);
 
   // 2. Reordered query + different WebP Accept string hits the exact same cache entry
   const r2 = await h.run(new Request(`${BASE}/_next/image?q=75&w=64&url=${LOGO}`, {
@@ -104,6 +105,7 @@ test("caches both webp and non-webp images separately, shares across reordered q
   assert.equal(h.calls.length, 1);
 
   // 3. Googlebot-Image (no image/webp) gets its own orig JPEG partition and caches cleanly
+  // without passing cf.cacheEverything on the unpartitioned origin URL
   const r3 = await h.run(new Request(`${BASE}/_next/image?url=${LOGO}&w=64&q=75`, {
     headers: { accept: "*/*", "user-agent": "Googlebot-Image/1.0" },
   }));
@@ -111,6 +113,7 @@ test("caches both webp and non-webp images separately, shares across reordered q
   assert.equal(r3.headers.get("content-type"), "image/jpeg");
   assert.deepEqual(new Uint8Array(await r3.arrayBuffer()), jpegBytes);
   assert.equal(h.calls.length, 2);
+  assert.equal(h.calls[1].init, undefined);
 
   const r4 = await h.run(new Request(`${BASE}/_next/image?q=75&url=${LOGO}&w=64`, {
     headers: { accept: "image/jpeg,image/png,*/*" },
@@ -145,4 +148,35 @@ test("never caches non-200, non-image, or webp-in-orig-partition responses", asy
     assert.equal(res.headers.get("x-shorted-image-cache"), "BYPASS", label);
     assert.equal(h.store.size, 0, label);
   }
+});
+
+test("collapses news publisher srcset widths to a single canonical 640px/q65 entry while preserving logo widths", async (t) => {
+  const newsThumb = encodeURIComponent("https://kalkinemedia.com/storage/uploads/thumbnail/example.jpg");
+  const webpBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46]);
+  const h = harness(t, () => new Response(webpBytes, {
+    status: 200,
+    headers: { "content-type": "image/webp", "cache-control": "public, max-age=2678400" },
+  }));
+
+  const first = await h.run(new Request(`${BASE}/_next/image?url=${newsThumb}&w=1920&q=75`, {
+    headers: { accept: "image/webp,*/*" },
+  }));
+  assert.equal(first.headers.get("x-shorted-image-cache"), "MISS");
+  assert.match(h.calls[0].req.url, /w=640&q=65$/);
+
+  for (const w of ["256", "640", "828", "1080", "1200", "2048"]) {
+    const hit = await h.run(new Request(`${BASE}/_next/image?url=${newsThumb}&w=${w}&q=65`, {
+      headers: { accept: "image/webp,*/*" },
+    }));
+    assert.equal(hit.headers.get("x-shorted-image-cache"), "HIT", `w=${w}`);
+  }
+  assert.equal(h.calls.length, 1);
+
+  // Company logos on storage.googleapis.com keep their exact requested width and quality
+  const logoReq = new Request(`${BASE}/_next/image?url=${LOGO}&w=48&q=75`, {
+    headers: { accept: "image/webp,*/*" },
+  });
+  const parsedLogo = parseImageRequest(logoReq, new URL(logoReq.url));
+  assert.equal(parsedLogo.w, "48");
+  assert.equal(parsedLogo.q, "75");
 });
