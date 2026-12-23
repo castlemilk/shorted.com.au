@@ -7,7 +7,10 @@ import { UPLIFT_ROUTES, upliftPathFor } from "./routes";
  * what `/api/revalidate` accepts: a public path or a route pattern with brackets.
  */
 export function revalidateUpliftTwin(path: string): void {
-  const twin = UPLIFT_ROUTES.find(({ route, pattern }) => route === path || pattern.test(path));
+  // The name first: "/housing/[state]/council" also has the shape of "/housing/[state]/[suburb]".
+  const twin =
+    UPLIFT_ROUTES.find(({ route }) => route === path) ??
+    UPLIFT_ROUTES.find(({ pattern }) => pattern.test(path));
   if (!twin) return;
   // Page-typed, because a plain path expires everything beneath it on Vercel
   // (docs/caching-architecture.md). A concrete dynamic path is the exception: it is a leaf.
