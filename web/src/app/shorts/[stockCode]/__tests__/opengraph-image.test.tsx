@@ -9,7 +9,10 @@ import { render, screen } from "@testing-library/react";
 
 const getStock = jest.fn();
 
-jest.mock("@/lib/og/compact-png", () => ({ compactSocialPng: (rendered: unknown) => rendered }));
+jest.mock("@/lib/og/compact-png", () => ({
+  compactSocialPng: (rendered: unknown) => rendered,
+  compactSocialJpeg: (rendered: unknown) => rendered,
+}));
 jest.mock("next/og", () => ({
   ImageResponse: class MockImageResponse {
     element: React.ReactElement;

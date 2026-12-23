@@ -2,20 +2,20 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import { compactSocialPng } from "@/lib/og/compact-png";
+import { compactSocialJpeg } from "@/lib/og/compact-png";
 
 import { getSuburbProfile, resolveSuburbSalCode } from "~/app/actions/getHousing";
 import { STATE_NAMES, slugToState, titleCaseName } from "@/lib/housing/states";
 import { fmtPriceShort } from "@/lib/housing/price-scale";
 import { getSuburbGeometry } from "@/lib/housing/suburb-geometry.server";
 import { suburbCardStats, suburbCardSubtitle } from "@/lib/housing/suburb-card-copy";
-import { OG_CONTENT_TYPE, OG_SIZE, OgSceneCard, getOgLogo } from "@/lib/og/card";
+import { OG_SIZE, OgSceneCard, getOgLogo } from "@/lib/og/card";
 
 export const maxDuration = 15;
 
 export const alt = "Suburb house prices & demographics — Shorted.com.au";
 export const size = OG_SIZE;
-export const contentType = OG_CONTENT_TYPE;
+export const contentType = "image/jpeg";
 // nodejs (not edge): the profile fetch uses the same Connect-RPC server actions
 // the page uses, and the boundary + scene assets are read off disk.
 export const runtime = "nodejs";
@@ -135,5 +135,5 @@ export default async function Image({
     ),
     { ...size },
   );
-  return compactSocialPng(rendered);
+  return compactSocialJpeg(rendered);
 }

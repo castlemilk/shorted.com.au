@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element, jsx-a11y/alt-text */
 import { ImageResponse } from "next/og";
-import { compactSocialPng } from "@/lib/og/compact-png";
+import { compactSocialJpeg } from "@/lib/og/compact-png";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getStock } from "~/app/actions/getStock";
@@ -14,7 +14,7 @@ export const size = {
   width: 1200,
   height: 630,
 };
-export const contentType = "image/png";
+export const contentType = "image/jpeg";
 
 // Self-healing cache: regenerate the image daily (matches ASIC's T+4 daily
 // data cadence). Without this, Next.js serves the image with
@@ -334,5 +334,5 @@ export default async function Image({
       ...size,
     },
   );
-  return compactSocialPng(rendered);
+  return compactSocialJpeg(rendered);
 }

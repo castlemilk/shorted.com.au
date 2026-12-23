@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element, jsx-a11y/alt-text */
 import { ImageResponse } from "next/og";
+import { compactSocialJpeg } from "@/lib/og/compact-png";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { marketByDateShared } from "~/app/actions/market-by-date";
@@ -12,14 +13,12 @@ export const size = {
   width: 1200,
   height: 630,
 };
-export const contentType = "image/png";
+export const contentType = "image/jpeg";
+export const revalidate = 604800;
 
-// Rendered per request: the route is dynamic, so `revalidate` holds nothing.
-// The data read is shared for a day (marketByDateShared), and a failed or empty
-// answer is not held, so the origin asks again on the next request. Downstream
-// caches are a separate matter: ImageResponse sends an immutable, one-year
-// Cache-Control, so a CDN or crawler may keep an image rendered without data.
-export const revalidate = 86400;
+export function generateStaticParams(): Array<{ slug: string }> {
+  return [];
+}
 
 let cachedBg: string | null = null;
 let cachedLogo: string | null = null;
@@ -129,7 +128,7 @@ export default async function Image({
       ? `${topStock.percentageShorted.toFixed(1)}%`
       : "";
 
-  return new ImageResponse(
+  const rendered = new ImageResponse(
     (
       <div
         style={{
@@ -355,4 +354,5 @@ export default async function Image({
       ...size,
     },
   );
+  return compactSocialJpeg(rendered);
 }
