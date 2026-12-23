@@ -63,7 +63,7 @@ beforeEach(() => {
 
 describe("the activity page (spec 14.3)", () => {
   it("is static for an hour and carries the wireframe's title and lede", async () => {
-    expect(revalidate).toBe(3600);
+    expect(revalidate).toBe(21600);
     render(await OwnershipActivityPage());
     expect(screen.getByRole("heading", { level: 1, name: "Where ownership activity is changing" })).toBeInTheDocument();
     expect(screen.getByText("Explore notices across sectors and time")).toBeInTheDocument();

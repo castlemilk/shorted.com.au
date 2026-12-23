@@ -16,7 +16,7 @@ const DESCRIPTION =
   "How the disclosed interests of each kind of holder (super funds, index managers, hedge funds, banks and brokers) connect to each ASX sector, as a sankey of estimated disclosed exposure, with the notices behind every band.";
 
 /** The default window's flows are the same for every visitor, so the page is cached hourly. */
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

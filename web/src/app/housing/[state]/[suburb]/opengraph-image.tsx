@@ -22,7 +22,7 @@ export const runtime = "nodejs";
 // Regenerate daily — matches the page's own revalidate, so a later-arriving
 // median price / archetype (or a transient RPC failure) doesn't freeze into
 // the card for a full year (same rationale as the stock OG route).
-export const revalidate = 86400;
+export const revalidate = 604800;
 
 // An empty list enables on-demand ISR for this dynamic metadata route without
 // prebuilding the full suburb corpus.

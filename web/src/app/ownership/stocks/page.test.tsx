@@ -246,7 +246,7 @@ describe("RegistersPage", () => {
 
 describe("RegistersPage metadata", () => {
   it("is indexable and self-canonical, with the title the list is known by and a one-hour revalidate", () => {
-    expect(revalidate).toBe(3600);
+    expect(revalidate).toBe(21600);
     expect(Object.keys(metadata)).not.toContain("robots");
     expect(metadata.alternates?.canonical).toBe("https://shorted.com.au/ownership/stocks");
     expect(metadata.title).toBe("ASX substantial holder registers by stock");

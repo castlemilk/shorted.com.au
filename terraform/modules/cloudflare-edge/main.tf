@@ -759,7 +759,7 @@ locals {
   )
   published_stock_document = trimspace(<<-EXPR
     (${local.published_stock_document_contract}) and
-    http.response.headers["x-vercel-cache"][0] in {"HIT" "REVALIDATED" "PRERENDER"}
+    http.response.headers["x-vercel-cache"][0] in {"HIT" "REVALIDATED" "PRERENDER" "MISS"}
   EXPR
   )
   published_stock_document_stale = trimspace(<<-EXPR
@@ -769,7 +769,7 @@ locals {
   )
   published_stock_document_any = trimspace(<<-EXPR
     (${local.published_stock_document_contract}) and
-    http.response.headers["x-vercel-cache"][0] in {"HIT" "REVALIDATED" "PRERENDER" "STALE"}
+    http.response.headers["x-vercel-cache"][0] in {"HIT" "REVALIDATED" "PRERENDER" "MISS" "STALE"}
   EXPR
   )
   social_card_request = trimspace(<<-EXPR
@@ -778,7 +778,15 @@ locals {
       len(http.request.uri.query) le 9 and not http.request.uri.query contains "&" and not http.request.uri.query contains ";" and
       not http.request.uri.query contains "%" and all(http.request.uri.args.names[*] eq "p"))) and
     ((http.request.uri.path strict wildcard "/shorts/*/opengraph-image" and not http.request.uri.path strict wildcard "/shorts/*/*/opengraph-image") or
-     (http.request.uri.path strict wildcard "/housing/*/*/opengraph-image" and not http.request.uri.path strict wildcard "/housing/*/*/*/opengraph-image")) and
+     (http.request.uri.path strict wildcard "/housing/*/*/opengraph-image" and not http.request.uri.path strict wildcard "/housing/*/*/*/opengraph-image") or
+     http.request.uri.path strict wildcard "/news/*/opengraph-image" or
+     http.request.uri.path strict wildcard "/reports/*/*/opengraph-image" or
+     http.request.uri.path strict wildcard "/ownership/*/opengraph-image" or
+     http.request.uri.path strict wildcard "/politicians/*/opengraph-image" or
+     http.request.uri.path strict wildcard "/compare/*/opengraph-image" or
+     http.request.uri.path strict wildcard "/blog/*/opengraph-image" or
+     http.request.uri.path strict wildcard "/industry/*/opengraph-image" or
+     http.request.uri.path in {"/opengraph-image" "/news/opengraph-image" "/reports/opengraph-image"}) and
     not http.request.uri.path contains "." and not http.request.uri.path contains "%" and not http.request.uri.path contains "//" and
     http.cookie eq "" and len(http.request.headers.names) le 32 and not any(lower(http.request.headers.names[*])[*] in {"cookie" "authorization" "rsc" "next-action" "next-router-state-tree" "next-router-prefetch" "next-router-segment-prefetch" "x-nextjs-data" "x-vercel-protection-bypass" "x-prerender-revalidate"})
   EXPR
@@ -841,7 +849,7 @@ resource "cloudflare_ruleset" "social_card_responses" {
       description = "Limit published social card freshness at Cloudflare"
       enabled     = true
       action_parameters = {
-        s_maxage = { operation = "set", value = 3600, cloudflare_only = true }
+        s_maxage = { operation = "set", value = 86400, cloudflare_only = true }
       }
     },
     {

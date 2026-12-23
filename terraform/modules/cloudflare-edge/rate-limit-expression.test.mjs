@@ -356,14 +356,14 @@ test("public HTML needs a published, public Vercel response before Cloudflare st
     '"public, max-age=0, must-revalidate"', '"set-cookie"', '"cf-mitigated"', '"content-range"',
     'lower(http.response.headers["vary"]', 'contains "nonce-"']) assert.ok(contract.includes(guard), guard);
 
-  assert.ok(published.includes('"HIT" "REVALIDATED" "PRERENDER"'));
+  assert.ok(published.includes('"HIT" "REVALIDATED" "PRERENDER" "MISS"'));
   assert.ok(stale.includes('eq "STALE"'));
-  assert.ok(anyPublished.includes('"HIT" "REVALIDATED" "PRERENDER" "STALE"'));
+  assert.ok(anyPublished.includes('"HIT" "REVALIDATED" "PRERENDER" "MISS" "STALE"'));
   assert.ok(mainTf.includes('(${local.public_document_path}) and not (${local.published_stock_document_any})'));
   assert.ok(mainTf.includes('value = var.stock_page_cache_ttl, cloudflare_only = true'));
   assert.ok(mainTf.includes('ref         = "published_stock_document_stale_ttl"'));
   assert.ok(mainTf.includes('value = 60, cloudflare_only = true'));
-  assert.match(variablesTf, /variable "stock_page_cache_ttl"[^}]*default\s+= 3600/);
+  assert.match(variablesTf, /variable "stock_page_cache_ttl"[^}]*default\s+= 21600/);
 
   // Keep expanded Cloudflare ruleset expressions safely within the 4096-char limit.
   const expandedNoStoreLength = responsePath.length + contract.length + anyPublished.length + 32;
@@ -518,6 +518,6 @@ test("only published PNGs get a bounded shared TTL and other card responses get 
   const rules = mainTf.split('resource "cloudflare_ruleset" "social_card_responses"')[1].split('resource "cloudflare_ruleset"')[0];
   assert.ok(rules.includes('and (${local.published_social_card})'));
   assert.ok(rules.includes('and not (${local.published_social_card})'));
-  assert.match(rules, /s_maxage = \{ operation = "set", value = 3600, cloudflare_only = true \}/);
+  assert.match(rules, /s_maxage = \{ operation = "set", value = 86400, cloudflare_only = true \}/);
   assert.match(rules, /no_store = \{ operation = "set", cloudflare_only = true \}/);
 });

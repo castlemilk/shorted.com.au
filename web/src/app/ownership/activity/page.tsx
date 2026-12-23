@@ -18,7 +18,7 @@ const DESCRIPTION =
   "Substantial holding notices by ASX sector and week over the last year: how many were released, and the net change in disclosed voting power they state, with each week's notices one click away.";
 
 /** The movement's default view is the same for every visitor, so the page is cached hourly. */
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

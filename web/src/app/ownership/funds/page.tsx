@@ -11,7 +11,7 @@ import { loadFunds, resolveFundSelection } from "~/app/actions/ownershipFunds";
 
 // The fund list is the workspace's Funds page (spec 14.3). Static ISR: it reads no
 // search parameter; the exposure map reads its own from the URL in the browser.
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 const URL = "https://shorted.com.au/ownership/funds";
 const TITLE = "Fund portfolios: index funds and super options";
