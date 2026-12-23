@@ -18,7 +18,10 @@ import { figures } from "./_story-frame";
  */
 const meta: Meta = {
   title: "Uplift/Kept",
-  parameters: { layout: "fullscreen", nextjs: { navigation: { segments: ["seasonality"] } } },
+  parameters: {
+    layout: "fullscreen",
+    nextjs: { appDirectory: true, navigation: { pathname: "/seasonality", segments: ["seasonality"] } },
+  },
 };
 export default meta;
 type Story = StoryObj;
