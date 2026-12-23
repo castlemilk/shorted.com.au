@@ -1,0 +1,779 @@
+/*
+ * Plans, sign-in, connecting an app and the pages an email leads to. Imported by those pages.
+ */
+.sh-spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: sh-spinner 0.8s linear infinite;
+}
+@keyframes sh-spinner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.sh-btn--mark > span:not(.sh-spinner) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+}
+.sh-form-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--loss-soft);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 20px;
+}
+.sh-form-error > .sh-icon {
+  margin-top: 1px;
+  color: var(--loss);
+}
+
+/* Plans */
+.sh-plans-area {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.sh-plan-billing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 16px;
+  min-height: 46px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.sh-plan-range .sh-range-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 16px;
+  font: 500 14px/1 var(--sh-text);
+}
+.sh-plan-save {
+  font: 500 12px/1 var(--sh-mono);
+  color: var(--ink-muted);
+}
+.sh-plans {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+/* Name, button and list line up across the three cards whatever each one says. */
+.sh-plan {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  gap: 24px;
+  align-content: start;
+  padding: 28px;
+}
+.sh-plan--main {
+  border-color: var(--ink);
+}
+.sh-plan-head {
+  display: flex;
+  flex-direction: column;
+}
+.sh-plan-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sh-plan-tag {
+  margin-top: 6px;
+  min-height: 44px;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink-muted);
+}
+.sh-plan-price {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 20px;
+  color: var(--ink-muted);
+}
+.sh-plan-price b {
+  font-size: 48px;
+  font-weight: 500;
+  line-height: 52px;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+}
+.sh-plan-price s {
+  font-size: 22px;
+}
+.sh-plan-note {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.sh-plan-buy {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sh-plan-fine {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-muted);
+  text-align: center;
+}
+.sh-plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 24px 0 0;
+  border-top: 1px solid var(--line-subtle);
+  list-style: none;
+}
+.sh-plan-list li {
+  display: flex;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 22px;
+}
+.sh-plan-list .sh-icon {
+  margin-top: 2px;
+  color: var(--ink-muted);
+}
+.sh-plan-banner {
+  align-items: center;
+  font-size: 14px;
+  line-height: 20px;
+}
+.sh-plan-banner > p {
+  flex: 1 1 280px;
+}
+.sh-plan-banner > .sh-icon {
+  margin: 0;
+}
+.sh-plan-banner-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+.sh-plan-code {
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-sunken);
+  font: 500 13px/18px var(--sh-mono);
+}
+.sh-plan-compare :is(td, th):first-child {
+  width: 40%;
+}
+.sh-plan-compare td:nth-child(2) {
+  color: var(--ink-muted);
+}
+@media (max-width: 1000px) {
+  .sh-plans {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 560px;
+    width: 100%;
+    margin-inline: auto;
+  }
+  .sh-plan-tag {
+    min-height: 0;
+  }
+}
+@media (max-width: 640px) {
+  .sh-plan {
+    padding: 24px 20px;
+  }
+  .sh-plan-banner {
+    flex-wrap: wrap;
+  }
+  .sh-plan-banner-actions {
+    margin-left: 30px;
+  }
+}
+
+/* Sign in and sign up */
+.sh-auth {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface-raised);
+}
+.sh-auth-side {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 48px clamp(20px, 5vw, 64px);
+}
+.sh-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 400px;
+}
+.sh-auth-head h1 {
+  font-size: 32px;
+  line-height: 38px;
+}
+.sh-auth-head .sh-kicker {
+  margin-bottom: 12px;
+}
+.sh-auth-head > p:last-child {
+  margin-top: 8px;
+  color: var(--ink-muted);
+}
+.sh-auth-google {
+  width: 18px;
+  height: 18px;
+}
+.sh-auth-or {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.sh-auth-or::before,
+.sh-auth-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.sh-auth-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.sh-auth-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.sh-auth-optional {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.sh-auth-input {
+  position: relative;
+  display: block;
+}
+/* 16px: a smaller field makes an iPhone zoom in when it is tapped. */
+.sh-auth-input .sh-input {
+  width: 100%;
+  height: 46px;
+  font-size: 16px;
+}
+.sh-auth-input .sh-auth-password {
+  padding-right: 68px;
+}
+.sh-auth-show {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-muted);
+  font: 500 13px/1 var(--sh-text);
+  cursor: pointer;
+}
+.sh-auth-show:hover {
+  color: var(--ink);
+}
+.sh-auth-show:focus-visible,
+.sh-auth-check input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.sh-auth-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.sh-auth-check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--coral);
+}
+.sh-auth-other {
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+.sh-auth-legal {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-muted);
+}
+.sh-auth-last {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-sunken);
+}
+.sh-auth-last-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sh-auth-last-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface-raised);
+}
+.sh-auth-last-who {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-muted);
+}
+.sh-auth-last-who > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sh-auth-last-who b {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.sh-auth-last .sh-btn--full {
+  overflow: hidden;
+}
+.sh-auth-clip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sh-auth-foot {
+  max-width: 760px;
+  margin-inline: auto;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+/* The picture fills its half; its words sit on a shade of the picture's own ground. */
+.sh-auth-art {
+  position: relative;
+  min-height: 600px;
+  overflow: hidden;
+  --cap-ink: #0e0e10;
+  --cap-muted: rgba(14, 14, 16, 0.78);
+  --cap-shade: 252, 241, 230;
+  color: var(--cap-ink);
+}
+:is(.dark .sh-auth-art) {
+  --cap-ink: #f5f3ef;
+  --cap-muted: rgba(245, 243, 239, 0.8);
+  --cap-shade: 10, 10, 12;
+}
+.sh-auth-art .sh-phead-art {
+  position: absolute;
+  inset: 0;
+  max-width: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.sh-auth-cap {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 160px 36px 36px;
+  background: linear-gradient(
+    180deg,
+    rgba(var(--cap-shade), 0),
+    rgba(var(--cap-shade), 0.84) 46%,
+    rgba(var(--cap-shade), 0.96)
+  );
+}
+.sh-auth-cap-kicker {
+  font: 500 12px/18px var(--sh-mono);
+  color: var(--cap-muted);
+}
+.sh-auth-cap-title {
+  max-width: 420px;
+  margin-top: 8px;
+  font: 600 24px/30px var(--sh-display);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.sh-auth-cap-sub {
+  max-width: 420px;
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--cap-muted);
+}
+@media (max-width: 900px) {
+  .sh-auth {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 520px;
+    width: 100%;
+    margin-inline: auto;
+  }
+  .sh-auth-art {
+    display: none;
+  }
+  .sh-auth-side {
+    padding: 32px 20px;
+  }
+}
+
+.sh-auth-wait {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.sh-auth-wait > span[class^="sh-auth-wait-"] {
+  display: block;
+  border-radius: 8px;
+  background: var(--surface-sunken);
+}
+.sh-auth-wait-button {
+  height: 48px;
+}
+.sh-auth-wait-field {
+  height: 68px;
+}
+.sh-auth-wait .sh-auth-wait-rule {
+  height: 1px;
+  margin: 10px 0;
+  background: var(--line);
+}
+
+/* One message in the middle of a page */
+.sh-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  max-width: 560px;
+  margin: 56px auto;
+  text-align: center;
+}
+.sh-notice h1 {
+  font-size: 36px;
+  line-height: 42px;
+}
+.sh-notice-body {
+  font-size: 17px;
+  line-height: 26px;
+  color: var(--ink-muted);
+}
+.sh-notice .sh-actions {
+  justify-content: center;
+  margin-top: 6px;
+}
+.sh-notice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 20px 0 0;
+  padding: 20px 0 0;
+  border-top: 1px solid var(--line-subtle);
+  list-style: none;
+  font-size: 14px;
+  line-height: 22px;
+  text-align: left;
+}
+.sh-notice-body code,
+.sh-consent-scopes code {
+  font: 500 0.88em/1.4 var(--sh-mono);
+  color: var(--ink);
+}
+
+/* Connecting an app. Nothing beside the decision: no menu and no footer to wander off to, as on
+   the current site (lib/chromeless-routes.ts). */
+.sh-root:has(.sh-consent) > :is(.sh-header, .sh-footer) {
+  display: none;
+}
+.sh-consent {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 32px 16px;
+}
+.sh-consent-card {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 540px;
+  padding: 36px;
+}
+.sh-consent-marks {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+  position: relative;
+}
+.sh-consent-marks::before {
+  content: "";
+  position: absolute;
+  width: 24px;
+  height: 1px;
+  background: var(--line-strong);
+}
+.sh-consent-marks .sh-logo-word {
+  display: none;
+}
+.sh-consent-head {
+  text-align: center;
+}
+.sh-consent-head .sh-kicker {
+  justify-content: center;
+  margin-bottom: 12px;
+}
+.sh-consent-head h1 {
+  font-size: 28px;
+  line-height: 34px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.sh-consent-head > p:last-child {
+  margin-top: 8px;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+.sh-consent-head b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.sh-consent-part {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sh-consent-card h2 {
+  font: 600 15px/20px var(--sh-text);
+  letter-spacing: 0;
+}
+.sh-consent-scopes {
+  margin: 0;
+  padding: 2px 20px;
+  border-radius: 12px;
+  background: var(--surface-sunken);
+  list-style: none;
+}
+.sh-consent-scopes li {
+  display: flex;
+  gap: 12px;
+  padding: 14px 0;
+  font-size: 15px;
+  line-height: 22px;
+}
+.sh-consent-scopes li + li {
+  border-top: 1px solid var(--line);
+}
+.sh-consent-scopes .sh-icon {
+  margin-top: 2px;
+}
+.sh-consent-scopes code {
+  margin-left: 4px;
+  color: var(--ink-muted);
+}
+.sh-consent-fine {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.sh-consent-warn {
+  font-size: 13px;
+  line-height: 20px;
+}
+.sh-consent-code {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--surface-sunken);
+  font: 400 13px/20px var(--sh-mono);
+  overflow-wrap: anywhere;
+}
+.sh-consent-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.sh-consent-wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+.sh-consent-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: var(--surface-sunken);
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink-muted);
+}
+.sh-consent-box h2 {
+  color: var(--ink);
+}
+.sh-consent-box .sh-lnk {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .sh-consent-card {
+    padding: 28px 20px;
+  }
+}
+
+/* After a purchase */
+.sh-bought {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 640px;
+  margin: 24px auto;
+  padding: 40px;
+}
+.sh-bought h1 {
+  font-size: 34px;
+  line-height: 40px;
+}
+.sh-bought-head > p {
+  margin-top: 8px;
+  color: var(--ink-muted);
+}
+.sh-bought h2 {
+  font-size: 18px;
+  line-height: 24px;
+}
+.sh-bought .sh-plan-list {
+  padding-top: 20px;
+}
+.sh-bought-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+@media (max-width: 640px) {
+  .sh-bought {
+    margin-top: 0;
+    padding: 28px 20px;
+  }
+  .sh-bought-more .sh-btn {
+    flex: 1 1 100%;
+  }
+}
+
+/* A new account */
+.sh-start {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-start-stock {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.sh-start-name {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.sh-start-name a {
+  color: var(--ink);
+  font: 600 15px/20px var(--sh-mono);
+  text-decoration: none;
+}
+.sh-start-name a:hover {
+  color: var(--coral-ink);
+}
+.sh-start-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sh-start-links {
+  display: flex;
+  gap: 12px;
+  font-size: 13px;
+}
+.sh-start--tools {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+}
+.sh-start-tool {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 16px;
+  padding: 24px;
+}
+.sh-start-tool .sh-itile {
+  grid-row: span 3;
+}
+.sh-start-tool p {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink-muted);
+}
+.sh-start-tool .sh-lnk {
+  justify-self: start;
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+/* Discord settings: the form is the current one, and its chosen option glows amber there. */
+.sh-discord .shadow-amber-glow {
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-spinner {
+    animation-duration: 3s;
+  }
+}

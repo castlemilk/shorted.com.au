@@ -14,24 +14,12 @@ import { StateDropsBoard } from "@/components/housing/price-drops/state-drops-bo
 import { SuburbDropsLeaderboard } from "@/components/housing/price-drops/suburb-drops-leaderboard";
 import { AgencyDropsBoard } from "@/components/housing/price-drops/agency-drops-board";
 import { DropsStaleNotice } from "@/components/housing/price-drops/drops-stale-notice";
-import {
-  getDropIndexSeries,
-  getPriceDropsOverview,
-  listAddressPriceDrops,
-  listAgencyPriceStats,
-  listSuburbPriceDrops,
-} from "~/app/actions/getHousing";
-import { bailOnEmptyRender } from "~/app/actions/config";
 import { LLMMeta } from "@/components/seo/llm-meta";
-import { dropsFreshness, fmtDropsDate, timestampToDate } from "@/lib/housing/drops-freshness";
+import { fmtDropsDate } from "@/lib/housing/drops-freshness";
 import { pageTitle, sectionTitle, eyebrow, lede } from "@/lib/typography";
 import { cn } from "@/lib/utils";
 import { JsonLd } from "~/@/components/seo/json-ld";
-
-const URL = "https://shorted.com.au/price-drops";
-const TITLE = "Historical Australian House Price Drops";
-const DESCRIPTION =
-  "Explore historical asking-price cuts by state, suburb, address and agency from realestate.com.au and Domain listings. New listing collection is paused.";
+import { DESCRIPTION, TITLE, URL, loadPriceDrops } from "./load-price-drops";
 
 // Static ISR keeps the historical rollups and the view refresh date cacheable
 // while flag-gated agency/address fetches consult the backend on each render.
@@ -80,56 +68,19 @@ function SectionHeader({
 }
 
 export default async function PriceDropsPage() {
-  const [overview, suburbs, agencies, addresses, dropIndex] = await Promise.all([
-    getPriceDropsOverview(),
-    // Fetch 25 (the /housing suburb panels' page size) and show the top 15 below,
-    // so the backend MemoryCache serves ONE entry across both surfaces.
-    listSuburbPriceDrops("", "count", 25),
-    listAgencyPriceStats("", "drops", 12),
-    // Seed the address board's default (all-states, biggest-%) view so the static
-    // shell renders rows without a client round-trip. One bounded attempt: the
-    // board fetches for itself when the seed is empty, so a slow address query
-    // costs the seed, never the render (it once held every render for 44s).
-    listAddressPriceDrops(),
-    getDropIndexSeries(),
-  ]);
-
-  const national = overview?.national;
-  const states = overview?.states ?? [];
-  const suburbRows = (suburbs?.suburbs ?? []).slice(0, 15);
-  const hasData = Boolean(national && national.totalActiveListings > 0);
-  // The kill switch (a takedown) empties every crawl-derived read on purpose.
-  // That is neither "loading" nor a cold fetch worth retrying per request.
-  const withheld = overview?.withheld === true;
-  // Every figure below is a rolling window anchored at the last view refresh,
-  // so the page says what date it runs to, and warns once that date is old.
-  // Computed at render: ISR regenerates at most hourly, and the crawl ping
-  // busts it when a drain that wrote data ends.
-  const freshness = dropsFreshness(overview);
-  const stale = freshness.stale || dropsFreshness(suburbs).stale;
-  const catalogSuburbs = national?.catalogSuburbs ?? 0;
-  // The index's own data horizon: its snapshots are written daily even while
-  // the crawl is down, so the reading must be dated against this, not the
-  // snapshot date alone.
-  const indexDataThroughIso = timestampToDate(dropIndex.dataThrough)?.toISOString();
-  // What an empty page says. Only "loading" is a failed or cold fetch; the
-  // other two are real, stable answers.
-  //  - withheld: the kill switch (a takedown) empties every crawl-derived read
-  //    on purpose; the takedown runbook revalidates the route when it flips.
-  //  - dated: the views answered, with a data date, and counted no listing
-  //    seen in the last 14 days — a crawl outage longer than that. It stays
-  //    true until the crawl lands, and the crawl flush revalidates the route.
-  const emptyState: "withheld" | "dated" | "loading" | null = hasData
-    ? null
-    : withheld
-      ? "withheld"
-      : national && freshness.dataToLabel
-        ? "dated"
-        : "loading";
-  // A failed/cold fetch must not bake the "data is loading" shell into the
-  // route cache for the whole revalidate window. The two stable answers cache
-  // like any other render.
-  if (emptyState === "loading") await bailOnEmptyRender();
+  const {
+    national,
+    states,
+    suburbRows,
+    agencies,
+    addresses,
+    dropIndex,
+    indexDataThroughIso,
+    freshness,
+    catalogSuburbs,
+    emptyState,
+    jsonLd,
+  } = await loadPriceDrops();
 
   // Start the 493KB CF-edge-cached boundary fetch while the client-only map
   // chunk hydrates. Matching crossOrigin is required for useTopojson's fetch()
@@ -137,24 +88,6 @@ export default async function PriceDropsPage() {
   if (states.length > 0) {
     preload("/geo/states.topojson", { as: "fetch", crossOrigin: "anonymous" });
   }
-
-  const dataThroughDate = timestampToDate(overview?.dataThrough)?.toISOString().slice(0, 10);
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Dataset",
-    name: TITLE,
-    description: DESCRIPTION,
-    creator: { "@type": "Organization", name: "Shorted", url: "https://shorted.com.au" },
-    isAccessibleForFree: true,
-    // Aggregates derived from portal listings we do not license openly, so no
-    // open-data licence is claimed — the site terms govern reuse.
-    license: "https://shorted.com.au/terms",
-    spatialCoverage: "Australia",
-    ...(dataThroughDate ? { temporalCoverage: `2026/${dataThroughDate}` } : {}),
-    // The view refresh, not the render time: an ISR regeneration over frozen
-    // data must not tell a crawler the dataset changed.
-    ...(freshness.asOfIso ? { dateModified: freshness.asOfIso } : {}),
-  };
 
   return (
     <DashboardLayout>
@@ -203,7 +136,7 @@ export default async function PriceDropsPage() {
             </p>
           ) : null}
           <DropsStaleNotice
-            freshness={{ ...freshness, stale }}
+            freshness={freshness}
             scope="on this page"
             testId="price-drops-stale"
             className="mt-3"
@@ -294,18 +227,18 @@ export default async function PriceDropsPage() {
               <Suspense
                 fallback={<div className="h-[480px] w-full animate-pulse rounded-xl bg-muted" />}
               >
-                <AddressDropsBoard initialAddresses={addresses?.addresses ?? []} embedded />
+                <AddressDropsBoard initialAddresses={addresses} embedded />
               </Suspense>
             </section>
 
-            {(agencies?.agencies?.length ?? 0) > 0 ? (
+            {agencies.length > 0 ? (
               <section className="space-y-4">
                 <SectionHeader
                   icon="mortgage"
                   title="Agencies cutting hardest"
                   sub="Real-estate agencies ranked by asking-price cuts in the 30-day period ending on the data date. An agency needs at least three tracked active listings in that period to appear. Agencies come from realestate.com.au listings only. Domain listings carry no agency, so their cuts are excluded from agency rankings."
                 />
-                <AgencyDropsBoard agencies={agencies?.agencies ?? []} />
+                <AgencyDropsBoard agencies={agencies} />
               </section>
             ) : null}
           </>

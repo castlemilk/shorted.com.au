@@ -1,0 +1,1022 @@
+/*
+ * Ownership, director trades and politicians in the uplift. Imported by the layouts in
+ * app/uplift/(pages)/ownership and politicians, and by the insider trading pages.
+ */
+
+/*
+ * The ownership charts' own steps (desk-scales.ts), which are amber on the current site. A share
+ * of a register goes from grey to --chart-2, short interest takes the --heat ramp, and a net
+ * change goes from grey (a fall) to --chart-2 (a rise). Every ink passes 4.5:1 on its step.
+ * They sit on the root as the tokens do, because the inspector's sheet opens outside the page.
+ */
+:is(.sh-own, :root:has(.sh-own)) {
+  --desk-bin-0: 178 15% 84%;
+  --desk-bin-1: 192 34% 71%;
+  --desk-bin-2: 194 43% 57%;
+  --desk-bin-3: 194 61% 43%;
+  --desk-bin-4: 195 92% 23%;
+  --desk-bin-ink-0: 240 6.7% 5.9%;
+  --desk-bin-ink-1: 240 6.7% 5.9%;
+  --desk-bin-ink-2: 240 6.7% 5.9%;
+  --desk-bin-ink-3: 240 6.7% 5.9%;
+  --desk-bin-ink-4: 0 0% 100%;
+  --desk-fall-2: 40 5% 34%;
+  --desk-fall-1: 40 6% 68%;
+  --desk-rise-1: 193 41% 70%;
+  --desk-rise-2: 195 100% 33%;
+  --desk-div-ink-0: 0 0% 100%;
+  --desk-div-ink-1: 240 6.7% 5.9%;
+  --desk-div-ink-2: 240 6.7% 5.9%;
+  --desk-div-ink-3: 240 6.7% 5.9%;
+  --desk-div-ink-4: 0 0% 100%;
+  --desk-short-0: 16 100% 96%;
+  --desk-short-1: 12 100% 87%;
+  --desk-short-2: 11 100% 75%;
+  --desk-short-3: 10 81% 52%;
+  --desk-short-4: 10 79% 35%;
+  --desk-short-ink-0: 240 6.7% 5.9%;
+  --desk-short-ink-1: 240 6.7% 5.9%;
+  --desk-short-ink-2: 240 6.7% 5.9%;
+  --desk-short-ink-3: 240 6.7% 5.9%;
+  --desk-short-ink-4: 0 0% 100%;
+}
+:is(.dark .sh-own, .dark:has(.sh-own)) {
+  --desk-bin-0: 202 20% 17%;
+  --desk-bin-1: 195 39% 23%;
+  --desk-bin-2: 193 53% 28%;
+  --desk-bin-3: 192 62% 33%;
+  --desk-bin-4: 191 71% 47%;
+  --desk-bin-ink-0: 40 23.1% 94.9%;
+  --desk-bin-ink-1: 40 23.1% 94.9%;
+  --desk-bin-ink-2: 40 23.1% 94.9%;
+  --desk-bin-ink-3: 40 23.1% 94.9%;
+  --desk-bin-ink-4: 240 6.7% 5.9%;
+  --desk-fall-2: 40 5% 62%;
+  --desk-fall-1: 16 1% 36%;
+  --desk-rise-1: 193 53% 29%;
+  --desk-rise-2: 191 71% 47%;
+  --desk-div-ink-0: 240 6.7% 5.9%;
+  --desk-div-ink-1: 40 23.1% 94.9%;
+  --desk-div-ink-2: 40 23.1% 94.9%;
+  --desk-div-ink-3: 40 23.1% 94.9%;
+  --desk-div-ink-4: 240 6.7% 5.9%;
+  --desk-short-0: 7 31% 11%;
+  --desk-short-1: 9 57% 18%;
+  --desk-short-2: 9 68% 28%;
+  --desk-short-3: 9 75% 41%;
+  --desk-short-4: 9 100% 59%;
+  --desk-short-ink-0: 40 23.1% 94.9%;
+  --desk-short-ink-1: 40 23.1% 94.9%;
+  --desk-short-ink-2: 40 23.1% 94.9%;
+  --desk-short-ink-3: 40 23.1% 94.9%;
+  --desk-short-ink-4: 240 6.7% 5.9%;
+}
+
+/* The links between a section's pages, for a section with no bar of its own. */
+.sh-people-nav {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sh-people-nav ul {
+  display: flex;
+  gap: 4px;
+  min-width: max-content;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--line);
+}
+.sh-people-nav a {
+  display: block;
+  margin-bottom: -1px;
+  padding: 10px 12px;
+  border-bottom: 2px solid transparent;
+  font: 500 14px/20px var(--sh-text);
+  color: var(--ink-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.sh-people-nav a:is(:hover, [aria-current]) {
+  color: var(--ink);
+}
+.sh-people-nav a[aria-current] {
+  border-bottom-color: var(--ink);
+}
+.sh-people-nav a:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Tiles that lead on: an icon, a name and what is there. */
+.sh-people-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-people-tiles > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color var(--dur-base) var(--ease-out);
+}
+.sh-people-tiles > li:hover {
+  border-color: var(--line-strong);
+}
+.sh-people-tiles h3 {
+  margin-top: 8px;
+}
+.sh-people-tiles h3 a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.sh-people-tiles h3 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+}
+.sh-people-tiles h3 a:focus-visible {
+  outline: 0;
+}
+.sh-people-tiles h3 a:focus-visible::after {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.sh-people-tiles p {
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--ink-muted);
+}
+.sh-people-count {
+  margin-left: 8px;
+  font: 500 14px/20px var(--sh-mono);
+  color: var(--ink-muted);
+}
+
+/* Small print beside the figures it qualifies. */
+.sh-people-note {
+  max-width: 760px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.sh-people-note strong {
+  color: var(--ink);
+}
+.sh-people-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sh-people-more > summary {
+  width: fit-content;
+  padding: 6px 0;
+  font: 500 13px/20px var(--sh-text);
+  color: var(--ink-muted);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.sh-people-more > summary:hover {
+  color: var(--ink);
+}
+.sh-people-more > :not(summary) {
+  margin-top: 12px;
+}
+.sh-people-more[open] > summary .is-shut,
+.sh-people-more:not([open]) > summary .is-open {
+  display: none;
+}
+.sh-people-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+/* Lists that head a card or stand beside one. */
+.sh-people-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: 32px;
+  align-items: start;
+}
+.sh-people-side > div {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  min-width: 0;
+}
+.sh-people-side > aside {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+.sh-people-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+.sh-people-pair > * {
+  min-width: 0;
+}
+@media (max-width: 1000px) {
+  .sh-people-side,
+  .sh-people-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sh-people-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  color: var(--ink-muted);
+}
+.sh-people-kind i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.sh-people-asx {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -6px -6px -6px 0;
+  border-radius: 8px;
+  color: var(--ink-muted);
+}
+.sh-people-asx:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+.sh-table td.is-date {
+  font: 400 13px/20px var(--sh-mono);
+  white-space: nowrap;
+}
+.sh-table .is-name {
+  max-width: 280px;
+}
+.sh-people-defs {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.sh-people-defs > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line-subtle);
+}
+.sh-people-defs > div:first-child {
+  border-top: 0;
+}
+.sh-people-defs dt {
+  color: var(--ink-muted);
+}
+.sh-people-defs dd {
+  margin: 0;
+  text-align: right;
+}
+
+/* A chart or a list of the current site in the uplift's own card. */
+.sh-people-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.sh-people-pane > h2 {
+  font-size: 18px;
+  line-height: 24px;
+}
+.sh-people-pane > h2 a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.sh-people-pane > h2 a:hover {
+  color: var(--coral-ink);
+}
+.sh-people-pane > h2 .sh-icon {
+  color: var(--ink-muted);
+}
+@media (max-width: 640px) {
+  .sh-people-pane.sh-card {
+    padding: 16px;
+  }
+}
+
+/* The workspace's column and its rail. The page's own margins replace the workspace's. */
+@media (min-width: 1024px) {
+  .sh-bench [data-workspace] > div:first-child:not(:last-child) {
+    padding-right: 24px;
+  }
+}
+.sh-bench :is(select, input:not([type="range"], [type="checkbox"], [type="radio"])) {
+  border-color: var(--line);
+  border-radius: 10px;
+  background-color: var(--surface-raised);
+}
+.sh-bench :is(select, input:not([type="range"], [type="checkbox"], [type="radio"])):hover {
+  border-color: var(--line-strong);
+}
+.sh-bench .font-mono:is(p, span, h2, summary):not(.tabular-nums) {
+  font-family: var(--sh-text);
+}
+
+/* An address with a hash lands below the floating header and the section's bar. */
+.sh-own [id],
+.sh-people [id] {
+  scroll-margin-top: 136px;
+}
+
+/* What a hidden column said, under the figure it belongs to. */
+.sh-people-phone {
+  display: none;
+}
+@media (max-width: 760px) {
+  .sh-people-phone {
+    display: block;
+    font: 400 12px/18px var(--sh-text);
+    color: var(--ink-muted);
+    white-space: normal;
+  }
+}
+
+.sh-people-products {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: 0 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 20px;
+}
+.sh-people-products li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-subtle);
+}
+.sh-people-products li > .sh-num:last-child {
+  flex: none;
+  color: var(--ink-muted);
+}
+
+.sh-people-under {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 13px/18px var(--sh-text);
+  color: var(--ink-muted);
+}
+.sh-people-who {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+.sh-people-who > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+.sh-people-who dt {
+  color: var(--ink-muted);
+}
+.sh-people-who dd {
+  margin: 0;
+}
+
+/* The roll of members */
+.sh-people-roll {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.sh-people-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.sh-people-filters .sh-field {
+  flex: 1 1 150px;
+  min-width: 0;
+  max-width: 260px;
+}
+.sh-people-filters .sh-input,
+.sh-people-roll select {
+  width: 100%;
+  min-width: 0;
+  background: var(--surface-raised);
+}
+.sh-people-window {
+  max-height: 640px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sh-people-window thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.sh-people-window thead a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.sh-people-window :is(td, th) {
+  padding-inline: 12px;
+}
+.sh-people-member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.sh-people-member a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.sh-people-member a:hover {
+  color: var(--coral-ink);
+}
+.sh-people-party {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 400 13px/20px var(--sh-text);
+  color: var(--ink-muted);
+}
+.sh-people-counts {
+  display: none;
+}
+.sh-people-trend svg {
+  width: 96px;
+  height: 28px;
+  margin-left: auto;
+}
+.sh-people-trend polyline {
+  stroke: var(--ink-muted);
+}
+.sh-people-loadmore {
+  padding: 12px;
+  text-align: center;
+}
+@media (max-width: 1000px) {
+  .sh-people-window :is(td, thead th):nth-child(n + 4) {
+    display: none;
+  }
+  .sh-people-counts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, max-content));
+    gap: 0 16px;
+    margin-top: 6px;
+    font: 400 12px/18px var(--sh-text);
+    color: var(--ink-muted);
+  }
+}
+.sh-people-hits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-people-hits li + li {
+  border-top: 1px solid var(--line-subtle);
+}
+.sh-people-hits a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.sh-people-hits a:hover {
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+.sh-people-hit {
+  flex: 1;
+  min-width: 0;
+}
+.sh-people-hit b {
+  display: block;
+  font: 600 14px/20px var(--sh-text);
+}
+.sh-people-hit > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.sh-people-hitcount {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: right;
+  color: var(--ink-muted);
+}
+
+/* Members by party and industry */
+.sh-people-heat {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.sh-people-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.sh-people-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sh-people-key i {
+  width: 20px;
+  height: 12px;
+  border-radius: 3px;
+}
+.sh-people-heatmap :is(td, tbody th) {
+  padding: 2px 3px;
+  border: 0;
+}
+.sh-people-heatmap tbody th {
+  min-width: 150px;
+  padding-left: 16px;
+  font: 400 13px/17px var(--sh-text);
+}
+.sh-people-heatmap tbody tr:first-child :is(td, th) {
+  padding-top: 8px;
+}
+.sh-people-heatmap tbody tr:last-child :is(td, th) {
+  padding-bottom: 12px;
+}
+.sh-people-heatmap thead th {
+  padding: 10px 6px;
+  text-align: center;
+  text-transform: none;
+  letter-spacing: 0;
+  font: 500 12px/16px var(--sh-text);
+}
+.sh-people-heatmap thead th:first-child {
+  padding-left: 16px;
+  text-align: left;
+}
+.sh-people-total {
+  display: block;
+  font: 400 12px/16px var(--sh-mono);
+  color: var(--ink-muted);
+}
+.sh-people-heatmap td > span {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 32px;
+  border-radius: 6px;
+  font: 500 13px/1 var(--sh-mono);
+  color: var(--ink);
+}
+.sh-people-heatmap td > span[data-step="-1"] {
+  box-shadow: inset 0 0 0 1px var(--line-subtle);
+}
+.sh-people-heat [data-step="0"] {
+  background: color-mix(in srgb, var(--chart-2) 14%, var(--surface-raised));
+}
+.sh-people-heat [data-step="1"] {
+  background: color-mix(in srgb, var(--chart-2) 28%, var(--surface-raised));
+}
+.sh-people-heat [data-step="2"] {
+  background: color-mix(in srgb, var(--chart-2) 44%, var(--surface-raised));
+}
+.sh-people-heat [data-step="3"] {
+  background: color-mix(in srgb, var(--chart-2) 60%, var(--surface-raised));
+}
+.sh-people-heat [data-step="4"] {
+  background: color-mix(in srgb, var(--chart-2) 80%, var(--surface-raised));
+  color: #0e0e10;
+}
+.sh-people-heat [data-step="5"] {
+  background: var(--chart-2);
+  color: var(--on-heat);
+}
+.sh-people-reading {
+  min-height: 20px;
+}
+
+/* Six counts in a row, then three, then two. */
+.sh-people-six .sh-figs {
+  --figs-cols: 6 !important;
+}
+.sh-people-six .sh-fig-label::first-letter {
+  text-transform: uppercase;
+}
+.sh-people-six .sh-fig-label {
+  display: block;
+}
+@media (max-width: 1000px) {
+  .sh-people-six .sh-figs {
+    --figs-cols: 3 !important;
+  }
+}
+@media (max-width: 640px) {
+  .sh-people-six .sh-figs {
+    --figs-cols: 2 !important;
+  }
+}
+
+/* Entries that came into or left a register, newest first. */
+.sh-people-feed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 21px;
+}
+.sh-people-feed > li {
+  display: grid;
+  gap: 2px;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.sh-people-feed > li + li {
+  border-top: 1px solid var(--line-subtle);
+}
+.sh-card > .sh-people-feed > li:first-child {
+  padding-top: 0;
+}
+.sh-card > .sh-people-feed > li:last-child {
+  padding-bottom: 0;
+}
+.sh-people-when {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-muted);
+}
+.sh-people-when > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sh-people-feed a {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* A count as a bar and its number. Set on the wrapper: its rows are bare elements. */
+.sh-people-bars tbody th {
+  width: 220px;
+  font-weight: 400;
+}
+.sh-people-bars tbody th a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.sh-people-bars tbody th a:hover {
+  color: var(--coral-ink);
+}
+.sh-people-bars tbody th > span {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-muted);
+}
+.sh-people-bars td > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 40px;
+  font: 500 13px/20px var(--sh-mono);
+}
+.sh-people-bars td > div i {
+  flex: none;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--chart-2);
+}
+@media (max-width: 640px) {
+  .sh-people-bars tbody th {
+    width: 42%;
+  }
+}
+
+/* The full roll, for a reader who wants the list and for a search engine. */
+.sh-people-dir {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 0 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-people-dir > li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line-subtle);
+}
+.sh-people-dir a {
+  display: inline-block;
+  padding: 2px 0;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.sh-people-dir a:hover {
+  color: var(--coral-ink);
+}
+.sh-people-dir p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.sh-people-about {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* A member's party, seat and parliaments under their name. */
+.sh-people-role {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.sh-people-role .sh-people-party {
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+.sh-people-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.sh-people-stack:empty {
+  display: none;
+}
+.sh-people-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+.sh-people-offer h2 {
+  margin-bottom: 4px;
+  font-size: 18px;
+  line-height: 24px;
+}
+
+/*
+ * The current explorers' bars, which are orange there: a count is --chart-2, and the two steps
+ * of the additions and removals bars are that colour and grey ink, neither good nor bad.
+ */
+.sh-people .sh-kept :is(.bg-primary\/80, .bg-primary\/70, .bg-primary\/65) {
+  background-color: var(--chart-2);
+}
+.sh-people .sh-kept [fill="#fdbb80"] {
+  fill: color-mix(in srgb, var(--chart-2) 45%, var(--surface-raised));
+}
+.sh-people .sh-kept [fill="#ce4603"] {
+  fill: var(--chart-2);
+}
+.sh-people .sh-kept [style*="253, 187, 128"] {
+  background-color: color-mix(in srgb, var(--chart-2) 45%, var(--surface-raised)) !important;
+}
+.sh-people .sh-kept [style*="206, 70, 3"],
+.sh-people .sh-kept [style*="#ce4603"] {
+  background-color: var(--chart-2) !important;
+}
+.sh-people .sh-kept [style*="#fdbb80"] {
+  background-color: color-mix(in srgb, var(--chart-2) 45%, var(--surface-raised)) !important;
+}
+
+/* Buttons at the end of a row of filters. */
+.sh-people-does {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+@media (max-width: 1000px) {
+  .sh-people-does {
+    margin-left: 0;
+  }
+}
+.sh-people-small {
+  font-size: 16px;
+  line-height: 22px;
+}
+
+/* Stocks to pick from. */
+.sh-people-stocks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 0 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-people-stocks > li {
+  border-top: 1px solid var(--line-subtle);
+}
+.sh-people-stocks .sh-stockcell {
+  padding: 12px 0;
+}
+
+/* A trader's or an investor's portrait beside the name, and what is on record about them. */
+.sh-people-portraits {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+.sh-people-portraits a {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 88px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+  text-decoration: none;
+}
+.sh-people-portraits a:hover {
+  color: var(--ink);
+}
+.sh-people-portrait {
+  width: 88px;
+  height: 110px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  object-fit: cover;
+  object-position: center 32%;
+}
+.sh-people-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink-muted);
+}
+.sh-people-facts > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+}
+.sh-people-one {
+  display: flex;
+  flex-direction: column;
+}
+.sh-people-one > div {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  min-width: 0;
+}
+.sh-people-plain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (max-width: 640px) {
+  .sh-people-portraits a,
+  .sh-people-portrait {
+    width: 64px;
+  }
+  .sh-people-portrait {
+    height: 80px;
+  }
+}
+
+/* The ownership graph: its search, the lists under it and the paths to start from. */
+.sh-people-find {
+  width: 340px;
+  max-width: 100%;
+}
+/* The rails between the steps are ink: they carry no value. */
+.sh-graph {
+  --primary: 240 6.7% 5.9%;
+}
+.dark .sh-graph {
+  --primary: 40 23.1% 94.9%;
+}
+.sh-people-conns {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 20px;
+}
+.sh-people-conns > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, max-content);
+  align-items: center;
+  gap: 4px 20px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line-subtle);
+  overflow-wrap: anywhere;
+}
+.sh-people-conns > li > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.sh-people-conns > li > a:hover {
+  color: var(--coral-ink);
+}
+.sh-people-conns > li > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.sh-people-paths {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-people-paths > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line-subtle);
+}
+.sh-people-paths a {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+.sh-people-paths a:hover {
+  color: var(--coral-ink);
+}
+.sh-people-paths .sh-icon {
+  color: var(--ink-muted);
+}
+@media (max-width: 760px) {
+  .sh-people-conns > li,
+  .sh-people-paths > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sh-people-paths .sh-icon {
+    transform: rotate(90deg);
+  }
+}

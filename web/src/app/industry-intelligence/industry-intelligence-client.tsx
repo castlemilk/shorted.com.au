@@ -1,6 +1,13 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
@@ -35,6 +42,11 @@ import {
   trailingZScore,
   type IndustryIntelligenceStory,
 } from "~/@/lib/industry-intelligence";
+
+const LEAD =
+  "Short-interest crowding and cited public-source evidence for ASX industries.";
+const SYNCING =
+  "Industry data is syncing. You can still browse top shorts, industries, and stock search while this view refreshes.";
 
 function formatPercent(value: number): string {
   return `${value.toFixed(2)}%`;
@@ -72,11 +84,15 @@ export function IndustryIntelligenceClient({
   stories,
   initialSlug,
   initialView,
+  head,
 }: {
   stories: IndustryIntelligenceStory[];
   initialSlug?: string;
   initialView?: string;
+  /** Draws the page's heading in place of the one here, and its `<main>` is the page's. */
+  head?: (parts: { lead: string; actions?: ReactNode }) => ReactNode;
 }) {
+  const Workspace = head ? "div" : "main";
   const initialStory = useMemo(
     () =>
       stories.find((story) => story.industry.slug === initialSlug) ??
@@ -154,18 +170,20 @@ export function IndustryIntelligenceClient({
       .map((story) => story.industry.name);
     return (
       <div className="min-w-0" data-testid="industry-intelligence-locked">
-        <header className="border-b border-border/60 pb-5">
-          <p className="text-xs font-medium uppercase tracking-[0.2em] text-primary">
-            Industry story
-          </p>
-          <h1 className={cn(pageTitle, "mt-1")}>
-            Industry Intelligence
-          </h1>
-          <p className="mt-1.5 max-w-xl text-sm leading-6 text-muted-foreground text-pretty">
-            Short-interest crowding and cited public-source evidence for ASX
-            industries.
-          </p>
-        </header>
+        {head?.({ lead: LEAD }) ?? (
+          <header className="border-b border-border/60 pb-5">
+            <p className="text-xs font-medium uppercase tracking-[0.2em] text-primary">
+              Industry story
+            </p>
+            <h1 className={cn(pageTitle, "mt-1")}>
+              Industry Intelligence
+            </h1>
+            <p className="mt-1.5 max-w-xl text-sm leading-6 text-muted-foreground text-pretty">
+              Short-interest crowding and cited public-source evidence for ASX
+              industries.
+            </p>
+          </header>
+        )}
         <div className="mt-6 flex flex-col gap-4">
           <IntelLockCard
             title="Industry intelligence is a signed-in workspace"
@@ -193,19 +211,21 @@ export function IndustryIntelligenceClient({
   if (!selectedStory) {
     return (
       <div className="rounded-lg border border-border/60 bg-card/80 shadow-amber-sm">
-        <div className="border-b border-border/60 px-6 py-5">
-          <Badge
-            variant="outline"
-            className="mb-4 border-primary/25 bg-primary/10 text-primary"
-          >
-            Industry story
-          </Badge>
-          <h1 className={pageTitle}>Industry Intelligence</h1>
-          <p className="mt-3 max-w-2xl text-muted-foreground text-pretty">
-            Industry data is syncing. You can still browse top shorts,
-            industries, and stock search while this view refreshes.
-          </p>
-        </div>
+        {head?.({ lead: SYNCING }) ?? (
+          <div className="border-b border-border/60 px-6 py-5">
+            <Badge
+              variant="outline"
+              className="mb-4 border-primary/25 bg-primary/10 text-primary"
+            >
+              Industry story
+            </Badge>
+            <h1 className={pageTitle}>Industry Intelligence</h1>
+            <p className="mt-3 max-w-2xl text-muted-foreground text-pretty">
+              Industry data is syncing. You can still browse top shorts,
+              industries, and stock search while this view refreshes.
+            </p>
+          </div>
+        )}
         <div className="flex flex-col gap-3 p-6 sm:flex-row">
           <Button asChild className="min-h-10">
             <Link href="/top" prefetch={false}>
@@ -228,6 +248,32 @@ export function IndustryIntelligenceClient({
   }
 
   const asAt = selectedStory.shortSignals.source.asAt ?? "";
+  const actions = (
+    <>
+      <span className="mr-2 hidden font-mono text-xs tabular-nums text-muted-foreground md:inline">
+        ASIC daily, T+4 · as at {asAt}
+      </span>
+      <Button asChild variant="outline" className="min-h-10">
+        <Link href="/economy" prefetch={false}>
+          Economy dashboard
+        </Link>
+      </Button>
+      <EvidenceExportButton
+        industryName={selectedStory.industry.name}
+        industrySlug={selectedStory.industry.slug}
+        channels={selectedStory.channels}
+      />
+      <Button asChild className="min-h-10">
+        <Link
+          href={`/alerts?industry=${selectedStory.industry.slug}`}
+          prefetch={false}
+        >
+          <CircleAlert className="mr-2 h-4 w-4" aria-hidden="true" />
+          Create alert
+        </Link>
+      </Button>
+    </>
+  );
 
   return (
     <div className="min-w-0" data-testid="industry-intelligence-story">
@@ -235,44 +281,25 @@ export function IndustryIntelligenceClient({
         <DeepLinkSync onApply={applyDeepLink} />
       </Suspense>
       {/* Command bar: one slim header instead of a marketing hero. */}
-      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-border/60 pb-5">
-        <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-[0.2em] text-primary">
-            Industry story
-          </p>
-          <h1 className={cn(pageTitle, "mt-1")}>
-            Industry Intelligence
-          </h1>
-          <p className="mt-1.5 max-w-xl text-sm leading-6 text-muted-foreground text-pretty">
-            Short-interest crowding and cited public-source evidence for ASX
-            industries.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-2 hidden font-mono text-xs tabular-nums text-muted-foreground md:inline">
-            ASIC daily, T+4 · as at {asAt}
-          </span>
-          <Button asChild variant="outline" className="min-h-10">
-            <Link href="/economy" prefetch={false}>
-              Economy dashboard
-            </Link>
-          </Button>
-          <EvidenceExportButton
-            industryName={selectedStory.industry.name}
-            industrySlug={selectedStory.industry.slug}
-            channels={selectedStory.channels}
-          />
-          <Button asChild className="min-h-10">
-            <Link
-              href={`/alerts?industry=${selectedStory.industry.slug}`}
-              prefetch={false}
-            >
-              <CircleAlert className="mr-2 h-4 w-4" aria-hidden="true" />
-              Create alert
-            </Link>
-          </Button>
-        </div>
-      </header>
+      {head?.({ lead: LEAD, actions }) ?? (
+        <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-border/60 pb-5">
+          <div className="min-w-0">
+            <p className="text-xs font-medium uppercase tracking-[0.2em] text-primary">
+              Industry story
+            </p>
+            <h1 className={cn(pageTitle, "mt-1")}>
+              Industry Intelligence
+            </h1>
+            <p className="mt-1.5 max-w-xl text-sm leading-6 text-muted-foreground text-pretty">
+              Short-interest crowding and cited public-source evidence for ASX
+              industries.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {actions}
+          </div>
+        </header>
+      )}
 
       <div className="grid min-w-0 gap-x-10 gap-y-6 pt-6 lg:grid-cols-[230px_minmax(0,1fr)]">
         <IndustrySidenav
@@ -281,7 +308,7 @@ export function IndustryIntelligenceClient({
           onSelect={selectIndustry}
         />
 
-        <main className="min-w-0">
+        <Workspace className="min-w-0">
           <Tabs value={view} onValueChange={setView} className="min-w-0">
             <TabsList className="h-auto w-full justify-start gap-x-5 overflow-x-auto rounded-none border-b border-border/60 bg-transparent p-0">
               <TabsTrigger value="overview" className={TAB_TRIGGER_CLASSES}>
@@ -328,7 +355,7 @@ export function IndustryIntelligenceClient({
               />
             </TabsContent>
           </Tabs>
-        </main>
+        </Workspace>
       </div>
     </div>
   );

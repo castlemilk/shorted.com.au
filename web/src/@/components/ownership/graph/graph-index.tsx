@@ -5,31 +5,14 @@ import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { GRAPH_PATH, graphHref } from "~/@/lib/ownership/graph-links";
 import { pageTitle, sectionTitle } from "~/@/lib/typography";
-import {
-  graphRecords,
-  graphSearchItems,
-  localGraphNode,
-} from "~/server/traders/ownership-graph";
-import { listInstitutions } from "~/app/actions/getOwnership";
+import { localGraphNode } from "~/server/traders/ownership-graph";
 import { InvestorThumbnail } from "../traders/investor-thumbnail";
+import { STARTING_POINTS, graphIndex } from "./graph-index-data";
 import { GraphSearch } from "./graph-search";
 import { NodeLink } from "./ownership-paths";
 
-const startingPoints = [
-  ["KGN", "david-shafer", "shafer-corporation"],
-  ["WCN", "gina-rinehart", "hancock-prospecting"],
-  ["FMG", "andrew-and-nicola-forrest", "tattarang"],
-] as const;
-
 export async function GraphIndex() {
-  const directory = await listInstitutions("", "", 200, 0);
-  const search = new Map(graphSearchItems.map((i) => [i.href, i]));
-  for (const institution of directory?.institutions ?? []) {
-    const href = graphHref("institution", institution.slug);
-    search.set(href, { name: institution.name, detail: "Institution", href });
-  }
-  const issuers = [...new Set(graphRecords.map((r) => r.company.id))].sort();
-  const people = new Set(graphRecords.map((r) => r.person.id));
+  const { searchItems, issuers, peopleCount } = await graphIndex();
   const nodeLink =
     css.previewStep +
     " inline-flex min-h-10 min-w-0 items-center gap-2 font-medium text-primary underline decoration-primary/35 underline-offset-4 hover:decoration-primary";
@@ -56,17 +39,17 @@ export async function GraphIndex() {
           <div>
             <h1 className={pageTitle}>Ownership graph</h1>
             <p className="mt-2 max-w-prose text-sm text-muted-foreground">
-              {people.size} named investor profiles across {issuers.length} ASX
+              {peopleCount} named investor profiles across {issuers.length} ASX
               issuers. Follow a holding to its account and the filing that names
               it.
             </p>
           </div>
-          <GraphSearch items={[...search.values()]} />
+          <GraphSearch items={searchItems} />
         </header>
         <section aria-label="Company ownership paths">
           <h2 className={sectionTitle}>Company ownership paths</h2>
           <ul className="mt-3 divide-y border-y">
-            {startingPoints.map(([code, slug, organisation]) => {
+            {STARTING_POINTS.map(([code, slug, organisation]) => {
               const person = localGraphNode("person", slug)!,
                 company = localGraphNode("company", code)!,
                 vehicle = localGraphNode("organisation", organisation)!;

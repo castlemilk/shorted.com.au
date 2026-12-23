@@ -16,6 +16,7 @@ import {
   toFeatureId, toSlug, toTopoFeatureId, fromTopoFeatureId,
   type EconomyMapMetric, type EconomyMapMetricKey, type StateSeries, type StateValue,
 } from "@/lib/economy/map-metrics";
+import { useMapRamp } from "@/lib/housing/use-map-ramp";
 import { StateTooltip } from "./state-tooltip";
 import {
   DropdownMenu,
@@ -127,6 +128,7 @@ function DeepLinkSync({ onApply }: { onApply: (state: string | null, metric: str
 
 export function EconomyMapExplorer() {
   const router = useRouter();
+  const ramp = useMapRamp();
   const [metricKey, setMetricKey] = useState<EconomyMapMetricKey>("unemployment");
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null); // id = topo id "1".."8"
   // < 640px: the tooltip pins to the bottom of the map instead of floating at
@@ -189,8 +191,8 @@ export function EconomyMapExplorer() {
   }, [valueById]);
 
   const scale = useMemo(
-    () => (metric.palette === "diverging" ? divergingScale(min, max) : continuousScale(min, max)),
-    [metric.palette, min, max],
+    () => (metric.palette === "diverging" ? divergingScale(min, max) : continuousScale(min, max, ramp)),
+    [metric.palette, min, max, ramp],
   );
 
   const nameById = useMemo(

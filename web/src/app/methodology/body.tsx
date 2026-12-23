@@ -1,0 +1,310 @@
+import Link from "next/link";
+import { siteConfig } from "~/@/config/site";
+import { JsonLd } from "~/@/components/seo/json-ld";
+import { ASIC_COPYRIGHT_URL, ASIC_REPORTS_URL } from "~/@/lib/seo/asic-source";
+import { ASIC_DELAY, REPORTING_THRESHOLD } from "~/@/lib/stocks/short-explanations";
+import { sectionTitle } from "~/@/lib/typography";
+import { cn } from "~/@/lib/utils";
+
+/** The wording and structured data of `/methodology`, one text for both looks of the page. */
+
+const articleSchema = {
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  headline:
+    "Methodology: How Shorted Processes ASIC Short Position Data",
+  description:
+    "Complete reference for how Shorted.com.au ingests, validates, and publishes ASIC short position data for ASX-listed securities.",
+  url: `${siteConfig.url}/methodology`,
+  datePublished: "2026-04-22",
+  dateModified: "2026-12-12",
+  author: {
+    "@type": "Organization",
+    name: siteConfig.name,
+    url: siteConfig.url,
+  },
+  publisher: {
+    "@type": "Organization",
+    name: siteConfig.name,
+    url: siteConfig.url,
+    logo: {
+      "@type": "ImageObject",
+      url: siteConfig.ogImage,
+    },
+  },
+  about: {
+    "@type": "Dataset",
+    name: "ASIC Short Position Reports",
+    description:
+      "Daily aggregated net short position reports for ASX-listed securities, published by the Australian Securities and Investments Commission (ASIC) under Regulatory Guide 196. Each record covers reported short positions, total product in issue, and the percentage of issued capital held short. Coverage begins 1 June 2010.",
+    url: ASIC_REPORTS_URL,
+    creator: {
+      "@type": "Organization",
+      name: "Australian Securities and Investments Commission",
+      alternateName: "ASIC",
+      url: "https://asic.gov.au",
+    },
+    temporalCoverage: "2010-06-01/..",
+    usageInfo: ASIC_COPYRIGHT_URL,
+    license: "https://creativecommons.org/licenses/by/4.0/",
+  },
+  mainEntityOfPage: `${siteConfig.url}/methodology`,
+};
+
+export function MethodologySchema() {
+  return (
+    <>
+        <JsonLd data={articleSchema} />
+        <JsonLd data={{
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: [
+            {
+              "@type": "Question",
+              name: "Where does Shorted.com.au get its short position data?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "All short position data is sourced directly from the Australian Securities and Investments Commission (ASIC) short position reports. ASIC aggregates individual net short position reports submitted under section 1020AC of the Corporations Act 2001 (Cth) and publishes daily totals for ASX-listed securities.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "What is the T+4 delay on ASIC short position data?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: ASIC_DELAY,
+              },
+            },
+            {
+              "@type": "Question",
+              name: "How is short interest percentage calculated?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "Short interest % = reported short positions divided by total product in issue, multiplied by 100. Both numerator and denominator come directly from ASIC; Shorted republishes the percentage as reported, without recalculation.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "What is the reporting threshold for ASIC short positions?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: REPORTING_THRESHOLD,
+              },
+            },
+            {
+              "@type": "Question",
+              name: "How often does Shorted refresh data?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "Our pipeline runs once per ASX trading day, typically within 60 minutes of ASIC publishing a new daily report. Stock pages, screener, top-shorts ranking, and the industry treemap all refresh automatically.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "How far back does Shorted's coverage go?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "Historical coverage begins 1 June 2010, when ASIC first published daily aggregated short position data following post-GFC reforms. All ASX-listed securities included in the ASX Approved Short Sell Products list are covered.",
+              },
+            },
+          ],
+        }} />
+    </>
+  );
+}
+
+export function MethodologyBody() {
+  return (
+    <>
+      <h2 className={cn(sectionTitle, "mt-10")}>Data source</h2>
+      <p>
+        All short position data published on Shorted.com.au is sourced
+        directly from the{" "}
+        <a
+          href={ASIC_REPORTS_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Australian Securities and Investments Commission (ASIC) short
+          position reports
+        </a>
+        . ASIC aggregates individual net short position reports submitted
+        by holders under section 1020AC of the{" "}
+        <em>Corporations Act 2001</em> (Cth) and publishes daily totals
+        broken down by ASX-listed product.
+      </p>
+      <p>
+        For verbatim short position data, follow{" "}
+        <a href={ASIC_COPYRIGHT_URL}>ASIC’s attribution requirements and exclusions</a>.
+        See the <Link href="/data#stock-prices">historical price dataset</Link>{" "}
+        for the providers of that series. Company
+        metadata (name, industry, sector, market capitalisation) is
+        maintained in our own database and periodically enriched from
+        public sources including ASX company announcements, ASIC company
+        records, and third-party reference data.
+      </p>
+
+      <h2 className={cn(sectionTitle, "mt-10")}>The T+4 delay</h2>
+      <p>{ASIC_DELAY}</p>
+      <p>
+        The date shown refers to the position itself. Publication,
+        ingestion and later corrections can happen on different days.
+      </p>
+
+      <h2 className={cn(sectionTitle, "mt-10")}>
+        Reporting threshold
+      </h2>
+      <p>
+        {REPORTING_THRESHOLD}
+      </p>
+      <p>
+        On stock pages, a small positive position that would round to
+        zero reads &lt;0.01%. A reported zero and an unavailable comparison
+        are different. A dash means the comparison cannot be made.
+      </p>
+
+      <h2 className={cn(sectionTitle, "mt-10")}>
+        How short interest % is calculated
+      </h2>
+      <p>
+        The short interest percentage we display is the ASIC-reported
+        figure, calculated as:
+      </p>
+      {/* text-foreground: prose's default pre colour assumes a dark code
+          block and fails WCAG AA on bg-muted in light mode */}
+      <pre className="mt-4 rounded-md bg-muted p-4 text-sm overflow-x-auto text-foreground">
+{`short_interest_% = reported_short_positions / total_product_in_issue × 100`}
+      </pre>
+      <p>
+        Both the numerator (aggregated reportable short positions) and
+        the denominator (total shares on issue) are supplied by ASIC. We
+        do not recompute the percentage; we republish it as reported so
+        our figures match ASIC's source data exactly.
+      </p>
+
+      <h2 className={cn(sectionTitle, "mt-10")}>
+        Derived metrics
+      </h2>
+      <p>
+        Where Shorted displays derived metrics not published by ASIC, the
+        calculation is stated below:
+      </p>
+      <ul>
+        <li>
+          <strong>Days to cover</strong> = reported short positions ÷
+          average daily trading volume (20-day simple average).
+        </li>
+        <li>
+          <strong>1-week delta</strong> = current short % − short % on
+          the ASIC report five trading days prior.
+        </li>
+        <li>
+          <strong>Industry aggregates</strong> = share-weighted average
+          of short % across stocks classified in the same industry, using
+          issued-shares weighting unless stated otherwise.
+        </li>
+      </ul>
+
+      <h2 className={cn(sectionTitle, "mt-10")}>Refresh cadence</h2>
+      <p>
+        Our pipeline runs once per ASX trading day, typically within 60
+        minutes of ASIC publishing a new daily report. Stock pages,
+        screener, top-shorts ranking, and industry treemap refresh with
+        the new data automatically. Weekly reports generate each Monday
+        morning Australian Eastern Time using the previous week's ASIC
+        reports.
+      </p>
+
+      <h2 className={cn(sectionTitle, "mt-10")}>Coverage</h2>
+      <p>
+        Shorted covers all ASX-listed securities included in the ASX
+        Approved Short Sell Products list and therefore eligible for
+        short reporting under RG 196. Historical coverage begins 1 June
+        2010, when ASIC first published daily aggregated short position
+        data following post-GFC reforms.
+      </p>
+
+      <h2 className={cn(sectionTitle, "mt-10")}>
+        Corrections and restatements
+      </h2>
+      <p>
+        ASIC occasionally restates historical short position figures.
+        When a restatement is published we overwrite the affected dates
+        in our database and do not retain the superseded values, so
+        Shorted always reflects the current ASIC record. If you believe
+        a figure on our site is incorrect, email{" "}
+        <a href="mailto:support@shorted.com.au">support@shorted.com.au</a>{" "}
+        with the stock code and date and we will investigate.
+      </p>
+
+      <h2 className={cn(sectionTitle, "mt-10")}>Limitations</h2>
+      <ul>
+        <li>
+          Exempt positions may be absent from the reported total.
+        </li>
+        <li>
+          The T+4 delay means data is not real-time and should not be
+          used to time trades.
+        </li>
+        <li>
+          Ticker changes, consolidations, and delistings can interrupt
+          time-series continuity; we attempt to maintain a stable stock
+          code mapping but cannot guarantee historical joins in all
+          cases.
+        </li>
+        <li>
+          AI-generated commentary (weekly reports, enrichment summaries)
+          is derived from the underlying data and public sources and
+          should be treated as analysis, not advice — see our{" "}
+          <Link href="/disclaimer">disclaimer</Link>.
+        </li>
+      </ul>
+
+      <h2 className={cn(sectionTitle, "mt-10")}>References</h2>
+      <ul>
+        <li>
+          <a
+            href="https://asic.gov.au/regulatory-resources/markets/short-selling/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            ASIC — Short selling (overview)
+          </a>
+        </li>
+        <li>
+          <a
+            href={ASIC_REPORTS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            ASIC — Daily short position reports
+          </a>
+        </li>
+        <li>
+          <a
+            href="https://asic.gov.au/regulatory-resources/find-a-document/regulatory-guides/rg-196-short-selling/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            ASIC Regulatory Guide 196: Short selling
+          </a>
+        </li>
+        <li>
+          <a
+            href="https://www.legislation.gov.au/C2004A00818/latest/text"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Corporations Act 2001 (Cth), Part 7.9 Division 5A
+          </a>
+        </li>
+      </ul>
+
+      <p className="mt-10 text-sm text-muted-foreground">
+        Questions about methodology? Email{" "}
+        <a href="mailto:support@shorted.com.au">support@shorted.com.au</a>.
+        See also our <Link href="/disclaimer">disclaimer</Link>.
+      </p>
+    </>
+  );
+}

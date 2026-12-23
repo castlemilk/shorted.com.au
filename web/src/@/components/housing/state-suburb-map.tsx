@@ -8,6 +8,7 @@ import { ChoroplethMap, type OverlayHit } from "./choropleth-map";
 import { MapLegend } from "./map-legend";
 import { CategoricalLegend } from "./categorical-legend";
 import { makePriceScale, robustDomainTop } from "@/lib/housing/price-scale";
+import { useMapRamp } from "@/lib/housing/use-map-ramp";
 import {
   COLUMN_METRIC_GROUPS, HIGHLIGHT_METRICS, METRIC_BY_KEY, METRIC_ICON, amberScale, isColumnSourced, type MetricKey, type HighlightMetric,
 } from "@/lib/housing/highlight-metrics";
@@ -157,6 +158,7 @@ export function StateSuburbMap({
 }) {
   const { data: topo, isLoading, isError } = useTopojson(`/geo/suburbs/${stateCode}.topojson`);
   const searchParams = useSearchParams();
+  const ramp = useMapRamp();
   const [hover, setHover] = useState<{ d: SuburbDatum; x: number; y: number; hits?: OverlayHit[] } | null>(null);
   const deepLinkedMetric = searchParams.get("metric");
   // The ACT is one council (Unincorporated ACT): no council level, no borders.
@@ -291,8 +293,8 @@ export function StateSuburbMap({
     // the MEDIAN NSW suburb at 9.5% of the ramp and painted the state one colour.
     const max = robustDomainTop(vals);
     const clamped = vals.some((v) => v > max);
-    return { scale: makePriceScale(max), min, max, clamped };
-  }, [suburbs]);
+    return { scale: makePriceScale(max, ramp), min, max, clamped };
+  }, [suburbs, ramp]);
   const nameById = useMemo(() => new Map(suburbs.map((s) => [s.salCode, s.salName])), [suburbs]);
 
   // Continuous metric → value map + scale over its own range. Row metrics read
@@ -324,9 +326,9 @@ export function StateSuburbMap({
       robustDomainTop(vals),
     ];
     const clamped = vals.some((v) => v > max);
-    const scale = metric.makeScale ? metric.makeScale(min, max) : amberScale(min, max, metric.sqrt);
+    const scale = metric.makeScale ? metric.makeScale(min, max, ramp) : amberScale(min, max, metric.sqrt, ramp);
     return { valueById: m, scale, min, max, clamped };
-  }, [metric, suburbs, priceValueById, priceScale, columns.data]);
+  }, [metric, suburbs, priceValueById, priceScale, columns.data, ramp]);
 
   // Categorical metric → category map + the legend entries actually present.
   const categorical = useMemo(() => {

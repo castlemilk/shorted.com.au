@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { Check, Code2, Copy } from "lucide-react";
-
-const PULSE_EMBED_SNIPPET = `<iframe src="https://shorted.com.au/embed/pulse" width="100%" height="340" style="border:1px solid #e2e8f0;border-radius:10px;" loading="lazy" title="Shorted ASX Short Flow Pulse"></iframe>`;
+import { PULSE_EMBED_SNIPPET } from "./embed-snippet";
 
 export function CopyDigestButton({ markdown }: { markdown: string }) {
   const [copied, setCopied] = useState<"md" | "embed" | null>(null);

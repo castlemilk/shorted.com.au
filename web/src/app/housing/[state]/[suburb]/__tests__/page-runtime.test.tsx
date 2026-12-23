@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 describe("suburb profile route caching contract", () => {
-  const source = readFileSync(resolve(__dirname, "../page.tsx"), "utf8");
+  // The page and the loader it shares with its uplift version.
+  const source = ["../page.tsx", "../load-suburb.tsx"]
+    .map((file) => readFileSync(resolve(__dirname, file), "utf8"))
+    .join("\n");
 
   it("opts the dynamic segment into on-demand ISR", async () => {
     jest.mock("@connectrpc/connect", () => ({ createClient: jest.fn(() => ({})) }));

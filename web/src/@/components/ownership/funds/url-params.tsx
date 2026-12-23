@@ -1,7 +1,8 @@
 "use client";
 
 import { Suspense, type ComponentType } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 
 /**
  * What a URL-driven island is given (spec 13.1): the page's query, its pathname, and
@@ -25,7 +26,7 @@ const NO_NAVIGATION = () => undefined;
 export function withUrlState<P extends object>(Body: ComponentType<P & UrlState>): ComponentType<P> {
   function Live(props: P) {
     const search = useSearchParams();
-    const pathname = usePathname() ?? "";
+    const pathname = usePublicPathname() ?? "";
     const router = useRouter();
     return (
       <Body

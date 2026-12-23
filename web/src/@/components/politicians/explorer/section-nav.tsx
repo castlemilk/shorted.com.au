@@ -19,7 +19,8 @@ interface NavItem {
   icon: PoliticsIconName;
 }
 
-const ITEMS: readonly NavItem[] = [
+/** The cluster's pages, in the order both looks of its navigation give them. */
+export const POLITICIANS_SECTIONS: readonly NavItem[] = [
   { key: "overview", href: "/politicians", label: "Overview", icon: "parliament" },
   {
     key: "changes",
@@ -71,7 +72,7 @@ export function PoliticiansSectionNav({
       className="-mx-1 overflow-x-auto pb-1"
     >
       <ul className="inline-flex min-w-full items-center gap-1 rounded-xl border border-border/80 bg-muted/25 p-1 sm:min-w-0">
-        {ITEMS.map((item) => {
+        {POLITICIANS_SECTIONS.map((item) => {
           const isCurrent = active === item.key;
           return (
             <li key={item.key} className="shrink-0">
