@@ -590,7 +590,7 @@
       "firstLoadKB": 112
     },
     "/politicians/short-interest": {
-      "firstLoadKB": 116
+      "firstLoadKB": 122
     },
     "/politicians/short-interest/opengraph-image": {
       "firstLoadKB": 112
@@ -813,6 +813,9 @@
     },
     "/unsubscribe": {
       "firstLoadKB": 112
+    },
+    "/uplift": {
+      "firstLoadKB": 169
     }
   }
 }

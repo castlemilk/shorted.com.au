@@ -36,6 +36,9 @@ const BUDGETS = {
   routes: {
     // Public, SEO-critical routes — tighter guards (current value + headroom).
     "/": 165,
+    // The home page's uplift (docs/web-ui-uplift.md). Measured at 169 kB, against 157 for
+    // today's: the industry map and the ranked list draw in the browser. Measure + 10%.
+    "/uplift": 185,
     "/stocks": 215,
     // 2026-07-22: shorts.proto split into per-domain files (market/stock/
     // housing/...), each with its own service — routes now carry only their
