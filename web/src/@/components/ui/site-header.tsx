@@ -4,6 +4,7 @@ import { type FC, useRef } from "react";
 import { MainNav } from "./main-nav";
 import { ModeToggle } from "./mode-toggle";
 import { useFocusClearance } from "~/@/hooks/use-focus-clearance";
+import { politicianInterestsEnabled } from "~/@/lib/politician-interests";
 import { type NavItem } from "~/@/types/nav";
 
 export interface NavItemWithGroup extends NavItem {
@@ -48,33 +49,6 @@ const items: NavItemWithGroup[] = [
   { title: "metrics", href: "/metrics" },
   { title: "blog", href: "/blog" },
 ];
-
-/**
- * The register-of-interests takedown switch, as the nav sees it.
- *
- * POLITICIAN_INTERESTS_ENABLED is a takedown control, not a feature flag: it is
- * ON by default and exists so a contested surface can be withdrawn quickly.
- * §6.3 open item 2 recorded that flipping it left the nav entry pointing at a
- * page that now renders empty — an invitation to a reader, mid-takedown, to look
- * at a page about named individuals that we have deliberately emptied.
- *
- * Read at module scope from a NEXT_PUBLIC_ var because this is a client
- * component. It is deliberately DEFAULT-ON and only an explicit falsey value
- * hides the entry, matching registerEnabled() in politicians.go exactly — a nav
- * that hid itself whenever an env var was merely unset would take the feature
- * down on every environment that had not been told about it.
- */
-function politicianInterestsEnabled(): boolean {
-  switch ((process.env.NEXT_PUBLIC_POLITICIAN_INTERESTS_ENABLED ?? "").trim().toLowerCase()) {
-    case "false":
-    case "0":
-    case "no":
-    case "off":
-      return false;
-    default:
-      return true;
-  }
-}
 
 const SiteHeader: FC = () => {
   const navItems = politicianInterestsEnabled()

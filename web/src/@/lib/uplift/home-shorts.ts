@@ -1,0 +1,154 @@
+import { timestampToMs } from "~/@/lib/cache-freshness";
+import { formatCompanyName } from "~/@/lib/company-name";
+import { compareShortPositions } from "~/@/lib/stocks/short-comparison";
+
+/**
+ * The home page's ranked list, as the browser gets it.
+ *
+ * The API answers each stock with up to 60 dated points as protobuf JSON, about 90 bytes a
+ * point. The page needs one figure and one day per point, so a series travels as a start
+ * date, day offsets and percentages: about a tenth of the size. Runs on the server for the
+ * first render and in the browser for the rows it loads later.
+ */
+export const HOME_PERIODS = [
+  { value: "1m", label: "1M", name: "1 month" },
+  { value: "3m", label: "3M", name: "3 months" },
+  { value: "6m", label: "6M", name: "6 months" },
+  { value: "1y", label: "1Y", name: "1 year" },
+  { value: "2y", label: "2Y", name: "2 years" },
+  { value: "5y", label: "5Y", name: "5 years" },
+  { value: "max", label: "Max", name: "the whole record" },
+] as const;
+export type HomePeriod = (typeof HOME_PERIODS)[number]["value"];
+
+/** How many stocks the home page ranks. The rest are one link away, at /shorts. */
+export const HOME_RANKED = 100;
+
+export interface HomeStock {
+  rank: number;
+  code: string;
+  name: string;
+  /** Percent of shares on issue. */
+  pct: number;
+  /** Percentage points over the period, or null when the two ends cannot be compared. */
+  change: number | null;
+  /** Why `change` is null. */
+  note?: string;
+  /** Empty when the ASX has not classified the stock. */
+  industry?: string;
+}
+
+export interface PackedSeries {
+  /** YYYY-MM-DD, the first report. */
+  start: string;
+  /** Days after `start`, one per value. */
+  days: number[];
+  values: number[];
+}
+
+export interface HomeRow extends HomeStock {
+  high: number;
+  low: number;
+  series: PackedSeries;
+}
+
+interface RawPoint {
+  timestamp?: unknown;
+  shortPosition?: number;
+  totalProductInIssue?: number;
+}
+
+/** What this reads of a protobuf TimeSeriesData, from either transport. */
+export interface RawSeries {
+  productCode: string;
+  name?: string;
+  latestShortPosition: number;
+  points?: readonly RawPoint[] | null;
+}
+
+const DAY = 86_400_000;
+/**
+ * A placement, an entitlement offer or a merger moves the percentage with no change in what
+ * is short. Small drifts (buybacks, staff shares) happen to most companies every month and
+ * leave the figure readable; past a tenth of the register it is not a like for like change.
+ */
+const MAX_REGISTER_CHANGE = 0.1;
+
+const round = (value: number) => Math.round(value * 100) / 100;
+// ASIC dates a report at midnight in Sydney or UTC, depending on the transport. Eleven hours
+// on, both fall on the report's own calendar day.
+const dayOf = (ms: number) => new Date(ms + 11 * 3_600_000).toISOString().slice(0, 10);
+
+function changeOver(
+  code: string,
+  first: { date: string; pct: number; issued?: number },
+  last: { date: string; pct: number; issued?: number },
+): Pick<HomeStock, "change" | "note"> {
+  const compared = compareShortPositions(code, first, last);
+  if (compared.change === null) {
+    return {
+      change: null,
+      note: compared.reason === "consolidation" ? "Share consolidation" : "No earlier report",
+    };
+  }
+  if (first.issued && last.issued && Math.abs(last.issued / first.issued - 1) > MAX_REGISTER_CHANGE) {
+    return { change: null, note: "Shares on issue changed" };
+  }
+  return { change: round(last.pct - first.pct) };
+}
+
+export function toHomeRow(raw: RawSeries, rank: number, industry = ""): HomeRow {
+  const points: { date: string; pct: number; issued?: number }[] = [];
+  for (const point of raw.points ?? []) {
+    const ms = timestampToMs(point?.timestamp);
+    const pct = point?.shortPosition;
+    if (ms === null || typeof pct !== "number" || !Number.isFinite(pct)) continue;
+    points.push({ date: dayOf(ms), pct, issued: point.totalProductInIssue });
+  }
+  points.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+  const first = points[0];
+  const last = points.at(-1);
+  const start = first?.date ?? "";
+  const values = points.map(({ pct }) => round(pct));
+  const code = raw.productCode;
+  return {
+    rank,
+    code,
+    name: formatCompanyName(raw.name ?? "", code) || code,
+    pct: round(raw.latestShortPosition),
+    ...(first && last
+      ? changeOver(code, first, last)
+      : { change: null, note: "No earlier report" }),
+    ...(industry ? { industry } : {}),
+    high: values.length ? Math.max(...values) : round(raw.latestShortPosition),
+    low: values.length ? Math.min(...values) : round(raw.latestShortPosition),
+    series: {
+      start,
+      days: points.map(({ date }) => Math.round((Date.parse(date) - Date.parse(start)) / DAY)),
+      values,
+    },
+  };
+}
+
+/** The dates of a packed series, YYYY-MM-DD. */
+export function seriesDates({ start, days }: PackedSeries): string[] {
+  const from = Date.parse(start);
+  return days.map((day) => new Date(from + day * DAY).toISOString().slice(0, 10));
+}
+
+/** A row without its history: what the treemap and the table need of the other ninety. */
+export function toHomeStock({ rank, code, name, pct, change, note, industry }: HomeRow): HomeStock {
+  return { rank, code, name, pct, change, ...(note ? { note } : {}), ...(industry ? { industry } : {}) };
+}
+
+/** The largest rises and falls, biggest first. A change that rounds to zero is neither. */
+export function biggestMoves(rows: readonly HomeRow[], count = 5) {
+  const moved = rows.filter((row) => row.change !== null && Math.abs(row.change) >= 0.01);
+  const by = (sign: 1 | -1) =>
+    moved
+      .filter((row) => Math.sign(row.change!) === sign)
+      .sort((a, b) => sign * (b.change! - a.change!))
+      .slice(0, count);
+  return { rose: by(1), fell: by(-1) };
+}

@@ -7,6 +7,7 @@ import { ChevronDown, Lock } from "lucide-react";
 import { useSession } from "next-auth/react";
 
 import { siteConfig } from "~/@/config/site";
+import { isActivePath } from "~/@/lib/active-path";
 import { cn, isPlainLeftClick } from "~/@/lib/utils";
 import { Icons } from "~/@/components/ui/icons";
 import { UserAuthNav } from "~/@/components/ui/user-auth-nav";
@@ -15,20 +16,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "~/@/components/ui/popov
 import { MobileNav } from "./mobile-nav";
 import { type NavItemWithGroup } from "./site-header";
 
-/**
- * Whether the open page is `href` or sits inside it. "/" matches the home page
- * only: every path starts with "/", so a prefix test would light Home on every
- * page. A section stays lit on its own sub-pages ("/ownership/map") but not on
- * a sibling that merely shares the prefix ("/ownershipx").
- */
-export function isActivePath(pathname: string, href: string): boolean {
-  // An empty href is no destination at all. Every path starts with "", so the
-  // prefix test below would light the item on every page.
-  if (!href) return false;
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
 /*
  * Active is a 2px amber underline on the label, never a fill (DESIGN.md,
  * Navigation: "Active state carries Burnt Amber"). Every item carries the same
@@ -36,6 +23,8 @@ export function isActivePath(pathname: string, href: string): boolean {
  * is --secondary's dark-mode value, so no header item carries the secondary
  * fill at rest: hover tints it in light mode and the muted surface in dark mode.
  */
+
+export { isActivePath };
 
 interface MainNavProps {
   items?: NavItemWithGroup[];
