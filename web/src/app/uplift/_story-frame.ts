@@ -10,17 +10,22 @@ export const figures = IBM_Plex_Mono({
 
 /** Waits for the faces and for the pictures on screen, so a screenshot never catches a gap. */
 export async function settled(page: Document): Promise<void> {
-  await page.fonts.ready;
+  const wait = { timeout: 10_000 };
+  // `fonts.ready` is already true before the first face is asked for.
+  await waitFor(() => {
+    if (page.fonts.size === 0) throw new Error("No faces yet");
+  }, wait);
+  await Promise.all(Array.from(page.fonts, (face) => face.load().catch(() => undefined)));
+
   const height = page.defaultView?.innerHeight ?? 0;
-  await waitFor(
-    () => {
-      for (const image of page.images) {
-        const { top, bottom, width } = image.getBoundingClientRect();
-        if (width > 0 && bottom > 0 && top < height && !image.complete) {
-          throw new Error(`${image.src} is still loading`);
-        }
-      }
-    },
-    { timeout: 10_000 },
-  );
+  const onScreen = () =>
+    Array.from(page.images).filter((image) => {
+      const { top, bottom, width } = image.getBoundingClientRect();
+      return width > 0 && bottom > 0 && top < height;
+    });
+  await waitFor(() => {
+    const waiting = onScreen().find((image) => !image.complete);
+    if (waiting) throw new Error(`${waiting.src} is still loading`);
+  }, wait);
+  await Promise.all(onScreen().map((image) => image.decode().catch(() => undefined)));
 }
