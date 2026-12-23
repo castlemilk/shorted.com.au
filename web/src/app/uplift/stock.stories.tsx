@@ -60,7 +60,10 @@ const meta = {
   component: StockPage,
   parameters: {
     layout: "fullscreen",
-    nextjs: { navigation: { pathname: "/shorts/WTC", segments: ["shorts", "WTC"] } },
+    nextjs: {
+      appDirectory: true,
+      navigation: { pathname: "/shorts/WTC", segments: ["shorts", "WTC"] },
+    },
   },
   decorators: [
     (Story) => (
