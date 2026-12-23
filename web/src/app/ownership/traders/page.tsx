@@ -13,7 +13,7 @@ import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { TRADERS_PATH } from "~/@/lib/ownership/traders";
 import { lede, pageTitle } from "~/@/lib/typography";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 const PAGE_URL = `${siteConfig.url}${TRADERS_PATH}`;
 export const metadata: Metadata = {
   title: "Trader profiles and disclosed holdings",

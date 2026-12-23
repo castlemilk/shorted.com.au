@@ -43,7 +43,7 @@ export const metadata: Metadata = {
 };
 
 // Public page for SEO — revalidate every hour
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 // Popular ASX stocks for quick access (pre-rendered on server)
 const POPULAR_STOCKS = [

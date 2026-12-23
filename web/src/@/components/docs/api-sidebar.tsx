@@ -25,6 +25,7 @@ export function ApiSidebar({ groups }: ApiSidebarProps) {
           <div className="grid grid-flow-row auto-rows-max text-sm gap-1">
             <Link
               href="/docs/api"
+              prefetch={false}
               className={cn(
                 "group flex w-full items-center rounded-md border border-transparent px-2 py-1 hover:underline gap-2",
                 pathname === "/docs/api" ? "font-medium text-foreground" : "text-muted-foreground"
@@ -35,6 +36,7 @@ export function ApiSidebar({ groups }: ApiSidebarProps) {
             </Link>
             <Link
               href="/docs/api#authentication"
+              prefetch={false}
               className={cn(
                 "group flex w-full items-center rounded-md border border-transparent px-2 py-1 hover:underline gap-2",
                 pathname === "/docs/api#authentication" ? "font-medium text-foreground" : "text-muted-foreground"
@@ -62,6 +64,7 @@ export function ApiSidebar({ groups }: ApiSidebarProps) {
               <Link
                 key={lang.slug}
                 href={`/docs/api/clients/${lang.slug}`}
+                prefetch={false}
                 className={cn(
                   "group flex w-full items-center rounded-md border border-transparent px-2 py-1 hover:underline gap-2",
                   pathname === `/docs/api/clients/${lang.slug}` ? "font-medium text-foreground" : "text-muted-foreground"
@@ -88,6 +91,7 @@ export function ApiSidebar({ groups }: ApiSidebarProps) {
                   <Link
                     key={endpointIndex}
                     href={href}
+                    prefetch={false}
                     className={cn(
                       "group flex w-full items-center rounded-md border border-transparent px-2 py-1 hover:underline",
                       isActive

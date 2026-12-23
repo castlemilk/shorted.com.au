@@ -29,7 +29,7 @@ const REPORT_ERROR_HREF = `mailto:${REPORT_ERROR_EMAIL}?subject=${encodeURICompo
   "Register of Interests data — gifts and sponsored travel registry",
 )}`;
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

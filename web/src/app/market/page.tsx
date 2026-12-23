@@ -48,7 +48,7 @@ export const metadata: Metadata = {
   },
 };
 
-export const revalidate = 3600; // Revalidate hourly
+export const revalidate = 21600; // Revalidate hourly
 
 const breadcrumbs = [
   { name: "Home", url: siteConfig.url },

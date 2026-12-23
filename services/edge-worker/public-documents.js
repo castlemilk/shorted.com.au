@@ -47,42 +47,43 @@ const staticDocumentRoutes = {
   "/housing": {
     marker: "housing-hub-v1",
     filters: new Set(["state", "view", "sal", "overlays", "metric", "level", "boundaries"]),
-    ttlCap: 3600,
+    ttlCap: 21600,
   },
-  "/housing/calculators": { marker: "housing-calculators-v1", filters: new Set(["price", "state"]), ttlCap: 3600 },
+  "/housing/calculators": { marker: "housing-calculators-v1", filters: new Set(["price", "state"]), ttlCap: 21600 },
   "/ownership": {
     marker: "ownership-hub-v1",
     filters: new Set(["window", "since", "until", "lens", "sector", "from", "to", "sel", "sort"]),
-    ttlCap: 3600,
+    ttlCap: 21600,
   },
   "/ownership/stocks": {
     marker: "ownership-stocks-v1",
     filters: new Set(["sort", "dir", "industry", "kind", "short", "q", "offset"]),
-    ttlCap: 3600,
+    ttlCap: 21600,
   },
-  "/ownership/connections": { marker: "ownership-connections-v1", filters: ownershipFilters, ttlCap: 3600 },
+  "/ownership/connections": { marker: "ownership-connections-v1", filters: ownershipFilters, ttlCap: 21600 },
   "/ownership/notices": {
     marker: "ownership-notices-v1",
     filters: new Set(["window", "stock", "holder", "industry", "since", "until", "type", "q", "kind", "event", "cursor"]),
-    ttlCap: 3600,
+    ttlCap: 21600,
   },
   "/ownership/changes": {
     marker: "ownership-changes-v1",
     filters: new Set(["tab", "fund", "from", "to", "sel", "window", "since", "until", "event", "kind", "stock", "industry", "holder", "cursor", "type", "q"]),
-    ttlCap: 3600,
+    ttlCap: 21600,
   },
   "/ownership/funds": {
     marker: "ownership-funds-v1",
     filters: new Set(["type", "view", "manager", "coverage", "funds", "sel"]),
-    ttlCap: 3600,
+    ttlCap: 21600,
   },
-  "/politicians/compare": { marker: "politicians-compare-v1", filters: new Set(["a", "b"]), ttlCap: 3600 },
-  "/politicians/gifts": { marker: "politicians-gifts-v1", filters: new Set(["member", "q", "theme"]), ttlCap: 3600 },
-  "/calculators": { marker: "calculators-v1", filters: new Set(["tab", "code"]), ttlCap: 3600 },
-  "/strategies/short-backtest": { marker: "short-backtest-v1", filters: new Set(["code", "strategy", "period"]), ttlCap: 3600 },
+  "/politicians/compare": { marker: "politicians-compare-v1", filters: new Set(["a", "b"]), ttlCap: 21600 },
+  "/politicians/gifts": { marker: "politicians-gifts-v1", filters: new Set(["member", "q", "theme"]), ttlCap: 21600 },
+  "/calculators": { marker: "calculators-v1", filters: new Set(["tab", "code"]), ttlCap: 21600 },
+  "/strategies/short-backtest": { marker: "short-backtest-v1", filters: new Set(["code", "strategy", "period"]), ttlCap: 21600 },
   "/top": { marker: "top-shorts-v1", filters: new Set(["period", "limit"]), ttlCap: 86400 },
 };
-const publishedVercelCache = new Set(["HIT", "REVALIDATED", "PRERENDER"]);
+const maxEdgeTtl = 21600;
+const publishedVercelCache = new Set(["HIT", "REVALIDATED", "PRERENDER", "MISS"]);
 const trackingParams = new Set(["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"]);
 const nextVary = new Set(["accept-encoding", "rsc", "next-router-prefetch", "next-router-state-tree", "next-router-segment-prefetch"]);
 const maxDocumentBytes = 2 * 1024 * 1024;
@@ -154,7 +155,7 @@ function publishedTTL(response, ttlCap) {
   if ((h.get("vary") ?? "").split(",").some(name => name.trim() && !nextVary.has(name.trim().toLowerCase()))) return 0;
   if (/nonce-/i.test(h.get("content-security-policy") ?? "")) return 0;
   const age = Number(h.get("age") ?? 0);
-  return Number.isSafeInteger(age) && age >= 0 ? Math.max(0, Math.min(3600, freshness - age)) : 0;
+  return Number.isSafeInteger(age) && age >= 0 ? Math.max(0, Math.min(maxEdgeTtl, freshness - age)) : 0;
 }
 
 async function publishedBody(response, marker) {
@@ -199,7 +200,7 @@ async function readSnapshot(kv, key) {
   if (separator < 0 || bytes.length - separator - 1 > maxDocumentBytes) return null;
   const { expires, headers } = JSON.parse(new TextDecoder().decode(bytes.subarray(0, separator)));
   const ttl = Math.floor((expires - Date.now()) / 1000);
-  if (!Number.isSafeInteger(ttl) || ttl <= 0 || ttl > 3600) return null;
+  if (!Number.isSafeInteger(ttl) || ttl <= 0 || ttl > maxEdgeTtl) return null;
   const snapshot = new Response(bytes.subarray(separator + 1), { headers });
   snapshot.headers.set("cache-control", "public, max-age=" + ttl);
   return snapshot;

@@ -78,7 +78,7 @@ export const metadata: Metadata = {
 
 // ISR, matching /reports. getReportsList is unstable_cache-backed with an
 // explicit revalidate, so nothing here bails the route to dynamic.
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 const breadcrumbs = [
   { name: "Home", url: siteConfig.url },
@@ -305,7 +305,7 @@ export default async function WeeklyReportsIndexPage() {
           <p>
             Data sourced from ASIC short position reports (T+4 delayed). For
             informational purposes only; not financial advice. See our{" "}
-            <Link href="/methodology" className="underline hover:no-underline">
+            <Link href="/methodology" prefetch={false} className="underline hover:no-underline">
               methodology
             </Link>
             .

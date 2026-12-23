@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -723,21 +723,59 @@ function ScopeButton({
   );
 }
 
-export function AlertsContent({
-  initialIndustry,
-  initialStock,
-  initialThreshold,
-  initialCondition,
-  initialCadence,
-  industryNames = [],
-}: {
+type AlertsContentProps = {
   initialIndustry?: string;
   initialStock?: string;
   initialThreshold?: string;
   initialCondition?: string;
   initialCadence?: string;
   industryNames?: string[];
-}) {
+};
+
+type QueryPrefill = {
+  key: string;
+  industry?: string;
+  stock?: string;
+  threshold?: string;
+  condition?: string;
+  cadence?: string;
+};
+
+export function AlertsContent(props: AlertsContentProps) {
+  // Read URL prefill params client-side after hydration via window.location.search
+  // (avoiding server searchParams so /alerts stays ISR, and avoiding next/navigation
+  // useSearchParams so /alerts keeps its existing JS bundle budget).
+  const [queryPrefill, setQueryPrefill] = useState<QueryPrefill | null>(null);
+
+  useEffect(() => {
+    const search = typeof window !== "undefined" ? window.location.search : "";
+    if (!search) return;
+    const params = new URLSearchParams(search);
+    const pick = (key: string) => params.get(key) ?? undefined;
+    const industry = pick("industry");
+    const stock = pick("stock") ?? pick("code");
+    const threshold = pick("threshold") ?? pick("shortPct");
+    const condition = pick("condition");
+    const cadence = pick("cadence");
+    if ((industry ?? stock ?? threshold ?? condition ?? cadence) !== undefined) {
+      setQueryPrefill({
+        key: search,
+        industry,
+        stock,
+        threshold,
+        condition,
+        cadence,
+      });
+    }
+  }, []);
+
+  const initialIndustry = props.initialIndustry ?? queryPrefill?.industry;
+  const initialStock = props.initialStock ?? queryPrefill?.stock;
+  const initialThreshold = props.initialThreshold ?? queryPrefill?.threshold;
+  const initialCondition = props.initialCondition ?? queryPrefill?.condition;
+  const initialCadence = props.initialCadence ?? queryPrefill?.cadence;
+  const industryNames = props.industryNames ?? [];
+  const workspaceKey = queryPrefill?.key ?? "default";
   const industry = industryLabelFromSlug(initialIndustry);
 
   return (
@@ -775,6 +813,7 @@ export function AlertsContent({
         feature="Alerts"
         fallback={
           <AlertsWorkspace
+            key={workspaceKey}
             initialIndustry={initialIndustry}
             initialStock={initialStock}
             initialThreshold={initialThreshold}
@@ -785,6 +824,7 @@ export function AlertsContent({
         }
       >
         <AlertsWorkspace
+          key={workspaceKey}
           initialIndustry={initialIndustry}
           initialStock={initialStock}
           initialThreshold={initialThreshold}

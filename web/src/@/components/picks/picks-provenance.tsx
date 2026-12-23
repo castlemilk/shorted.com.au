@@ -80,7 +80,7 @@ export function PicksProvenance({
       ) : null}
       ASIC shorts T+4
       {" · "}
-      <Link href="/disclaimer" className="font-medium text-foreground hover:underline">
+      <Link href="/disclaimer" prefetch={false} className="font-medium text-foreground hover:underline">
         Not financial advice
       </Link>
     </p>

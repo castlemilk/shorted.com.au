@@ -24,7 +24,7 @@ import { CopyButton } from "~/@/components/docs/copy-button";
  * embedded raster, i.e. not a real vector, so it is NOT offered here as one.
  */
 
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 const PRESS_EMAIL = "ben@shorted.com.au";
 

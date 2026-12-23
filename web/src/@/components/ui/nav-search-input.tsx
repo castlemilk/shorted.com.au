@@ -226,6 +226,7 @@ export function NavSearchInput() {
               </p>
               <Link
                 href="/signin"
+                prefetch={false}
                 className={cn(
                   "inline-flex items-center justify-center gap-2 w-full",
                   "h-9 rounded-lg px-4 text-sm font-medium",
@@ -304,6 +305,7 @@ export function NavSearchInput() {
                 </p>
                 <Link
                   href="/signin"
+                  prefetch={false}
                   className={cn(
                     "inline-flex items-center justify-center gap-2 w-full",
                     "h-10 rounded-lg px-4 text-sm font-medium",

@@ -16,7 +16,7 @@ const TITLE = "Home Loan & Deposit Calculators — Australian House Prices";
 const DESCRIPTION =
   "Free Australian mortgage, deposit, stamp-duty and rent-vs-buy calculators — simulate repayments with extra payments and an offset, see rate-shock scenarios, work out years to a deposit, estimate transfer duty in every state, and project whether buying or renting leaves you better off.";
 
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 export const metadata: Metadata = {
   title: TITLE,

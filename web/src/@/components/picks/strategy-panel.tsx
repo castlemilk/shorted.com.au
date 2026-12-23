@@ -186,11 +186,11 @@ export function StrategyPanel({ strategy }: StrategyPanelProps) {
           company&apos;s filings by weeks; short positions come from ASIC with a
           T+4 trading-day delay. The strategy is attributed to its author for
           identification only; the evaluation is ours. See the{" "}
-          <Link href="/methodology" className="text-primary hover:underline">
+          <Link href="/methodology" prefetch={false} className="text-primary hover:underline">
             methodology
           </Link>{" "}
           and{" "}
-          <Link href="/disclaimer" className="text-primary hover:underline">
+          <Link href="/disclaimer" prefetch={false} className="text-primary hover:underline">
             disclaimer
           </Link>
           .

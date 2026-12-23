@@ -4,6 +4,12 @@ import { industryLabel } from "~/@/lib/industry-placeholder";
 import { getIndustryData } from "~/app/actions/industry/getIndustryData";
 import { AlertsContent } from "./alerts-content";
 
+// Industry names change at most daily; query-string prefills (?industry=,
+// ?stock=, ?threshold=, etc.) are read in the client inside AlertsContent so
+// the shell stays statically cacheable (ISR) instead of rendering dynamically
+// on every request (~1,400/day).
+export const revalidate = 21600;
+
 // An account tool, not a landing page: the monitor builder sits behind the
 // Premium gate and saves to the signed-in account. It was indexable with 211
 // words and no canonical (robots.txt disallows `/alerts/`, which does not cover
@@ -37,37 +43,8 @@ async function loadIndustryNames(): Promise<string[]> {
   }
 }
 
-export default async function AlertsPage({
-  searchParams,
-}: {
-  searchParams?: Promise<{
-    industry?: string | string[];
-    stock?: string | string[];
-    code?: string | string[];
-    threshold?: string | string[];
-    shortPct?: string | string[];
-    condition?: string | string[];
-    cadence?: string | string[];
-  }>;
-}) {
-  const query = await searchParams;
-  const pick = (v?: string | string[]) => (Array.isArray(v) ? v[0] : v);
-  const industry = pick(query?.industry);
-  // Accept `?code=` and `?shortPct=` as backwards-compatible aliases for `?stock=` / `?threshold=`.
-  const stock = pick(query?.stock) ?? pick(query?.code);
-  const threshold = pick(query?.threshold) ?? pick(query?.shortPct);
-  const condition = pick(query?.condition);
-  const cadence = pick(query?.cadence);
+export default async function AlertsPage() {
   const industryNames = await loadIndustryNames();
 
-  return (
-    <AlertsContent
-      initialIndustry={industry}
-      initialStock={stock}
-      initialThreshold={threshold}
-      initialCondition={condition}
-      initialCadence={cadence}
-      industryNames={industryNames}
-    />
-  );
+  return <AlertsContent industryNames={industryNames} />;
 }

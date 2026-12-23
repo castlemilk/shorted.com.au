@@ -131,7 +131,7 @@ const MOST_DECLARED_TABLE = [
 // We deliberately do NOT read searchParams here — doing so silently forces
 // dynamic rendering and kills the ISR. Every interactive control on this page
 // (the Algolia island, the register table) therefore drives itself client-side.
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

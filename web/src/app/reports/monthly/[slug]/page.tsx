@@ -307,7 +307,7 @@ export default async function MonthlyReportPage({ params }: PageProps) {
             Reporting period: {monthTitle} ({data.dates.length} trading days)
             {" · "}
             Sourced from official ASIC short position reports (T+4 delay).{" "}
-            <Link href="/methodology" className="underline hover:no-underline">
+            <Link href="/methodology" prefetch={false} className="underline hover:no-underline">
               Methodology
             </Link>
             {" · "}
@@ -315,7 +315,7 @@ export default async function MonthlyReportPage({ params }: PageProps) {
               Corrections
             </Link>
             {" · "}
-            <Link href="/disclaimer" className="underline hover:no-underline">
+            <Link href="/disclaimer" prefetch={false} className="underline hover:no-underline">
               Not financial advice
             </Link>
             .
@@ -538,7 +538,7 @@ export default async function MonthlyReportPage({ params }: PageProps) {
             Data sourced from ASIC short position reports (T+4 delayed).
             This report is for informational purposes only and does not constitute financial advice.
             Short selling data may not reflect real-time market conditions.{" "}
-            <Link href="/methodology" className="underline hover:no-underline">
+            <Link href="/methodology" prefetch={false} className="underline hover:no-underline">
               Methodology
             </Link>
             {" · "}

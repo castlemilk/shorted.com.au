@@ -41,7 +41,7 @@ export const metadata: Metadata = {
 
 // Static ISR, like /strategies: the versions change only with a deploy, so an
 // hour is plenty. A failed read is handled by bailOnEmptyRender() below.
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 const breadcrumbs = [
   { name: "Home", url: siteConfig.url },

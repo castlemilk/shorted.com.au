@@ -30,7 +30,7 @@ function AccountCacheLifecycle() {
 }
 
 export const NextAuthProvider = ({ children, session }: Props) => (
-  <SessionProvider session={session}>
+  <SessionProvider session={session} refetchOnWindowFocus={false}>
     <AccountCacheLifecycle />
     {children}
   </SessionProvider>

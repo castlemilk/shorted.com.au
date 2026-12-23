@@ -26,7 +26,7 @@ const TITLE = "Declared Interests in Heavily Shorted ASX Companies";
 const DESCRIPTION =
   "Companies carrying short interest that federal parliamentarians declare an interest in. Short interest is a market-wide ASIC figure for the company and says nothing about any member's holding.";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

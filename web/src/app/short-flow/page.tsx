@@ -13,7 +13,7 @@ const TITLE = "ASX T+1 Daily Gross Short Sales (Early Short-Flow)";
 const DESCRIPTION =
   "Daily ASX T+1 gross short sales turnover compared side-by-side with ASIC T+4 aggregate net short interest across ASX-listed securities.";
 
-export const revalidate = 1800;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

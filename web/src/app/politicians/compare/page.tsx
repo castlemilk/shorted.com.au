@@ -24,7 +24,7 @@ const DESCRIPTION =
  * a reader picks, so the shell is pure chrome and nothing can bake a stale or
  * empty payload into the route cache.
  */
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

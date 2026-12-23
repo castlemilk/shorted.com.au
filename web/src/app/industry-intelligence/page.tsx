@@ -31,7 +31,7 @@ import {
 } from "~/app/actions/config";
 import { IndustryIntelligenceClient } from "./industry-intelligence-client";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 // Cold renders fan out to the shorts backend (top-shorts series + per-industry
 // evidence); a cold Cloud Run start must not push us past the default function
 // budget and 504.

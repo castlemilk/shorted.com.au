@@ -23,7 +23,7 @@ export function LoginRequired({
         <h2 className="text-xl font-semibold mb-2">{title}</h2>
         <p className="text-muted-foreground mb-6">{description}</p>
         <Button asChild className="w-full">
-          <Link href="/signin">Sign In</Link>
+          <Link href="/signin" prefetch={false}>Sign In</Link>
         </Button>
       </Card>
     </div>

@@ -41,7 +41,7 @@ const DESCRIPTION =
 // crawl drain ends (and at most hourly during a long one) via
 // /api/revalidate?path=/price-drops&flush=housing, and warmed post-deploy by
 // /api/static-pages/warm-cache.
-export const revalidate = 3600;
+export const revalidate = 21600;
 // A cold overview query can take 10s and retry before the hourly page is cached.
 export const maxDuration = 60;
 
@@ -210,7 +210,7 @@ export default async function PriceDropsPage() {
           />
           <p className="mt-2 text-sm text-muted-foreground">
             Part of the{" "}
-            <Link href="/housing" className="font-medium text-primary underline-offset-4 hover:underline">
+            <Link href="/housing" prefetch={false} className="font-medium text-primary underline-offset-4 hover:underline">
               Australian house prices tracker →
             </Link>
           </p>
@@ -272,7 +272,7 @@ export default async function PriceDropsPage() {
               <SuburbDropsLeaderboard suburbs={suburbRows} />
               <p className="text-sm text-muted-foreground">
                 Browse every tracked suburb&apos;s asking and sold aggregates on the{" "}
-                <Link href="/housing" className="font-medium text-primary underline-offset-4 hover:underline">
+                <Link href="/housing" prefetch={false} className="font-medium text-primary underline-offset-4 hover:underline">
                   housing dashboard →
                 </Link>
               </p>

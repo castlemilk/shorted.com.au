@@ -301,6 +301,7 @@ export default async function Page() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Link
             href="/strategies"
+            prefetch={false}
             className="group rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/50"
           >
             <p className={eyebrow}>Stock picker</p>
@@ -317,6 +318,7 @@ export default async function Page() {
           </Link>
           <Link
             href="/economy"
+            prefetch={false}
             className="group rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/50"
           >
             <p className={eyebrow}>Macro dashboard</p>
@@ -331,6 +333,7 @@ export default async function Page() {
           </Link>
           <Link
             href="/housing"
+            prefetch={false}
             className="group rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/50"
           >
             <p className={eyebrow}>Macro dashboard</p>
@@ -415,6 +418,7 @@ export default async function Page() {
           Go deeper:{" "}
           <Link
             href="/statistics"
+            prefetch={false}
             className="underline underline-offset-4 hover:text-foreground"
           >
             ASX short selling statistics — total dollars shorted
@@ -422,6 +426,7 @@ export default async function Page() {
           ,{" "}
           <Link
             href="/scans"
+            prefetch={false}
             className="underline underline-offset-4 hover:text-foreground"
           >
             daily short interest scans
@@ -429,6 +434,7 @@ export default async function Page() {
           , the{" "}
           <Link
             href="/strategies"
+            prefetch={false}
             className="underline underline-offset-4 hover:text-foreground"
           >
             strategy-driven stock picker
@@ -436,6 +442,7 @@ export default async function Page() {
           , the{" "}
           <Link
             href="/top"
+            prefetch={false}
             className="underline underline-offset-4 hover:text-foreground"
           >
             top 100 most shorted ASX stocks
@@ -443,6 +450,7 @@ export default async function Page() {
           , or the{" "}
           <Link
             href="/shorts"
+            prefetch={false}
             className="underline underline-offset-4 hover:text-foreground"
           >
             full list of ASX short positions
@@ -453,6 +461,7 @@ export default async function Page() {
           New to this?{" "}
           <Link
             href="/learn"
+            prefetch={false}
             className="underline underline-offset-4 hover:text-foreground"
           >
             Learn how short selling works on the ASX
@@ -460,6 +469,7 @@ export default async function Page() {
           , keep the{" "}
           <Link
             href="/glossary"
+            prefetch={false}
             className="underline underline-offset-4 hover:text-foreground"
           >
             short selling glossary
@@ -467,6 +477,7 @@ export default async function Page() {
           handy, then read the{" "}
           <Link
             href="/reports/weekly"
+            prefetch={false}
             className="underline underline-offset-4 hover:text-foreground"
           >
             weekly ASX short selling reports

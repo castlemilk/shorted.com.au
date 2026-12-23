@@ -15,7 +15,7 @@ import {
 } from "~/app/actions/getCapitalPrices";
 import { JsonLd } from "~/@/components/seo/json-ld";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 const canonical = `${siteConfig.url}/housing/capitals`;
 const description =

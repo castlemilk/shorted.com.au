@@ -377,7 +377,7 @@ export function PricingContent() {
 
             {!session ? (
               <Button variant="outline" className="w-full" asChild>
-                <Link href="/signup">Get Started Free</Link>
+                <Link href="/signup" prefetch={false}>Get Started Free</Link>
               </Button>
             ) : (
               <Button variant="outline" className="w-full" disabled>

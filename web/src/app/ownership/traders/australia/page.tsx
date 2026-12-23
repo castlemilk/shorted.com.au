@@ -16,7 +16,7 @@ import { formatIsoDate } from "~/@/lib/strategies/format";
 import { getInvestorDiscovery } from "~/app/actions/australianInvestors";
 import { bailOnEmptyRender } from "~/app/actions/config";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 const PAGE_URL = `${siteConfig.url}${AUSTRALIAN_INVESTORS_PATH}`;
 export const metadata: Metadata = {
   title: "Australian investor tracker",

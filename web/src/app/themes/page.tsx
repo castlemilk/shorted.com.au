@@ -59,7 +59,7 @@ export const metadata: Metadata = {
 // keeps a cold/failed regeneration from baking stat-less cards for the window.
 // No searchParams are read here — doing so would silently force dynamic
 // rendering and throw the ISR away.
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 const breadcrumbs = [
   { name: "Home", url: siteConfig.url },

@@ -35,7 +35,7 @@ function harness(t, origin, bindings = {}) {
 
 test("two client views share one anonymous origin GET per public document", async t => {
   const h = harness(t, r => new Response(body(r.url.includes("/housing/") ? "housing-state-v1" : "ownership-connections-v1"), {
-    headers: { ...publicHeaders, age: "3100", "x-vercel-id": "origin-request-id" },
+    headers: { ...publicHeaders, age: "21100", "x-vercel-id": "origin-request-id" },
   }));
   for (const [path, first, second] of [
     ["/housing/nsw", "?sal=10001", "?sal=10002&overlays=schools"],
@@ -161,7 +161,7 @@ test("a cold location imports the shared bytes without renewing the origin fresh
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
   const h = harness(t, () => new Response(body("ownership-connections-v1"), {
-    headers: { ...publicHeaders, age: "3000" },
+    headers: { ...publicHeaders, age: "21000" },
   }), { PUBLIC_DOCUMENTS: kv });
   const path = "/ownership/connections";
   const first = await h.run(page(path + "?sel=one"));
@@ -252,7 +252,7 @@ test("expanded static ISR hubs cache across filter params, emit Server-Timing, a
     { path: "/housing/calculators", query: "?price=950000&state=VIC", marker: "housing-calculators-v1", age: "600", sMaxAge: 3600, vercelCache: "REVALIDATED" },
     { path: "/calculators", query: "?tab=squeeze&code=BHP", marker: "calculators-v1", age: "600", sMaxAge: 3600, vercelCache: "HIT" },
     { path: "/ownership/notices", query: "?holder=vanguard&since=2026-01-01", marker: "ownership-notices-v1", age: "600", sMaxAge: 3600, vercelCache: "HIT" },
-    { path: "/housing", query: "?state=vic&view=map", marker: "housing-hub-v1", age: "600", sMaxAge: 3600, vercelCache: "HIT" },
+    { path: "/housing", query: "?state=vic&view=map", marker: "housing-hub-v1", age: "600", sMaxAge: 21600, vercelCache: "MISS" },
     { path: "/ownership", query: "?window=91&sector=Materials&lens=short", marker: "ownership-hub-v1", age: "600", sMaxAge: 3600, vercelCache: "HIT" },
     { path: "/ownership/stocks", query: "?industry=Materials&sort=holders&dir=desc", marker: "ownership-stocks-v1", age: "600", sMaxAge: 3600, vercelCache: "HIT" },
     { path: "/ownership/notices", query: "?kind=index_manager&event=ceased&cursor=abc", marker: "ownership-notices-v1", age: "600", sMaxAge: 3600, vercelCache: "HIT" },

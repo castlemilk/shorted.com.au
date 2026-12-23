@@ -531,6 +531,24 @@ resource "cloudflare_workers_route" "public_home_document" {
   script  = cloudflare_workers_script.public_documents.id
 }
 
+# Short-circuits anonymous GET /api/auth/session with `200 null` at the edge
+# when no NextAuth/Auth.js session cookie is present (~9.5K fewer Fluid
+# Function invocations/day on Vercel). Signed-in and non-GET requests pass
+# straight through to origin untouched.
+resource "cloudflare_workers_script" "auth_session" {
+  account_id         = data.cloudflare_zone.shorted.account.id
+  script_name        = "${var.worker_name}-auth-session"
+  main_module        = "auth-session.js"
+  compatibility_date = "2026-01-15"
+  content            = file("${path.module}/../../../services/edge-worker/auth-session.js")
+}
+
+resource "cloudflare_workers_route" "auth_session" {
+  zone_id = var.cloudflare_zone_id
+  pattern = "https://shorted.com.au/api/auth/session"
+  script  = cloudflare_workers_script.auth_session.id
+}
+
 # Format-partitioned edge cache Worker for /_next/image: caches both WebP and
 # non-WebP (Googlebot-Image, Accept: */*) safely under separate Cache API keys,
 # canonicalizes reordered query params, and strips Vary internally.
@@ -794,7 +812,7 @@ locals {
   # Vercel publishes these PNGs with a year-long immutable browser lifetime.
   # Accept only that observed response contract. A future change fails closed.
   published_social_card = trimspace(<<-EXPR
-    http.response.code eq 200 and any(http.response.headers["content-type"][*] eq "image/png") and
+    http.response.code eq 200 and any(http.response.headers["content-type"][*] in {"image/png" "image/jpeg"}) and
     any(http.response.headers["cache-control"][*] eq "public, immutable, no-transform, max-age=31536000") and
     all(http.response.headers["cache-control"][*] eq "public, immutable, no-transform, max-age=31536000") and
     not any(lower(http.response.headers.names[*])[*] in {"set-cookie" "content-range" "cf-mitigated" "cdn-cache-control" "cloudflare-cdn-cache-control" "vercel-cdn-cache-control"}) and
