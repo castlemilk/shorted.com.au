@@ -9,10 +9,12 @@ permissions:
 jobs:
   snapshot:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Validate the aggregate writer
         run: python3 -m unittest discover -s scripts/observability -p test_edge_usage.py
       - name: Publish the completed hour to the private Shorted usage table
