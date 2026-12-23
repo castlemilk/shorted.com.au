@@ -11,6 +11,8 @@ flag, `web-ui-uplift`. With the flag off, or Flaggr unreachable, the site is the
    change and nothing flashes. The flag off adds no header, no cookie and no rewrite.
 3. Each version is its own ISR page, so neither can be cached as the other. `/uplift/...` typed
    directly is a 404.
+4. `config/uplift-rewrites.mjs` tells next.config the same rewrite again for pages with a parameter.
+   Without it, `next start` (web/Dockerfile) renders them on every request. The file says why.
 
 `@/lib/uplift/routes.ts` lists the pages that have an uplift version. A page that is not on the
 list is never affected, and the visitor sees the current one.
@@ -30,6 +32,8 @@ Nobody but the owner of the accounts can do this; no key is in this repository.
    | `FLAGGR_SERVICE_ID` | The service's id |
    | `FLAGGR_API_URL` | Optional, `https://flaggr.dev` when unset |
    | `FLAGGR_ENVIRONMENT` | Optional, `production` when unset |
+
+   A site running from `web/Dockerfile` needs the same variables in its own environment.
 
 3. **For one person**: add an override on the flag with their Shorted user id or email, value
    `true`. It applies while they are signed in.
