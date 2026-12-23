@@ -4,9 +4,9 @@ import { safeExternalHref } from "~/@/lib/safe-external-href";
 const sentimentDot = (sentiment?: string) => {
   switch (sentiment) {
     case "positive":
-      return "bg-emerald-500";
+      return "bg-emerald-500 uplift:bg-gain";
     case "negative":
-      return "bg-rose-500";
+      return "bg-rose-500 uplift:bg-loss";
     default:
       return "bg-muted-foreground";
   }
@@ -83,7 +83,7 @@ export function WireList({
                       )}
                       {article.isPriceSensitive && (
                         <span
-                          className="font-mono text-amber-700 dark:text-amber-300"
+                          className="font-mono text-amber-700 dark:text-amber-300 uplift:text-warn"
                           title="Price sensitive"
                           aria-label="Price sensitive"
                         >

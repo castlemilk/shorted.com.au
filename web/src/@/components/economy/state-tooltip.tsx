@@ -59,7 +59,7 @@ export function StateTooltip({
             {yoy != null && (
               <span
                 className={`font-mono text-xs tabular-nums ${
-                  (yoy >= 0) !== Boolean(higherIsBad) ? "text-emerald-600" : "text-red-600"
+                  (yoy >= 0) !== Boolean(higherIsBad) ? "text-emerald-600 uplift:text-gain" : "text-red-600 uplift:text-loss"
                 }`}
               >
                 {yoy >= 0 ? "+" : ""}

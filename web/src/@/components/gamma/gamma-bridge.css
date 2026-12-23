@@ -110,3 +110,17 @@
   --gamma-ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1);
   --gamma-ease-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+
+/* The UI uplift (config/ui-variant.mjs): code in the mono face, display in the
+   display face, and the uplift's 4 / 8 / 16 corners. Everything else above
+   reads the theme's tokens, which the uplift already swaps. */
+:root[data-ui="uplift"],
+:root[data-ui="uplift"].dark,
+[data-ui="uplift"] .dark {
+  --gamma-font-code: var(--font-mono);
+  --gamma-font-display: var(--font-display);
+  --gamma-radius-small: 4px;
+  --gamma-radius-control: 8px;
+  --gamma-radius-button: 8px;
+  --gamma-radius-panel: 16px;
+}

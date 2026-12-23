@@ -193,8 +193,8 @@ export default async function DirectoryLetterPage({ params }: PageProps) {
                       <span
                         className={cn(
                           "inline-block px-2 py-0.5 rounded text-sm font-semibold tabular-nums",
-                          stock.shortPercent >= 10 && "text-red-500",
-                          stock.shortPercent >= 5 && stock.shortPercent < 10 && "text-orange-500",
+                          stock.shortPercent >= 10 && "text-red-500 uplift:text-warn",
+                          stock.shortPercent >= 5 && stock.shortPercent < 10 && "text-orange-500 uplift:text-foreground",
                           stock.shortPercent < 5 && "text-foreground/70"
                         )}
                       >

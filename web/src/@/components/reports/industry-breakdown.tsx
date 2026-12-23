@@ -26,8 +26,8 @@ function DeltaArrow({ change }: { change: number }) {
     <span
       className={cn(
         "inline-flex items-center gap-0.5 text-xs font-medium tabular-nums",
-        rising && "text-red-500",
-        falling && "text-green-600",
+        rising && "text-red-500 uplift:text-loss",
+        falling && "text-green-600 uplift:text-gain",
         !rising && !falling && "text-muted-foreground",
       )}
     >
@@ -88,7 +88,7 @@ export function IndustryBreakdown({
               role="presentation"
             >
               <div
-                className="h-full rounded-full bg-red-500/60 dark:bg-red-500/50"
+                className="h-full rounded-full bg-red-500/60 dark:bg-red-500/50 uplift:bg-loss/60 uplift-dark:bg-loss/50"
                 style={{
                   width: `${Math.max((row.avgShortPct / maxAvg) * 100, 1.5)}%`,
                 }}

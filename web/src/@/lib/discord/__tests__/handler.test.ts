@@ -87,6 +87,23 @@ interface Setup {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Runs a test on fake time: every wait inside it (a retry's pause, a settings
+ * read held past its budget, a close read that never answers) passes at once,
+ * in the order the real clock would run them.
+ */
+async function onFakeTime(run: () => Promise<void>): Promise<void> {
+  jest.useFakeTimers();
+  try {
+    const pending = run();
+    pending.catch(() => undefined);
+    await jest.runAllTimersAsync();
+    await pending;
+  } finally {
+    jest.useRealTimers();
+  }
+}
+
 function setup({
   data = fakeData(),
   renderChart = jest.fn(async () => CARD),
@@ -425,23 +442,24 @@ describe("handleInteraction", () => {
       await t.settle();
     });
 
-    it("leave the chart alone, and tell the presser, when the stock cannot be read", async () => {
-      const data = fakeData({ stockSummary: jest.fn(async () => null) });
-      const { handle, rest, settle } = setup({ data });
-      const response = await handle(
-        component(
-          chartCustomId("view", { code: "BHP", view: "short", period: "1y" }),
-        ),
-      );
-      expect(response).toEqual({
-        type: InteractionResponseType.DEFERRED_UPDATE_MESSAGE,
-      });
-      await settle();
-      expect(rest.editOriginal).not.toHaveBeenCalled();
-      expect(rest.followUp.mock.calls[0]![2].flags).toBe(
-        MessageFlags.EPHEMERAL,
-      );
-    });
+    it("leave the chart alone, and tell the presser, when the stock cannot be read", () =>
+      onFakeTime(async () => {
+        const data = fakeData({ stockSummary: jest.fn(async () => null) });
+        const { handle, rest, settle } = setup({ data });
+        const response = await handle(
+          component(
+            chartCustomId("view", { code: "BHP", view: "short", period: "1y" }),
+          ),
+        );
+        expect(response).toEqual({
+          type: InteractionResponseType.DEFERRED_UPDATE_MESSAGE,
+        });
+        await settle();
+        expect(rest.editOriginal).not.toHaveBeenCalled();
+        expect(rest.followUp.mock.calls[0]![2].flags).toBe(
+          MessageFlags.EPHEMERAL,
+        );
+      }));
 
     it("defer a slow redraw without showing anything, then edit the message", async () => {
       let release!: (s: StockSummary) => void;
@@ -469,53 +487,59 @@ describe("handleInteraction", () => {
       expect(rest.editOriginal.mock.calls[0]![2].flags).toBeUndefined();
     });
 
-    it("post a private note, not an edit, when a slow redraw fails", async () => {
-      let release!: (s: StockSummary | null) => void;
+    it("post a private note, not an edit, when a slow redraw fails", () =>
+      onFakeTime(async () => {
+        let release!: (s: StockSummary | null) => void;
+        const data = fakeData({
+          stockSummary: jest
+            .fn()
+            .mockImplementationOnce(
+              () => new Promise<StockSummary | null>((r) => (release = r)),
+            )
+            // The retry finds nothing either.
+            .mockResolvedValue(null),
+        });
+        const { handle, rest, settle } = setup({ data, fastPathMs: 20 });
+        await handle(
+          component(
+            chartCustomId("view", { code: "BHP", view: "short", period: "1y" }),
+          ),
+        );
+        release(null);
+        await settle();
+        expect(rest.editOriginal).not.toHaveBeenCalled();
+        expect(rest.deleteOriginal).not.toHaveBeenCalled();
+        expect(rest.followUp.mock.calls[0]![2].flags).toBe(
+          MessageFlags.EPHEMERAL,
+        );
+      }));
+  });
+
+  it("read the stock again once when a read comes back empty", () =>
+    onFakeTime(async () => {
       const data = fakeData({
         stockSummary: jest
           .fn()
-          .mockImplementationOnce(
-            () => new Promise<StockSummary | null>((r) => (release = r)),
-          )
-          // The retry finds nothing either.
-          .mockResolvedValue(null),
+          .mockResolvedValueOnce(null)
+          .mockImplementation(async (code: string) => STOCKS[code] ?? null),
       });
-      const { handle, rest, settle } = setup({ data, fastPathMs: 20 });
-      await handle(
-        component(
-          chartCustomId("view", { code: "BHP", view: "short", period: "1y" }),
+      const t = setup({ data });
+      const message = await deliveredChart(
+        t,
+        await t.handle(
+          component(
+            chartCustomId("period", {
+              code: "BHP",
+              view: "short",
+              period: "6m",
+            }),
+          ),
         ),
+        InteractionResponseType.DEFERRED_UPDATE_MESSAGE,
       );
-      release(null);
-      await settle();
-      expect(rest.editOriginal).not.toHaveBeenCalled();
-      expect(rest.deleteOriginal).not.toHaveBeenCalled();
-      expect(rest.followUp.mock.calls[0]![2].flags).toBe(
-        MessageFlags.EPHEMERAL,
-      );
-    });
-  });
-
-  it("read the stock again once when a read comes back empty", async () => {
-    const data = fakeData({
-      stockSummary: jest
-        .fn()
-        .mockResolvedValueOnce(null)
-        .mockImplementation(async (code: string) => STOCKS[code] ?? null),
-    });
-    const t = setup({ data });
-    const message = await deliveredChart(
-      t,
-      await t.handle(
-        component(
-          chartCustomId("period", { code: "BHP", view: "short", period: "6m" }),
-        ),
-      ),
-      InteractionResponseType.DEFERRED_UPDATE_MESSAGE,
-    );
-    expect(data.stockSummary).toHaveBeenCalledTimes(2);
-    expect(chartShown(message)).toBe("attachment://BHP-short-6m.png");
-  });
+      expect(data.stockSummary).toHaveBeenCalledTimes(2);
+      expect(chartShown(message)).toBe("attachment://BHP-short-6m.png");
+    }));
 
   it("have the cards one press away drawn once the chart is out", async () => {
     const t = setup();
@@ -764,18 +788,19 @@ describe("settings", () => {
     ).toBe("attachment://BHP-combined-6m.png");
   });
 
-  it("give way to the built-ins when the store is slow", async () => {
-    const t = setup({
-      fastPathMs: 2000,
-      settingsDelayMs: 900,
-      settings: { [`guild:${GUILD}`]: { view: "price" } },
-    });
-    const message = await deliveredChart(
-      t,
-      await t.handle(inServer(command("stock", { code: "BHP" }))),
-    );
-    expect(chartShown(message)).toBe("attachment://BHP-short-1y.png");
-  });
+  it("give way to the built-ins when the store is slow", () =>
+    onFakeTime(async () => {
+      const t = setup({
+        fastPathMs: 2000,
+        settingsDelayMs: 900,
+        settings: { [`guild:${GUILD}`]: { view: "price" } },
+      });
+      const message = await deliveredChart(
+        t,
+        await t.handle(inServer(command("stock", { code: "BHP" }))),
+      );
+      expect(chartShown(message)).toBe("attachment://BHP-short-1y.png");
+    }));
 
   it("chart a picked stock with the server's chart", async () => {
     const t = setup({
@@ -838,26 +863,29 @@ describe("interactive mode", () => {
     expect(chartShown(message)).toBe("attachment://BHP-combined-6m.png");
   });
 
-  it("posts the message, deferred, when the lookup outlasts Discord's window", async () => {
-    const data = fakeData({
-      stockSummary: jest.fn(async (code: string) => {
-        await sleep(300);
-        return STOCKS[code] ?? null;
-      }),
-    });
-    const { handle, launches, rest, settle } = setup({
-      ...interactive,
-      data,
-      fastPathMs: 100,
-    });
-    const response = await handle(inServer(command("stock", { code: "BHP" })));
-    expect(response.type).toBe(
-      InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
-    );
-    await settle();
-    expect(rest.editOriginal).toHaveBeenCalledTimes(1);
-    expect(launches).toEqual([]);
-  });
+  it("posts the message, deferred, when the lookup outlasts Discord's window", () =>
+    onFakeTime(async () => {
+      const data = fakeData({
+        stockSummary: jest.fn(async (code: string) => {
+          await sleep(300);
+          return STOCKS[code] ?? null;
+        }),
+      });
+      const { handle, launches, rest, settle } = setup({
+        ...interactive,
+        data,
+        fastPathMs: 100,
+      });
+      const response = await handle(
+        inServer(command("stock", { code: "BHP" })),
+      );
+      expect(response.type).toBe(
+        InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
+      );
+      await settle();
+      expect(rest.editOriginal).toHaveBeenCalledTimes(1);
+      expect(launches).toEqual([]);
+    }));
 });
 
 describe("/settings", () => {
@@ -927,20 +955,23 @@ describe("/settings", () => {
     expect(message.components).toBeUndefined();
   });
 
-  it("defers privately when the store is slow, then replaces the deferral", async () => {
-    const { handle, rest, settle } = setup({
-      fastPathMs: 50,
-      settingsDelayMs: 200,
-    });
-    const response = await handle(inServer(command("settings"), MANAGE_GUILD));
-    expect(response).toEqual({
-      type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
-      data: { flags: MessageFlags.EPHEMERAL },
-    });
-    await settle();
-    expect(rest.deleteOriginal).not.toHaveBeenCalled();
-    expect(rest.editOriginal).toHaveBeenCalledTimes(1);
-  });
+  it("defers privately when the store is slow, then replaces the deferral", () =>
+    onFakeTime(async () => {
+      const { handle, rest, settle } = setup({
+        fastPathMs: 50,
+        settingsDelayMs: 200,
+      });
+      const response = await handle(
+        inServer(command("settings"), MANAGE_GUILD),
+      );
+      expect(response).toEqual({
+        type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
+        data: { flags: MessageFlags.EPHEMERAL },
+      });
+      await settle();
+      expect(rest.deleteOriginal).not.toHaveBeenCalled();
+      expect(rest.editOriginal).toHaveBeenCalledTimes(1);
+    }));
 });
 
 const DAY = "2026-10-19";
@@ -1305,31 +1336,34 @@ describe("a new kept chart reads its close before it draws", () => {
     }
   });
 
-  it("posts live when a resolved code's close read misses its budget", async () => {
-    // A name that resolves to another code reads its close only after the
-    // stock read; a read that never answers must not hold the reply past the
-    // function's budget. It posts live once LATE_CLOSE_BUDGET_MS has passed.
-    const t = setup({
-      anchored: true,
-      data: fakeData({
-        stockSummary: dataAsOf().stockSummary,
-        newestClose: jest.fn((code: string) =>
-          code === "PLS" ? new Promise<string | null>(() => {}) : Promise.resolve(PRICES_NEWEST),
-        ),
-      }),
-    });
-    const started = Date.now();
-    const message = await deliveredChart(
-      t,
-      await t.handle(command("stock", { code: "PILB" })),
-    );
-    expect(Date.now() - started).toBeLessThan(LATE_CLOSE_BUDGET_MS + 2000);
-    expect(message.embeds![0]!.title).toBe("PLS · Pilbara Minerals");
-    expect(message.embeds![0]!.footer!.text).not.toContain("As posted");
-    for (const parsed of idsOf(message)) {
-      expect(parsed && "state" in parsed && parsed.state.anchor).toBeFalsy();
-    }
-  }, 10_000);
+  it("posts live when a resolved code's close read misses its budget", () =>
+    onFakeTime(async () => {
+      // A name that resolves to another code reads its close only after the
+      // stock read; a read that never answers must not hold the reply past the
+      // function's budget. It posts live once LATE_CLOSE_BUDGET_MS has passed.
+      const t = setup({
+        anchored: true,
+        data: fakeData({
+          stockSummary: dataAsOf().stockSummary,
+          newestClose: jest.fn((code: string) =>
+            code === "PLS"
+              ? new Promise<string | null>(() => {})
+              : Promise.resolve(PRICES_NEWEST),
+          ),
+        }),
+      });
+      const started = Date.now();
+      const message = await deliveredChart(
+        t,
+        await t.handle(command("stock", { code: "PILB" })),
+      );
+      expect(Date.now() - started).toBeLessThan(LATE_CLOSE_BUDGET_MS + 2000);
+      expect(message.embeds![0]!.title).toBe("PLS · Pilbara Minerals");
+      expect(message.embeds![0]!.footer!.text).not.toContain("As posted");
+      for (const parsed of idsOf(message)) {
+        expect(parsed && "state" in parsed && parsed.state.anchor).toBeFalsy();
+      }
+    }));
 
   it("keeps a server's settings over a member's own when the server's predate the Buttons choice", async () => {
     // The server saved its settings before asPosted existed; the member chose

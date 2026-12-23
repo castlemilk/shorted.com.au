@@ -1,7 +1,23 @@
 import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import type { NextFetchEvent, NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { STOCK_CODE_PATTERN } from "./app/shorts/[stockCode]/stock-page-shared";
+import { getFlaggrSnapshot, readFlaggrConfig } from "./@/lib/flags/flaggr";
+import {
+  decideUiVariant,
+  decisionNeedsIdentity,
+  parseUiPreview,
+  type UiIdentity,
+} from "./@/lib/flags/ui-uplift";
+import {
+  UI_COOKIE,
+  UI_PREVIEW_COOKIE,
+  UI_PREVIEW_PARAM,
+  UI_UPLIFT,
+  isUpliftTwinPath,
+  upliftPathFor,
+  type UiVariant,
+} from "./@/lib/ui-variant";
 
 // ---------------------------------------------------------------------------
 // Browser rate limiting no longer lives here.
@@ -20,8 +36,8 @@ import { STOCK_CODE_PATTERN } from "./app/shorts/[stockCode]/stock-page-shared";
 // (services/pkg/ratelimit); individual route handlers still call
 // `rateLimit()` from ~/@/lib/rate-limit for their own per-route ceilings.
 //
-// What remains here is auth, canonicalisation redirects, and the first-party
-// identity marker below.
+// What remains here is auth, canonicalisation redirects, the first-party
+// identity marker below, and the UI uplift gate (applyUiVariant).
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
@@ -117,7 +133,10 @@ export function withFirstPartyMarker(request: NextRequest): NextResponse | null 
 
 // Protected page routes that require authentication
 // Note: /shorts and /stocks are public for SEO (Googlebot needs to crawl them)
-const PROTECTED_ROUTES = [
+// Each needs its own entry in `config.matcher`: the gate's every-page entry
+// skips client navigation, so a route covered only by it would be protected on
+// a page load and not on a client navigation (middleware-ui-variant.test.ts).
+export const PROTECTED_ROUTES = [
   "/dashboards",
   "/portfolio",
   "/admin",
@@ -145,7 +164,7 @@ function isMalformedStockPagePath(pathname: string): boolean {
   }
 }
 
-export async function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest, event?: NextFetchEvent) {
   const { pathname } = request.nextUrl;
 
   // Always bypass auth routes completely to avoid interfering with CSRF
@@ -172,9 +191,12 @@ export async function middleware(request: NextRequest) {
   // Canonicalize stock-code case: /shorts/lot → 301 → /shorts/LOT.
   // Case variants returning 200 waste crawl budget on duplicate URLs that
   // only the canonical tag disambiguates.
+  // Below an insider-trading code nothing is canonicalised: main's matcher
+  // reached /insider-trading/<code> alone, and the UI gate's every-page entry
+  // must not start redirecting /insider-trading/bhp/x (a 404 today).
   const caseMatch =
     /^\/(shorts|insider-trading)\/([A-Za-z0-9]{1,5})(\/.*)?$/.exec(pathname);
-  if (caseMatch) {
+  if (caseMatch && (caseMatch[1] === "shorts" || !caseMatch[3])) {
     const code = caseMatch[2]!;
     const upper = code.toUpperCase();
     if (code !== upper) {
@@ -234,8 +256,13 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  // Each route and the pages below it, except /developer's: main's matcher
+  // reached /developer alone, and the UI gate's every-page entry must not start
+  // sending /developer/x (a 404 today) to sign-in.
   const isProtectedRoute = PROTECTED_ROUTES.some(
-    (route) => pathname === route || pathname.startsWith(`${route}/`),
+    (route) =>
+      pathname === route ||
+      (route !== "/developer" && pathname.startsWith(`${route}/`)),
   );
 
   // Enforce authentication for protected page routes
@@ -266,7 +293,7 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  return NextResponse.next();
+  return applyUiVariant(request, event);
 }
 
 function readSessionToken(request: NextRequest) {
@@ -278,6 +305,247 @@ function readSessionToken(request: NextRequest) {
         ? "__Secure-next-auth.session-token"
         : "next-auth.session-token",
   });
+}
+
+// ---------------------------------------------------------------------------
+// The UI uplift gate (docs/feature/ui-uplift/README.md)
+//
+// One Flaggr flag (web-ui-uplift) switches the whole uplift per visitor. The
+// answer travels in the `shorted-ui` cookie, which the head script copies onto
+// <html data-ui="uplift"> before the first paint; pages whose uplift differs in
+// structure have a twin under /uplift that this rewrites to.
+//
+// THE CLOUDFLARE RULE. Cloudflare caches a document only when the request has
+// no cookie and the response sets none. So a cookie is written only when the
+// request does not already carry the answer: a cookie-free visitor who gets the
+// classic site gets a response with no Set-Cookie at all, exactly as before.
+// ---------------------------------------------------------------------------
+
+const UI_COOKIE_MAX_AGE_S = 7 * 24 * 60 * 60;
+/** Where a direct request for a twin is sent: no route, so the not-found page. */
+export const UI_TWIN_NOT_FOUND_PATH = "/_uplift-twin-not-found";
+const UI_PREVIEW_MAX_AGE_S = 30 * 24 * 60 * 60;
+
+// Paths the page matcher in `config` leaves out, repeated here so a direct
+// call (the tests, or a future matcher change) cannot put a cookie on an API
+// response. Keep the two lists together.
+const UI_NON_PAGE_PATTERN =
+  /^\/(?:api(?:\/|$)|_next\/|_vercel\/|__|\.well-known\/|cdn-cgi\/|edge\/|embed(?:\/|$)|oauth(?:\/|$)|chart(?:\/|$)|mcp(?:\/|$)|shorts\.v1alpha1\.|register\.v1\.|chat\.v1\.)/;
+const UI_FILE_PATTERN = /\.[^/]+$/;
+const UI_IMAGE_ROUTE_PATTERN = /(?:^|\/)(?:opengraph-image|twitter-image)(?:\/|$)/;
+
+function isUiPagePath(pathname: string): boolean {
+  return (
+    !UI_NON_PAGE_PATTERN.test(pathname) &&
+    !UI_FILE_PATTERN.test(pathname) &&
+    !UI_IMAGE_ROUTE_PATTERN.test(pathname)
+  );
+}
+
+// Headers the App Router sends on payload fetches (client navigation,
+// prefetches) and server actions. Next strips the flight headers (rsc,
+// next-router-*) and `_rsc` before the middleware sees the request, so these
+// are a second line only; the browser's own fetch metadata below is the test.
+const UI_PAYLOAD_HEADERS = [
+  "rsc",
+  "next-router-prefetch",
+  "next-router-state-tree",
+  "next-action",
+  "x-middleware-prefetch",
+];
+
+/**
+ * A browser loading a page, as opposed to the App Router fetching a payload
+ * for client navigation, a prefetch, or a server action. Only a document
+ * request evaluates the flag and writes cookies.
+ *
+ * Browsers say so in Sec-Fetch-Dest (`document` for a page load, `empty` for
+ * the router's fetch). Without it (older browsers, crawlers, curl), a request
+ * that accepts text/html is a document; the router's fetch accepts any type
+ * and a server action asks for `text/x-component`.
+ */
+function isDocumentRequest(request: NextRequest): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  if (request.nextUrl.searchParams.has("_rsc")) return false;
+  if (UI_PAYLOAD_HEADERS.some((name) => request.headers.get(name))) return false;
+  const dest = request.headers.get("sec-fetch-dest");
+  if (dest) return dest === "document" || dest === "iframe";
+  return (request.headers.get("accept") ?? "").includes("text/html");
+}
+
+function sessionCookieName(): string {
+  return process.env.NODE_ENV === "production"
+    ? "__Secure-next-auth.session-token"
+    : "next-auth.session-token";
+}
+
+/** A session cookie is present (next-auth splits a large one into `.0`, `.1`). */
+function hasSessionCookie(request: NextRequest): boolean {
+  const name = sessionCookieName();
+  return request.cookies
+    .getAll()
+    .some((cookie) => cookie.name === name || cookie.name.startsWith(`${name}.`));
+}
+
+/** The signed-in visitor's id and email, for flag targeting only. */
+async function readUiIdentity(request: NextRequest): Promise<UiIdentity | null> {
+  try {
+    const token = await readSessionToken(request);
+    if (!token) return null;
+    const userId =
+      typeof token.id === "string" && token.id
+        ? token.id
+        : typeof token.sub === "string" && token.sub
+          ? token.sub
+          : undefined;
+    const email = typeof token.email === "string" && token.email ? token.email : undefined;
+    return userId !== undefined || email !== undefined ? { userId, email } : null;
+  } catch {
+    return null;
+  }
+}
+
+function uiCookieBase(request: NextRequest) {
+  return {
+    path: "/",
+    sameSite: "lax" as const,
+    secure: request.nextUrl.protocol === "https:",
+  };
+}
+
+function setUiCookie(response: NextResponse, request: NextRequest): void {
+  response.cookies.set(UI_COOKIE, UI_UPLIFT, {
+    ...uiCookieBase(request),
+    httpOnly: false, // the head script reads it
+    maxAge: UI_COOKIE_MAX_AGE_S,
+  });
+}
+
+function clearCookie(
+  response: NextResponse,
+  request: NextRequest,
+  name: string,
+  httpOnly: boolean,
+): void {
+  // A deletion needs the path it was set with, or it misses on nested pages.
+  response.cookies.set(name, "", {
+    ...uiCookieBase(request),
+    httpOnly,
+    maxAge: 0,
+    expires: new Date(0),
+  });
+}
+
+/**
+ * ?ui=uplift | ?ui=classic | ?ui=reset: remember (or forget) the choice and
+ * send the visitor back to the same address without the parameter.
+ */
+function uiPreviewRedirect(
+  request: NextRequest,
+  choice: UiVariant | "reset",
+): NextResponse {
+  const url = request.nextUrl.clone();
+  url.searchParams.delete(UI_PREVIEW_PARAM);
+  const response = NextResponse.redirect(url, 307);
+  response.headers.set("Cache-Control", "private, no-store");
+
+  if (choice === "reset") {
+    clearCookie(response, request, UI_PREVIEW_COOKIE, true);
+    clearCookie(response, request, UI_COOKIE, false);
+    return response;
+  }
+
+  response.cookies.set(UI_PREVIEW_COOKIE, choice, {
+    ...uiCookieBase(request),
+    httpOnly: true,
+    maxAge: UI_PREVIEW_MAX_AGE_S,
+  });
+  if (choice === "uplift") setUiCookie(response, request);
+  else clearCookie(response, request, UI_COOKIE, false);
+  return response;
+}
+
+/**
+ * The last step for every page request: pick the look, keep the cookie in
+ * step with it, and serve the uplift twin where a page has one.
+ *
+ * A document request decides (the kill switch, then ?ui= previews, then the
+ * flag). A client-navigation or prefetch request reuses the cookie the
+ * document set, so a tab never mixes the two looks and the flag is never
+ * evaluated per payload.
+ */
+async function applyUiVariant(
+  request: NextRequest,
+  event?: NextFetchEvent,
+): Promise<NextResponse> {
+  const { pathname } = request.nextUrl;
+  if (!isUiPagePath(pathname)) return NextResponse.next();
+
+  // Twins are reachable only through the rewrite below. A direct request gets
+  // the site's own not-found page, as it does today (no route serves /uplift
+  // on main): rewritten to a path no route can claim (an `_` folder is private
+  // in the App Router), so Next renders app/not-found.tsx with a 404 and its
+  // robots meta, and no header today's 404 lacks.
+  if (isUpliftTwinPath(pathname)) {
+    const url = request.nextUrl.clone();
+    url.pathname = UI_TWIN_NOT_FOUND_PATH;
+    url.search = "";
+    return NextResponse.rewrite(url, { status: 404 });
+  }
+
+  const isDocument = isDocumentRequest(request);
+  if (isDocument) {
+    const choice = request.nextUrl.searchParams.get(UI_PREVIEW_PARAM);
+    if (choice === "uplift" || choice === "classic" || choice === "reset") {
+      return uiPreviewRedirect(request, choice);
+    }
+  }
+
+  const carriesUplift = request.cookies.get(UI_COOKIE)?.value === UI_UPLIFT;
+  let variant: UiVariant = carriesUplift ? "uplift" : "classic";
+
+  if (isDocument) {
+    const config = readFlaggrConfig();
+    const snapshot = config
+      ? await getFlaggrSnapshot({
+          config,
+          waitUntil: event ? (promise) => event.waitUntil(promise) : undefined,
+        })
+      : null;
+    const inputs = {
+      configured: config !== null,
+      snapshot,
+      preview: parseUiPreview(request.cookies.get(UI_PREVIEW_COOKIE)?.value),
+    };
+    const identity =
+      decisionNeedsIdentity(inputs) && hasSessionCookie(request)
+        ? await readUiIdentity(request)
+        : null;
+    const decision = decideUiVariant({ ...inputs, identity });
+    // No snapshot in time (a cold isolate while Flaggr is slow or down): keep
+    // the look the visitor already has. Deciding classic here would clear an
+    // uplift visitor's cookie and flip their look for one page load.
+    if (decision.reason !== "unavailable") variant = decision.variant;
+  }
+
+  const twin = variant === "uplift" ? upliftPathFor(pathname) : null;
+  let response: NextResponse;
+  if (twin) {
+    const url = request.nextUrl.clone();
+    url.pathname = twin;
+    response = NextResponse.rewrite(url);
+  } else {
+    response = NextResponse.next();
+  }
+
+  if (isDocument) {
+    if (variant === "uplift" && !carriesUplift) {
+      setUiCookie(response, request);
+    } else if (variant === "classic" && request.cookies.has(UI_COOKIE)) {
+      clearCookie(response, request, UI_COOKIE, false);
+    }
+  }
+  return response;
 }
 
 // Configure which routes use this middleware
@@ -335,5 +603,35 @@ export const config = {
      * required (same reason the /shorts matcher needs :code/:path*).
      */
     "/reports/weekly/:slug*",
+    /*
+     * The UI uplift gate (applyUiVariant). The pages with an uplift twin, and
+     * the twins themselves, on every request: client navigation to `/` is
+     * rewritten like the document. These repeat UPLIFT_EXACT,
+     * UPLIFT_MIRRORED_PREFIXES and UPLIFT_PREFIX in src/config/ui-variant.mjs
+     * (Next reads the matcher as a literal, so it cannot import them);
+     * middleware-ui-variant.test.ts fails when a twin has no entry here.
+     */
+    "/",
+    "/design-system/:path*",
+    "/uplift/:path*",
+    /*
+     * Every other page, on a document request only. The App Router's own
+     * requests (a navigation or prefetch payload sends `RSC: 1`, a server
+     * action `Next-Action`) skip the middleware, as they did before the gate:
+     * on a page without a twin the gate has nothing to do with them. Left out
+     * as well: API and RPC paths, Next and Vercel internals, files with an
+     * extension, the rewrite-proxied and dot-named service paths (matched
+     * above where they need the middleware), the chrome-less surfaces (/embed,
+     * /oauth, /chart), /mcp, and image routes. UI_NON_PAGE_PATTERN in this
+     * file repeats the list; change both together.
+     */
+    {
+      source:
+        "/((?!api(?:/|$)|_next/|_vercel/|__|\\.well-known/|cdn-cgi/|edge/|embed(?:/|$)|oauth(?:/|$)|chart(?:/|$)|mcp(?:/|$)|shorts\\.v1alpha1\\.|register\\.v1\\.|chat\\.v1\\.|.*\\.[^/]+$|(?:.*/)?(?:opengraph-image|twitter-image)(?:/|$)).*)",
+      missing: [
+        { type: "header", key: "rsc" },
+        { type: "header", key: "next-action" },
+      ],
+    },
   ],
 };

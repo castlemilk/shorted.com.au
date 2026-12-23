@@ -101,9 +101,9 @@ export function ApiSidebar({ groups }: ApiSidebarProps) {
                   >
                     <span className={cn(
                       "mr-2 text-[10px] font-bold uppercase",
-                      endpoint.method === 'GET' && "text-lime-700 dark:text-lime-300",
+                      endpoint.method === 'GET' && "text-lime-700 dark:text-lime-300 uplift:text-info",
                       endpoint.method === 'POST' && "text-primary",
-                      endpoint.method === 'PUT' && "text-orange-700 dark:text-orange-300",
+                      endpoint.method === 'PUT' && "text-orange-700 dark:text-orange-300 uplift:text-warn",
                       endpoint.method === 'DELETE' && "text-destructive",
                     )}>
                       {endpoint.method}

@@ -21,7 +21,8 @@ import { getIndustryTreeMapClient } from "../actions/client/getIndustryTreeMap";
 import { useRouter } from "next/navigation";
 import { ViewMode } from "~/gen/shorts/v1alpha1/market_pb";
 import { Skeleton } from "~/@/components/ui/skeleton";
-import { TreemapTooltip } from "~/@/components/widgets/treemap-tooltip";
+import { TreemapTooltip, treemapTileTone } from "~/@/components/widgets/treemap-tooltip";
+import { useUiVariant } from "~/@/hooks/use-ui-variant";
 import { cn } from "~/@/lib/utils";
 import { getSectorImagePath } from "~/@/lib/sector-images";
 import {
@@ -74,8 +75,12 @@ export const IndustryTreeMapView: FC<TreeMapProps> = ({
   // inverted, so seeded data fell through to the else branch and fetched anyway.)
   const firstUpdate = useRef(true);
   const router = useRouter();
+  const uplift = useUiVariant() === "uplift";
   const [period, setPeriod] = useState<string>(initialPeriod);
   const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode);
+  // The mode the data on screen was fetched in: during a refresh the old tiles
+  // stay up, and the uplift colours them for what they hold, not what is coming.
+  const [dataViewMode, setDataViewMode] = useState<ViewMode>(initialViewMode);
   const [treeMapData, setTreeMapData] = useState<TreeMapDataType>(
     initialData ?? null,
   );
@@ -115,6 +120,7 @@ export const IndustryTreeMapView: FC<TreeMapProps> = ({
     getIndustryTreeMapClient(period, 8, viewMode)
       .then((data) => {
         setTreeMapData(data);
+        setDataViewMode(viewMode);
         setLoading(false);
         setIsRefreshing(false);
       })
@@ -172,6 +178,11 @@ export const IndustryTreeMapView: FC<TreeMapProps> = ({
     domain: [0, maxPosition],
     range: ["#33B074", "#EC5D5E"],
   });
+  // The UI uplift colours Latest (a level) on the coral heat ramp and
+  // percentage change (a change) on the change ramp by the direction rule:
+  // short interest rising reads loss. Green and red never mean "little shorted".
+  const colourMode =
+    dataViewMode === ViewMode.PERCENTAGE_CHANGE ? "change" : "level";
 
   const root = hierarchy(industryTreeMap).sort(
     (a, b) => (b.value ?? 0) - (a.value ?? 0),
@@ -309,9 +320,12 @@ export const IndustryTreeMapView: FC<TreeMapProps> = ({
               const headerHeight = headerHeightFor(width);
               return (
               <div style={{ position: "relative" }}>
+                {/* Mono in the uplift: the label fitting (treemap-labels.ts)
+                    budgets a capital at 0.64em, which is Plex Mono's. */}
                 <svg
                   width={width}
                   height={treemapHeightFor(width)}
+                  className={uplift ? "font-mono" : undefined}
                   data-testid="treemap"
                   role="img"
                   aria-label="Industry short position heatmap"
@@ -354,6 +368,9 @@ export const IndustryTreeMapView: FC<TreeMapProps> = ({
                             }
 
                             const leafLabel = node.data.id ?? "";
+                            const tone = uplift
+                              ? treemapTileTone(node.value ?? 0, colourMode)
+                              : null;
                             const leafFontSize = leafLabelFontSize(
                               nodeWidth,
                               nodeHeight,
@@ -381,8 +398,9 @@ export const IndustryTreeMapView: FC<TreeMapProps> = ({
                                 <rect
                                   width={nodeWidth}
                                   height={nodeHeight}
-                                  stroke="hsl(var(--border))"
-                                  fill={colorScale(node.value ?? 0)}
+                                  stroke={tone ? undefined : "hsl(var(--border))"}
+                                  fill={tone ? undefined : colorScale(node.value ?? 0)}
+                                  className={tone ? cn(tone.fill, "stroke-background") : undefined}
                                   pointerEvents={"all"}
                                   cursor={"pointer"}
                                 />
@@ -395,7 +413,8 @@ export const IndustryTreeMapView: FC<TreeMapProps> = ({
                                     fontWeight={600}
                                     textAnchor="middle"
                                     pointerEvents="none"
-                                    fill="hsl(var(--foreground))"
+                                    fill={tone ? undefined : "hsl(var(--foreground))"}
+                                    className={tone?.ink}
                                   >
                                     {leafLabel}
                                   </text>
@@ -446,8 +465,9 @@ export const IndustryTreeMapView: FC<TreeMapProps> = ({
                                   y={0}
                                   width={nodeWidth}
                                   height={headerHeight}
-                                  fill="hsl(var(--background))"
-                                  opacity={0.85}
+                                  fill={uplift ? undefined : "hsl(var(--background))"}
+                                  className={uplift ? "fill-card" : undefined}
+                                  opacity={uplift ? 0.9 : 0.85}
                                 />
                                 {/* Bottom border line */}
                                 <line

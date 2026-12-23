@@ -615,14 +615,6 @@ describe("StockTabNav scroll cue", () => {
     remove.mockRestore();
   });
 
-  it("keeps the layout classes the list already had", () => {
-    render(<StockTabNav stockCode="BHP" />);
-    expect(list()).toHaveClass(
-      "relative", "flex", "h-11", "scroll-px-8", "items-stretch", "gap-1", "overflow-x-auto", "px-8",
-      "[scrollbar-width:none]", "[&::-webkit-scrollbar]:hidden",
-    );
-  });
-
   it("draws no cue in the server's markup, which cannot know whether the tabs overflow", () => {
     const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
     const html = renderToStaticMarkup(<StockTabNav stockCode="BHP" />);

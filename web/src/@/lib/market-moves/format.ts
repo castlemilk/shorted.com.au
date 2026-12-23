@@ -27,16 +27,16 @@ export function formatMoveChange(changePct: number): string {
  * the foreground.
  */
 export const MOVE_TONE: Record<MarketMoveDirection, string> = {
-  up: "text-green-700 dark:text-green-400",
-  down: "text-red-600 dark:text-red-400",
+  up: "text-green-700 dark:text-green-400 uplift:text-gain",
+  down: "text-red-600 dark:text-red-400 uplift:text-loss",
   flat: "text-foreground",
   mixed: "text-foreground",
 };
 
 /** The card's left stripe, quieter than the figure it accompanies. */
 export const MOVE_STRIPE: Record<MarketMoveDirection, string> = {
-  up: "border-l-green-600/60",
-  down: "border-l-red-600/60",
+  up: "border-l-green-600/60 uplift:border-l-gain/60",
+  down: "border-l-red-600/60 uplift:border-l-loss/60",
   flat: "border-l-border",
   mixed: "border-l-border",
 };

@@ -27,13 +27,13 @@ interface DislocationMatrixCardProps {
 
 const QUADRANT_PILL: Record<DislocationQuadrant, string> = {
   "squeeze-ignition":
-    "border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-300",
+    "border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-300 uplift:border-primary/30 uplift:bg-primary/10 uplift:text-primary",
   "crowded-capitulation":
-    "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+    "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 uplift:border-loss/30 uplift:bg-loss/10 uplift:text-loss",
   "stealth-build":
-    "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+    "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 uplift:border-warn/30 uplift:bg-warn/10 uplift:text-warn",
   "cover-rally":
-    "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain",
   neutral: "border-border bg-muted/40 text-muted-foreground",
 };
 
@@ -187,7 +187,7 @@ export function DislocationMatrixCard({
                         {sec.avgShortPct.toFixed(1)}%
                       </span>
                       {sec.squeezeIgnitionCount > 0 && (
-                        <span className="ml-1 font-mono text-orange-600 dark:text-orange-400">
+                        <span className="ml-1 font-mono text-orange-600 dark:text-orange-400 uplift:text-primary">
                           · {sec.squeezeIgnitionCount}🔥
                         </span>
                       )}
@@ -276,9 +276,9 @@ export function DislocationMatrixCard({
                         className={cn(
                           "py-2 px-3 text-right font-mono tabular-nums",
                           row.shortPctChange4w > 0
-                            ? "text-rose-600 dark:text-rose-400"
+                            ? "text-rose-600 dark:text-rose-400 uplift:text-loss"
                             : row.shortPctChange4w < 0
-                              ? "text-emerald-600 dark:text-emerald-400"
+                              ? "text-emerald-600 dark:text-emerald-400 uplift:text-gain"
                               : "text-muted-foreground",
                         )}
                       >
@@ -289,9 +289,9 @@ export function DislocationMatrixCard({
                         className={cn(
                           "py-2 px-3 text-right font-mono tabular-nums",
                           row.priceChange1m > 0
-                            ? "text-emerald-600 dark:text-emerald-400"
+                            ? "text-emerald-600 dark:text-emerald-400 uplift:text-gain"
                             : row.priceChange1m < 0
-                              ? "text-rose-600 dark:text-rose-400"
+                              ? "text-rose-600 dark:text-rose-400 uplift:text-loss"
                               : "text-muted-foreground",
                         )}
                       >
@@ -318,7 +318,7 @@ export function DislocationMatrixCard({
                             title={`Run Squeeze Simulator for ${row.stockCode}`}
                             className="inline-flex items-center rounded border p-1 hover:bg-accent"
                           >
-                            <Flame className="h-3 w-3 text-orange-500" aria-hidden />
+                            <Flame className="h-3 w-3 text-orange-500 uplift:text-primary" aria-hidden />
                           </Link>
                           <Link
                             href={`/alerts?stock=${encodeURIComponent(row.stockCode)}&threshold=${row.shortPct.toFixed(1)}`}

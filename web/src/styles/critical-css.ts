@@ -30,6 +30,26 @@ export const criticalCSS = `
   --muted: 0 0% 12%;
 }
 
+/* The UI uplift (config/ui-variant.mjs): the same variables under the attribute
+   the head script sets before the first paint. The values are globals.css's
+   uplift blocks (font-contract.test.ts holds the stacks together). The extra
+   attribute outranks the classic blocks above, which render after the
+   stylesheet. */
+:root[data-ui="uplift"] {
+  --background: 40 23% 95%;
+  --foreground: 240 7% 6%;
+  --muted: 40 19.1% 90.8%;
+  --font-sans: var(--font-inter, "Inter"), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-space-grotesk, "Space Grotesk"), var(--font-inter, "Inter"), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono, "IBM Plex Mono"), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+:root[data-ui="uplift"].dark {
+  --background: 240 7% 6%;
+  --foreground: 40 23% 95%;
+  --muted: 240 5.4% 14.5%;
+}
+
 body {
   margin: 0;
   padding: 0;

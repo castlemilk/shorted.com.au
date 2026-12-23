@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { isCacheWarmAuthorized } from "~/@/lib/cache-warm-auth";
+import { UI_COOKIE, UI_PREVIEW_COOKIE, UI_UPLIFT } from "~/@/lib/ui-variant";
 
 /**
  * ISR page warming endpoint.
@@ -103,13 +104,40 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // The uplift home, once: "/" as an uplift visitor's browser asks for it (a
+  // document request carrying the preview and look cookies), which the
+  // middleware rewrites to the twin without a Set-Cookie (the kill switch still
+  // wins). A direct request cannot reach the twin, and "/?ui=uplift" without
+  // Accept text/html is a payload request that warms the classic home again.
+  const twinStart = Date.now();
+  try {
+    const res = await fetch(`${origin}/`, {
+      headers: {
+        "User-Agent": "Shorted-CacheWarmer/1.0",
+        "x-no-cache": "1",
+        accept: "text/html",
+        cookie: `${UI_PREVIEW_COOKIE}=${UI_UPLIFT}; ${UI_COOKIE}=${UI_UPLIFT}`,
+      },
+      redirect: "manual",
+    });
+    results.push({
+      path: "/ (uplift)",
+      status: res.status,
+      ms: Date.now() - twinStart,
+      cache: res.headers.get("x-vercel-cache") ?? undefined,
+    });
+  } catch {
+    results.push({ path: "/ (uplift)", status: 0, ms: Date.now() - twinStart });
+  }
+  const attempted = allPages.length + 1;
+
   const duration = Date.now() - startTime;
   const succeeded = results.filter((r) => r.status === 200).length;
 
   return NextResponse.json(
     {
       success: true,
-      message: `Warmed ${succeeded}/${allPages.length} pages in ${duration}ms`,
+      message: `Warmed ${succeeded}/${attempted} pages in ${duration}ms`,
       pages: results,
       duration: `${duration}ms`,
       timestamp: new Date().toISOString(),

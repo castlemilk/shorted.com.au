@@ -224,6 +224,455 @@
   }
 }
 
+/* ═══════════════════════════════════════════════════════════════════
+   THE UI UPLIFT (src/config/ui-variant.mjs, docs/feature/ui-uplift)
+
+   <html data-ui="uplift"> switches a visitor to the uplift; without the
+   attribute the site is classic, exactly as it was. The :root and .dark
+   blocks above are classic's and stay its own. Below:
+
+   1. The names only the uplift uses (no classic rule reads one), under the
+      attribute at zero specificity, so the token blocks below still set any
+      they repeat. Without the attribute none of them exists.
+   2. The uplift's tokens, under :root[data-ui="uplift"] (light) and
+      :root[data-ui="uplift"].dark (dark; also a subtree that forces .dark).
+      design-tokens.test.ts (lib/uplift) holds these against the registry.
+   3. The uplift's base rules, every one scoped under the attribute.
+
+   Component variables live in src/styles/uplift/*.css, under
+   [data-ui="uplift"]; classic's value is the var() fallback in the class.
+   ═══════════════════════════════════════════════════════════════════ */
+@layer base {
+  /* Names only the uplift uses (light). */
+  :where([data-ui="uplift"]) {
+    --sunken: 40 19.1% 90.8%;
+    --primary-ink: 9.1 75.2% 41.2%;
+    --primary-soft: 11.4 100% 92.7%;
+    --border-subtle: 38.2 18.6% 88.4%;
+    --border-strong: 38.2 4.7% 53.9%;
+    --info: 193 82% 31%;
+    --warn: 39 100% 27%;
+    --gain: 142.4 71.8% 29.2%;
+    --gain-soft: 144.7 43.6% 92.4%;
+    --loss: 352 67% 45%;
+    --loss-soft: 352.8 86.2% 94.3%;
+    --chart-1: 9.9 81.4% 51.6%;
+    --chart-2: 193 82% 31%;
+    --chart-3: 255.6 59.5% 55.5%;
+    --chart-4: 85.9 78.4% 27.3%;
+    --chart-5: 328 57% 46%;
+    --chart-6: 48 49% 32%;
+    --chart-7: 222 63% 50%;
+    --chart-8: 36 4.8% 41.2%;
+    --chart-grid: 38.2 16.9% 87.3%;
+    --chart-axis: 40 5.1% 34.3%;
+    --chart-band: 13 100% 95.5%;
+    --chart-cursor: 38.2 4.7% 53.9%;
+    --heat-0: 15.8 100% 96.3%;
+    --heat-1: 12.4 100% 86.7%;
+    --heat-2: 11.2 100% 74.7%;
+    --heat-3: 9.9 81.4% 51.6%;
+    --heat-4: 9.9 78.5% 34.7%;
+    --on-heat: 0 0% 100%;
+    --tm-flat: 40 19.1% 90.8%;
+    --tm-gain-1: 144 41.7% 90.6%;
+    --tm-gain-2: 143.2 42.2% 73.5%;
+    --tm-gain-3: 144.6 57.6% 32.4%;
+    --tm-loss-1: 351.1 81.8% 93.5%;
+    --tm-loss-2: 351.9 78.6% 79.8%;
+    --tm-loss-3: 352 67% 45%;
+    --on-tm-strong: 0 0% 100%;
+    --highlight: 0 0% 100% / 0.7;
+    --shadow-pop: 0 8px 24px rgb(14 14 16 / 0.12);
+    --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --dur-fast: 120ms;
+    --dur-base: 200ms;
+    --dur-slow: 320ms;
+    --font-mono: var(--font-plex-mono, "IBM Plex Mono"), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+
+  /* Names only the uplift uses (dark). */
+  :where([data-ui="uplift"]).dark,
+  :where([data-ui="uplift"]) .dark {
+    --sunken: 240 11.1% 3.5%;
+    --primary-ink: 9.2 100% 65.5%;
+    --primary-soft: 8.6 56.8% 14.5%;
+    --border-subtle: 240 6.2% 12.5%;
+    --border-strong: 240 3.5% 44.7%;
+    --info: 191 68% 62%;
+    --warn: 38.7 100% 56.3%;
+    --gain: 149 58.6% 49.2%;
+    --gain-soft: 148.7 39% 11.6%;
+    --loss: 353.3 86.7% 61.8%;
+    --loss-soft: 352.5 38.1% 16.5%;
+    --chart-1: 9 100% 59%;
+    --chart-2: 191 68% 62%;
+    --chart-3: 256.4 100% 80.6%;
+    --chart-4: 87.8 57.9% 59%;
+    --chart-5: 329.2 82.1% 71.6%;
+    --chart-6: 37 54.7% 66.3%;
+    --chart-7: 221.7 100% 71.8%;
+    --chart-8: 40 4.7% 62.2%;
+    --chart-grid: 240 6% 13%;
+    --chart-axis: 40 4.7% 62.2%;
+    --chart-band: 8.9 45.8% 11.6%;
+    --chart-cursor: 240 3.5% 44.7%;
+    --heat-0: 7.1 30.9% 10.8%;
+    --heat-1: 8.9 57.4% 18.4%;
+    --heat-2: 9.1 68.3% 28.4%;
+    --heat-3: 9.1 75.2% 41.2%;
+    --heat-4: 9 100% 59%;
+    --on-heat: 240 7% 6%;
+    --tm-flat: 240 5.4% 14.5%;
+    --tm-gain-1: 147.1 41.3% 14.7%;
+    --tm-gain-2: 147 53% 23%;
+    --tm-gain-3: 147.4 59.5% 32%;
+    --tm-loss-1: 351 46% 18%;
+    --tm-loss-2: 349.3 58.4% 30.2%;
+    --tm-loss-3: 351.1 63.8% 45.5%;
+    --on-tm-strong: 0 0% 100%;
+    --highlight: 0 0% 100% / 0.04;
+    --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.35);
+  }
+
+  :root[data-ui="uplift"] {
+    color-scheme: light;
+
+    /* Surfaces and ink */
+    --background: 40 23% 95%;
+    --foreground: 240 7% 6%;
+    --card: 0 0% 100%;
+    --card-foreground: 240 7% 6%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 7% 6%;
+    --sunken: 40 19.1% 90.8%;
+    --muted: 40 19.1% 90.8%;
+    --muted-foreground: 40 5.1% 34.3%;
+
+    /* Coral, the one brand accent. --primary is the fill and the mark;
+       --primary-ink is coral as text (5.40:1 here, where the fill is 2.98:1);
+       --primary-soft is the tint behind coral text. */
+    --primary: 9 100% 59%;
+    --primary-foreground: 240 7% 6%;
+    --primary-ink: 9.1 75.2% 41.2%;
+    --primary-soft: 11.4 100% 92.7%;
+
+    /* Neutral fills: a quiet button, a hovered row, a selected item. */
+    --secondary: 40 19.1% 90.8%;
+    --secondary-foreground: 240 7% 6%;
+    --accent: 40 19.1% 90.8%;
+    --accent-foreground: 240 7% 6%;
+
+    --destructive: 352 67% 45%;
+    --destructive-foreground: 0 0% 100%;
+
+    /* Lines. --border is the hairline, --border-subtle the rule inside a
+       surface, --border-strong the hovered edge. --input is a control's own
+       boundary and holds 3:1 on the page and on a card (WCAG 1.4.11). */
+    --border: 38.2 12.9% 83.3%;
+    --border-subtle: 38.2 18.6% 88.4%;
+    --border-strong: 38.2 4.7% 53.9%;
+    --input: 38.2 4.7% 53.9%;
+    --ring: 9.1 75.2% 41.2%;
+
+    /* Meaning. Gain and loss are the direction of a number and nothing else;
+       for short interest a rise reads as loss and a fall as gain. */
+    --info: 193 82% 31%;
+    --warn: 39 100% 27%;
+    --gain: 142.4 71.8% 29.2%;
+    --gain-soft: 144.7 43.6% 92.4%;
+    --loss: 352 67% 45%;
+    --loss-soft: 352.8 86.2% 94.3%;
+
+    /* Chart series, in the order a chart assigns them, then its furniture. */
+    --chart-1: 9.9 81.4% 51.6%;
+    --chart-2: 193 82% 31%;
+    --chart-3: 255.6 59.5% 55.5%;
+    --chart-4: 85.9 78.4% 27.3%;
+    --chart-5: 328 57% 46%;
+    --chart-6: 48 49% 32%;
+    --chart-7: 222 63% 50%;
+    --chart-8: 36 4.8% 41.2%;
+    --chart-grid: 38.2 16.9% 87.3%;
+    --chart-axis: 40 5.1% 34.3%;
+    --chart-band: 13 100% 95.5%;
+    --chart-cursor: 38.2 4.7% 53.9%;
+
+    /* The level ramp (how short a stock is) and the ink printed on its deep end. */
+    --heat-0: 15.8 100% 96.3%;
+    --heat-1: 12.4 100% 86.7%;
+    --heat-2: 11.2 100% 74.7%;
+    --heat-3: 9.9 81.4% 51.6%;
+    --heat-4: 9.9 78.5% 34.7%;
+    --on-heat: 0 0% 100%;
+
+    /* The change ramp (the treemap's tiles): flat, three gains, three losses. */
+    --tm-flat: 40 19.1% 90.8%;
+    --tm-gain-1: 144 41.7% 90.6%;
+    --tm-gain-2: 143.2 42.2% 73.5%;
+    --tm-gain-3: 144.6 57.6% 32.4%;
+    --tm-loss-1: 351.1 81.8% 93.5%;
+    --tm-loss-2: 351.9 78.6% 79.8%;
+    --tm-loss-3: 352 67% 45%;
+    --on-tm-strong: 0 0% 100%;
+
+    /* The top edge a raised surface catches, and the lift under a popover. */
+    --highlight: 0 0% 100% / 0.7;
+    --shadow-pop: 0 8px 24px rgb(14 14 16 / 0.12);
+
+    --radius: 0.75rem;
+
+    --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --dur-fast: 120ms;
+    --dur-base: 200ms;
+    --dur-slow: 320ms;
+
+    /* Three faces: Inter for reading, Space Grotesk for headings, IBM Plex Mono
+       for figures, tickers and kickers. Each stack reads next/font's variable,
+       set on <html> (app/layout.tsx), with the family's own name as var()'s
+       fallback: Storybook and the unit tests have no next/font class, and a
+       var() with no fallback to an undefined property invalidates the value. */
+    --font-sans: var(--font-inter, "Inter"), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-display: var(--font-space-grotesk, "Space Grotesk"), var(--font-inter, "Inter"), ui-sans-serif, system-ui, sans-serif;
+    --font-mono: var(--font-plex-mono, "IBM Plex Mono"), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+    /* Returns heatmap cells (lib/strategies/returns-scale.ts): the signal mixed
+       over the paper, with the ink on top. Both themes print the dark ink on a
+       tint of the light paper, so every bin holds 4.5:1. */
+    --returns-ink: 240 7% 6%;
+    --returns-paper: 40 23% 95%;
+
+    /* The ownership desk's five-stop ramps (spec 13.1). Each theme sets five
+       explicit stops and the ink printed on each. Every ink clears WCAG AA at
+       the 11px figures, adjacent stops differ by at least 7 L*, and the first
+       stop differs from the paper by at least 7 L*; desk-ramp-contrast.test.ts
+       reads these tokens and checks those rules. The bins are the cyan family;
+       the short-interest lens is the coral level ramp. */
+    --desk-bin-0: 192 60% 80.5%;
+    --desk-bin-1: 192 58% 63.5%;
+    --desk-bin-2: 192 60% 45%;
+    --desk-bin-3: 193 82% 31%;
+    --desk-bin-4: 192 85% 20%;
+    --desk-bin-ink-0: 240 7% 6%;
+    --desk-bin-ink-1: 240 7% 6%;
+    --desk-bin-ink-2: 240 7% 6%;
+    --desk-bin-ink-3: 40 23% 95%;
+    --desk-bin-ink-4: 40 23% 95%;
+    /* The diverging lenses: a fall runs ink to a light tint, a rise cyan to the deepest stop. */
+    --desk-fall-2: 240 7% 6%;
+    --desk-fall-1: 40 6% 66.5%;
+    --desk-rise-1: 192 60% 45%;
+    --desk-rise-2: 192 85% 20%;
+    --desk-div-ink-0: 40 23% 95%;
+    --desk-div-ink-1: 240 7% 6%;
+    --desk-div-ink-2: 240 7% 6%;
+    --desk-div-ink-3: 240 7% 6%;
+    --desk-div-ink-4: 40 23% 95%;
+    --desk-short-0: 12.4 100% 86.7%;
+    --desk-short-1: 11.2 100% 74.7%;
+    --desk-short-2: 10 92% 64%;
+    --desk-short-3: 9.9 81.4% 51.6%;
+    --desk-short-4: 9.9 78.5% 34.7%;
+    --desk-short-ink-0: 240 7% 6%;
+    --desk-short-ink-1: 240 7% 6%;
+    --desk-short-ink-2: 240 7% 6%;
+    --desk-short-ink-3: 240 7% 6%;
+    --desk-short-ink-4: 40 23% 95%;
+
+    /* Gain and loss as literal colours, for code that reads var(--token):
+       the same values as --gain and --loss. */
+    --semantic-green: #15803D;
+    --semantic-red: #C0263A;
+    --semantic-green-text: #15803D;
+    --semantic-red-text: #C0263A;
+
+    /* The utilities whose meaning the uplift changes (tailwind.config.ts reads
+       each as var(--ui-*, classic's value)). */
+    --font-serif: var(--font-space-grotesk, "Space Grotesk"), var(--font-inter, "Inter"), ui-sans-serif, system-ui, sans-serif;
+    --ui-font-mono: var(--font-mono);
+    --ui-radius-sm: 4px;
+    --ui-radius-md: 8px;
+    --ui-radius-xl: 16px;
+    --ui-radius-2xl: 20px;
+    --ui-ease-out: var(--ease-out);
+    --ui-glow: 0 0 #0000;
+
+    /* Coral as text is the ink; the old rust accent became coral (text and edge).
+       Declared in both blocks so a subtree with its own .dark resolves them there. */
+    --ui-text-primary: var(--primary-ink);
+    --ui-text-accent: var(--primary-ink);
+    --ui-border-accent: var(--primary);
+
+    /* Classic's literal chart colours, read as var(--token): the uplift's meaning. */
+    --red: hsl(var(--loss));
+    --green: hsl(var(--gain));
+    --line-stroke: hsl(var(--chart-1));
+  }
+
+  :root[data-ui="uplift"].dark,
+  [data-ui="uplift"] .dark {
+    color-scheme: dark;
+
+    --background: 240 7% 6%;
+    --foreground: 40 23% 95%;
+    --card: 240 6% 10%;
+    --card-foreground: 40 23% 95%;
+    --popover: 240 6% 10%;
+    --popover-foreground: 40 23% 95%;
+    --sunken: 240 11.1% 3.5%;
+    --muted: 240 5.4% 14.5%;
+    --muted-foreground: 40 4.7% 62.2%;
+
+    --primary: 9 100% 59%;
+    --primary-foreground: 240 7% 6%;
+    --primary-ink: 9.2 100% 65.5%;
+    --primary-soft: 8.6 56.8% 14.5%;
+
+    --secondary: 240 5.4% 14.5%;
+    --secondary-foreground: 40 23% 95%;
+    --accent: 240 5.4% 14.5%;
+    --accent-foreground: 40 23% 95%;
+
+    --destructive: 353.3 86.7% 61.8%;
+    --destructive-foreground: 240 7% 6%;
+
+    --border: 240 4.5% 17.3%;
+    --border-subtle: 240 6.2% 12.5%;
+    --border-strong: 240 3.5% 44.7%;
+    --input: 240 3.5% 44.7%;
+    --ring: 9.2 100% 65.5%;
+
+    --info: 191 68% 62%;
+    --warn: 38.7 100% 56.3%;
+    --gain: 149 58.6% 49.2%;
+    --gain-soft: 148.7 39% 11.6%;
+    --loss: 353.3 86.7% 61.8%;
+    --loss-soft: 352.5 38.1% 16.5%;
+
+    --chart-1: 9 100% 59%;
+    --chart-2: 191 68% 62%;
+    --chart-3: 256.4 100% 80.6%;
+    --chart-4: 87.8 57.9% 59%;
+    --chart-5: 329.2 82.1% 71.6%;
+    --chart-6: 37 54.7% 66.3%;
+    --chart-7: 221.7 100% 71.8%;
+    --chart-8: 40 4.7% 62.2%;
+    --chart-grid: 240 6% 13%;
+    --chart-axis: 40 4.7% 62.2%;
+    --chart-band: 8.9 45.8% 11.6%;
+    --chart-cursor: 240 3.5% 44.7%;
+
+    --heat-0: 7.1 30.9% 10.8%;
+    --heat-1: 8.9 57.4% 18.4%;
+    --heat-2: 9.1 68.3% 28.4%;
+    --heat-3: 9.1 75.2% 41.2%;
+    --heat-4: 9 100% 59%;
+    --on-heat: 240 7% 6%;
+
+    --tm-flat: 240 5.4% 14.5%;
+    --tm-gain-1: 147.1 41.3% 14.7%;
+    --tm-gain-2: 147 53% 23%;
+    --tm-gain-3: 147.4 59.5% 32%;  /* 4.8:1 under white ink on the biggest fall tiles (was 33.9%, 4.36:1) */
+    --tm-loss-1: 351 46% 18%;
+    --tm-loss-2: 349.3 58.4% 30.2%;
+    --tm-loss-3: 351.1 63.8% 45.5%;
+    --on-tm-strong: 0 0% 100%;
+
+    --highlight: 0 0% 100% / 0.04;
+    --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.35);
+
+    --returns-ink: 240 7% 6%;
+    --returns-paper: 40 23% 95%;
+
+    /* The desk's ramps, dark: the stops brighten with the figure. */
+    --desk-bin-0: 192 45% 11.5%;
+    --desk-bin-1: 192 55% 20%;
+    --desk-bin-2: 192 62% 29.5%;
+    --desk-bin-3: 192 64% 42%;
+    --desk-bin-4: 191 68% 62%;
+    --desk-bin-ink-0: 40 23% 95%;
+    --desk-bin-ink-1: 40 23% 95%;
+    --desk-bin-ink-2: 40 23% 95%;
+    --desk-bin-ink-3: 240 7% 6%;
+    --desk-bin-ink-4: 240 7% 6%;
+    --desk-fall-2: 40 23% 95%;
+    --desk-fall-1: 240 4% 28.5%;
+    --desk-rise-1: 192 62% 29.5%;
+    --desk-rise-2: 191 68% 62%;
+    --desk-div-ink-0: 240 7% 6%;
+    --desk-div-ink-1: 40 23% 95%;
+    --desk-div-ink-2: 40 23% 95%;
+    --desk-div-ink-3: 40 23% 95%;
+    --desk-div-ink-4: 240 7% 6%;
+    --desk-short-0: 8 42% 13.5%;
+    --desk-short-1: 9 58% 20.5%;
+    --desk-short-2: 9.1 68.3% 28.4%;
+    --desk-short-3: 9.1 75.2% 41.2%;
+    --desk-short-4: 9 100% 59%;
+    --desk-short-ink-0: 40 23% 95%;
+    --desk-short-ink-1: 40 23% 95%;
+    --desk-short-ink-2: 40 23% 95%;
+    --desk-short-ink-3: 40 23% 95%;
+    --desk-short-ink-4: 240 7% 6%;
+
+    --semantic-green: #34C77B;
+    --semantic-red: #F2495C;
+    --semantic-green-text: #34C77B;
+    --semantic-red-text: #F2495C;
+
+    /* Coral as text is the ink; the old rust accent became coral (text and edge).
+       Declared in both blocks so a subtree with its own .dark resolves them there. */
+    --ui-text-primary: var(--primary-ink);
+    --ui-text-accent: var(--primary-ink);
+    --ui-border-accent: var(--primary);
+
+    /* Classic's literal chart colours, read as var(--token): the uplift's meaning. */
+    --red: hsl(var(--loss));
+    --green: hsl(var(--gain));
+    --line-stroke: hsl(var(--chart-1));
+  }
+}
+
+@layer base {
+  :where([data-ui="uplift"]) body {
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Headings take the display face. Size and weight stay with the page. A
+     utility (font-sans, font-mono) on the heading wins: :where() adds nothing. */
+  :where([data-ui="uplift"]) :is(h1, h2, h3) {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  /* The figure rule: a number set with tabular-nums is set in the mono face.
+     In this layer on purpose, so font-sans on the same element still wins. */
+  :where([data-ui="uplift"]) .tabular-nums {
+    font-family: var(--font-mono);
+  }
+
+  /* One focus mark for anything that takes focus and draws none of its own. */
+  :where([data-ui="uplift"]) :where(a, button, summary, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  :where([data-ui="uplift"]) ::selection {
+    background-color: hsl(var(--primary) / 0.28);
+  }
+}
+
+/* Two trees, one shown: structure that differs between the looks (GATE.md 3.5). */
+[data-ui="uplift"] .ui-classic-only {
+  display: none !important;
+}
+
+:root:not([data-ui="uplift"]) .ui-uplift-only {
+  display: none !important;
+}
+
+
 @layer base {
   * {
     @apply border-border;
@@ -892,4 +1341,202 @@ code[class*="language-"] {
 .dark .token.important,
 .dark .token.variable {
   color: hsl(16 59% 55%) !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   THE UI UPLIFT: what classic's own rules mean in the uplift
+
+   Everything here is scoped under [data-ui="uplift"]; classic never matches.
+   :where() keeps a rule at the specificity of the rule it replaces, so a
+   caller's own utility still wins where it did.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* Long-form text: the theme's tokens in every typography scale, so an article
+   follows the theme with no prose-invert and no grey scale of its own. In the
+   components layer, with the plugin's rules; the extra :root outranks a
+   prose-<scale> or dark:prose-invert on the same element. */
+@layer components {
+  :root[data-ui="uplift"] .prose {
+    --tw-prose-body: hsl(var(--foreground));
+    --tw-prose-headings: hsl(var(--foreground));
+    --tw-prose-lead: hsl(var(--muted-foreground));
+    --tw-prose-links: hsl(var(--primary-ink));
+    --tw-prose-bold: hsl(var(--foreground));
+    --tw-prose-counters: hsl(var(--muted-foreground));
+    --tw-prose-bullets: hsl(var(--border-strong));
+    --tw-prose-hr: hsl(var(--border));
+    --tw-prose-quotes: hsl(var(--foreground));
+    --tw-prose-quote-borders: hsl(var(--primary));
+    --tw-prose-captions: hsl(var(--muted-foreground));
+    --tw-prose-kbd: hsl(var(--foreground));
+    --tw-prose-kbd-shadows: var(--border-strong);
+    --tw-prose-code: hsl(var(--foreground));
+    --tw-prose-pre-code: hsl(var(--foreground));
+    --tw-prose-pre-bg: hsl(var(--sunken));
+    --tw-prose-th-borders: hsl(var(--border));
+    --tw-prose-td-borders: hsl(var(--border-subtle));
+    --tw-prose-invert-body: hsl(var(--foreground));
+    --tw-prose-invert-headings: hsl(var(--foreground));
+    --tw-prose-invert-lead: hsl(var(--muted-foreground));
+    --tw-prose-invert-links: hsl(var(--primary-ink));
+    --tw-prose-invert-bold: hsl(var(--foreground));
+    --tw-prose-invert-counters: hsl(var(--muted-foreground));
+    --tw-prose-invert-bullets: hsl(var(--border-strong));
+    --tw-prose-invert-hr: hsl(var(--border));
+    --tw-prose-invert-quotes: hsl(var(--foreground));
+    --tw-prose-invert-quote-borders: hsl(var(--primary));
+    --tw-prose-invert-captions: hsl(var(--muted-foreground));
+    --tw-prose-invert-kbd: hsl(var(--foreground));
+    --tw-prose-invert-kbd-shadows: var(--border-strong);
+    --tw-prose-invert-code: hsl(var(--foreground));
+    --tw-prose-invert-pre-code: hsl(var(--foreground));
+    --tw-prose-invert-pre-bg: hsl(var(--sunken));
+    --tw-prose-invert-th-borders: hsl(var(--border));
+    --tw-prose-invert-td-borders: hsl(var(--border-subtle));
+  }
+
+  :where([data-ui="uplift"]) .prose :where(h1, h2, h3, h4):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  :where([data-ui="uplift"]) .prose :where(code):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+    font-family: var(--font-mono);
+  }
+}
+
+/* The reading face is Inter at 1.7; captions are quiet, code blocks sunken. */
+:where([data-ui="uplift"]) .article-prose {
+  font-family: var(--font-sans);
+  line-height: 1.7;
+}
+
+:where([data-ui="uplift"]) .article-prose :where(pre) {
+  background-color: hsl(var(--sunken));
+}
+
+:where([data-ui="uplift"]) .article-prose :where(figcaption):not(:where([data-article-figure], [data-article-figure] *)) {
+  font-family: var(--font-sans);
+  color: hsl(var(--muted-foreground));
+}
+
+/* A value the source has not supplied yet: a quiet block where the figure will
+   sit (components/ui/pending.tsx). Never a made-up figure. */
+:where([data-ui="uplift"]) .pending {
+  display: inline-block;
+  vertical-align: middle;
+  width: 7ch;
+  max-width: 100%;
+  height: 0.9em;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    hsl(var(--sunken)) 0%,
+    hsl(var(--border)) 50%,
+    hsl(var(--sunken)) 100%
+  );
+  background-size: 200% 100%;
+  animation: pending-sweep 1.6s var(--ease-out) infinite;
+}
+
+@keyframes pending-sweep {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where([data-ui="uplift"]) .pending {
+    animation: none !important;
+  }
+}
+
+/* No glow, no phosphor. A hover glow became a hover edge, unless the element
+   already names its own hover edge. (The amber box-shadow utilities read
+   --ui-glow, an empty shadow in the uplift: tailwind.config.ts.) */
+[data-ui="uplift"] :is(.text-glow, .box-glow, .terminal-border) {
+  text-shadow: none;
+  box-shadow: none;
+}
+
+[data-ui="uplift"] :is(.phosphor-in, .cursor-blink, .typewriter, .animate-amber-glow, .animate-glow-pulse, .animate-text-glow-pulse, .animate-scanline, [class*="animate-phosphor-"]) {
+  animation: none !important;
+}
+
+[data-ui="uplift"] .scanlines::after {
+  content: none;
+}
+
+[data-ui="uplift"] .paper-texture {
+  background-image: none;
+}
+
+:where([data-ui="uplift"]) :is(.hover\:shadow-amber-sm, .hover\:shadow-amber, .hover\:shadow-amber-lg, .hover\:shadow-amber-glow):not([class*="hover:border-"]):hover {
+  border-color: hsl(var(--border-strong));
+}
+
+/* The old rust accent as a tint behind something became a coral tint. Only the
+   bare class: a variant (hover:bg-accent/60) is the neutral hover fill. */
+:where([data-ui="uplift"]) .bg-accent\/5 { background-color: hsl(var(--primary) / 0.05); }
+:where([data-ui="uplift"]) .bg-accent\/10 { background-color: hsl(var(--primary) / 0.1); }
+:where([data-ui="uplift"]) .bg-accent\/15 { background-color: hsl(var(--primary) / 0.15); }
+:where([data-ui="uplift"]) .bg-accent\/20 { background-color: hsl(var(--primary) / 0.2); }
+:where([data-ui="uplift"]) .bg-accent\/25 { background-color: hsl(var(--primary) / 0.25); }
+:where([data-ui="uplift"]) .bg-accent\/30 { background-color: hsl(var(--primary) / 0.3); }
+:where([data-ui="uplift"]) .bg-accent\/40 { background-color: hsl(var(--primary) / 0.4); }
+:where([data-ui="uplift"]) .bg-accent\/50 { background-color: hsl(var(--primary) / 0.5); }
+:where([data-ui="uplift"]) .bg-accent\/60 { background-color: hsl(var(--primary) / 0.6); }
+:where([data-ui="uplift"]) .bg-accent\/70 { background-color: hsl(var(--primary) / 0.7); }
+:where([data-ui="uplift"]) .bg-accent\/75 { background-color: hsl(var(--primary) / 0.75); }
+:where([data-ui="uplift"]) .bg-accent\/80 { background-color: hsl(var(--primary) / 0.8); }
+:where([data-ui="uplift"]) .bg-accent\/90 { background-color: hsl(var(--primary) / 0.9); }
+:where([data-ui="uplift"]) .bg-accent\/95 { background-color: hsl(var(--primary) / 0.95); }
+
+/* The control corner: classic's rounded-[var(--radius)] is rounded-md (8px). */
+:where([data-ui="uplift"]) .rounded-\[var\(--radius\)\] {
+  border-radius: 8px;
+}
+
+/* Prism, drawn from the theme's tokens so one set of rules serves both themes. */
+[data-ui="uplift"] pre[class*="language-"] {
+  background: hsl(var(--sunken)) !important;
+  border: 1px solid hsl(var(--border)) !important;
+  box-shadow: none;
+}
+
+[data-ui="uplift"] code[class*="language-"] {
+  color: hsl(var(--foreground)) !important;
+  font-family: var(--font-mono) !important;
+  text-shadow: none;
+}
+
+[data-ui="uplift"] :is(.token.comment, .token.prolog, .token.doctype, .token.cdata, .token.punctuation) {
+  color: hsl(var(--muted-foreground)) !important;
+}
+
+[data-ui="uplift"] :is(.token.property, .token.tag, .token.boolean, .token.number, .token.constant, .token.symbol, .token.deleted) {
+  color: hsl(var(--primary-ink)) !important;
+}
+
+[data-ui="uplift"] :is(.token.selector, .token.attr-name, .token.string, .token.char, .token.builtin, .token.inserted) {
+  color: hsl(var(--gain)) !important;
+}
+
+[data-ui="uplift"] :is(.token.operator, .token.entity, .token.url, .language-css .token.string, .style .token.string) {
+  color: hsl(var(--foreground)) !important;
+}
+
+[data-ui="uplift"] :is(.token.atrule, .token.attr-value, .token.keyword) {
+  color: hsl(var(--chart-3)) !important;
+}
+
+[data-ui="uplift"] :is(.token.function, .token.class-name) {
+  color: hsl(var(--info)) !important;
+}
+
+[data-ui="uplift"] :is(.token.regex, .token.important, .token.variable) {
+  color: hsl(var(--warn)) !important;
 }

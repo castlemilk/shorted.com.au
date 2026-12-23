@@ -73,8 +73,8 @@ function formatSigned(value: number | null, suffix = "%"): string {
 
 function retTone(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "text-muted-foreground";
-  if (value > 0.1) return "text-emerald-700 dark:text-emerald-400";
-  if (value < -0.1) return "text-rose-700 dark:text-rose-400";
+  if (value > 0.1) return "text-emerald-700 dark:text-emerald-400 uplift:text-gain";
+  if (value < -0.1) return "text-rose-700 dark:text-rose-400 uplift:text-loss";
   return "text-muted-foreground";
 }
 
@@ -507,7 +507,7 @@ export function ShortBacktestSandbox() {
               <dt className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 Max Drawdown
               </dt>
-              <dd className="mt-1 font-mono text-xl font-semibold tabular-nums text-rose-700 dark:text-rose-400">
+              <dd className="mt-1 font-mono text-xl font-semibold tabular-nums text-rose-700 dark:text-rose-400 uplift:text-loss">
                 {result.metrics.maxDrawdownPct.toFixed(1)}%
               </dd>
               <p className="font-mono text-[10px] text-muted-foreground">

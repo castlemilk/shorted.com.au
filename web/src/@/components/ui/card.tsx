@@ -13,6 +13,13 @@ import { cn } from "~/@/lib/utils";
  * RESPONSE to state (hover / focus / a data condition), never a property of
  * a surface. Call sites that are genuinely interactive add the response
  * themselves (`hover:shadow-amber-sm`); they do not get it for free.
+ *
+ * Under the UI uplift (`<html data-ui="uplift">`) the card takes the 16px
+ * corner and the soft top edge a raised surface catches. The corner reads a
+ * component variable and the edge is a zero-specificity rule keyed on
+ * `sf-card` (src/styles/uplift/surfaces.css), so a caller's `rounded-*` or
+ * `shadow-*` still wins in both looks. The root carries no padding: the parts
+ * carry the 24px inset.
  */
 const Card = React.forwardRef<
   HTMLDivElement,
@@ -21,7 +28,7 @@ const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      "rounded-lg border bg-card text-card-foreground",
+      "sf-card rounded-[var(--card-radius,var(--radius))] border bg-card text-card-foreground",
       className,
     )}
     {...props}
@@ -41,6 +48,11 @@ const CardHeader = React.forwardRef<
 ));
 CardHeader.displayName = "CardHeader";
 
+/**
+ * An h3. Size, line height and tracking read component variables (classic:
+ * main's 24px, tight; uplift: the 18px card-title step in the display face),
+ * so a caller's `text-lg` or `leading-tight` wins in both looks.
+ */
 const CardTitle = React.forwardRef<
   HTMLParagraphElement,
   React.HTMLAttributes<HTMLHeadingElement>
@@ -48,7 +60,7 @@ const CardTitle = React.forwardRef<
   <h3
     ref={ref}
     className={cn(
-      "text-2xl font-semibold leading-none tracking-tight",
+      "sf-card-title text-[length:var(--card-title-size,1.5rem)] font-semibold leading-[var(--card-title-leading,1)] tracking-[var(--card-title-tracking,-0.025em)]",
       className,
     )}
     {...props}
@@ -64,7 +76,7 @@ const CardDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <p
     ref={ref}
-    className={cn("text-sm text-muted-foreground", className)}
+    className={cn("sf-card-desc text-sm text-muted-foreground", className)}
     {...props}
   />
 ));

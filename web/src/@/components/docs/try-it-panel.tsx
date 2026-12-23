@@ -138,7 +138,7 @@ export function TryItPanel({ endpoint, baseUrl: baseUrlProp }: TryItPanelProps) 
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">Response</span>
             <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-              response.status >= 200 && response.status < 300 ? 'bg-lime-600/15 text-lime-700 dark:text-lime-300' : 'bg-destructive/15 text-destructive'
+              response.status >= 200 && response.status < 300 ? 'bg-lime-600/15 text-lime-700 dark:text-lime-300 uplift:bg-gain/15 uplift:text-gain uplift-dark:text-gain' : 'bg-destructive/15 text-destructive'
             }`}>
               {response.status} {response.statusText}
             </span>

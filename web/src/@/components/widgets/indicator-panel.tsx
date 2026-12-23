@@ -170,15 +170,15 @@ export function IndicatorPanel({
                     className={cn(
                       "ml-1 text-[10px] px-1 rounded",
                       indicator.dataSource === "shorts"
-                        ? "bg-orange-500/20 text-orange-700 dark:text-orange-300"
-                        : "bg-lime-600/20 text-lime-800 dark:text-lime-300"
+                        ? "bg-orange-500/20 text-orange-700 dark:text-orange-300 uplift:bg-chart-3/15 uplift:text-chart-3"
+                        : "bg-lime-600/20 text-lime-800 dark:text-lime-300 uplift:bg-chart-4/15 uplift:text-chart-4"
                     )}
                   >
                     {indicator.dataSource === "shorts" ? "S" : "M"}
                   </span>
                 )}
                 {isOsc && (
-                  <span className="ml-1 text-[10px] px-1 rounded bg-stone-500/20 text-stone-700 dark:text-stone-300">
+                  <span className="ml-1 text-[10px] px-1 rounded bg-stone-500/20 text-stone-700 dark:text-stone-300 uplift:bg-chart-8/15 uplift:text-chart-8">
                     OSC
                   </span>
                 )}

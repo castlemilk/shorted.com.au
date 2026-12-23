@@ -234,7 +234,7 @@ export function AdminTakeEditor({ takeJSON }: { takeJSON: string }) {
 
 function Badge({ color, children }: { color: "emerald" | "amber" | "muted"; children: React.ReactNode }) {
   const classes = {
-    emerald: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30",
+    emerald: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain",
     amber: "bg-primary/10 text-primary border-primary/30",
     muted: "bg-muted text-muted-foreground border-border",
   }[color];

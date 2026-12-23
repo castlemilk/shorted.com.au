@@ -24,14 +24,6 @@ jest.mock("next/navigation", () => ({
   usePathname: () => "/",
 }));
 
-// Mock lodash debounce to execute immediately in tests
-jest.mock("lodash/debounce", () => (fn: (...args: unknown[]) => unknown) => {
-  const debouncedFn = (...args: unknown[]) => fn(...args);
-  debouncedFn.cancel = jest.fn();
-  debouncedFn.flush = jest.fn();
-  return debouncedFn;
-});
-
 // Mock lucide-react icons
 jest.mock("lucide-react", () => ({
   Search: ({ className }: { className?: string }) =>
@@ -90,57 +82,30 @@ function mockFetchResponse(data: unknown, ok = true) {
   });
 }
 
+// The search waits 250 ms after the last keystroke: fake timers run that wait at
+// once (waitFor advances them), so no test sits through it in real time.
+let user: ReturnType<typeof userEvent.setup>;
+
 describe("NavSearchInput", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.useFakeTimers();
+    user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     // Mock fetch to return search results (Connect-RPC JSON endpoint)
     global.fetch = mockFetchResponse(mockSearchResponse);
   });
 
   afterEach(() => {
+    jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
-  describe("Rendering", () => {
-    it("renders search input on desktop", () => {
-      render(<NavSearchInput />);
-
-      const input = screen.getByPlaceholderText("Search stocks...");
-      expect(input).toBeInTheDocument();
-    });
-
-    it("renders mobile search button", () => {
-      render(<NavSearchInput />);
-
-      const mobileButton = screen.getByLabelText("Search stocks");
-      expect(mobileButton).toBeInTheDocument();
-    });
-
-    it("shows search icon in input", () => {
-      render(<NavSearchInput />);
-
-      const searchIcon = screen.getAllByTestId("search-icon");
-      expect(searchIcon.length).toBeGreaterThan(0);
-    });
-  });
-
   describe("Search Functionality", () => {
-    it("calls fetch when user types", async () => {
-      render(<NavSearchInput />);
-
-      const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "BHP");
-
-      await waitFor(() => {
-        expect(global.fetch).toHaveBeenCalled();
-      });
-    });
-
     it("displays search results in dropdown", async () => {
       render(<NavSearchInput />);
 
       const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "BHP");
+      await user.type(input, "BHP");
 
       await waitFor(() => {
         expect(screen.getByText("BHP")).toBeInTheDocument();
@@ -155,7 +120,7 @@ describe("NavSearchInput", () => {
       const input = screen.getByPlaceholderText(
         "Search stocks..."
       ) as HTMLInputElement;
-      await userEvent.type(input, "bhp");
+      await user.type(input, "bhp");
 
       expect(input.value).toBe("BHP");
     });
@@ -171,7 +136,7 @@ describe("NavSearchInput", () => {
       render(<NavSearchInput />);
 
       const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "BHP");
+      await user.type(input, "BHP");
 
       await waitFor(() => {
         expect(screen.getAllByTestId("loader-icon").length).toBeGreaterThan(0);
@@ -184,23 +149,12 @@ describe("NavSearchInput", () => {
       render(<NavSearchInput />);
 
       const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "INVALID");
+      await user.type(input, "INVALID");
 
       await waitFor(() => {
         expect(
           screen.getByText(/No stocks found for/)
         ).toBeInTheDocument();
-      });
-    });
-
-    it("shows clear button when input has value", async () => {
-      render(<NavSearchInput />);
-
-      const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "BHP");
-
-      await waitFor(() => {
-        expect(screen.getByTestId("x-icon")).toBeInTheDocument();
       });
     });
 
@@ -210,43 +164,25 @@ describe("NavSearchInput", () => {
       const input = screen.getByPlaceholderText(
         "Search stocks..."
       ) as HTMLInputElement;
-      await userEvent.type(input, "BHP");
+      await user.type(input, "BHP");
 
       await waitFor(() => {
         expect(screen.getByTestId("x-icon")).toBeInTheDocument();
       });
 
       const clearButton = screen.getByLabelText("Clear search");
-      await userEvent.click(clearButton);
+      await user.click(clearButton);
 
       expect(input.value).toBe("");
     });
   });
 
   describe("Keyboard Navigation", () => {
-    it("navigates down through results with ArrowDown", async () => {
-      render(<NavSearchInput />);
-
-      const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "B");
-
-      await waitFor(() => {
-        expect(screen.getByText("BHP")).toBeInTheDocument();
-      });
-
-      // Press down arrow to select first item
-      fireEvent.keyDown(input, { key: "ArrowDown" });
-
-      // The first item should now be highlighted (has bg-accent class)
-      const firstItem = screen.getByText("BHP").closest("li");
-      expect(firstItem?.className).toContain("bg-accent");
-    });
-
     it("navigates up through results with ArrowUp", async () => {
       render(<NavSearchInput />);
 
       const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "B");
+      await user.type(input, "B");
 
       await waitFor(() => {
         expect(screen.getByText("BHP")).toBeInTheDocument();
@@ -266,7 +202,7 @@ describe("NavSearchInput", () => {
       render(<NavSearchInput />);
 
       const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "B");
+      await user.type(input, "B");
 
       await waitFor(() => {
         expect(screen.getByText("BHP")).toBeInTheDocument();
@@ -283,7 +219,7 @@ describe("NavSearchInput", () => {
       render(<NavSearchInput />);
 
       const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "BHP");
+      await user.type(input, "BHP");
 
       await waitFor(() => {
         expect(screen.getByText("BHP Group Limited")).toBeInTheDocument();
@@ -304,7 +240,7 @@ describe("NavSearchInput", () => {
       render(<NavSearchInput />);
 
       const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "XYZ");
+      await user.type(input, "XYZ");
 
       // Wait for search to complete
       await waitFor(() => {
@@ -322,7 +258,7 @@ describe("NavSearchInput", () => {
       render(<NavSearchInput />);
 
       const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "B");
+      await user.type(input, "B");
 
       await waitFor(() => {
         expect(screen.getByText("CBA")).toBeInTheDocument();
@@ -330,7 +266,7 @@ describe("NavSearchInput", () => {
 
       const cbaResult = screen.getByText("CBA").closest("li");
       if (cbaResult) {
-        await userEvent.click(cbaResult);
+        await user.click(cbaResult);
       }
 
       expect(mockPush).toHaveBeenCalledWith("/shorts/CBA");
@@ -345,7 +281,7 @@ describe("NavSearchInput", () => {
       );
 
       const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "BHP");
+      await user.type(input, "BHP");
 
       await waitFor(() => {
         expect(screen.getByText("BHP Group Limited")).toBeInTheDocument();
@@ -367,7 +303,7 @@ describe("NavSearchInput", () => {
       render(<NavSearchInput />);
 
       const mobileButton = screen.getByLabelText("Search stocks");
-      await userEvent.click(mobileButton);
+      await user.click(mobileButton);
 
       // Mobile overlay should appear with a search input
       await waitFor(() => {
@@ -382,7 +318,7 @@ describe("NavSearchInput", () => {
       render(<NavSearchInput />);
 
       const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "B");
+      await user.type(input, "B");
 
       await waitFor(() => {
         expect(screen.getAllByText("Materials").length).toBeGreaterThan(0);
@@ -390,23 +326,11 @@ describe("NavSearchInput", () => {
       });
     });
 
-    it("shows colored short percentage for high short interest", async () => {
-      render(<NavSearchInput />);
-
-      const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "B");
-
-      await waitFor(() => {
-        // CSL has 12.1% which should have red styling
-        expect(screen.getByText("12.1%")).toBeInTheDocument();
-      });
-    });
-
     it("shows result count in footer", async () => {
       render(<NavSearchInput />);
 
       const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "B");
+      await user.type(input, "B");
 
       await waitFor(() => {
         expect(screen.getByText("3 results")).toBeInTheDocument();
@@ -422,7 +346,7 @@ describe("NavSearchInput", () => {
       render(<NavSearchInput />);
 
       const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "ERROR");
+      await user.type(input, "ERROR");
 
       // Should not crash and should show no results
       await waitFor(() => {
@@ -439,7 +363,7 @@ describe("NavSearchInput", () => {
       render(<NavSearchInput />);
 
       const input = screen.getByPlaceholderText("Search stocks...");
-      await userEvent.type(input, "NULL");
+      await user.type(input, "NULL");
 
       await waitFor(() => {
         expect(

@@ -26,7 +26,7 @@ import {
   DatasetStructuredData,
   EnhancedOrganizationSchema,
 } from "~/@/components/seo/enhanced-structured-data";
-import { brandImages } from "~/@/lib/seo/brand-images";
+import { homeDataset, homeLanguages, homeLlmMeta, homeMetadata } from "~/@/lib/home/seo";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { HomepageFaq } from "~/@/components/home/homepage-faq";
 import { Disclosure } from "~/@/components/ui/disclosure";
@@ -48,41 +48,12 @@ import { FEATURED } from "~/@/components/news/masthead/featured";
 export const revalidate = 86400;
 
 export const metadata: Metadata = {
-  // absolute: the root layout template is `%s | Shorted` and fullTitle already
-  // carries the brand suffix — without absolute the page renders "… | Shorted | Shorted".
-  title: { absolute: siteConfig.fullTitle },
-  description: siteConfig.description,
-  keywords: siteConfig.keywords,
-  openGraph: {
-    title: siteConfig.socialTitle,
-    description: siteConfig.description,
-    url: siteConfig.url,
-    siteName: siteConfig.name,
-    type: "website",
-    locale: "en_AU",
-    images: [
-      {
-        url: siteConfig.ogImage,
-        width: 1200,
-        height: 630,
-        alt: "Shorted - Official ASIC Short Position Data for ASX Stocks",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    site: siteConfig.twitterHandle,
-    creator: siteConfig.twitterHandle,
-    title: siteConfig.socialTitle,
-    description: siteConfig.description,
-    images: [siteConfig.ogImage],
-  },
+  // Title, description, keywords, Open Graph and Twitter are shared with the
+  // uplift home (app/uplift/home/page.tsx), which answers at "/" too.
+  ...homeMetadata,
   alternates: {
     canonical: siteConfig.url,
-    languages: {
-      "en-AU": siteConfig.url,
-      "x-default": siteConfig.url,
-    },
+    languages: homeLanguages,
   },
 };
 
@@ -191,9 +162,7 @@ export default async function Page() {
       {/* Structured Data for rich snippets and knowledge graph */}
       <DatasetStructuredData
         datasetInfo={{
-          name: "ASIC Short Position Data for ASX Stocks",
-          description:
-            "Short selling positions for ASX-listed securities, compiled from ASIC daily short position reports with historical coverage from June 2010.",
+          ...homeDataset,
           // The ASIC report date the "as at" stamp shows; omitted without one.
           dateModified: asicAsOf?.toISOString(),
         }}
@@ -201,21 +170,7 @@ export default async function Page() {
       {/* WebSite schema comes from the sitewide block in layout.tsx — a second
           one here with a different SearchAction target confuses parsers. */}
       <EnhancedOrganizationSchema />
-      <LLMMeta
-        title="Most Shorted ASX Stocks — Official ASIC Short Selling Data"
-        description="Track short selling positions on the ASX using official ASIC data. Free daily updates, interactive charts, industry heatmaps, and analysis of the most shorted Australian stocks."
-        keywords={[
-          "ASIC short position data",
-          "ASX short positions",
-          "most shorted ASX stocks",
-          "short selling Australia",
-          "ASX short interest",
-        ]}
-        dataSource="ASIC"
-        dataFrequency="daily"
-        content="homepage"
-        image={brandImages}
-      />
+      <LLMMeta {...homeLlmMeta} />
 
       {/* Page header with SEO-optimized content. The hero is deliberately
           compact on phones: the charts are the product, and every hero pixel

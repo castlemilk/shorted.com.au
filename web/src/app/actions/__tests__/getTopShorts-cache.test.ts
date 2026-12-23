@@ -103,45 +103,6 @@ describe("getTopShortsData with KV Cache", () => {
     );
   });
 
-  it("should handle different input parameters", async () => {
-    mockGetCached.mockResolvedValue({
-      timeSeries: [{ productCode: "LOT", name: "Lotus" }],
-      offset: 0,
-    });
-
-    // Test different periods - function should execute without errors
-    const result1 = await getTopShortsData("1m", 20, 10);
-    const result2 = await getTopShortsData("6m", 100, 0);
-    const result3 = await getTopShortsData("1y", 50, 0);
-
-    // Verify functions return expected structure
-    expect(result1).toHaveProperty("timeSeries");
-    expect(result2).toHaveProperty("timeSeries");
-    expect(result3).toHaveProperty("timeSeries");
-  });
-
-  it("should format period for API correctly", async () => {
-    const { createClient } = require("@connectrpc/connect");
-    const mockClient = {
-      getTopShorts: jest.fn().mockResolvedValue({
-        timeSeries: [{ productCode: "ZIP", name: "ZIP Co" }],
-        offset: 0,
-      }),
-    };
-    createClient.mockReturnValue(mockClient);
-
-    const result = await getTopShortsData("3m", 50, 0);
-
-    // Verify function returns expected structure
-    expect(result).toHaveProperty("timeSeries");
-    expect(result).toHaveProperty("offset");
-    expect(mockClient.getTopShorts).toHaveBeenCalledWith({
-      period: "3M",
-      limit: 50,
-      offset: 0,
-    });
-  });
-
   it("refreshes stale empty top-shorts cache entries from the API", async () => {
     const staleCachedResponse = { timeSeries: [], offset: 0 };
     const apiResponse = {

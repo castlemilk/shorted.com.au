@@ -35,14 +35,18 @@ export interface LevelSet {
 // The moving averages take the indicator tokens (the chart theme's own
 // INDICATOR_COLORS), never the signal red or green: those mean the direction of a
 // number, and a line's colour is not a direction.
+//
+// The hex lines read a custom property first, with today's hex as the fallback.
+// Only the uplift declares them (on the chart's own wrapper,
+// strategy-levels-chart.tsx), so classic resolves the same hex it always drew.
 export const LEVEL_COLORS = {
-  pivot: "#f59e0b",
-  base: "#3b82f6",
+  pivot: "var(--strategy-level-pivot, #f59e0b)",
+  base: "var(--strategy-level-base, #3b82f6)",
   sma50: INDICATOR_COLORS.sma50,
-  sma150: "#a855f7",
+  sma150: "var(--strategy-level-sma150, #a855f7)",
   sma200: INDICATOR_COLORS.sma200,
-  range: "#94a3b8",
-  breakout: "#f97316",
+  range: "var(--strategy-level-range, #94a3b8)",
+  breakout: "var(--strategy-level-breakout, #f97316)",
   // The last close is a reading, not a direction: the foreground token, so the
   // tag reads as a price and never as a rise or a fall.
   close: "hsl(var(--foreground))",

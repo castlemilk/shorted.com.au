@@ -16,9 +16,9 @@ export function EndpointContent({ endpoint }: EndpointContentProps) {
         <div className="flex items-center gap-4">
           <span className={cn(
             "px-2 py-1 rounded text-xs font-bold uppercase",
-            endpoint.method === 'GET' && "bg-lime-600/10 text-lime-700 dark:text-lime-300 border border-lime-600/25",
+            endpoint.method === 'GET' && "bg-lime-600/10 text-lime-700 dark:text-lime-300 border border-lime-600/25 uplift:bg-info/10 uplift:text-info uplift:border-info/30",
             endpoint.method === 'POST' && "bg-primary/10 text-primary border border-primary/25",
-            endpoint.method === 'PUT' && "bg-orange-500/10 text-orange-700 dark:text-orange-300 border border-orange-500/25",
+            endpoint.method === 'PUT' && "bg-orange-500/10 text-orange-700 dark:text-orange-300 border border-orange-500/25 uplift:bg-warn/10 uplift:text-warn uplift:border-warn/30",
             endpoint.method === 'DELETE' && "bg-destructive/10 text-destructive border border-destructive/25",
           )}>
             {endpoint.method}
@@ -73,7 +73,7 @@ export function EndpointContent({ endpoint }: EndpointContentProps) {
               <div className="flex items-center gap-2">
                 <span className={cn(
                   "text-xs font-bold px-1.5 py-0.5 rounded",
-                  code.startsWith('2') ? "bg-lime-600/10 text-lime-700 dark:text-lime-300" : "bg-destructive/10 text-destructive"
+                  code.startsWith('2') ? "bg-lime-600/10 text-lime-700 dark:text-lime-300 uplift:bg-gain/10 uplift:text-gain" : "bg-destructive/10 text-destructive"
                 )}>
                   {code}
                 </span>

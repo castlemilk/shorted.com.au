@@ -136,7 +136,7 @@ export function StateSuburbExplorer({ stateCode }: StateSuburbExplorerProps) {
       </div>
 
       {noPrice ? (
-        <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-2.5 text-xs text-muted-foreground">
+        <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-2.5 text-xs text-muted-foreground uplift:border-warn/30 uplift:bg-warn/5">
           No suburb price data for {STATE_NAMES[stateCode]} yet — showing ABS Census demographics while
           Valuer-General pricing is unavailable for this state.
         </p>

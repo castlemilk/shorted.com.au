@@ -134,12 +134,12 @@ export function CachePanel() {
                   {t.description}
                 </div>
                 {st.state === "ok" && (
-                  <div className="mt-1 flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
+                  <div className="mt-1 flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 uplift:text-gain">
                     <CircleCheck className="h-3 w-3" /> {st.message}
                   </div>
                 )}
                 {st.state === "error" && (
-                  <div className="mt-1 flex items-center gap-1 text-xs text-red-600 dark:text-red-400">
+                  <div className="mt-1 flex items-center gap-1 text-xs text-red-600 dark:text-red-400 uplift:text-destructive">
                     <CircleX className="h-3 w-3" /> {st.message}
                   </div>
                 )}

@@ -285,7 +285,7 @@ export function UsageMeterPill({
         href="/pricing"
         prefetch={false}
         className={cn(
-          "inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] tabular-nums text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-colors",
+          "inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] tabular-nums text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-colors uplift:border-warn/40 uplift:bg-warn/10 uplift:text-warn uplift:hover:bg-warn/20",
           className,
         )}
       >

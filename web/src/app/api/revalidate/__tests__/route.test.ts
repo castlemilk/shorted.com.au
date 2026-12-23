@@ -221,6 +221,8 @@ describe("POST /api/revalidate", () => {
     );
     expect(res.status).toBe(200);
     expect(revalidatePathMock).toHaveBeenCalledWith("/", "page");
+    // ...and the uplift home, which answers at "/" when the uplift is on.
+    expect(revalidatePathMock).toHaveBeenCalledWith("/uplift/home", "page");
     expect(revalidatePathMock).not.toHaveBeenCalledWith("/");
     expect(revalidatePathMock).not.toHaveBeenCalledWith("/", "layout");
     expect(revalidatePathMock).toHaveBeenCalledWith("/news/a-take");

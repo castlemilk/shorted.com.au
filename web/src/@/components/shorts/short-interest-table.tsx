@@ -39,7 +39,7 @@ export function DeltaCell({
   return (
     <span
       className={
-        value > 0 ? "font-medium text-red-500" : "font-medium text-emerald-500"
+        value > 0 ? "font-medium text-red-500 uplift:text-loss" : "font-medium text-emerald-500 uplift:text-gain"
       }
     >
       {value > 0 ? "+" : ""}
@@ -105,7 +105,7 @@ export function ShortInterestTable({
               <td className="hidden px-3 py-2 text-right tabular-nums sm:table-cell">
                 {formatPrice(r.latestPrice)}
               </td>
-              <td className="px-3 py-2 text-right tabular-nums">
+              <td className="px-3 py-2 text-right tabular-nums uplift:[&>span.text-red-500]:text-gain uplift:[&>span.text-emerald-500]:text-loss">
                 <DeltaCell value={r.priceChange1m} suffix="%" />
               </td>
               <td className="px-3 py-2 text-right tabular-nums">

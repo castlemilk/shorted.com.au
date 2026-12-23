@@ -96,7 +96,7 @@ export function CompanyInsightsCard({
       value: "advantages",
       label: "Competitive advantages",
       icon: (
-        <TrendingUp className="h-4 w-4 text-lime-700 dark:text-lime-300" />
+        <TrendingUp className="h-4 w-4 text-lime-700 dark:text-lime-300 uplift:text-gain" />
       ),
       content: (
         <p className="text-sm text-muted-foreground leading-relaxed">
@@ -111,7 +111,7 @@ export function CompanyInsightsCard({
       value: "risks",
       label: "Risk factors",
       icon: (
-        <TriangleAlert className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+        <TriangleAlert className="h-4 w-4 text-amber-600 dark:text-amber-400 uplift:text-warn" />
       ),
       count: data.risk_factors.length,
       content: (
@@ -121,7 +121,7 @@ export function CompanyInsightsCard({
               key={index}
               className="text-sm text-muted-foreground flex items-start"
             >
-              <span className="mr-2 text-amber-600 dark:text-amber-400">•</span>
+              <span className="mr-2 text-amber-600 dark:text-amber-400 uplift:text-warn">•</span>
               <span>{risk}</span>
             </li>
           ))}

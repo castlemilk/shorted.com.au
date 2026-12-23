@@ -5,17 +5,17 @@ import {
   getHistoricalData,
   type HistoricalDataPoint,
 } from "@/lib/stock-data-service";
-import { type SparklineData } from "@/components/ui/sparkline";
+import { type PriceSparklineData } from "@/components/ui/price-sparkline";
 
 interface UseSparklineDataResult {
-  data: SparklineData[] | null;
+  data: PriceSparklineData[] | null;
   loading: boolean;
   error: Error | null;
   isPositive: boolean;
 }
 
 // Cache to avoid repeated fetches
-const sparklineCache = new Map<string, SparklineData[]>();
+const sparklineCache = new Map<string, PriceSparklineData[]>();
 const loadingCache = new Set<string>();
 
 /**
@@ -31,7 +31,7 @@ function isValidStockCode(code: string): boolean {
  * @returns Sparkline data, loading state, error, and trend direction
  */
 export function useSparklineData(stockCode: string): UseSparklineDataResult {
-  const [data, setData] = useState<SparklineData[] | null>(null);
+  const [data, setData] = useState<PriceSparklineData[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [isPositive, setIsPositive] = useState(false);
@@ -108,7 +108,7 @@ export function useSparklineData(stockCode: string): UseSparklineDataResult {
         }
 
         // Transform to sparkline format
-        const sparklineData: SparklineData[] = historicalData.map((point) => ({
+        const sparklineData: PriceSparklineData[] = historicalData.map((point) => ({
           date: new Date(point.date),
           value: point.close,
         }));

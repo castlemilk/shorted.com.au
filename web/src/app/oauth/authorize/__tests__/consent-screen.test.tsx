@@ -105,24 +105,31 @@ describe("the consent screen", () => {
       },
     });
 
-    renderScreen();
-    await userEvent.click(screen.getByRole("button", { name: /approve/i }));
+    // The pause runs on fake time (waitFor advances it), not the real 1.5 s.
+    jest.useFakeTimers();
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      renderScreen();
+      await user.click(screen.getByRole("button", { name: /approve/i }));
 
-    // The confirmation is on screen before the browser goes anywhere.
-    expect(
-      await screen.findByText(/successfully authenticated/i),
-    ).toBeInTheDocument();
-    expect(assign).not.toHaveBeenCalled();
+      // The confirmation is on screen before the browser goes anywhere.
+      expect(
+        await screen.findByText(/successfully authenticated/i),
+      ).toBeInTheDocument();
+      expect(assign).not.toHaveBeenCalled();
 
-    // And the navigation still happens.
-    await waitFor(
-      () => {
-        expect(assign).toHaveBeenCalledWith(
-          "http://127.0.0.1:51763/callback?code=abc",
-        );
-      },
-      { timeout: 4000 },
-    );
+      // And the navigation still happens.
+      await waitFor(
+        () => {
+          expect(assign).toHaveBeenCalledWith(
+            "http://127.0.0.1:51763/callback?code=abc",
+          );
+        },
+        { timeout: 4000 },
+      );
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("takes the deny path on cancel", async () => {

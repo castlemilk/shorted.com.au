@@ -221,8 +221,8 @@ const articles = [
 ];
 
 const levelColors = {
-  Beginner: "bg-secondary/15 text-secondary-foreground dark:text-secondary border-secondary/40",
-  Intermediate: "bg-primary/10 text-primary border-primary/30",
+  Beginner: "bg-secondary/15 text-secondary-foreground dark:text-secondary border-secondary/40 uplift:bg-chart-4/15 uplift:text-chart-4 uplift:border-chart-4/40",
+  Intermediate: "bg-primary/10 text-primary border-primary/30 uplift:bg-chart-6/15 uplift:text-chart-6 uplift:border-chart-6/40",
   Advanced: "bg-accent/15 text-accent border-accent/40",
 };
 

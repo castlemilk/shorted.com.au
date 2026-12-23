@@ -13,6 +13,8 @@ import { useSession } from "next-auth/react";
 import { Check, LoaderCircle, Lock, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { eyebrow } from "@/lib/typography";
+import { eyebrow as upliftEyebrow } from "@/lib/uplift/typography";
+import { useUiVariant } from "@/hooks/use-ui-variant";
 import {
   YELLOW_SIGN_IN_CLASS,
   YellowSignInButton,
@@ -162,6 +164,8 @@ export function IndicatorMenuPanel({
 
   const base = items.filter((def) => def.tier === "base");
   const advanced = items.filter((def) => def.tier === "advanced");
+  // The UI uplift's menu is the design's: a raised card, two wider columns.
+  const uplift = useUiVariant() === "uplift";
 
   return (
     <div
@@ -174,25 +178,31 @@ export function IndicatorMenuPanel({
       // menu, and Escape still reaches it. The outline is the menu's, not a focus ring.
       tabIndex={-1}
       className={cn(
-        "absolute z-30 max-h-[calc(100%-1rem)] w-[min(26rem,calc(100%-1rem))] overflow-y-auto rounded-md border bg-popover p-2 pr-8 text-popover-foreground outline-none",
+        uplift
+          ? "absolute z-30 max-h-[calc(100%-1rem)] w-[min(35rem,calc(100%-1rem))] overflow-y-auto rounded-xl border border-border-strong bg-card p-3 pr-10 text-card-foreground shadow-pop outline-none sm:p-4 sm:pr-11"
+          : "absolute z-30 max-h-[calc(100%-1rem)] w-[min(26rem,calc(100%-1rem))] overflow-y-auto rounded-md border bg-popover p-2 pr-8 text-popover-foreground outline-none",
         className,
       )}
     >
       <button
         type="button"
         onClick={() => onClose(true)}
-        className="absolute right-1 top-1 inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+        className={
+          uplift
+            ? "absolute right-1.5 top-1.5 inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast ease-out hover:bg-sunken hover:text-foreground sm:right-2 sm:top-2"
+            : "absolute right-1 top-1 inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+        }
       >
         <X aria-hidden className="h-4 w-4" />
         <span className="sr-only">Close indicators</span>
       </button>
-      <div className="grid grid-cols-2 gap-x-3">
+      <div className={uplift ? "grid grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-6" : "grid grid-cols-2 gap-x-3"}>
         {base.length > 0 && (
           <div className="min-w-0">
-            <p id={`${id}-base`} className={cn(eyebrow, "px-1")}>
+            <p id={`${id}-base`} className={cn(uplift ? upliftEyebrow : eyebrow, uplift ? "px-2" : "px-1")}>
               Indicators
             </p>
-            <ul aria-labelledby={`${id}-base`} className="mt-1 grid gap-0.5">
+            <ul aria-labelledby={`${id}-base`} className={uplift ? "mt-2 grid gap-0.5" : "mt-1 grid gap-0.5"}>
               {base.map((def) => (
                 <IndicatorToggle
                   key={def.id}
@@ -208,10 +218,10 @@ export function IndicatorMenuPanel({
         )}
         {advanced.length > 0 && (
           <div className="min-w-0">
-            <p id={`${id}-advanced`} className={cn(eyebrow, "px-1")}>
+            <p id={`${id}-advanced`} className={cn(uplift ? upliftEyebrow : eyebrow, uplift ? "px-2" : "px-1")}>
               Advanced
             </p>
-            <ul aria-labelledby={`${id}-advanced`} className="mt-1 grid gap-0.5">
+            <ul aria-labelledby={`${id}-advanced`} className={uplift ? "mt-2 grid gap-0.5" : "mt-1 grid gap-0.5"}>
               {advanced.map((def) =>
                 access === "signed-in" ? (
                   <IndicatorToggle
@@ -236,6 +246,7 @@ export function IndicatorMenuPanel({
 }
 
 function Swatch({ def, locked = false }: { def: ChartIndicatorDef; locked?: boolean }) {
+  const uplift = useUiVariant() === "uplift";
   const style: CSSProperties = {
     borderColor: def.color,
     borderTopStyle:
@@ -244,9 +255,27 @@ function Swatch({ def, locked = false }: { def: ChartIndicatorDef; locked?: bool
   return (
     <span
       aria-hidden
-      className={cn("w-4 shrink-0 border-t-2", locked && "opacity-50")}
+      className={cn(uplift ? "w-[22px]" : "w-4", "shrink-0 border-t-2", locked && "opacity-50")}
       style={style}
     />
+  );
+}
+
+/**
+ * In the UI uplift, "Panel" beside an indicator drawn in a pane of its own under
+ * the chart (RSI, MACD, the drawdown), so a reader knows it takes height.
+ * Decorative: the item's title already describes it, and the button's name
+ * stays the label.
+ */
+function PanelTag({ def }: { def: ChartIndicatorDef }) {
+  if (def.kind !== "panel") return null;
+  return (
+    <span
+      aria-hidden
+      className="shrink-0 rounded-sm border border-border px-1 font-mono text-[10px] uppercase leading-4 tracking-[0.06em] text-muted-foreground"
+    >
+      Panel
+    </span>
   );
 }
 
@@ -263,6 +292,7 @@ function IndicatorToggle({
   noHistory: boolean;
   onToggle: (id: ChartIndicatorId) => void;
 }) {
+  const uplift = useUiVariant() === "uplift";
   return (
     <li>
       <button
@@ -274,10 +304,17 @@ function IndicatorToggle({
           if (!unavailable) onToggle(def.id);
         }}
         className={cn(
-          "flex min-h-8 w-full items-center gap-2 rounded px-1 py-1 text-left text-xs transition-colors [@media(pointer:coarse)_and_(min-height:481px)]:min-h-10",
-          on
-            ? "text-foreground"
-            : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+          uplift
+            ? cn(
+                "flex min-h-[34px] w-full items-center gap-2.5 rounded-[6px] px-2 py-1 text-left text-[13px] font-medium text-foreground transition-colors duration-fast ease-out [@media(pointer:coarse)_and_(min-height:481px)]:min-h-10",
+                on ? "bg-primary-soft" : "hover:bg-sunken",
+              )
+            : cn(
+                "flex min-h-8 w-full items-center gap-2 rounded px-1 py-1 text-left text-xs transition-colors [@media(pointer:coarse)_and_(min-height:481px)]:min-h-10",
+                on
+                  ? "text-foreground"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+              ),
           unavailable && "cursor-not-allowed opacity-60",
         )}
       >
@@ -295,21 +332,44 @@ function IndicatorToggle({
             </span>
           )}
         </span>
-        {on && <Check aria-hidden className="h-3.5 w-3.5 shrink-0" />}
+        {uplift ? (
+          <>
+            <PanelTag def={def} />
+            <span aria-hidden className="inline-grid w-4 shrink-0 place-items-center text-primary">
+              {on && <Check className="h-3.5 w-3.5" />}
+            </span>
+          </>
+        ) : (
+          on && <Check aria-hidden className="h-3.5 w-3.5 shrink-0" />
+        )}
       </button>
     </li>
   );
 }
 
 function LockedIndicator({ def }: { def: ChartIndicatorDef }) {
+  const uplift = useUiVariant() === "uplift";
   return (
     <li
       title={def.description}
-      className="flex min-h-8 items-center gap-2 px-1 py-1 text-xs text-muted-foreground"
+      className={
+        uplift
+          ? "flex min-h-[34px] cursor-not-allowed items-center gap-2.5 px-2 py-1 text-[13px] font-medium text-muted-foreground"
+          : "flex min-h-8 items-center gap-2 px-1 py-1 text-xs text-muted-foreground"
+      }
     >
       <Swatch def={def} locked />
       <span className="min-w-0 flex-1">{def.label}</span>
-      <Lock aria-hidden className="h-3.5 w-3.5 shrink-0" />
+      {uplift ? (
+        <>
+          <PanelTag def={def} />
+          <span aria-hidden className="inline-grid w-4 shrink-0 place-items-center">
+            <Lock className="h-3.5 w-3.5" />
+          </span>
+        </>
+      ) : (
+        <Lock aria-hidden className="h-3.5 w-3.5 shrink-0" />
+      )}
       <span className="sr-only">, locked</span>
     </li>
   );
@@ -353,6 +413,7 @@ function SignInOffer({
   access: IndicatorAccess;
   signIn: IndicatorSignIn;
 }) {
+  const uplift = useUiVariant() === "uplift";
   if (access === "checking") {
     return <p className="mt-2 text-xs text-muted-foreground">Checking sign-in…</p>;
   }
@@ -369,9 +430,15 @@ function SignInOffer({
       ) : (
         <SignInAction onClick={signIn.onClick} busy={signIn.busy} />
       )}
-      <p className="mt-1 text-[11px] text-muted-foreground">
-        Free account · no card required
-      </p>
+      {uplift ? (
+        <p className="mt-1.5 text-center text-xs text-muted-foreground">
+          Free account, no card required
+        </p>
+      ) : (
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          Free account · no card required
+        </p>
+      )}
     </div>
   );
 }

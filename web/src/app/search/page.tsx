@@ -152,9 +152,9 @@ export default async function SearchPage({ searchParams }: PageProps) {
                   {typeof s.percentageShorted === "number" && (
                     <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                       {s.percentageShorted > 0 ? (
-                        <TrendingDown className="h-3 w-3 text-rose-500" />
+                        <TrendingDown className="h-3 w-3 text-rose-500 uplift:text-loss" />
                       ) : (
-                        <TrendingUp className="h-3 w-3 text-emerald-500" />
+                        <TrendingUp className="h-3 w-3 text-emerald-500 uplift:text-gain" />
                       )}
                       {s.percentageShorted.toFixed(2)}% shorted
                     </p>

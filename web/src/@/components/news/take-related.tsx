@@ -51,7 +51,7 @@ export async function TakeRelated({ stockCode, excludeSlug }: TakeRelatedProps) 
         {stock ? (
           <Link
             href={`/shorts/${stockCode}`}
-            className="block rounded-lg border border-border bg-card p-4 transition-colors hover:border-orange-500/40"
+            className="block rounded-lg border border-border bg-card p-4 transition-colors hover:border-orange-500/40 uplift:hover:border-primary/40"
           >
             <div className="mb-3 flex items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -99,7 +99,7 @@ export async function TakeRelated({ stockCode, excludeSlug }: TakeRelatedProps) 
         {recentNews.length > 0 ? (
           <ul className="space-y-3">
             {recentNews.map((a) => (
-              <li key={a.id} className="rounded-lg border border-border bg-card p-3 transition-colors hover:border-orange-500/30">
+              <li key={a.id} className="rounded-lg border border-border bg-card p-3 transition-colors hover:border-orange-500/30 uplift:hover:border-primary/30">
                 <a
                   href={safeExternalHref(a.url)}
                   target="_blank"
@@ -109,14 +109,14 @@ export async function TakeRelated({ stockCode, excludeSlug }: TakeRelatedProps) 
                   <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
                     <span className="uppercase">{a.source}</span>
                     {a.isPriceSensitive ? (
-                      <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                      <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300 uplift:border-warn/30 uplift:bg-warn/10 uplift:text-warn">
                         PRICE SENSITIVE
                       </span>
                     ) : null}
                     {a.sentiment ? (
                       <span className={`text-[10px] uppercase ${
-                        a.sentiment === "positive" ? "text-emerald-700 dark:text-emerald-400" :
-                        a.sentiment === "negative" ? "text-red-700 dark:text-red-400" : "text-muted-foreground"
+                        a.sentiment === "positive" ? "text-emerald-700 dark:text-emerald-400 uplift:text-gain uplift-dark:text-gain" :
+                        a.sentiment === "negative" ? "text-red-700 dark:text-red-400 uplift:text-loss uplift-dark:text-loss" : "text-muted-foreground"
                       }`}>
                         {a.sentiment}
                       </span>
@@ -158,7 +158,7 @@ export async function TakeRelated({ stockCode, excludeSlug }: TakeRelatedProps) 
           </h2>
           <ul className="grid gap-3 md:grid-cols-2">
             {otherTakes.map((t) => (
-              <li key={t.id} className="rounded-lg border border-border bg-card p-3 transition-colors hover:border-orange-500/30">
+              <li key={t.id} className="rounded-lg border border-border bg-card p-3 transition-colors hover:border-orange-500/30 uplift:hover:border-primary/30">
                 <Link href={`/news/${t.slug}`} className="block">
                   <div className="mb-1 text-xs text-muted-foreground">
                     {fmtDate(t.publishedAt)}

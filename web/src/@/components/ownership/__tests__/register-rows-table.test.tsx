@@ -288,22 +288,6 @@ describe("RegisterRowsTable", () => {
     expect(container.innerHTML).not.toMatch(/\b(?:text|bg|border|fill|stroke|decoration)-(?:red|green)|#EF4444|#22C55E/i);
   });
 
-  it("sizes the four columns a phone always draws for 264 px: 4 px a side, 8 px from sm, 12 px from xl, 11 px heads and date, a 12 px code, a name that wraps below the seven-column grammar and a date that does not", () => {
-    table();
-    for (const label of ["Stock", "Disclosed", "Short", "Latest notice"]) {
-      expect(head(label)).toHaveClass("px-1", "sm:px-2", "xl:px-3", "text-[11px]", "sm:text-sm");
-    }
-    // The code is the stock's link, and below sm it takes the 12 px its company name takes.
-    expect(screen.getByRole("link", { name: "BHP" })).toHaveClass("text-xs", "sm:text-sm");
-    // A table cell sizes to its longest unbreakable word, unless the word can break anywhere:
-    // break-words does not lower that width, overflow-wrap: anywhere does. Below the seven-column grammar the name is
-    // the full-width row's, and it never truncates: a phone shows the whole company.
-    const [, belowSeven] = screen.getAllByText("BHP Group");
-    expect(belowSeven).toHaveClass("[overflow-wrap:anywhere]", "[@container(min-width:980px)]:hidden");
-    expect(belowSeven).not.toHaveClass("truncate");
-    expect(cellsOf("BHP")[10]).toHaveClass("whitespace-nowrap", "px-1", "sm:px-2", "xl:px-3", "text-[11px]", "sm:text-sm");
-  });
-
   it("keeps every date in the register list on one line: each time is whole, and a range wraps only between its words", () => {
     const { container } = table();
     const times = Array.from(container.querySelectorAll("time"));

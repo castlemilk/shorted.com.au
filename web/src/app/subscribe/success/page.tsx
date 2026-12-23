@@ -155,7 +155,7 @@ async function SuccessContent({ searchParams }: { searchParams: SearchParams }) 
               <ul className="text-sm text-muted-foreground space-y-2">
                 {planLines(plan).map((line) => (
                   <li key={line} className="flex items-start gap-2">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-lime-700 dark:text-lime-300" />
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-lime-700 dark:text-lime-300 uplift:text-gain" />
                     <span>{line}</span>
                   </li>
                 ))}

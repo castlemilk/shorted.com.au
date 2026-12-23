@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { ParentSize } from "@/components/charts/parent-size";
 import Link from "next/link";
-import { Sparkline, type SparklineData } from "~/@/components/ui/sparkline";
+import { PriceSparkline, type PriceSparklineData } from "~/@/components/ui/price-sparkline";
 import {
   Select,
   SelectContent,
@@ -235,9 +235,9 @@ export function MarketWatchlistWidget({
   };
 
   const getShortIntensity = (percentage: number): string => {
-    if (percentage >= 15) return "text-red-600 font-semibold";
-    if (percentage >= 10) return "text-orange-500 font-medium";
-    if (percentage >= 5) return "text-yellow-600";
+    if (percentage >= 15) return "text-red-600 font-semibold uplift:text-loss";
+    if (percentage >= 10) return "text-orange-500 font-medium uplift:text-warn";
+    if (percentage >= 5) return "text-yellow-600 uplift:text-foreground";
     return "text-muted-foreground";
   };
 
@@ -393,7 +393,7 @@ export function MarketWatchlistWidget({
                                 </span>
                               )}
                               {alreadyAdded && (
-                                <span className="text-[10px] px-1 py-0.5 rounded bg-lime-600/20 text-lime-800 dark:text-lime-300">
+                                <span className="text-[10px] px-1 py-0.5 rounded bg-lime-600/20 text-lime-800 dark:text-lime-300 uplift:bg-gain/10 uplift:text-gain">
                                   Added
                                 </span>
                               )}
@@ -449,7 +449,7 @@ export function MarketWatchlistWidget({
               const quote = quotes.get(symbol);
               const shortData = shortPositions.get(symbol);
               const historicalPrices = historicalData.get(symbol) ?? [];
-              const sparklineData: SparklineData[] = historicalPrices.map(
+              const sparklineData: PriceSparklineData[] = historicalPrices.map(
                 (d) => ({
                   date: new Date(d.date),
                   value: d.close,
@@ -506,7 +506,7 @@ export function MarketWatchlistWidget({
                       {sparklineData.length > 0 && quote ? (
                         <ParentSize>
                           {({ width, height }) => (
-                            <Sparkline
+                            <PriceSparkline
                               data={sparklineData}
                               width={Math.max(width, 60)}
                               height={Math.max(height, 60)}

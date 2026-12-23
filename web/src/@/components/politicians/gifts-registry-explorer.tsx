@@ -985,7 +985,7 @@ export function GiftsRegistryExplorer({
                   style={{ width: `${giftsSharePct}%` }}
                 />
                 <div
-                  className="bg-amber-500/75"
+                  className="bg-amber-500/75 uplift:bg-chart-6/75"
                   style={{ width: `${travelSharePct}%` }}
                 />
               </div>

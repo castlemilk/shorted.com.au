@@ -1,0 +1,122 @@
+/*
+ * The UI uplift: controls (button, badge, input, select, tabs and the rest of KC's list).
+ * Owner: agent KC (GATE.md section 8).
+ *
+ * Component variables (GATE.md section 3.3). Each component reads its variable
+ * with classic's value as the var() fallback, e.g. `h-[var(--btn-h-sm,2.25rem)]`
+ * or `bg-[color:var(--control-bg,hsl(var(--background)))]`, the same pattern
+ * as the `--ui-*` names in tailwind.config.ts. So classic declares nothing
+ * here: without `data-ui="uplift"` on <html> the fallback is the value, and a
+ * colour fallback resolves its token on the element itself, exactly where
+ * classic resolved it. The uplift's values are declared below; a colour that
+ * reads a token is declared again on a `.dark` subtree (the site footer
+ * forces dark) so it resolves against that subtree's tokens.
+ *
+ * A caller's own class (`h-8`, `px-2`, `bg-transparent`) replaces the
+ * variable-driven class through cn's merge, so it still wins in both looks.
+ * Imported by src/app/layout.tsx after globals.css.
+ */
+
+[data-ui="uplift"],
+[data-ui="uplift"] .dark {
+  /* Button (`.sh-btn`): sm 32 / default 40 / lg 48, 8px corners (6px on sm),
+     a 1px edge on every variant, semibold on the primary. */
+  --btn-gap: 0.5rem;
+  --btn-bw: 1px;
+  --btn-edge: transparent;
+  --btn-primary-weight: 600;
+  --btn-h-sm: 2rem;
+  --btn-r-sm: 6px;
+  --btn-fs-sm: 13px;
+  --btn-lh-sm: 1.5;
+  --btn-h-lg: 3rem;
+  --btn-px-lg: 22px;
+  --btn-fs-lg: 1rem;
+  --btn-lh-lg: 1.5rem;
+  /* The outline is the design's secondary: a raised card on a hairline that
+     keeps its fill under the pointer (the edge darkens instead). */
+  --btn-outline-edge: hsl(var(--border));
+  --btn-outline-bg: hsl(var(--card));
+  --btn-outline-ink: hsl(var(--foreground));
+  --btn-outline-hover-bg: hsl(var(--card));
+  --btn-outline-hover-ink: hsl(var(--foreground));
+  /* Destructive is outlined, so a delete never looks like the one primary. */
+  --btn-danger-edge: hsl(var(--destructive));
+  --btn-danger-bg: transparent;
+  --btn-danger-ink: hsl(var(--destructive));
+  --btn-danger-hover-bg: hsl(var(--destructive) / 0.1);
+
+  /* The sign-in button: the plain sm button's padding. */
+  --signin-px: 0.75rem;
+
+  /* Badge (`.sh-badge`): a 22px pill, 12px medium text. */
+  --badge-min-h: 22px;
+  --badge-gap: 0.25rem;
+  --badge-r: 9999px;
+  --badge-px: 0.5rem;
+  --badge-weight: 500;
+  --badge-fill-hover: hsl(var(--primary));
+  --badge-quiet-edge: hsl(var(--border));
+  --badge-quiet-bg: hsl(var(--sunken));
+  --badge-quiet-ink: hsl(var(--muted-foreground));
+  --badge-quiet-hover: hsl(var(--sunken));
+  --badge-danger-edge: hsl(var(--destructive) / 0.5);
+  --badge-danger-bg: transparent;
+  --badge-danger-ink: hsl(var(--destructive));
+  --badge-danger-hover: transparent;
+  --badge-outline-edge: hsl(var(--border-strong));
+
+  /* Text fields and the select trigger (`.sh-input`): a sunken well, ink text. */
+  --control-bg: hsl(var(--sunken));
+  --control-ink: hsl(var(--foreground));
+  --select-gap: 0.5rem;
+
+  /* Label (`.sh-field-label`): 13px on an 18px line, the page's ink. */
+  --label-fs: 0.8125rem;
+  --label-lh: 1.125rem;
+  --label-ink: hsl(var(--foreground));
+
+  /* Checkbox and switch: a sunken box or track on the control edge. */
+  --check-edge: hsl(var(--input));
+  --check-bg: hsl(var(--sunken));
+  --switch-bw: 1px;
+
+  /* Toggle: muted at rest, ink under the pointer, raised on a card when on. */
+  --toggle-gap: 0.375rem;
+  --toggle-ink: hsl(var(--muted-foreground));
+  --toggle-hover-bg: transparent;
+  --toggle-hover-ink: hsl(var(--foreground));
+  --toggle-outline-hover-bg: transparent;
+  --toggle-outline-hover-ink: hsl(var(--foreground));
+  --toggle-on-bg: hsl(var(--card));
+  --toggle-on-ink: hsl(var(--foreground));
+  --toggle-h-sm: 2rem;
+  --toggle-h-lg: 3rem;
+
+  /* Toggle group (`.sh-range`): items 8px shorter than a lone toggle, on a
+     track whose 3px padding and 1px edge make up the difference. */
+  --tg-gap: 2px;
+  --tg-item-h: 2rem;
+  --tg-item-h-sm: 26px;
+  --tg-item-px-sm: 0.5rem;
+  --tg-item-h-lg: 2.5rem;
+  --tg-item-r: 5px;
+
+  /* Tabs (`.sh-tabs` / `.sh-tab`): text tabs on a hairline, a 2px ink
+     underline under the active one, no fill. */
+  --tabs-list-h: auto;
+  --tabs-list-gap: 0.25rem;
+  --tabs-list-r: 0;
+  --tabs-list-bg: transparent;
+  --tabs-list-p: 0;
+  --tab-min-h: 2.5rem;
+  --tab-gap: 0.5rem;
+  --tab-r: 4px 4px 0 0;
+  --tab-bw: 2px;
+  --tab-edge: transparent;
+  --tab-active-edge: hsl(var(--foreground));
+  --tab-active-bg: transparent;
+  --tab-px: 0.875rem;
+  --tab-py: 0.625rem;
+  --tabs-content-mt: 1rem;
+}

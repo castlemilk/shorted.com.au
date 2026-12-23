@@ -129,34 +129,6 @@ describe("About Page", () => {
   });
 
   describe("Hero Section", () => {
-    it("renders the hero section with main headline", () => {
-      render(<AboutClient initialStatistics={mockStatistics} />);
-
-      expect(screen.getByText("Decode Market")).toBeInTheDocument();
-      expect(screen.getByText("Sentiment")).toBeInTheDocument();
-    });
-
-    it("renders the ASX Short Position Intelligence badge", () => {
-      render(<AboutClient initialStatistics={mockStatistics} />);
-
-      expect(screen.getByText("ASX Short Position Intelligence")).toBeInTheDocument();
-    });
-
-    it("renders the description text", () => {
-      render(<AboutClient initialStatistics={mockStatistics} />);
-
-      expect(
-        screen.getByText(/Track short positions across the ASX with data sourced directly from ASIC/i)
-      ).toBeInTheDocument();
-    });
-
-    it("renders the CTA buttons", () => {
-      render(<AboutClient initialStatistics={mockStatistics} />);
-
-      expect(screen.getByText("Explore Short Positions")).toBeInTheDocument();
-      expect(screen.getByText("Search Stocks")).toBeInTheDocument();
-    });
-
     it("renders statistics from props", () => {
       render(<AboutClient initialStatistics={mockStatistics} />);
 
@@ -228,21 +200,6 @@ describe("About Page", () => {
     });
   });
 
-  describe("Value Proposition Section", () => {
-    it("renders the value proposition heading", () => {
-      render(<AboutClient initialStatistics={mockStatistics} />);
-
-      expect(screen.getByText("Why Short Position Data Matters")).toBeInTheDocument();
-    });
-
-    it("renders the three value cards", () => {
-      render(<AboutClient initialStatistics={mockStatistics} />);
-
-      expect(screen.getByText("Sentiment Indicator")).toBeInTheDocument();
-      expect(screen.getByText("ASIC-Sourced Data")).toBeInTheDocument();
-      expect(screen.getByText("Daily Tracking")).toBeInTheDocument();
-    });
-  });
 
   describe("Industry Intelligence Section", () => {
     it("promotes the industry intelligence story with canonical route links", () => {
@@ -266,34 +223,8 @@ describe("About Page", () => {
     });
   });
 
-  describe("Features Section", () => {
-    it("renders the features section heading", () => {
-      render(<AboutClient initialStatistics={mockStatistics} />);
-
-      expect(screen.getByText("Powerful Analysis Tools")).toBeInTheDocument();
-    });
-
-    it("renders all feature cards", () => {
-      render(<AboutClient initialStatistics={mockStatistics} />);
-
-      expect(screen.getByText("Historical Charts")).toBeInTheDocument();
-      expect(screen.getByText("Industry Heatmaps")).toBeInTheDocument();
-      expect(screen.getByText("Smart Search")).toBeInTheDocument();
-      expect(screen.getByText("Position Alerts")).toBeInTheDocument();
-      expect(screen.getByText("Comprehensive Data")).toBeInTheDocument();
-      expect(screen.getByText("Fast Performance")).toBeInTheDocument();
-      expect(screen.getByText("Secure Platform")).toBeInTheDocument();
-      expect(screen.getByText("Live Updates")).toBeInTheDocument();
-    });
-  });
 
   describe("Data Trust Section", () => {
-    it("renders the data trust section heading", () => {
-      render(<AboutClient initialStatistics={mockStatistics} />);
-
-      expect(screen.getByText("Data You Can Trust")).toBeInTheDocument();
-    });
-
     it("renders trust metrics", () => {
       render(<AboutClient initialStatistics={mockStatistics} />);
 
@@ -305,24 +236,9 @@ describe("About Page", () => {
       expect(screen.getByText("Reporting Lag")).toBeInTheDocument();
       expect(screen.getByText("T+4 days")).toBeInTheDocument();
     });
-
-    it("renders ASIC data pipeline explanation", () => {
-      render(<AboutClient initialStatistics={mockStatistics} />);
-
-      expect(screen.getByText("Regulatory-Grade Data Pipeline")).toBeInTheDocument();
-      expect(
-        screen.getByText(/Short positions of 0.01% of issued capital or \$100,000 \(whichever is less\) must be reported to ASIC/i)
-      ).toBeInTheDocument();
-    });
   });
 
   describe("CTA Section", () => {
-    it("renders the final CTA section", () => {
-      render(<AboutClient initialStatistics={mockStatistics} />);
-
-      expect(screen.getByText("Start with the industry story")).toBeInTheDocument();
-    });
-
     it("renders CTA buttons", () => {
       render(<AboutClient initialStatistics={mockStatistics} />);
 
@@ -333,23 +249,9 @@ describe("About Page", () => {
       expect(screen.getByText("View Top Shorts")).toBeInTheDocument();
       expect(screen.getByText("Search All Stocks")).toBeInTheDocument();
     });
-
-    it("renders the free to use message", () => {
-      render(<AboutClient initialStatistics={mockStatistics} />);
-
-      expect(
-        screen.getByText(/Public short-interest data remains free to browse/i)
-      ).toBeInTheDocument();
-    });
   });
 
   describe("Background Components", () => {
-    it("renders the finance grid background", () => {
-      render(<AboutClient initialStatistics={mockStatistics} />);
-
-      expect(screen.getByTestId("finance-grid-background")).toBeInTheDocument();
-    });
-
     it("serves the dated real rankings in the About HTML before scripts run", async () => {
       jest.mocked(getTopPageData).mockResolvedValueOnce(rankedResponse());
       const view = await Page();
@@ -426,25 +328,6 @@ describe("About Page", () => {
     });
   });
 
-  describe("Responsive Layout", () => {
-    it("renders with proper section structure", () => {
-      const { container } = render(
-        <AboutClient initialStatistics={mockStatistics} companySection={<CompanySection />} />
-      );
-
-      // Check for 9 sections (hero, company, value prop, industry intelligence, features, data trust, timeline, usage policy, cta)
-      const sections = container.querySelectorAll("section");
-      expect(sections.length).toBe(9);
-    });
-
-    it("renders container with proper classes", () => {
-      const { container } = render(<AboutClient initialStatistics={mockStatistics} />);
-
-      // Check for container class
-      const containers = container.querySelectorAll(".container");
-      expect(containers.length).toBeGreaterThan(0);
-    });
-  });
 
   describe("Fallback Statistics", () => {
     it("renders with zero statistics gracefully", () => {

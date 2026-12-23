@@ -791,6 +791,24 @@ public `MarketService.ListMarketMoves`.
   `market-moves:stock:<CODE>`); the API needs `REVALIDATION_URL` and
   `REVALIDATION_SECRET` or the pages wait out their ISR windows.
 
+### UI uplift (flag `web-ui-uplift`)
+
+A new look for the whole web app behind ONE Flaggr flag, decided per visitor in
+`web/src/middleware.ts`; the head script sets `<html data-ui="uplift">` and the
+same ISR HTML renders either look. **Off must be today's site exactly**: style
+the uplift with its tokens and `uplift:` / `uplift-dark:` variants (or a CSS
+variable with classic's value as fallback, but only for a property the
+component already set), never change, remove or reorder a classic class, prop
+or line; `node web/scripts/ui-uplift-strip-check.mjs` lists what to review per
+file. A property today's component never set goes in the uplift alone, at zero
+specificity (`[:where([data-ui=uplift]_&)]:gap-[...]`): classes that skip
+`cn()` (a raw `buttonVariants()` call, a Radix Slot `asChild` child) are
+decided by stylesheet order, so a plain `gap-[var(--x,normal)]` beat callers'
+`gap-2` in classic with every test and the strip check green. Prove classic
+against an untouched `main` (computed styles and responses), not the strip
+check alone. Pages still read no cookies. Design system and the six ways:
+**`docs/feature/ui-uplift/design.md`**; operations: `docs/feature/ui-uplift/README.md`.
+
 ## Known Issues & Gotchas
 
 ### SSR Issues with @connectrpc/connect Imports (CRITICAL)

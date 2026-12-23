@@ -60,7 +60,7 @@ function StatusBadge({ status }: { status: MarketMovesToken["status"] }) {
     return (
       <Badge
         variant="secondary"
-        className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400"
+        className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400 uplift:bg-gain/10 uplift:text-gain"
       >
         active
       </Badge>
@@ -145,7 +145,7 @@ export function MarketMovesTokensClient({
       {revealed ? (
         <section
           aria-labelledby="new-token-heading"
-          className="space-y-3 rounded-lg border border-amber-500/50 bg-amber-50 p-4 dark:bg-amber-950/20"
+          className="space-y-3 rounded-lg border border-amber-500/50 bg-amber-50 p-4 dark:bg-amber-950/20 uplift:border-warn/50 uplift:bg-warn/10"
         >
           <h3 id="new-token-heading" className="flex items-center gap-2 font-semibold">
             <KeyRound className="h-4 w-4" aria-hidden />

@@ -369,7 +369,7 @@ export function PricingContent() {
             <ul className="space-y-2.5 text-sm">
               {freeFeatures.map((f) => (
                 <li key={f} className="flex items-start gap-2">
-                  <Check className="mt-0.5 h-4 w-4 text-lime-700 dark:text-lime-300 shrink-0" />
+                  <Check className="mt-0.5 h-4 w-4 text-lime-700 dark:text-lime-300 shrink-0 uplift:text-gain" />
                   <span>{f}</span>
                 </li>
               ))}
@@ -438,7 +438,7 @@ export function PricingContent() {
             <ul className="space-y-2.5 text-sm">
               {premiumFeatures.map((f) => (
                 <li key={f} className="flex items-start gap-2">
-                  <Check className="mt-0.5 h-4 w-4 text-lime-700 dark:text-lime-300 shrink-0" />
+                  <Check className="mt-0.5 h-4 w-4 text-lime-700 dark:text-lime-300 shrink-0 uplift:text-gain" />
                   <span>{f}</span>
                 </li>
               ))}

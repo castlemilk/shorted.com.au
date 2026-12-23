@@ -102,7 +102,7 @@ export function MoversTable({ movers, type }: MoversTableProps) {
                   </div>
                   {isUnusual && (
                     <div
-                      className="mt-0.5 text-[11px] font-medium tabular-nums text-amber-600 dark:text-amber-400"
+                      className="mt-0.5 text-[11px] font-medium tabular-nums text-amber-600 dark:text-amber-400 uplift:text-warn"
                       title="Standard deviations vs this stock's own 13-week change history"
                     >
                       {Math.abs(zScore).toFixed(1)}σ vs 13-wk norm — unusual move
@@ -136,8 +136,8 @@ export function MoversTable({ movers, type }: MoversTableProps) {
                   className={cn(
                     "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums",
                     isRisers
-                      ? "bg-red-500/10 text-red-500"
-                      : "bg-green-500/10 text-green-600",
+                      ? "bg-red-500/10 text-red-500 uplift:bg-loss/10 uplift:text-loss"
+                      : "bg-green-500/10 text-green-600 uplift:bg-gain/10 uplift:text-gain",
                   )}
                 >
                   <Icon className="h-3 w-3" />

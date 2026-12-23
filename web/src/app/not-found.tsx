@@ -8,14 +8,14 @@ export default function NotFound() {
       <div className="max-w-md text-center">
         <div className="mb-6 flex justify-center">
           <div className="relative select-none">
-            <span className="text-8xl font-black tracking-tighter font-mono text-primary text-glow">
+            <span className="text-8xl font-black tracking-tighter font-mono text-primary text-glow uplift:font-display uplift:font-semibold">
               404
             </span>
-            <span className="absolute -right-3 top-1 inline-block h-8 w-[3px] bg-primary animate-pulse" />
+            <span className="absolute -right-3 top-1 inline-block h-8 w-[3px] bg-primary animate-pulse uplift:hidden" />
           </div>
         </div>
 
-        <h2 className="mb-2 text-2xl font-bold">Page Not Found</h2>
+        <h2 className="mb-2 text-2xl font-bold uplift:font-display uplift:font-semibold">Page Not Found</h2>
         <p className="mb-8 text-muted-foreground">
           The page you&apos;re looking for doesn&apos;t exist or has been moved.
         </p>

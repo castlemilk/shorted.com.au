@@ -1,14 +1,11 @@
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import { preload } from "react-dom";
-import { listEditorialTakes } from "~/app/actions/getEditorialTake";
-import { TakeCardGrid } from "../take-card-grid";
 import { FeaturedStory } from "../masthead/featured-story";
 import { LeadStory } from "../masthead/lead-story";
 import { FEATURED } from "../masthead/featured";
 import type { TakeLike } from "../masthead/shared";
 
-jest.mock("~/app/actions/getEditorialTake", () => ({ listEditorialTakes: jest.fn() }));
 jest.mock("react-dom", () => ({ ...jest.requireActual("react-dom"), preload: jest.fn() }));
 jest.mock("next/link", () => ({
   __esModule: true,
@@ -33,39 +30,6 @@ const makeTake = (slug: string, stockCode = ""): TakeLike => ({
 
 describe("Shorted editorial thumbnails", () => {
   beforeEach(() => jest.clearAllMocks());
-
-  it("keeps the newest take per ticker, excludes the current article, and retains separate market stories", async () => {
-    (listEditorialTakes as jest.Mock).mockResolvedValue({
-      takes: [
-        makeTake("bhp-new", "BHP"),
-        makeTake("bhp-old", "bhp"),
-        makeTake("current", "CSL"),
-        makeTake("market-a"),
-        makeTake("market-b"),
-        makeTake("rio", "RIO"),
-      ],
-    });
-    const { container } = render(await TakeCardGrid({ limit: 4, excludeSlug: "current" }));
-    expect(listEditorialTakes).toHaveBeenCalledWith(16, 0, "");
-    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
-      "/news/bhp-new", "/news/market-a", "/news/market-b", "/news/rio",
-    ]);
-    expect(screen.queryByText("Story bhp-old")).not.toBeInTheDocument();
-    expect(screen.queryByText("Story current")).not.toBeInTheDocument();
-    const images = [...container.querySelectorAll("img")];
-    expect(images.map((image) => image.getAttribute("loading"))).toEqual(["eager", "eager", "eager", "lazy"]);
-    for (const image of images) expect(image).toHaveAttribute("alt", "");
-    const firstLink = screen.getAllByRole("link")[0]!;
-    expect(firstLink).toHaveAccessibleName(/Story bhp-new/);
-    // Stock metadata remains readable within the card rather than disappearing
-    // with the removed image overlay.
-    expect(firstLink).toHaveTextContent("$BHP");
-  });
-
-  it("renders no empty card section when the editorial service is unavailable", async () => {
-    (listEditorialTakes as jest.Mock).mockRejectedValue(new Error("unavailable"));
-    expect(await TakeCardGrid({})).toBeNull();
-  });
 
   it("preserves the feature link and responsive image optimizer/preload path", () => {
     const item = {

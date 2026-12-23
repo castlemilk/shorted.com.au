@@ -1,8 +1,16 @@
-import { IBM_Plex_Mono } from "next/font/google";
+import { IBM_Plex_Mono, Inter, Space_Grotesk } from "next/font/google";
 import localFont from "next/font/local";
 import "~/styles/globals.css";
+// The UI uplift's component variables, after globals.css (GATE.md 3.3). Every
+// rule in them is scoped under [data-ui="uplift"] or holds classic's value.
+import "~/styles/uplift/controls.css";
+import "~/styles/uplift/surfaces.css";
+import "~/styles/uplift/chrome.css";
+import "~/styles/uplift/charts.css";
+import "~/styles/uplift/home.css";
 import { criticalCSS } from "~/styles/critical-css";
 import { discordActivityHeadScript } from "~/config/discord-activity.mjs";
+import { uiVariantHeadScript } from "~/config/ui-variant.mjs";
 
 import { cn } from "../@/lib/utils";
 import { type Viewport } from "next";
@@ -27,6 +35,7 @@ import { CloudflareWebAnalytics } from "~/@/components/cloudflare-web-analytics"
 import { FlaggrAnalytics } from "~/@/components/flaggr-analytics";
 import { CloudflareJsDetections } from "~/@/components/cloudflare-js-detections";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { UiVariantAttribute } from "~/@/components/ui-variant-attribute";
 
 // Client-only islands, each loaded through its "use client" loader (ssr: false),
 // because a server component may not call next/dynamic with ssr: false. The
@@ -67,10 +76,36 @@ const fontSerif = localFont({
   adjustFontFallback: false,
 });
 
-// Space Grotesk (display headings) was removed 2026-07: zero usages of the
-// `font-display` class or `--font-display` var anywhere in src, yet its files
-// were preloaded on every route. globals.css still defines --font-display
-// with a system-ui fallback chain if a design ever wants it back.
+// The UI uplift's two faces (config/ui-variant.mjs). Only the uplift reads them:
+// globals.css maps --font-sans, --font-display and --font-serif onto these
+// variables under [data-ui="uplift"]. Not preloaded, so classic's critical path
+// stays exactly as it was (IBM Plex Mono is still the only preload); swap
+// covers the uplift's first paint.
+const fontInter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+  preload: false,
+});
+
+const fontSpaceGrotesk = Space_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-space-grotesk",
+  display: "swap",
+  preload: false,
+});
+
+// Classic does not use Space Grotesk: its preload was removed 2026-07 (no
+// classic surface set `font-display`), and classic's --font-display keeps its
+// system-ui chain. The uplift's copy above is loaded on demand, never preloaded.
+
+// The two faces' variables, under the attribute, in the inline critical style
+// rather than as next/font classes on <html>: classic's <html> keeps exactly
+// its two classes, and the uplift's stacks (`var(--font-inter, "Inter")`) find
+// the generated family names from the first paint.
+const upliftFontVariables =
+  `:root[data-ui="uplift"]{--font-inter:${fontInter.style.fontFamily};` +
+  `--font-space-grotesk:${fontSpaceGrotesk.style.fontFamily}}`;
 
 export const metadata = {
   metadataBase: new URL(siteConfig.url),
@@ -196,9 +231,18 @@ export default function RootLayout({
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: discordActivityHeadScript() }}
         />
+        {/* The UI uplift (config/ui-variant.mjs): copies the shorted-ui cookie onto
+            <html data-ui="uplift"> before the first paint, so the shared ISR HTML
+            renders in either look. Static and inline for the same reasons as the
+            Discord script, and second to it. The attribute is added before
+            hydration, hence the warning suppression on <html>. */}
+        <script
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: uiVariantHeadScript() }}
+        />
         <FlaggrAnalytics />
         {/* Inline critical CSS to prevent render-blocking */}
-        <style dangerouslySetInnerHTML={{ __html: criticalCSS }} />
+        <style dangerouslySetInnerHTML={{ __html: criticalCSS + upliftFontVariables }} />
         {/* Pre-paint session sniff: mark html.anon when no next-auth cookie is
             present so critical CSS can reserve space for client-gated
             signed-out UI (login banner) without layout shift. Synchronous and
@@ -276,6 +320,10 @@ export default function RootLayout({
         />
       </head>
       <body className={cn("min-h-screen bg-background font-sans antialiased")}>
+        {/* Holds the uplift's attribute on <html> through a client re-render. A
+            wrapper, not a sibling, so <body> keeps today's children and every
+            useId below them keeps today's value. */}
+        <UiVariantAttribute>
         <NextAuthProvider>
           <ThemeProvider
             attribute="class"
@@ -303,6 +351,7 @@ export default function RootLayout({
             </div>
           </ThemeProvider>
         </NextAuthProvider>
+        </UiVariantAttribute>
         {process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID && (
           // Suspense: useSearchParams inside requires a boundary in a layout.
           <Suspense fallback={null}>

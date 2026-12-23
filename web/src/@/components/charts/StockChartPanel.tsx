@@ -4,6 +4,8 @@ import React, { useMemo } from "react";
 import { SquareFunction } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { formatSigned } from "@/lib/format-figures";
+import { useUiVariant } from "@/hooks/use-ui-variant";
 import { EmbedDialog } from "~/@/components/ui/embed-dialog";
 import { StockChart } from "./StockChart";
 import { useStockChartData } from "./use-stock-chart-data";
@@ -72,15 +74,41 @@ const SEG_GROUP =
 // (and, like the segmented buttons, draw their focus ring inside: the row clips).
 const TOGGLE =
   "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors max-xl:focus-visible:-outline-offset-2 xl:h-auto";
+const TOGGLE_ON = "bg-muted text-foreground";
+const TOGGLE_OFF = "text-muted-foreground hover:text-foreground hover:bg-muted/50";
+
+// The UI uplift's controls (this panel renders only in the browser, so it picks
+// its classes from the page's look). The segmented control is the design's
+// toolbar segment: a sunken track with the options in it; from `xl` a bordered
+// track 32px tall (1 + 2 + 26 + 2 + 1), the row the skeleton holds.
+const UPLIFT_SEG_GROUP =
+  "flex h-10 items-center overflow-hidden rounded-md bg-sunken ring-1 ring-inset ring-border xl:h-auto xl:gap-0.5 xl:self-center xl:overflow-visible xl:border xl:border-border xl:p-0.5 xl:ring-0";
+// The toggles are the design's tool button: a bordered raised button, coral
+// edged while on; from `xl` the 32px row. Type stays 12px and medium in every
+// state: the one row from `xl` is measured to the pixel (see AREAS), and a
+// label that turned bold when chosen would nudge its neighbours.
+const UPLIFT_TOGGLE =
+  "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors duration-fast ease-out max-xl:focus-visible:-outline-offset-2 xl:h-8";
+const UPLIFT_TOGGLE_ON = "border-primary bg-card text-foreground ring-1 ring-inset ring-primary";
+const UPLIFT_TOGGLE_OFF = "border-border bg-card text-foreground hover:border-border-strong";
 
 function SegButton({
   active,
   onClick,
+  uplift = false,
+  tone = "view",
   className,
   children,
 }: {
   active: boolean;
   onClick: () => void;
+  /** The UI uplift's look. */
+  uplift?: boolean;
+  /**
+   * In the uplift, "view" is the coral-filled segment; "range" is the period
+   * picker, mono, with the raised surface under the chosen period.
+   */
+  tone?: "view" | "range";
   className?: string;
   children: React.ReactNode;
 }) {
@@ -90,10 +118,23 @@ function SegButton({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "min-h-10 whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium transition-colors max-xl:focus-visible:-outline-offset-2 xl:min-h-0",
-        active
-          ? "bg-primary text-primary-foreground"
-          : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
+        uplift
+          ? cn(
+              "min-h-10 whitespace-nowrap rounded-[5px] px-2.5 font-medium transition-colors duration-fast ease-out max-xl:focus-visible:-outline-offset-2 xl:h-[26px] xl:min-h-0",
+              tone === "range" ? "px-2 font-mono tabular-nums" : null,
+              "text-xs",
+              active
+                ? tone === "range"
+                  ? "bg-card text-foreground ring-1 ring-border"
+                  : "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )
+          : cn(
+              "min-h-10 whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium transition-colors max-xl:focus-visible:-outline-offset-2 xl:min-h-0",
+              active
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
+            ),
         className,
       )}
     >
@@ -153,6 +194,12 @@ export function StockChartPanel({
   const shown = resolveChartView(view, { price, short });
   const access = useIndicatorAccess("session");
   const pathname = usePathname();
+  const uplift = useUiVariant() === "uplift";
+  const segGroup = uplift ? UPLIFT_SEG_GROUP : SEG_GROUP;
+  const toggle = (on: boolean) =>
+    uplift
+      ? cn(UPLIFT_TOGGLE, on ? UPLIFT_TOGGLE_ON : UPLIFT_TOGGLE_OFF)
+      : cn(TOGGLE, on ? TOGGLE_ON : TOGGLE_OFF);
   const visible = useMemo(
     () => visibleIndicators(chosen, { view: shown, access }),
     [chosen, shown, access],
@@ -256,7 +303,7 @@ export function StockChartPanel({
           spans the width, so every button stays reachable without the card
           clipping any of them. */}
       <div
-        className={cn(SEG_GROUP, "[grid-area:view] justify-self-start")}
+        className={cn(segGroup, "[grid-area:view] justify-self-start")}
         role="group"
         aria-label="Chart view"
       >
@@ -265,6 +312,7 @@ export function StockChartPanel({
             key={v.id}
             active={view === v.id}
             onClick={() => setPrefs({ view: v.id })}
+            uplift={uplift}
           >
             <span className="hidden sm:inline">{v.label}</span>
             <span className="sm:hidden">{v.shortLabel}</span>
@@ -287,11 +335,21 @@ export function StockChartPanel({
       <div className="[grid-area:toggles] -mx-0.5 flex h-9 min-w-0 flex-nowrap items-center gap-2 overflow-x-auto px-0.5 [scrollbar-width:none] xl:h-8 xl:[&>:first-child]:ml-auto [&::-webkit-scrollbar]:hidden">
         {view === "combined" && correlation != null && (
           <span
-            className="shrink-0 whitespace-nowrap rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
+            className={
+              uplift
+                ? "inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-md bg-sunken px-2.5 font-mono text-xs tabular-nums text-muted-foreground xl:h-8"
+                : "shrink-0 whitespace-nowrap rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
+            }
             title="Pearson correlation between price and short interest over the selected period"
           >
-            corr {correlation >= 0 ? "+" : ""}
-            {correlation.toFixed(2)}
+            {uplift ? (
+              <>corr {formatSigned(correlation, 2)}</>
+            ) : (
+              <>
+                corr {correlation >= 0 ? "+" : ""}
+                {correlation.toFixed(2)}
+              </>
+            )}
           </span>
         )}
         <button
@@ -300,12 +358,7 @@ export function StockChartPanel({
           aria-expanded={menu.open}
           aria-controls={menu.open ? menu.id : undefined}
           onClick={menu.toggle}
-          className={cn(
-            TOGGLE,
-            menu.open || shownCount > 0
-              ? "bg-muted text-foreground"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
-          )}
+          className={toggle(menu.open || shownCount > 0)}
         >
           <SquareFunction aria-hidden className="h-4 w-4 sm:hidden" />
           <span className="max-sm:sr-only">Indicators</span>
@@ -313,7 +366,11 @@ export function StockChartPanel({
             <>
               <span
                 aria-hidden
-                className="rounded bg-primary/15 px-1 text-[10px] tabular-nums"
+                className={
+                  uplift
+                    ? "inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-primary px-[5px] font-mono text-[11px] font-semibold tabular-nums text-primary-foreground"
+                    : "rounded bg-primary/15 px-1 text-[10px] tabular-nums"
+                }
               >
                 {shownCount}
               </span>
@@ -327,29 +384,33 @@ export function StockChartPanel({
             onClick={() => setPrefs({ showDivergence: !showDivergence })}
             aria-pressed={showDivergence}
             title="Shade spans where short interest and price trend the same way: shorts building into a rally, or covering into a slide"
-            className={cn(
-              TOGGLE,
-              showDivergence
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
-            )}
+            className={toggle(showDivergence)}
           >
-            <span
-              className="h-2 w-2 rounded-full"
-              style={{
-                background: showDivergence
-                  ? "linear-gradient(90deg,#ef4444 50%,#22c55e 50%)"
-                  : "transparent",
-                border: "1px solid #94a3b8",
-              }}
-            />
+            {uplift ? (
+              // The two tones the chart shades divergence in: building (coral)
+              // and covering (lime), the series colours, never gain and loss.
+              <span
+                aria-hidden="true"
+                className="h-2.5 w-2.5 rounded-full bg-gradient-to-r from-chart-1 from-50% to-chart-4 to-50%"
+              />
+            ) : (
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{
+                  background: showDivergence
+                    ? "linear-gradient(90deg,#ef4444 50%,#22c55e 50%)"
+                    : "transparent",
+                  border: "1px solid #94a3b8",
+                }}
+              />
+            )}
             Divergence
           </button>
         )}
       </div>
 
       <div
-        className={cn(SEG_GROUP, "[grid-area:period]")}
+        className={cn(segGroup, "[grid-area:period]")}
         role="group"
         aria-label="Period"
       >
@@ -358,7 +419,9 @@ export function StockChartPanel({
             key={p}
             active={period === p}
             onClick={() => setPrefs({ period: p })}
-            className="flex-1 xl:flex-none"
+            uplift={uplift}
+            tone="range"
+            className={uplift ? "flex-1 xl:min-w-9 xl:flex-none" : "flex-1 xl:flex-none"}
           >
             <span className="uppercase">{p}</span>
           </SegButton>
@@ -376,17 +439,31 @@ export function StockChartPanel({
       {showLegend && (
         <div className="-mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground [grid-area:legend]">
           <span className="inline-flex items-center gap-1.5">
-            <span
-              className="h-2.5 w-2.5 rounded-sm"
-              style={{ background: "#ef444433", border: "1px solid #ef4444" }}
-            />
+            {uplift ? (
+              <span
+                aria-hidden="true"
+                className="h-2.5 w-2.5 rounded-sm border border-chart-1 bg-chart-1/20"
+              />
+            ) : (
+              <span
+                className="h-2.5 w-2.5 rounded-sm"
+                style={{ background: "#ef444433", border: "1px solid #ef4444" }}
+              />
+            )}
             Shorts building into price strength
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span
-              className="h-2.5 w-2.5 rounded-sm"
-              style={{ background: "#22c55e33", border: "1px solid #22c55e" }}
-            />
+            {uplift ? (
+              <span
+                aria-hidden="true"
+                className="h-2.5 w-2.5 rounded-sm border border-chart-4 bg-chart-4/20"
+              />
+            ) : (
+              <span
+                className="h-2.5 w-2.5 rounded-sm"
+                style={{ background: "#22c55e33", border: "1px solid #22c55e" }}
+              />
+            )}
             Shorts covering into price weakness
           </span>
         </div>
@@ -418,7 +495,7 @@ export function StockChartPanel({
           />
         )}
         {isError ? (
-          <div className="flex h-full items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
+          <div className="flex h-full items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground uplift:rounded-xl">
             Unable to load chart data. Please try again later.
           </div>
         ) : hasData ? (

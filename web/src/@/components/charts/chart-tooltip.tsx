@@ -318,12 +318,13 @@ export function TooltipContent({
                 }}
               />
               <span style={{ opacity: 0.8 }}>{e.series.label}</span>
-              <span style={{ marginLeft: "auto", fontVariantNumeric: "tabular-nums" }}>
+              <span className="uplift:font-mono" style={{ marginLeft: "auto", fontVariantNumeric: "tabular-nums" }}>
                 {fmt(e)}
               </span>
             </div>
             {hasOHLC && (
               <div
+                className="uplift:font-mono"
                 style={{
                   display: "grid",
                   gridTemplateColumns: "1fr 1fr",
@@ -362,7 +363,7 @@ export function TooltipContent({
             }}
           />
           <span style={{ opacity: 0.8 }}>Volume</span>
-          <span style={{ marginLeft: "auto", fontVariantNumeric: "tabular-nums" }}>
+          <span className="uplift:font-mono" style={{ marginLeft: "auto", fontVariantNumeric: "tabular-nums" }}>
             {volume.value ?? "n/a"}
             {volume.dateNote ? ` · ${volume.dateNote}` : ""}
           </span>

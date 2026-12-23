@@ -1,4 +1,5 @@
 import { cn } from "~/@/lib/utils";
+import { directionOf } from "~/@/lib/format-figures";
 
 /**
  * Pure inline-SVG sparkline for ~13 weekly short-interest points.
@@ -6,6 +7,11 @@ import { cn } from "~/@/lib/utils";
  * Server-renderable (no "use client"). Stroke colour follows the page's
  * red-equals-risk convention: rising short interest is red, falling is
  * green, flat is muted. Renders nothing for fewer than 3 points.
+ *
+ * The UI uplift colours by the direction rule through its tokens (rising short
+ * interest reads loss, falling gain) and decides the direction at the two
+ * decimals the label prints, so a change shown as no change is never painted
+ * as one. It switches with CSS: both classes ride on the server's markup.
  */
 
 export interface SparklineGeometry {
@@ -82,6 +88,18 @@ const DIRECTION_CLASS: Record<SparklineGeometry["direction"], string> = {
   flat: "text-muted-foreground",
 };
 
+const UPLIFT_DIRECTION_CLASS: Record<SparklineGeometry["direction"], string> = {
+  up: "uplift:text-loss",
+  down: "uplift:text-gain",
+  flat: "uplift:text-muted-foreground",
+};
+
+/** The uplift's direction: first to last finite point, at two decimals. */
+function upliftDirection(data: number[]): SparklineGeometry["direction"] {
+  const values = data.filter((v) => Number.isFinite(v));
+  return directionOf(values[values.length - 1]! - values[0]!, 2);
+}
+
 export function Sparkline({
   data,
   width = 90,
@@ -105,7 +123,12 @@ export function Sparkline({
       viewBox={`0 0 ${width} ${height}`}
       role="img"
       aria-label={ariaLabel}
-      className={cn("shrink-0", DIRECTION_CLASS[geometry.direction], className)}
+      className={cn(
+        "shrink-0",
+        DIRECTION_CLASS[geometry.direction],
+        UPLIFT_DIRECTION_CLASS[upliftDirection(data)],
+        className,
+      )}
     >
       <polyline
         points={geometry.points}

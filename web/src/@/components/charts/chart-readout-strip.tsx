@@ -3,12 +3,15 @@ import {
   READOUT_LINE_H,
   READOUT_OHLC_MIN_WIDTH,
   READOUT_ONE_ROW_MIN_WIDTH,
+  readoutSentiment,
   type ReadoutDelta,
   type ReadoutEntry,
   type ReadoutModel,
+  type ReadoutSentiment,
   type ReadoutVolume,
 } from "./chart-readout";
 import { chartTheme } from "./chart-theme";
+import { useUiVariant } from "@/hooks/use-ui-variant";
 
 // Market direction and nothing else (DESIGN.md, the Semantic Quarantine Rule):
 // the two hexes the floating measure card has always used.
@@ -43,7 +46,20 @@ const POINTS_GLYPH: Record<ReadoutDelta["tone"], string> = {
   flat: "\u2013",
 };
 
+/**
+ * The UI uplift's direction rule: green and red mean direction. A price rising
+ * reads gain, short interest rising reads loss (`readoutSentiment`), and a
+ * change that rounds to nothing takes the text colour.
+ */
+const SENTIMENT_CLASS: Record<ReadoutSentiment, string> = {
+  gain: "text-gain",
+  loss: "text-loss",
+  flat: "text-foreground",
+};
+
 function Change({ change }: { change: ReadoutDelta }) {
+  const uplift = useUiVariant() === "uplift";
+  if (uplift) return <UpliftChange change={change} />;
   const color = directionColor(change);
   // A change that is not market direction (percentage points) takes no colour,
   // so a glyph says which way it went, then a space and the signed value, as the
@@ -59,6 +75,25 @@ function Change({ change }: { change: ReadoutDelta }) {
         </>
       )}
       <span style={color ? { color } : undefined}>{change.text}</span>
+    </span>
+  );
+}
+
+/**
+ * The uplift's change: the same glyph and text, coloured by what the move means
+ * to a reader, percentage points included.
+ */
+function UpliftChange({ change }: { change: ReadoutDelta }) {
+  const sentiment = readoutSentiment(change);
+  const glyph = change.colored ? "" : POINTS_GLYPH[change.tone];
+  return (
+    <span data-readout-change data-sentiment={sentiment} className={SENTIMENT_CLASS[sentiment]}>
+      {glyph && (
+        <>
+          <span aria-hidden="true">{glyph}</span>{" "}
+        </>
+      )}
+      <span>{change.text}</span>
     </span>
   );
 }
@@ -103,7 +138,7 @@ function EntryView({
       {!measuring && (
         <span
           data-readout-value
-          className="shrink-0 text-foreground"
+          className="shrink-0 text-foreground uplift:font-medium"
           style={roomy ? { minWidth: `${valueMinCh}ch` } : undefined}
         >
           {entry.value ?? NOT_AVAILABLE}

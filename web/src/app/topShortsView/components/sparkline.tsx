@@ -10,6 +10,7 @@ import {
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { ParentSize } from "@/components/charts/parent-size";
 import { Skeleton } from "~/@/components/ui/skeleton";
+import { useUiVariant } from "~/@/hooks/use-ui-variant";
 import { useTooltip, useTooltipInPortal } from "@visx/tooltip";
 import { localPoint } from "@visx/event";
 import { scaleTime, scaleLinear } from "@visx/scale";
@@ -45,6 +46,10 @@ interface SparklineProps {
 const strokeColor = "var(--line-stroke)";
 const redColor = `var(--red)`;
 const greenColor = `var(--green)`;
+// The UI uplift draws short interest as the coral series. The high and the low
+// are levels, not moves, so their markers are neutral rings (the design's
+// sparkline markers), never green and red.
+const upliftStrokeColor = "hsl(var(--chart-1))";
 
 // Bisector for finding nearest data point
 const bisectorFn = bisector<TimeSeriesPointData, Date>(
@@ -71,6 +76,8 @@ const Chart = ({ width, height, data }: SparklineProps) => {
     showTooltip,
     hideTooltip,
   } = useTooltip<TimeSeriesPointData>();
+  const uplift = useUiVariant() === "uplift";
+  const lineColor = uplift ? upliftStrokeColor : strokeColor;
 
   const { containerRef: portalRef, TooltipInPortal } = useTooltipInPortal({
     detectBounds: true,
@@ -147,31 +154,53 @@ const Chart = ({ width, height, data }: SparklineProps) => {
           data={points}
           x={(d) => xScale(accessors.xAccessor(d))}
           y={(d) => yScale(accessors.yAccessor(d))}
-          stroke={strokeColor}
+          stroke={lineColor}
           strokeWidth={1.5}
         />
         
         {/* Min point marker */}
-        {data.min && (
-          <circle
-            cx={xScale(accessors.xAccessor(data.min))}
-            cy={yScale(accessors.yAccessor(data.min))}
-            r={4}
-            fill={greenColor}
-            stroke={greenColor}
-          />
-        )}
+        {data.min &&
+          (uplift ? (
+            <circle
+              cx={xScale(accessors.xAccessor(data.min))}
+              cy={yScale(accessors.yAccessor(data.min))}
+              r={3}
+              className="fill-card stroke-muted-foreground"
+              strokeWidth={1.25}
+            >
+              <title>Low</title>
+            </circle>
+          ) : (
+            <circle
+              cx={xScale(accessors.xAccessor(data.min))}
+              cy={yScale(accessors.yAccessor(data.min))}
+              r={4}
+              fill={greenColor}
+              stroke={greenColor}
+            />
+          ))}
         
         {/* Max point marker */}
-        {data.max && (
-          <circle
-            cx={xScale(accessors.xAccessor(data.max))}
-            cy={yScale(accessors.yAccessor(data.max))}
-            r={4}
-            fill={redColor}
-            stroke={redColor}
-          />
-        )}
+        {data.max &&
+          (uplift ? (
+            <circle
+              cx={xScale(accessors.xAccessor(data.max))}
+              cy={yScale(accessors.yAccessor(data.max))}
+              r={3}
+              className="fill-card stroke-muted-foreground"
+              strokeWidth={1.25}
+            >
+              <title>High</title>
+            </circle>
+          ) : (
+            <circle
+              cx={xScale(accessors.xAccessor(data.max))}
+              cy={yScale(accessors.yAccessor(data.max))}
+              r={4}
+              fill={redColor}
+              stroke={redColor}
+            />
+          ))}
         
         {/* Hover indicator */}
         {tooltipOpen && tooltipData && (
@@ -190,7 +219,7 @@ const Chart = ({ width, height, data }: SparklineProps) => {
               cx={tooltipLeft ?? 0}
               cy={tooltipTop ?? 0}
               r={5}
-              fill={strokeColor}
+              fill={lineColor}
               stroke="hsl(var(--background))"
               strokeWidth={2}
               pointerEvents="none"
@@ -212,6 +241,16 @@ const Chart = ({ width, height, data }: SparklineProps) => {
             zIndex: 10000,
           }}
         >
+          {uplift ? (
+            <div className="rounded-md border border-border-strong bg-popover px-3 py-2 font-mono tabular-nums text-popover-foreground shadow-pop">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                {formatDate(accessors.xAccessor(tooltipData))}
+              </div>
+              <div className="mt-0.5 text-sm font-semibold text-foreground">
+                {`${accessors.yAccessor(tooltipData).toFixed(2)}%`}
+              </div>
+            </div>
+          ) : (
           <div style={{ 
             background: "hsl(var(--popover))",
             padding: "8px 12px",
@@ -226,6 +265,7 @@ const Chart = ({ width, height, data }: SparklineProps) => {
               {`${accessors.yAccessor(tooltipData).toFixed(2)}%`}
             </div>
           </div>
+          )}
         </TooltipInPortal>
       )}
     </div>

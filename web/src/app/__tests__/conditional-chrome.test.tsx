@@ -31,6 +31,17 @@ jest.mock("~/@/components/ui/site-footer", () => ({
   ),
 }));
 
+// The uplift's chrome is mounted beside today's (chrome/look-only); a classic
+// page (no `data-ui="uplift"` on <html>) never renders it in the browser.
+jest.mock("~/@/components/chrome/uplift/site-header", () => ({
+  __esModule: true,
+  default: () => <header data-testid="uplift-header" />,
+}));
+jest.mock("~/@/components/chrome/uplift/site-footer", () => ({
+  __esModule: true,
+  default: () => <footer data-testid="uplift-footer" />,
+}));
+
 import { ConditionalHeader } from "../conditional-header";
 import { ConditionalFooter } from "../conditional-footer";
 import { EnvironmentBanner } from "~/@/components/ui/environment-banner";
@@ -132,4 +143,16 @@ describe("environment banner on chrome-less routes", () => {
       expect(bannerOn(path)).toBe(false);
     },
   );
+});
+
+// Today's site never runs the uplift's chrome in the browser: its wrapper stays
+// an empty, unhydrated shell (the server's HTML for it is left alone, hidden by CSS).
+it("never renders the uplift's header or footer on a classic page", () => {
+  mockPathname.value = "/top";
+  const header = render(<ConditionalHeader />);
+  const footer = render(<ConditionalFooter copyrightYear={2026} />);
+  expect(header.getByTestId("site-header")).toBeInTheDocument();
+  expect(header.queryByTestId("uplift-header")).toBeNull();
+  expect(footer.queryByTestId("uplift-footer")).toBeNull();
+  expect(header.container.querySelector(".ui-uplift-only")).toBeEmptyDOMElement();
 });

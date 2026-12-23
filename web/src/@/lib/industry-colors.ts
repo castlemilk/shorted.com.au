@@ -23,15 +23,15 @@ export type IndustryBadgeColor = {
 };
 
 const AMBER =
-  "bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300";
+  "bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300 uplift:bg-chart-6/10 uplift:text-chart-6 uplift:hover:bg-chart-6/20";
 const ORANGE =
-  "bg-orange-500/10 text-orange-700 hover:bg-orange-500/20 dark:text-orange-300";
+  "bg-orange-500/10 text-orange-700 hover:bg-orange-500/20 dark:text-orange-300 uplift:bg-chart-3/10 uplift:text-chart-3 uplift:hover:bg-chart-3/20";
 const YELLOW =
-  "bg-yellow-500/10 text-yellow-800 hover:bg-yellow-500/20 dark:text-yellow-300";
+  "bg-yellow-500/10 text-yellow-800 hover:bg-yellow-500/20 dark:text-yellow-300 uplift:bg-chart-2/10 uplift:text-chart-2 uplift:hover:bg-chart-2/20";
 const OLIVE =
-  "bg-lime-600/10 text-lime-800 hover:bg-lime-600/20 dark:text-lime-300";
+  "bg-lime-600/10 text-lime-800 hover:bg-lime-600/20 dark:text-lime-300 uplift:bg-chart-4/10 uplift:text-chart-4 uplift:hover:bg-chart-4/20";
 const STONE =
-  "bg-stone-500/10 text-stone-700 hover:bg-stone-500/20 dark:text-stone-300";
+  "bg-stone-500/10 text-stone-700 hover:bg-stone-500/20 dark:text-stone-300 uplift:bg-chart-8/10 uplift:text-chart-8 uplift:hover:bg-chart-8/20";
 const NEUTRAL = "bg-muted text-muted-foreground hover:bg-muted/80";
 
 /**

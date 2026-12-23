@@ -679,7 +679,7 @@ export function CaveatNote({ className }: { className?: string }) {
 export function ShortInterestCaveat({ note }: { note?: string }) {
   if (!note) return null;
   return (
-    <p className="rounded-md border border-amber-500/20 bg-amber-500/5 p-2 text-[11px] leading-relaxed text-muted-foreground">
+    <p className="rounded-md border border-amber-500/20 bg-amber-500/5 p-2 text-[11px] leading-relaxed text-muted-foreground uplift:border-warn/20 uplift:bg-warn/5">
       {note}
     </p>
   );

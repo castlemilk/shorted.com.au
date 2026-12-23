@@ -182,7 +182,7 @@ function MoverList({
             </span>
             <span
               className={`tabular-nums text-xs font-semibold ${
-                positive ? "text-red-500" : "text-emerald-500"
+                positive ? "text-red-500 uplift:text-loss" : "text-emerald-500 uplift:text-gain"
               }`}
             >
               {m.change4w > 0 ? "+" : ""}

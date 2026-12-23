@@ -342,9 +342,9 @@ export function GrossShortFlowExplorer({
           {waitlistState === "joined" ? (
             <div
               role="status"
-              className="mt-4 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-foreground"
+              className="mt-4 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-foreground uplift:border-gain/30 uplift:bg-gain/10"
             >
-              <p className="font-medium text-emerald-700 dark:text-emerald-400">
+              <p className="font-medium text-emerald-700 dark:text-emerald-400 uplift:text-gain">
                 You&rsquo;re on the T+1 Short-Flow waitlist
               </p>
               <p className="mt-1 text-muted-foreground">

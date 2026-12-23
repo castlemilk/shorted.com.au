@@ -193,7 +193,7 @@ export function DropIndexHero({
         className={cn(
           "mt-1 text-sm font-medium",
           reading.gapsSince !== undefined || reading.dataTo !== undefined
-            ? "text-amber-700 dark:text-amber-400"
+            ? "text-amber-700 dark:text-amber-400 uplift:text-warn"
             : "text-muted-foreground",
         )}
         data-testid="drop-index-reading-date"
@@ -208,10 +208,10 @@ export function DropIndexHero({
           className={cn(
             "text-sm font-medium",
             !hasEnoughHistoryForDirection && "text-muted-foreground",
-            hasEnoughHistoryForDirection && direction === "rising" && "text-destructive",
+            hasEnoughHistoryForDirection && direction === "rising" && "text-destructive uplift:text-loss",
             hasEnoughHistoryForDirection &&
               direction === "falling" &&
-              "text-emerald-600 dark:text-emerald-400",
+              "text-emerald-600 dark:text-emerald-400 uplift:text-gain",
             hasEnoughHistoryForDirection && direction === "flat" && "text-muted-foreground",
           )}
         >

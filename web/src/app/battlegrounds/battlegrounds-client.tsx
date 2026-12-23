@@ -61,8 +61,8 @@ function formatPrice(value: number): string {
 }
 
 function changeColor(value: number): string {
-  if (value > 0) return "text-emerald-700 dark:text-emerald-400";
-  if (value < 0) return "text-red-700 dark:text-red-400";
+  if (value > 0) return "text-emerald-700 dark:text-emerald-400 uplift:text-gain";
+  if (value < 0) return "text-red-700 dark:text-red-400 uplift:text-loss";
   return "text-muted-foreground";
 }
 
@@ -73,9 +73,9 @@ function ScoreBadge({ score }: { score: number }) {
       className={cn(
         "font-mono tabular-nums",
         score >= 70
-          ? "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-400"
+          ? "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-400 uplift:border-loss/30 uplift:bg-loss/10 uplift:text-loss"
           : score >= 40
-            ? "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+            ? "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 uplift:border-warn/30 uplift:bg-warn/10 uplift:text-warn"
             : "border-border bg-muted/50 text-muted-foreground",
       )}
     >
@@ -135,10 +135,10 @@ function WinBadge({
       className={cn(
         "whitespace-nowrap",
         won
-          ? "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-400"
+          ? "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-400 uplift:border-loss/30 uplift:bg-loss/10 uplift:text-loss"
           : unchanged
             ? "border-border bg-muted/50 text-muted-foreground"
-            : "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+            : "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain",
       )}
     >
       {won ? "Price lower" : unchanged ? "Price unchanged" : "Price higher"}

@@ -1,329 +1,207 @@
-"use client";
+import type { ReactNode, SVGProps } from "react";
 
-import { useMemo, useCallback } from "react";
-import { scaleLinear, scaleTime } from "@visx/scale";
-import { LinePath, AreaClosed, Bar } from "@visx/shape";
-import { curveCatmullRom } from "@visx/curve";
-import { localPoint } from "@visx/event";
-import { bisector } from "d3-array";
-import { TooltipWithBounds, useTooltip } from "@visx/tooltip";
-import { format } from "date-fns";
+import { cn } from "@/lib/utils";
+import {
+  resolveSparkInk,
+  sparkGeometry,
+  sparkLabel,
+  type SparkGeometry,
+  type SparkInk,
+  type SparkMarker,
+  type SparklineTone,
+} from "./sparkline-geometry";
 
-export interface SparklineData {
-  date: Date;
-  value: number;
+export type { SparklineTone } from "./sparkline-geometry";
+
+export interface SparklineProps {
+  /** The values, oldest first. null is a gap in the line, never an invented point. */
+  data: readonly (number | null)[];
+  /** What the line is ("BHP short interest, 3 months"). The accessible name starts with it. */
+  label: string;
+  /** Default 96. */
+  width?: number;
+  /** Default 28. */
+  height?: number;
+  /** Default "coral". "trend" colours by the short rule, "trend-price" by the price rule. */
+  tone?: SparklineTone;
+  /** Fill under the line. Default true. */
+  area?: boolean;
+  /** Rings on the low and the high (the end dot marks the latest). */
+  markers?: boolean;
+  /** Write the low and high values beside their rings. Needs `markers`. */
+  markerLabels?: boolean;
+  className?: string;
 }
 
-interface SparklineProps {
-  data: SparklineData[];
-  width: number;
-  height: number;
-  isPositive?: boolean;
-  showArea?: boolean;
-  onHover?: (data: SparklineData | null) => void;
-  strokeWidth?: number;
-  gradientId?: string;
-  smooth?: boolean;
-  /** Show min/max value badges below the chart */
-  showMinMax?: boolean;
-  /** Format function for min/max values */
-  formatValue?: (value: number) => string;
-}
+/** Each ink as stroke and fill classes over the chart tokens. */
+export const SPARK_INK: Record<SparkInk, { stroke: string; fill: string }> = {
+  coral: { stroke: "stroke-chart-1", fill: "fill-chart-1" },
+  info: { stroke: "stroke-info", fill: "fill-info" },
+  gain: { stroke: "stroke-gain", fill: "fill-gain" },
+  loss: { stroke: "stroke-loss", fill: "fill-loss" },
+  muted: { stroke: "stroke-chart-8", fill: "fill-chart-8" },
+};
 
-// eslint-disable-next-line @typescript-eslint/unbound-method
-const bisectDate = bisector<SparklineData, Date>(
-  (d: SparklineData): Date => d.date,
-).left;
+const SVG_CLASS = "block shrink-0 overflow-visible";
 
-// Smooth data using a simple moving average to reduce noise
-function smoothData(data: SparklineData[], windowSize = 3): SparklineData[] {
-  if (data.length <= windowSize) return data;
-  
-  const result: SparklineData[] = [];
-  const halfWindow = Math.floor(windowSize / 2);
-  
-  for (let i = 0; i < data.length; i++) {
-    const start = Math.max(0, i - halfWindow);
-    const end = Math.min(data.length - 1, i + halfWindow);
-    let sum = 0;
-    let count = 0;
-    
-    for (let j = start; j <= end; j++) {
-      sum += data[j]?.value ?? 0;
-      count++;
-    }
-    
-    result.push({
-      date: data[i]?.date ?? new Date(),
-      value: count > 0 ? sum / count : 0,
-    });
-  }
-  
-  return result;
-}
-
-// Catmull-Rom curve with configurable tension for smoother lines
-const smoothCurve = curveCatmullRom.alpha(0.5);
-
-export function Sparkline({
-  data,
+/** The dashed rule drawn when there are fewer than two values. */
+export function SparklineEmpty({
+  label,
   width,
   height,
-  isPositive = true,
-  showArea = true,
-  onHover,
-  strokeWidth = 1.5,
-  gradientId = "sparkline-gradient",
-  smooth = true,
-  showMinMax = false,
-  formatValue = (v) => `$${v.toFixed(2)}`,
-}: SparklineProps) {
-  const {
-    tooltipData,
-    tooltipLeft,
-    tooltipTop,
-    tooltipOpen,
-    showTooltip,
-    hideTooltip,
-  } = useTooltip<SparklineData>();
-
-  // Apply smoothing to reduce jaggedness
-  const smoothedData = useMemo(() => {
-    if (!data || data.length < 2) return data;
-    return smooth ? smoothData(data, 3) : data;
-  }, [data, smooth]);
-
-  const hasData = !!smoothedData && smoothedData.length >= 2;
-  const chartHeight = showMinMax ? height - 24 : height;
-  const margin = useMemo(() => ({ top: 4, right: 4, bottom: 4, left: 4 }), []);
-  const innerWidth = width - margin.left - margin.right;
-  const innerHeight = chartHeight - margin.top - margin.bottom;
-
-  // Scales — use safe defaults when no data
-  const xScale = useMemo(
-    () =>
-      scaleTime({
-        domain: hasData
-          ? [
-              smoothedData?.[0]?.date ?? new Date(),
-              smoothedData?.[smoothedData.length - 1]?.date ?? new Date(),
-            ]
-          : [new Date(), new Date()],
-        range: [0, innerWidth],
-      }),
-    [smoothedData, hasData, innerWidth],
-  );
-
-  const { yScale, minValue, maxValue } = useMemo(() => {
-    if (!hasData) {
-      return {
-        yScale: scaleLinear({ domain: [0, 1], range: [innerHeight, 0] }),
-        minValue: 0,
-        maxValue: 0,
-      };
-    }
-    const values = smoothedData.map((d) => d.value);
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    const range = max - min;
-    const padding = range > 0 ? range * 0.15 : 1;
-
-    return {
-      yScale: scaleLinear({
-        domain: [min - padding, max + padding],
-        range: [innerHeight, 0],
-        nice: true,
-      }),
-      minValue: min,
-      maxValue: max,
-    };
-  }, [smoothedData, hasData, innerHeight]);
-
-  // More vibrant colors
-  const color = isPositive ? "#22c55e" : "#ef4444";
-  const colorLight = isPositive ? "#4ade80" : "#f87171";
-
-  const handleMouseMove = useCallback(
-    (event: React.MouseEvent<SVGElement>) => {
-      const point = localPoint(event);
-      if (!point) return;
-
-      const x = point.x - margin.left;
-      const x0 = xScale.invert(x);
-      // Use original data for tooltip to show actual values
-      const index = bisectDate(data, x0, 1);
-      const d0 = data[index - 1];
-      const d1 = data[index];
-
-      if (!d0 || !d1) return;
-
-      const d =
-        x0.valueOf() - d0.date.valueOf() > d1.date.valueOf() - x0.valueOf()
-          ? d1
-          : d0;
-
-      showTooltip({
-        tooltipData: d,
-        tooltipLeft: xScale(d.date) + margin.left,
-        tooltipTop: yScale(d.value) + margin.top,
-      });
-
-      onHover?.(d);
-    },
-    [data, xScale, yScale, margin, showTooltip, onHover],
-  );
-
-  const handleMouseLeave = useCallback(() => {
-    hideTooltip();
-    onHover?.(null);
-  }, [hideTooltip, onHover]);
-
-  if (!hasData) return null;
-
+  className,
+}: {
+  label: string;
+  width: number;
+  height: number;
+  className?: string;
+}) {
   return (
-    <div style={{ position: "relative", width, height, display: "flex", flexDirection: "column" }}>
-      <svg
-        width={width}
-        height={chartHeight}
-        style={{ overflow: "visible", flexShrink: 0 }}
-      >
-        <defs>
-          {/* Main gradient for area fill */}
-          <linearGradient id={gradientId} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor={color} stopOpacity={0.35} />
-            <stop offset="50%" stopColor={color} stopOpacity={0.15} />
-            <stop offset="100%" stopColor={color} stopOpacity={0.02} />
-          </linearGradient>
-          
-          {/* Glow filter for the line */}
-          <filter id={`${gradientId}-glow`} x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="1.5" result="coloredBlur"/>
-            <feMerge>
-              <feMergeNode in="coloredBlur"/>
-              <feMergeNode in="SourceGraphic"/>
-            </feMerge>
-          </filter>
-        </defs>
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      aria-label={sparkLabel(label, null)}
+      data-spark-ink="muted"
+      data-spark-empty=""
+      className={cn(SVG_CLASS, className)}
+    >
+      <line
+        x1={2}
+        x2={width - 2}
+        y1={height / 2}
+        y2={height / 2}
+        strokeDasharray="2 4"
+        className="stroke-border-strong [stroke-width:1.5]"
+      />
+    </svg>
+  );
+}
 
-        <g transform={`translate(${margin.left},${margin.top})`}>
-          {showArea && (
-            <AreaClosed
-              data={smoothedData}
-              x={(d) => xScale(d.date) ?? 0}
-              y={(d) => yScale(d.value) ?? 0}
-              yScale={yScale}
-              fill={`url(#${gradientId})`}
-              curve={smoothCurve}
-            />
-          )}
+/**
+ * The drawn marks of a sparkline: area, line, markers and the end dot. Shared
+ * by `Sparkline` and `SparklineLive`, so the two never diverge.
+ */
+export function SparklineMarks({
+  geometry,
+  ink,
+  area = true,
+  markers = false,
+  markerLabels = false,
+}: {
+  geometry: SparkGeometry;
+  ink: SparkInk;
+  area?: boolean;
+  markers?: boolean;
+  markerLabels?: boolean;
+}) {
+  const tone = SPARK_INK[ink];
+  const { width, height } = geometry;
+  return (
+    <>
+      {area ? <path d={geometry.area} className={cn(tone.fill, "stroke-none opacity-[0.16]")} /> : null}
+      <path
+        d={geometry.line}
+        fill="none"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        className={cn(tone.stroke, "[stroke-width:1.75]")}
+      />
+      {geometry.isolated.map((p) => (
+        <circle key={`i${p.x}`} cx={p.x} cy={p.y} r={1.25} className={tone.fill} />
+      ))}
+      {markers
+        ? geometry.markers.map((m) => (
+            <g key={m.kind}>
+              <circle cx={m.x} cy={m.y} r={2.25} className="fill-card stroke-muted-foreground [stroke-width:1.25]" />
+              {markerLabels ? <MarkerLabel marker={m} width={width} height={height} /> : null}
+            </g>
+          ))
+        : null}
+      <circle cx={geometry.end.x} cy={geometry.end.y} r={markers ? 3 : 2.5} className={tone.fill} />
+    </>
+  );
+}
 
-          {/* Main line with glow effect */}
-          <LinePath
-            data={smoothedData}
-            x={(d) => xScale(d.date) ?? 0}
-            y={(d) => yScale(d.value) ?? 0}
-            stroke={color}
-            strokeWidth={strokeWidth}
-            curve={smoothCurve}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            filter={`url(#${gradientId}-glow)`}
-            shapeRendering="geometricPrecision"
-          />
+/**
+ * A low or high value written beside its ring: above the high and below the
+ * low when there is room, otherwise to the side, so it never sits on the ring.
+ */
+function MarkerLabel({ marker, width, height }: { marker: SparkMarker; width: number; height: number }) {
+  const above = marker.kind === "hi";
+  const fits = above ? marker.y - 5 >= 9 : marker.y + 11 <= height - 1;
+  const inward = marker.x < width / 2;
+  const props = fits
+    ? {
+        x: Math.min(Math.max(marker.x, 14), width - 14),
+        y: above ? marker.y - 5 : marker.y + 11,
+        textAnchor: "middle" as const,
+      }
+    : {
+        x: inward ? marker.x + 6 : marker.x - 6,
+        y: Math.min(Math.max(marker.y + 3.5, 8), height - 1),
+        textAnchor: inward ? ("start" as const) : ("end" as const),
+      };
+  return (
+    <text {...props} className="fill-muted-foreground font-mono text-[10px] font-medium">
+      {marker.value.toFixed(1)}
+    </text>
+  );
+}
 
-          {/* Invisible overlay for mouse events */}
-          <Bar
-            width={innerWidth}
-            height={innerHeight}
-            fill="transparent"
-            onMouseMove={handleMouseMove}
-            onMouseLeave={handleMouseLeave}
-          />
+/** The svg shell both sparklines draw in. */
+export function SparklineFrame({
+  geometry,
+  ink,
+  name,
+  className,
+  children,
+  ...svg
+}: {
+  geometry: SparkGeometry;
+  ink: SparkInk;
+  name: string;
+  className?: string;
+  children: ReactNode;
+} & Omit<SVGProps<SVGSVGElement>, "children" | "className" | "role">) {
+  return (
+    <svg
+      width={geometry.width}
+      height={geometry.height}
+      viewBox={`0 0 ${geometry.width} ${geometry.height}`}
+      role="img"
+      aria-label={name}
+      data-spark-ink={ink}
+      className={cn(SVG_CLASS, className)}
+      {...svg}
+    >
+      {children}
+    </svg>
+  );
+}
 
-          {/* Hover indicator */}
-          {tooltipOpen && tooltipData && (
-            <>
-              {/* Vertical line */}
-              <line
-                x1={xScale(tooltipData.date)}
-                x2={xScale(tooltipData.date)}
-                y1={0}
-                y2={innerHeight}
-                stroke={color}
-                strokeWidth={1}
-                strokeDasharray="2,2"
-                opacity={0.4}
-              />
-              {/* Outer glow circle */}
-              <circle
-                cx={xScale(tooltipData.date)}
-                cy={yScale(tooltipData.value)}
-                r={6}
-                fill={color}
-                opacity={0.2}
-              />
-              {/* Main indicator dot */}
-              <circle
-                cx={xScale(tooltipData.date)}
-                cy={yScale(tooltipData.value)}
-                r={3.5}
-                fill={colorLight}
-                stroke="white"
-                strokeWidth={1.5}
-              />
-            </>
-          )}
-        </g>
-      </svg>
-
-      {tooltipOpen && tooltipData && (
-        <TooltipWithBounds
-          key={`${Math.round(tooltipLeft ?? 0)}_${Math.round(tooltipTop ?? 0)}`}
-          top={tooltipTop}
-          left={tooltipLeft}
-          offsetLeft={10}
-          offsetTop={-10}
-          style={{
-            position: "absolute",
-            backgroundColor: "rgba(15, 23, 42, 0.95)",
-            color: "white",
-            padding: "8px 10px",
-            borderRadius: "6px",
-            fontSize: "11px",
-            pointerEvents: "none",
-            zIndex: 1000,
-            whiteSpace: "nowrap",
-            boxShadow: "0 4px 12px rgba(0, 0, 0, 0.25)",
-            border: "1px solid rgba(255, 255, 255, 0.1)",
-          }}
-        >
-          <div>
-            <div style={{ fontWeight: "600", fontSize: "12px" }}>
-              ${tooltipData.value.toFixed(2)}
-            </div>
-            <div style={{ fontSize: "9px", opacity: 0.7, marginTop: "3px" }}>
-              {format(tooltipData.date, "MMM d, yyyy")}
-            </div>
-          </div>
-        </TooltipWithBounds>
-      )}
-
-      {showMinMax && (
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            fontSize: "9px",
-            lineHeight: 1.2,
-            marginTop: "2px",
-            paddingLeft: margin.left,
-            paddingRight: margin.right,
-          }}
-        >
-          <span style={{ color: "#22c55e" }}>H: {formatValue(maxValue)}</span>
-          <span style={{ color: "#ef4444" }}>L: {formatValue(minValue)}</span>
-        </div>
-      )}
-    </div>
+/**
+ * A small trend line. Server-rendered, no hooks, pure SVG. For a pointer
+ * readout use `SparklineLive`, which draws the same marks.
+ */
+export function Sparkline({
+  data,
+  label,
+  width = 96,
+  height = 28,
+  tone = "coral",
+  area = true,
+  markers = false,
+  markerLabels = false,
+  className,
+}: SparklineProps) {
+  const geometry = sparkGeometry(data, width, height, markers);
+  if (!geometry) return <SparklineEmpty label={label} width={width} height={height} className={className} />;
+  const ink = resolveSparkInk(tone, data);
+  return (
+    <SparklineFrame geometry={geometry} ink={ink} name={sparkLabel(label, geometry, markers)} className={className}>
+      <SparklineMarks geometry={geometry} ink={ink} area={area} markers={markers} markerLabels={markerLabels} />
+    </SparklineFrame>
   );
 }

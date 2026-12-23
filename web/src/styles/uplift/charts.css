@@ -1,0 +1,19 @@
+/*
+ * The UI uplift: charts and data display.
+ * Owner: agent D (GATE.md section 8).
+ *
+ * Component variables (GATE.md section 3.3). Classic's value is declared at
+ * :root and is exactly what today's site computes; the uplift's value is
+ * declared under [data-ui="uplift"] (light) and [data-ui="uplift"].dark
+ * (dark). Every rule here is scoped: classic must render as it did.
+ * Imported by src/app/layout.tsx after globals.css.
+ */
+
+/* The stock header (company/stock-header.tsx). Classic's is the page's one lit
+   surface (`shadow-terminal-inset`, an empty shadow in the uplift); the
+   uplift's is a raised card that catches the top-edge highlight, the kit's
+   `shadow-highlight`. A class of its own, not a `shadow-*` utility: classic's
+   test holds the header to exactly one shadow class. */
+[data-ui="uplift"] .stock-header-surface {
+  box-shadow: inset 0 1px 0 hsl(var(--highlight));
+}

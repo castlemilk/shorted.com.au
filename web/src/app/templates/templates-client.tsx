@@ -320,7 +320,7 @@ export function TemplatesClient({
             onClick={handleCopyDeskShareLink}
           >
             {copiedShareLink ? (
-              <Check className="h-3.5 w-3.5 mr-1.5 text-emerald-500" aria-hidden />
+              <Check className="h-3.5 w-3.5 mr-1.5 text-emerald-500 uplift:text-gain" aria-hidden />
             ) : (
               <Share2 className="h-3.5 w-3.5 mr-1.5" aria-hidden />
             )}

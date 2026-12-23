@@ -18,7 +18,7 @@ export async function VerifyEmailNotice() {
   if (!account || account.verified || !account.hasPassword) return null;
 
   return (
-    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm leading-6">
+    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm leading-6 uplift:border-warn/40 uplift:bg-warn/10">
       <p>
         Verify <span className="font-medium">{account.email}</span> to receive
         alert emails. Until it is verified, alerts are recorded but not emailed.

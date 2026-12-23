@@ -272,7 +272,7 @@ export function InvestorPortfolioDeepDive({
                     >
                       {mostShorted.code}
                     </Link>
-                    <span className="text-xs font-medium tabular-nums text-amber-600 dark:text-amber-400">
+                    <span className="text-xs font-medium tabular-nums text-amber-600 dark:text-amber-400 uplift:font-mono uplift:text-primary">
                       {formatShortPct(mostShorted.shortPercent)}
                     </span>
                   </div>
@@ -529,7 +529,7 @@ export function InvestorPortfolioDeepDive({
                               prefetch={false}
                               className={`font-medium hover:underline ${
                                 h.shortPercent >= 5
-                                  ? "text-amber-600 dark:text-amber-400"
+                                  ? "text-amber-600 dark:text-amber-400 uplift:text-warn uplift-dark:text-warn"
                                   : "text-foreground"
                               }`}
                             >

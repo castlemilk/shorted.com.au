@@ -29,9 +29,9 @@ export function formatHousingPercent(value: number): string {
 function GrowthCell({ value }: { value: number }) {
   const colour =
     value > 0
-      ? "text-emerald-600 dark:text-emerald-400"
+      ? "text-emerald-600 dark:text-emerald-400 uplift:text-gain"
       : value < 0
-        ? "text-red-600 dark:text-red-400"
+        ? "text-red-600 dark:text-red-400 uplift:text-loss"
         : "text-muted-foreground";
   return <span className={colour}>{formatHousingPercent(value)}</span>;
 }

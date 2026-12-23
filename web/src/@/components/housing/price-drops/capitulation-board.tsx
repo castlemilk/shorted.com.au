@@ -31,7 +31,7 @@ export function CapitulationBoard({
         className={cn(
           "mt-1 text-sm",
           reading.gapsSince !== undefined || reading.dataTo !== undefined
-            ? "text-amber-700 dark:text-amber-400"
+            ? "text-amber-700 dark:text-amber-400 uplift:text-warn"
             : "text-muted-foreground",
         )}
         data-testid="capitulation-reading-date"

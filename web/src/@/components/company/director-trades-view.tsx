@@ -26,9 +26,9 @@ import { safeExternalHref } from "~/@/lib/safe-external-href";
 export const DIRECTOR_TRADES_LIMIT = 20;
 
 const tradeTypeStyles: Record<string, string> = {
-  buy: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-400",
-  sell: "bg-red-100 text-red-800 dark:bg-red-950/30 dark:text-red-400",
-  exercise_options: "bg-stone-500/15 text-stone-700 dark:text-stone-300",
+  buy: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-400 uplift:bg-gain/10 uplift:text-gain",
+  sell: "bg-red-100 text-red-800 dark:bg-red-950/30 dark:text-red-400 uplift:bg-loss/10 uplift:text-loss",
+  exercise_options: "bg-stone-500/15 text-stone-700 dark:text-stone-300 uplift:bg-muted uplift:text-muted-foreground",
 };
 
 // A fixed locale, as formatAsOfDate pins en-AU: this renders on the server now,

@@ -276,7 +276,7 @@ export function PortfolioDigestDialog({
             className={cn(
               "rounded-md border px-3 py-2 font-mono text-xs",
               feedback.ok
-                ? "border-emerald-500/40 bg-emerald-500/10 text-foreground"
+                ? "border-emerald-500/40 bg-emerald-500/10 text-foreground uplift:border-gain/40 uplift:bg-gain/10"
                 : "border-destructive/40 bg-destructive/10 text-destructive",
             )}
           >

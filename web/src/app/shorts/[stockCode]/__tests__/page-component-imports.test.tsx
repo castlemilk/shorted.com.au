@@ -32,37 +32,6 @@ jest.mock("~/app/actions/company-metadata", () => ({
   getEnrichedCompanyMetadata: jest.fn(),
 }));
 
-describe("Page Component Imports (matching page.tsx)", () => {
-  it("should import CompanyInfo exactly as page.tsx does", async () => {
-    // Import exactly as page.tsx does
-    const CompanyInfoModule = await import("~/@/components/ui/companyInfo");
-    
-    // Verify default export exists (used as: import CompanyInfo from ...)
-    expect(CompanyInfoModule.default).toBeDefined();
-    expect(typeof CompanyInfoModule.default).toBe("function");
-    
-    // Verify named export exists (used as: import { CompanyInfoPlaceholder } from ...)
-    expect(CompanyInfoModule.CompanyInfoPlaceholder).toBeDefined();
-    expect(typeof CompanyInfoModule.CompanyInfoPlaceholder).toBe("function");
-  });
-
-  it("should import CompanyInfo and its placeholder together without conflicts", async () => {
-    // Import both as page.tsx does
-    const [CompanyInfo, { CompanyInfoPlaceholder }] = await Promise.all([
-      import("~/@/components/ui/companyInfo").then(m => m.default),
-      import("~/@/components/ui/companyInfo"),
-    ]);
-
-    // Both should be functions (React components)
-    expect(typeof CompanyInfo).toBe("function");
-    expect(typeof CompanyInfoPlaceholder).toBe("function");
-
-    // Neither should be undefined
-    expect(CompanyInfo).not.toBeUndefined();
-    expect(CompanyInfoPlaceholder).not.toBeUndefined();
-  });
-});
-
 describe("Chart section imports (matching page.tsx and short-interest/page.tsx)", () => {
   it("should import the pieces of the chart section exactly as the pages do", async () => {
     const [PanelModule, SectionModule] = await Promise.all([

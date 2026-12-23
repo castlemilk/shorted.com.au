@@ -21,34 +21,34 @@ const TIER_META: Record<
   "self-funding": {
     label: "Self-funding",
     badgeClass:
-      "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+      "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain",
     summary:
       "Trailing cash flow is positive — operations are funding themselves without relying on cash reserves.",
   },
   comfortable: {
     label: "30+ months runway",
     badgeClass:
-      "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+      "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain",
     summary:
       "Reported cash covers more than 30 months at the trailing annual cash-burn rate.",
   },
   watch: {
     label: "18–30 months runway",
     badgeClass:
-      "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+      "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 uplift:border-warn/30 uplift:bg-warn/10 uplift:text-warn",
     summary:
       "Cash reserves cover roughly 1.5–2.5 years at trailing burn; monitor upcoming funding milestones.",
   },
   elevated: {
     label: "9–18 months runway",
     badgeClass:
-      "bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30",
+      "bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30 uplift:border-warn/60 uplift:bg-warn/20 uplift:text-warn",
     summary:
       "Elevated capital-raise risk — companies in this band often attract short interest ahead of discounted equity placements.",
   },
   critical: {
     label: "< 9 months runway",
-    badgeClass: "bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/30",
+    badgeClass: "bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/30 uplift:border-loss/30 uplift:bg-loss/10 uplift:text-loss",
     summary:
       "Short cash runway at trailing burn rate — high sensitivity to debt refinancing or equity dilution.",
   },
@@ -80,7 +80,7 @@ export function CashRunwayCard({
               className="flex items-center gap-2 text-lg"
             >
               {summary.riskTier === "critical" || summary.riskTier === "elevated" ? (
-                <ShieldAlert className="h-5 w-5 text-orange-500" aria-hidden />
+                <ShieldAlert className="h-5 w-5 text-orange-500 uplift:text-warn" aria-hidden />
               ) : (
                 <Wallet className="h-5 w-5 text-primary" aria-hidden />
               )}
@@ -123,7 +123,7 @@ export function CashRunwayCard({
               className={cn(
                 "mt-1 text-base font-bold tabular-nums",
                 summary.netCash !== null && summary.netCash >= 0
-                  ? "text-emerald-600 dark:text-emerald-400"
+                  ? "text-emerald-600 dark:text-emerald-400 uplift:text-gain"
                   : "text-foreground",
               )}
             >
@@ -164,9 +164,9 @@ export function CashRunwayCard({
               className={cn(
                 "mt-1 text-base font-bold tabular-nums",
                 dilution !== null && dilution > 5
-                  ? "text-orange-600 dark:text-orange-400"
+                  ? "text-orange-600 dark:text-orange-400 uplift:text-warn"
                   : dilution !== null && dilution < -0.5
-                    ? "text-emerald-600 dark:text-emerald-400"
+                    ? "text-emerald-600 dark:text-emerald-400 uplift:text-gain"
                     : "text-foreground",
               )}
             >

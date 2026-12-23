@@ -75,6 +75,10 @@ directions: `next/image` and `next/link` bundle fine, while modules reaching
   Newsreader, vendored OFL at `src/fonts/newsreader`. `extraFonts` parses only
   `@font-face` — the `@import` and `:root` vars are dropped, so they live in
   `.ds-sync-css-header.css`, prepended to the compiled Tailwind by `buildCmd`.
+  These are the classic faces, which is what the bundle renders. The 2026-12 UI
+  uplift sits behind the `web-ui-uplift` flag and switches faces only under
+  `<html data-ui="uplift">` (Inter body, Space Grotesk display, Plex Mono figures);
+  nothing in this bundle sets that attribute.
 
 ## Authoring previews (folded from the fan-out wave, 2026-09-09)
 
@@ -93,7 +97,8 @@ directions: `next/image` and `next/link` bundle fine, while modules reaching
   React got an object and threw. The throw is inside `createRoot().render()`, which is
   async, so `emit.mjs`'s synchronous try/catch never fires: **the card paints white with
   no error marker.** A silent blank is the signature of this class of bug. Affected
-  Avatar, CompanyLogo, CoverImage, HeroPost, PostPreview.
+  Avatar, CompanyLogo, CoverImage, HeroPost, PostPreview (the last three left
+  `ui/` with the blog card rework; their cards are gone from the roster).
 - **`.design-sync/gen-entry.mjs` must parse tsconfig with `ts.parseConfigFileTextToJson`,
   never a comment-stripping regex.** The naive `/\/\*[\s\S]*?\*\//` sweep treats the
   `"**/*.ts"` globs in this tsconfig's `include` as a block comment and mangles the JSON.
@@ -113,13 +118,6 @@ directions: `next/image` and `next/link` bundle fine, while modules reaching
   `modal` at its default: `DialogOverlay`/`AlertDialogOverlay` return `null` when
   `modal={false}` and the scrim silently vanishes. A closed Radix `Select` is NOT blank —
   it mounts `SelectContent` detached so `SelectValue` still resolves its label.
-- **`Form` cannot be composed presentationally.** `FormLabel`/`FormDescription`/
-  `FormMessage` call `useFormField` -> `useFormContext()`, which returns null outside a
-  provider and throws on destructure. A real `useForm()` works in a preview (the preview
-  bundles its own react-hook-form copy, but `control` is passed explicitly to `FormField`
-  so the two module instances never share context identity), and a static invalid state
-  needs no `setError` effect — `useForm({ errors: {...} })` seeds `formState.errors`
-  before paint.
 
 ## Known render warns (triaged — a warn NOT listed here is new)
 

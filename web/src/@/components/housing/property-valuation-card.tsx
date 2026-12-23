@@ -34,7 +34,7 @@ function BuildingEstimateBadge() {
         <TooltipTrigger asChild>
           <button
             type="button"
-            className="inline-flex cursor-help items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-700 outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 dark:text-amber-300"
+            className="inline-flex cursor-help items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-700 outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 dark:text-amber-300 uplift:border-warn/40 uplift:bg-warn/10 uplift:text-warn uplift:focus-visible:ring-ring"
           >
             Building estimate
           </button>
@@ -143,7 +143,7 @@ export function PropertyValuationCard({
             >
               <span
                 aria-hidden
-                className="absolute top-1/2 h-4 w-1 rounded-full bg-amber-500 shadow-sm"
+                className="absolute top-1/2 h-4 w-1 rounded-full bg-amber-500 shadow-sm uplift:bg-primary"
                 style={{
                   left: `${rangePosition}%`,
                   transform: "translate(-50%, -50%)",
@@ -153,7 +153,7 @@ export function PropertyValuationCard({
           ) : null}
 
           {isBuilding ? (
-            <p className="mt-3 text-sm leading-relaxed text-amber-700 dark:text-amber-300">
+            <p className="mt-3 text-sm leading-relaxed text-amber-700 dark:text-amber-300 uplift:text-warn">
               Whole-building estimate — this specific unit isn’t individually
               valued.
             </p>

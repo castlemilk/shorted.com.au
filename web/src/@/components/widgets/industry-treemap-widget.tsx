@@ -14,7 +14,9 @@ import { Group } from "@visx/group";
 import { ParentSize } from "@/components/charts/parent-size";
 import { scaleLinear } from "@visx/scale";
 import { useRouter } from "next/navigation";
-import { TreemapTooltip } from "./treemap-tooltip";
+import { TreemapTooltip, treemapTileTone } from "./treemap-tooltip";
+import { cn } from "~/@/lib/utils";
+import { useUiVariant } from "~/@/hooks/use-ui-variant";
 import { getSectorImagePath } from "~/@/lib/sector-images";
 import { leafLabelFontSize } from "~/app/treemap/treemap-labels";
 
@@ -39,6 +41,7 @@ interface TooltipState {
 
 export function IndustryTreemapWidget({ config }: WidgetProps) {
   const router = useRouter();
+  const uplift = useUiVariant() === "uplift";
   const [loading, setLoading] = useState(true);
   const [treeMapData, setTreeMapData] = useState<IndustryTreeMap | null>(null);
   const [tooltipState, setTooltipState] = useState<TooltipState | null>(null);
@@ -128,6 +131,11 @@ export function IndustryTreemapWidget({ config }: WidgetProps) {
     ],
     range: ["#33B074", "#EC5D5E"],
   });
+  // The UI uplift colours Latest (a level) on the coral heat ramp and
+  // percentage change (a change) on the change ramp by the direction rule:
+  // short interest rising reads loss. Green and red never mean "little shorted".
+  const colourMode =
+    viewMode === ViewMode.PERCENTAGE_CHANGE ? "change" : "level";
 
   const root = hierarchy(industryTreeMap).sort(
     (a, b) => (b.value ?? 0) - (a.value ?? 0),
@@ -177,7 +185,9 @@ export function IndustryTreemapWidget({ config }: WidgetProps) {
       <ParentSize>
         {({ width, height }) => (
           <div style={{ position: "relative" }}>
-            <svg width={width} height={height}>
+            {/* Mono in the uplift: the label fitting budgets a capital at
+                0.64em (Plex Mono's). */}
+            <svg width={width} height={height} className={uplift ? "font-mono" : undefined}>
               <Treemap
                 root={root}
                 size={[width, height]}
@@ -259,6 +269,9 @@ export function IndustryTreemapWidget({ config }: WidgetProps) {
                           fittedFontSize === null
                             ? null
                             : Math.min(fittedFontSize, 12);
+                        const tone = uplift
+                          ? treemapTileTone(stock.shortPosition, colourMode)
+                          : null;
 
                         return (
                           <Group
@@ -279,12 +292,15 @@ export function IndustryTreemapWidget({ config }: WidgetProps) {
                             <rect
                               width={nodeWidth}
                               height={nodeHeight}
-                              fill={colorScale(stock.shortPosition)}
-                              stroke="white"
+                              fill={tone ? undefined : colorScale(stock.shortPosition)}
+                              stroke={tone ? undefined : "white"}
                               strokeWidth={1}
                               pointerEvents="all"
                               cursor="pointer"
-                              className="transition-opacity hover:opacity-80"
+                              className={cn(
+                                tone && cn(tone.fill, "stroke-background"),
+                                "transition-opacity hover:opacity-80",
+                              )}
                             />
                             {leafFontSize !== null && (
                               <text
@@ -293,7 +309,8 @@ export function IndustryTreemapWidget({ config }: WidgetProps) {
                                 dy=".35em"
                                 textAnchor="middle"
                                 fontSize={leafFontSize}
-                                fill="white"
+                                fill={tone ? undefined : "white"}
+                                className={tone?.ink}
                                 fontWeight="600"
                                 pointerEvents="none"
                               >
@@ -340,8 +357,9 @@ export function IndustryTreemapWidget({ config }: WidgetProps) {
                                 y={0}
                                 width={nodeWidth}
                                 height={HEADER_HEIGHT}
-                                fill="hsl(var(--background))"
-                                opacity={0.85}
+                                fill={uplift ? undefined : "hsl(var(--background))"}
+                                className={uplift ? "fill-card" : undefined}
+                                opacity={uplift ? 0.9 : 0.85}
                               />
                               {/* Bottom border line */}
                               <line

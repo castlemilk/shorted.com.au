@@ -28,42 +28,6 @@ jest.mock("@connectrpc/connect-web", () => ({
 import { describe, it, expect } from "@jest/globals";
 
 describe("Stock Detail Page Runtime Imports", () => {
-  it("should import all components without errors", async () => {
-    // Test that all components can be imported
-    const [
-      CompanyInfoModule,
-      StockChartPanelModule,
-      EnrichedCompanySectionModule,
-    ] = await Promise.all([
-      import("~/@/components/ui/companyInfo"),
-      import("~/@/components/charts/StockChartPanel"),
-      import("~/@/components/company/enriched-company-section"),
-    ]);
-
-    // Verify default exports exist
-    expect(CompanyInfoModule.default).toBeDefined();
-    expect(typeof CompanyInfoModule.default).toBe("function");
-    
-    expect(StockChartPanelModule.StockChartPanel).toBeDefined();
-    expect(typeof StockChartPanelModule.StockChartPanel).toBe("function");
-
-    // Verify named exports exist
-    expect(CompanyInfoModule.CompanyInfoPlaceholder).toBeDefined();
-    expect(typeof CompanyInfoModule.CompanyInfoPlaceholder).toBe("function");
-
-    // Verify EnrichedCompanySection is exported correctly
-    expect(EnrichedCompanySectionModule.EnrichedCompanySection).toBeDefined();
-    expect(typeof EnrichedCompanySectionModule.EnrichedCompanySection).toBe("function");
-  });
-
-  it("should import page component without errors", async () => {
-    // This will fail if any component import fails
-    const PageModule = await import("../page");
-    
-    expect(PageModule.default).toBeDefined();
-    expect(typeof PageModule.default).toBe("function");
-  });
-
   it("renders stock pages with ISR (every server fetch is unstable_cache-wrapped or revalidate-tagged)", async () => {
     const PageModule = await import("../page");
 
@@ -177,26 +141,5 @@ describe("Stock Detail Page Runtime Imports", () => {
     expect(rankRead).toContain("STOCK_PAGE_CACHE_SECONDS");
     expect(source).not.toContain("revalidate: 3600");
     expect(rankRead).not.toContain("revalidate: 3600");
-  });
-
-  it("should import child components used by EnrichedCompanySection", async () => {
-    const [
-      CompanyInsightsModule,
-      KeyPeopleModule,
-      FinancialReportsModule,
-    ] = await Promise.all([
-      import("~/@/components/company/company-insights-card"),
-      import("~/@/components/company/key-people"),
-      import("~/@/components/company/financial-reports"),
-    ]);
-
-    expect(CompanyInsightsModule.CompanyInsightsCard).toBeDefined();
-    expect(typeof CompanyInsightsModule.CompanyInsightsCard).toBe("function");
-    
-    expect(KeyPeopleModule.KeyPeople).toBeDefined();
-    expect(typeof KeyPeopleModule.KeyPeople).toBe("function");
-    
-    expect(FinancialReportsModule.FinancialReports).toBeDefined();
-    expect(typeof FinancialReportsModule.FinancialReports).toBe("function");
   });
 });

@@ -134,7 +134,7 @@ export function DigestOptInForm({
         role="status"
         aria-live="polite"
         className={cn(
-          "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-300",
+          "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-300 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain",
           className,
         )}
       >
@@ -179,7 +179,10 @@ export function DigestOptInForm({
       noValidate
       className={cn("space-y-1.5", className)}
     >
-      <div className={cn("flex flex-col gap-2 sm:flex-row", compact && "sm:items-center")}>
+      {/* The uplift wraps the button under the field: in a narrow side card (the stock
+          page's Track card) the row otherwise runs past the card's edge. Today's site
+          keeps its one-row layout. */}
+      <div className={cn("flex flex-col gap-2 sm:flex-row uplift:sm:flex-wrap", compact && "sm:items-center")}>
         <div className="relative flex-1 min-w-[210px]">
           <label htmlFor={inputId} className="sr-only">
             Email address for Weekly ASX Short-Squeeze Digest

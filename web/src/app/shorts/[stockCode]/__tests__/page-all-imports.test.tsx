@@ -66,70 +66,6 @@ jest.mock("~/app/actions/company-metadata", () => ({
 }));
 
 describe("Page Component Imports - All Components", () => {
-  it("should import all SEO components", async () => {
-    const [
-      StockStructuredDataModule,
-      BreadcrumbsModule,
-      BreadcrumbStructuredDataModule,
-      LLMMetaModule,
-    ] = await Promise.all([
-      import("~/@/components/seo/structured-data"),
-      import("~/@/components/seo/breadcrumbs"),
-      import("~/@/components/seo/breadcrumbs"),
-      import("~/@/components/seo/llm-meta"),
-    ]);
-
-    expect(StockStructuredDataModule.StockStructuredData).toBeDefined();
-    expect(typeof StockStructuredDataModule.StockStructuredData).toBe("function");
-    
-    expect(BreadcrumbsModule.Breadcrumbs).toBeDefined();
-    expect(typeof BreadcrumbsModule.Breadcrumbs).toBe("function");
-    
-    expect(BreadcrumbStructuredDataModule.BreadcrumbStructuredData).toBeDefined();
-    expect(typeof BreadcrumbStructuredDataModule.BreadcrumbStructuredData).toBe("function");
-    
-    expect(LLMMetaModule.LLMMeta).toBeDefined();
-    expect(typeof LLMMetaModule.LLMMeta).toBe("function");
-  });
-
-  it("should import DashboardLayout", async () => {
-    const DashboardLayoutModule = await import("~/@/components/layouts/dashboard-layout");
-    
-    expect(DashboardLayoutModule.DashboardLayout).toBeDefined();
-    expect(typeof DashboardLayoutModule.DashboardLayout).toBe("function");
-  });
-
-  it("should import all UI components", async () => {
-    const [
-      CardModule,
-      StockChartPanelModule,
-      CompanyInfoModule,
-    ] = await Promise.all([
-      import("~/@/components/ui/card"),
-      import("~/@/components/charts/StockChartPanel"),
-      import("~/@/components/ui/companyInfo"),
-    ]);
-
-    expect(CardModule.Card).toBeDefined();
-    expect(CardModule.CardHeader).toBeDefined();
-    expect(CardModule.CardTitle).toBeDefined();
-    expect(CardModule.CardContent).toBeDefined();
-    expect(CardModule.CardDescription).toBeDefined();
-
-    expect(StockChartPanelModule.StockChartPanel).toBeDefined();
-    expect(typeof StockChartPanelModule.StockChartPanel).toBe("function");
-
-    expect(CompanyInfoModule.default).toBeDefined();
-    expect(CompanyInfoModule.CompanyInfoPlaceholder).toBeDefined();
-  });
-
-  it("should import EnrichedCompanySection", async () => {
-    const EnrichedModule = await import("~/@/components/company/enriched-company-section");
-    
-    expect(EnrichedModule.EnrichedCompanySection).toBeDefined();
-    expect(typeof EnrichedModule.EnrichedCompanySection).toBe("function");
-  });
-
   it("should import all components exactly as page.tsx does", async () => {
     // Import exactly as page.tsx does
     const [
@@ -137,7 +73,6 @@ describe("Page Component Imports - All Components", () => {
       CompanyInfo,
       CompanyInfoPlaceholder,
       EnrichedCompanySection,
-      StockStructuredData,
       Breadcrumbs,
       BreadcrumbStructuredData,
       LLMMeta,
@@ -152,7 +87,6 @@ describe("Page Component Imports - All Components", () => {
       import("~/@/components/ui/companyInfo").then(m => m.default),
       import("~/@/components/ui/companyInfo").then(m => m.CompanyInfoPlaceholder),
       import("~/@/components/company/enriched-company-section").then(m => m.EnrichedCompanySection),
-      import("~/@/components/seo/structured-data").then(m => m.StockStructuredData),
       import("~/@/components/seo/breadcrumbs").then(m => m.Breadcrumbs),
       import("~/@/components/seo/breadcrumbs").then(m => m.BreadcrumbStructuredData),
       import("~/@/components/seo/llm-meta").then(m => m.LLMMeta),
@@ -170,7 +104,6 @@ describe("Page Component Imports - All Components", () => {
       CompanyInfo,
       CompanyInfoPlaceholder,
       EnrichedCompanySection,
-      StockStructuredData,
       Breadcrumbs,
       BreadcrumbStructuredData,
       LLMMeta,

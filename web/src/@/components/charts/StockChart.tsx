@@ -44,6 +44,7 @@ import {
   buildMeasureReadout,
   buildPointReadout,
   readoutDayKey,
+  readoutSentiment,
   readoutStripHeight,
   resolveReadoutMode,
   volumeReading,
@@ -51,6 +52,7 @@ import {
   type ReadoutDelta,
   type ReadoutEntry,
   type ReadoutFormat,
+  type ReadoutSentiment,
 } from "./chart-readout";
 import { ChartReadoutStrip, pinnedAnnouncement } from "./chart-readout-strip";
 import { chartTheme } from "./chart-theme";
@@ -69,6 +71,8 @@ import {
   useChartPointer,
 } from "./chart-tooltip";
 import { useCoarsePointer } from "~/@/hooks/use-coarse-pointer";
+import { useUiVariant } from "~/@/hooks/use-ui-variant";
+import type { UiVariant } from "~/@/lib/ui-variant";
 import type {
   ChartAnnotation,
   ChartBand,
@@ -127,8 +131,8 @@ const NO_ANNOTATIONS: readonly ChartAnnotation[] = Object.freeze([]);
 const NO_POINT_MARKS: PointMarkGeometry[] = [];
 
 /** The rect attributes that paint a region's tone (chart-regions.ts). */
-function regionAttrs(tone: ChartRegion["tone"]) {
-  const paint = regionPaint(tone);
+function regionAttrs(tone: ChartRegion["tone"], look: UiVariant) {
+  const paint = regionPaint(tone, look);
   return {
     fill: paint.fill,
     fillOpacity: paint.fillOpacity,
@@ -137,6 +141,13 @@ function regionAttrs(tone: ChartRegion["tone"]) {
 }
 // The tooltip shows the reading, so no strip needs the room of a value.
 const NO_VALUE_CHARS: Readonly<Record<string, number>> = Object.freeze({});
+// The UI uplift's measure card: a change by what it means to a reader (the
+// direction rule), percentage points included.
+const UPLIFT_SENTIMENT_COLOR: Record<ReadoutSentiment, string> = {
+  gain: "hsl(var(--gain))",
+  loss: "hsl(var(--loss))",
+  flat: "hsl(var(--popover-foreground))",
+};
 
 // What a screen reader is told about the chart, and how to drive it.
 const CHART_LABEL =
@@ -575,6 +586,9 @@ export function StockChartInner({
     onHoverTimeChange,
   });
   const coarsePointer = useCoarsePointer();
+  // The page's look: the classic site or the UI uplift (client only: this chart
+  // never renders on the server).
+  const look = useUiVariant();
   const containerRef = useRef<HTMLDivElement | null>(null);
   // The rect that captures the pointer over the plot: a release is "on the plot"
   // when it is the event's target.
@@ -1124,7 +1138,10 @@ export function StockChartInner({
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={0}
       onKeyDown={onKeyDown}
-      className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      // In the uplift, mono and tabular for every label, tick and reading inside:
+      // the layout code (axis margins, end labels, the legend, level tags)
+      // budgets about 0.6em a character, which is Plex Mono's advance.
+      className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring uplift:font-mono uplift:tabular-nums"
       style={{ position: "relative" }}
     >
       {/* Only in strip mode: readoutModel is null in tooltip mode. */}
@@ -1164,7 +1181,7 @@ export function StockChartInner({
                   y={0}
                   width={cw}
                   height={mainH}
-                  {...regionAttrs(r.tone)}
+                  {...regionAttrs(r.tone, look)}
                   pointerEvents="none"
                 >
                   {r.label ? <title>{r.label}</title> : null}
@@ -1248,7 +1265,7 @@ export function StockChartInner({
                       y={m.labelY}
                       textAnchor={m.labelAnchor}
                       fontSize={10}
-                      fill={chartTheme.crosshair}
+                      fill={look === "uplift" ? chartTheme.axisLabel : chartTheme.crosshair}
                     >
                       {m.label}
                     </text>
@@ -1583,10 +1600,10 @@ export function StockChartInner({
                 ...(docked ? { width: TIP_W } : {}),
                 maxWidth: TIP_W,
                 background: chartTheme.tooltipBg,
-                border: "1px solid hsl(var(--border))",
+                border: look === "uplift" ? "1px solid hsl(var(--border-strong))" : "1px solid hsl(var(--border))",
                 borderRadius: 8,
                 padding: isPinnedView ? "8px 30px 8px 10px" : "8px 10px",
-                boxShadow: "0 4px 12px hsl(var(--foreground) / 0.1)",
+                boxShadow: look === "uplift" ? "var(--shadow-pop)" : "0 4px 12px hsl(var(--foreground) / 0.1)",
                 // A pinned card is interactive (its release button); a live
                 // hover must never steal the pointer from the plot.
                 pointerEvents: isPinnedView ? "auto" : "none",
@@ -1663,10 +1680,10 @@ export function StockChartInner({
                 top: margin.top + 8,
                 maxWidth: TIP_W,
                 background: chartTheme.tooltipBg,
-                border: "1px solid hsl(var(--border))",
+                border: look === "uplift" ? "1px solid hsl(var(--border-strong))" : "1px solid hsl(var(--border))",
                 borderRadius: 8,
                 padding: "8px 10px",
-                boxShadow: "0 4px 12px hsl(var(--foreground) / 0.1)",
+                boxShadow: look === "uplift" ? "var(--shadow-pop)" : "0 4px 12px hsl(var(--foreground) / 0.1)",
                 pointerEvents: "none",
                 zIndex: 20,
                 color: chartTheme.tooltipFg,
@@ -1698,18 +1715,22 @@ export function StockChartInner({
                   />
                   <span style={{ opacity: 0.8 }}>{r.label}</span>
                   <span
+                    data-sentiment={look === "uplift" ? readoutSentiment(r.change) : undefined}
                     style={{
                       marginLeft: "auto",
                       fontVariantNumeric: "tabular-nums",
                       fontWeight: 600,
                       // Red and green are market direction: a percentage-point
-                      // change keeps the card's text colour.
+                      // change keeps the card's text colour. The uplift colours
+                      // it too, by the direction rule (short interest up is loss).
                       color:
-                        r.change.colored && r.change.tone === "up"
-                          ? "#16a34a"
-                          : r.change.colored && r.change.tone === "down"
-                            ? "#dc2626"
-                            : chartTheme.tooltipFg,
+                        look === "uplift"
+                          ? UPLIFT_SENTIMENT_COLOR[readoutSentiment(r.change)]
+                          : r.change.colored && r.change.tone === "up"
+                            ? "#16a34a"
+                            : r.change.colored && r.change.tone === "down"
+                              ? "#dc2626"
+                              : chartTheme.tooltipFg,
                     }}
                   >
                     {r.change.text}
@@ -1753,6 +1774,7 @@ function OscillatorPanel({
   xScale: ReturnType<typeof scaleTime<number>>;
   regions: readonly ChartRegion[];
 }) {
+  const look = useUiVariant();
   const osc = oscillators[0];
   if (!osc || !points.length) return null;
   const domain = osc.domain ?? [0, 100];
@@ -1813,7 +1835,7 @@ function OscillatorPanel({
               width={cw}
               height={height}
               pointerEvents="none"
-              {...regionAttrs(r.tone)}
+              {...regionAttrs(r.tone, look)}
             />
           );
         })}
@@ -1905,7 +1927,7 @@ function OscillatorPanel({
                   y={m.labelY}
                   textAnchor={m.labelAnchor}
                   fontSize={10}
-                  fill={chartTheme.crosshair}
+                  fill={look === "uplift" ? chartTheme.axisLabel : chartTheme.crosshair}
                 >
                   {m.label}
                 </text>

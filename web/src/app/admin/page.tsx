@@ -104,9 +104,9 @@ function getFleetHealth(overview: JobsOverviewData): FleetHealth {
 function StatusIcon({ status }: { status: "healthy" | "degraded" | "critical" }) {
   switch (status) {
     case "healthy":
-      return <CircleCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />;
+      return <CircleCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400 uplift:text-gain" />;
     case "degraded":
-      return <TriangleAlert className="h-5 w-5 text-amber-600 dark:text-amber-400" />;
+      return <TriangleAlert className="h-5 w-5 text-amber-600 dark:text-amber-400 uplift:text-warn" />;
     case "critical":
       return <CircleX className="h-5 w-5 text-destructive" />;
   }
@@ -169,7 +169,7 @@ function RunHealthBadge({ run }: { run: SyncRun }) {
 
     return (
       <div className="flex flex-col gap-2 min-w-[120px]">
-        <Badge variant="secondary" className="gap-1 bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400">
+        <Badge variant="secondary" className="gap-1 bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400 uplift:bg-warn/10 uplift:text-warn">
           <Clock className="h-3 w-3" />
           partial
         </Badge>
@@ -191,7 +191,7 @@ function RunHealthBadge({ run }: { run: SyncRun }) {
       <div className="flex items-center gap-1.5">
         <Badge
           variant="secondary"
-          className="gap-1 bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400"
+          className="gap-1 bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400 uplift:bg-warn/10 uplift:text-warn"
         >
           <TriangleAlert className="h-3 w-3" />
           0 records
@@ -201,7 +201,7 @@ function RunHealthBadge({ run }: { run: SyncRun }) {
   }
 
   return (
-    <Badge variant="secondary" className="gap-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400">
+    <Badge variant="secondary" className="gap-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400 uplift:bg-gain/10 uplift:text-gain">
       <CircleCheck className="h-3 w-3" />
       completed
     </Badge>
@@ -278,10 +278,10 @@ export default async function AdminDashboard({ searchParams }: AdminPageProps) {
           <div
             className={`flex items-center gap-3 rounded-lg border p-3 ${
               fleet.status === "healthy"
-                ? "border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30"
+                ? "border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30 uplift:border-gain/30 uplift:bg-gain/10 uplift-dark:bg-gain/10"
                 : fleet.status === "degraded"
-                  ? "border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30"
-                  : "border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/30"
+                  ? "border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30 uplift:border-warn/30 uplift:bg-warn/10 uplift-dark:bg-warn/10"
+                  : "border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/30 uplift:border-destructive/30 uplift:bg-destructive/10 uplift-dark:bg-destructive/10"
             }`}
           >
             <StatusIcon status={fleet.status} />
@@ -294,9 +294,9 @@ export default async function AdminDashboard({ searchParams }: AdminPageProps) {
 
         {/* Issues alert */}
         {fleet.issues.length > 0 && (
-          <Card className="border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20">
+          <Card className="border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20 uplift:border-warn/30 uplift:bg-warn/5">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base flex items-center gap-2 text-amber-800 dark:text-amber-400">
+              <CardTitle className="text-base flex items-center gap-2 text-amber-800 dark:text-amber-400 uplift:text-warn">
                 <TriangleAlert className="h-4 w-4" />
                 Needs attention
               </CardTitle>
@@ -304,7 +304,7 @@ export default async function AdminDashboard({ searchParams }: AdminPageProps) {
             <CardContent>
               <ul className="list-disc list-inside space-y-1">
                 {fleet.issues.map((issue, i) => (
-                  <li key={i} className="text-sm text-amber-700 dark:text-amber-400 truncate" title={issue}>
+                  <li key={i} className="text-sm text-amber-700 dark:text-amber-400 uplift:text-warn truncate" title={issue}>
                     {issue}
                   </li>
                 ))}
@@ -359,9 +359,9 @@ export default async function AdminDashboard({ searchParams }: AdminPageProps) {
                       key={run.runId}
                       className={
                         health === "error"
-                          ? "bg-red-50/50 dark:bg-red-950/10"
+                          ? "bg-red-50/50 dark:bg-red-950/10 uplift:bg-destructive/5"
                           : health === "warning"
-                            ? "bg-amber-50/50 dark:bg-amber-950/10"
+                            ? "bg-amber-50/50 dark:bg-amber-950/10 uplift:bg-warn/5"
                             : ""
                       }
                     >

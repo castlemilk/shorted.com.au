@@ -12,6 +12,7 @@ import {
   STOCK_ROUTES,
   STRATEGY_ROUTES,
   STRATEGY_STATIC_ROUTES,
+  UPLIFT_STATIC_ROUTES,
 } from "../../web/scripts/route-kinds.mjs";
 
 const script = fileURLToPath(new URL("../../web/scripts/route-kinds.mjs", import.meta.url));
@@ -95,7 +96,7 @@ function dynamicFixture(routes) {
 // ownership pages and the strategies hub are each listed on their own.
 function staticRoutes() {
   return Object.fromEntries(
-    [...OWNERSHIP_STATIC_ROUTES, ...STRATEGY_STATIC_ROUTES].map((route) => [
+    [...OWNERSHIP_STATIC_ROUTES, ...STRATEGY_STATIC_ROUTES, ...UPLIFT_STATIC_ROUTES].map((route) => [
       route,
       { initialRevalidateSeconds: 3600, srcRoute: route, dataRoute: `${route}.rsc` },
     ]),
@@ -141,6 +142,15 @@ test("passes when every stock, dynamic ownership and strategy route is listed an
   assert.match(result.stdout, new RegExp(`${OWNERSHIP_ROUTES.length} ownership routes are ISR`));
   assert.match(result.stdout, new RegExp(`${OWNERSHIP_STATIC_ROUTES.length} static ownership routes are ISR`));
   assert.match(result.stdout, new RegExp(`${STRATEGY_ROUTES.length} strategy routes are ISR`));
+  assert.match(result.stdout, new RegExp(`${STRATEGY_STATIC_ROUTES.length} strategy hub routes are ISR`));
+  assert.match(result.stdout, new RegExp(`${UPLIFT_STATIC_ROUTES.length} uplift twin routes are ISR`));
+});
+
+test("fails and names the uplift home when it is no longer a static ISR page", (t) => {
+  const withoutTwin = Object.fromEntries(Object.entries(staticRoutes()).filter(([r]) => r !== "/uplift/home"));
+  const result = run(t, { version: 4, routes: withoutTwin, dynamicRoutes: dynamicFixture(ALL_DYNAMIC) });
+  assert.equal(result.status, 1);
+  assert.ok(result.stderr.split("\n").includes("  /uplift/home"), result.stderr);
   assert.match(result.stdout, new RegExp(`${STRATEGY_STATIC_ROUTES.length} strategy hub routes are ISR`));
 });
 

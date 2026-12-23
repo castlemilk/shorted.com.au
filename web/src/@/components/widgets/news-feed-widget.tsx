@@ -75,18 +75,18 @@ export function NewsFeedWidget({ config, sizeVariant = "standard" }: WidgetProps
             <div
               className={`flex items-start justify-between gap-2 p-2 rounded-md transition-colors ${
                 isASX
-                  ? "border border-yellow-200/60 dark:border-yellow-800/20 bg-yellow-50/40 dark:bg-yellow-950/10 hover:bg-yellow-50/70 dark:hover:bg-yellow-950/20"
+                  ? "border border-yellow-200/60 dark:border-yellow-800/20 bg-yellow-50/40 dark:bg-yellow-950/10 hover:bg-yellow-50/70 dark:hover:bg-yellow-950/20 uplift:border-primary/20 uplift:bg-primary/5 uplift:hover:bg-primary/10 uplift-dark:hover:bg-primary/10"
                   : "hover:bg-muted/50"
               }`}
             >
               <div className="flex gap-2 flex-1 min-w-0">
                 {isASX && !isCompact ? (
-                  <Megaphone className="h-3.5 w-3.5 text-yellow-600 dark:text-yellow-400 flex-shrink-0 mt-0.5" />
+                  <Megaphone className="h-3.5 w-3.5 text-yellow-600 dark:text-yellow-400 flex-shrink-0 mt-0.5 uplift:text-primary" />
                 ) : null}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 mb-0.5">
                     {article.isPriceSensitive && (
-                      <TriangleAlert className="h-3 w-3 text-amber-500 flex-shrink-0" />
+                      <TriangleAlert className="h-3 w-3 text-amber-500 flex-shrink-0 uplift:text-warn" />
                     )}
                     {isLinkableStockCode(article.stockCode) && (
                       <Link

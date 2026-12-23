@@ -13,7 +13,7 @@ type Props = {
 const Avatar = ({ name, picture, size = 40 }: Props) => {
   return (
     <div
-      className="relative flex items-center justify-center overflow-hidden rounded-full"
+      className="relative flex items-center justify-center overflow-hidden rounded-full uplift:shrink-0 uplift:bg-muted uplift:ring-1 uplift:ring-border"
       style={{ width: size, height: size }}
     >
       <Image

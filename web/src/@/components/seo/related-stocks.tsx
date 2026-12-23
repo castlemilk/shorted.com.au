@@ -55,7 +55,7 @@ export function RelatedStocks({
     <Card className={cn("", className)}>
       <CardHeader className="pb-3">
         <CardTitle className="text-lg flex items-center gap-2">
-          <TrendingDown className="h-5 w-5 text-red-500" />
+          <TrendingDown className="h-5 w-5 text-red-500 uplift:text-primary" />
           {title}
         </CardTitle>
         <CardDescription>{description}</CardDescription>

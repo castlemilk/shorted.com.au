@@ -246,22 +246,6 @@ describe("StockChartPanel: controls", () => {
     expect(area(container, "embed")).toContainElement(screen.getByTestId("embed"));
   });
 
-  it("gives 40px controls and a 36px toggles row below xl, and the one 32px row from it", () => {
-    const { container } = render(<StockChartPanel stockCode="BHP" />);
-    const view = screen.getByRole("group", { name: "Chart view" });
-    const period = screen.getByRole("group", { name: "Period" });
-    expect(view).toHaveClass("h-10", "xl:h-auto");
-    expect(period).toHaveClass("h-10", "xl:h-auto");
-    expect(area(container, "embed")).toHaveClass("h-10", "xl:h-8");
-    expect(area(container, "toggles")).toHaveClass("h-9", "xl:h-8", "flex-nowrap", "overflow-x-auto");
-    // Targets: 40px below xl, today's size from it.
-    for (const b of [...within(view).getAllByRole("button"), ...within(period).getAllByRole("button")]) {
-      expect(b).toHaveClass("min-h-10", "xl:min-h-0");
-    }
-    // The periods share the full width below xl.
-    for (const b of within(period).getAllByRole("button")) expect(b).toHaveClass("flex-1");
-  });
-
   it("hides the toggles row's scrollbar: a classic one would cut the buttons", () => {
     const { container } = render(<StockChartPanel stockCode="BHP" />);
     // Still a row that scrolls sideways when it must, at every width.

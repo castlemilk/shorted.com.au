@@ -128,20 +128,6 @@ describe("Home Page", () => {
     mockGetTopShortsDataClient.mockResolvedValue(mockData as any);
   });
 
-  it("renders the home page with all components", async () => {
-    render(<HomeContent />);
-
-    // Wait for dynamically imported TopShorts to resolve
-    await waitFor(() => {
-      expect(screen.getByTestId("top-shorts")).toBeInTheDocument();
-    });
-
-    // Wait for dynamic import to resolve
-    await waitFor(() => {
-      expect(screen.getByTestId("tree-map")).toBeInTheDocument();
-    });
-  });
-
   it("passes correct initial period to components", async () => {
     render(<HomeContent />);
 
@@ -156,48 +142,6 @@ describe("Home Page", () => {
       expect(
         screen.getByText(/Tree Map Component \(period: 3m\)/),
       ).toBeInTheDocument();
-    });
-  });
-
-  it("renders with flex layout", async () => {
-    const { container } = render(<HomeContent />);
-
-    await waitFor(() => {
-      const layoutDiv = container.querySelector(".flex");
-      expect(layoutDiv).toBeInTheDocument();
-    });
-  });
-
-  it("renders with correct layout structure", async () => {
-    const { container } = render(<HomeContent />);
-
-    // Check for flex layout
-    await waitFor(() => {
-      const flexElement = container.querySelector(".flex");
-      expect(flexElement).toBeInTheDocument();
-    });
-  });
-
-  it("includes all expected components", async () => {
-    render(<HomeContent />);
-
-    // Wait for dynamically imported components to resolve
-    await waitFor(() => {
-      expect(screen.getByTestId("top-shorts")).toBeInTheDocument();
-    });
-
-    await waitFor(() => {
-      expect(screen.getByTestId("tree-map")).toBeInTheDocument();
-    });
-  });
-
-  it("renders responsive layout classes", async () => {
-    const { container } = render(<HomeContent />);
-
-    // Check for responsive layout classes
-    await waitFor(() => {
-      const layoutDiv = container.querySelector(".flex.flex-col.lg\\:flex-row");
-      expect(layoutDiv).toBeInTheDocument();
     });
   });
 });

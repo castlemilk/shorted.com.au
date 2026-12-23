@@ -257,7 +257,7 @@ export default async function CapitalDetailPage({ params }: PageProps) {
             </section>
 
             {latest?.isPreliminary ? (
-              <p className="rounded-lg border border-amber-500/25 bg-amber-500/8 px-4 py-3 text-sm text-muted-foreground">
+              <p className="rounded-lg border border-amber-500/25 bg-amber-500/8 px-4 py-3 text-sm text-muted-foreground uplift:border-warn/25 uplift:bg-warn/5">
                 The latest ABS observation is preliminary and may be revised in
                 a later quarterly release.
               </p>

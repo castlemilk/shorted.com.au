@@ -103,7 +103,7 @@ export function TokenGenerator() {
                 className="absolute right-2 top-2 h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted"
                 onClick={copyToClipboard}
               >
-                {copied ? <Check className="h-4 w-4 text-lime-700 dark:text-lime-300" /> : <Copy className="h-4 w-4" />}
+                {copied ? <Check className="h-4 w-4 text-lime-700 dark:text-lime-300 uplift:text-gain" /> : <Copy className="h-4 w-4" />}
               </Button>
             </div>
             <div className="flex flex-col gap-2">

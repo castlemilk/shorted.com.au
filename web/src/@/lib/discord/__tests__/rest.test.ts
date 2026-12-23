@@ -91,9 +91,26 @@ describe("editOriginal", () => {
 
 describe("retries", () => {
   const realFetch = global.fetch;
+  // The waits between attempts (400 ms, 1200 ms, a 429's Retry-After) run on
+  // fake time, so a call that retries settles at once.
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
   afterEach(() => {
+    jest.useRealTimers();
     global.fetch = realFetch;
   });
+
+  async function settle<T>(call: Promise<T>): Promise<T> {
+    const outcome = call.then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+    await jest.runAllTimersAsync();
+    const result = await outcome;
+    if (!result.ok) throw result.error;
+    return result.value;
+  }
 
   // What fetch answers, with just what rest.ts reads.
   const answer = (status: number, headers: Record<string, string> = {}) => ({
@@ -115,16 +132,18 @@ describe("retries", () => {
 
   it("tries an edit again after a 5xx, and after Discord's rate limit", async () => {
     const fetchMock = fetchAnswering(502, 429, 200);
-    await editOriginal("app-1", "tok-1", message);
+    await settle(editOriginal("app-1", "tok-1", message));
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("sends the upload afresh on each attempt", async () => {
     const fetchMock = fetchAnswering(500, 200);
-    await editOriginal("app-1", "tok-1", {
-      ...message,
-      files: [{ name: "a.png", data: card, contentType: "image/png" }],
-    });
+    await settle(
+      editOriginal("app-1", "tok-1", {
+        ...message,
+        files: [{ name: "a.png", data: card, contentType: "image/png" }],
+      }),
+    );
     const bodies = (
       fetchMock.mock.calls as unknown as [string, RequestInit][]
     ).map(([, init]) => init.body);
@@ -135,13 +154,13 @@ describe("retries", () => {
 
   it("tries an edit again after a dropped connection", async () => {
     const fetchMock = fetchAnswering(new Error("socket hang up"), 200);
-    await editOriginal("app-1", "tok-1", message);
+    await settle(editOriginal("app-1", "tok-1", message));
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("never resends a follow-up after a dropped connection, which may have posted it", async () => {
     const fetchMock = fetchAnswering(new Error("socket hang up"), 200);
-    await expect(followUp("app-1", "tok-1", message)).rejects.toThrow(
+    await expect(settle(followUp("app-1", "tok-1", message))).rejects.toThrow(
       "socket hang up",
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -149,7 +168,7 @@ describe("retries", () => {
 
   it("takes any other answer as final", async () => {
     const fetchMock = fetchAnswering(404, 200);
-    await expect(editOriginal("app-1", "tok-1", message)).rejects.toThrow(
+    await expect(settle(editOriginal("app-1", "tok-1", message))).rejects.toThrow(
       /-> 404/,
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -157,7 +176,7 @@ describe("retries", () => {
 
   it("gives up after three attempts", async () => {
     const fetchMock = fetchAnswering(503, 503, 503, 200);
-    await expect(editOriginal("app-1", "tok-1", message)).rejects.toThrow(
+    await expect(settle(editOriginal("app-1", "tok-1", message))).rejects.toThrow(
       /-> 503/,
     );
     expect(fetchMock).toHaveBeenCalledTimes(3);

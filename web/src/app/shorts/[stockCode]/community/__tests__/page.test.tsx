@@ -18,6 +18,10 @@ jest.mock("~/@/lib/stocks/stock-tabs", () => {
   const actual = jest.requireActual<typeof import("~/@/lib/stocks/stock-tabs")>("~/@/lib/stocks/stock-tabs");
   return { ...actual, stockTabLabel: jest.fn(actual.stockTabLabel) };
 });
+// The two reads that seed the prompts fail here, as the page allows. Unmocked
+// they reached the network and retried with real backoff (3.5 s a render).
+jest.mock("../../stock-page-data", () => ({ loadStockOrFail: () => Promise.reject(new Error("down")) }));
+jest.mock("../../short-interest-summary", () => ({ getShortInterestDeltas: () => Promise.reject(new Error("down")) }));
 jest.mock("~/@/components/company/community/community-tab", () => ({
   CommunityTab: ({ stockCode }: { stockCode: string }) => <div data-testid="community">{stockCode}</div>,
 }));

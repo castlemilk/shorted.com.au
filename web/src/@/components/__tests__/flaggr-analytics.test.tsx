@@ -119,6 +119,46 @@ describe("Flaggr browser analytics", () => {
     for (const page of visits) expect(runBootstrap("shorted.com.au", "0", "Mozilla/5.0", false, page).scripts).toHaveLength(1);
   });
 
+  describe("UI uplift attribution", () => {
+    function flagsFor(cookie: string | undefined, existing?: Record<string, unknown>) {
+      const { context } = runBootstrap("shorted.com.au");
+      const window = { ...context.window, __FLAGGR_FLAGS__: existing } as Record<string, unknown>;
+      runInNewContext(flaggrAnalyticsBootstrap, {
+        ...context,
+        window,
+        document: { ...context.document, cookie, getElementById: () => null },
+      });
+      return window.__FLAGGR_FLAGS__ as Record<string, unknown>;
+    }
+
+    it("reports the uplift as on when the page carries the uplift cookie", () => {
+      expect(flagsFor("a=1; shorted-ui=uplift; b=2")).toEqual({ "web-ui-uplift": true });
+    });
+
+    it("reports the classic site as off, and sends only the boolean", () => {
+      expect(flagsFor("")).toEqual({ "web-ui-uplift": false });
+      expect(flagsFor(undefined)).toEqual({ "web-ui-uplift": false });
+      expect(flagsFor("shorted-ui-preview=uplift; __Secure-next-auth.session-token=secret")).toEqual({
+        "web-ui-uplift": false,
+      });
+    });
+
+    it("keeps flags another script already set", () => {
+      expect(flagsFor("shorted-ui=uplift", { other: "x" })).toEqual({ other: "x", "web-ui-uplift": true });
+    });
+
+    it("sets nothing where the collector does not load", () => {
+      const window = { location: { hostname: "localhost", pathname: "/", search: "" } } as Record<string, unknown>;
+      runInNewContext(flaggrAnalyticsBootstrap, {
+        window,
+        URLSearchParams,
+        navigator: { doNotTrack: "0", userAgent: "Mozilla/5.0", webdriver: false },
+        document: { cookie: "shorted-ui=uplift", getElementById: () => null },
+      });
+      expect(window.__FLAGGR_FLAGS__).toBeUndefined();
+    });
+  });
+
   it("cannot prevent rendering when script insertion fails", () => {
     expect(() => runInNewContext(flaggrAnalyticsBootstrap, {
       window: { location: { hostname: "shorted.com.au" } },

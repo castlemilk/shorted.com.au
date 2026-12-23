@@ -80,8 +80,8 @@ export function TopShortsClient({
     type: "gainer" | "loser" | "volatile";
   }) => {
     const getChangeColor = () => {
-      if (type === "gainer") return "text-red-600";
-      if (type === "loser") return "text-green-600";
+      if (type === "gainer") return "text-red-600 uplift:text-loss";
+      if (type === "loser") return "text-green-600 uplift:text-gain";
       return "text-primary";
     };
 
@@ -138,7 +138,7 @@ export function TopShortsClient({
               <span className="text-sm text-muted-foreground">Range</span>
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-1">
-                  <Circle className="h-3 w-3 fill-green-500" />
+                  <Circle className="h-3 w-3 fill-green-500 uplift:fill-gain uplift:text-gain" />
                   <span className="text-xs">
                     {(() => {
                       if (!stock.points || stock.points.length === 0)
@@ -153,7 +153,7 @@ export function TopShortsClient({
                 </div>
                 <span className="text-xs text-muted-foreground">-</span>
                 <div className="flex items-center gap-1">
-                  <Circle className="h-3 w-3 fill-red-500" />
+                  <Circle className="h-3 w-3 fill-red-500 uplift:fill-loss uplift:text-loss" />
                   <span className="text-xs">
                     {(() => {
                       if (!stock.points || stock.points.length === 0)
@@ -259,7 +259,7 @@ export function TopShortsClient({
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-xl font-semibold flex items-center gap-2">
-                    <TrendingUp className="h-5 w-5 text-red-600" />
+                    <TrendingUp className="h-5 w-5 text-red-600 uplift:text-loss" />
                     Biggest Increases
                   </h2>
                   <Badge variant="outline">
@@ -269,7 +269,7 @@ export function TopShortsClient({
                 <div className="space-y-3">
                   {moversData.biggestGainers.map((stock, index) => (
                     <div key={stock.productCode} className="relative">
-                      <div className="absolute -top-1 -left-1 bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300 rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold">
+                      <div className="absolute -top-1 -left-1 bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300 uplift:bg-loss/15 uplift:text-loss rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold">
                         {index + 1}
                       </div>
                       <StockCard stock={stock} type="gainer" />
@@ -281,7 +281,7 @@ export function TopShortsClient({
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-xl font-semibold flex items-center gap-2">
-                    <TrendingDown className="h-5 w-5 text-green-600" />
+                    <TrendingDown className="h-5 w-5 text-green-600 uplift:text-gain" />
                     Biggest Decreases
                   </h2>
                   <Badge variant="outline">
@@ -291,7 +291,7 @@ export function TopShortsClient({
                 <div className="space-y-3">
                   {moversData.biggestLosers.map((stock, index) => (
                     <div key={stock.productCode} className="relative">
-                      <div className="absolute -top-1 -left-1 bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300 rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold">
+                      <div className="absolute -top-1 -left-1 bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300 uplift:bg-gain/15 uplift:text-gain rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold">
                         {index + 1}
                       </div>
                       <StockCard stock={stock} type="loser" />

@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { scaleLinear } from "@visx/scale";
 import { LinePath, AreaClosed } from "@visx/shape";
 import { curveMonotoneX } from "@visx/curve";
+import { useUiVariant } from "~/@/hooks/use-ui-variant";
 
 interface MiniSparklineProps {
   /** Short positions in time order (TopRow.sparkline). */
@@ -23,6 +24,7 @@ export function MiniSparkline({
   height = 32,
   showArea = true,
 }: MiniSparklineProps) {
+  const look = useUiVariant();
   const { xScale, yScale, trend } = useMemo(() => {
     if (values.length < 2) {
       return { xScale: null, yScale: null, trend: "neutral" as const };
@@ -68,12 +70,20 @@ export function MiniSparkline({
     );
   }
 
+  // The UI uplift colours by the direction rule through its tokens: short
+  // interest rising reads loss, falling gain, and no change the muted series.
   const strokeColor =
-    trend === "up"
-      ? "var(--red)"
-      : trend === "down"
-        ? "var(--green)"
-        : "var(--line-stroke)";
+    look === "uplift"
+      ? trend === "up"
+        ? "hsl(var(--loss))"
+        : trend === "down"
+          ? "hsl(var(--gain))"
+          : "hsl(var(--chart-8))"
+      : trend === "up"
+        ? "var(--red)"
+        : trend === "down"
+          ? "var(--green)"
+          : "var(--line-stroke)";
 
   const gradientId = `sparkline-gradient-${id}`;
   const last = values.length - 1;

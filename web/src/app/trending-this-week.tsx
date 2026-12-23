@@ -79,10 +79,10 @@ export async function TrendingThisWeek() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Rising Short Interest */}
         {increasing.length > 0 && (
-          <div className="rounded-lg border border-red-500/20 bg-red-500/5 p-4">
+          <div className="rounded-lg border border-red-500/20 bg-red-500/5 p-4 uplift:rounded-xl uplift:border-loss/20 uplift:bg-loss/5">
             <div className="flex items-center gap-2 mb-3">
-              <TrendingUp className="h-4 w-4 text-red-700 dark:text-red-400" />
-              <span className="text-sm font-medium text-red-700 dark:text-red-400">
+              <TrendingUp className="h-4 w-4 text-red-700 dark:text-red-400 uplift:text-loss" />
+              <span className="text-sm font-medium text-red-700 dark:text-red-400 uplift:text-loss">
                 Rising Short Interest
               </span>
             </div>
@@ -91,7 +91,7 @@ export async function TrendingThisWeek() {
                 <Link
                   key={stock.code}
                   href={`/shorts/${stock.code}`}
-                  className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-red-500/10 transition-colors group"
+                  className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-red-500/10 transition-colors group uplift:hover:bg-loss/10"
                 >
                   <div className="min-w-0 flex-1">
                     <span className="font-semibold text-sm group-hover:text-primary transition-colors">
@@ -105,7 +105,7 @@ export async function TrendingThisWeek() {
                     <span className="text-xs text-muted-foreground tabular-nums">
                       {stock.percent.toFixed(2)}%
                     </span>
-                    <span className="text-xs font-medium text-red-700 dark:text-red-400 tabular-nums">
+                    <span className="text-xs font-medium text-red-700 dark:text-red-400 tabular-nums uplift:text-loss uplift:font-mono">
                       +{stock.change.toFixed(2)} pp
                     </span>
                   </div>
@@ -117,10 +117,10 @@ export async function TrendingThisWeek() {
 
         {/* Falling Short Interest */}
         {decreasing.length > 0 && (
-          <div className="rounded-lg border border-green-500/20 bg-green-500/5 p-4">
+          <div className="rounded-lg border border-green-500/20 bg-green-500/5 p-4 uplift:rounded-xl uplift:border-gain/20 uplift:bg-gain/5">
             <div className="flex items-center gap-2 mb-3">
-              <TrendingDown className="h-4 w-4 text-green-700 dark:text-green-400" />
-              <span className="text-sm font-medium text-green-700 dark:text-green-400">
+              <TrendingDown className="h-4 w-4 text-green-700 dark:text-green-400 uplift:text-gain" />
+              <span className="text-sm font-medium text-green-700 dark:text-green-400 uplift:text-gain">
                 Falling Short Interest
               </span>
             </div>
@@ -129,7 +129,7 @@ export async function TrendingThisWeek() {
                 <Link
                   key={stock.code}
                   href={`/shorts/${stock.code}`}
-                  className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-green-500/10 transition-colors group"
+                  className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-green-500/10 transition-colors group uplift:hover:bg-gain/10"
                 >
                   <div className="min-w-0 flex-1">
                     <span className="font-semibold text-sm group-hover:text-primary transition-colors">
@@ -145,7 +145,7 @@ export async function TrendingThisWeek() {
                     </span>
                     <span className={cn(
                       "text-xs font-medium tabular-nums",
-                      "text-green-700 dark:text-green-400"
+                      "text-green-700 dark:text-green-400 uplift:text-gain uplift:font-mono"
                     )}>
                       {stock.change.toFixed(2)} pp
                     </span>

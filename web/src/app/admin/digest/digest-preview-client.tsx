@@ -370,7 +370,7 @@ export function DigestPreviewClient({
           className={cn(
             "rounded-lg border px-4 py-3 text-xs font-medium",
             banner.ok
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain"
               : "border-destructive/30 bg-destructive/10 text-destructive",
           )}
         >
@@ -584,12 +584,12 @@ export function DigestPreviewClient({
               <div key={chk.id} className="flex items-start gap-2">
                 {chk.ok ? (
                   <CheckCircle2
-                    className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5"
+                    className="h-4 w-4 text-emerald-500 uplift:text-gain shrink-0 mt-0.5"
                     aria-hidden
                   />
                 ) : (
                   <TriangleAlert
-                    className="h-4 w-4 text-amber-500 shrink-0 mt-0.5"
+                    className="h-4 w-4 text-amber-500 uplift:text-warn shrink-0 mt-0.5"
                     aria-hidden
                   />
                 )}
@@ -648,7 +648,7 @@ export function DigestPreviewClient({
                 className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-accent"
               >
                 {copiedKey === "html" ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-500" aria-hidden />
+                  <Check className="h-3.5 w-3.5 text-emerald-500 uplift:text-gain" aria-hidden />
                 ) : (
                   <Copy className="h-3.5 w-3.5" aria-hidden />
                 )}
@@ -660,7 +660,7 @@ export function DigestPreviewClient({
                 className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-accent"
               >
                 {copiedKey === "md" ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-500" aria-hidden />
+                  <Check className="h-3.5 w-3.5 text-emerald-500 uplift:text-gain" aria-hidden />
                 ) : (
                   <Copy className="h-3.5 w-3.5" aria-hidden />
                 )}
@@ -685,7 +685,7 @@ export function DigestPreviewClient({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-muted-foreground">Headers:</span>
-              <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
+              <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400 uplift:text-gain">
                 List-Unsubscribe (signed per-recipient) · List-Unsubscribe-Post: One-Click
               </span>
             </div>

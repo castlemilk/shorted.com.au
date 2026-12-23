@@ -84,3 +84,15 @@ describe("Sparkline", () => {
     expect(svg.getAttribute("aria-label")).toBe("BHP trend");
   });
 });
+
+describe("Sparkline in the UI uplift", () => {
+  // Server-rendered, so the uplift rides as uplift: classes beside the classic
+  // ones; its direction is decided at the two decimals the label prints.
+  it("reads a rise as loss and a change that rounds to 0.00 as flat", () => {
+    const rise = render(<Sparkline data={[2, 3, 4]} />).container.querySelector("svg")!;
+    expect(rise.getAttribute("class")).toContain("uplift:text-loss");
+    const tiny = render(<Sparkline data={[3, 4, 3.004]} />).container.querySelector("svg")!;
+    expect(tiny.getAttribute("class")).toContain("text-red-500");
+    expect(tiny.getAttribute("class")).toContain("uplift:text-muted-foreground");
+  });
+});

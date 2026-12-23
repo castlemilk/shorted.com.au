@@ -29,7 +29,7 @@ export function CommunityThreadCard({ thread }: CommunityThreadCardProps) {
           {thread.highSignal ? (
             <Badge
               variant="secondary"
-              className="bg-amber-100 text-amber-950 dark:bg-amber-900/40 dark:text-amber-100"
+              className="bg-amber-100 text-amber-950 dark:bg-amber-900/40 dark:text-amber-100 uplift:bg-primary/10 uplift:text-primary"
             >
               High signal
             </Badge>

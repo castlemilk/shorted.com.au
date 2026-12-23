@@ -284,14 +284,14 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs text-muted-foreground">Daily Change</p>
-              <p className={`text-xl font-bold ${portfolioData.totalChange >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+              <p className={`text-xl font-bold ${portfolioData.totalChange >= 0 ? 'text-green-600 uplift:text-gain' : 'text-red-600 uplift:text-loss'}`}>
                 {portfolioData.totalChange >= 0 ? '+' : ''}{formatCurrency(portfolioData.totalChange)}
               </p>
-              <p className={`text-xs ${portfolioData.totalChangePercent >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+              <p className={`text-xs ${portfolioData.totalChangePercent >= 0 ? 'text-green-600 uplift:text-gain' : 'text-red-600 uplift:text-loss'}`}>
                 {formatPercent(portfolioData.totalChangePercent)}
               </p>
             </div>
-            <Activity className={`h-6 w-6 ${portfolioData.totalChange >= 0 ? 'text-green-600' : 'text-red-600'}`} />
+            <Activity className={`h-6 w-6 ${portfolioData.totalChange >= 0 ? 'text-green-600 uplift:text-gain' : 'text-red-600 uplift:text-loss'}`} />
           </div>
         </Card>
       </div>
@@ -300,14 +300,14 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
       <div className="grid grid-cols-2 gap-3 mb-3">
         <Card className="p-2">
           <div className="flex items-center space-x-2">
-            <TrendingUp className="h-4 w-4 text-green-600 flex-shrink-0" />
+            <TrendingUp className="h-4 w-4 text-green-600 uplift:text-gain flex-shrink-0" />
             <div className="min-w-0 flex-1">
               <p className="text-xs text-muted-foreground">Top Gainer</p>
               <div className="flex items-center gap-1">
                 <Link href={`/shorts/${portfolioData.topGainer.symbol}`} className="text-sm font-medium hover:underline">
                   {portfolioData.topGainer.symbol}
                 </Link>
-                <span className="text-xs text-green-600">
+                <span className="text-xs text-green-600 uplift:text-gain">
                   {formatPercent(portfolioData.topGainer.changePercent)}
                 </span>
               </div>
@@ -317,14 +317,14 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
 
         <Card className="p-2">
           <div className="flex items-center space-x-2">
-            <TrendingDown className="h-4 w-4 text-red-600 flex-shrink-0" />
+            <TrendingDown className="h-4 w-4 text-red-600 uplift:text-loss flex-shrink-0" />
             <div className="min-w-0 flex-1">
               <p className="text-xs text-muted-foreground">Top Loser</p>
               <div className="flex items-center gap-1">
                 <Link href={`/shorts/${portfolioData.topLoser.symbol}`} className="text-sm font-medium hover:underline">
                   {portfolioData.topLoser.symbol}
                 </Link>
-                <span className="text-xs text-red-600">
+                <span className="text-xs text-red-600 uplift:text-loss">
                   {formatPercent(portfolioData.topLoser.changePercent)}
                 </span>
               </div>
@@ -432,7 +432,7 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
                   <div className="flex items-center gap-2">
                     <div className="text-right">
                       <p className="font-medium">{formatPrice(holding.value)}</p>
-                      <p className={holding.changePercent >= 0 ? "text-green-600" : "text-red-600"}>
+                      <p className={holding.changePercent >= 0 ? "text-green-600 uplift:text-gain" : "text-red-600 uplift:text-loss"}>
                         {formatPercent(holding.changePercent)}
                       </p>
                     </div>

@@ -215,7 +215,7 @@ export function PortfolioShortBriefCard({
               >
                 {summary.mostShorted.symbol}
               </Link>
-              <span className="font-mono text-sm font-semibold tabular-nums text-amber-400">
+              <span className="font-mono text-sm font-semibold tabular-nums text-amber-400 uplift:text-primary">
                 {summary.mostShorted.shortPct.toFixed(2)}%
               </span>
             </div>
@@ -236,7 +236,7 @@ export function PortfolioShortBriefCard({
           <p className="mt-1 font-mono text-xl font-bold tabular-nums text-foreground flex items-center gap-1.5">
             {loadingShorts ? "…" : summary.risingShortHoldings.length}
             {summary.risingShortHoldings.length > 0 && (
-              <TrendingUp className="h-4 w-4 text-red-400" aria-hidden />
+              <TrendingUp className="h-4 w-4 text-red-400 uplift:text-loss" aria-hidden />
             )}
           </p>
           <p className="font-mono text-[10px] text-muted-foreground truncate">

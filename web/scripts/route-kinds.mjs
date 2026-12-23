@@ -115,6 +115,12 @@ export const STRATEGY_STATIC_ROUTES = [
   "/strategies/short-backtest",
 ];
 
+// The uplift home: the page the middleware serves at "/" when the uplift flag
+// is on (src/config/ui-variant.mjs). It is the home, so it must be the static
+// ISR page today's home is; a request-time read would make "/" dynamic for
+// every uplift visitor.
+export const UPLIFT_STATIC_ROUTES = ["/uplift/home"];
+
 export function missingIsrRoutes(manifest, expected = STOCK_ROUTES) {
   const dynamicRoutes = manifest?.dynamicRoutes ?? {};
   return expected.filter((route) => !(route in dynamicRoutes));
@@ -231,6 +237,20 @@ function main(argv) {
     failed = true;
   } else {
     console.log(`route-kinds: ${STRATEGY_STATIC_ROUTES.length} strategy hub routes are ISR.`);
+  }
+  const missingUpliftStatic = missingStaticIsrRoutes(manifest, UPLIFT_STATIC_ROUTES);
+  if (missingUpliftStatic.length) {
+    console.error(
+      "route-kinds: these uplift twins are NOT ISR (no positive initialRevalidateSeconds under prerender-manifest routes, or listed under dynamicRoutes):",
+    );
+    for (const r of missingUpliftStatic) console.error(`  ${r}`);
+    console.error(
+      "The uplift home has lost its `export const revalidate`, or sets revalidate = 0 or dynamic = \"force-dynamic\", " +
+        "or reads a request-time API during its build render.",
+    );
+    failed = true;
+  } else {
+    console.log(`route-kinds: ${UPLIFT_STATIC_ROUTES.length} uplift twin routes are ISR.`);
   }
   return failed ? 1 : 0;
 }

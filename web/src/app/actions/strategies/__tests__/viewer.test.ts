@@ -45,11 +45,6 @@ jest.mock("~/@/lib/kv-cache", () => ({
   getCached: (...args: unknown[]) => mockSharedCache("kv-cache", ...args),
   setCached: (...args: unknown[]) => mockSharedCache("kv-cache", ...args),
 }));
-jest.mock("~/@/lib/cache", () => ({
-  memoryCache: {
-    get: (...args: unknown[]) => mockSharedCache("memory", ...args),
-  },
-}));
 jest.mock("../../shared-read", () => ({
   sharedRead: (...args: unknown[]) => mockSharedCache("shared-read", ...args),
 }));

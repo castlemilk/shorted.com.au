@@ -152,6 +152,33 @@ export const getTopShortsSummary = cache(
   ),
 );
 
+/** The home page's window (app/page.tsx). */
+export const TOP_SHORTS_SUMMARY_DAILY_REVALIDATE_SECONDS = 86400;
+
+/**
+ * getTopShortsSummary at the home page's window: names, latest short position
+ * and industry for the top `limit`, no points. The 1800 s variant above would
+ * lower the window of any 24-hour page that reads it (a route's window is the
+ * lowest any read asks for); this one registers 86400 with the shorts-latest
+ * tags, so the sync's ping, not the clock, refreshes it. The period is ignored
+ * by the API in summary mode. undefined on failure.
+ */
+export const getTopShortsSummaryDaily = cache(
+  withRetryAndNotFound(
+    async (limit: number): Promise<GetTopShortsResponse> => {
+      const client = createIsrTopShortsClient(
+        TOP_SHORTS_SUMMARY_DAILY_REVALIDATE_SECONDS,
+      );
+      return client.getTopShorts({
+        period: "3M",
+        limit,
+        offset: 0,
+        summaryOnly: true,
+      });
+    },
+  ),
+);
+
 /**
  * Time series for an EXPLICIT set of product codes (industry-crowding
  * constituents), instead of every top-N stock's points. `limit: 1000` is a

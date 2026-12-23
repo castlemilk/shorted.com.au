@@ -598,7 +598,7 @@ export function AlertsWorkspace({
           {unverifiedEmail ? (
             <div
               role="note"
-              className="space-y-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm leading-6"
+              className="space-y-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm leading-6 uplift:border-warn/40 uplift:bg-warn/10"
             >
               <p>
                 Alerts are saved but not emailed until you verify{" "}
@@ -639,7 +639,7 @@ export function AlertsWorkspace({
             {savedWithoutEmail ? (
               <div
                 role="status"
-                className="space-y-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-4 text-sm leading-6"
+                className="space-y-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-4 text-sm leading-6 uplift:border-warn/40 uplift:bg-warn/10"
               >
                 <p>
                   Saved. It is not emailed until you verify{" "}

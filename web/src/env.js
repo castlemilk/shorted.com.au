@@ -27,6 +27,13 @@ export const env = createEnv({
     AUTH_GOOGLE_ID: z.string(),
     AUTH_GOOGLE_SECRET: z.string(),
     SHORTS_SERVICE_ENDPOINT: z.string(),
+    // The UI uplift flag (src/@/lib/flags/flaggr.ts). Optional: without the
+    // key and service id the flag reads off and every visitor gets today's
+    // site. Server only; the key is a secret, never a NEXT_PUBLIC_ name.
+    FLAGGR_API_KEY: z.string().optional(),
+    FLAGGR_SERVICE_ID: z.string().optional(),
+    FLAGGR_ENVIRONMENT: z.string().optional(),
+    FLAGGR_API_URL: z.string().optional(),
   },
 
   /**
@@ -59,6 +66,10 @@ export const env = createEnv({
     AUTH_GOOGLE_SECRET: process.env.AUTH_GOOGLE_SECRET,
     SHORTS_SERVICE_ENDPOINT:
       process.env.SHORTS_SERVICE_ENDPOINT ?? "http://localhost:9091",
+    FLAGGR_API_KEY: process.env.FLAGGR_API_KEY,
+    FLAGGR_SERVICE_ID: process.env.FLAGGR_SERVICE_ID,
+    FLAGGR_ENVIRONMENT: process.env.FLAGGR_ENVIRONMENT,
+    FLAGGR_API_URL: process.env.FLAGGR_API_URL,
     NEXT_PUBLIC_FIREBASE_PROJECT_ID:
       process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
     NEXT_PUBLIC_FIREBASE_API_KEY: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,

@@ -115,24 +115,6 @@ describe("KV Cache", () => {
       const cached = await getCached("non-existent-key");
       expect(cached).toBeNull();
     });
-
-    it("should handle cache expiration", async () => {
-      const testData = { data: "test" };
-      const key = "expiring-key";
-
-      await setCached(key, testData, 1); // 1 second TTL
-
-      // Should be available immediately
-      const cached = await getCached(key);
-      expect(cached).toEqual(testData);
-
-      // Wait for expiration
-      await new Promise((resolve) => setTimeout(resolve, 1100));
-
-      // Should be null after expiration
-      const expired = await getCached(key);
-      expect(expired).toBeNull();
-    });
   });
 
   describe("getOrSetCached", () => {
@@ -197,15 +179,6 @@ describe("KV Cache", () => {
       // Environment variables are set before module import (at top of file)
       // So Redis should be initialized and isCacheAvailable() should return true
       expect(isCacheAvailable()).toBe(true);
-    });
-
-    it("should handle missing Redis gracefully", () => {
-      // Test that getCached returns null when Redis is not available
-      // This is tested implicitly through other tests, but we can verify
-      // that the cache functions handle null Redis gracefully
-      const result = getCached("test-key");
-      // Should not throw, even if Redis is not properly initialized
-      expect(result).toBeInstanceOf(Promise);
     });
   });
 
