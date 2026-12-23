@@ -2134,6 +2134,12 @@ module "edge" {
   flaggr_service_id            = var.flaggr_service_id
   flaggr_environment           = "production"
   vke_api_flaggr_key           = "shorts-api-vke-primary"
+
+  # DeepHost web frontend origin (Flaggr-gated behind `shorted-web-deephost-primary`,
+  # disabled by default so Vercel remains the live default origin + automatic failover).
+  web_deephost_origin         = "https://gamma-systems-pty-ltd-shorted-web.apps.deephost.benebsworth.com"
+  web_deephost_flaggr_key     = "shorted-web-deephost-primary"
+  web_deephost_router_enabled = true
 }
 
 output "edge_url" {

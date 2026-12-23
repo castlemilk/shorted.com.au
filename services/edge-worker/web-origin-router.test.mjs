@@ -203,3 +203,88 @@ test("extractWebEvalContext & evaluateFlaggrBooleanLocally support cookie canary
   };
   assert.equal(evaluateFlaggrBooleanLocally(pctFlag, evalCtx, false), true);
 });
+
+test("caches published anonymous DeepHost HTML and static assets in PoP cache while bypassing authenticated sessions", async (t) => {
+  resetWebOriginRouterState();
+  const store = new Map();
+  const prevCaches = Object.getOwnPropertyDescriptor(globalThis, "caches");
+  Object.defineProperty(globalThis, "caches", {
+    configurable: true,
+    value: {
+      default: {
+        match: async (key) => store.get(String(key))?.clone(),
+        put: async (key, resp) => store.set(String(key), resp.clone()),
+      },
+    },
+  });
+  t.after(() => (prevCaches ? Object.defineProperty(globalThis, "caches", prevCaches) : delete globalThis.caches));
+
+  let dhHtmlCalls = 0;
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.includes("/api/sdk/v1/flags")) {
+      return new Response(
+        JSON.stringify({ flags: [{ key: "shorted-web-deephost-primary", enabled: true, defaultValue: true }] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url.startsWith(DEEPHOST)) {
+      dhHtmlCalls += 1;
+      return new Response("<html>BHP</html>", {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "public, max-age=0, must-revalidate",
+          "x-shorted-document": "public-stock-isr-v1",
+          "x-nextjs-cache": "HIT",
+        },
+      });
+    }
+    return new Response("vercel", { status: 200 });
+  });
+
+  const ctx = makeCtx();
+  // First anonymous request fills PoP cache from DeepHost
+  const r1 = await worker.fetch(new Request("https://shorted.com.au/shorts/BHP"), baseEnv(), ctx);
+  await ctx.flush();
+  assert.equal(r1.headers.get("x-shorted-web-origin"), "deephost");
+  assert.equal(dhHtmlCalls, 1);
+
+  // Second anonymous request serves directly from PoP cache (0 DeepHost origin hits!)
+  const r2 = await worker.fetch(new Request("https://shorted.com.au/shorts/BHP"), baseEnv(), ctx);
+  assert.equal(r2.headers.get("x-shorted-web-origin"), "deephost-edge-hit");
+  assert.equal(dhHtmlCalls, 1);
+
+  // Signed-in request bypasses shared PoP HTML cache
+  const rAuth = await worker.fetch(
+    new Request("https://shorted.com.au/shorts/BHP", {
+      headers: { cookie: "__Secure-next-auth.session-token=user-jwt" },
+    }),
+    baseEnv(),
+    ctx,
+  );
+  assert.equal(rAuth.headers.get("x-shorted-web-origin"), "deephost");
+  assert.equal(dhHtmlCalls, 2);
+});
+
+test("public GET HTTP 500 on DeepHost seamlessly fails over to Vercel", async (t) => {
+  resetWebOriginRouterState();
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.includes("/api/sdk/v1/flags")) {
+      return new Response(
+        JSON.stringify({ flags: [{ key: "shorted-web-deephost-primary", enabled: true, defaultValue: true }] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url.includes("/api/sdk/v1/errors")) return new Response("{}", { status: 200 });
+    if (url.startsWith(DEEPHOST)) return new Response("Internal Server Error", { status: 500 });
+    return new Response("<html>vercel-ok</html>", { status: 200 });
+  });
+
+  const ctx = makeCtx();
+  const res = await worker.fetch(new Request("https://shorted.com.au/shorts/CBA"), baseEnv(), ctx);
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), "<html>vercel-ok</html>");
+  assert.equal(res.headers.get("x-shorted-web-origin"), "vercel-fallback");
+});
