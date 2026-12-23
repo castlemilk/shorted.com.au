@@ -47,6 +47,16 @@ const PRINTS_NO_RAW_FIELD: Record<string, string> = {
     'getShortStatistics\'s groups, keyed by industryLabel(...) || "Other"',
   [path.join("@", "components", "uplift", "home", "rankings-table.tsx")]:
     "HomeStock.industry, set from industryLabel(...) in app/uplift/_home/home-data.ts",
+  [path.join("@", "components", "uplift", "top", "ranking.tsx")]:
+    "TopStock.industry, set from industryLabel(...) in app/uplift/(pages)/top/page.tsx",
+  [path.join("@", "components", "uplift", "markets", "day-table.tsx")]:
+    "DayRow.industry, set from industryLabel(...) in lib/uplift/markets.ts",
+  [path.join("@", "components", "uplift", "tools", "dislocation-tool.tsx")]:
+    "a sector's name, set from industryLabel(...) in lib/valuation/dislocation.ts",
+  [path.join("app", "compare", "[pair]", "page.tsx")]:
+    "PairSide.industry, set from industryLabel(...) in app/compare/[pair]/pair-view.ts",
+  [path.join("app", "compare", "page.tsx")]:
+    "FeaturedPair.industry, set from industryLabel(...) in app/compare/featured-pairs.ts",
 };
 
 function sourceFiles(dir: string): string[] {

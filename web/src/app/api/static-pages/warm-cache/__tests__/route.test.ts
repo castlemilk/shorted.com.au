@@ -55,7 +55,7 @@ describe("static page warming", () => {
     expect(body.success).toBe(false);
     expect(body.pending).toBe(true);
     expect(body.results["/market"].action).toBe("repair-pending");
-    expect(invalidate.mock.calls).toEqual([["/market", "page"]]);
+    expect(invalidate.mock.calls).toEqual([["/market", "page"], ["/uplift/market", "page"]]);
     expect(fetchMock).toHaveBeenCalledTimes(5);
     expect((await GET(request())).status).toBe(200);
   });
@@ -65,6 +65,7 @@ describe("static page warming", () => {
     expect(response.status).toBe(200);
     expect(invalidate.mock.calls).toEqual([
       ["/market", "page"],
+      ["/uplift/market", "page"],
       ["/price-drops", "page"],
       ["/housing", "page"],
       ["/housing/[state]/council", "page"],
@@ -85,7 +86,7 @@ describe("static page warming", () => {
     expect(body.results["/market"].action).toBe("repair-pending");
     expect(body.pending).toBe(true);
     expect(body.results["/price-drops"].error).toBe("HTTP 503");
-    expect(invalidate.mock.calls).toEqual([["/market", "page"]]);
+    expect(invalidate.mock.calls).toEqual([["/market", "page"], ["/uplift/market", "page"]]);
   });
 
   it("repairs a council index without expiring council profiles", async () => {
