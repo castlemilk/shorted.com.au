@@ -99,7 +99,7 @@ export default async function AsxDirectorsPage({ params }: Props) {
   ];
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-6xl space-y-7">
+      <div className="mx-auto max-w-6xl space-y-7" data-public-document="ownership-trader-asx-v1">
         <Breadcrumbs items={crumbs} prefetch={false} />
         <header>
           <h1 className={pageTitle}>{code} director disclosures</h1>

@@ -26,6 +26,7 @@ test("summarizeZoneCache separates static/images, _next/image, and public HTML r
     { count: 80, dimensions: { cacheStatus: "hit", clientRequestPath: "/_next/image", edgeResponseContentTypeName: "image/webp" } },
     { count: 20, dimensions: { cacheStatus: "miss", clientRequestPath: "/_next/image", edgeResponseContentTypeName: "image/webp" } },
     { count: 180, dimensions: { cacheStatus: "hit", clientRequestPath: "/shorts/BHP", edgeResponseContentTypeName: "text/html" } },
+    { count: 25, dimensions: { cacheStatus: "none", clientRequestPath: "/housing/nsw", edgeResponseContentTypeName: "text/html" } },
     { count: 45, dimensions: { cacheStatus: "dynamic", clientRequestPath: "/calculators", edgeResponseContentTypeName: "text/html" } },
     { count: 50, dimensions: { cacheStatus: "dynamic", clientRequestPath: "/api/auth/session", edgeResponseContentTypeName: "text/html" } },
   ]);
@@ -35,8 +36,10 @@ test("summarizeZoneCache separates static/images, _next/image, and public HTML r
   assert.equal(summary.staticAndImages.hitRatePct, 98);
   assert.equal(summary.staticAndImages.cfSyntheticExcluded, 150);
   assert.equal(summary.nextImage.hitRatePct, 80);
-  assert.equal(summary.publicHtml.total, 225);
+  assert.equal(summary.publicHtml.total, 250);
   assert.equal(summary.publicHtml.hits, 180);
+  assert.equal(summary.publicHtml.workerHandled, 25);
+  assert.equal(summary.publicHtml.effectiveHitRatePct, 82);
   assert.equal(summary.publicHtml.dynamic, 45);
   assert.deepEqual(summary.topDynamicHtml, [{ path: "/calculators", requests: 45 }]);
 });
