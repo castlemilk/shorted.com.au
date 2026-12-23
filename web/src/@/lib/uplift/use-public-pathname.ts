@@ -8,9 +8,8 @@ import { UPLIFT_PREFIX, isUpliftPath } from "./routes";
  * and served at its public address, so the server and the browser would answer differently
  * and React would find the two do not match. On any other page it is `usePathname`.
  */
-export function usePublicPathname(): string | null {
-  // Null outside the App Router, whatever Next's type says.
-  const pathname = usePathname() as string | null;
+export function usePublicPathname(): ReturnType<typeof usePathname> {
+  const pathname = usePathname();
   if (!pathname || !isUpliftPath(pathname)) return pathname;
   return pathname.slice(UPLIFT_PREFIX.length) || "/";
 }
