@@ -905,6 +905,7 @@ a.sh-stockcell:hover b {
   gap: 12px;
 }
 .sh-phead-crumbs {
+  align-items: baseline;
   font-size: 13px;
   line-height: 20px;
   color: var(--ink-muted);

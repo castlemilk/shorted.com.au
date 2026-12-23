@@ -76,7 +76,10 @@ export function LineChart({
 
   const dated = /^\d{4}-\d{2}-\d{2}$/.test(labels[0] ?? "");
   const time = (index: number) => Date.parse(`${labels[index]}T00:00:00Z`);
-  const every = Math.max(1, Math.ceil(labels.length / Math.max(2, inner / 72)));
+  // A label in words can be wider than the usual step, and the first one starts at its point.
+  const room = Math.max(72, Math.max(0, ...labels.map((text) => text.length)) * 6.8 * 1.5);
+  let every = Math.max(1, Math.ceil(labels.length / Math.max(2, inner / room)));
+  if (room > 72) while (every < last && last % every !== 0) every += 1;
   const below = dated
     ? timeTicks(time(0), time(last), (t) => left + ((t - time(0)) / (time(last) - time(0) || 1)) * inner, 64).map(
         ({ t, text }) => ({ text, px: left + ((t - time(0)) / (time(last) - time(0) || 1)) * inner }),
