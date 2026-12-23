@@ -70,9 +70,8 @@ export function createPitGlow(
   });
   if (!gl) return null;
 
-  // Null when the context is lost. TypeScript 5.3 says so, later versions do not.
-  const program = gl.createProgram() as WebGLProgram | null;
-  if (!program) return null;
+  const program = gl.createProgram();
+  if (!program) return null; // The context is lost.
   for (const [type, source] of [
     [gl.VERTEX_SHADER, VERTEX],
     [gl.FRAGMENT_SHADER, FRAGMENT],

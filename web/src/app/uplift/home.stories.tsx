@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { SessionProvider } from "next-auth/react";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { shortDate } from "~/@/components/uplift/format";
 import { HeroSearch } from "~/@/components/uplift/home/hero-search";
 import { MoversCard } from "~/@/components/uplift/home/movers";
@@ -101,7 +101,7 @@ const still = () => {
   const real = window.matchMedia.bind(window);
   window.matchMedia = (query) =>
     query.includes("prefers-reduced-motion")
-      ? ({ matches: true, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList)
+      ? ({ matches: true, addEventListener: fn(), removeEventListener: fn() } as unknown as MediaQueryList)
       : real(query);
   return () => {
     window.matchMedia = real;

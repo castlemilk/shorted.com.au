@@ -144,8 +144,12 @@ export function ButtonLink({
 }
 
 /** A link in running text. */
-export function TextLink({ className, ...rest }: ComponentProps<typeof Link>) {
-  return <Link prefetch={false} {...rest} className={cx("sh-lnk", className)} />;
+export function TextLink({ className, children, ...rest }: ComponentProps<typeof Link>) {
+  return (
+    <Link prefetch={false} {...rest} className={cx("sh-lnk", className)}>
+      {children}
+    </Link>
+  );
 }
 
 /**

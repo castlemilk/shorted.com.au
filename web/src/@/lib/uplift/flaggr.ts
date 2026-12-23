@@ -169,15 +169,21 @@ export function resetFlaggrSnapshot(): void {
   failedAt = -Infinity;
 }
 
+/** A set value with its spaces gone, or undefined: an empty variable is one that is not set. */
+function set(value: string | undefined): string | undefined {
+  const text = value?.trim();
+  return text === "" ? undefined : text;
+}
+
 function flaggrConfig() {
-  const apiKey = process.env.FLAGGR_API_KEY?.trim();
-  const serviceId = process.env.FLAGGR_SERVICE_ID?.trim();
+  const apiKey = set(process.env.FLAGGR_API_KEY);
+  const serviceId = set(process.env.FLAGGR_SERVICE_ID);
   if (!apiKey || !serviceId) return null;
   return {
     apiKey,
     serviceId,
-    apiUrl: (process.env.FLAGGR_API_URL?.trim() || "https://flaggr.dev").replace(/\/+$/, ""),
-    environment: process.env.FLAGGR_ENVIRONMENT?.trim() || "production",
+    apiUrl: (set(process.env.FLAGGR_API_URL) ?? "https://flaggr.dev").replace(/\/+$/, ""),
+    environment: set(process.env.FLAGGR_ENVIRONMENT) ?? "production",
   };
 }
 
@@ -194,7 +200,7 @@ async function fetchSnapshot(
       Accept: "application/json",
     };
     if (snapshot?.etag) headers["If-None-Match"] = snapshot.etag;
-    const response = await fetch(`${config.apiUrl}/api/sdk/v1/flags?${query}`, {
+    const response = await fetch(`${config.apiUrl}/api/sdk/v1/flags?${query.toString()}`, {
       headers,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
