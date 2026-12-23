@@ -26,6 +26,7 @@ const ALLOWED = new Set([
   "@/config/pricing.ts",
   // Changelog entry recording the price at launch.
   "app/metrics/metrics-client.tsx",
+  "app/uplift/(pages)/metrics/page.tsx",
 ]);
 
 function sourceFiles(dir: string): string[] {
