@@ -148,7 +148,7 @@ export const MembersFilter: Story = {
     const page = within(canvasElement);
     await userEvent.selectOptions(page.getByRole("combobox", { name: "Chamber" }), "senate");
     await expect(await page.findByText("Showing 1–2 of 2.")).toBeVisible();
-    await expect(page.getAllByRole("rowheader")).toHaveLength(2);
+    await expect(page.getAllByRole("link", { name: /^Member / })).toHaveLength(2);
     await userEvent.click(page.getByRole("button", { name: "Clear filters" }));
     await expect(await page.findByRole("link", { name: "Member One" })).toBeVisible();
   },
@@ -251,7 +251,7 @@ export const DirectorsFilter: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
     await userEvent.selectOptions(page.getByRole("combobox", { name: "Action" }), "sell");
-    await expect(page.getAllByRole("rowheader")).toHaveLength(2);
+    await expect(page.getAllByRole("link", { name: /^Member / })).toHaveLength(2);
     await userEvent.type(page.getByRole("searchbox", { name: "Director" }), "nobody");
     await expect(page.getByText(/No disclosed director transactions match/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Export CSV" })).toBeDisabled();
