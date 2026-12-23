@@ -1896,7 +1896,9 @@ jobs:
           # This ID is baked into both Next's assets and Vercel's prebuilt
           # output. A fresh build (including a retry) must use a fresh ID.
           export NEXT_DEPLOYMENT_ID="$(node scripts/vercel-deployment-identity.mjs new)"
-          npx -p vercel@65.8.0 vercel build \
+          # Node allows a build a quarter of the machine's memory, too little on
+          # the smaller rigs while the site holds two looks (docs/web-ui-uplift.md).
+          NODE_OPTIONS=--max-old-space-size=3584 npx -p vercel@65.8.0 vercel build \
             --yes \
             --target production \
             --scope document-analyser \
