@@ -19,6 +19,8 @@ sb.mock(import("~/app/actions/tooltip/getTooltipData"));
 // unmocked it 404s against the static Storybook server and the tooltip
 // sticks in its loading state (nondeterministic visual snapshots).
 sb.mock(import("~/app/actions/client/getTooltipData"));
+// Full mock: subscription imports the auth server (next-auth, next/server).
+sb.mock(import("~/app/actions/subscription"));
 sb.mock(import("~/app/actions/getStock"), { spy: true });
 // Spy mode is safe: getStockData has the same import profile as getStock
 // (connect-web + config + period-utils + withRetry — all browser-safe, no
