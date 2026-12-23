@@ -25,7 +25,7 @@ describe("homepage page warmer", () => {
 
   afterAll(() => { global.fetch = originalFetch; process.env = previous; });
 
-  it("invalidates only the homepage, then fetches it after the invalidation response", async () => {
+  it("invalidates only the homepage, in both looks, then fetches it after the invalidation response", async () => {
     process.env.CRON_SECRET = "cron-test";
     process.env.VERCEL_URL = "preview.vercel.app";
     process.env.VERCEL_AUTOMATION_BYPASS_SECRET = "bypass-test";
@@ -51,7 +51,7 @@ describe("homepage page warmer", () => {
     const response = await GET(request(new Headers({ Authorization: "Bearer cron-test" })));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ success: true, warmed: "/" });
-    expect(invalidate.mock.calls).toEqual([["/", "page"]]);
+    expect(invalidate.mock.calls).toEqual([["/", "page"], ["/uplift", "page"]]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(events).toEqual(["invalidate request", "invalidate response", "homepage request", "homepage read"]);
   });
