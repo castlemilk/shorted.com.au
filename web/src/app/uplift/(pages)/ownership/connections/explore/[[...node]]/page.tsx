@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { generateMetadata as current } from "~/app/ownership/connections/explore/[[...node]]/page";
 import {
   readGraphPage,
   type Connection,
@@ -17,6 +18,7 @@ import { institutionHref, registerHref } from "~/@/lib/ownership/kinds";
 import { directorHref, traderHref } from "~/@/lib/ownership/traders";
 import { stockTabHref } from "~/@/lib/stocks/stock-tabs";
 import { formatIsoDate } from "~/@/lib/strategies/format";
+import { withShareImage } from "~/@/lib/uplift/share-image";
 import { graphNodeLabel, localGraphNode } from "~/server/traders/ownership-graph";
 
 /**
@@ -24,7 +26,9 @@ import { graphNodeLabel, localGraphNode } from "~/server/traders/ownership-graph
  * institution, person and filed name on it. The current one is
  * app/ownership/connections/explore/[[...node]]/page.tsx.
  */
-export { generateMetadata } from "~/app/ownership/connections/explore/[[...node]]/page";
+export async function generateMetadata(props: Parameters<typeof current>[0]) {
+  return withShareImage(await current(props), { alt: "Who owns the ASX, on Shorted", from: "/ownership" });
+}
 
 // As the current page.
 export const revalidate = 21600;
