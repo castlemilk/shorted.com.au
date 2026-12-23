@@ -28,7 +28,7 @@ const TITLE = "Australian Economy Snapshot";
 const DESCRIPTION =
   "Live snapshot of the Australian economy with an interactive state map: colour Australia by unemployment, trade or state final demand, then drill into any state — plus the RBA cash rate, inflation and petroleum refining, and the world prices and US rates that drive them: iron ore, coal, gold, LNG, crude, the US Treasury curve and the major currency pairs. ABS, RBA, DCCEEW, World Bank and FRED open data.";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   // The root template appends " | Shorted". Keep this under 60 characters:
@@ -252,7 +252,7 @@ export default async function EconomyPage() {
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
             Property-focused?{" "}
-            <Link href="/housing" className="font-medium text-primary underline-offset-4 hover:underline">
+            <Link href="/housing" prefetch={false} className="font-medium text-primary underline-offset-4 hover:underline">
               See the house prices tracker →
             </Link>
           </p>

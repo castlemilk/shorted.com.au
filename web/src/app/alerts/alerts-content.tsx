@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
+import { useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -723,21 +724,46 @@ function ScopeButton({
   );
 }
 
-export function AlertsContent({
-  initialIndustry,
-  initialStock,
-  initialThreshold,
-  initialCondition,
-  initialCadence,
-  industryNames = [],
-}: {
+type AlertsContentProps = {
   initialIndustry?: string;
   initialStock?: string;
   initialThreshold?: string;
   initialCondition?: string;
   initialCadence?: string;
   industryNames?: string[];
-}) {
+};
+
+function AlertsContentWithSearchParams(props: AlertsContentProps) {
+  const searchParams = useSearchParams();
+  const pick = (key: string) => searchParams?.get(key) ?? undefined;
+  return (
+    <AlertsContentBody
+      initialIndustry={props.initialIndustry ?? pick("industry")}
+      initialStock={props.initialStock ?? pick("stock") ?? pick("code")}
+      initialThreshold={props.initialThreshold ?? pick("threshold") ?? pick("shortPct")}
+      initialCondition={props.initialCondition ?? pick("condition")}
+      initialCadence={props.initialCadence ?? pick("cadence")}
+      industryNames={props.industryNames}
+    />
+  );
+}
+
+export function AlertsContent(props: AlertsContentProps) {
+  return (
+    <Suspense fallback={<AlertsContentBody {...props} />}>
+      <AlertsContentWithSearchParams {...props} />
+    </Suspense>
+  );
+}
+
+function AlertsContentBody({
+  initialIndustry,
+  initialStock,
+  initialThreshold,
+  initialCondition,
+  initialCadence,
+  industryNames = [],
+}: AlertsContentProps) {
   const industry = industryLabelFromSlug(initialIndustry);
 
   return (

@@ -53,7 +53,7 @@ export const metadata: Metadata = {
   },
 };
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export default async function InsiderTradingHubPage() {
   // Seed the hub with the most-shorted stocks — those are the highest-

@@ -471,11 +471,11 @@ export default async function ComparePage({ params }: PageProps) {
 
           <p className="mt-8 text-xs text-muted-foreground">
             Source: official ASIC short position reports (T+4 delay).{" "}
-            <Link href="/methodology" className="underline hover:no-underline">
+            <Link href="/methodology" prefetch={false} className="underline hover:no-underline">
               Methodology
             </Link>
             {" · "}
-            <Link href="/disclaimer" className="underline hover:no-underline">
+            <Link href="/disclaimer" prefetch={false} className="underline hover:no-underline">
               Disclaimer — not financial advice
             </Link>
             .

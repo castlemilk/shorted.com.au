@@ -62,9 +62,17 @@ export function WorkspaceSubNav<Id extends string>({
   const current = currentTab === undefined ? activeTab : currentTab;
   const router = useRouter();
   const prefetched = useRef<Set<string>>(new Set());
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const navRef = useRef<HTMLElement>(null);
   const tabList = useRef<HTMLUListElement>(null);
   const activeLink = useRef<HTMLAnchorElement>(null);
+
+  useEffect(() => () => {
+    if (hoverTimer.current !== null) {
+      clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     const list = tabList.current;
@@ -86,10 +94,31 @@ export function WorkspaceSubNav<Id extends string>({
     return () => observer.disconnect();
   }, [activeTab]);
 
-  const warm = (href: string, isActive: boolean) => {
+  const cancelWarm = () => {
+    if (hoverTimer.current !== null) {
+      clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
+    }
+  };
+
+  const warmImmediate = (href: string, isActive: boolean) => {
+    cancelWarm();
     if (isActive || prefetched.current.has(href)) return;
     prefetched.current.add(href);
     router.prefetch(href);
+  };
+
+  // Delay pointer-hover prefetch by 150ms (matching IntentPrefetchLink) so a
+  // cursor passing over the sticky tab bar toward the address bar does not
+  // fire heavy RSC prefetches (/ownership is >100 KB compressed).
+  const scheduleWarm = (href: string, isActive: boolean) => {
+    if (isActive || prefetched.current.has(href)) return;
+    cancelWarm();
+    hoverTimer.current = setTimeout(() => {
+      hoverTimer.current = null;
+      prefetched.current.add(href);
+      router.prefetch(href);
+    }, 150);
   };
 
   // Keeps a control the keyboard focuses from scrolling under the bar while it sticks. A
@@ -115,9 +144,10 @@ export function WorkspaceSubNav<Id extends string>({
                   prefetch={false}
                   scroll
                   aria-current={tab.id === current ? "page" : isActive ? "location" : undefined}
-                  onPointerEnter={() => warm(tab.href, isActive)}
-                  onTouchStart={() => warm(tab.href, isActive)}
-                  onFocus={() => warm(tab.href, isActive)}
+                  onPointerEnter={() => scheduleWarm(tab.href, isActive)}
+                  onPointerLeave={cancelWarm}
+                  onTouchStart={() => warmImmediate(tab.href, isActive)}
+                  onFocus={() => warmImmediate(tab.href, isActive)}
                   className={cn(
                     "inline-flex items-center border-b-2 px-2 py-3 font-mono text-sm transition-colors",
                     isActive

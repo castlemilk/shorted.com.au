@@ -28,7 +28,7 @@ const TITLE = "The Widow-Maker: why betting against Australian housing keeps fai
 const DESCRIPTION =
   "How negative gearing, the 1999 CGT discount and the buying power of Australia's big four banks built an unkillable housing market — and what Japan, China and the US reveal about the day it breaks. With live data and interactive dashboards.";
 
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 export const metadata: Metadata = {
   title: TITLE,

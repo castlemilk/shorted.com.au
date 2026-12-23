@@ -60,7 +60,7 @@ export const metadata: Metadata = {
 // how long that shell is served, and the daily sync purges /scans by path. It
 // used to be force-dynamic for exactly that shell, which served the hub
 // `private, no-store` on every request (2026-10-21) for one line of copy.
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 const breadcrumbs = [
   { name: "Home", url: siteConfig.url },

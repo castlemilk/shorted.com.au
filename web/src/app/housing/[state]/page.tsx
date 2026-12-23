@@ -117,7 +117,7 @@ export default async function StatePage({ params }: PageProps) {
             </Link>
             , compare every state on the{" "}
             <Link
-              href="/housing"
+              href="/housing" prefetch={false}
               className="font-medium text-primary underline-offset-4 hover:underline"
             >
               national housing dashboard

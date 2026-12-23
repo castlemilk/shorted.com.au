@@ -68,7 +68,7 @@ export const metadata: Metadata = {
 
 // Posts are files in `_blogs/`, read at build/regeneration time. Hourly ISR
 // is plenty; nothing here reads searchParams, so the page stays static.
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export default function BlogIndexPage() {
   // getAllPosts() is newest-first, so the first card is the featured post.

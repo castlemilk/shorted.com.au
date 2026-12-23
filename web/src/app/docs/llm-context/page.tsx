@@ -39,7 +39,7 @@ export const metadata: Metadata = {
   },
 };
 
-export const revalidate = 3600; // Revalidate every hour
+export const revalidate = 86400; // Revalidate every hour
 
 export default async function LLMContextPage() {
   return (

@@ -22,7 +22,7 @@ const TITLE = "Political Donations and Party Funding — AEC Transparency Regist
 const DESCRIPTION =
   "What Australian political parties declared receiving, who the payers were, and which of them are ASX-listed companies, as lodged with the AEC.";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

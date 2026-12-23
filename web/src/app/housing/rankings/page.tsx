@@ -50,7 +50,7 @@ export const metadata: Metadata = {
   },
 };
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 const breadcrumbSchema = [
   { name: "Home", url: siteConfig.url },
@@ -94,7 +94,7 @@ export default function HousingRankingsIndexPage() {
             Forty fixed, live rankings over Australian suburbs: price extremes,
             year-on-year median movement and a simple price-to-household-income
             comparison. Choose a state or territory below, or explore the{" "}
-            <Link href="/housing" className="text-primary hover:underline">
+            <Link href="/housing" prefetch={false} className="text-primary hover:underline">
               national housing dashboard
             </Link>
             .

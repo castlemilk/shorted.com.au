@@ -875,9 +875,9 @@ variable "ai_crawler_rate_limit_enabled" {
 }
 
 variable "ai_crawler_rate_limit_requests" {
-  description = "Requests per period per address for a verified AI crawler before it is answered 429 for the mitigation timeout. OpenAI's search bot averaged ~20/min across many addresses in the week measured; 60 leaves a polite crawler alone and catches a loop."
+  description = "Requests per period per address for a verified AI crawler before it is answered 429 for the mitigation timeout. 15/min keeps polite AI search bots responsive while throttling aggressive multi-IP training crawlers (GPTBot)."
   type        = number
-  default     = 60
+  default     = 15
 }
 
 variable "ai_crawler_rate_limit_period" {

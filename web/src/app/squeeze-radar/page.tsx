@@ -13,7 +13,7 @@ const TITLE = "ASX Short Squeeze & Days-to-Cover Radar";
 const DESCRIPTION =
   "Live ASX short squeeze screen combining ASIC T+4 short interest, 20-day Days-to-Cover, Appendix 3Y insider buying, T+1 gross short flow, and Appendix 4C/5B cash runway.";
 
-export const revalidate = 1800;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

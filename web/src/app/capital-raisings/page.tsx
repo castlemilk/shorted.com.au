@@ -13,7 +13,7 @@ const TITLE = "ASX Capital Raisings & Dilution Radar";
 const DESCRIPTION =
   "Recent price-sensitive ASX placements, Share Purchase Plans, entitlement offers, and Appendix 3B filings joined with ASIC short interest and Appendix 4C/5B cash runway.";
 
-export const revalidate = 1800;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

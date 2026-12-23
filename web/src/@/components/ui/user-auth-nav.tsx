@@ -58,7 +58,7 @@ export const UserAuthNav = () => {
             asChild
             className="cursor-pointer focus:bg-secondary"
           >
-            <Link href="/portfolio" className="w-full">
+            <Link href="/portfolio" prefetch={false} className="w-full">
               My Portfolio
             </Link>
           </DropdownMenuItem>
@@ -66,7 +66,7 @@ export const UserAuthNav = () => {
             asChild
             className="cursor-pointer focus:bg-secondary"
           >
-            <Link href="/dashboards" className="w-full">
+            <Link href="/dashboards" prefetch={false} className="w-full">
               Dashboards
             </Link>
           </DropdownMenuItem>
@@ -74,7 +74,7 @@ export const UserAuthNav = () => {
             asChild
             className="cursor-pointer focus:bg-secondary"
           >
-            <Link href="/developer" className="w-full">
+            <Link href="/developer" prefetch={false} className="w-full">
               Developer
             </Link>
           </DropdownMenuItem>
@@ -82,7 +82,7 @@ export const UserAuthNav = () => {
             asChild
             className="cursor-pointer focus:bg-secondary text-primary font-medium"
           >
-            <Link href="/docs/api" className="w-full">
+            <Link href="/docs/api" prefetch={false} className="w-full">
               API Documentation
             </Link>
           </DropdownMenuItem>
@@ -93,7 +93,7 @@ export const UserAuthNav = () => {
                 asChild
                 className="cursor-pointer focus:bg-secondary text-orange-700 dark:text-orange-300 font-medium"
               >
-                <Link href="/admin" className="w-full">
+                <Link href="/admin" prefetch={false} className="w-full">
                   Admin: Sync Status
                 </Link>
               </DropdownMenuItem>
@@ -101,7 +101,7 @@ export const UserAuthNav = () => {
                 asChild
                 className="cursor-pointer focus:bg-secondary text-orange-700 dark:text-orange-300 font-medium"
               >
-                <Link href="/admin/enrichments" className="w-full">
+                <Link href="/admin/enrichments" prefetch={false} className="w-full">
                   Admin: Enrichments
                 </Link>
               </DropdownMenuItem>
@@ -109,7 +109,7 @@ export const UserAuthNav = () => {
                 asChild
                 className="cursor-pointer focus:bg-secondary text-orange-700 dark:text-orange-300 font-medium"
               >
-                <Link href="/admin/register/politicians" className="w-full">
+                <Link href="/admin/register/politicians" prefetch={false} className="w-full">
                   Admin: Politician records
                 </Link>
               </DropdownMenuItem>
@@ -117,7 +117,7 @@ export const UserAuthNav = () => {
                 asChild
                 className="cursor-pointer focus:bg-secondary text-orange-700 dark:text-orange-300 font-medium"
               >
-                <Link href="/admin/register/securities" className="w-full">
+                <Link href="/admin/register/securities" prefetch={false} className="w-full">
                   Admin: Register review
                 </Link>
               </DropdownMenuItem>
@@ -125,7 +125,7 @@ export const UserAuthNav = () => {
                 asChild
                 className="cursor-pointer focus:bg-secondary text-orange-700 dark:text-orange-300 font-medium"
               >
-                <Link href="/admin/market-moves" className="w-full">
+                <Link href="/admin/market-moves" prefetch={false} className="w-full">
                   Admin: Market moves tokens
                 </Link>
               </DropdownMenuItem>
@@ -133,7 +133,7 @@ export const UserAuthNav = () => {
                 asChild
                 className="cursor-pointer focus:bg-secondary text-orange-700 dark:text-orange-300 font-medium"
               >
-                <Link href="/admin/api-docs" className="w-full">
+                <Link href="/admin/api-docs" prefetch={false} className="w-full">
                   Admin: Private API docs
                 </Link>
               </DropdownMenuItem>
@@ -146,7 +146,7 @@ export const UserAuthNav = () => {
               asChild
               className="cursor-pointer focus:bg-primary/10 text-primary font-medium"
             >
-              <Link href="/pricing" className="w-full flex items-center gap-2">
+              <Link href="/pricing" prefetch={false} className="w-full flex items-center gap-2">
                 <Sparkles className="h-4 w-4" />
                 Upgrade to Premium
               </Link>

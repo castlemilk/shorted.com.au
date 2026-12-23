@@ -20,7 +20,7 @@ const TITLE = "Register of Interests — Recent Additions and Removals";
 const DESCRIPTION =
   "Entries added to or removed from the Registers of Members' and Senators' Interests, with the date each change appeared. A removal is not a transaction.";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

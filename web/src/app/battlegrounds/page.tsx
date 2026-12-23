@@ -19,7 +19,7 @@ import { toBattlegroundRows, type BattlegroundRow } from "./types";
 // the daily sync's `shorts-data` revalidation (the tag rides on both reads
 // below). Without this export the page was static with no lifetime, and with
 // an untagged read no regeneration ever completed (see getBattlegrounds.ts).
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 const BattlegroundsClient = dynamic(
   () =>

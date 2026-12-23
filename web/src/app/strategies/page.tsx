@@ -85,7 +85,7 @@ export const metadata: Metadata = {
 // not per request. The picks reads share their cache entries with the
 // strategy pages. A cold or failed read is handled by bailOnEmptyRender()
 // below rather than force-dynamic. No searchParams are read here.
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 const breadcrumbs = [
   { name: "Home", url: siteConfig.url },

@@ -33,6 +33,7 @@ export function HousingBreadcrumb({
     <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
       <Link
         href="/housing"
+        prefetch={false}
         className={`shrink-0 transition-colors hover:text-foreground${compact ? " hidden sm:inline" : ""}`}
       >
         Australia
@@ -62,6 +63,7 @@ export function HousingBreadcrumb({
           <Sep className={compact ? "hidden sm:inline" : undefined} />
           <Link
             href={council.href}
+            prefetch={false}
             className={`shrink-0 transition-colors hover:text-foreground${compact ? " hidden sm:inline" : ""}`}
           >
             {council.name}

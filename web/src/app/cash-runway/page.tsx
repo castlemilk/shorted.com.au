@@ -13,7 +13,7 @@ const TITLE = "ASX Cash Runway Tracker — Appendix 4C & 5B Filings vs Short Int
 const DESCRIPTION =
   "Quarterly cash runway extracted directly from ASX Appendix 4C (tech & industrial) and Appendix 5B (mining & resources) filings, shown alongside ASIC T+4 aggregate short interest.";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

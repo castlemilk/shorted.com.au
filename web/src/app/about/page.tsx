@@ -73,7 +73,7 @@ const aboutPageSchema = {
 
 // Allow page to be cached but revalidated periodically
 // This ensures the static shell is cached, while the data is fetched fresh periodically
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 // Fallback statistics for when API is unavailable (preview mode, offline, etc.)
 const FALLBACK_STATISTICS: AboutPageStatistics = {
