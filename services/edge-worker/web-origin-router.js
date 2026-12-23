@@ -1,0 +1,540 @@
+// Flaggr-gated Cloudflare Edge Origin Router for shorted.com.au
+//
+// Evaluates Flaggr flag `shorted-web-deephost-primary` locally (<0.1ms) from
+// a cached `/api/sdk/v1/flags` snapshot (L1 isolate + L2 Cloudflare PoP Cache
+// API, 30s SWR) and routes matched requests to DeepHost on Omega VKE while
+// keeping Vercel as the default origin and automatic failover target:
+//
+//   - Flag OFF (default) or DEEPHOST_WEB_ORIGIN unset -> straight to Vercel.
+//   - Flag ON (targeted user, canary header/cookie, or % rollout):
+//       1. Checks 3-failure / 30s circuit breaker.
+//       2. Forwards to DEEPHOST_WEB_ORIGIN with X-Forwarded-Host: shorted.com.au.
+//       3. Rewrites Location redirects from DEEPHOST_WEB_ORIGIN back to public origin.
+//       4. Bridges x-nextjs-cache -> x-vercel-cache when absent so Cloudflare
+//          HTML cache rules work identically across DeepHost and Vercel.
+//       5. On network error, timeout, or infra 5xx (502/503/504/52x) for safe
+//          GET/HEAD requests, transparently fails over to Vercel, trips the
+//          circuit breaker after 3 consecutive failures, and reports the error
+//          to Flaggr asynchronously.
+
+export const WEB_DEEPHOST_DEFAULT_FLAG_KEY = "shorted-web-deephost-primary";
+export const WEB_DEEPHOST_FLAGGR_DEFAULT_URL = "https://flaggr.dev";
+export const WEB_DEEPHOST_FLAGGR_TTL_MS = 30_000;
+export const WEB_DEEPHOST_FLAGGR_MAX_STALE_MS = 300_000;
+export const WEB_DEEPHOST_FLAGGR_TIMEOUT_MS = 1_000;
+export const WEB_DEEPHOST_READ_TIMEOUT_MS = 8_000;
+export const WEB_DEEPHOST_MUTATION_TIMEOUT_MS = 20_000;
+export const WEB_DEEPHOST_BREAKER_THRESHOLD = 3;
+export const WEB_DEEPHOST_BREAKER_COOLDOWN_MS = 30_000;
+const EVAL_FLUSH_MS = 30_000;
+const EVAL_FLUSH_THRESHOLD = 100;
+
+const SAFE_RETRY_METHODS = new Set(["GET", "HEAD"]);
+const INFRA_FAILOVER_STATUSES = new Set([502, 503, 504, 521, 522, 523, 524, 530]);
+const SESSION_COOKIE_RE = /(?:^|;\s*)(?:__(?:Secure|Host)-)?(?:next-auth|authjs)\.session-token(?:\.\d+)?=([^;]+)/i;
+const CANARY_COOKIE_RE = /(?:^|;\s*)shorted_web_canary=([^;]+)/i;
+
+const snapshotCache = new Map();
+const snapshotRefreshUntil = new Map();
+const localEvalCounts = new Map();
+let localEvalLastFlush = 0;
+
+const circuitBreaker = {
+  failures: 0,
+  openUntil: 0,
+};
+
+export function resetWebOriginRouterState() {
+  snapshotCache.clear();
+  snapshotRefreshUntil.clear();
+  localEvalCounts.clear();
+  localEvalLastFlush = 0;
+  circuitBreaker.failures = 0;
+  circuitBreaker.openUntil = 0;
+}
+
+function safeWaitUntil(ctx, work) {
+  if (!ctx || typeof ctx.waitUntil !== "function") return;
+  try {
+    const p = typeof work === "function" ? work() : work;
+    if (p && typeof p.then === "function") {
+      ctx.waitUntil(p.catch(() => {}));
+    }
+  } catch {
+    // Background telemetry must never disrupt user traffic.
+  }
+}
+
+function fnv1a32(input) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash;
+}
+
+function rolloutBucket(seed) {
+  return fnv1a32(seed) % 100;
+}
+
+function decodeJwtPayloadUnverified(token) {
+  try {
+    const parts = String(token || "").split(".");
+    if (parts.length !== 3) return null;
+    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+    const json = atob(padded);
+    const parsed = JSON.parse(json);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function extractWebEvalContext(request) {
+  const headers = request?.headers;
+  const cookie = headers?.get("cookie") || "";
+  const canaryHeader = headers?.get("x-shorted-canary-target")?.trim() || "";
+  const canaryCookieMatch = CANARY_COOKIE_RE.exec(cookie);
+  const canaryTarget = canaryHeader || (canaryCookieMatch ? decodeURIComponent(canaryCookieMatch[1]).trim() : "");
+
+  let userId = "";
+  let email = "";
+  const auth = headers?.get("authorization") || "";
+  if (/^Bearer\s+/i.test(auth)) {
+    const claims = decodeJwtPayloadUnverified(auth.replace(/^Bearer\s+/i, "").trim());
+    if (claims) {
+      if (typeof claims.sub === "string") userId = claims.sub;
+      if (typeof claims.user_id === "string" && !userId) userId = claims.user_id;
+      if (typeof claims.email === "string") email = claims.email;
+    }
+  }
+
+  const sessionMatch = SESSION_COOKIE_RE.exec(cookie);
+  const sessionHash = sessionMatch ? `sess:${fnv1a32(sessionMatch[1]).toString(16)}` : "";
+  const clientIp = headers?.get("cf-connecting-ip")?.trim() || "";
+  const ipHash = clientIp ? `ip:${fnv1a32(clientIp).toString(16)}` : "";
+
+  const targetingKey = canaryTarget || userId || email || sessionHash || ipHash || "anonymous";
+  const url = request?.url ? new URL(request.url) : null;
+
+  return {
+    targetingKey,
+    userId,
+    email,
+    canaryTarget,
+    path: url ? url.pathname : "/",
+    country: headers?.get("cf-ipcountry")?.trim() || "",
+  };
+}
+
+function matchTargetingCondition(cond, evalCtx) {
+  if (!cond || typeof cond !== "object") return false;
+  const attr = String(cond.attribute || "");
+  const actual = evalCtx[attr];
+  if (actual === undefined || actual === null || actual === "") return false;
+  const actualStr = String(actual);
+  const op = String(cond.operator || "equals").toLowerCase();
+  const target = cond.value;
+
+  switch (op) {
+    case "equals":
+    case "eq":
+      return actualStr === String(target);
+    case "not_equals":
+    case "neq":
+      return actualStr !== String(target);
+    case "in":
+      return Array.isArray(target) && target.map(String).includes(actualStr);
+    case "not_in":
+      return Array.isArray(target) && !target.map(String).includes(actualStr);
+    case "contains":
+      return actualStr.includes(String(target));
+    case "starts_with":
+      return actualStr.startsWith(String(target));
+    case "ends_with":
+      return actualStr.endsWith(String(target));
+    default:
+      return false;
+  }
+}
+
+export function evaluateFlaggrBooleanLocally(flag, evalCtx, fallback = false) {
+  if (!flag || typeof flag !== "object") return fallback;
+  const defaultVal = typeof flag.defaultValue === "boolean" ? flag.defaultValue : fallback;
+  if (flag.enabled === false) return defaultVal;
+
+  const ids = new Set(
+    [evalCtx.targetingKey, evalCtx.userId, evalCtx.email, evalCtx.canaryTarget]
+      .filter((v) => typeof v === "string" && v.length > 0),
+  );
+
+  if (Array.isArray(flag.overrides) && flag.overrides.length > 0 && ids.size > 0) {
+    const sorted = flag.overrides
+      .slice()
+      .sort((a, b) => (Number(b && b.priority) || 0) - (Number(a && a.priority) || 0));
+    for (const ov of sorted) {
+      if (!ov || !Array.isArray(ov.identifiers)) continue;
+      if (ov.identifiers.some((id) => ids.has(String(id)))) {
+        if (typeof ov.value === "boolean") return ov.value;
+      }
+    }
+  }
+
+  if (Array.isArray(flag.targeting)) {
+    for (const rule of flag.targeting) {
+      if (!rule || typeof rule !== "object") continue;
+      const conds = Array.isArray(rule.conditions) ? rule.conditions : [];
+      const op = rule.conditionOperator === "or" ? "or" : "and";
+      const matched = conds.length === 0
+        ? true
+        : op === "or"
+          ? conds.some((c) => matchTargetingCondition(c, evalCtx))
+          : conds.every((c) => matchTargetingCondition(c, evalCtx));
+      if (!matched) continue;
+      if (typeof rule.rolloutPercentage === "number" && rule.rolloutPercentage < 100) {
+        if (rule.rolloutPercentage <= 0) continue;
+        const bucket = rolloutBucket(`${flag.key}:${evalCtx.targetingKey || ""}`);
+        if (bucket >= rule.rolloutPercentage) continue;
+      }
+      if (typeof rule.value === "boolean") return rule.value;
+    }
+  }
+
+  return defaultVal;
+}
+
+function isFlaggrConfigured(env) {
+  return Boolean(
+    env &&
+      typeof env.FLAGGR_API_KEY === "string" &&
+      env.FLAGGR_API_KEY.trim().length > 0 &&
+      typeof env.FLAGGR_SERVICE_ID === "string" &&
+      env.FLAGGR_SERVICE_ID.trim().length > 0,
+  );
+}
+
+async function fetchFlaggrSnapshot(env, apiUrl, serviceId, environment, ttlMs, now, ctx) {
+  const snapKey = `${apiUrl}|${serviceId}|${environment}`;
+  const l1 = snapshotCache.get(snapKey);
+  if (l1 && (now - l1.fetchedAt) < ttlMs) return l1;
+
+  const popCache = typeof caches !== "undefined" && caches?.default ? caches.default : null;
+  const popCacheUrl = `https://flaggr-web-snapshot.internal/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`;
+  let cachedEntry = l1 || null;
+
+  if (!cachedEntry && popCache) {
+    try {
+      const popResp = await popCache.match(popCacheUrl);
+      if (popResp) {
+        const parsed = await popResp.json();
+        if (parsed && parsed.flags && typeof parsed.fetchedAt === "number") {
+          cachedEntry = parsed;
+          snapshotCache.set(snapKey, parsed);
+          if ((now - parsed.fetchedAt) < ttlMs) return parsed;
+        }
+      }
+    } catch {
+      // Cache API unavailable; continue to network fetch.
+    }
+  }
+
+  const timeoutMs = Number(env.WEB_DEEPHOST_FLAGGR_TIMEOUT_MS) > 0
+    ? Number(env.WEB_DEEPHOST_FLAGGR_TIMEOUT_MS)
+    : WEB_DEEPHOST_FLAGGR_TIMEOUT_MS;
+  const refreshLockMs = Math.max(timeoutMs + 1_000, 5_000);
+
+  const runRefresh = async () => {
+    const headers = {
+      Authorization: `Bearer ${env.FLAGGR_API_KEY.trim()}`,
+      Accept: "application/json",
+    };
+    if (cachedEntry?.etag) headers["If-None-Match"] = cachedEntry.etag;
+    const url = `${apiUrl}/api/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`;
+    try {
+      const resp = await fetch(url, {
+        method: "GET",
+        headers,
+        signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(timeoutMs)
+          : undefined,
+      });
+      if (resp.status === 304 && cachedEntry) {
+        resp.body?.cancel?.().catch(() => {});
+        const refreshed = { ...cachedEntry, fetchedAt: Date.now() };
+        snapshotCache.set(snapKey, refreshed);
+        return refreshed;
+      }
+      if (!resp.ok) {
+        resp.body?.cancel?.().catch(() => {});
+        return null;
+      }
+      const data = await resp.json();
+      if (!data || !Array.isArray(data.flags)) return null;
+      const byKey = {};
+      for (const f of data.flags) {
+        if (f && typeof f.key === "string") byKey[f.key] = f;
+      }
+      const entry = {
+        flags: byKey,
+        etag: resp.headers?.get?.("etag") ?? null,
+        fetchedAt: Date.now(),
+      };
+      snapshotCache.set(snapKey, entry);
+      if (popCache) {
+        try {
+          await popCache.put(
+            popCacheUrl,
+            new Response(JSON.stringify(entry), {
+              headers: {
+                "Content-Type": "application/json",
+                "Cache-Control": `public, max-age=${Math.max(30, Math.round(WEB_DEEPHOST_FLAGGR_MAX_STALE_MS / 1000))}`,
+              },
+            }),
+          );
+        } catch {
+          // Non-fatal PoP cache write.
+        }
+      }
+      return entry;
+    } catch {
+      return null;
+    } finally {
+      snapshotRefreshUntil.delete(snapKey);
+    }
+  };
+
+  if (cachedEntry && (now - cachedEntry.fetchedAt) < WEB_DEEPHOST_FLAGGR_MAX_STALE_MS && ctx?.waitUntil) {
+    const lockUntil = snapshotRefreshUntil.get(snapKey) || 0;
+    if (lockUntil <= now) {
+      snapshotRefreshUntil.set(snapKey, now + refreshLockMs);
+      safeWaitUntil(ctx, () => runRefresh());
+    }
+    return cachedEntry;
+  }
+
+  const loaded = await runRefresh();
+  if (loaded) return loaded;
+  if (cachedEntry && (Date.now() - cachedEntry.fetchedAt) < WEB_DEEPHOST_FLAGGR_MAX_STALE_MS) {
+    return cachedEntry;
+  }
+  return null;
+}
+
+function recordLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, value, now, ctx) {
+  const variant = value ? "true" : "false";
+  const key = `${serviceId}|${environment}|${flagKey}|${variant}`;
+  const existing = localEvalCounts.get(key);
+  if (existing) {
+    existing.count += 1;
+  } else {
+    localEvalCounts.set(key, { serviceId, environment, flagKey, variant, count: 1 });
+  }
+  if (localEvalLastFlush === 0) localEvalLastFlush = now;
+
+  let buffered = 0;
+  for (const entry of localEvalCounts.values()) buffered += entry.count;
+  if ((now - localEvalLastFlush) < EVAL_FLUSH_MS && buffered < EVAL_FLUSH_THRESHOLD) return;
+  if (!ctx?.waitUntil) return;
+
+  const batch = [...localEvalCounts.values()];
+  localEvalCounts.clear();
+  localEvalLastFlush = now;
+
+  const summaries = batch.map((item) => ({
+    flagKey: item.flagKey,
+    variant: item.variant,
+    environment: item.environment,
+    count: item.count,
+    latencyP50: 0.05,
+    latencyP99: 0.1,
+  }));
+
+  safeWaitUntil(
+    ctx,
+    fetch(`${apiUrl}/api/sdk/v1/evaluations`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.FLAGGR_API_KEY.trim()}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ serviceId, environment, summaries }),
+    }).then((r) => r?.body?.cancel?.().catch(() => {})),
+  );
+}
+
+function reportDeepHostFailureToFlaggr(env, flagKey, path, reason, ctx) {
+  if (!isFlaggrConfigured(env) || !ctx?.waitUntil) return;
+  const apiUrl = (env.FLAGGR_API_URL || WEB_DEEPHOST_FLAGGR_DEFAULT_URL).replace(/\/+$/, "");
+  const serviceId = env.FLAGGR_SERVICE_ID.trim();
+  const environment = (env.FLAGGR_ENVIRONMENT || "production").trim();
+  safeWaitUntil(
+    ctx,
+    fetch(`${apiUrl}/api/sdk/v1/errors`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.FLAGGR_API_KEY.trim()}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        serviceId,
+        environment,
+        message: `DeepHost web origin failover: ${reason}`,
+        errorType: "DeepHostOriginFailover",
+        route: path,
+        flags: { [flagKey]: true },
+        timestamp: new Date().toISOString(),
+      }),
+    }).then((r) => r?.body?.cancel?.().catch(() => {})),
+  );
+}
+
+export async function resolveDeepHostPrimaryEnabled(env, request, now = Date.now(), ctx = null) {
+  const origin = typeof env?.DEEPHOST_WEB_ORIGIN === "string" ? env.DEEPHOST_WEB_ORIGIN.trim() : "";
+  if (!origin) return { enabled: false, flagKey: WEB_DEEPHOST_DEFAULT_FLAG_KEY };
+
+  const flagKey = (env.WEB_DEEPHOST_FLAGGR_KEY || WEB_DEEPHOST_DEFAULT_FLAG_KEY).trim();
+  if (!isFlaggrConfigured(env)) {
+    return { enabled: String(env.WEB_DEEPHOST_PRIMARY_ENABLED || "").toLowerCase() === "true", flagKey };
+  }
+
+  const apiUrl = (env.FLAGGR_API_URL || WEB_DEEPHOST_FLAGGR_DEFAULT_URL).replace(/\/+$/, "");
+  const serviceId = env.FLAGGR_SERVICE_ID.trim();
+  const environment = (env.FLAGGR_ENVIRONMENT || "production").trim();
+  const ttlMs = Number(env.WEB_DEEPHOST_FLAGGR_TTL_MS) > 0
+    ? Number(env.WEB_DEEPHOST_FLAGGR_TTL_MS)
+    : WEB_DEEPHOST_FLAGGR_TTL_MS;
+
+  const snap = await fetchFlaggrSnapshot(env, apiUrl, serviceId, environment, ttlMs, now, ctx);
+  if (!snap || !snap.flags[flagKey]) {
+    return { enabled: false, flagKey };
+  }
+
+  const evalCtx = extractWebEvalContext(request);
+  const enabled = evaluateFlaggrBooleanLocally(snap.flags[flagKey], evalCtx, false);
+  recordLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, enabled, now, ctx);
+  return { enabled, flagKey };
+}
+
+function appendServerTiming(headers, metric) {
+  const prev = headers.get("server-timing");
+  headers.set("server-timing", prev ? `${prev}, ${metric}` : metric);
+}
+
+function decorateResponse(response, originLabel, flagKey, flagValue, startedMs, publicOrigin, deephostOrigin) {
+  const headers = new Headers(response.headers);
+
+  // Rewrite redirects pointing at the DeepHost origin back to the public hostname.
+  const location = headers.get("location");
+  if (location && deephostOrigin && location.startsWith(deephostOrigin)) {
+    headers.set("location", publicOrigin + location.slice(deephostOrigin.length));
+  }
+
+  // Bridge Next.js standalone `x-nextjs-cache` to `x-vercel-cache` when absent
+  // so Cloudflare HTML cache rules & observability see identical contract headers.
+  if (!headers.has("x-vercel-cache") && headers.has("x-nextjs-cache")) {
+    headers.set("x-vercel-cache", headers.get("x-nextjs-cache"));
+  }
+
+  headers.set("x-shorted-web-origin", originLabel);
+  if (flagKey) {
+    headers.set("x-flaggr-flags", `${flagKey}=${flagValue ? "true" : "false"}`);
+  }
+  const dur = Math.max(0, Date.now() - startedMs);
+  appendServerTiming(headers, `web;desc="${originLabel}";dur=${dur}`);
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function recordDeepHostFailure(now) {
+  circuitBreaker.failures += 1;
+  if (circuitBreaker.failures >= WEB_DEEPHOST_BREAKER_THRESHOLD) {
+    circuitBreaker.openUntil = now + WEB_DEEPHOST_BREAKER_COOLDOWN_MS;
+  }
+}
+
+function recordDeepHostSuccess() {
+  circuitBreaker.failures = 0;
+  circuitBreaker.openUntil = 0;
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const started = Date.now();
+    const url = new URL(request.url);
+    const deephostOrigin = typeof env?.DEEPHOST_WEB_ORIGIN === "string"
+      ? env.DEEPHOST_WEB_ORIGIN.trim().replace(/\/+$/, "")
+      : "";
+
+    const { enabled, flagKey } = await resolveDeepHostPrimaryEnabled(env, request, started, ctx);
+    if (!enabled || !deephostOrigin) {
+      const vercelResp = await fetch(request);
+      return decorateResponse(vercelResp, "vercel", flagKey, false, started, url.origin, "");
+    }
+
+    // Circuit breaker open -> skip DeepHost until cooldown elapses.
+    if (circuitBreaker.openUntil > started) {
+      const vercelResp = await fetch(request);
+      return decorateResponse(vercelResp, "vercel-circuit-open", flagKey, true, started, url.origin, "");
+    }
+
+    const upstreamUrl = `${deephostOrigin}${url.pathname}${url.search}`;
+    const upstreamHeaders = new Headers(request.headers);
+    upstreamHeaders.set("x-forwarded-host", url.host);
+    upstreamHeaders.set("x-forwarded-proto", url.protocol.replace(":", ""));
+    upstreamHeaders.delete("host");
+
+    const isSafeRetry = SAFE_RETRY_METHODS.has(request.method.toUpperCase());
+    const timeoutMs = isSafeRetry ? WEB_DEEPHOST_READ_TIMEOUT_MS : WEB_DEEPHOST_MUTATION_TIMEOUT_MS;
+
+    const upstreamInit = {
+      method: request.method,
+      headers: upstreamHeaders,
+      redirect: "manual",
+      signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(timeoutMs)
+        : undefined,
+    };
+    if (!isSafeRetry && request.body !== null) {
+      upstreamInit.body = request.body;
+    }
+
+    try {
+      const dhResp = await fetch(upstreamUrl, upstreamInit);
+      if (INFRA_FAILOVER_STATUSES.has(dhResp.status)) {
+        recordDeepHostFailure(Date.now());
+        reportDeepHostFailureToFlaggr(env, flagKey, url.pathname, `HTTP ${dhResp.status}`, ctx);
+        if (isSafeRetry) {
+          dhResp.body?.cancel?.().catch(() => {});
+          const fallbackResp = await fetch(request);
+          return decorateResponse(fallbackResp, "vercel-fallback", flagKey, true, started, url.origin, "");
+        }
+        return decorateResponse(dhResp, "deephost-5xx", flagKey, true, started, url.origin, deephostOrigin);
+      }
+
+      recordDeepHostSuccess();
+      return decorateResponse(dhResp, "deephost", flagKey, true, started, url.origin, deephostOrigin);
+    } catch (err) {
+      recordDeepHostFailure(Date.now());
+      const msg = err instanceof Error ? err.message : String(err);
+      reportDeepHostFailureToFlaggr(env, flagKey, url.pathname, msg, ctx);
+      if (isSafeRetry) {
+        const fallbackResp = await fetch(request);
+        return decorateResponse(fallbackResp, "vercel-fallback", flagKey, true, started, url.origin, "");
+      }
+      return new Response("Bad Gateway", {
+        status: 502,
+        headers: {
+          "content-type": "text/plain; charset=utf-8",
+          "x-shorted-web-origin": "deephost-error",
+          "x-flaggr-flags": `${flagKey}=true`,
+        },
+      });
+    }
+  },
+};
