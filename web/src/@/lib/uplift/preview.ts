@@ -15,3 +15,6 @@ export const UPLIFT_CLASSIC_VALUE = "classic";
 export const UPLIFT_RESET_VALUE = "reset";
 /** A preview lasts a week, then the flag decides again. */
 export const UPLIFT_PREVIEW_MAX_AGE = 7 * 24 * 60 * 60;
+
+/** Told to next.config's rewrites, which say why (config/uplift-rewrites.mjs). */
+export const UPLIFT_REWRITE_HEADER = "x-shorted-uplift-rewrite";

@@ -8,6 +8,7 @@ import {
   UPLIFT_PREVIEW_PARAM,
   UPLIFT_PREVIEW_VALUE,
   UPLIFT_RESET_VALUE,
+  UPLIFT_REWRITE_HEADER,
 } from "./preview";
 import { hasUpliftPage, isUpliftPath, upliftPathFor } from "./routes";
 
@@ -26,6 +27,24 @@ interface UpliftOptions {
  * response, no cookie and no header.
  */
 export async function upliftResponse(
+  request: NextRequest,
+  options: UpliftOptions,
+): Promise<NextResponse | null> {
+  const response = await chosenLook(request, options);
+  if (response ?? !request.headers.has(UPLIFT_REWRITE_HEADER)) return response;
+  // Only this file may set it: a visitor who sent it would get the uplift at an address whose
+  // answer the edge shares.
+  return NextResponse.next({ request: { headers: withRewriteHeader(request, false) } });
+}
+
+function withRewriteHeader(request: NextRequest, rewritten: boolean): Headers {
+  const headers = new Headers(request.headers);
+  if (rewritten) headers.set(UPLIFT_REWRITE_HEADER, "1");
+  else headers.delete(UPLIFT_REWRITE_HEADER);
+  return headers;
+}
+
+async function chosenLook(
   request: NextRequest,
   { identify, hasSession, defer }: UpliftOptions,
 ): Promise<NextResponse | null> {
@@ -60,7 +79,7 @@ export async function upliftResponse(
 
   const url = request.nextUrl.clone();
   url.pathname = upliftPathFor(pathname);
-  const response = NextResponse.rewrite(url);
+  const response = NextResponse.rewrite(url, { request: { headers: withRewriteHeader(request, true) } });
   keepOutOfSharedCaches(response);
   response.headers.set("X-Flaggr-Flags", `${UPLIFT_FLAG_KEY}=true`);
   if (previewing) response.headers.set("X-Robots-Tag", "noindex");
