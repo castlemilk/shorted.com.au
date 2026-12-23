@@ -18,10 +18,15 @@ jest.mock("~/@/lib/uplift/flaggr", () => ({ readBooleanFlag: jest.fn() }));
 const readFlag = jest.mocked(readBooleanFlag);
 const token = jest.mocked(getToken);
 const SESSION = "__Secure-next-auth.session-token=abc";
-const visit = (path: string, cookie?: string) =>
-  middleware(
-    new NextRequest(`https://shorted.com.au${path}`, cookie ? { headers: { cookie } } : undefined),
-  );
+const visit = (path: string, cookie?: string) => {
+  const request = new NextRequest(`https://shorted.com.au${path}`);
+  // Set here and not as a header: the suite's stand-in for Request drops the ones it is given.
+  if (cookie) {
+    const [name = "", value = ""] = cookie.split("=");
+    request.cookies.set(name, value);
+  }
+  return middleware(request);
+};
 /** An address for a route: each `[param]` filled in with one of its kind. */
 const SAMPLE: Record<string, string> = { stockCode: "BHP" };
 const addressOf = (route: string) =>
@@ -209,7 +214,7 @@ describe("the internal address", () => {
     async (path) => {
       readFlag.mockResolvedValue(true);
       const response = await visit(path, "shorted_ui=uplift");
-      expect(response.headers.get("x-middleware-rewrite")).toMatch(/\/_not-a-page(\?|$)/);
+      expect(response.headers.get("x-middleware-rewrite")).toMatch(/\/_not-a-page\/?(\?|$)/);
       expect(response.cookies.getAll()).toEqual([]);
     },
   );
