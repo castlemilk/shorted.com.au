@@ -25,7 +25,7 @@ export function HoldingsTable({
 }) {
   return (
     <div className="sh-table-wrap">
-      <table className="sh-table">
+      <table className="sh-table sh-people-notices">
         <caption>{caption}</caption>
         <thead>
           <tr>
@@ -143,7 +143,7 @@ export function NoticesTable({
   return (
     <>
       <div className="sh-table-wrap">
-        <table className="sh-table">
+        <table className="sh-table sh-people-notices">
           <caption>{caption}</caption>
           <thead>
             <tr>
@@ -183,7 +183,7 @@ export function NoticesTable({
                       row.holder?.name
                     )}
                     <span className="sh-people-phone">
-                      {row.form}, {row.released}
+                      {row.form}, <span className="whitespace-nowrap">{row.released}</span>
                     </span>
                   </td>
                 )}

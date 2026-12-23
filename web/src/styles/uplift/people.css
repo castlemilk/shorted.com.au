@@ -365,6 +365,23 @@
   }
 }
 
+/* Three columns fit a phone when a heading may take two lines. */
+@media (max-width: 760px) {
+  .sh-people-notices.sh-table thead th {
+    vertical-align: bottom;
+    white-space: normal;
+  }
+  .sh-people-notices.sh-table :is(th, td) {
+    padding-inline: 8px;
+  }
+  .sh-people-notices.sh-table :is(th, td):first-child {
+    padding-left: 14px;
+  }
+  .sh-people-notices.sh-table :is(th, td):last-child {
+    padding-right: 14px;
+  }
+}
+
 .sh-people-products {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));

@@ -251,7 +251,7 @@ export const DirectorsFilter: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
     await userEvent.selectOptions(page.getByRole("combobox", { name: "Action" }), "sell");
-    await expect(page.getAllByRole("link", { name: /^Member / })).toHaveLength(2);
+    await expect(page.getAllByRole("rowheader")).toHaveLength(2);
     await userEvent.type(page.getByRole("searchbox", { name: "Director" }), "nobody");
     await expect(page.getByText(/No disclosed director transactions match/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Export CSV" })).toBeDisabled();
