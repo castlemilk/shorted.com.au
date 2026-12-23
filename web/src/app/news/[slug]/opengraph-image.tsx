@@ -2,7 +2,7 @@
 import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import sharp from "sharp";
+import { compactSocialJpeg } from "@/lib/og/compact-png";
 import { getEditorialTake } from "~/app/actions/getEditorialTake";
 import { ogImageFetchUrl } from "~/@/lib/og/image-fetch";
 
@@ -252,26 +252,5 @@ export default async function Image({
     ),
     { ...size },
   );
-
-  // Unit tests mock ImageResponse without arrayBuffer(); pass it through untouched.
-  if (typeof imageResponse.arrayBuffer !== "function") {
-    return imageResponse;
-  }
-
-  // Photographic backdrops bloat lossless 1200x630 PNGs to ~1.45 MB (~180 Vercel
-  // ISR write units per card). Re-encoding as progressive JPEG shrinks each
-  // card ~20-25x (~55 KB) while keeping the exact same visual backdrop and
-  // matching Cloudflare's published_social_card response contract.
-  const pngBuffer = Buffer.from(await imageResponse.arrayBuffer());
-  const jpegBuffer = await sharp(pngBuffer)
-    .jpeg({ quality: 80, progressive: true, mozjpeg: true })
-    .toBuffer();
-
-  return new Response(new Uint8Array(jpegBuffer), {
-    status: 200,
-    headers: {
-      "Content-Type": "image/jpeg",
-      "Cache-Control": "public, immutable, no-transform, max-age=31536000",
-    },
-  });
+  return compactSocialJpeg(imageResponse);
 }
