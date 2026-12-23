@@ -22,13 +22,15 @@ const meta: Meta = {
       );
       await settled(page);
     }
+    // The visual run takes its picture on this (tests/visual/storybook-visual.spec.ts).
+    canvasElement.querySelector("[data-visual-ready]")?.setAttribute("data-visual-ready", "true");
   },
 };
 export default meta;
 type Story = StoryObj;
 
 const frames = (ids: string[], file = "home") => (
-  <div style={{ display: "flex", gap: 16, height: "100vh" }}>
+  <div data-visual-ready="false" style={{ display: "flex", gap: 16, height: "100vh" }}>
     {ids.map((id) => (
       <iframe
         key={id}
