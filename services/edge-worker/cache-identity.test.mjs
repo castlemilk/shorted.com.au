@@ -153,9 +153,15 @@ test("anonymous website charts reuse the API's public cache without a Vercel req
   await withEdge(jsonOrigin, async ({ send, state }) => {
     const direct = await send(new Request(API + path));
     assert.equal(direct.status, 200);
+    const directBody = await direct.text();
     const chart = await send(new Request(website + path));
-    assert.equal(await chart.text(), await direct.text());
+    assert.equal(await chart.text(), directBody);
     assert.ok(["HOT", "HIT", "KV"].includes(chart.headers.get("X-Shorted-Cache")));
+    const withCfCookie = await send(new Request(website + path, {
+      headers: { cookie: "__cf_bm=abc123; cf_clearance=xyz789" },
+    }));
+    assert.equal(await withCfCookie.text(), directBody);
+    assert.ok(["HOT", "HIT", "KV"].includes(withCfCookie.headers.get("X-Shorted-Cache")));
     assert.equal(state.originCalls.length, 1);
     assert.ok(state.originCalls[0].url.startsWith(ORIGIN + "/"));
     for (const original of [
@@ -659,6 +665,7 @@ const REVIEWED_PUBLIC_READS = [
   "/shorts.v1alpha1.PoliticiansService/ListTopDonors",
   "/shorts.v1alpha1.ReportsService/GetWeeklyReport",
   "/shorts.v1alpha1.ScreenerService/ScreenStocks",
+  "/shorts.v1alpha1.SearchService/SearchStocks",
   "/shorts.v1alpha1.ShortedStocksService/CompareFundSnapshots",
   "/shorts.v1alpha1.ShortedStocksService/GetAnnouncement",
   "/shorts.v1alpha1.ShortedStocksService/GetAvailableDates",
@@ -720,6 +727,7 @@ const REVIEWED_PUBLIC_READS = [
   "/shorts.v1alpha1.ShortedStocksService/ListStrategyVersions",
   "/shorts.v1alpha1.ShortedStocksService/ListSubstantialNotices",
   "/shorts.v1alpha1.ShortedStocksService/ScreenStocks",
+  "/shorts.v1alpha1.ShortedStocksService/SearchStocks",
   "/shorts.v1alpha1.StockService/GetDirectorTrades",
   "/shorts.v1alpha1.StockService/GetDividendHistory",
   "/shorts.v1alpha1.StockService/GetPeerComparison",
