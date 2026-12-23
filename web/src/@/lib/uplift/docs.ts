@@ -49,7 +49,8 @@ export function inlineParts(text: string): InlinePart[] {
 /** The pages every docs page can go to. */
 export const DOC_PAGES = [
   { label: "API reference", href: "/docs/api", body: "Every endpoint, with examples in six languages." },
-  { label: "MCP server", href: "/docs/mcp.md", body: "Connect shorted to Claude and other assistants." },
+  { label: "MCP server", href: "/docs/mcp", body: "Connect Shorted to Claude and other assistants." },
+  { label: "Embeds", href: "/docs/embeds", body: "A live chart, table or heatmap on your own page." },
   { label: "Data licence", href: "/docs/data-licence", body: "How to get the data in bulk, and what covers it." },
   { label: "LLM context", href: "/docs/llm-context", body: "What a language model needs to know about the site." },
   { label: "Discord", href: "/docs/discord", body: "Short interest charts in your server." },

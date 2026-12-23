@@ -781,3 +781,25 @@
     position: static;
   }
 }
+
+/* The two docs pages only the uplift has. */
+.sh-asks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-asks li {
+  padding: 12px 16px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 12px;
+  background: var(--surface-card);
+}
+.sh-embed-sample {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line-subtle);
+  border-radius: 12px;
+}

@@ -5,10 +5,13 @@
  * does today: no rewrite, no header, no cookie. On, it is rewritten to the internal page and
  * kept out of the caches that both looks would otherwise share.
  */
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { readBooleanFlag } from "~/@/lib/uplift/flaggr";
+import { UPLIFT_REWRITE_HEADER } from "~/@/lib/uplift/preview";
 import { UPLIFT_ROUTES, hasUpliftPage, upliftPathFor } from "~/@/lib/uplift/routes";
 import { config, middleware } from "../middleware";
 
@@ -218,4 +221,44 @@ describe("the internal address", () => {
       expect(response.cookies.getAll()).toEqual([]);
     },
   );
+});
+
+describe("the rewrite told to next.config", () => {
+  // Jest does not read .mjs, so Node does.
+  const rules = JSON.parse(
+    execFileSync(process.execPath, [
+      "--input-type=module",
+      "-e",
+      'import { upliftRewrites } from "./src/config/uplift-rewrites.mjs"; console.log(JSON.stringify(upliftRewrites()))',
+    ], { cwd: path.join(__dirname, "../.."), encoding: "utf8" }),
+  ) as Array<{ source: string; destination: string; has: Array<{ type: string; key: string; value: string }> }>;
+
+  it("has one rule for every page with a parameter, and each needs the middleware's header", () => {
+    expect(rules).toHaveLength(UPLIFT_ROUTES.filter(({ route }) => route.includes("[")).length);
+    for (const { source, destination, has } of rules) {
+      expect(destination).toBe(`/uplift${source}`);
+      expect(has).toEqual([{ type: "header", key: UPLIFT_REWRITE_HEADER, value: "1" }]);
+    }
+  });
+
+  it("covers only addresses the middleware sees, so no visitor can send the header past it", () => {
+    for (const { source } of rules) {
+      const address = source.replace(/:\w+\*?/g, "opengraph-image-1");
+      expect([source, unstable_doesMiddlewareMatch({ config, url: address })]).toEqual([source, true]);
+    }
+  });
+
+  it("is set on a request sent to the uplift, and taken off one that arrives with it", async () => {
+    const forwarded = `x-middleware-request-${UPLIFT_REWRITE_HEADER}`;
+    readFlag.mockResolvedValue(true);
+    expect((await visit("/shorts/BHP")).headers.get(forwarded)).toBe("1");
+
+    readFlag.mockResolvedValue(false);
+    const request = new NextRequest("https://shorted.com.au/shorts/BHP");
+    request.headers.set(UPLIFT_REWRITE_HEADER, "1");
+    const response = await middleware(request);
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    expect(response.headers.get("x-middleware-override-headers") ?? "").not.toContain(UPLIFT_REWRITE_HEADER);
+    expect(response.headers.has("x-middleware-override-headers")).toBe(true);
+  });
 });

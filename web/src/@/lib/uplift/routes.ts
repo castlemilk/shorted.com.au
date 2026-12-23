@@ -95,6 +95,7 @@ const REST_ROUTES = [
   "/cash-runway",
   "/chart/[code]",
   "/chat",
+  "/contact",
   "/data",
   "/developer",
   "/directory",
@@ -106,7 +107,9 @@ const REST_ROUTES = [
   "/docs/api/clients/[language]",
   "/docs/data-licence",
   "/docs/discord",
+  "/docs/embeds",
   "/docs/llm-context",
+  "/docs/mcp",
   "/economy",
   "/economy/[state]",
   "/economy/[state]/[topic]",
@@ -204,6 +207,12 @@ export const UPLIFT_ROUTES: readonly UpliftRoute[] = [
 export function hasUpliftPage(pathname: string): boolean {
   return UPLIFT_ROUTES.some(({ pattern }) => pattern.test(pathname));
 }
+
+/**
+ * Pages only the uplift has. With the flag off their addresses are not found, as they are today,
+ * so nothing outside the uplift may link to them.
+ */
+export const NEW_PAGES: readonly string[] = ["/contact", "/docs/embeds", "/docs/mcp"];
 
 /** The internal path that serves the uplift version of a public path. */
 export function upliftPathFor(pathname: string): string {
