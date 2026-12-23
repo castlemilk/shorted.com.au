@@ -1,0 +1,154 @@
+/*
+ * A current page kept whole under the uplift's header and footer (`.sh-keptpage`, with
+ * `kept.css` for what is inside a card and for the colours). The rules read the classes those pages share:
+ * `@/lib/typography.ts`, the shadcn parts and Tailwind's own colours.
+ */
+
+/* Width and air: the uplift's 1280px column for every page that had a wide one. */
+.sh-keptpage {
+  min-height: 70vh;
+  padding-bottom: 64px;
+}
+.sh-keptpage :is(.container, .max-w-6xl, .max-w-7xl):not(.sh-keptpage .container .max-w-6xl) {
+  max-width: 1280px;
+}
+.sh-keptpage main > .container,
+.sh-keptpage > .container,
+.sh-keptpage > header.container {
+  padding-inline: 24px;
+}
+/* The page's own grid already leaves the gap under the header. */
+.sh-keptpage .min-h-screen {
+  min-height: 0;
+}
+
+/* The page heading */
+.sh-keptpage h1:not(.sr-only) {
+  font: 600 clamp(30px, 4.2vw, 48px) / 1.08 var(--sh-display);
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+.sh-keptpage h1 + p {
+  max-width: 68ch;
+  margin-top: 14px;
+  font-size: 17px;
+  line-height: 27px;
+  color: var(--ink-muted);
+}
+.sh-keptpage .font-serif:not(h1) {
+  font-family: var(--sh-display);
+  letter-spacing: -0.015em;
+}
+.sh-keptpage h2:is(.text-2xl, .text-xl, .font-serif):not(.sr-only) {
+  font-size: 24px;
+  line-height: 30px;
+}
+/* The small line above a heading: coral square, then the name. */
+.sh-keptpage :is(p, span, div).uppercase:has(+ h1) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font: 500 11px/16px var(--sh-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.sh-keptpage :is(p, span, div).uppercase:has(+ h1)::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: var(--coral);
+}
+/* The tinted icon tile beside a heading is the old look's. */
+.sh-keptpage .rounded-lg.bg-primary\/10:is(.p-2, .p-2\.5, .p-3):has(+ div h1) {
+  display: none;
+}
+.sh-keptpage nav[aria-label="Breadcrumb"] {
+  font-size: 13px;
+}
+
+/* Buttons, fields and chips */
+.sh-keptpage :is(button, a).inline-flex.rounded-md {
+  border-radius: 10px;
+  transition: background-color var(--dur-base), border-color var(--dur-base), color var(--dur-base);
+}
+.sh-keptpage :is(button, a).inline-flex.rounded-md.bg-primary {
+  border-radius: 999px;
+  background: var(--coral);
+  color: var(--on-coral);
+  font-weight: 600;
+}
+.sh-keptpage :is(button, a).inline-flex.rounded-md.bg-primary:hover {
+  background: color-mix(in srgb, var(--coral) 88%, var(--ink));
+  box-shadow: none;
+}
+.sh-keptpage :is(button, a).inline-flex.rounded-md.border.bg-background {
+  border-color: var(--line);
+  background: var(--surface-raised);
+}
+.sh-keptpage :is(button, a).inline-flex.rounded-md.border.bg-background:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.sh-keptpage :is(input, select, textarea).rounded-md {
+  border-radius: 10px;
+  border-color: var(--line);
+  background: var(--surface-sunken);
+}
+.sh-keptpage [role="tablist"].bg-muted {
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-sunken);
+}
+.sh-keptpage [role="tab"][data-state="active"] {
+  background: var(--surface-raised);
+  border-radius: 7px;
+}
+
+/* A card that is a link lifts its line, not itself. */
+.sh-keptpage a:hover > .rounded-lg.border.bg-card,
+.sh-keptpage a.rounded-lg.border:hover {
+  border-color: var(--line-strong);
+}
+
+/* Tables */
+.sh-keptpage th {
+  font: 500 11px/16px var(--sh-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sh-keptpage :is(td, th) {
+  border-color: var(--line-subtle);
+}
+.sh-keptpage tbody tr {
+  transition: background-color var(--dur-fast);
+}
+.sh-keptpage tbody tr:hover {
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+
+/*
+ * Bars that dock under the old 64px header. The uplift's floats, so they dock below it, and
+ * lose the full-width band that would show beside it.
+ */
+.sh-keptpage .sticky.top-16 {
+  top: 72px;
+}
+.sh-keptpage nav.sticky.top-16.border-b {
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+
+@media (max-width: 640px) {
+  .sh-keptpage main > .container,
+  .sh-keptpage > .container,
+  .sh-keptpage > header.container {
+    padding-inline: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-keptpage :is(button, a, tr) {
+    transition: none;
+  }
+}

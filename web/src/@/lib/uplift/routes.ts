@@ -25,6 +25,61 @@ export interface UpliftRoute {
 export const UPLIFT_SEGMENT = "uplift";
 export const UPLIFT_PREFIX = `/${UPLIFT_SEGMENT}`;
 
+/** One part of an address in place of `[param]`. Never the share picture beside the page. */
+const PARAM = "(?!opengraph-image|twitter-image)[^/.]+";
+
+/** A page whose addresses are its route with every `[param]` filled in. */
+const page = (route: string): UpliftRoute => ({
+  route,
+  pattern: new RegExp(`^${route.replace(/\[\w+\]/g, PARAM)}$`),
+  matcher: route.replace(/\[(\w+)\]/g, ":$1"),
+});
+
+/** The current pages in the uplift's look: `app/uplift/(kept)`. */
+const KEPT_ROUTES = [
+  "/alerts",
+  "/battlegrounds",
+  "/calculators",
+  "/calculators/dislocation-matrix",
+  "/calculators/portfolio-stress-test",
+  "/calculators/reverse-dcf",
+  "/calculators/short-squeeze",
+  "/compare",
+  "/compare/[pair]",
+  "/dashboards",
+  "/industry",
+  "/industry-intelligence",
+  "/industry/[slug]",
+  "/market",
+  "/market-moves",
+  "/market/[date]",
+  "/portfolio",
+  "/pulse",
+  "/pulse/digest",
+  "/pulse/divergence",
+  "/scans",
+  "/scans/[slug]",
+  "/screener",
+  "/seasonality",
+  "/shorts",
+  "/statistics",
+  "/stocks",
+  "/strategies",
+  "/strategies/[strategy]",
+  "/strategies/[strategy]/backtest",
+  "/strategies/[strategy]/rules",
+  "/strategies/[strategy]/signals",
+  "/strategies/[strategy]/trades",
+  "/strategies/changelog",
+  "/strategies/compare",
+  "/strategies/my",
+  "/strategies/short-backtest",
+  "/templates",
+  "/themes",
+  "/themes/[slug]",
+  "/top",
+];
+
 export const UPLIFT_ROUTES: readonly UpliftRoute[] = [
   { route: "/", pattern: /^\/$/, matcher: "/" },
   { route: "/shorts/[stockCode]", pattern: /^\/shorts\/[A-Za-z0-9]{1,4}$/, matcher: "/shorts/:code" },
@@ -39,6 +94,7 @@ export const UPLIFT_ROUTES: readonly UpliftRoute[] = [
     pattern: /^\/shorts\/[^/]+\/community\/[^/]+$/,
     matcher: "/shorts/:code/community/:thread",
   },
+  ...KEPT_ROUTES.map(page),
 ];
 
 export function hasUpliftPage(pathname: string): boolean {

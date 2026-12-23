@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFocusClearance } from "~/@/hooks/use-focus-clearance";
 import { cn, isPlainLeftClick } from "~/@/lib/utils";
@@ -37,7 +38,7 @@ const DEFAULT_STICKY_TOP = 64;
  * bar's edge fade and its horizontal scroll arrive with the second tab.
  */
 export function StrategyTabNav({ slug }: { slug: string }) {
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const router = useRouter();
   const active = activeStrategyTab(pathname ?? "");
   const prefetched = useRef<Set<string>>(new Set());
