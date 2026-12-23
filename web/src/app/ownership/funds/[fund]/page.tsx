@@ -199,7 +199,7 @@ export default async function FundPage({ params }: PageProps) {
           </>
         }
       >
-        <div className="space-y-6">
+        <div className="space-y-6" data-public-document="ownership-fund-detail-v1">
           <Breadcrumbs items={crumbs} />
           <header className="space-y-3">
             <div className="flex flex-wrap items-center gap-3">

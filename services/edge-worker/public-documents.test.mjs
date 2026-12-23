@@ -302,3 +302,39 @@ test("crawlers and monitors sending Accept */* or no Accept header reuse cached 
     assert.equal(h.reasons.at(-1), "representation", accept);
   }
 });
+
+test("caches /ownership/traders/asx/:code and /ownership/funds/:fund across client filter queries and canonicalizes casing/encoding", async t => {
+  // 1. /ownership/traders/asx/:code deduplicates lowercase/uppercase codes and ?director=...
+  const hTraders = harness(t, () => new Response(body("ownership-trader-asx-v1"), {
+    headers: { ...publicHeaders, "cache-control": "public, s-maxage=21600, stale-while-revalidate=60" },
+  }));
+  const t1 = await hTraders.run(page("/ownership/traders/asx/hzr?director=danielle+lee"));
+  const t2 = await hTraders.run(page("/ownership/traders/asx/HZR?director=other+person"));
+  assert.equal(t1.headers.get("x-shorted-document-cache"), "MISS");
+  assert.equal(t2.headers.get("x-shorted-document-cache"), "HIT");
+  assert.equal(hTraders.calls.length, 1);
+  assert.equal(hTraders.calls[0].url, base + "/ownership/traders/asx/HZR");
+
+  // Subpaths like /holders pass through untouched
+  const holders = await hTraders.run(page("/ownership/traders/asx/HZR/holders"));
+  assert.equal(holders.headers.get("x-shorted-document-cache"), null);
+  assert.equal(hTraders.calls.length, 2);
+
+  // 2. /ownership/funds/:fund merges literal ':' and '%3A' and shares across ?focus, ?tab, ?view, ?from, ?sel
+  const hFunds = harness(t, () => new Response(body("ownership-fund-detail-v1"), {
+    headers: { ...publicHeaders, "cache-control": "public, s-maxage=86400, stale-while-revalidate=60" },
+  }));
+  const f1 = await hFunds.run(page("/ownership/funds/asx:VHY?focus=Banks&tab=portfolio"));
+  const f2 = await hFunds.run(page("/ownership/funds/asx%3AVHY?from=2026-12-16&sel=holding%3Aasx%3ABHP&view=holdings"));
+  assert.equal(f1.headers.get("x-shorted-document-cache"), "MISS");
+  assert.equal(f2.headers.get("x-shorted-document-cache"), "HIT");
+  assert.equal(hFunds.calls.length, 1);
+  assert.equal(hFunds.calls[0].url, base + "/ownership/funds/asx%3AVHY");
+
+  // Super option fund keys with encoded slashes & spaces also cache cleanly
+  const s1 = await hFunds.run(page("/ownership/funds/australiansuper%2FBalanced?tab=changes&from=2026-06-30"));
+  const s2 = await hFunds.run(page("/ownership/funds/australiansuper%2FBalanced?focus=Banks"));
+  assert.equal(s1.headers.get("x-shorted-document-cache"), "MISS");
+  assert.equal(s2.headers.get("x-shorted-document-cache"), "HIT");
+  assert.equal(hFunds.calls.length, 2);
+});

@@ -507,9 +507,17 @@ resource "cloudflare_workers_route" "public_documents" {
 }
 
 resource "cloudflare_workers_route" "document_descendants" {
-  for_each = local.public_map_documents
+  # ownership/funds/* is handled directly by public_documents for /ownership/funds/:fund
+  # (where client filter queries like ?focus=...&tab=... previously bypassed cache).
+  for_each = setsubtract(local.public_map_documents, toset(["ownership/funds"]))
   zone_id  = var.cloudflare_zone_id
   pattern  = "https://shorted.com.au/${each.key}/*"
+}
+
+resource "cloudflare_workers_route" "public_traders_asx" {
+  zone_id = var.cloudflare_zone_id
+  pattern = "https://shorted.com.au/ownership/traders/asx/*"
+  script  = cloudflare_workers_script.public_documents.id
 }
 
 # Exact root and parent-hub routes (never "/*"): share static ISR HTML across

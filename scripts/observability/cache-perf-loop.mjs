@@ -119,6 +119,7 @@ export function summarizeZoneCache(rows = []) {
   let htmlTotal = 0;
   let htmlHits = 0;
   let htmlDynamic = 0;
+  let htmlWorkerNone = 0;
 
   const dynamicHtmlByPath = new Map();
   const uncachedStaticByPath = new Map();
@@ -151,6 +152,7 @@ export function summarizeZoneCache(rows = []) {
     } else if (isPublicHtmlCandidate(path, contentType)) {
       htmlTotal += count;
       if (isHit) htmlHits += count;
+      else if (status === "none") htmlWorkerNone += count;
       if (status === "dynamic" || status === "bypass") {
         htmlDynamic += count;
         dynamicHtmlByPath.set(path, (dynamicHtmlByPath.get(path) || 0) + count);
@@ -184,7 +186,9 @@ export function summarizeZoneCache(rows = []) {
       total: htmlTotal,
       hits: htmlHits,
       dynamic: htmlDynamic,
+      workerHandled: htmlWorkerNone,
       hitRatePct: pct(htmlHits, htmlTotal),
+      effectiveHitRatePct: pct(htmlHits + htmlWorkerNone, htmlTotal),
     },
     topDynamicHtml,
     topUncachedStatic,
@@ -637,8 +641,11 @@ export function formatMarkdownReport(report, diff = null) {
     lines.push(
       `- \`/_next/image\`: **${z.nextImage.hitRatePct ?? "n/a"}%** (${z.nextImage.hits}/${z.nextImage.total})`,
     );
+    const workerKvSuffix = z.publicHtml.workerHandled
+      ? `, worker-served=${z.publicHtml.workerHandled}, effective=${z.publicHtml.effectiveHitRatePct ?? "n/a"}%`
+      : "";
     lines.push(
-      `- Public HTML (Zone): **${z.publicHtml.hitRatePct ?? "n/a"}%** (${z.publicHtml.hits}/${z.publicHtml.total}, dynamic=${z.publicHtml.dynamic})`,
+      `- Public HTML (Zone): **${z.publicHtml.hitRatePct ?? "n/a"}%** (${z.publicHtml.hits}/${z.publicHtml.total}, dynamic=${z.publicHtml.dynamic}${workerKvSuffix})`,
     );
     if (z.topDynamicHtml.length > 0) {
       lines.push(

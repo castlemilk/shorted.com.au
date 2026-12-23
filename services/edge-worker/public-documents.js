@@ -1,8 +1,47 @@
 // These ISR pages render the same public data for every visitor. Only their
 // client islands read the listed query parameters, from the browser location.
 const housing = /^\/housing\/(act|nsw|nt|qld|sa|tas|vic|wa)$/;
+const ownershipTraderAsx = /^\/ownership\/traders\/asx\/([a-zA-Z0-9]{1,6})$/;
+const ownershipFundDetail = /^\/ownership\/funds\/([^/]+)$/;
+// Matches both registry keys ("asx:VAS") and super option keys ("australiansuper/Balanced").
+const validFundKey = /^(?:[a-zA-Z0-9_-]{2,32}:[a-zA-Z0-9._-]{1,40}|[a-z0-9-]{2,80}\/[^\u0000-\u001f\u007f]{1,120})$/;
 const housingFilters = new Set(["sal", "overlays", "metric", "level", "boundaries"]);
 const ownershipFilters = new Set(["sel", "sector"]);
+const traderAsxFilters = new Set(["director"]);
+const fundDetailFilters = new Set(["tab", "view", "focus", "as", "from", "to", "filter", "sel", "fund"]);
+
+function resolveRoute(pathname) {
+  if (housing.test(pathname)) {
+    return { marker: "housing-state-v1", filters: housingFilters, ttlCap: 86400, canonicalPath: pathname };
+  }
+  const traderMatch = ownershipTraderAsx.exec(pathname);
+  if (traderMatch) {
+    return {
+      marker: "ownership-trader-asx-v1",
+      filters: traderAsxFilters,
+      ttlCap: 21600,
+      canonicalPath: "/ownership/traders/asx/" + traderMatch[1].toUpperCase(),
+    };
+  }
+  const fundMatch = ownershipFundDetail.exec(pathname);
+  if (fundMatch) {
+    try {
+      const decoded = decodeURIComponent(fundMatch[1]);
+      if (validFundKey.test(decoded)) {
+        return {
+          marker: "ownership-fund-detail-v1",
+          filters: fundDetailFilters,
+          ttlCap: 86400,
+          canonicalPath: "/ownership/funds/" + encodeURIComponent(decoded),
+        };
+      }
+    } catch {
+      return null;
+    }
+  }
+  const staticRoute = staticDocumentRoutes[pathname];
+  return staticRoute ? { ...staticRoute, canonicalPath: pathname } : null;
+}
 const staticDocumentRoutes = {
   "/": { marker: "home-v1", filters: new Set(), ttlCap: 86400 },
   "/housing": {
@@ -189,14 +228,12 @@ export default {
   async fetch(request, env, ctx) {
     const started = Date.now();
     const url = new URL(request.url);
-    const isHousing = housing.test(url.pathname);
-    const route = isHousing
-      ? { marker: "housing-state-v1", filters: housingFilters, ttlCap: 86400 }
-      : staticDocumentRoutes[url.pathname];
+    const route = resolveRoute(url.pathname);
     if (!route) return fetch(request);
+    const cachePath = route.canonicalPath;
     function record(outcome, reason) {
       try {
-        env.DOCUMENT_CACHE?.writeDataPoint({ indexes: [url.pathname], blobs: reason ? [outcome, reason] : [outcome] });
+        env.DOCUMENT_CACHE?.writeDataPoint({ indexes: [cachePath], blobs: reason ? [outcome, reason] : [outcome] });
       } catch {
         // A telemetry failure must not fail the navigation.
       }
@@ -210,7 +247,7 @@ export default {
     // A named cache keeps edge-only entries separate from ordinary CDN reads.
     // The zone bypasses HTML. Override that rule only on this named Cache API
     // key, never on the actual origin fetch or the visitor's response.
-    const key = new Request(url.origin + url.pathname, { cf: { cacheEverything: true } });
+    const key = new Request(url.origin + cachePath, { cf: { cacheEverything: true } });
     try {
       cache = await caches.open("shorted-public-documents-v1");
       const existing = await cache.match(key);
@@ -226,7 +263,7 @@ export default {
       record("unavailable");
       return fetch(request);
     }
-    const snapshotKey = "v1" + url.pathname;
+    const snapshotKey = "v1" + cachePath;
     if (env.PUBLIC_DOCUMENTS) {
       try {
         const snapshot = await readSnapshot(env.PUBLIC_DOCUMENTS, snapshotKey);
