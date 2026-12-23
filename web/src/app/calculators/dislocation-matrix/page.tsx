@@ -12,11 +12,14 @@ import { eyebrow, pageTitle } from "~/@/lib/typography";
 import { cn } from "~/@/lib/utils";
 import { CalculatorsClient } from "../calculators-client";
 import { loadCalculatorData } from "../calculator-data";
+import { CALCULATOR_PAGES } from "../calculator-pages";
 
-const PAGE_URL = `${siteConfig.url}/calculators/dislocation-matrix`;
-const TITLE = "ASX Short-Interest Dislocation Matrix";
-const DESCRIPTION =
-  "Map ASX stocks where 1-month price momentum diverges from 4-week ASIC short-interest shifts to spot squeezes, bear traps, and crowded breakdowns.";
+const {
+  url: PAGE_URL,
+  title: TITLE,
+  description: DESCRIPTION,
+  faqs: FAQS,
+} = CALCULATOR_PAGES["dislocation-matrix"];
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -49,17 +52,6 @@ export const metadata: Metadata = {
 };
 
 export const revalidate = 86400;
-
-const FAQS = [
-  {
-    q: "What is a short-interest dislocation?",
-    a: "A dislocation occurs when short sellers increase bearish bets while the share price rallies (squeeze pressure), or when shorts aggressively cover into falling prices.",
-  },
-  {
-    q: "Which stocks appear in the Dislocation Matrix?",
-    a: "The matrix combines top-ranked ASX squeeze and divergence battlegrounds from official ASIC short reports and daily closing prices.",
-  },
-];
 
 export default async function DislocationMatrixPage() {
   const data = await loadCalculatorData();

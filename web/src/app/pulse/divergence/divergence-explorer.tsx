@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Bell, Download, ExternalLink, Search } from "lucide-react";
 import {
-  divergenceRowsToCsv,
   type DivergenceRow,
   type DivergenceSignalKind,
   type DivergenceSummary,
@@ -16,35 +15,14 @@ import {
 } from "~/@/components/funnel/funnel-gate-prompt";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { cn } from "~/@/lib/utils";
-
-type FilterKind = "all" | DivergenceSignalKind;
-
-const FILTER_OPTIONS: ReadonlyArray<{
-  id: FilterKind;
-  label: string;
-  description: string;
-}> = [
-  {
-    id: "all",
-    label: "All signals",
-    description: "Every ASX stock with ≥ 2% short interest and recent substantial-holder filings.",
-  },
-  {
-    id: "bullish_divergence",
-    label: "Institutions buying vs. shorts",
-    description: "Substantial holders or directors accumulating while short interest remains elevated.",
-  },
-  {
-    id: "squeeze_fuel",
-    label: "Shorts covering + buying",
-    description: "Short positions falling while substantial holders are adding.",
-  },
-  {
-    id: "bearish_alignment",
-    label: "Shorts + holders exiting",
-    description: "Substantial holders reducing or ceasing while short interest is elevated.",
-  },
-];
+import {
+  FILTER_OPTIONS,
+  countOf,
+  downloadRows,
+  filterRows,
+  formatAudCompact,
+  type FilterKind,
+} from "./filters";
 
 function signalBadgeClass(signal: DivergenceSignalKind): string {
   switch (signal) {
@@ -57,56 +35,19 @@ function signalBadgeClass(signal: DivergenceSignalKind): string {
   }
 }
 
-function formatAudCompact(value: number): string {
-  const abs = Math.abs(value);
-  if (abs >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
-  if (abs >= 1_000) return `$${(value / 1_000).toFixed(0)}k`;
-  return `$${Math.round(value)}`;
-}
-
 export function DivergenceExplorer({ summary }: { summary: DivergenceSummary }) {
   const [filter, setFilter] = useState<FilterKind>("all");
   const [query, setQuery] = useState("");
   const exportGate = useFeatureGate("divergence_export");
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return summary.rows.filter((row) => {
-      if (filter !== "all" && row.signal !== filter) return false;
-      if (!q) return true;
-      return (
-        row.code.toLowerCase().includes(q) ||
-        row.name.toLowerCase().includes(q) ||
-        row.latestNotice.holder.toLowerCase().includes(q)
-      );
-    });
-  }, [summary.rows, filter, query]);
+  const filtered = useMemo(
+    () => filterRows(summary.rows, filter, query),
+    [summary.rows, filter, query],
+  );
 
   const handleExportCsv = () => {
     if (!exportGate.attemptUse()) return;
-    const csv = divergenceRowsToCsv(filtered);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `shorted-divergence-signals-${summary.shortAsOf ?? "latest"}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
-  const countFor = (id: FilterKind): number => {
-    switch (id) {
-      case "all":
-        return summary.counts.total;
-      case "bullish_divergence":
-        return summary.counts.bullishDivergence;
-      case "squeeze_fuel":
-        return summary.counts.squeezeFuel;
-      case "bearish_alignment":
-        return summary.counts.bearishAlignment;
-    }
+    downloadRows(filtered, summary.shortAsOf);
   };
 
   return (
@@ -183,7 +124,7 @@ export function DivergenceExplorer({ summary }: { summary: DivergenceSummary }) 
                 )}
               >
                 <span>{opt.label}</span>
-                <span className="tabular-nums opacity-75">({countFor(opt.id)})</span>
+                <span className="tabular-nums opacity-75">({countOf(summary, opt.id)})</span>
               </button>
             );
           })}

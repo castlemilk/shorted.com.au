@@ -1,0 +1,581 @@
+/* The uplift's market, industry, compare and pulse pages. Imported by those pages. */
+
+/* A table's frame, which base.css and page.css refine and do not draw. `:where` keeps it the weakest. */
+:where(.sh-markets) .sh-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-raised);
+}
+:where(.sh-markets) .sh-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 400 14px/20px var(--sh-text);
+  color: var(--ink);
+}
+:where(.sh-markets) .sh-table thead th {
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+:where(.sh-markets) .sh-table td,
+:where(.sh-markets) .sh-table tbody th {
+  vertical-align: middle;
+  border-bottom: 1px solid var(--line-subtle);
+}
+:where(.sh-markets) .sh-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+/* Text in a cell under its figure. */
+.sh-mk-under {
+  display: block;
+  font: 400 12px/18px var(--sh-text);
+  color: var(--ink-muted);
+}
+.sh-mk-under .sh-num {
+  font-size: 12px;
+}
+.sh-mk-end {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+/* An alert on the row it sits in. 32px to press, no wider than the row. */
+.sh-mk-alert {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -6px -8px -6px 0;
+  border-radius: 8px;
+  color: var(--ink-muted);
+}
+.sh-mk-alert:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
+/* Links that sit under a page's heading, or close a table. */
+.sh-mk-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-size: 14px;
+  line-height: 22px;
+}
+.sh-mk-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sh-mk-note {
+  max-width: 760px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+
+/* Every day with a report, a row for each month. */
+.sh-mk-months {
+  margin: 0;
+  padding: 4px 24px;
+}
+.sh-mk-month {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 8px 24px;
+  padding: 18px 0;
+}
+.sh-mk-month + .sh-mk-month {
+  border-top: 1px solid var(--line-subtle);
+}
+.sh-mk-month h3 {
+  font: 600 14px/36px var(--sh-text);
+  letter-spacing: 0;
+}
+.sh-mk-days {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+}
+.sh-mk-days a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  font: 500 14px/20px var(--sh-mono);
+}
+.sh-mk-days a span {
+  font: 400 12px/20px var(--sh-text);
+  color: var(--ink-muted);
+}
+.sh-mk-days a:hover {
+  border-color: var(--line-strong);
+}
+.sh-mk-days a.is-newest {
+  border-color: var(--coral);
+}
+
+/* Industries as tiles. Two drawings of one map: the page's width, and a phone's. */
+.sh-mk-map {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.sh-mk-map--wide {
+  height: 380px;
+}
+.sh-mk-map--tall {
+  display: none;
+  height: 560px;
+}
+.sh-mk-tile {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 10px;
+  overflow: hidden;
+  border: 1px solid var(--surface-raised);
+  background: var(--tm-flat);
+  color: var(--ink);
+}
+a.sh-mk-tile:hover {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+  z-index: 1;
+}
+.sh-mk-tile b {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  font: 600 13px/17px var(--sh-text);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.sh-mk-tile > span {
+  font: 500 12px/16px var(--sh-text);
+}
+.sh-mk-tile > span .sh-num {
+  display: block;
+  font-size: 17px;
+  line-height: 22px;
+}
+.sh-mk-tile.is-big > span .sh-num {
+  font-size: 26px;
+  line-height: 32px;
+}
+:is(.sh-mk-tile, .sh-mk-key i)[data-tone="g1"] {
+  background: var(--tm-gain-1);
+}
+:is(.sh-mk-tile, .sh-mk-key i)[data-tone="g2"] {
+  background: var(--tm-gain-2);
+}
+:is(.sh-mk-tile, .sh-mk-key i)[data-tone="g3"] {
+  background: var(--tm-gain-3);
+  color: var(--on-tm-strong);
+}
+:is(.sh-mk-tile, .sh-mk-key i)[data-tone="l1"] {
+  background: var(--tm-loss-1);
+}
+:is(.sh-mk-tile, .sh-mk-key i)[data-tone="l2"] {
+  background: var(--tm-loss-2);
+}
+:is(.sh-mk-tile, .sh-mk-key i)[data-tone="l3"] {
+  background: var(--tm-loss-3);
+  color: var(--on-tm-strong);
+}
+.sh-mk-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-muted);
+}
+.sh-mk-key > span:first-of-type {
+  display: inline-flex;
+  overflow: hidden;
+  border-radius: 4px;
+}
+.sh-mk-key i {
+  width: 22px;
+  height: 10px;
+  background: var(--tm-flat);
+}
+@media (max-width: 760px) {
+  .sh-mk-map--wide {
+    display: none;
+  }
+  .sh-mk-map--tall {
+    display: block;
+  }
+}
+
+/* Where to go next. */
+.sh-mk-tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+}
+.sh-mk-tiles > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sh-mk-tiles > li:hover {
+  border-color: var(--line-strong);
+}
+.sh-mk-tiles h3 {
+  margin-top: 12px;
+}
+.sh-mk-tiles h3 a {
+  color: inherit;
+}
+.sh-mk-tiles h3 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+}
+.sh-mk-tiles p {
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--ink-muted);
+}
+
+/* The parts of a count, in one bar with each part named. */
+.sh-mk-mix {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 24px;
+  margin: 0;
+}
+.sh-mk-mixbar {
+  display: flex;
+  gap: 3px;
+  height: 10px;
+}
+.sh-mk-mixbar i {
+  min-width: 3px;
+  border-radius: 3px;
+}
+.sh-chartcard [data-level="crowded"] {
+  background: var(--heat-4);
+}
+.sh-chartcard [data-level="elevated"] {
+  background: var(--heat-2);
+}
+.sh-chartcard [data-level="watching"] {
+  background: var(--heat-1);
+}
+.sh-mk-mix dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.sh-mk-mix dt i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.sh-mk-mix dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.sh-mk-mix dd b {
+  margin-right: 6px;
+  font: 500 22px/28px var(--sh-mono);
+  color: var(--ink);
+}
+@media (max-width: 480px) {
+  .sh-mk-mix {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+/* Short names in a wrapping row. */
+.sh-mk-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sh-mk-chips a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: 500 14px/20px var(--sh-text);
+}
+.sh-mk-chips a:hover {
+  border-color: var(--line-strong);
+}
+.sh-mk-chips .sh-num {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+/* Pick two stocks. */
+.sh-mk-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+.sh-mk-pick .sh-field {
+  flex: 1 1 200px;
+}
+.sh-mk-pick .sh-input {
+  width: 100%;
+  font-family: var(--sh-mono);
+  text-transform: uppercase;
+}
+.sh-mk-pick .sh-input::placeholder {
+  text-transform: none;
+}
+.sh-mk-pick .sh-btn {
+  margin-top: 26px;
+}
+.sh-mk-pick > p {
+  flex-basis: 100%;
+}
+@media (max-width: 560px) {
+  .sh-mk-pick .sh-btn {
+    flex: 1 1 100%;
+    margin-top: 0;
+  }
+}
+
+/* Two stocks on a card. */
+.sh-mk-pairs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+}
+.sh-mk-pair {
+  position: relative;
+  padding: 8px 20px 16px;
+}
+.sh-mk-pair:hover {
+  border-color: var(--line-strong);
+}
+.sh-mk-pairrow {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+}
+.sh-mk-pairrow + .sh-mk-pairrow {
+  border-top: 1px solid var(--line-subtle);
+}
+.sh-mk-pairrow > span:last-child {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.sh-mk-pairrow b {
+  font: 600 14px/20px var(--sh-mono);
+}
+.sh-mk-pairname {
+  min-width: 0;
+}
+.sh-mk-pairname > span {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sh-mk-pair > h3 {
+  margin-top: 8px;
+  font: 500 14px/20px var(--sh-text);
+  letter-spacing: 0;
+}
+.sh-mk-pair > h3 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+}
+.sh-mk-pair > h3 span {
+  color: var(--ink-muted);
+}
+
+/* The pair's charts. */
+.sh-mk-wait {
+  min-height: 684px;
+}
+.sh-mk-panes {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.sh-mk-panes h3 {
+  margin-bottom: 8px;
+  font: 500 13px/20px var(--sh-text);
+  letter-spacing: 0;
+  color: var(--ink-muted);
+}
+.sh-mk-panewait {
+  width: 100%;
+  height: 292px;
+  border-radius: 12px;
+}
+
+/* Signals. */
+.sh-mk-signals .sh-table {
+  min-width: 940px;
+}
+.sh-mk-signals :is(td, tbody th) {
+  vertical-align: top;
+}
+.sh-mk-filing {
+  max-width: 320px;
+}
+.sh-mk-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Shorts against price. */
+.sh-mk-scatter--tall {
+  display: none;
+}
+.sh-mk-scatter {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.sh-mk-dot circle {
+  fill: color-mix(in srgb, var(--chart-8) 45%, transparent);
+  stroke: var(--chart-8);
+  stroke-width: 1.5;
+}
+.sh-mk-dot text {
+  fill: var(--ink-muted);
+  font: 500 11px var(--sh-mono);
+}
+.sh-mk-dot.is-hl circle {
+  fill: color-mix(in srgb, var(--chart-1) 55%, transparent);
+  stroke: var(--chart-1);
+}
+.sh-mk-dot.is-hl text {
+  fill: var(--ink);
+}
+.sh-mk-dot:hover circle {
+  stroke: var(--ink);
+}
+@media (max-width: 760px) {
+  .sh-mk-scatter--wide {
+    display: none;
+  }
+  .sh-mk-scatter--tall {
+    display: block;
+  }
+  .sh-mk-months {
+    padding: 0 16px;
+  }
+  .sh-mk-month {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sh-mk-month h3 {
+    line-height: 20px;
+  }
+}
+
+/* Industry names are long: they take a third of the row, and their own line on a phone. */
+.sh-mk-bars .sh-hbar {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 64px;
+}
+@media (max-width: 640px) {
+  .sh-mk-bars .sh-hbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 6px;
+  }
+  .sh-mk-bars .sh-hbar-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    height: 8px;
+  }
+}
+
+.sh-mk-right {
+  text-align: right;
+}
+.sh-mk-figures thead a {
+  font-size: 13px;
+  letter-spacing: 0;
+}
+.sh-mk-marks {
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+}
+
+/* A figure moved under a name when its column has no room. */
+.sh-mk-narrow {
+  display: none;
+}
+@media (max-width: 760px) {
+  .sh-mk-narrow {
+    display: block;
+  }
+}
+@media (max-width: 640px) {
+  .sh-markets .sh-table :is(td, th) {
+    padding-inline: 8px;
+  }
+  .sh-markets .sh-table :is(td, th):first-child {
+    padding-left: 14px;
+  }
+  .sh-markets .sh-table :is(td, th):last-child {
+    padding-right: 14px;
+  }
+  .sh-markets .sh-stockcell {
+    gap: 10px;
+  }
+  .sh-markets .sh-stockcell-text span {
+    max-width: 88px;
+  }
+}

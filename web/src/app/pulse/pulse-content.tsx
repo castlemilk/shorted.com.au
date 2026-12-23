@@ -22,100 +22,26 @@ import {
 } from "~/@/components/ui/card";
 import { cn } from "~/@/lib/utils";
 import { eyebrow, pageTitle } from "~/@/lib/typography";
-import { type TopPageData } from "~/app/actions/top/getTopPageData";
-import { type IndustryStats } from "~/app/actions/industry/getIndustryData";
-import { type MarketMoveView } from "~/@/lib/market-moves/view";
-import {
-  findCorporateActionForCode,
-  isDeferredSettlementCode,
-} from "~/@/lib/shorts/corporate-actions";
-import {
-  PulseCommunityStrip,
-  type PulseCommunityCandidate,
-} from "./pulse-community-strip";
+import { PulseCommunityStrip } from "./pulse-community-strip";
+import { pulseView, type PulseInput } from "./pulse-view";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
-
-export interface PulseBattlegroundItem {
-  code: string;
-  name: string;
-  shortPct: number;
-  shortPctChange4w: number;
-  daysToCover: number;
-}
-
-export interface PulseContentProps {
-  topData: TopPageData | null;
-  battlegrounds: PulseBattlegroundItem[];
-  industries: IndustryStats[];
-  marketMoves: MarketMoveView[];
-}
-
-function formatAsOf(iso?: string): string | null {
-  if (!iso) return null;
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toLocaleDateString("en-AU", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "Australia/Sydney",
-  });
-}
 
 export function PulseContent({
   topData,
   battlegrounds,
   industries,
   marketMoves,
-}: PulseContentProps) {
-  const asOf = formatAsOf(topData?.lastUpdated);
-  const asOfIso = topData?.lastUpdated?.slice(0, 10) ?? null;
-  const isComparableMover = (code: string) =>
-    !isDeferredSettlementCode(code) &&
-    findCorporateActionForCode(code, asOfIso) === null;
-  const gainers = (topData?.movers.biggestGainers ?? []).filter((m) =>
-    isComparableMover(m.productCode),
-  );
-  const losers = (topData?.movers.biggestLosers ?? []).filter((m) =>
-    isComparableMover(m.productCode),
-  );
-  const volatile = (topData?.movers.mostVolatile ?? []).filter((m) =>
-    isComparableMover(m.productCode),
-  );
-  const communityCandidates: PulseCommunityCandidate[] = [];
-  const seenCommunity = new Set<string>();
-  for (const row of battlegrounds) {
-    if (!seenCommunity.has(row.code)) {
-      seenCommunity.add(row.code);
-      communityCandidates.push({
-        code: row.code,
-        name: row.name,
-        shortPct: row.shortPct,
-      });
-    }
-  }
-  for (const m of [...gainers, ...losers]) {
-    if (!seenCommunity.has(m.productCode)) {
-      seenCommunity.add(m.productCode);
-      communityCandidates.push({
-        code: m.productCode,
-        name: m.name,
-        shortPct: m.latestShortPosition,
-      });
-    }
-  }
-  const topIndustries = [...industries]
-    .filter((i) => i.stockCount > 0 && i.avgShortPercent > 0)
-    .sort((a, b) => b.avgShortPercent - a.avgShortPercent)
-    .slice(0, 6);
-  const notableMoves = marketMoves.slice(0, 5);
-
-  const hasAnyLiveData =
-    gainers.length > 0 ||
-    losers.length > 0 ||
-    battlegrounds.length > 0 ||
-    topIndustries.length > 0 ||
-    notableMoves.length > 0;
+}: PulseInput) {
+  const {
+    asOf,
+    gainers,
+    losers,
+    volatile,
+    communityCandidates,
+    topIndustries,
+    notableMoves,
+    hasAnyLiveData,
+  } = pulseView({ topData, battlegrounds, industries, marketMoves });
 
   return (
     <div className="space-y-8">

@@ -1,12 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { useSession } from "next-auth/react";
-
 import { Badge } from "~/@/components/ui/badge";
-import { listAlertEvents } from "~/app/actions/alerts";
 import {
-  ALERT_EVENTS_QUERY_KEY,
   buildMonitorSummary,
   deliveryCopy,
   formatReportDate,
@@ -14,22 +9,14 @@ import {
   rankCopy,
   type AlertEventView,
 } from "./alert-model";
-
-const EVENTS_LIMIT = 20;
+import { useAlertEvents } from "./use-alert-lists";
 
 /**
  * The last alerts that fired, newest report first. Each event is one monitor on
  * one report date, with the companies it fired on and what happened to its email.
  */
 export function AlertEventsList() {
-  const { data: session, status } = useSession();
-  const signedIn = status === "authenticated" && !!session?.user;
-
-  const query = useQuery({
-    queryKey: [...ALERT_EVENTS_QUERY_KEY, EVENTS_LIMIT],
-    queryFn: () => listAlertEvents({ limit: EVENTS_LIMIT }),
-    enabled: signedIn,
-  });
+  const { status, signedIn, query } = useAlertEvents();
 
   if (status === "loading") {
     return (

@@ -1,2 +1,2 @@
-/** The strategy workspace's own bar, above its pages. */
-export { default } from "~/app/strategies/layout";
+/** The strategy workspace's own bar, the same one the redrawn strategy pages have. */
+export { default } from "~/app/uplift/(pages)/strategies/layout";

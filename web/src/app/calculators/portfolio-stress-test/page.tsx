@@ -12,11 +12,14 @@ import { eyebrow, pageTitle } from "~/@/lib/typography";
 import { cn } from "~/@/lib/utils";
 import { CalculatorsClient } from "../calculators-client";
 import { loadCalculatorData } from "../calculator-data";
+import { CALCULATOR_PAGES } from "../calculator-pages";
 
-const PAGE_URL = `${siteConfig.url}/calculators/portfolio-stress-test`;
-const TITLE = "ASX Portfolio Short-Exposure Stress-Tester";
-const DESCRIPTION =
-  "Check how heavily shorted your ASX portfolio is. Measure weighted short interest, crowding tiers, and days-to-cover risk across your holdings using official ASIC data.";
+const {
+  url: PAGE_URL,
+  title: TITLE,
+  description: DESCRIPTION,
+  faqs: FAQS,
+} = CALCULATOR_PAGES["portfolio-stress-test"];
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -49,17 +52,6 @@ export const metadata: Metadata = {
 };
 
 export const revalidate = 86400;
-
-const FAQS = [
-  {
-    q: "How does the Portfolio Short-Exposure Stress-Tester work?",
-    a: "Enter your ASX holdings and weights (or share a link) to compute your portfolio's dollar-weighted short interest, flag high-crowding positions, and export a CSV/Markdown risk summary.",
-  },
-  {
-    q: "Can I get notified if a holding's short interest jumps?",
-    a: "Yes. Click Alert next to any holding to open a pre-filled short-interest monitor on Shorted.",
-  },
-];
 
 export default async function PortfolioStressTestPage() {
   const data = await loadCalculatorData();

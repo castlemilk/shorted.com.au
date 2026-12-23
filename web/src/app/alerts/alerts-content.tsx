@@ -1,11 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useSession } from "next-auth/react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   CircleAlert,
   ArrowUpRight,
@@ -23,18 +20,18 @@ import { Badge } from "~/@/components/ui/badge";
 import { Button } from "~/@/components/ui/button";
 import { cn } from "~/@/lib/utils";
 import { pageTitle } from "~/@/lib/typography";
-import { createAlertMonitor } from "~/app/actions/alerts";
 import {
-  ALERT_EVENTS_QUERY_KEY,
-  ALERT_MONITORS_QUERY_KEY,
   buildMonitorSummary,
   conditionHelper,
   conditionUsesThreshold,
   thresholdUnit,
   type AlertCadence,
   type AlertCondition,
-  type AlertScope,
 } from "./alert-model";
+import { QUICK_ALERT_PRESETS, industryLabelFromSlug } from "./alert-builder-model";
+import { useAlertBuilder, useQueryPrefill } from "./use-alert-builder";
+
+export { industryLabelFromSlug };
 
 /**
  * The monitor and event lists load after the builder. Each needs the account session
@@ -75,28 +72,7 @@ const EmailVerificationPrompt = dynamic(
   { ssr: false, loading: () => null },
 );
 
-type AlertDraft = {
-  id?: string;
-  scope: AlertScope;
-  target: string;
-  condition: AlertCondition;
-  threshold: string;
-  cadence: AlertCadence;
-};
-
 const INDUSTRY_DATALIST_ID = "alert-industry-options";
-
-function titleCase(value: string): string {
-  return value
-    .split(/[\s_-]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-    .join(" ");
-}
-
-export function industryLabelFromSlug(slug?: string): string {
-  return titleCase(slug ?? "") || "Materials";
-}
 
 function AlertsPreview({ industry }: { industry: string }) {
   const examples = [
@@ -137,115 +113,6 @@ function AlertsPreview({ industry }: { industry: string }) {
   );
 }
 
-const VALID_ALERT_CONDITIONS: readonly AlertCondition[] = [
-  "short-interest-above",
-  "short-interest-rises",
-  "new-top-ten-entry",
-  "director-trade",
-  "substantial-holder",
-  "capital-raising",
-  "gross-short-spike",
-  "cash-runway-below",
-];
-
-function parseInitialCondition(
-  raw: string | undefined,
-  scope: AlertScope,
-): AlertCondition {
-  if (raw && (VALID_ALERT_CONDITIONS as readonly string[]).includes(raw)) {
-    return raw as AlertCondition;
-  }
-  return scope === "industry" ? "new-top-ten-entry" : "short-interest-above";
-}
-
-const QUICK_ALERT_PRESETS: ReadonlyArray<{
-  id: string;
-  label: string;
-  detail: string;
-  scope: AlertScope;
-  condition: AlertCondition;
-  threshold: string;
-  cadence: AlertCadence;
-}> = [
-  {
-    id: "squeeze-surge",
-    label: "Squeeze surge (+1.5 pts)",
-    detail: "Daily move ≥ +1.5pp on a stock",
-    scope: "stock",
-    condition: "short-interest-rises",
-    threshold: "1.5",
-    cadence: "Daily",
-  },
-  {
-    id: "heavy-short",
-    label: "Heavily shorted (>10%)",
-    detail: "Crosses 10% short interest",
-    scope: "stock",
-    condition: "short-interest-above",
-    threshold: "10",
-    cadence: "Daily",
-  },
-  {
-    id: "director-3y",
-    label: "Director trade (3Y)",
-    detail: "ASX Appendix 3Y buy/sell filed",
-    scope: "stock",
-    condition: "director-trade",
-    threshold: "5",
-    cadence: "Daily",
-  },
-  {
-    id: "substantial-604",
-    label: "Substantial holder",
-    detail: "ASX Form 603/604/605 lodged",
-    scope: "stock",
-    condition: "substantial-holder",
-    threshold: "5",
-    cadence: "Daily",
-  },
-  {
-    id: "capital-raising",
-    label: "Capital raising",
-    detail: "Placement, SPP, entitlement or 3B",
-    scope: "stock",
-    condition: "capital-raising",
-    threshold: "5",
-    cadence: "Daily",
-  },
-  {
-    id: "gross-short-t1",
-    label: "T+1 Short-Flow (≥1%)",
-    detail: "ASX daily gross shorts ≥ 1% of cap",
-    scope: "stock",
-    condition: "gross-short-spike",
-    threshold: "1",
-    cadence: "Daily",
-  },
-  {
-    id: "cash-runway-2q",
-    label: "Cash runway (≤2 qtrs)",
-    detail: "Appendix 4C/5B funding ≤ 2 quarters",
-    scope: "stock",
-    condition: "cash-runway-below",
-    threshold: "2",
-    cadence: "Daily",
-  },
-  {
-    id: "sector-top10",
-    label: "Sector Top-10 entry",
-    detail: "New company in industry top 10",
-    scope: "industry",
-    condition: "new-top-ten-entry",
-    threshold: "5",
-    cadence: "Daily",
-  },
-];
-
-function parseInitialCadence(raw: string | undefined): AlertCadence {
-  if (raw && raw.toLowerCase() === "weekly") return "Weekly";
-  return "Daily";
-}
-
 export function AlertsWorkspace({
   initialIndustry,
   initialStock,
@@ -262,97 +129,34 @@ export function AlertsWorkspace({
   /** Industry names for the datalist. The server validates the choice anyway. */
   industryNames?: string[];
 }) {
-  const queryClient = useQueryClient();
-  const normalizedStock = (initialStock ?? "")
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .slice(0, 4);
-  const defaultIndustry = industryLabelFromSlug(initialIndustry);
-  const initialScope: AlertScope = normalizedStock
-    ? "stock"
-    : initialIndustry
-      ? "industry"
-      : "stock";
-  const [scope, setScope] = useState<AlertScope>(initialScope);
-  const [industry, setIndustry] = useState(defaultIndustry);
-  const [stockCode, setStockCode] = useState(normalizedStock);
-  const [condition, setCondition] = useState<AlertCondition>(() =>
-    parseInitialCondition(initialCondition, initialScope),
-  );
-  const [threshold, setThreshold] = useState(() => {
-    const parsed = Number(initialThreshold);
-    return Number.isFinite(parsed) && parsed > 0 && parsed <= 100
-      ? String(Number(parsed.toFixed(1)))
-      : "5";
+  const {
+    scope,
+    setScope,
+    industry,
+    setIndustry,
+    stockCode,
+    setStockCode,
+    condition,
+    setCondition,
+    threshold,
+    setThreshold,
+    cadence,
+    setCadence,
+    draft,
+    saveError,
+    saving,
+    savedWithoutEmail,
+    unverifiedEmail,
+    canCreate,
+    summary,
+    handleSave,
+  } = useAlertBuilder({
+    initialIndustry,
+    initialStock,
+    initialThreshold,
+    initialCondition,
+    initialCadence,
   });
-  const [cadence, setCadence] = useState<AlertCadence>(() =>
-    parseInitialCadence(initialCadence),
-  );
-  const [draft, setDraft] = useState<AlertDraft | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [savedWithoutEmail, setSavedWithoutEmail] = useState(false);
-  const { data: session, status } = useSession();
-  // The address the alert would be emailed to, when the account has one that is not yet
-  // verified. Saving still works; the warning says the alert will not be emailed yet.
-  const unverifiedEmail =
-    status === "authenticated" &&
-    session?.user?.email &&
-    session.user.emailVerified !== true
-      ? session.user.email
-      : null;
-
-  const target =
-    scope === "industry" ? industry.trim() : stockCode.trim().toUpperCase();
-  const canCreate = target.length > 0;
-  const summary = useMemo(
-    () =>
-      buildMonitorSummary({
-        target:
-          target || (scope === "industry" ? "Selected industry" : "Ticker"),
-        condition,
-        threshold,
-        cadence,
-      }),
-    [cadence, condition, scope, target, threshold],
-  );
-
-  const handleSave = async () => {
-    if (!canCreate || saving) return;
-
-    setSaving(true);
-    setSaveError(null);
-    const result = await createAlertMonitor({
-      scope,
-      target,
-      condition,
-      threshold,
-      cadence,
-    });
-    setSaving(false);
-
-    if (!result.ok) {
-      setSaveError(result.error);
-      return;
-    }
-    setSavedWithoutEmail(!result.emailDeliverable);
-
-    setDraft({
-      id: result.monitor.id,
-      scope,
-      target: result.monitor.target,
-      condition,
-      threshold:
-        result.monitor.threshold === null
-          ? threshold
-          : String(result.monitor.threshold),
-      cadence,
-    });
-    // The monitor list and the event list are other queries on this page.
-    void queryClient.invalidateQueries({ queryKey: ALERT_MONITORS_QUERY_KEY });
-    void queryClient.invalidateQueries({ queryKey: ALERT_EVENTS_QUERY_KEY });
-  };
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -732,42 +536,8 @@ type AlertsContentProps = {
   industryNames?: string[];
 };
 
-type QueryPrefill = {
-  key: string;
-  industry?: string;
-  stock?: string;
-  threshold?: string;
-  condition?: string;
-  cadence?: string;
-};
-
 export function AlertsContent(props: AlertsContentProps) {
-  // Read URL prefill params client-side after hydration via window.location.search
-  // (avoiding server searchParams so /alerts stays ISR, and avoiding next/navigation
-  // useSearchParams so /alerts keeps its existing JS bundle budget).
-  const [queryPrefill, setQueryPrefill] = useState<QueryPrefill | null>(null);
-
-  useEffect(() => {
-    const search = typeof window !== "undefined" ? window.location.search : "";
-    if (!search) return;
-    const params = new URLSearchParams(search);
-    const pick = (key: string) => params.get(key) ?? undefined;
-    const industry = pick("industry");
-    const stock = pick("stock") ?? pick("code");
-    const threshold = pick("threshold") ?? pick("shortPct");
-    const condition = pick("condition");
-    const cadence = pick("cadence");
-    if ((industry ?? stock ?? threshold ?? condition ?? cadence) !== undefined) {
-      setQueryPrefill({
-        key: search,
-        industry,
-        stock,
-        threshold,
-        condition,
-        cadence,
-      });
-    }
-  }, []);
+  const queryPrefill = useQueryPrefill();
 
   const initialIndustry = props.initialIndustry ?? queryPrefill?.industry;
   const initialStock = props.initialStock ?? queryPrefill?.stock;

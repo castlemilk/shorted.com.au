@@ -17,9 +17,9 @@ import { ThemeShortInterestChart } from "~/@/components/themes/theme-charts";
 import { getTheme, THEMES, THEME_SLUGS } from "~/@/lib/themes/registry";
 import { createSlug } from "~/@/lib/industry-slug";
 import { getThemeSnapshot, type ThemeStats } from "~/app/actions/getThemeData";
-import { getStockHeadlines, type StockHeadline } from "~/app/actions/getStockNews";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
+import { fetchThemeNews } from "./theme-news";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -43,12 +43,6 @@ export const maxDuration = 60;
 export function generateStaticParams() {
   return THEME_SLUGS.map((slug) => ({ slug }));
 }
-
-// How many members contribute headlines to the news strip. Each is an
-// unstable_cache'd read shared with that stock's own page, so the marginal
-// cost of a warm cache is nil; the cap bounds the COLD case.
-const NEWS_MEMBERS = 6;
-const NEWS_ITEMS = 8;
 
 export async function generateMetadata({
   params,
@@ -155,36 +149,6 @@ function StatTiles({ stats }: { stats: ThemeStats }) {
       />
     </div>
   );
-}
-
-/**
- * Latest headlines across the theme's most-shorted members, newest first.
- *
- * Bounded fan-out (NEWS_MEMBERS), and every member is independently
- * failure-tolerant: getStockHeadlines already swallows its own errors, and the
- * per-member catch here means that even if it ever stops doing so, one sick
- * constituent drops out of the strip instead of 500ing the whole theme page.
- * A bare Promise.all would turn one bad read into a dead route.
- */
-async function fetchThemeNews(codes: string[]): Promise<
-  (StockHeadline & { code: string })[]
-> {
-  const perStock = await Promise.all(
-    codes.slice(0, NEWS_MEMBERS).map(async (code) => {
-      try {
-        const headlines = await getStockHeadlines(code, 3);
-        return headlines.map((headline) => ({ ...headline, code }));
-      } catch (err) {
-        console.warn(`[ThemePage] headlines failed for ${code}:`, err);
-        return [];
-      }
-    }),
-  );
-  return perStock
-    .flat()
-    .filter((item) => item.headline && item.url)
-    .sort((a, b) => (b.publishedAtIso ?? "").localeCompare(a.publishedAtIso ?? ""))
-    .slice(0, NEWS_ITEMS);
 }
 
 export default async function ThemePage({ params }: PageProps) {
