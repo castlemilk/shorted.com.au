@@ -45,7 +45,7 @@ const frames = (ids: string[], file = "home") => (
 
 /** Two whole pages at under half size: how the parts sit, not what they say. */
 const whole = (ids: string[], file: string) => (
-  <div style={{ display: "flex", gap: 16, height: "100vh", overflow: "hidden" }}>
+  <div data-visual-ready="false" style={{ display: "flex", gap: 16, height: "100vh", overflow: "hidden" }}>
     {ids.map((id) => (
       <div key={id} style={{ width: 632, overflow: "hidden" }}>
         <iframe
