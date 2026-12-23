@@ -22,13 +22,15 @@ const meta: Meta = {
       );
       await settled(page);
     }
+    // The visual run takes its picture on this (tests/visual/storybook-visual.spec.ts).
+    canvasElement.querySelector("[data-visual-ready]")?.setAttribute("data-visual-ready", "true");
   },
 };
 export default meta;
 type Story = StoryObj;
 
 const frames = (ids: string[], file = "home") => (
-  <div style={{ display: "flex", gap: 16, height: "100vh" }}>
+  <div data-visual-ready="false" style={{ display: "flex", gap: 16, height: "100vh" }}>
     {ids.map((id) => (
       <iframe
         key={id}
@@ -37,6 +39,23 @@ const frames = (ids: string[], file = "home") => (
         width={390}
         style={{ border: 0, height: "100%" }}
       />
+    ))}
+  </div>
+);
+
+/** Two whole pages at under half size: how the parts sit, not what they say. */
+const whole = (ids: string[], file: string) => (
+  <div style={{ display: "flex", gap: 16, height: "100vh", overflow: "hidden" }}>
+    {ids.map((id) => (
+      <div key={id} style={{ width: 632, overflow: "hidden" }}>
+        <iframe
+          title={id}
+          src={`/iframe.html?id=uplift-${file}--${id}&viewMode=story`}
+          width={1280}
+          height={1620}
+          style={{ border: 0, transform: "scale(0.494)", transformOrigin: "0 0" }}
+        />
+      </div>
     ))}
   </div>
 );
@@ -50,3 +69,13 @@ export const Kept: Story = { render: () => frames(["reading", "form"], "kept") }
 export const KeptDark: Story = { render: () => frames(["cards-dark", "table-dark"], "kept") };
 export const Pages: Story = { render: () => frames(["top-light"], "pages") };
 export const PagesDark: Story = { render: () => frames(["top-dark"], "pages") };
+export const Lists: Story = { render: () => frames(["shorts-light", "screener-light", "alerts-light"], "lists") };
+export const Tools: Story = { render: () => frames(["squeeze-light", "dislocation-light", "backtest-light"], "tools") };
+export const Markets: Story = { render: () => frames(["market-light", "industry-light", "pair-light"], "markets") };
+export const Ideas: Story = { render: () => frames(["strategies-light", "portfolio-light", "dashboards-light"], "ideas") };
+export const WholeLists: Story = { render: () => whole(["shorts-dark", "screener-dark"], "lists") };
+export const WholeCalculators: Story = { render: () => whole(["squeeze-dark", "dislocation-dark"], "tools") };
+export const WholeTools: Story = { render: () => whole(["dcf-dark", "backtest-dark"], "tools") };
+export const WholeMarkets: Story = { render: () => whole(["market-dark", "industry-dark"], "markets") };
+export const WholePair: Story = { render: () => whole(["pair-dark", "divergence-dark"], "markets") };
+export const WholeIdeas: Story = { render: () => whole(["strategies-dark", "themes-dark"], "ideas") };
