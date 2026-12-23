@@ -67,12 +67,13 @@ export function HeroSearch() {
   }, [query, session]);
 
   const showing = open && matches.length > 0;
+  const chosen = matches[at];
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") setOpen(false);
     if (!showing) return;
     if (event.key === "ArrowDown") setAt((i) => Math.min(i + 1, matches.length - 1));
     else if (event.key === "ArrowUp") setAt((i) => Math.max(i - 1, -1));
-    else if (event.key === "Enter" && matches[at]) router.push(`/shorts/${matches[at].productCode}`);
+    else if (event.key === "Enter" && chosen) router.push(`/shorts/${chosen.productCode}`);
     else return;
     event.preventDefault();
   };

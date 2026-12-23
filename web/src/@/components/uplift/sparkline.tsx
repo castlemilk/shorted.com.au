@@ -61,6 +61,7 @@ export function Sparkline({
   const move = values[last]! - values[0]!;
   const tone = Math.abs(move) < 0.005 ? "muted" : move > 0 ? "loss" : "gain";
   const shown = at !== null && at <= last ? at : null;
+  const day = shown === null ? undefined : dates?.[shown];
   const toLeft = shown !== null && x(shown) > width / 2;
 
   return (
@@ -100,7 +101,7 @@ export function Sparkline({
             y={10}
             textAnchor={toLeft ? "end" : "start"}
           >
-            {dates?.[shown] ? `${shortDate(dates[shown])}  ` : ""}
+            {day ? `${shortDate(day)}  ` : ""}
             {fixed(values[shown], 2)}
             {unit}
           </text>
