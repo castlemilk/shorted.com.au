@@ -394,6 +394,9 @@
   font: 400 13px/18px var(--sh-text);
   color: var(--ink-muted);
 }
+.is-num > .sh-people-under {
+  justify-content: flex-end;
+}
 .sh-people-who {
   display: flex;
   flex-direction: column;
@@ -454,8 +457,24 @@
   text-decoration-color: var(--line-strong);
   text-underline-offset: 3px;
 }
-.sh-people-window :is(td, th) {
+.sh-people-window .sh-table :is(td, th) {
   padding-inline: 12px;
+}
+.sh-people-window .sh-table :is(td, th):first-child {
+  padding-left: 20px;
+}
+.sh-people-window .sh-table :is(td, th):last-child {
+  padding-right: 20px;
+}
+/* The headings are longer than their figures: they take two lines, so that the names have room. */
+.sh-people-window .sh-table thead th {
+  vertical-align: bottom;
+  white-space: normal;
+}
+@media (min-width: 1001px) {
+  .sh-people-window .sh-table tbody th {
+    min-width: 220px;
+  }
 }
 .sh-people-member {
   display: flex;
@@ -591,14 +610,21 @@
 .sh-people-heatmap tbody tr:last-child :is(td, th) {
   padding-bottom: 12px;
 }
-.sh-people-heatmap thead th {
+.sh-people-heatmap.sh-table thead th {
   padding: 10px 6px;
   text-align: center;
   text-transform: none;
   letter-spacing: 0;
   font: 500 12px/16px var(--sh-text);
 }
-.sh-people-heatmap thead th:first-child {
+/* The parties' columns are one width, or a longer name would read as a larger party. */
+.sh-people-heatmap.sh-table thead th:not(:first-child) {
+  width: 11%;
+}
+.sh-people-heatmap.sh-table :is(th, td):last-child {
+  padding-right: 12px;
+}
+.sh-people-heatmap.sh-table thead th:first-child {
   padding-left: 16px;
   text-align: left;
 }

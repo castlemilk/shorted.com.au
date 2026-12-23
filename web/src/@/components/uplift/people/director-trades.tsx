@@ -124,7 +124,7 @@ export function DirectorTrades({ stockCode, events, showAlertCta = true }: Direc
               className="sh-input"
               type="search"
               value={filters.actorQuery}
-              placeholder="Filter by director name"
+              placeholder="Name"
               onChange={(event) => change({ actorQuery: event.currentTarget.value })}
             />
           )}

@@ -32,7 +32,7 @@ import { figures, settled } from "./_story-frame";
  * company names are real, from the home page's fixture.
  */
 const meta: Meta = {
-  title: "Uplift/Ownership, directors and politicians",
+  title: "Uplift/People",
   parameters: {
     layout: "fullscreen",
     nextjs: { appDirectory: true, navigation: { pathname: "/politicians", segments: ["politicians"] } },

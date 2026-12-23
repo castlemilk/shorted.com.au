@@ -33,7 +33,7 @@ export function HoldingsTable({
             <th scope="col" className="is-num">
               Voting power
             </th>
-            <th scope="col" className="is-num">
+            <th scope="col" className="is-num is-wide">
               Change
             </th>
             <th scope="col" className="is-wide">
@@ -55,9 +55,10 @@ export function HoldingsTable({
               </th>
               <td className="is-num">
                 {row.votingPower}
+                <span className="sh-people-phone">{row.change}</span>
                 <span className="sh-people-phone">{row.asAt}</span>
               </td>
-              <td className="is-num">{row.change}</td>
+              <td className="is-num is-wide">{row.change}</td>
               <td className="is-date is-wide">{row.asAt}</td>
               <td className="is-wide">{row.form}</td>
               <td className="is-num">
@@ -146,7 +147,9 @@ export function NoticesTable({
           <caption>{caption}</caption>
           <thead>
             <tr>
-              <th scope="col">Released</th>
+              <th scope="col" className={showHolder ? "is-wide" : undefined}>
+                Released
+              </th>
               {showStock && <th scope="col">Stock</th>}
               {showHolder && <th scope="col">Holder</th>}
               <th scope="col" className="is-wide">
@@ -166,7 +169,7 @@ export function NoticesTable({
           <tbody id={body}>
             {shown.map((row) => (
               <tr key={row.url}>
-                <td className="is-date">{row.released}</td>
+                <td className={showHolder ? "is-date is-wide" : "is-date"}>{row.released}</td>
                 {showStock && (
                   <th scope="row">
                     <RegisterCell code={row.code} />
@@ -179,7 +182,9 @@ export function NoticesTable({
                     ) : (
                       row.holder?.name
                     )}
-                    <span className="sh-people-phone">{row.form}</span>
+                    <span className="sh-people-phone">
+                      {row.form}, {row.released}
+                    </span>
                   </td>
                 )}
                 <td className="is-wide">

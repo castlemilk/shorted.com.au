@@ -177,6 +177,11 @@
 .sh-chat form > div:last-child {
   padding-left: 12px;
 }
+/* On a phone the hint is gone, and the button would take its place at the left. */
+.sh-chat form button[type="submit"],
+.sh-chat form > div:last-child > button:last-child {
+  margin-left: auto;
+}
 .sh-chat form button {
   width: 38px;
   height: 38px;
