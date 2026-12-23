@@ -977,3 +977,21 @@ variable "vke_api_flaggr_key" {
   type        = string
   default     = "shorts-api-vke-primary"
 }
+
+variable "web_deephost_origin" {
+  description = "Optional DeepHost origin URL for shorted.com.au web frontend (e.g. https://shorted-web.apps.deephost.benebsworth.com). Empty leaves the web origin router unprovisioned."
+  type        = string
+  default     = ""
+}
+
+variable "web_deephost_flaggr_key" {
+  description = "Boolean Flaggr flag key controlling DeepHost primary routing for shorted.com.au with automatic failover to Vercel."
+  type        = string
+  default     = "shorted-web-deephost-primary"
+}
+
+variable "web_deephost_router_enabled" {
+  description = "Attach the Flaggr-gated web_origin_router Worker to https://shorted.com.au/* (requires web_deephost_origin != \"\"). Keep false until the DeepHost release is live and verified."
+  type        = bool
+  default     = false
+}

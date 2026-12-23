@@ -577,6 +577,60 @@ resource "cloudflare_workers_route" "image_cache_www" {
   script  = cloudflare_workers_script.image_cache.id
 }
 
+# Flaggr-gated web origin router: shifts shorted.com.au origin fills from
+# Vercel to DeepHost on Omega VKE behind `shorted-web-deephost-primary` with
+# per-user canary targeting, circuit breaking, and automatic GET/HEAD failover
+# back to Vercel on 5xx/timeout.
+resource "cloudflare_workers_script" "web_origin_router" {
+  count              = var.web_deephost_origin != "" ? 1 : 0
+  account_id         = data.cloudflare_zone.shorted.account.id
+  script_name        = "${var.worker_name}-web-origin-router"
+  main_module        = "web-origin-router.js"
+  compatibility_date = "2026-01-15"
+  content            = file("${path.module}/../../../services/edge-worker/web-origin-router.js")
+
+  bindings = concat([
+    {
+      type = "plain_text"
+      name = "DEEPHOST_WEB_ORIGIN"
+      text = var.web_deephost_origin
+    },
+    {
+      type = "plain_text"
+      name = "WEB_DEEPHOST_FLAGGR_KEY"
+      text = var.web_deephost_flaggr_key
+    }
+    ], (var.flaggr_api_key != "" && var.flaggr_service_id != "") ? [
+    {
+      type = "secret_text"
+      name = "FLAGGR_API_KEY"
+      text = var.flaggr_api_key
+    },
+    {
+      type = "plain_text"
+      name = "FLAGGR_SERVICE_ID"
+      text = var.flaggr_service_id
+    },
+    {
+      type = "plain_text"
+      name = "FLAGGR_ENVIRONMENT"
+      text = var.flaggr_environment
+    },
+    {
+      type = "plain_text"
+      name = "FLAGGR_API_URL"
+      text = var.flaggr_api_url
+    }
+  ] : [])
+}
+
+resource "cloudflare_workers_route" "web_origin_router" {
+  count   = var.web_deephost_router_enabled && var.web_deephost_origin != "" ? 1 : 0
+  zone_id = var.cloudflare_zone_id
+  pattern = "https://shorted.com.au/*"
+  script  = cloudflare_workers_script.web_origin_router[0].id
+}
+
 # =============================================================================
 # KV Namespace — globally distributed cache for pre-warmed responses
 # Single namespace shared by edge_cache (reads) and prewarm (writes).

@@ -138,8 +138,9 @@ function bypassReason(request, url, filters) {
 
 function publishedTTL(response, ttlCap) {
   const h = response.headers;
+  const originCache = h.get("x-vercel-cache") ?? h.get("x-nextjs-cache");
   if (response.status !== 200 || h.has("set-cookie") || h.has("cf-mitigated") || h.has("content-range") ||
-      !/^text\/html(?:;|$)/i.test(h.get("content-type") ?? "") || !publishedVercelCache.has(h.get("x-vercel-cache"))) return 0;
+      !/^text\/html(?:;|$)/i.test(h.get("content-type") ?? "") || !publishedVercelCache.has(originCache)) return 0;
   if (!/(?:^|,)\s*public\s*(?:,|$)/i.test(h.get("cache-control") ?? "")) return 0;
   let freshness = ttlCap;
   for (const name of ["cache-control", "cdn-cache-control", "cloudflare-cdn-cache-control", "vercel-cdn-cache-control"]) {
