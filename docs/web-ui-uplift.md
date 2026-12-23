@@ -42,7 +42,8 @@ Do not use a percentage rollout to test on visitors. Signed-out visitors have no
 share of users leaves all of them out.
 
 **Without Flaggr:** `?ui=uplift` on a page with an uplift version shows it in that browser for a
-week, and `?ui=reset` puts it back. Those responses are `noindex`.
+week. `?ui=classic` holds today's look in the same way, to compare the two once the flag is on, and
+`?ui=reset` hands the choice back to the flag. Previewed pages are `noindex`.
 
 ## Caching and search
 

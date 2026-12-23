@@ -186,6 +186,27 @@ describe("readBooleanFlag", () => {
     expect(await readBooleanFlag(KEY, {})).toBe(false);
   });
 
+  it("frees the connection of an answer it does not read", async () => {
+    const cancel = jest.fn().mockResolvedValue(undefined);
+    fetchMock.mockResolvedValue({ ok: false, status: 503, headers: new Headers(), body: { cancel } });
+    await readBooleanFlag(KEY, {});
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not held up for good by a read that never settles", async () => {
+    fetchMock.mockResolvedValue(answer([everyone]));
+    await readBooleanFlag(KEY, {});
+    fetchMock.mockReturnValue(new Promise(() => undefined));
+    now += 31_000;
+    expect(await readBooleanFlag(KEY, {})).toBe(true);
+    now += 1_000;
+    await readBooleanFlag(KEY, {});
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    now += 5_000;
+    await readBooleanFlag(KEY, {});
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it("never writes the key to a log", async () => {
     fetchMock.mockRejectedValue(new Error("offline"));
     await readBooleanFlag(KEY, {});
