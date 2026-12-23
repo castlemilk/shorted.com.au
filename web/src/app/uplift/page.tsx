@@ -29,7 +29,6 @@ import {
   Callout,
   Disclosure,
   FigureStrip,
-  Kicker,
   Section,
   TextLink,
   type Figure,

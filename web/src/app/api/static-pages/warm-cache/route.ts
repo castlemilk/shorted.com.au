@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import isrShellPages from "~/config/isr-shell-pages.json";
 import { isCacheWarmAuthorized } from "~/@/lib/cache-warm-auth";
 import { isrShellPageRoute } from "~/@/lib/isr-shell-page-route";
+import { revalidateUpliftTwin } from "~/@/lib/uplift/revalidate";
 
 export const maxDuration = 150;
 export const dynamic = "force-dynamic";
@@ -49,6 +50,7 @@ export async function GET(request: NextRequest) {
     // Page-typed route patterns refresh only the shell pages being primed.
     for (const path of new Set(isrShellPages.map(isrShellPageRoute))) {
       revalidatePath(path, "page");
+      revalidateUpliftTwin(path);
     }
     return NextResponse.json({
       success: false,
@@ -87,6 +89,7 @@ export async function GET(request: NextRequest) {
         const shell = await readPage(path);
         if (shell) {
           revalidatePath(isrShellPageRoute(path), "page");
+          revalidateUpliftTwin(isrShellPageRoute(path));
           action = "repair-pending";
         }
         results[path] = {

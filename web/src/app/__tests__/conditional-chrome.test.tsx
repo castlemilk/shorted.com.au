@@ -1,9 +1,11 @@
 import { render } from "@testing-library/react";
 
 const mockPathname = { value: "/" };
+const mockSegment: { value: string | null } = { value: null };
 
 jest.mock("next/navigation", () => ({
   usePathname: () => mockPathname.value,
+  useSelectedLayoutSegment: () => mockSegment.value,
 }));
 
 // A preview deployment shows the "Preview Environment" banner, which the chrome-less
@@ -108,6 +110,26 @@ describe("site chrome on the chart share page", () => {
   it("does not swallow a route that merely starts the same way", () => {
     expect(chromeOn("/charts")).toEqual({ header: true, footer: true });
     expect(chromeOn("/chartbook")).toEqual({ header: true, footer: true });
+  });
+});
+
+// An uplift page is served at the current page's address with its own header and footer
+// (app/uplift/layout.tsx). The route tree says which one it is; the path cannot.
+describe("site chrome on an uplift page", () => {
+  afterEach(() => {
+    mockSegment.value = null;
+  });
+
+  it("is absent, whatever the path reads", () => {
+    mockSegment.value = "uplift";
+    for (const path of ["/", "/uplift", "/top"]) {
+      expect(chromeOn(path)).toEqual({ header: false, footer: false });
+    }
+  });
+
+  it("stays on every other page", () => {
+    mockSegment.value = "top";
+    expect(chromeOn("/top")).toEqual({ header: true, footer: true });
   });
 });
 

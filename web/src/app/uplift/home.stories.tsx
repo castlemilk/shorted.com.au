@@ -1,0 +1,146 @@
+import type { Meta, StoryObj } from "@storybook/nextjs-vite";
+import { SessionProvider } from "next-auth/react";
+import { expect, userEvent, within } from "storybook/test";
+import { shortDate } from "~/@/components/uplift/format";
+import { HeroSearch } from "~/@/components/uplift/home/hero-search";
+import { MoversCard } from "~/@/components/uplift/home/movers";
+import { ShortList } from "~/@/components/uplift/home/short-list";
+import { ShortsMap } from "~/@/components/uplift/home/shorts-map";
+import { FigureStrip, Section } from "~/@/components/uplift/primitives";
+import {
+  UPLIFT_HOME_AS_OF,
+  upliftHomeRows,
+  upliftHomeStocks,
+} from "~/@/mocks/fixtures/uplift-home";
+import "~/styles/uplift/lists.css";
+import "~/styles/uplift/home.css";
+import UpliftLayout from "./layout";
+
+/**
+ * The uplift shell and the parts of its home page that need no server, on the real report of
+ * 11 December 2026. The page itself (page.tsx) reads its data on the server.
+ */
+const reported = shortDate(UPLIFT_HOME_AS_OF, true);
+const byChange = [...upliftHomeRows].sort((a, b) => (b.change ?? 0) - (a.change ?? 0));
+
+function Hero() {
+  const top = upliftHomeRows[0]!;
+  return (
+    <div className="sh-hero">
+      <header className="sh-hero-words">
+        <h1>
+          <span className="sh-kicker">Shorting the ASX</span>
+          Australia’s most shorted stocks, from official ASIC data
+        </h1>
+        <p className="sh-hero-lead">
+          Everything you need to track shorting on the ASX: official ASIC short selling data,
+          updated daily with a four trading day (T+4) delay.
+        </p>
+        <HeroSearch />
+        <FigureStrip
+          label="Key figures"
+          items={[
+            { label: "Most shorted", value: top.pct.toFixed(2), unit: "%", sub: top.name },
+            {
+              label: "10% short or more",
+              value: String(upliftHomeStocks.filter(({ pct }) => pct >= 10).length),
+              sub: "stocks",
+            },
+            { label: "Positions reported", value: "791", sub: "ETFs included" },
+          ]}
+        />
+      </header>
+      <ShortList initialRows={upliftHomeRows} />
+    </div>
+  );
+}
+
+const meta: Meta = {
+  title: "Uplift/Home",
+  parameters: { nextjs: { appDirectory: true, navigation: { pathname: "/", segments: [] } } },
+  decorators: [
+    (Story) => (
+      <SessionProvider session={null} refetchOnWindowFocus={false}>
+        <UpliftLayout>
+          <main id="content" className="sh-page">
+            <Story />
+          </main>
+        </UpliftLayout>
+      </SessionProvider>
+    ),
+  ],
+};
+export default meta;
+type Story = StoryObj;
+
+/** Set before the theme provider mounts, and put back after. */
+const inDark = () => {
+  localStorage.setItem("theme", "dark");
+  return () => localStorage.removeItem("theme");
+};
+
+export const Light: Story = { render: () => <Hero /> };
+export const Dark: Story = { render: () => <Hero />, beforeEach: inDark };
+
+const Below = () => (
+  <>
+    <ShortsMap stocks={upliftHomeStocks} asOf={reported} />
+    <Section id="moves" title="Biggest moves">
+      <div className="sh-cols">
+        <MoversCard title="Short interest rose" rows={byChange.slice(0, 5)} />
+        <MoversCard title="Short interest fell" rows={byChange.slice(-5).reverse()} />
+      </div>
+    </Section>
+  </>
+);
+export const MapLight: Story = { render: () => <Below /> };
+export const MapDark: Story = { render: () => <Below />, beforeEach: inDark };
+
+/** The stills alone: the clip and the glow wait for a visitor who allows motion. */
+const still = () => {
+  const real = window.matchMedia.bind(window);
+  window.matchMedia = (query) =>
+    query.includes("prefers-reduced-motion")
+      ? ({ matches: true, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList)
+      : real(query);
+  return () => {
+    window.matchMedia = real;
+  };
+};
+/** The shell with nothing in it, so the footer is what the first screen shows. */
+export const FooterLight: Story = { render: () => <></>, beforeEach: still };
+export const FooterDark: Story = {
+  render: () => <></>,
+  beforeEach: () => {
+    const undo = [still(), inDark()];
+    return () => undo.forEach((run) => run());
+  },
+};
+
+const openMenu =
+  (name: "Products" | "Views"): NonNullable<Story["play"]> =>
+  async ({ canvasElement }) => {
+    const trigger = within(canvasElement).getByRole("button", { name });
+    const panel = canvasElement.querySelector(`#${trigger.getAttribute("aria-controls")}`);
+    await expect(panel).not.toBeVisible();
+    await userEvent.click(trigger);
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect(panel).toBeVisible();
+  };
+export const MenuViewsDark: Story = {
+  render: () => <Hero />,
+  beforeEach: inDark,
+  play: openMenu("Views"),
+};
+export const MenuProductsLight: Story = { render: () => <Hero />, play: openMenu("Products") };
+export const MenuCloses: Story = {
+  render: () => <Hero />,
+  tags: ["no-visual"],
+  play: async (context) => {
+    await openMenu("Views")(context);
+    await userEvent.keyboard("{Escape}");
+    const trigger = within(context.canvasElement).getByRole("button", { name: "Views" });
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toHaveFocus();
+  },
+};

@@ -15,6 +15,7 @@
 | [Discord bot](discord-bot.md) | Slash commands, live charts, the Activity |
 | [Alerts](alerts-runbook.md) | Short-interest alerts: the job and its runbook |
 | [Rate limiting](rate-limiting.md) | Operator reference; [design record](rate-limiting-design.md) |
+| [Web UI uplift](web-ui-uplift.md) | The redesign behind the `web-ui-uplift` flag: how a page is chosen, turning it on, adding a page |
 | [React 19 / Next 15](web-react19-next15.md) | The web app upgrade: what changed and what it pins |
 
 ## Deployment

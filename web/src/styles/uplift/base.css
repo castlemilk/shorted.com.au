@@ -910,12 +910,6 @@ a.sh-ticker:hover {
   font: 600 12px var(--sh-text);
 }
 
-.sh-menu-wrap {
-  position: relative;
-  max-width: 1232px;
-  margin: 8px auto 0;
-  height: 0;
-}
 .sh-menu {
   position: absolute;
   top: 0;

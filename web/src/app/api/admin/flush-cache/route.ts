@@ -6,6 +6,7 @@ import {
   deleteCachedByPrefix,
   SHORTS_DATA_CACHE_PREFIXES,
 } from "~/@/lib/kv-cache";
+import { revalidateUpliftTwin } from "~/@/lib/uplift/revalidate";
 
 /**
  * Admin-only cache flush.
@@ -52,7 +53,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     flushScanCommands += result.scanIterations;
     flushErrors.push(...result.errors);
   }
-  if (body.path) revalidatePath(body.path);
+  if (body.path) {
+    revalidatePath(body.path);
+    revalidateUpliftTwin(body.path);
+  }
 
   // A flush that could not run must not read as a clean "0 keys" flush — see
   // the 2026-08-21 Upstash command-cap freeze (deleteCachedByPrefix).
