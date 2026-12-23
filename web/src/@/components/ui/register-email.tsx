@@ -78,7 +78,7 @@ const RegisterEmail = () => {
               placeholder="jack@gmail.com"
               value={email}
               onChange={handleEmailChange}
-              className={`flex-grow ${isValid ? "border-lime-600 dark:border-lime-400" : ""}`}
+              className={`flex-grow ${isValid ? "border-lime-600 dark:border-lime-400 uplift:border-gain uplift-dark:border-gain" : ""}`}
             />
             <Button
               type="submit"
@@ -91,7 +91,7 @@ const RegisterEmail = () => {
         </form>
       </div>
       {submitStatus === "success" && (
-        <Alert variant="default" className="border-lime-600/40 bg-lime-600/10 text-lime-800 dark:text-lime-300">
+        <Alert variant="default" className="border-lime-600/40 bg-lime-600/10 text-lime-800 dark:text-lime-300 uplift:border-gain/40 uplift:bg-gain/10 uplift:text-gain uplift:before:bg-gain">
           <AlertDescription>
             Successfully subscribed to the newsletter!
           </AlertDescription>
@@ -105,7 +105,7 @@ const RegisterEmail = () => {
         </Alert>
       )}
       {submitStatus === "exists" && (
-        <Alert variant="destructive" className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+        <Alert variant="destructive" className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 uplift:border-warn/40 uplift:bg-warn/10 uplift:text-warn uplift:before:bg-warn">
           <AlertDescription>
             This email address is already subscribed!
           </AlertDescription>

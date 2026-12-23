@@ -6,6 +6,10 @@ import { ChevronDown } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
+// Under the UI uplift (`<html data-ui="uplift">`) the trigger becomes a 56px
+// semibold row that turns coral under the pointer, and the body a muted 15px
+// column. The trigger's padding, size, weight and leading read component
+// variables whose classic values are main's (src/styles/uplift/surfaces.css).
 const Accordion = AccordionPrimitive.Root
 
 const AccordionItem = React.forwardRef<
@@ -28,13 +32,14 @@ const AccordionTrigger = React.forwardRef<
     <AccordionPrimitive.Trigger
       ref={ref}
       className={cn(
-        "flex flex-1 items-center justify-between py-4 font-medium transition-colors duration-200 ease-out hover:underline [&[data-state=open]>svg]:rotate-180",
+        "sf-acc-trigger flex flex-1 items-center justify-between px-[var(--acc-px,0px)] py-[var(--acc-py,1rem)] text-[length:var(--acc-size,100%)] font-[number:var(--acc-weight,500)] leading-[var(--acc-leading)] transition-colors duration-200 ease-out hover:underline [&[data-state=open]>svg]:rotate-180",
+        "uplift:duration-fast uplift:hover:no-underline uplift:hover:text-primary uplift:focus-visible:outline-none uplift:focus-visible:ring-2 uplift:focus-visible:ring-ring uplift:focus-visible:ring-offset-2 uplift:focus-visible:ring-offset-background",
         className
       )}
       {...props}
     >
       {children}
-      <ChevronDown className="h-4 w-4 shrink-0 transition-transform duration-200" />
+      <ChevronDown className="h-4 w-4 shrink-0 transition-transform duration-200 uplift:size-[18px] uplift:text-muted-foreground uplift:duration-base uplift:ease-out" />
     </AccordionPrimitive.Trigger>
   </AccordionPrimitive.Header>
 ))
@@ -49,10 +54,10 @@ const AccordionContent = React.forwardRef<
     // The open/close height is owned by the two keyframe animations below, so
     // the transition here only needs to cover colour. `transition-all` would
     // additionally arm an implicit height transition against them.
-    className="overflow-hidden text-sm transition-colors duration-200 ease-out data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down"
+    className="overflow-hidden text-sm transition-colors duration-200 ease-out data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down uplift:text-[0.9375rem] uplift:leading-relaxed uplift:text-muted-foreground"
     {...props}
   >
-    <div className={cn("pb-4 pt-0", className)}>{children}</div>
+    <div className={cn("sf-acc-body pb-[var(--acc-body-pb,1rem)] pt-0", className)}>{children}</div>
   </AccordionPrimitive.Content>
 ))
 

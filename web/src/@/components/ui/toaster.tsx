@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { X, TriangleAlert, Clock } from "lucide-react";
 
+import { useUiVariant } from "@/hooks/use-ui-variant";
+import { cn } from "~/@/lib/utils";
+
 export interface Toast {
   id: string;
   title: string;
@@ -47,6 +50,9 @@ export function toastRateLimit(remaining: number, resetInSeconds?: number) {
 
 export function Toaster() {
   const [localToasts, setLocalToasts] = useState<Toast[]>([]);
+  // Toasts exist only after a client event (the server renders nothing), so
+  // the look can be read in JavaScript here without a hydration flash.
+  const uplift = useUiVariant() === "uplift";
 
   useEffect(() => {
     const listener = (newToasts: Toast[]) => setLocalToasts(newToasts);
@@ -63,6 +69,10 @@ export function Toaster() {
   };
 
   if (localToasts.length === 0) return null;
+
+  if (uplift) {
+    return <UpliftToasts toasts={localToasts} onDismiss={removeToast} />;
+  }
 
   const getVariantStyles = (variant: Toast["variant"]) => {
     switch (variant) {
@@ -108,6 +118,79 @@ export function Toaster() {
             className="absolute right-2 top-2 rounded-md p-1 opacity-70 hover:opacity-100"
           >
             <X className="h-4 w-4" />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The uplift's toast: the banner look (a raised popover surface, a quiet
+ * hairline and a 2px rule on the left in the tone's colour), announced as a
+ * status (an alert when destructive) inside a labelled region.
+ */
+function UpliftToasts({
+  toasts: items,
+  onDismiss,
+}: {
+  toasts: Toast[];
+  onDismiss: (id: string) => void;
+}) {
+  const rule = (variant: Toast["variant"]) => {
+    switch (variant) {
+      case "destructive":
+        return "before:bg-loss";
+      case "warning":
+        return "before:bg-warn";
+      default:
+        return "before:bg-info";
+    }
+  };
+
+  const icon = (variant: Toast["variant"]) => {
+    switch (variant) {
+      case "warning":
+        return <Clock className="mt-0.5 h-5 w-5 shrink-0 text-warn" aria-hidden="true" />;
+      case "destructive":
+        return <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-loss" aria-hidden="true" />;
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div
+      role="region"
+      aria-label="Notifications"
+      className="fixed bottom-4 right-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2"
+    >
+      {items.map((t) => (
+        <div
+          key={t.id}
+          role={t.variant === "destructive" ? "alert" : "status"}
+          className={cn(
+            "relative flex items-start gap-3 overflow-hidden rounded-lg border border-border-subtle bg-popover py-4 pl-5 pr-12 text-popover-foreground shadow-pop",
+            "before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:content-['']",
+            rule(t.variant),
+          )}
+        >
+          {icon(t.variant)}
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold leading-5">{t.title}</p>
+            {t.description && (
+              <p className="mt-0.5 text-label font-normal leading-normal text-muted-foreground">
+                {t.description}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => onDismiss(t.id)}
+            aria-label="Dismiss notification"
+            className="absolute right-2 top-2 rounded-md p-2 text-muted-foreground transition-colors duration-fast ease-out hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       ))}

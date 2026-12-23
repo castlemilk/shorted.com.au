@@ -1062,9 +1062,9 @@ export function ScreenerPageClient() {
                             className={cn(
                               "font-mono text-sm",
                               stock.daysToCover >= 10
-                                ? "text-red-500 font-semibold"
+                                ? "text-red-500 font-semibold uplift:text-warn"
                                 : stock.daysToCover >= 5
-                                  ? "text-orange-500"
+                                  ? "text-orange-500 uplift:text-foreground"
                                   : "text-muted-foreground",
                             )}
                             title={`${stock.daysToCover.toFixed(1)} days (avg vol: ${stock.avgVolume20d.toLocaleString()})`}
@@ -1079,9 +1079,9 @@ export function ScreenerPageClient() {
                             className={cn(
                               "font-mono text-sm",
                               stock.shortPctChange4w > 0
-                                ? "text-red-500"
+                                ? "text-red-500 uplift:text-loss"
                                 : stock.shortPctChange4w < 0
-                                  ? "text-green-500"
+                                  ? "text-green-500 uplift:text-gain"
                                   : "text-muted-foreground",
                             )}
                           >
@@ -1093,9 +1093,9 @@ export function ScreenerPageClient() {
                             className={cn(
                               "font-mono text-sm",
                               stock.priceChange1m > 0
-                                ? "text-green-500"
+                                ? "text-green-500 uplift:text-gain"
                                 : stock.priceChange1m < 0
-                                  ? "text-red-500"
+                                  ? "text-red-500 uplift:text-loss"
                                   : "text-muted-foreground",
                             )}
                           >
@@ -1122,9 +1122,9 @@ export function ScreenerPageClient() {
                             className={cn(
                               "font-mono text-sm",
                               stock.netDirectorBuyValue > 0
-                                ? "text-green-500"
+                                ? "text-green-500 uplift:text-gain"
                                 : stock.netDirectorBuyValue < 0
-                                  ? "text-red-500"
+                                  ? "text-red-500 uplift:text-loss"
                                   : "text-muted-foreground",
                             )}
                           >
@@ -1139,9 +1139,9 @@ export function ScreenerPageClient() {
                               className={cn(
                                 "text-xs font-medium px-1.5 py-0.5 rounded",
                                 stock.avgSentiment > 0.2
-                                  ? "bg-green-500/10 text-green-500"
+                                  ? "bg-green-500/10 text-green-500 uplift:bg-gain/10 uplift:text-gain"
                                   : stock.avgSentiment < -0.2
-                                    ? "bg-red-500/10 text-red-500"
+                                    ? "bg-red-500/10 text-red-500 uplift:bg-loss/10 uplift:text-loss"
                                     : "bg-muted text-muted-foreground",
                               )}
                             >

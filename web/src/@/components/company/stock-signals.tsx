@@ -41,9 +41,9 @@ interface SignalView {
 }
 
 const SEVERITY_STYLES: Record<string, string> = {
-  high: "border-red-400 text-red-700 dark:border-red-700 dark:text-red-400",
-  medium: "border-orange-300 text-orange-700 dark:border-orange-700 dark:text-orange-400",
-  low: "border-yellow-300 text-yellow-700 dark:border-yellow-700 dark:text-yellow-500",
+  high: "border-red-400 text-red-700 dark:border-red-700 dark:text-red-400 uplift:border-destructive/40 uplift:text-destructive",
+  medium: "border-orange-300 text-orange-700 dark:border-orange-700 dark:text-orange-400 uplift:border-warn/40 uplift:text-warn",
+  low: "border-yellow-300 text-yellow-700 dark:border-yellow-700 dark:text-yellow-500 uplift:border-border uplift:text-muted-foreground",
 };
 
 function SignalItem({ s }: { s: SignalView }) {
@@ -56,8 +56,8 @@ function SignalItem({ s }: { s: SignalView }) {
         className={cn(
           "h-4 w-4 mt-0.5 shrink-0",
           adverse
-            ? "text-red-700 dark:text-red-400"
-            : "text-emerald-700 dark:text-emerald-400",
+            ? "text-red-700 dark:text-red-400 uplift:text-loss"
+            : "text-emerald-700 dark:text-emerald-400 uplift:text-gain",
         )}
       />
       <div className="flex-1 min-w-0">
@@ -146,7 +146,7 @@ export function StockSignals({ stockCode, limit = 6 }: StockSignalsProps) {
       <CardContent className="space-y-5">
         {visibleAdverse.length > 0 && (
           <div className="space-y-3">
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-red-700 dark:text-red-400 flex items-center gap-1.5">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-red-700 dark:text-red-400 flex items-center gap-1.5 uplift:text-loss">
               <ShieldAlert className="h-3.5 w-3.5" aria-hidden /> Adverse
             </h4>
             {visibleAdverse.map((s, i) => (
@@ -156,7 +156,7 @@ export function StockSignals({ stockCode, limit = 6 }: StockSignalsProps) {
         )}
         {visiblePositive.length > 0 && (
           <div className="space-y-3">
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 uplift:text-gain">
               <Award className="h-3.5 w-3.5" aria-hidden /> Positive
             </h4>
             {visiblePositive.map((s, i) => (

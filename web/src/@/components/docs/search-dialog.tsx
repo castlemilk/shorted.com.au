@@ -80,7 +80,7 @@ export function SearchDialog({ endpoints, open, onOpenChange }: SearchDialogProp
                 >
                   <div className={cn(
                     "flex items-center justify-center w-8 h-8 rounded border text-[10px] font-bold uppercase shrink-0",
-                    result.method === 'GET' && "text-lime-700 dark:text-lime-300 border-lime-600/25 bg-lime-600/5",
+                    result.method === 'GET' && "text-lime-700 dark:text-lime-300 border-lime-600/25 bg-lime-600/5 uplift:text-info uplift:border-info/30 uplift:bg-info/10",
                     result.method === 'POST' && "text-primary border-primary/25 bg-primary/5",
                   )}>
                     {result.method}

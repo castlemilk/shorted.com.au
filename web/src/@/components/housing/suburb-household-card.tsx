@@ -138,7 +138,7 @@ export function SuburbHousingStockCard({
             label="Dwelling type"
             shares={[
               { label: "Separate house", value: structure[0]!, tone: "bg-primary" },
-              { label: "Flat or apartment", value: structure[1]!, tone: "bg-sky-600 dark:bg-sky-400" },
+              { label: "Flat or apartment", value: structure[1]!, tone: "bg-sky-600 dark:bg-sky-400 uplift:bg-chart-2" },
             ]}
             remainderLabel="Semi, terrace & other"
             stateLine={stateStructure}
@@ -149,8 +149,8 @@ export function SuburbHousingStockCard({
             label="Tenure"
             shares={[
               { label: "Owned outright", value: tenure[0]!, tone: "bg-primary" },
-              { label: "Mortgaged", value: tenure[1]!, tone: "bg-amber-600 dark:bg-amber-400" },
-              { label: "Rented", value: tenure[2]!, tone: "bg-sky-600 dark:bg-sky-400" },
+              { label: "Mortgaged", value: tenure[1]!, tone: "bg-amber-600 dark:bg-amber-400 uplift:bg-chart-6" },
+              { label: "Rented", value: tenure[2]!, tone: "bg-sky-600 dark:bg-sky-400 uplift:bg-chart-2" },
             ]}
             remainderLabel="Other & not stated"
             stateLine={stateTenure}

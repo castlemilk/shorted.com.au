@@ -308,7 +308,7 @@ export default async function ComparePage({ params }: PageProps) {
           {pairCaveats.length > 0 && (
             <aside
               aria-label="Comparison data caveats"
-              className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-muted-foreground space-y-1.5"
+              className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-muted-foreground space-y-1.5 uplift:border-warn/30 uplift:bg-warn/5"
             >
               <p className="font-medium text-foreground">
                 Data continuity &amp; date alignment notice
@@ -378,7 +378,7 @@ export default async function ComparePage({ params }: PageProps) {
                     </Link>
                   </h2>
                   {moreShorted === s.code && (
-                    <span className="text-xs font-medium rounded-full bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200 px-2 py-0.5">
+                    <span className="text-xs font-medium rounded-full bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200 px-2 py-0.5 uplift:bg-loss/10 uplift:text-loss">
                       More shorted
                     </span>
                   )}

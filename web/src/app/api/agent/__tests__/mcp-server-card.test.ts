@@ -164,13 +164,22 @@ describe("MCP server card", () => {
     ) as unknown as typeof fetch;
     jest.spyOn(console, "error").mockImplementation(() => undefined);
 
-    const res = await GET();
+    // The route's own 3 s timeout fires on fake time, not real time.
+    jest.useFakeTimers();
+    let res: Response;
+    try {
+      const pending = GET();
+      await jest.advanceTimersByTimeAsync(3_000);
+      res = await pending;
+    } finally {
+      jest.useRealTimers();
+    }
 
     expect(res.status).toBe(200);
     const card = await res.json();
     expect(card.degraded).toBe(true);
     expect(card.serverInfo.name).toBe("shorted-au-market-data");
-  }, 10_000);
+  });
 
   it("serves a minimal valid card when the catalog fetch fails", async () => {
     global.fetch = jest

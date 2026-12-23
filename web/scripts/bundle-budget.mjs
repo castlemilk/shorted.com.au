@@ -36,6 +36,9 @@ const BUDGETS = {
   routes: {
     // Public, SEO-critical routes — tighter guards (current value + headroom).
     "/": 165,
+    // The uplift home (2026-12): the middleware serves it at "/" when the
+    // uplift flag is on, so it carries the home's budget.
+    "/uplift/home": 165,
     "/stocks": 215,
     // 2026-07-22: shorts.proto split into per-domain files (market/stock/
     // housing/...), each with its own service — routes now carry only their

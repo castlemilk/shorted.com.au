@@ -1,0 +1,10 @@
+/*
+ * The UI uplift: the home twin and other twins under app/uplift.
+ * Owner: agent H (GATE.md section 8).
+ *
+ * Component variables (GATE.md section 3.3). Classic's value is declared at
+ * :root and is exactly what today's site computes; the uplift's value is
+ * declared under [data-ui="uplift"] (light) and [data-ui="uplift"].dark
+ * (dark). Every rule here is scoped: classic must render as it did.
+ * Imported by src/app/layout.tsx after globals.css.
+ */

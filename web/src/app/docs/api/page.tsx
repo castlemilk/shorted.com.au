@@ -221,7 +221,7 @@ export default async function ApiDocsIndex() {
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
-              <TriangleAlert className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+              <TriangleAlert className="h-5 w-5 text-amber-600 dark:text-amber-400 uplift:text-warn" />
               <CardTitle className="text-xl">Usage Policy</CardTitle>
             </div>
           </CardHeader>

@@ -30,7 +30,7 @@ export function DropsStaleNotice({
       role="status"
       data-testid={testId}
       className={cn(
-        "max-w-3xl rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200",
+        "max-w-3xl rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200 uplift:border-warn/40 uplift:bg-warn/10 uplift:text-warn",
         className,
       )}
     >

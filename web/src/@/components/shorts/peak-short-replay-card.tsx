@@ -38,8 +38,8 @@ function formatSignedPct(value: number | null, suffix = "%"): string {
 
 function retTone(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "text-muted-foreground";
-  if (value > 0.1) return "text-emerald-700 dark:text-emerald-400";
-  if (value < -0.1) return "text-rose-700 dark:text-rose-400";
+  if (value > 0.1) return "text-emerald-700 dark:text-emerald-400 uplift:text-gain";
+  if (value < -0.1) return "text-rose-700 dark:text-rose-400 uplift:text-loss";
   return "text-muted-foreground";
 }
 

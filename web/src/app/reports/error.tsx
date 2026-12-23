@@ -32,11 +32,11 @@ export default function ReportsError({ error, reset }: ReportsErrorProps) {
       <Card className="border-l-4 border-l-primary">
         <CardHeader className="pb-4">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-amber-100 dark:bg-amber-900/40 rounded-lg">
-              <TriangleAlert className="h-6 w-6 text-amber-600 dark:text-amber-400" />
+            <div className="p-2.5 bg-amber-100 dark:bg-amber-900/40 rounded-lg uplift:bg-warn/10">
+              <TriangleAlert className="h-6 w-6 text-amber-600 dark:text-amber-400 uplift:text-warn" />
             </div>
             <div>
-              <CardTitle className="text-xl text-amber-900 dark:text-amber-100">
+              <CardTitle className="text-xl text-amber-900 dark:text-amber-100 uplift:text-foreground">
                 Unable to Load Reports
               </CardTitle>
               <CardDescription className="mt-1">

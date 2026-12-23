@@ -90,11 +90,11 @@ function EmbedTopShortsInner() {
                 className={cn(
                   "py-1 px-1.5 text-right font-mono",
                   stock.shortPct >= 15
-                    ? "text-red-500 font-semibold"
+                    ? "text-red-500 font-semibold uplift:text-loss"
                     : stock.shortPct >= 10
-                      ? "text-red-400"
+                      ? "text-red-400 uplift:text-loss"
                       : stock.shortPct >= 5
-                        ? "text-orange-400"
+                        ? "text-orange-400 uplift:text-warn"
                         : "",
                 )}
               >

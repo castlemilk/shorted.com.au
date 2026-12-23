@@ -5,6 +5,7 @@ import { type DailyShortPoint } from "~/app/actions/getDailyShortSeries";
 import { getStockDetails } from "~/app/actions/getStockDetails";
 import { Badge } from "~/@/components/ui/badge";
 import { CompanyLogo } from "~/@/components/ui/company-logo";
+import { NotAvailable } from "~/@/components/ui/pending";
 import { Skeleton } from "~/@/components/ui/skeleton";
 import { cleanCompanyName } from "~/@/lib/company-name";
 import { industryLabel } from "~/@/lib/industry-placeholder";
@@ -27,9 +28,12 @@ const FLAT = "\u2013";
 // betting against the stock, so it is red; a fall is green, as the industry
 // panel colours the same change. No change stays in the foreground. The light
 // shades are a step darker than the dark ones, for contrast at 11px on white.
+// The UI uplift reads the same polarity through its direction tokens (short
+// interest rising reads loss), which clear 4.5:1 on the card in either theme;
+// `uplift-dark:` restates them so the classic `dark:` shade never wins there.
 const CHANGE_TONE = {
-  up: "text-red-600 dark:text-red-400",
-  down: "text-green-700 dark:text-green-400",
+  up: "text-red-600 dark:text-red-400 uplift:text-loss",
+  down: "text-green-700 dark:text-green-400 uplift:text-gain",
   flat: "text-foreground",
 } as const;
 
@@ -98,10 +102,12 @@ export function StockHeader({
     // "inner phosphor bloom for terminal-style panels". Everything else on
     // the page is flat: the chart is deliberately unframed, and Card no
     // longer ships a resting shadow. Squint at the view and exactly one
-    // thing is bright. Do not add a second.
+    // thing is bright. Do not add a second. In the UI uplift it is a raised
+    // card instead: `stock-header-surface` (styles/uplift/charts.css) swaps the
+    // bloom for the top-edge highlight there.
     <section
       aria-labelledby={NAME_ID}
-      className="mb-4 flex flex-col gap-1.5 rounded-lg border bg-card px-4 py-3 shadow-terminal-inset sm:flex-row sm:items-center sm:justify-between sm:gap-6"
+      className="mb-4 flex flex-col gap-1.5 rounded-lg border bg-card px-4 py-3 shadow-terminal-inset stock-header-surface sm:flex-row sm:items-center sm:justify-between sm:gap-6"
     >
       <div className="flex min-w-0 items-center gap-3 sm:flex-1">
         {/* A fixed box, so the logo arriving (or failing) cannot move the
@@ -138,7 +144,7 @@ export function StockHeader({
                 ),
               )}`}
               prefetch={false}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/70 bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/70 bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary uplift:border-border uplift:bg-sunken uplift:duration-fast uplift:ease-out uplift:hover:border-primary"
               title={`Set a short-interest alert for ${stockCode}`}
             >
               <Bell className="h-2.5 w-2.5" aria-hidden="true" />
@@ -149,7 +155,7 @@ export function StockHeader({
           <h2
             id={NAME_ID}
             title={name}
-            className="font-mono text-lg font-bold leading-tight line-clamp-2 sm:line-clamp-1 sm:text-xl"
+            className="font-mono text-lg font-bold leading-tight line-clamp-2 sm:line-clamp-1 sm:text-xl uplift:font-display uplift:font-semibold uplift:tracking-[-0.01em]"
           >
             {name}
           </h2>
@@ -163,7 +169,20 @@ export function StockHeader({
         <div className="row-span-2">
           <dt className={LABEL}>Short interest</dt>
           <dd className="font-mono text-2xl font-bold leading-none tabular-nums">
-            {shortPercentFigure(pct) ?? (pct === 0 ? "0.00%" : "Unavailable")}
+            {shortPercentFigure(pct) ??
+              (pct === 0 ? (
+                "0.00%"
+              ) : (
+                <>
+                  <span className="ui-classic-only">Unavailable</span>
+                  <span className="ui-uplift-only">
+                    <NotAvailable
+                      reason="ASIC has no short position on record for this stock"
+                      className="text-base"
+                    />
+                  </span>
+                </>
+              ))}
           </dd>
           {change ? (
             <dd

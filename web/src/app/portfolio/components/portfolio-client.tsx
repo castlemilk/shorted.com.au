@@ -502,12 +502,12 @@ export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
                   {portfolioData ? (
                     <>
                       <p
-                        className={`text-2xl font-bold ${portfolioData.totalGainLoss >= 0 ? "text-green-600" : "text-red-600"}`}
+                        className={`text-2xl font-bold ${portfolioData.totalGainLoss >= 0 ? "text-green-600 uplift:text-gain" : "text-red-600 uplift:text-loss"}`}
                       >
                         {formatCurrency(Math.abs(portfolioData.totalGainLoss))}
                       </p>
                       <p
-                        className={`text-sm ${portfolioData.totalGainLossPercent >= 0 ? "text-green-600" : "text-red-600"}`}
+                        className={`text-sm ${portfolioData.totalGainLossPercent >= 0 ? "text-green-600 uplift:text-gain" : "text-red-600 uplift:text-loss"}`}
                       >
                         {formatPercent(portfolioData.totalGainLossPercent)}
                       </p>
@@ -550,11 +550,11 @@ export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
                     <p className="text-lg font-bold">
                       {portfolioData.topPerformer.symbol}
                     </p>
-                    <p className="text-sm text-green-600">
+                    <p className="text-sm text-green-600 uplift:text-gain">
                       {formatPercent(portfolioData.topPerformer.percent)}
                     </p>
                   </div>
-                  <TrendingUp className="h-8 w-8 text-green-600" />
+                  <TrendingUp className="h-8 w-8 text-green-600 uplift:text-gain" />
                 </div>
               </Card>
             ) : (
@@ -639,7 +639,7 @@ export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
                         <TableCell className="text-right">
                           {quote ? (
                             <span
-                              className={`${quote.price * holding.shares - cost >= 0 ? "text-green-600" : "text-red-600"}`}
+                              className={`${quote.price * holding.shares - cost >= 0 ? "text-green-600 uplift:text-gain" : "text-red-600 uplift:text-loss"}`}
                             >
                               {formatCurrency(
                                 Math.abs(quote.price * holding.shares - cost),
@@ -679,9 +679,9 @@ export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
                                 <span
                                   className={
                                     snap.change30dPp >= 0.25
-                                      ? "text-[10px] text-red-400"
+                                      ? "text-[10px] text-red-400 uplift:text-loss"
                                       : snap.change30dPp <= -0.25
-                                        ? "text-[10px] text-emerald-400"
+                                        ? "text-[10px] text-emerald-400 uplift:text-gain"
                                         : "text-[10px] text-muted-foreground"
                                   }
                                 >

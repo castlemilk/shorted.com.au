@@ -28,11 +28,11 @@ const LABEL_TEXT: Record<VerdictLabel, string> = {
 
 const LABEL_COLOR: Record<VerdictLabel, string> = {
   [VerdictLabel.UNSPECIFIED]: "text-muted-foreground",
-  [VerdictLabel.STRONG_BEARISH]: "text-red-700 dark:text-red-400",
-  [VerdictLabel.BEARISH]: "text-red-700 dark:text-red-400",
+  [VerdictLabel.STRONG_BEARISH]: "text-red-700 dark:text-red-400 uplift:text-loss",
+  [VerdictLabel.BEARISH]: "text-red-700 dark:text-red-400 uplift:text-loss",
   [VerdictLabel.NEUTRAL]: "text-muted-foreground",
-  [VerdictLabel.BULLISH]: "text-emerald-700 dark:text-emerald-400",
-  [VerdictLabel.STRONG_BULLISH]: "text-emerald-700 dark:text-emerald-400",
+  [VerdictLabel.BULLISH]: "text-emerald-700 dark:text-emerald-400 uplift:text-gain",
+  [VerdictLabel.STRONG_BULLISH]: "text-emerald-700 dark:text-emerald-400 uplift:text-gain",
 };
 
 const COMPONENT_LABELS: Record<string, string> = {
@@ -66,11 +66,11 @@ function VerdictGauge({ composite }: { composite: number }) {
 
   // Band arcs matching the verdict thresholds (-40, -10, 10, 40)
   const bands: Array<{ from: number; to: number; className: string }> = [
-    { from: -100, to: -40, className: "stroke-red-500" },
-    { from: -40, to: -10, className: "stroke-red-400/70" },
+    { from: -100, to: -40, className: "stroke-red-500 uplift:stroke-loss" },
+    { from: -40, to: -10, className: "stroke-red-400/70 uplift:stroke-loss/50" },
     { from: -10, to: 10, className: "stroke-muted-foreground/40" },
-    { from: 10, to: 40, className: "stroke-emerald-400/70" },
-    { from: 40, to: 100, className: "stroke-emerald-500" },
+    { from: 10, to: 40, className: "stroke-emerald-400/70 uplift:stroke-gain/50" },
+    { from: 40, to: 100, className: "stroke-emerald-500 uplift:stroke-gain" },
   ];
   const scoreToDeg = (score: number) => 180 - ((score + 100) / 200) * 180;
 
@@ -98,10 +98,10 @@ function VerdictGauge({ composite }: { composite: number }) {
       />
       <circle cx={cx} cy={cy} r={4} className="fill-foreground" />
       {/* End labels */}
-      <text x={cx - r} y={cy + 12} textAnchor="middle" className="fill-red-500 text-[9px] font-semibold">
+      <text x={cx - r} y={cy + 12} textAnchor="middle" className="fill-red-500 text-[9px] font-semibold uplift:fill-loss">
         Bear
       </text>
-      <text x={cx + r} y={cy + 12} textAnchor="middle" className="fill-emerald-500 text-[9px] font-semibold">
+      <text x={cx + r} y={cy + 12} textAnchor="middle" className="fill-emerald-500 text-[9px] font-semibold uplift:fill-gain">
         Bull
       </text>
     </svg>
@@ -117,7 +117,7 @@ function ContributionBar({ contribution }: { contribution: number }) {
       <div
         className={cn(
           "absolute top-0 h-1.5 rounded-full",
-          positive ? "left-1/2 bg-emerald-500" : "right-1/2 bg-red-500",
+          positive ? "left-1/2 bg-emerald-500 uplift:bg-gain" : "right-1/2 bg-red-500 uplift:bg-loss",
         )}
         style={{ width: `${magnitude}%` }}
       />
@@ -205,9 +205,9 @@ export function StockVerdict({ stockCode }: StockVerdictProps) {
                       // -700 in light mode: at text-xs the -600 shades sit
                       // below WCAG AA 4.5:1 on the near-white card (a11y flag)
                       component.contribution > 0
-                        ? "text-emerald-700 dark:text-emerald-400"
+                        ? "text-emerald-700 dark:text-emerald-400 uplift:text-gain"
                         : component.contribution < 0
-                          ? "text-red-700 dark:text-red-400"
+                          ? "text-red-700 dark:text-red-400 uplift:text-loss"
                           : "text-muted-foreground",
                     )}
                   >

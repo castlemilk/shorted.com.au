@@ -5,6 +5,15 @@ import {
   listAddressPriceDropsClient,
 } from "../getHousingClient";
 
+// Retries keep their count but not their real backoff.
+jest.mock("@/lib/retry", () => {
+  const actual = jest.requireActual<typeof import("@/lib/retry")>("@/lib/retry");
+  return {
+    ...actual,
+    retryWithBackoff: (fn: () => Promise<unknown>, options?: import("@/lib/retry").RetryOptions) =>
+      actual.retryWithBackoff(fn, { ...options, initialDelayMs: 0, maxDelayMs: 0 }),
+  };
+});
 jest.mock("@connectrpc/connect", () => ({
   createClient: jest.fn(),
 }));

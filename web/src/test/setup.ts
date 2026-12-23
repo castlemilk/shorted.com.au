@@ -453,7 +453,7 @@ jest.mock("@/components/ui/badge", () => {
   const React = require("react");
   return {
     __esModule: true,
-    Badge: React.forwardRef(({ children, className, variant, ...props }: any, ref: any) =>
+    Badge: React.forwardRef(({ children, className, variant, tone, ...props }: any, ref: any) =>
       React.createElement("span", { ref, className, ...props }, children)
     ),
   };
@@ -670,6 +670,7 @@ jest.mock("@/components/ui/login-prompt-banner", () => ({
 
 // Mock utils
 jest.mock("@/lib/utils", () => ({
+  ...jest.requireActual("@/lib/utils"),
   cn: jest.fn((...args) => args.filter(Boolean).join(" ")),
 }));
 

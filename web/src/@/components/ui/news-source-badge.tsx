@@ -13,15 +13,15 @@ interface NewsSourceConfig {
 // tint is a secondary cue rather than the identity. Alpha tints read correctly
 // on warm paper and on CRT black, so only the text needs a `dark:` sibling.
 const AMBER =
-  "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30";
+  "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 uplift:bg-chart-6/10 uplift:text-foreground uplift:border-chart-6/40";
 const ORANGE =
-  "bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/30";
+  "bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/30 uplift:bg-chart-5/10 uplift:text-foreground uplift:border-chart-5/40";
 const YELLOW =
-  "bg-yellow-500/10 text-yellow-800 dark:text-yellow-300 border-yellow-500/30";
+  "bg-yellow-500/10 text-yellow-800 dark:text-yellow-300 border-yellow-500/30 uplift:bg-chart-7/10 uplift:text-foreground uplift:border-chart-7/40";
 const OLIVE =
-  "bg-lime-600/10 text-lime-800 dark:text-lime-300 border-lime-600/30";
+  "bg-lime-600/10 text-lime-800 dark:text-lime-300 border-lime-600/30 uplift:bg-chart-4/10 uplift:text-foreground uplift:border-chart-4/40";
 const STONE =
-  "bg-stone-500/10 text-stone-700 dark:text-stone-300 border-stone-500/30";
+  "bg-stone-500/10 text-stone-700 dark:text-stone-300 border-stone-500/30 uplift:bg-sunken uplift:text-muted-foreground uplift:border-border";
 
 // Logos served from /assets/news-sources/ to avoid CORS/blocking issues with remote favicons
 const NEWS_SOURCES: Record<string, NewsSourceConfig> = {

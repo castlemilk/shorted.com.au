@@ -45,6 +45,23 @@ export interface ReadoutDelta {
   colored: boolean;
 }
 
+/** What a change means for the reader in the UI uplift: green, red, or no colour when flat. */
+export type ReadoutSentiment = "gain" | "loss" | "flat";
+
+/**
+ * The colour a change takes in the UI uplift (the direction rule). A relative
+ * change (`colored`) is a price: rising reads gain. A percentage-point change is
+ * short interest, the only series measured in points: rising reads loss. A
+ * change that rounds to nothing is flat whichever the rule. The classic site
+ * keeps `colored`: only a relative change is red or green there.
+ */
+export function readoutSentiment(change: Pick<ReadoutDelta, "tone" | "colored">): ReadoutSentiment {
+  if (change.tone === "flat") return "flat";
+  const rising = change.tone === "up";
+  if (!change.colored) return rising ? "loss" : "gain";
+  return rising ? "gain" : "loss";
+}
+
 export interface ReadoutEntry {
   id: string;
   label: string;

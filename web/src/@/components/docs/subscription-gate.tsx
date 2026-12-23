@@ -128,7 +128,7 @@ export function SubscriptionGate({
         {/* Subscription management link */}
         <div className="flex items-center justify-between text-xs text-muted-foreground bg-muted p-3 rounded-lg">
           <div className="flex items-center gap-2">
-            <Check className={cn("h-4 w-4", subscription.cancelAtPeriodEnd ? "text-amber-600 dark:text-amber-400" : "text-lime-700 dark:text-lime-300")} />
+            <Check className={cn("h-4 w-4", subscription.cancelAtPeriodEnd ? "text-amber-600 dark:text-amber-400 uplift:text-warn" : "text-lime-700 dark:text-lime-300 uplift:text-gain")} />
             <span>
               {subscription.tier.charAt(0).toUpperCase() +
                 subscription.tier.slice(1)}{" "}
@@ -201,7 +201,7 @@ export function SubscriptionGate({
         <ul className="space-y-2 text-sm" data-testid="api-access-plan-features">
           {PLANS.apiAccess.features.map((feature) => (
             <li key={feature} className="flex items-start gap-2">
-              <Check className="mt-0.5 h-4 w-4 text-lime-700 dark:text-lime-300 shrink-0" />
+              <Check className="mt-0.5 h-4 w-4 text-lime-700 dark:text-lime-300 shrink-0 uplift:text-gain" />
               <span>{feature}</span>
             </li>
           ))}

@@ -376,12 +376,12 @@ export function EnrichmentJobsStatus() {
       {(processError != null || processSuccess != null) && (
         <CardContent className="pb-2">
           {processError && (
-            <div className="text-sm text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/20 p-2 rounded border border-red-200 dark:border-red-800">
+            <div className="text-sm text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/20 p-2 rounded border border-red-200 dark:border-red-800 uplift:border-destructive/30 uplift:bg-destructive/10 uplift:text-destructive">
               {processError}
             </div>
           )}
           {processSuccess && (
-            <div className="text-sm text-lime-700 dark:text-lime-300 bg-lime-600/10 p-2 rounded border border-lime-600/30">
+            <div className="text-sm text-lime-700 dark:text-lime-300 bg-lime-600/10 p-2 rounded border border-lime-600/30 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain">
               {processSuccess}
             </div>
           )}
@@ -393,8 +393,8 @@ export function EnrichmentJobsStatus() {
           <div className="space-y-4">
             {queuedJobs.length > 0 && (
               <div>
-                <h3 className="text-sm font-semibold mb-2 flex items-center gap-2 text-yellow-600 dark:text-yellow-400">
-                  <span className="h-2 w-2 rounded-full bg-yellow-500 animate-pulse" />
+                <h3 className="text-sm font-semibold mb-2 flex items-center gap-2 text-yellow-600 dark:text-yellow-400 uplift:text-warn">
+                  <span className="h-2 w-2 rounded-full bg-yellow-500 uplift:bg-warn animate-pulse" />
                   Queued ({queuedJobs.length})
                 </h3>
                 <div className="space-y-2">
@@ -481,7 +481,7 @@ export function EnrichmentJobsStatus() {
                 <div className="flex items-center gap-2">
                   <Badge
                     variant="outline"
-                    className="font-normal uppercase tracking-wider text-[10px] text-lime-700 dark:text-lime-300 border-lime-600/30 bg-lime-600/10"
+                    className="font-normal uppercase tracking-wider text-[10px] text-lime-700 dark:text-lime-300 border-lime-600/30 bg-lime-600/10 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain"
                   >
                     {getStatusLabel(job.status)}
                   </Badge>
@@ -544,7 +544,7 @@ export function EnrichmentJobsStatus() {
                     </span>
                   </div>
                   {job.errorMessage && (
-                    <p className="mt-1 text-[11px] text-red-600/80 dark:text-red-400/80 line-clamp-2 italic pl-1 border-l-2 border-red-500/20">
+                    <p className="mt-1 text-[11px] text-red-600/80 dark:text-red-400/80 line-clamp-2 italic pl-1 border-l-2 border-red-500/20 uplift:border-destructive/20 uplift:text-destructive/80">
                       {job.errorMessage}
                     </p>
                   )}

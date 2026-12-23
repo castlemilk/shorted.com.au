@@ -1,0 +1,223 @@
+/*
+ * The UI uplift: surfaces (card, alert, dialog, alert dialog, sheet, popover,
+ * dropdown menu, tooltip, table, skeleton, disclosure, accordion, scroll area,
+ * progress, toaster, container, avatar, info).
+ * Owner: agent KS (GATE.md section 8). Imported by src/app/layout.tsx after
+ * globals.css.
+ *
+ * Two kinds of rule, and nothing here ever matches without
+ * <html data-ui="uplift">, so today's site renders exactly as it did:
+ *
+ * 1. Component variables (GATE.md section 3.3). A component reads its variable
+ *    with today's value as the var() fallback, e.g.
+ *    `rounded-[var(--card-radius,var(--radius))]` or
+ *    `bg-[hsl(var(--overlay-bg,var(--background)))]`, the same pattern as the
+ *    `--ui-*` names in tailwind.config.ts and controls.css. Today's site
+ *    declares nothing: the fallback is the value, and a colour fallback
+ *    resolves its token on the element itself. The uplift's values are
+ *    declared below, again on a `.dark` subtree so a colour resolves against
+ *    that subtree's tokens. A caller's own class (`rounded-none`, `text-lg`,
+ *    `p-2`, `bg-transparent`) replaces the variable-driven class through cn's
+ *    merge, so it still wins in both looks.
+ *
+ * 2. Uplift-only properties that today's site never set on that element (a
+ *    card's top edge and `min-width: 0`, a table head's mono kicker type, a
+ *    body's muted ink). These are zero-specificity rules on an `sf-*` marker
+ *    class, `:where([data-ui="uplift"] .sf-card)`: any utility a caller
+ *    passes (specificity 0,1,0) beats them, and only Tailwind's preflight
+ *    `*` rule ties with them (they come later, and set nothing it sets except
+ *    where noted). A heading or a button is never styled this way (preflight's
+ *    element rules would win); those go through variables.
+ */
+
+/* ── 1. Component variables: the uplift's values ─────────────────────────── */
+
+[data-ui="uplift"],
+[data-ui="uplift"] .dark {
+  /* Card: the 16px corner; CardTitle at the card-title step (18/24, -0.01em). */
+  --card-radius: var(--ui-radius-xl);
+  --card-title-size: 1.125rem;
+  --card-title-leading: 1.5rem;
+  --card-title-tracking: -0.01em;
+
+  /* Alert: the banner. A raised fill on the quiet hairline (also for
+     destructive, whose tone is the 2px rule), 20px side padding, a 14px
+     semibold title and a 13px body. */
+  --alert-px: 1.25rem;
+  --alert-bg: var(--card);
+  --alert-line: var(--border-subtle);
+  --alert-danger-line: var(--border-subtle);
+  --alert-danger-line-dark: var(--border-subtle);
+  --alert-danger-ink: var(--foreground);
+  --alert-title-mb: 0.125rem;
+  --alert-title-size: 0.875rem;
+  --alert-title-weight: 600;
+  --alert-title-leading: 1.25rem;
+  --alert-title-tracking: normal;
+  --alert-body-size: 0.8125rem;
+  --alert-body-leading: 1.5;
+
+  /* Dialog, alert dialog, sheet: the popover fill, the 16px corner at every
+     width, a 16px margin on a phone, a quieter scrim, the title at the
+     card-title step, an 8px gap in the footer. */
+  --overlay-scrim: hsl(var(--sunken) / 0.8);
+  --overlay-bg: var(--popover);
+  --overlay-footer-gap: 0.5rem;
+  --overlay-title-leading: 1.5rem;
+  --dialog-w: calc(100% - 2rem);
+  --dialog-radius: var(--ui-radius-xl);
+  --dialog-radius-sm: var(--ui-radius-xl);
+  --dialog-title-leading: 1.5rem;
+  --dialog-title-tracking: -0.01em;
+  --ad-cancel-mt: 0px;
+
+  /* Popover: the 12px corner. */
+  --popover-radius: var(--radius);
+
+  /* Tooltip: 12px type, relaxed, at most 20rem wide. */
+  --tooltip-max-w: 20rem;
+  --tooltip-size: 0.75rem;
+  --tooltip-leading: 1.625;
+
+  /* Dropdown menu: a 10rem minimum and the 12px corner; 36px items with an
+     8px corner and 10px sides; the label a mono kicker; a hairline rule. */
+  --menu-min-w: 10rem;
+  --menu-radius: var(--radius);
+  --menu-item-min-h: 2.25rem;
+  --menu-item-gap: 0.5rem;
+  --menu-item-radius: var(--ui-radius-md);
+  --menu-item-px: 0.625rem;
+  --menu-label-pt: 0.5rem;
+  --menu-label-pb: 0.25rem;
+  --menu-label-size: 0.6875rem;
+  --menu-label-leading: 1.2;
+  --menu-rule: var(--border);
+  --menu-shortcut-tracking: 0.025em;
+  --menu-shortcut-opacity: 1;
+
+  /* Table: a 40px head, 14px cell padding top and bottom, quieter row lines,
+     a faint neutral fill under the pointer, the caption as a footnote row. */
+  --table-head-h: 2.5rem;
+  --table-head-weight: 600;
+  --td-py: 0.875rem;
+  --table-line: var(--border-subtle);
+  --table-row-hover: hsl(var(--accent) / 0.6);
+  --table-row-selected: var(--accent);
+  --table-foot-bg: hsl(var(--sunken) / 0.6);
+  --table-caption-mt: 0px;
+  --table-caption-rule: 1px;
+  --table-caption-line: var(--border-subtle);
+  --table-caption-size: 0.75rem;
+  --table-caption-leading: 1.5;
+
+  /* Disclosure: a full hairline above each, none below (the last one gets
+     its own through `uplift:last-of-type:border-b`). */
+  --disc-line: hsl(var(--border));
+  --disc-rule-top: 1px;
+  --disc-rule-bottom: 0px;
+
+  /* Accordion: a 56px semibold trigger row, 4px sides, a 20px foot. Today's
+     trigger declares no --acc-leading fallback on purpose: an undefined
+     variable leaves line-height to inherit, exactly as preflight's
+     `button { line-height: inherit }` did. */
+  --acc-px: 0.25rem;
+  --acc-py: 0.75rem;
+  --acc-size: 1rem;
+  --acc-weight: 600;
+  --acc-leading: 22px;
+  --acc-body-pb: 1.25rem;
+
+  /* Progress: an 8px track on the muted fill. */
+  --progress-h: 0.5rem;
+  --progress-track: var(--muted);
+
+  /* Container: the theme's fluid gutter (tailwind.config.ts's uplift
+     container), in place of today's fixed 20px. */
+  --container-px: clamp(1rem, 4vw, 2rem);
+}
+
+/* ── 2. Uplift-only properties, zero specificity ───────────────────────── */
+
+/* Card: the soft top edge a raised surface catches, and no min-content
+   blowout in a grid or flex track. A caller's shadow-* or min-w-* wins. */
+:where([data-ui="uplift"] .sf-card) {
+  min-width: 0;
+  box-shadow: inset 0 1px 0 hsl(var(--highlight));
+}
+/* The display face comes from globals.css's uplift heading rule. */
+:where([data-ui="uplift"] .sf-card-title) {
+  text-wrap: balance;
+}
+:where([data-ui="uplift"] .sf-card-desc) {
+  text-wrap: pretty;
+}
+
+/* Alert: the raised fill for every tone (the quiet tones set it again
+   through --alert-bg), the top edge, and the clip that keeps the 2px rule
+   inside the corner. */
+:where([data-ui="uplift"] .sf-alert) {
+  overflow: hidden;
+  background-color: hsl(var(--card));
+  box-shadow: inset 0 1px 0 hsl(var(--highlight));
+}
+:where([data-ui="uplift"] .sf-alert-body) {
+  font-weight: 400;
+  color: hsl(var(--muted-foreground));
+  text-wrap: pretty;
+}
+
+/* Dialog, alert dialog, sheet: the popover ink, and the title's tracking
+   (the display face comes from globals.css's uplift heading rule). */
+:where([data-ui="uplift"] .sf-overlay) {
+  color: hsl(var(--popover-foreground));
+}
+:where([data-ui="uplift"] .sf-overlay-title) {
+  letter-spacing: -0.01em;
+}
+
+/* Dropdown menu: the label as a mono kicker; the shortcut in mono, muted. */
+:where([data-ui="uplift"] .sf-menu-label) {
+  font-family: var(--ui-font-mono, var(--font-sans));
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: hsl(var(--muted-foreground));
+}
+:where([data-ui="uplift"] .sf-menu-shortcut) {
+  font-family: var(--ui-font-mono, var(--font-sans));
+  color: hsl(var(--muted-foreground));
+}
+
+/* Table: label-style heads (mono, uppercase, 11px, 0.08em) with 12px top
+   and bottom padding, never wrapping; the caption a left-aligned footnote. */
+:where([data-ui="uplift"] .sf-th) {
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+  white-space: nowrap;
+  font-family: var(--ui-font-mono, var(--font-sans));
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:where([data-ui="uplift"] .sf-caption) {
+  padding: 0.75rem 1rem 1rem;
+  text-align: left;
+}
+
+/* Disclosure: the ink. */
+:where([data-ui="uplift"] .sf-disc) {
+  color: hsl(var(--foreground));
+}
+
+/* Accordion: a 56px row with an 8px corner for the focus ring, the title
+   left-aligned with a 12px gap to the chevron; 4px sides on the body. */
+:where([data-ui="uplift"] .sf-acc-trigger) {
+  min-height: 3.5rem;
+  gap: 0.75rem;
+  border-radius: var(--ui-radius-md);
+  text-align: left;
+}
+:where([data-ui="uplift"] .sf-acc-body) {
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+}

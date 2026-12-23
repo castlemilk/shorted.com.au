@@ -123,7 +123,7 @@ function JobHealthBadge({ job }: { job: JobStatus }) {
       return (
         <Badge
           variant="secondary"
-          className="gap-1 bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400"
+          className="gap-1 bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400 uplift:bg-warn/15 uplift:text-warn"
         >
           <CalendarX className="h-3 w-3" />
           {label}
@@ -133,7 +133,7 @@ function JobHealthBadge({ job }: { job: JobStatus }) {
       return (
         <Badge
           variant="secondary"
-          className="gap-1 bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400"
+          className="gap-1 bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400 uplift:bg-warn/10 uplift:text-warn"
         >
           <TriangleAlert className="h-3 w-3" />
           {label}
@@ -150,7 +150,7 @@ function JobHealthBadge({ job }: { job: JobStatus }) {
       return (
         <Badge
           variant="secondary"
-          className="gap-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400"
+          className="gap-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400 uplift:bg-gain/10 uplift:text-gain"
         >
           <CircleCheck className="h-3 w-3" />
           {label}
@@ -170,13 +170,13 @@ function StatCard({
 }) {
   const toneClass =
     tone === "critical"
-      ? "text-red-700 dark:text-red-400"
+      ? "text-red-700 dark:text-red-400 uplift:text-destructive"
       : tone === "overdue"
-        ? "text-orange-600 dark:text-orange-400"
+        ? "text-orange-600 dark:text-orange-400 uplift:text-warn"
         : tone === "warning"
-          ? "text-amber-600 dark:text-amber-400"
+          ? "text-amber-600 dark:text-amber-400 uplift:text-warn"
           : tone === "ok"
-            ? "text-emerald-700 dark:text-emerald-400"
+            ? "text-emerald-700 dark:text-emerald-400 uplift:text-gain"
             : "text-foreground";
   return (
     <Card>
@@ -266,7 +266,7 @@ function RunNowButton({
   if (state.phase === "started") {
     return (
       <span
-        className="text-[10px] text-emerald-600 dark:text-emerald-400"
+        className="text-[10px] text-emerald-600 dark:text-emerald-400 uplift:text-gain"
         title={state.executionName}
       >
         started
@@ -333,7 +333,7 @@ export function JobsOverview({ overview }: { overview: JobsOverviewData }) {
             </CardDescription>
           </div>
           {stale && (
-            <Badge variant="outline" className="gap-1 text-amber-600 dark:text-amber-400 w-fit">
+            <Badge variant="outline" className="gap-1 text-amber-600 dark:text-amber-400 uplift:text-warn w-fit">
               <Clock className="h-3 w-3" />
               showing cached data
             </Badge>
@@ -343,7 +343,7 @@ export function JobsOverview({ overview }: { overview: JobsOverviewData }) {
       <CardContent className="space-y-4">
         {errored ? (
           <div className="flex flex-col items-center gap-2 py-10 text-center text-muted-foreground">
-            <TriangleAlert className="h-8 w-8 text-amber-600 dark:text-amber-400" />
+            <TriangleAlert className="h-8 w-8 text-amber-600 dark:text-amber-400 uplift:text-warn" />
             <span className="font-medium">Couldn&apos;t load job status</span>
             <span className="text-xs max-w-md">
               The backend /api/admin/jobs call failed. Confirm INTERNAL_SERVICE_SECRET is set in the
@@ -356,7 +356,7 @@ export function JobsOverview({ overview }: { overview: JobsOverviewData }) {
             {incomplete && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50/60 p-3 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200"
+                className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50/60 p-3 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200 uplift:border-warn/30 uplift:bg-warn/10 uplift:text-warn"
               >
                 <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
                 <div className="space-y-1">
@@ -420,11 +420,11 @@ export function JobsOverview({ overview }: { overview: JobsOverviewData }) {
                       job.retired
                         ? "opacity-55"
                         : job.health === "critical"
-                          ? "bg-red-50/50 dark:bg-red-950/10"
+                          ? "bg-red-50/50 dark:bg-red-950/10 uplift:bg-destructive/5"
                           : job.health === "overdue"
-                            ? "bg-orange-50/50 dark:bg-orange-950/10"
+                            ? "bg-orange-50/50 dark:bg-orange-950/10 uplift:bg-warn/5"
                             : job.health === "warning"
-                              ? "bg-amber-50/40 dark:bg-amber-950/10"
+                              ? "bg-amber-50/40 dark:bg-amber-950/10 uplift:bg-warn/5"
                               : ""
                     }
                   >
@@ -478,19 +478,19 @@ export function JobsOverview({ overview }: { overview: JobsOverviewData }) {
                         )}
                         {/* Run-now feedback, inline with the job it belongs to. */}
                         {runState.phase === "started" && (
-                          <span className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5">
+                          <span className="text-[11px] text-emerald-600 dark:text-emerald-400 uplift:text-gain mt-0.5">
                             Execution started
                             {runState.executionName ? `: ${runState.executionName}` : ""}
                           </span>
                         )}
                         {runState.phase === "blocked" && (
-                          <span className="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5 max-w-[420px]">
+                          <span className="text-[11px] text-amber-600 dark:text-amber-400 uplift:text-warn mt-0.5 max-w-[420px]">
                             {runState.message} — press Force to run a second, parallel execution.
                           </span>
                         )}
                         {runState.phase === "error" && (
                           <span
-                            className="text-[11px] text-red-600 dark:text-red-400 mt-0.5 max-w-[420px] truncate cursor-help"
+                            className="text-[11px] text-red-600 dark:text-red-400 uplift:text-destructive mt-0.5 max-w-[420px] truncate cursor-help"
                             title={runState.message}
                           >
                             {runState.message}
@@ -521,7 +521,7 @@ export function JobsOverview({ overview }: { overview: JobsOverviewData }) {
                         ) : (
                           job.schedulerState &&
                           job.schedulerState !== "ENABLED" && (
-                            <span className="text-[10px] text-amber-600 dark:text-amber-400">{job.schedulerState}</span>
+                            <span className="text-[10px] text-amber-600 dark:text-amber-400 uplift:text-warn">{job.schedulerState}</span>
                           )
                         )}
                       </div>

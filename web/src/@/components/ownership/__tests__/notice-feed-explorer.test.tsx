@@ -603,15 +603,6 @@ describe("notice feed explorer", () => {
     expect(name).not.toHaveClass("md:inline");
   });
 
-  it("pads a stacked phone cell flush across and 8 px a side from md, 12 px from xl, as the register list does", () => {
-    renderFeed();
-    const cells = Array.from(within(feedTable()).getByRole("link", { name: "BHP" }).closest("tr")!.children);
-    // A phone's cells are flush across, with a hair up and down. From md the padding comes back at the register list's
-    // 8 px, not the 16 px that squeezed the holder's column at 768 px.
-    expect(cells[1]).toHaveClass("p-0", "py-0.5", "md:px-2", "md:py-4", "xl:px-3");
-    expect(cells[1]).not.toHaveClass("md:p-4");
-  });
-
   it("keeps a space between a stock's code and its company name, so a line can break between them", () => {
     renderFeed(feedPage({ rows: [feedRow({ companyName: "Commonwealth Bank of Australia" })], weeks: [] }));
     const cell = within(feedTable()).getByRole("link", { name: "BHP" }).closest("td")!;

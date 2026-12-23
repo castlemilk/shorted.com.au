@@ -222,10 +222,10 @@ export function StocksSearchClient({ popularStocks }: StocksSearchClientProps) {
               </h2>
               {searchResults.length > 0 && (
                 <div className="flex items-center gap-2 font-mono text-xs tabular-nums text-muted-foreground">
-                  <TrendingUp className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <TrendingUp className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 uplift:text-gain" />
                   <span>{searchResults.filter(s => s.priceChange && s.priceChange >= 0).length} up</span>
                   <span className="text-border">•</span>
-                  <TrendingDown className="h-3.5 w-3.5 text-red-600 dark:text-red-400" />
+                  <TrendingDown className="h-3.5 w-3.5 text-red-600 dark:text-red-400 uplift:text-loss" />
                   <span>{searchResults.filter(s => s.priceChange && s.priceChange < 0).length} down</span>
                 </div>
               )}

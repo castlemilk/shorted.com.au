@@ -24,7 +24,8 @@ describe("suburb profile route caching contract", () => {
 
     const OgModule = await import("../opengraph-image");
 
-    expect(OgModule.revalidate).toBe(86400);
+    // Weekly since #1237 (OG cards are cached at the edge).
+    expect(OgModule.revalidate).toBe(604800);
     expect(OgModule.generateStaticParams).toBeDefined();
     expect(OgModule.generateStaticParams()).toEqual([]);
   });

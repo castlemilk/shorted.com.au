@@ -40,7 +40,12 @@ export function StockChartHeading({
 }) {
   return (
     <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-      <h2 id={id} className="text-lg font-semibold tracking-tight">
+      {/* The uplift sets it as a display subtitle; leading-7 keeps the 28px
+          line the tab skeletons hold for the heading. */}
+      <h2
+        id={id}
+        className="text-lg font-semibold tracking-tight uplift:font-display uplift:text-h3 uplift:leading-7 uplift:text-balance"
+      >
         {title}
       </h2>
       <span className="hidden text-xs text-muted-foreground xl:inline">

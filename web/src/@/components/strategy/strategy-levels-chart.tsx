@@ -150,7 +150,7 @@ export function StrategyLevelsChart({
   }, [levelSet.smaPeriods, price, stockCode]);
 
   return (
-    <div className="flex flex-col gap-3" data-strategy-chart={selected ?? ""}>
+    <div className="flex flex-col gap-3 uplift:[--strategy-level-base:hsl(var(--chart-2))] uplift:[--strategy-level-breakout:hsl(var(--chart-5))] uplift:[--strategy-level-pivot:hsl(var(--chart-6))] uplift:[--strategy-level-range:hsl(var(--chart-8))] uplift:[--strategy-level-sma150:hsl(var(--chart-7))]" data-strategy-chart={selected ?? ""}>
       {hideSelector ? null : (
         <div
           className="flex flex-wrap items-center gap-1 rounded-md border p-0.5"

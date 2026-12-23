@@ -434,7 +434,7 @@ export default async function MonthlyReportPage({ params }: PageProps) {
         {risers.length > 0 && (
           <section>
             <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
-              <TrendingUp className="h-5 w-5 text-red-500" />
+              <TrendingUp className="h-5 w-5 text-red-500 uplift:text-loss" />
               Biggest Risers
             </h2>
             <p className="text-sm text-muted-foreground mb-3">
@@ -448,7 +448,7 @@ export default async function MonthlyReportPage({ params }: PageProps) {
         {fallers.length > 0 && (
           <section>
             <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
-              <TrendingDown className="h-5 w-5 text-green-500" />
+              <TrendingDown className="h-5 w-5 text-green-500 uplift:text-gain" />
               Biggest Fallers
             </h2>
             <p className="text-sm text-muted-foreground mb-3">

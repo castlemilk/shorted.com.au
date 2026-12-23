@@ -634,7 +634,8 @@ interface FeatureCardProps {
 // Theme-aware color styles using CSS variables
 const colorStyles = {
   amber: "bg-primary/10 text-primary group-hover:bg-primary/20",
-  rust: "bg-accent/10 text-accent group-hover:bg-accent/20",
+  // In the uplift `accent` is a neutral hover fill, so the rust card takes the coral ink instead.
+  rust: "bg-accent/10 text-accent group-hover:bg-accent/20 uplift:bg-primary/10 uplift:text-primary uplift:group-hover:bg-primary/20",
   olive: "bg-secondary/20 text-secondary-foreground group-hover:bg-secondary/30",
   neutral: "bg-muted text-muted-foreground group-hover:bg-muted/80",
 };

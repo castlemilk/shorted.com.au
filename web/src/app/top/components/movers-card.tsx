@@ -32,25 +32,25 @@ const typeConfig: Record<
 > = {
   gainers: {
     icon: TrendingUp,
-    iconColor: "text-red-500",
-    badgeColor: "bg-red-600 text-white",
-    borderColor: "border-l-red-500",
+    iconColor: "text-red-500 uplift:text-loss",
+    badgeColor: "bg-red-600 text-white uplift:bg-loss/10 uplift:text-loss",
+    borderColor: "border-l-red-500 uplift:border-l-loss",
     getValue: (item) => item.change ?? 0,
     formatValue: formatChange,
   },
   losers: {
     icon: TrendingDown,
-    iconColor: "text-green-500",
-    badgeColor: "bg-green-600 text-white",
-    borderColor: "border-l-green-500",
+    iconColor: "text-green-500 uplift:text-gain",
+    badgeColor: "bg-green-600 text-white uplift:bg-gain/10 uplift:text-gain",
+    borderColor: "border-l-green-500 uplift:border-l-gain",
     getValue: (item) => item.change ?? 0,
     formatValue: formatChange,
   },
   volatile: {
     icon: Activity,
-    iconColor: "text-yellow-500",
-    badgeColor: "bg-yellow-600 text-black",
-    borderColor: "border-l-yellow-500",
+    iconColor: "text-yellow-500 uplift:text-warn",
+    badgeColor: "bg-yellow-600 text-black uplift:bg-warn/10 uplift:text-warn",
+    borderColor: "border-l-yellow-500 uplift:border-l-warn",
     getValue: (item) => item.volatility ?? 0,
     formatValue: (v) => `±${formatPercentage(v)}`,
   },
@@ -85,7 +85,7 @@ export function MoversCard({
   return (
     <div
       className={cn(
-        "rounded-lg border border-border/60 bg-card/50 overflow-hidden border-l-4",
+        "rounded-lg border border-border/60 bg-card/50 overflow-hidden border-l-4 uplift:rounded-xl uplift:border-border uplift:border-l-[3px] uplift:bg-card uplift:shadow-highlight",
         config.borderColor
       )}
     >
@@ -130,7 +130,7 @@ export function MoversCard({
               <div className="flex items-center gap-2">
                 <span
                   className={cn(
-                    "text-xs font-semibold px-2 py-1 rounded tabular-nums",
+                    "text-xs font-semibold px-2 py-1 rounded tabular-nums uplift:font-mono",
                     config.badgeColor
                   )}
                   aria-label={`Change: ${config.formatValue(value)}`}

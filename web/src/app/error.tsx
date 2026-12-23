@@ -54,7 +54,7 @@ export default function Error({
           </div>
         </div>
 
-        <h2 className="mb-2 text-2xl font-bold">Something went wrong</h2>
+        <h2 className="mb-2 text-2xl font-bold uplift:font-display uplift:font-semibold">Something went wrong</h2>
         <p className="mb-6 text-muted-foreground">
           We encountered an unexpected error. Please try again or return to the home page.
         </p>

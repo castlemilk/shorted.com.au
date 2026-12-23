@@ -14,30 +14,30 @@ export function SentimentGauge({ value }: SentimentGaugeProps) {
     if (clampedValue < 20)
       return {
         label: "Extreme Fear",
-        color: "text-red-500",
+        color: "text-red-500 uplift:text-loss",
         bgColor: "from-red-500/30 to-red-500/10",
       };
     if (clampedValue < 40)
       return {
         label: "Fear",
-        color: "text-orange-500",
+        color: "text-orange-500 uplift:text-loss",
         bgColor: "from-orange-500/30 to-orange-500/10",
       };
     if (clampedValue < 60)
       return {
         label: "Neutral",
-        color: "text-yellow-500",
+        color: "text-yellow-500 uplift:text-foreground",
         bgColor: "from-yellow-500/20 to-yellow-500/5",
       };
     if (clampedValue < 80)
       return {
         label: "Greed",
-        color: "text-green-500",
+        color: "text-green-500 uplift:text-gain",
         bgColor: "from-green-500/20 to-green-500/5",
       };
     return {
       label: "Extreme Greed",
-      color: "text-emerald-500",
+      color: "text-emerald-500 uplift:text-gain",
       bgColor: "from-emerald-500/30 to-emerald-500/10",
     };
   }, [clampedValue]);
@@ -48,7 +48,7 @@ export function SentimentGauge({ value }: SentimentGaugeProps) {
   return (
     <div
       className={cn(
-        "rounded-lg border border-border/60 bg-gradient-to-br p-4 h-full flex flex-col",
+        "rounded-lg border border-border/60 bg-gradient-to-br p-4 h-full flex flex-col uplift:rounded-xl uplift:border-border uplift:bg-none uplift:bg-card uplift:shadow-highlight",
         bgColor
       )}
       role="meter"
@@ -66,7 +66,7 @@ export function SentimentGauge({ value }: SentimentGaugeProps) {
           {/* Gauge background arc */}
           <svg
             viewBox="0 0 200 120"
-            className="w-full h-full"
+            className="w-full h-full uplift:[&_stop:nth-child(1)]:[stop-color:hsl(var(--loss))] uplift:[&_stop:nth-child(2)]:[stop-color:hsl(var(--loss)/0.6)] uplift:[&_stop:nth-child(3)]:[stop-color:hsl(var(--warn))] uplift:[&_stop:nth-child(4)]:[stop-color:hsl(var(--gain)/0.6)] uplift:[&_stop:nth-child(5)]:[stop-color:hsl(var(--gain))]"
             style={{ overflow: "visible" }}
             aria-hidden="true"
             focusable="false"
@@ -165,7 +165,7 @@ export function SentimentGauge({ value }: SentimentGaugeProps) {
 
           {/* Value display */}
           <div className="absolute bottom-0 left-1/2 -translate-x-1/2 text-center">
-            <div className={cn("text-3xl font-bold tabular-nums", color)}>
+            <div className={cn("text-3xl font-bold tabular-nums uplift:font-mono uplift:font-semibold", color)}>
               {Math.round(clampedValue)}
             </div>
           </div>

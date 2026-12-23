@@ -258,7 +258,7 @@ export function DashboardVariablesBar({
               >
                 {publishStatus === "published" ? (
                   <>
-                    <Check className="h-3 w-3 mr-1 text-emerald-500" />
+                    <Check className="h-3 w-3 mr-1 text-emerald-500 uplift:text-gain" />
                     Published!
                   </>
                 ) : (
@@ -283,7 +283,7 @@ export function DashboardVariablesBar({
             >
               {shareCopied ? (
                 <>
-                  <Check className="h-3 w-3 mr-1 text-emerald-500" />
+                  <Check className="h-3 w-3 mr-1 text-emerald-500 uplift:text-gain" />
                   Link copied
                 </>
               ) : (

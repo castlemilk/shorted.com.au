@@ -29,10 +29,10 @@ interface DividendHistoryProps {
 }
 
 const dividendTypeStyles: Record<string, string> = {
-  ordinary: "bg-stone-500/15 text-stone-700 dark:text-stone-300",
-  special: "bg-orange-500/15 text-orange-700 dark:text-orange-300",
-  interim: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-  final: "bg-lime-600/15 text-lime-800 dark:text-lime-300",
+  ordinary: "bg-stone-500/15 text-stone-700 dark:text-stone-300 uplift:bg-muted uplift:text-muted-foreground",
+  special: "bg-orange-500/15 text-orange-700 dark:text-orange-300 uplift:bg-chart-1/15 uplift:text-foreground",
+  interim: "bg-amber-500/15 text-amber-700 dark:text-amber-300 uplift:bg-chart-6/15 uplift:text-foreground",
+  final: "bg-lime-600/15 text-lime-800 dark:text-lime-300 uplift:bg-chart-4/15 uplift:text-foreground",
 };
 
 export function DividendHistory({
@@ -96,7 +96,7 @@ export function DividendHistory({
           {data.totalCount} dividend{data.totalCount !== 1 ? "s" : ""} in last{" "}
           {years} years
           {data.trailingYield > 0 && (
-            <span className="ml-2 font-medium text-lime-700 dark:text-lime-300">
+            <span className="ml-2 font-medium text-lime-700 dark:text-lime-300 uplift:text-primary">
               Trailing yield: ${data.trailingYield.toFixed(4)}/share
             </span>
           )}

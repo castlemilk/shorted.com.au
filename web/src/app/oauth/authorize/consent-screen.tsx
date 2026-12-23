@@ -150,7 +150,7 @@ export function ConsentScreen({
                 than sitting on it. */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute left-1/2 top-1/2 h-[120%] w-[140%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(249,115,22,0.18),transparent_65%)]"
+              className="pointer-events-none absolute left-1/2 top-1/2 h-[120%] w-[140%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(249,115,22,0.18),transparent_65%)] uplift:bg-[radial-gradient(ellipse_at_center,hsl(var(--primary)/0.18),transparent_65%)]"
             />
             <AsciiFire className="relative text-[7px] leading-[1.05] xs:text-[8px] sm:text-[12px] md:text-[15px]" />
           </div>
@@ -163,7 +163,7 @@ export function ConsentScreen({
             >
               successfully authenticated!
             </p>
-            <p className="font-mono text-2xl font-bold tracking-tight text-amber-400 sm:text-3xl">
+            <p className="font-mono text-2xl font-bold tracking-tight text-amber-400 sm:text-3xl uplift:font-display uplift:font-semibold uplift:text-[hsl(var(--primary))]">
               Burn it all down.
             </p>
           </div>
@@ -178,7 +178,7 @@ export function ConsentScreen({
               Not redirected?{" "}
               <a
                 href={handoff.url}
-                className="text-amber-500/80 underline underline-offset-4 hover:text-amber-400"
+                className="text-amber-500/80 underline underline-offset-4 hover:text-amber-400 uplift:text-[hsl(var(--primary))] uplift:hover:text-neutral-100"
               >
                 Continue to {clientLabel}
               </a>
@@ -284,7 +284,7 @@ export function ConsentScreen({
                   key={line.scope}
                   className="flex items-start gap-2.5 text-sm"
                 >
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 uplift:text-gain" />
                   <span>
                     {line.description}
                     <span className="ml-1.5 font-mono text-xs text-muted-foreground">
@@ -300,7 +300,7 @@ export function ConsentScreen({
               // would undersell it. Shown alongside whichever note follows.
               <p
                 role="alert"
-                className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200"
+                className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200 uplift:border-warn/40 uplift:bg-warn/10 uplift:text-foreground"
               >
                 This grants access to <strong>personal data</strong> about
                 Shorted&apos;s users: account emails, subscriptions and the
@@ -395,7 +395,7 @@ export function writeScopeNote(scopes: string[]): React.ReactNode {
     return (
       <p
         role="alert"
-        className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200"
+        className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200 uplift:border-warn/40 uplift:bg-warn/10 uplift:text-foreground"
       >
         This grants access to <strong>personal data</strong> about Shorted&apos;s
         users: account emails, subscriptions and the mailing list. Administrators
@@ -427,7 +427,7 @@ export function writeScopeNote(scopes: string[]): React.ReactNode {
   return (
     <p
       role="alert"
-      className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200"
+      className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200 uplift:border-warn/40 uplift:bg-warn/10 uplift:text-foreground"
     >
       This grants <strong>write access</strong>: the actions listed above change the live
       site and its data, and some spend money (image generation, upstream data pulls).

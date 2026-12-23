@@ -51,19 +51,19 @@ function actionBadge(action: DirectorActionType, rawType: string) {
       return {
         label: "Buy",
         className:
-          "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700",
+          "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain",
       };
     case "sell":
       return {
         label: "Sell",
         className:
-          "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-700",
+          "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-700 uplift:border-loss/30 uplift:bg-loss/10 uplift:text-loss",
       };
     case "exercise_options":
       return {
         label: "Exercise",
         className:
-          "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700",
+          "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700 uplift:border-chart-6/30 uplift:bg-chart-6/10 uplift:text-chart-6",
       };
     default:
       return {
@@ -76,11 +76,11 @@ function actionBadge(action: DirectorActionType, rawType: string) {
 function channelBadgeClass(channel: MarketChannel): string {
   switch (channel) {
     case "on_market":
-      return "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300";
+      return "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 uplift:border-chart-2/30 uplift:bg-chart-2/10 uplift:text-chart-2";
     case "off_market":
-      return "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300";
+      return "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300 uplift:border-chart-3/30 uplift:bg-chart-3/10 uplift:text-chart-3";
     case "options_or_grant":
-      return "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300";
+      return "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 uplift:border-chart-6/30 uplift:bg-chart-6/10 uplift:text-chart-6";
     case "not_stated":
       return "border-border bg-muted/40 text-muted-foreground";
   }
@@ -155,7 +155,7 @@ export function DirectorTradesExplorer({
           </div>
           <div>
             <dt className="text-muted-foreground">Disclosed buys (AUD)</dt>
-            <dd className="font-semibold text-base tabular-nums text-emerald-700 dark:text-emerald-400">
+            <dd className="font-semibold text-base tabular-nums text-emerald-700 dark:text-emerald-400 uplift:text-gain">
               {summary.disclosedBuyAud !== null
                 ? formatMoney(summary.disclosedBuyAud)
                 : "Unavailable"}
@@ -163,7 +163,7 @@ export function DirectorTradesExplorer({
           </div>
           <div>
             <dt className="text-muted-foreground">Disclosed sells (AUD)</dt>
-            <dd className="font-semibold text-base tabular-nums text-rose-600 dark:text-rose-400">
+            <dd className="font-semibold text-base tabular-nums text-rose-600 dark:text-rose-400 uplift:text-loss">
               {summary.disclosedSellAud !== null
                 ? formatMoney(summary.disclosedSellAud)
                 : "Unavailable"}

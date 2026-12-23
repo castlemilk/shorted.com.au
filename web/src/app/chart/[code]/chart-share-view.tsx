@@ -110,12 +110,12 @@ export function ChartShareView({
             {siteConfig.name}
           </Link>
           {anchor && resolvedPinnedDay ? (
-            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300 uplift:border-primary/30 uplift:bg-primary/10 uplift:text-primary">
               <Pin aria-hidden className="h-3 w-3" />
               Pinned as of {resolvedPinnedDay}
             </span>
           ) : (
-            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain">
               <Radio aria-hidden className="h-3 w-3" />
               Live view
             </span>

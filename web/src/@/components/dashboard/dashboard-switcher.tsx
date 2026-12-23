@@ -152,7 +152,7 @@ export function DashboardSwitcher({
               {currentDashboard?.name ?? "My Dashboard"}
             </span>
             {currentDashboard?.isDefault && (
-              <Star className="h-3 w-3 text-yellow-500 fill-yellow-500" />
+              <Star className="h-3 w-3 text-yellow-500 fill-yellow-500 uplift:text-primary uplift:fill-primary" />
             )}
             <ChevronDown className="h-4 w-4 shrink-0" />
           </Button>
@@ -188,7 +188,7 @@ export function DashboardSwitcher({
                     {dashboard.name}
                   </span>
                   {dashboard.isDefault && (
-                    <Star className="h-3 w-3 text-yellow-500 fill-yellow-500 shrink-0" />
+                    <Star className="h-3 w-3 text-yellow-500 fill-yellow-500 shrink-0 uplift:text-primary uplift:fill-primary" />
                   )}
                 </div>
                 <div className="flex items-center gap-1 shrink-0">

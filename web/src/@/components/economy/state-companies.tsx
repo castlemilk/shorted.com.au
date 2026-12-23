@@ -62,7 +62,7 @@ export function StateCompanies({ state }: { state: StateSlug }) {
               </span>
             ) : null}
             {c.shortPercent > 0 ? (
-              <span className="rounded-sm bg-red-500/10 px-1 py-px font-mono text-[10px] tabular-nums text-red-600">
+              <span className="rounded-sm bg-red-500/10 px-1 py-px font-mono text-[10px] tabular-nums text-red-600 uplift:bg-sunken uplift:text-foreground">
                 {c.shortPercent.toFixed(1)}% short
               </span>
             ) : null}

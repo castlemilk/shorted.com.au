@@ -387,9 +387,9 @@ export default async function IndustryPage({ params }: PageProps) {
                       <span
                         className={cn(
                           "text-lg font-bold tabular-nums",
-                          index < 3 && "text-red-500",
-                          index >= 3 && index < 10 && "text-orange-500",
-                          index >= 10 && "text-foreground/70"
+                          index < 3 && "text-red-500 uplift:text-primary",
+                          index >= 3 && index < 10 && "text-orange-500 uplift:text-foreground",
+                          index >= 10 && "text-foreground/70 uplift:text-muted-foreground"
                         )}
                       >
                         {index + 1}
@@ -416,9 +416,9 @@ export default async function IndustryPage({ params }: PageProps) {
                       <span
                         className={cn(
                           "inline-flex items-center gap-1 text-sm font-medium tabular-nums",
-                          change > 0 && "text-red-500",
-                          change < 0 && "text-green-500",
-                          change === 0 && "text-foreground/70"
+                          change > 0 && "text-red-500 uplift:text-loss",
+                          change < 0 && "text-green-500 uplift:text-gain",
+                          change === 0 && "text-foreground/70 uplift:text-muted-foreground"
                         )}
                       >
                         {change > 0 ? (
@@ -541,16 +541,16 @@ function StatCard({
   // Flat tinted surfaces, no decorative gradient. Amber/rust carry the
   // non-directional stats; red/orange stay on the short-interest heat ramp.
   const colorClasses = {
-    red: "bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400",
-    orange: "bg-orange-500/10 border-orange-500/30 text-orange-600 dark:text-orange-400",
-    amber: "bg-primary/10 border-primary/30 text-primary",
-    rust: "bg-accent/10 border-accent/30 text-accent",
+    red: "bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400 uplift:bg-card uplift:border-border uplift:text-card-foreground",
+    orange: "bg-orange-500/10 border-orange-500/30 text-orange-600 dark:text-orange-400 uplift:bg-card uplift:border-border uplift:text-card-foreground",
+    amber: "bg-primary/10 border-primary/30 text-primary uplift:bg-card uplift:border-border uplift:text-card-foreground",
+    rust: "bg-accent/10 border-accent/30 text-accent uplift:bg-card uplift:border-border uplift:text-card-foreground",
   };
 
   return (
     <div
       className={cn(
-        "rounded-lg border p-4",
+        "rounded-lg border p-4 uplift:rounded-xl uplift:shadow-highlight",
         colorClasses[color]
       )}
     >
@@ -558,7 +558,7 @@ function StatCard({
         {icon}
         <span>{label}</span>
       </div>
-      <div className="text-2xl font-bold tabular-nums">{value}</div>
+      <div className="text-2xl font-bold tabular-nums uplift:font-mono uplift:font-semibold uplift:tracking-[-0.02em]">{value}</div>
       {subtext && (
         <div className="text-xs text-muted-foreground mt-1">{subtext}</div>
       )}
@@ -569,17 +569,17 @@ function StatCard({
 // Short Percentage Cell with heat color
 function ShortPercentageCell({ value }: { value: number }) {
   const getHeatColor = (pct: number) => {
-    if (pct >= 20) return "bg-red-600 text-white border-red-700";
-    if (pct >= 15) return "bg-red-500 text-white border-red-600";
-    if (pct >= 10) return "bg-orange-500 text-white border-orange-600";
-    if (pct >= 5) return "bg-yellow-500 text-black border-yellow-600";
+    if (pct >= 20) return "bg-red-600 text-white border-red-700 uplift:bg-heat-4 uplift:text-heat-ink uplift:border-transparent";
+    if (pct >= 15) return "bg-red-500 text-white border-red-600 uplift:bg-heat-3 uplift:text-foreground uplift:border-transparent";
+    if (pct >= 10) return "bg-orange-500 text-white border-orange-600 uplift:bg-heat-2 uplift:text-foreground uplift:border-transparent";
+    if (pct >= 5) return "bg-yellow-500 text-black border-yellow-600 uplift:bg-heat-1 uplift:text-foreground uplift:border-transparent";
     return "bg-muted text-foreground border-border";
   };
 
   return (
     <span
       className={cn(
-        "inline-block px-2 py-1 rounded text-sm font-semibold tabular-nums border",
+        "inline-block px-2 py-1 rounded text-sm font-semibold tabular-nums border uplift:font-mono",
         getHeatColor(value)
       )}
     >

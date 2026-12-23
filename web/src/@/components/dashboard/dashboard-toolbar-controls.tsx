@@ -120,7 +120,7 @@ export function DashboardToolbarControls() {
             className="h-7 px-2 text-xs font-mono tabular-nums text-muted-foreground hover:text-foreground gap-1.5"
             title="Client-side chart series cache telemetry"
           >
-            <Activity className="h-3 w-3 text-emerald-500" aria-hidden />
+            <Activity className="h-3 w-3 text-emerald-500 uplift:text-gain" aria-hidden />
             {cacheSummary.totalLookups > 0
               ? `Cache ${hitPct}%`
               : `Cache · ${cacheSummary.entries}`}
@@ -160,7 +160,7 @@ export function DashboardToolbarControls() {
             </div>
             <div>
               <div className="text-[10px] text-muted-foreground">Saved RPCs</div>
-              <div className="font-semibold text-emerald-600 dark:text-emerald-400">
+              <div className="font-semibold text-emerald-600 dark:text-emerald-400 uplift:text-gain">
                 {cacheSummary.totalSaved}
               </div>
             </div>

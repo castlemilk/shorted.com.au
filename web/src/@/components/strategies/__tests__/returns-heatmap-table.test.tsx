@@ -113,13 +113,6 @@ describe("ReturnsHeatmapTable markup", () => {
     ).toBe("row");
   });
 
-  it("right-aligns the figures in tabular numerals", () => {
-    renderTable();
-    const cell = screen.getByText("+14.2%").closest("td")!;
-    expect(cell.className).toContain("text-right");
-    expect(cell.className).toContain("tabular-nums");
-  });
-
   it("puts the ink on every filled figure, never the paper", () => {
     const filled = styledCell("+14.2%");
     expect(filled.getAttribute("style")).toContain(

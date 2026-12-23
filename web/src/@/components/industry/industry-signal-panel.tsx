@@ -19,8 +19,8 @@ const STATUS_LABELS: Record<StockCrowdingStatus, string> = {
 };
 
 const STATUS_CLASSES: Record<StockCrowdingStatus, string> = {
-  crowded: "border-red-500/30 bg-red-500/10 text-red-500",
-  elevated: "border-orange-500/30 bg-orange-500/10 text-orange-500",
+  crowded: "border-red-500/30 bg-red-500/10 text-red-500 uplift:border-loss/30 uplift:bg-loss/10 uplift:text-loss",
+  elevated: "border-orange-500/30 bg-orange-500/10 text-orange-500 uplift:border-warn/30 uplift:bg-warn/10 uplift:text-warn",
   watching: "border-primary/25 bg-primary/10 text-primary",
 };
 
@@ -55,13 +55,13 @@ export function IndustrySignalPanel({
       label: "Crowded",
       count: statusCounts.crowded,
       detail: "10%+ short",
-      barClassName: "bg-red-500",
+      barClassName: "bg-red-500 uplift:bg-loss",
     },
     {
       label: "Elevated",
       count: statusCounts.elevated,
       detail: "5-9.99%",
-      barClassName: "bg-orange-500",
+      barClassName: "bg-orange-500 uplift:bg-warn",
     },
     {
       label: "Watching",
@@ -224,8 +224,8 @@ export function IndustrySignalPanel({
                   <span
                     className={cn(
                       "block font-mono text-[11px] tabular-nums md:hidden",
-                      stock.change > 0 && "text-red-500",
-                      stock.change < 0 && "text-green-600",
+                      stock.change > 0 && "text-red-500 uplift:text-loss",
+                      stock.change < 0 && "text-green-600 uplift:text-gain",
                       stock.change === 0 && "text-muted-foreground",
                     )}
                   >
@@ -235,8 +235,8 @@ export function IndustrySignalPanel({
                 <span
                   className={cn(
                     "hidden text-right font-mono text-sm font-semibold tabular-nums md:block",
-                    stock.change > 0 && "text-red-500",
-                    stock.change < 0 && "text-green-600",
+                    stock.change > 0 && "text-red-500 uplift:text-loss",
+                    stock.change < 0 && "text-green-600 uplift:text-gain",
                     stock.change === 0 && "text-muted-foreground",
                   )}
                 >

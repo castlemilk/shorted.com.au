@@ -189,9 +189,9 @@ export function PeerComparisonTable({
                 className={cn(
                   "font-mono tabular-nums",
                   shortDeltaVsPeers > 0.5
-                    ? "border-red-500/30 text-red-600 dark:text-red-400"
+                    ? "border-red-500/30 text-red-600 dark:text-red-400 uplift:border-loss/30 uplift:text-loss"
                     : shortDeltaVsPeers < -0.5
-                      ? "border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
+                      ? "border-emerald-500/30 text-emerald-600 dark:text-emerald-400 uplift:border-gain/30 uplift:text-gain"
                       : "text-muted-foreground",
                 )}
               >
@@ -301,9 +301,9 @@ export function PeerComparisonTable({
                   className={cn(
                     "text-right text-sm tabular-nums",
                     stock.priceChange1m > 0 &&
-                      "text-emerald-700 dark:text-emerald-400",
+                      "text-emerald-700 dark:text-emerald-400 uplift:text-gain",
                     stock.priceChange1m < 0 &&
-                      "text-red-700 dark:text-red-400",
+                      "text-red-700 dark:text-red-400 uplift:text-loss",
                   )}
                 >
                   {stock.priceChange1m !== 0

@@ -257,7 +257,7 @@ function MonitorRow({
           {notice ? (
             <Badge
               variant="outline"
-              className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200"
+              className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 uplift:border-warn/40 uplift:bg-warn/10 uplift:text-warn"
             >
               {notice.label}
             </Badge>

@@ -78,7 +78,7 @@ function formatStringArray(arr: string[] | undefined | null) {
 }
 
 function diffCellClass(isDiff: boolean) {
-  return isDiff ? "bg-amber-50 dark:bg-amber-900/20" : "";
+  return isDiff ? "bg-amber-50 dark:bg-amber-900/20 uplift:bg-warn/10" : "";
 }
 
 export default async function AdminEnrichmentsPage({

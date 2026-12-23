@@ -165,7 +165,7 @@ export function CompanyInfoView({
                       href={socialLinks.linkedin}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center rounded-md p-2.5 text-muted-foreground hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                      className="inline-flex items-center justify-center rounded-md p-2.5 text-muted-foreground hover:text-blue-600 dark:hover:text-blue-400 transition-colors uplift:hover:text-foreground"
                       aria-label="Company LinkedIn (opens in new tab)"
                       title="LinkedIn"
                     >
@@ -177,7 +177,7 @@ export function CompanyInfoView({
                       href={socialLinks.twitter}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center rounded-md p-2.5 text-muted-foreground hover:text-sky-600 dark:hover:text-sky-400 transition-colors"
+                      className="inline-flex items-center justify-center rounded-md p-2.5 text-muted-foreground hover:text-sky-600 dark:hover:text-sky-400 transition-colors uplift:hover:text-foreground"
                       aria-label="Company Twitter (opens in new tab)"
                       title="Twitter"
                     >
@@ -189,7 +189,7 @@ export function CompanyInfoView({
                       href={socialLinks.facebook}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center rounded-md p-2.5 text-muted-foreground hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                      className="inline-flex items-center justify-center rounded-md p-2.5 text-muted-foreground hover:text-blue-600 dark:hover:text-blue-400 transition-colors uplift:hover:text-foreground"
                       aria-label="Company Facebook (opens in new tab)"
                       title="Facebook"
                     >
@@ -201,7 +201,7 @@ export function CompanyInfoView({
                       href={socialLinks.youtube}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center rounded-md p-2.5 text-muted-foreground hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                      className="inline-flex items-center justify-center rounded-md p-2.5 text-muted-foreground hover:text-red-600 dark:hover:text-red-400 transition-colors uplift:hover:text-foreground"
                       aria-label="Company YouTube (opens in new tab)"
                       title="YouTube"
                     >

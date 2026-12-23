@@ -43,6 +43,15 @@ const clientMock = {
 const getCachedMock = jest.fn();
 const setCachedMock = jest.fn();
 
+// Retries keep their count but not their real backoff (3.5 s a failing read).
+jest.mock("@/lib/retry", () => {
+  const actual = jest.requireActual<typeof import("@/lib/retry")>("@/lib/retry");
+  return {
+    ...actual,
+    retryWithBackoff: (fn: () => Promise<unknown>, options?: import("@/lib/retry").RetryOptions) =>
+      actual.retryWithBackoff(fn, { ...options, initialDelayMs: 0, maxDelayMs: 0 }),
+  };
+});
 jest.mock("@connectrpc/connect-web", () => ({
   createConnectTransport: (...args: unknown[]) => createConnectTransportMock(...args),
 }));

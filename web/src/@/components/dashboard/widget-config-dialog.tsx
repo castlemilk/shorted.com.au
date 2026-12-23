@@ -189,9 +189,9 @@ function StockSearchField({
   };
 
   const getShortIntensity = (percentage: number): string => {
-    if (percentage >= 15) return "text-red-600 font-semibold";
-    if (percentage >= 10) return "text-orange-500 font-medium";
-    if (percentage >= 5) return "text-yellow-600";
+    if (percentage >= 15) return "text-red-600 font-semibold uplift:text-warn";
+    if (percentage >= 10) return "text-orange-500 font-medium uplift:text-warn";
+    if (percentage >= 5) return "text-yellow-600 uplift:text-foreground";
     return "text-muted-foreground";
   };
 
@@ -287,7 +287,7 @@ function StockSearchField({
                               </span>
                             )}
                             {alreadyAdded && (
-                              <span className="text-[10px] px-1 py-0.5 rounded bg-lime-600/20 text-lime-800 dark:text-lime-300">
+                              <span className="text-[10px] px-1 py-0.5 rounded bg-lime-600/20 text-lime-800 dark:text-lime-300 uplift:bg-gain/10 uplift:text-gain">
                                 Added
                               </span>
                             )}

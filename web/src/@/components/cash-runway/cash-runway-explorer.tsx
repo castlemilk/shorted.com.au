@@ -259,7 +259,7 @@ function ExternalArrowIcon() {
 function RunwayBadge({ row }: { row: AppendixCashRunwayRow }) {
   if (row.isCashFlowPositive === true && row.estimatedQuartersFunding === null) {
     return (
-      <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+      <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain">
         Cash-flow +
       </span>
     );
@@ -274,14 +274,14 @@ function RunwayBadge({ row }: { row: AppendixCashRunwayRow }) {
   const q = row.estimatedQuartersFunding;
   if (q < 2) {
     return (
-      <span className="inline-flex items-center rounded-full border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-rose-700 dark:text-rose-300">
+      <span className="inline-flex items-center rounded-full border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-rose-700 dark:text-rose-300 uplift:border-loss/30 uplift:bg-loss/10 uplift:text-loss">
         {q.toFixed(1)}Q
       </span>
     );
   }
   if (q < 4) {
     return (
-      <span className="inline-flex items-center rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+      <span className="inline-flex items-center rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-amber-700 dark:text-amber-300 uplift:border-warn/30 uplift:bg-warn/10 uplift:text-warn">
         {q.toFixed(1)}Q
       </span>
     );
@@ -462,21 +462,21 @@ export function CashRunwayExplorer({ rows }: CashRunwayExplorerProps) {
             {summary.total}
           </p>
         </div>
-        <div className="rounded-lg border border-rose-500/30 bg-rose-500/5 p-3">
+        <div className="rounded-lg border border-rose-500/30 bg-rose-500/5 p-3 uplift:border-loss/30 uplift:bg-loss/5">
           <p className={FIELD_LABEL_CLASS}>&lt; 2 Quarters</p>
-          <p className="mt-1 text-xl font-semibold tabular-nums text-rose-700 dark:text-rose-300">
+          <p className="mt-1 text-xl font-semibold tabular-nums text-rose-700 dark:text-rose-300 uplift:text-loss">
             {summary.under2}
           </p>
         </div>
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 uplift:border-warn/30 uplift:bg-warn/5">
           <p className={FIELD_LABEL_CLASS}>2–4 Quarters</p>
-          <p className="mt-1 text-xl font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+          <p className="mt-1 text-xl font-semibold tabular-nums text-amber-700 dark:text-amber-300 uplift:text-warn">
             {summary.twoTo4}
           </p>
         </div>
-        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 uplift:border-gain/30 uplift:bg-gain/5">
           <p className={FIELD_LABEL_CLASS}>Cash-Flow +</p>
-          <p className="mt-1 text-xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+          <p className="mt-1 text-xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-300 uplift:text-gain">
             {summary.cfPositive}
           </p>
         </div>
@@ -696,8 +696,8 @@ export function CashRunwayExplorer({ rows }: CashRunwayExplorerProps) {
                       <span
                         className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium ${
                           row.formType === "appendix_5b"
-                            ? "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300"
-                            : "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300"
+                            ? "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 uplift:border-chart-2/30 uplift:bg-chart-2/10 uplift:text-chart-2 uplift-dark:text-chart-2"
+                            : "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300 uplift:border-chart-3/30 uplift:bg-chart-3/10 uplift:text-chart-3 uplift-dark:text-chart-3"
                         }`}
                       >
                         {formShortLabel(row.formType)}
@@ -724,9 +724,9 @@ export function CashRunwayExplorer({ rows }: CashRunwayExplorerProps) {
                     <td
                       className={`whitespace-nowrap px-3 py-2.5 text-right font-mono text-xs tabular-nums ${
                         ocfNegative
-                          ? "text-rose-700 dark:text-rose-300"
+                          ? "text-rose-700 dark:text-rose-300 uplift:text-loss uplift-dark:text-loss"
                           : ocfPositive
-                            ? "text-emerald-700 dark:text-emerald-300"
+                            ? "text-emerald-700 dark:text-emerald-300 uplift:text-gain uplift-dark:text-gain"
                             : "text-muted-foreground"
                       }`}
                     >

@@ -53,8 +53,8 @@ export function StatTile({
           <span
             className={cn(
               "inline-flex items-baseline gap-0.5 text-xs font-medium tabular-nums",
-              rising && "text-red-500",
-              falling && "text-green-600",
+              rising && "text-red-500 uplift:text-loss",
+              falling && "text-green-600 uplift:text-gain",
               !rising && !falling && "text-muted-foreground",
             )}
           >

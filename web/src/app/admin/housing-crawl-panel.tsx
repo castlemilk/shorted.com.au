@@ -97,7 +97,7 @@ function Section({
         <h4 id={`housing-crawl-${id}`} className="text-sm font-semibold">
           {title}
           {unavailable && (
-            <Badge variant="outline" className="ml-2 text-amber-600 dark:text-amber-400">
+            <Badge variant="outline" className="ml-2 text-amber-600 dark:text-amber-400 uplift:text-warn">
               Unavailable
             </Badge>
           )}
@@ -115,24 +115,24 @@ function health(data: HousingCrawlStatus): { label: string; className: string } 
   if (data.coverage.stale > 0) {
     return {
       label: "Degraded — stale catalog coverage",
-      className: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
+      className: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400 uplift:bg-warn/10 uplift:text-warn",
     };
   }
   if (data.coverage.never_observed > 0 || data.coverage.observed !== data.coverage.catalog_total) {
     return {
       label: "Degraded — incomplete catalog coverage",
-      className: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
+      className: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400 uplift:bg-warn/10 uplift:text-warn",
     };
   }
   if (!data.complete) {
     return {
       label: "Degraded — source data unavailable",
-      className: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
+      className: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400 uplift:bg-warn/10 uplift:text-warn",
     };
   }
   return {
     label: "Healthy",
-    className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400",
+    className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400 uplift:bg-gain/10 uplift:text-gain",
   };
 }
 
@@ -143,7 +143,7 @@ function SourceWarnings({ data }: { data: HousingCrawlStatus }) {
   return (
     <div
       role="alert"
-      className="rounded-md border border-amber-200 bg-amber-50/60 p-3 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200"
+      className="rounded-md border border-amber-200 bg-amber-50/60 p-3 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200 uplift:border-warn/30 uplift:bg-warn/10 uplift:text-warn"
     >
       <div className="flex items-start gap-2">
         <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
@@ -241,7 +241,7 @@ function RigStatusSection({ rigs }: { rigs: HousingRig[] | null }) {
                       <span>Drain {rig.drain_enabled ? "enabled" : "disabled"}</span>
                     )}
                   </div>
-                  {rig.drain_hold && <div className="text-xs text-amber-600">Hold: {rig.drain_hold}</div>}
+                  {rig.drain_hold && <div className="text-xs text-amber-600 uplift:text-warn">Hold: {rig.drain_hold}</div>}
                   <div className="text-xs text-muted-foreground">
                     {rig.last_drain ? (
                       <>
@@ -548,7 +548,7 @@ export function HousingCrawlPanel({ result }: { result: HousingCrawlResult }) {
           <CardDescription>Catalog, rig, queue and persisted ingest evidence</CardDescription>
         </CardHeader>
         <CardContent>
-          <div role="alert" className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50/60 p-4 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200">
+          <div role="alert" className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50/60 p-4 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200 uplift:border-warn/30 uplift:bg-warn/10 uplift:text-warn">
             <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0" />
             <div><p className="font-medium">Housing crawl unavailable</p><p className="text-sm">{result.error ?? "Housing crawl status is unavailable."}</p></div>
           </div>

@@ -5,7 +5,7 @@ import Image from "next/image";
 import { normalizedLogoUrl } from "~/@/lib/logo";
 import { Badge } from "~/@/components/ui/badge";
 import { Skeleton } from "~/@/components/ui/skeleton";
-import { Sparkline } from "~/@/components/ui/sparkline";
+import { PriceSparkline } from "~/@/components/ui/price-sparkline";
 import { type StockSearchResult } from "@/lib/stock-data-service";
 import { getIndustryColor } from "@/lib/industry-colors";
 import { industryLabel } from "@/lib/industry-placeholder";
@@ -63,11 +63,11 @@ export function StockSearchResultItem({
   // pair is hand-paired light/dark so it survives the theme flip.
   const getStockTint = (code: string) => {
     const tints = [
-      "bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-amber-500/25",
-      "bg-orange-500/10 text-orange-700 dark:text-orange-300 ring-orange-500/25",
-      "bg-yellow-500/10 text-yellow-800 dark:text-yellow-300 ring-yellow-500/25",
-      "bg-lime-600/10 text-lime-800 dark:text-lime-300 ring-lime-600/25",
-      "bg-stone-500/10 text-stone-700 dark:text-stone-300 ring-stone-500/25",
+      "bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-amber-500/25 uplift:bg-primary-soft uplift:text-primary uplift:ring-border",
+      "bg-orange-500/10 text-orange-700 dark:text-orange-300 ring-orange-500/25 uplift:bg-primary-soft uplift:text-primary uplift:ring-border",
+      "bg-yellow-500/10 text-yellow-800 dark:text-yellow-300 ring-yellow-500/25 uplift:bg-primary-soft uplift:text-primary uplift:ring-border",
+      "bg-lime-600/10 text-lime-800 dark:text-lime-300 ring-lime-600/25 uplift:bg-primary-soft uplift:text-primary uplift:ring-border",
+      "bg-stone-500/10 text-stone-700 dark:text-stone-300 ring-stone-500/25 uplift:bg-primary-soft uplift:text-primary uplift:ring-border",
     ];
     const hash = code
       .split("")
@@ -151,11 +151,11 @@ export function StockSearchResultItem({
           <div className="flex items-center gap-4 text-xs">
             {/* Short Interest */}
             <div className="flex items-center gap-1.5">
-              <div className="p-1 rounded bg-red-500/10 dark:bg-red-500/15">
-                <Percent className="w-3 h-3 text-red-500" />
+              <div className="p-1 rounded bg-red-500/10 dark:bg-red-500/15 uplift:bg-primary/10">
+                <Percent className="w-3 h-3 text-red-500 uplift:text-primary" />
               </div>
               <span className="text-muted-foreground">Short:</span>
-              <span className="font-semibold text-red-700 dark:text-red-400">
+              <span className="font-semibold text-red-700 dark:text-red-400 uplift:font-mono uplift:tabular-nums uplift:text-foreground">
                 {stock.percentage_shorted.toFixed(2)}%
               </span>
             </div>
@@ -182,8 +182,8 @@ export function StockSearchResultItem({
                   <div className={cn(
                     "flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[11px] font-medium",
                     isPricePositive 
-                      ? "bg-green-500/10 text-green-600 dark:text-green-400" 
-                      : "bg-red-500/10 text-red-700 dark:text-red-400"
+                      ? "bg-green-500/10 text-green-600 dark:text-green-400 uplift:bg-gain/10 uplift:text-gain" 
+                      : "bg-red-500/10 text-red-700 dark:text-red-400 uplift:bg-loss/10 uplift:text-loss"
                   )}>
                     {isPricePositive ? (
                       <TrendingUp className="w-3 h-3" />
@@ -231,10 +231,10 @@ export function StockSearchResultItem({
                 "w-24 h-12 p-1 rounded-lg transition-colors duration-200 ease-out",
                 "bg-gradient-to-br",
                 isPositive 
-                  ? "from-green-500/5 to-green-500/10" 
-                  : "from-red-500/5 to-red-500/10"
+                  ? "from-green-500/5 to-green-500/10 uplift:from-gain/5 uplift:to-gain/10" 
+                  : "from-red-500/5 to-red-500/10 uplift:from-loss/5 uplift:to-loss/10"
               )}>
-                <Sparkline
+                <PriceSparkline
                   data={sparklineData}
                   width={88}
                   height={40}

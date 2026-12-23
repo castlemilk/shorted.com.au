@@ -1,3 +1,4 @@
+import type { UiVariant } from "@/lib/ui-variant";
 import { LABEL_CHAR_PX } from "./chart-levels";
 import type { ChartRegion } from "./types";
 
@@ -5,6 +6,11 @@ import type { ChartRegion } from "./types";
  * How a shaded region is painted. The divergence pair keeps its fixed fills
  * (the chart's output is unchanged for every caller that uses them); "live"
  * paints a token, so it follows the theme. Pure: no React and no DOM.
+ *
+ * In the UI uplift every tone paints a token: the divergence pair takes the
+ * series colours (shorts building into strength in chart-1, covering into
+ * weakness in chart-4), never gain and loss: a band is a regime, not a figure's
+ * direction.
  */
 export interface RegionPaint {
   /** An SVG `fill` attribute value. Absent for a token tone. */
@@ -35,8 +41,19 @@ export function regionLabelShown(
   return label.length * LABEL_CHAR_PX + REGION_LABEL_PAD_PX <= width;
 }
 
-export function regionPaint(tone: ChartRegion["tone"]): RegionPaint {
+export function regionPaint(
+  tone: ChartRegion["tone"],
+  variant: UiVariant = "classic",
+): RegionPaint {
   if (tone === "live") return { cssFill: "hsl(var(--primary) / 0.06)" };
+  if (variant === "uplift") {
+    return {
+      cssFill:
+        tone === "bearish"
+          ? "hsl(var(--chart-1) / 0.12)"
+          : "hsl(var(--chart-4) / 0.12)",
+    };
+  }
   return {
     fill: tone === "bearish" ? "#ef4444" : "#22c55e",
     fillOpacity: 0.1,

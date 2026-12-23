@@ -207,7 +207,7 @@ export function PortfolioDigestAdminPanel() {
             className={cn(
               "rounded-md border px-3 py-2 text-xs font-mono",
               banner.ok
-                ? "border-emerald-500/40 bg-emerald-500/10 text-foreground"
+                ? "border-emerald-500/40 bg-emerald-500/10 uplift:border-gain/40 uplift:bg-gain/10 text-foreground"
                 : "border-destructive/40 bg-destructive/10 text-destructive",
             )}
           >
@@ -311,7 +311,7 @@ export function PortfolioDigestAdminPanel() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-muted-foreground">
                     <span>Subject: {queue.preview.subject}</span>
-                    <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                    <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 uplift:text-gain">
                       <CheckCircle2 className="h-3 w-3" />
                       {queue.preview.checks.filter((c) => c.ok).length}/
                       {queue.preview.checks.length} checks
@@ -341,7 +341,7 @@ export function PortfolioDigestAdminPanel() {
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 uplift:border-warn/30 uplift:bg-warn/5 p-3">
               <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
                 <input
                   type="checkbox"
@@ -349,7 +349,7 @@ export function PortfolioDigestAdminPanel() {
                   onChange={(e) => setApproved(e.target.checked)}
                   className="h-4 w-4 rounded border-border accent-primary"
                 />
-                <ShieldCheck className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                <ShieldCheck className="h-4 w-4 text-amber-600 dark:text-amber-400 uplift:text-warn" />
                 <span>
                   I have reviewed the live portfolio digest preview and approve
                   sending to {queue.count} opted-in subscriber

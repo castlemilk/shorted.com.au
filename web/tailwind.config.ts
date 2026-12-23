@@ -1,6 +1,77 @@
 /** @type {import('tailwindcss').Config} */
 
-const { fontFamily } = require("tailwindcss/defaultTheme")
+import { fontFamily } from "tailwindcss/defaultTheme"
+import plugin from "tailwindcss/plugin"
+
+/*
+ * The UI uplift gate (src/config/ui-variant.mjs, docs/feature/ui-uplift).
+ *
+ * <html data-ui="uplift"> switches a visitor to the uplift; without it the site
+ * is exactly as it was (classic). This config is classic's, with two kinds of
+ * addition:
+ *
+ * 1. New names (colours, type steps, shadows, durations, the three variants).
+ *    Nothing classic writes uses them, so classic's stylesheet only gains rules.
+ * 2. Existing utilities whose meaning the uplift changes (the radius scale,
+ *    font-mono, ease-out, text-primary, the old accent as text and edge, the
+ *    amber glows). Each reads a private `--ui-*` variable with classic's own
+ *    value as the var() fallback: `rounded-md` is
+ *    `var(--ui-radius-md, calc(var(--radius) - 2px))`. The `--ui-*` names are
+ *    declared ONLY under [data-ui="uplift"] (globals.css), so in classic the
+ *    fallback is the value, resolved exactly where classic resolved it.
+ */
+
+/** A colour utility that reads an HSL-triplet token and takes an opacity (`bg-loss/15`). New names only. */
+const token = (name: string) => `hsl(var(--${name}) / <alpha-value>)`;
+
+/** A numbered ramp: `ramp("chart", 1, 8)` gives `{ 1: token("chart-1"), ... }`. */
+const ramp = (prefix: string, from: number, to: number) =>
+  Object.fromEntries(
+    Array.from({ length: to - from + 1 }, (_, i) => [from + i, token(`${prefix}-${from + i}`)]),
+  );
+
+/**
+ * An existing colour utility whose colour the uplift changes: classic's
+ * `hsl(var(--base))`, unless the uplift declares `ui`. A plain string, written
+ * with no space after the comma: Tailwind then emits `color: hsl(...)` alone,
+ * as it did for classic's string, and still applies a modifier
+ * (`text-primary/80`). A function colour would add `--tw-text-opacity: 1` to
+ * every such rule in classic.
+ */
+const gatedColor = (ui: string, base: string) => `hsl(var(${ui},var(${base})))`;
+
+/** The three variants the gate adds (GATE.md section 3.4). */
+const uiVariants = plugin(({ addVariant, addComponents }) => {
+  // A class for the uplift only: `uplift:bg-card`. The `html` type selector
+  // is load-bearing: it makes the rule (0,2,1), so one `uplift:` class beats
+  // every classic class of (0,2,0) in both schemes, `dark:x` included.
+  // Tailwind emits `dark:` (and breakpoint+state pairs like `sm:hover:`)
+  // AFTER plugin variants, so at (0,2,0) classic's dark colour would win in
+  // the dark uplift. Classic three-part rules (`group-hover:`, `dark:hover:`)
+  // still win; give the uplift its own (`uplift:hover:`). The attribute only
+  // ever sits on <html>. Guarded by uplift-variant-cascade.test.ts.
+  addVariant("uplift", 'html[data-ui="uplift"] &');
+  // The uplift in dark, for a dark value that differs from what the token
+  // already gives. (0,3,0), so it beats `uplift:` by specificity alone. Never
+  // stack `uplift:dark:` (both marks sit on <html>, so as two ancestors they
+  // never match). The second form serves a subtree that forces the dark
+  // theme with its own `.dark` class.
+  addVariant("uplift-dark", ':is([data-ui="uplift"].dark, [data-ui="uplift"] .dark) &');
+  // A class for classic only: `classic:font-serif`.
+  addVariant("classic", ':root:not([data-ui="uplift"]) &');
+  // The uplift's page measure: 1344px of content inside a fluid gutter
+  // (classic's is 1400px inside 2rem). After the core container, at its
+  // specificity, so a caller's own px-* or max-w-* still wins.
+  addComponents({
+    ':where([data-ui="uplift"]) .container': {
+      paddingRight: "clamp(1rem, 4vw, 2rem)",
+      paddingLeft: "clamp(1rem, 4vw, 2rem)",
+    },
+    "@media (min-width: 1344px)": {
+      ':where([data-ui="uplift"]) .container': { maxWidth: "1344px" },
+    },
+  });
+});
 
 module.exports = {
   darkMode: ["class"],
@@ -53,8 +124,10 @@ module.exports = {
   				'var(--font-display)',
                     ...fontFamily.sans
                 ],
+  			// Classic sets figures in the app face (--font-sans is Plex there);
+  			// the uplift sets them in --font-mono (Plex) under an Inter body.
   			mono: [
-  				'var(--font-sans)',
+  				'var(--ui-font-mono, var(--font-sans))',
                     ...fontFamily.mono
                 ],
   			serif: [
@@ -64,14 +137,20 @@ module.exports = {
                 ]
   		},
   		colors: {
-  			border: 'hsl(var(--border))',
+  			border: {
+  				DEFAULT: 'hsl(var(--border))',
+  				subtle: token('border-subtle'),
+  				strong: token('border-strong')
+  			},
   			input: 'hsl(var(--input))',
   			ring: 'hsl(var(--ring))',
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
   			primary: {
   				DEFAULT: 'hsl(var(--primary))',
-  				foreground: 'hsl(var(--primary-foreground))'
+  				foreground: 'hsl(var(--primary-foreground))',
+  				ink: token('primary-ink'),
+  				soft: token('primary-soft')
   			},
   			secondary: {
   				DEFAULT: 'hsl(var(--secondary))',
@@ -96,19 +175,103 @@ module.exports = {
   			card: {
   				DEFAULT: 'hsl(var(--card))',
   				foreground: 'hsl(var(--card-foreground))'
+  			},
+  			// New names, the uplift's vocabulary (CONTRACT.md). Classic never
+  			// writes them; their tokens are declared in both looks.
+  			sunken: token('sunken'),
+  			gain: {
+  				DEFAULT: token('gain'),
+  				soft: token('gain-soft')
+  			},
+  			loss: {
+  				DEFAULT: token('loss'),
+  				soft: token('loss-soft')
+  			},
+  			info: token('info'),
+  			warn: token('warn'),
+  			chart: {
+  				...ramp('chart', 1, 8),
+  				grid: token('chart-grid'),
+  				axis: token('chart-axis'),
+  				band: token('chart-band'),
+  				cursor: token('chart-cursor')
+  			},
+  			heat: {
+  				...ramp('heat', 0, 4),
+  				ink: token('on-heat')
+  			},
+  			tm: {
+  				flat: token('tm-flat'),
+  				'gain-1': token('tm-gain-1'),
+  				'gain-2': token('tm-gain-2'),
+  				'gain-3': token('tm-gain-3'),
+  				'loss-1': token('tm-loss-1'),
+  				'loss-2': token('tm-loss-2'),
+  				'loss-3': token('tm-loss-3'),
+  				ink: token('on-tm-strong')
   			}
   		},
+  		// Coral as text is the ink, never the fill (the fill is 2.98:1 on the
+  		// light page): in the uplift `text-primary` reads --primary-ink. The old
+  		// rust accent as text and as an edge became coral in the uplift.
+  		textColor: {
+  			primary: {
+  				DEFAULT: gatedColor('--ui-text-primary', '--primary'),
+  				foreground: 'hsl(var(--primary-foreground))',
+  				ink: token('primary-ink'),
+  				soft: token('primary-soft')
+  			},
+  			accent: {
+  				DEFAULT: gatedColor('--ui-text-accent', '--accent'),
+  				foreground: 'hsl(var(--accent-foreground))'
+  			}
+  		},
+  		borderColor: {
+  			accent: {
+  				DEFAULT: gatedColor('--ui-border-accent', '--accent'),
+  				foreground: 'hsl(var(--accent-foreground))'
+  			}
+  		},
+  		// The uplift's type steps. A step carries its line height, tracking and
+  		// weight. lib/utils.ts tells tailwind-merge these are sizes.
+  		fontSize: {
+  			display: ['4rem', { lineHeight: '1', letterSpacing: '-0.03em', fontWeight: '600' }],
+  			h1: ['clamp(2rem, 1.45rem + 2.3vw, 2.75rem)', { lineHeight: '1.1', letterSpacing: '-0.03em', fontWeight: '600' }],
+  			h2: ['1.5rem', { lineHeight: '1.875rem', letterSpacing: '-0.02em', fontWeight: '600' }],
+  			h3: ['1.125rem', { lineHeight: '1.5rem', letterSpacing: '-0.01em', fontWeight: '600' }],
+  			label: ['0.8125rem', { lineHeight: '1.125rem', fontWeight: '500' }],
+  			kicker: ['0.6875rem', { lineHeight: '1.2', letterSpacing: '0.1em', fontWeight: '600' }],
+  			'figure-lg': ['2rem', { lineHeight: '2.25rem', fontWeight: '500' }]
+  		},
+  		transitionTimingFunction: {
+  			out: 'var(--ui-ease-out, cubic-bezier(0, 0, 0.2, 1))'
+  		},
+  		transitionDuration: {
+  			fast: 'var(--dur-fast)',
+  			base: 'var(--dur-base)',
+  			slow: 'var(--dur-slow)'
+  		},
+  		// The uplift's scale is 4, 8, 12 (--radius), 16 and 20; xl and 2xl are
+  		// Tailwind's own in classic.
   		borderRadius: {
   			lg: 'var(--radius)',
-  			md: 'calc(var(--radius) - 2px)',
-  			sm: 'calc(var(--radius) - 4px)'
+  			md: 'var(--ui-radius-md, calc(var(--radius) - 2px))',
+  			sm: 'var(--ui-radius-sm, calc(var(--radius) - 4px))',
+  			xl: 'var(--ui-radius-xl, 0.75rem)',
+  			'2xl': 'var(--ui-radius-2xl, 1rem)'
   		},
+  		// The amber glows are classic's; the uplift has none (--ui-glow is an
+  		// empty shadow there).
   		boxShadow: {
-  			'amber-sm': '0 0 10px -3px hsl(32 100% 65% / 0.3)',
-  			'amber': '0 0 20px -5px hsl(32 100% 65% / 0.4)',
-  			'amber-lg': '0 0 30px -5px hsl(32 100% 65% / 0.5)',
-  			'amber-glow': '0 0 0 1px hsl(32 100% 65% / 0.2), 0 0 30px -5px hsl(32 100% 65% / 0.4)',
-  			'terminal-inset': 'inset 0 0 20px -10px hsl(32 100% 65% / 0.2)'
+  			'amber-sm': 'var(--ui-glow, 0 0 10px -3px hsl(32 100% 65% / 0.3))',
+  			'amber': 'var(--ui-glow, 0 0 20px -5px hsl(32 100% 65% / 0.4))',
+  			'amber-lg': 'var(--ui-glow, 0 0 30px -5px hsl(32 100% 65% / 0.5))',
+  			'amber-glow': 'var(--ui-glow, 0 0 0 1px hsl(32 100% 65% / 0.2)), var(--ui-glow, 0 0 30px -5px hsl(32 100% 65% / 0.4))',
+  			'terminal-inset': 'var(--ui-glow, inset 0 0 20px -10px hsl(32 100% 65% / 0.2))',
+  			// The uplift's: the top edge a raised surface catches, and the lift
+  			// under a popover, a menu or a dialog.
+  			highlight: 'inset 0 1px 0 hsl(var(--highlight))',
+  			pop: 'var(--shadow-pop)'
   		},
   		keyframes: {
   			'accordion-down': {
@@ -271,5 +434,5 @@ module.exports = {
   		}
   	}
   },
-  plugins: [require("tailwindcss-animate"), require('@tailwindcss/typography')],
+  plugins: [require("tailwindcss-animate"), require('@tailwindcss/typography'), uiVariants],
 }

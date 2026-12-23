@@ -666,7 +666,6 @@ export default withBundleAnalyzer(
         "@visx/scale",
         "@visx/shape",
         "@visx/tooltip",
-        "@visx/pattern",
         "@visx/gradient",
         "@visx/event",
         "@visx/vendor",

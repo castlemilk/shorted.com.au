@@ -12,10 +12,33 @@ import {
 import { SparkLine } from "./sparkline";
 import { Button } from "~/@/components/ui/button";
 import { ArrowUpDown } from "lucide-react";
+import { NotAvailable } from "~/@/components/ui/pending";
 
 // Use semantic colors for min/max indicators - these stay red/green regardless of theme
 const redColor = `var(--semantic-red)`;
 const greenColor = `var(--semantic-green)`;
+
+/**
+ * The UI uplift's high or low short position for the period. A level, not a
+ * move, so it takes no green or red (the direction rule): the label says which
+ * it is. A figure the source did not supply reads n/a, never 0.
+ */
+function RangeFigure({ label, value }: { label: "High" | "Low"; value: number | undefined }) {
+  return (
+    <div className="flex items-center gap-1.5 rounded-md border border-border bg-sunken px-2 py-0.5">
+      <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+        {label}
+      </span>
+      {value === undefined ? (
+        <NotAvailable reason={`No ${label.toLowerCase()} on record for this period`} />
+      ) : (
+        <span className="font-mono text-xs font-medium tabular-nums text-foreground">
+          {value.toFixed(1)}%
+        </span>
+      )}
+    </div>
+  );
+}
 
 // Restore full columns
 export const columns: ColumnDef<TimeSeriesData>[] = [
@@ -70,8 +93,13 @@ export const columns: ColumnDef<TimeSeriesData>[] = [
       return (
         <div className="flex items-center justify-center h-full">
           <div className="flex flex-col items-center gap-1">
+            {/* The UI uplift's high and low, stacked (switched with CSS). */}
+            <div className="ui-uplift-only flex flex-col gap-1">
+              <RangeFigure label="High" value={data.max?.shortPosition} />
+              <RangeFigure label="Low" value={data.min?.shortPosition} />
+            </div>
             {/* Min/Max indicators - stacked vertically */}
-            <div className="flex flex-col gap-1">
+            <div className="ui-classic-only flex flex-col gap-1">
               {/* Max badge */}
               <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-muted/50 border border-border/50">
                 <div
@@ -95,7 +123,7 @@ export const columns: ColumnDef<TimeSeriesData>[] = [
             </div>
             {/* Current value */}
             <div className="flex items-baseline gap-0.5">
-              <span className="text-2xl font-bold tabular-nums">
+              <span className="text-2xl font-bold tabular-nums uplift:font-mono uplift:font-semibold">
                 {latestValue.toFixed(2)}
               </span>
               <span className="text-sm text-muted-foreground">%</span>
@@ -111,7 +139,8 @@ export const columns: ColumnDef<TimeSeriesData>[] = [
     id: "sparkline",
     header: ({}) => (
       <div className="h-full flex items-center justify-center">
-        last 6 months
+        <span className="ui-classic-only">last 6 months</span>
+        <span className="ui-uplift-only">Last 6 months</span>
       </div>
     ),
     cell: ({ row }) => (

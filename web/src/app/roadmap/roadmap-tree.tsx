@@ -19,7 +19,9 @@ const statusColors: Record<
   { fill: string; stroke: string; text: string }
 > = {
   // Slightly muted accents so the "smoky" node styling carries the look.
-  done: { fill: "var(--green)", stroke: "var(--green)", text: "hsl(var(--foreground))" },
+  // done and exploring read through variables set on the tree's root: classic keeps
+  // --green and --line-stroke, the uplift swaps in --gain and --chart-2.
+  done: { fill: "var(--roadmap-done)", stroke: "var(--roadmap-done)", text: "hsl(var(--foreground))" },
   "in-progress": {
     fill: "hsl(var(--primary))",
     stroke: "hsl(var(--primary))",
@@ -31,8 +33,8 @@ const statusColors: Record<
     text: "hsl(var(--foreground))",
   },
   exploring: {
-    fill: "var(--line-stroke)",
-    stroke: "var(--line-stroke)",
+    fill: "var(--roadmap-exploring)",
+    stroke: "var(--roadmap-exploring)",
     text: "hsl(var(--foreground))",
   },
 };
@@ -521,7 +523,7 @@ export function RoadmapTree() {
   }, [tooltip, containerSize.height, containerSize.width]);
 
   return (
-    <div className="relative bg-transparent text-foreground flex flex-col min-h-[calc(100dvh-3.5rem)] overflow-hidden">
+    <div className="relative bg-transparent text-foreground flex flex-col min-h-[calc(100dvh-3.5rem)] overflow-hidden [--roadmap-done:var(--green)] [--roadmap-exploring:var(--line-stroke)] uplift:[--roadmap-done:hsl(var(--gain))] uplift:[--roadmap-exploring:hsl(var(--chart-2))] uplift:[&_[filter*=nodeGlow]]:hidden uplift:[&_[filter*=lineGlow]]:hidden uplift:[&_circle.animate-pulse]:hidden uplift:[&_[filter*=dotGlow]]:[filter:none] uplift:[&_[filter*=lineSoftGlow]]:[filter:none]">
       <Dither
         isFixed={false}
         className="opacity-100"

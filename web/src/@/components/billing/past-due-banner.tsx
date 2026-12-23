@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { getSubscriptionStatus } from "~/app/actions/subscription";
 import { isChromelessRoute } from "~/@/lib/chromeless-routes";
+import { useUiVariant } from "~/@/hooks/use-ui-variant";
+import { PastDueBar } from "~/@/components/chrome/uplift/banners";
 
 /**
  * Tells a customer whose card was declined that they need to update it, and links to
@@ -74,6 +76,7 @@ export function PastDueBanner() {
   const userId = sessionStatus === "authenticated" ? (session?.user?.id ?? null) : null;
   const [banner, setBanner] = useState<{ text: string } | null>(null);
   const chromeless = isChromelessRoute(pathname ?? "");
+  const variant = useUiVariant();
 
   useEffect(() => {
     if (chromeless || !userId) return;
@@ -100,6 +103,8 @@ export function PastDueBanner() {
   }, [chromeless, userId]);
 
   if (chromeless || !banner) return null;
+  // Client-only (ssr: false), so the look is known when it renders.
+  if (variant === "uplift") return <PastDueBar text={banner.text} />;
 
   return (
     <div

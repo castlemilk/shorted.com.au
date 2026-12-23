@@ -34,9 +34,9 @@ interface NewsCardProps {
 const sentimentBorder = (sentiment?: string) => {
   switch (sentiment) {
     case "positive":
-      return "border-l-emerald-500/60";
+      return "border-l-emerald-500/60 uplift:border-l-gain/60";
     case "negative":
-      return "border-l-rose-500/60";
+      return "border-l-rose-500/60 uplift:border-l-loss/60";
     default:
       return "border-l-border";
   }
@@ -111,7 +111,7 @@ export function NewsCard({ article, variant = "default", showStockChip = true, c
             </span>
           )}
           {article.isPriceSensitive && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+            <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-300 uplift:border-warn/30 uplift:bg-warn/10 uplift:text-warn">
               <Megaphone className="h-3 w-3" />
               Price sensitive
             </span>

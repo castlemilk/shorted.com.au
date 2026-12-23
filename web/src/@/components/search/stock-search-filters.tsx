@@ -142,7 +142,7 @@ export function StockSearchFiltersView({
               "w-auto min-w-[150px] h-9 rounded-xl border-border/50 bg-muted/50",
               "hover:bg-muted hover:border-border transition-colors duration-200 ease-out",
               "focus:ring-2 focus:ring-ring focus:border-ring",
-              filters.marketCap && "bg-orange-500/10 border-orange-500/30 text-orange-700 dark:text-orange-300"
+              filters.marketCap && "bg-orange-500/10 border-orange-500/30 text-orange-700 dark:text-orange-300 uplift:bg-primary/10 uplift:border-primary/30 uplift:text-primary"
             )}
           >
             <div className="flex items-center gap-2">
@@ -211,19 +211,19 @@ export function StockSearchFiltersView({
           {filters.marketCap && (
             <div className={cn(
               "inline-flex items-center gap-2 px-3 py-1.5 rounded-full",
-              "bg-orange-500/10",
-              "border border-orange-500/25 text-sm",
+              "bg-orange-500/10 uplift:bg-primary/10",
+              "border border-orange-500/25 text-sm uplift:border-primary/25",
               "animate-in fade-in zoom-in-95 duration-200"
             )}>
-              <Coins className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
-              <span className="text-orange-700 dark:text-orange-300 font-medium">
+              <Coins className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400 uplift:text-primary" />
+              <span className="text-orange-700 dark:text-orange-300 font-medium uplift:text-primary">
                 {MARKET_CAP_RANGES.find((r) => r.value === filters.marketCap)?.label}
               </span>
               <button
                 onClick={() => onUpdateFilter("marketCap", null)}
-                className="p-0.5 rounded-full hover:bg-orange-500/20 transition-colors"
+                className="p-0.5 rounded-full hover:bg-orange-500/20 transition-colors uplift:hover:bg-primary/20"
               >
-                <X className="h-3 w-3 text-orange-600 dark:text-orange-400" />
+                <X className="h-3 w-3 text-orange-600 dark:text-orange-400 uplift:text-primary" />
               </button>
             </div>
           )}
@@ -233,13 +233,13 @@ export function StockSearchFiltersView({
               key={tag}
               className={cn(
                 "inline-flex items-center gap-2 px-3 py-1.5 rounded-full",
-                "bg-amber-500/10",
-                "border border-amber-500/25 text-sm",
+                "bg-amber-500/10 uplift:bg-primary/10",
+                "border border-amber-500/25 text-sm uplift:border-primary/25",
                 "animate-in fade-in zoom-in-95 duration-200"
               )}
             >
-              <Tag className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-              <span className="text-amber-700 dark:text-amber-300 font-medium">
+              <Tag className="w-3 h-3 text-amber-600 dark:text-amber-400 uplift:text-primary" />
+              <span className="text-amber-700 dark:text-amber-300 font-medium uplift:text-primary">
                 #{tag}
               </span>
               <button
@@ -249,9 +249,9 @@ export function StockSearchFiltersView({
                     filters.tags.filter((t) => t !== tag)
                   )
                 }
-                className="p-0.5 rounded-full hover:bg-amber-500/20 transition-colors"
+                className="p-0.5 rounded-full hover:bg-amber-500/20 transition-colors uplift:hover:bg-primary/20"
               >
-                <X className="h-3 w-3 text-amber-600 dark:text-amber-400" />
+                <X className="h-3 w-3 text-amber-600 dark:text-amber-400 uplift:text-primary" />
               </button>
             </div>
           ))}

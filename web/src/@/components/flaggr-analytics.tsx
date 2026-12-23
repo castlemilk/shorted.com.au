@@ -1,5 +1,6 @@
 import { PRODUCTION_ANALYTICS_HOSTS } from "~/@/lib/analytics-host";
 import { serializeJsonLd } from "~/@/lib/seo/json-ld";
+import { UI_COOKIE, UI_FLAG_KEY, UI_UPLIFT } from "~/@/lib/ui-variant";
 
 // This is a public site identifier, not a Flaggr API credential. The pinned
 // script and its SRI hash come from https://cdn.flaggr.dev/manifest.json.
@@ -15,6 +16,8 @@ const FLAGGR_CONFIG = serializeJsonLd({
   script: FLAGGR_SCRIPT,
   siteId: FLAGGR_SITE_ID,
   releaseVersion: process.env.NEXT_PUBLIC_RELEASE_COMMIT,
+  uiFlag: UI_FLAG_KEY,
+  uiCookie: `${UI_COOKIE}=${UI_UPLIFT}`,
 });
 
 // Runs in the head before hydration, so early browser errors can be observed.
@@ -39,6 +42,19 @@ export const flaggrAnalyticsBootstrap = `(() => {
       });
       if (emptyFragments >= 1) return;
     }
+    // Which look this page is drawn in (the UI uplift flag), so every page
+    // view, vital and error is attributed to it. The collector reads
+    // window.__FLAGGR_FLAGS__ before its first event; documents never pass
+    // through its fetch hook, so the X-Flaggr-Flags header cannot carry this.
+    // Read from the cookie the middleware sets, which also holds for documents
+    // served from Cloudflare's cache. A boolean only; no user data.
+    try {
+      var uiCookie = config.uiCookie;
+      var uplift = ("; " + String(document.cookie || "") + ";").indexOf("; " + uiCookie + ";") !== -1;
+      var flags = window.__FLAGGR_FLAGS__ && typeof window.__FLAGGR_FLAGS__ === "object" ? window.__FLAGGR_FLAGS__ : {};
+      flags[config.uiFlag] = uplift;
+      window.__FLAGGR_FLAGS__ = flags;
+    } catch (_) {}
     var script = document.createElement("script");
     script.id = "flaggr-analytics";
     script.async = true;

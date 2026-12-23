@@ -96,7 +96,7 @@ export function SectorPerformanceWidget({ config }: WidgetProps) {
                 style={{ backgroundColor: bgColor }}
               >
                 <p className="text-xs font-medium">{sector.sector}</p>
-                <p className={`text-sm font-bold mt-1 ${isPositive ? 'text-green-700' : 'text-red-700'}`}>
+                <p className={`text-sm font-bold mt-1 ${isPositive ? 'text-green-700 uplift:text-gain' : 'text-red-700 uplift:text-loss'}`}>
                   {formatPercent(sector.performance)}
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">

@@ -16,7 +16,6 @@ const clientMock = {
   getStockNews: jest.fn(),
   getEditorialTake: jest.fn(),
   listEditorialTakes: jest.fn(),
-  getRelatedNews: jest.fn(),
 };
 
 jest.mock("@connectrpc/connect-web", () => ({
@@ -44,7 +43,6 @@ describe("news server actions", () => {
     clientMock.getStockNews.mockResolvedValue({ articles: [] });
     clientMock.getEditorialTake.mockResolvedValue({});
     clientMock.listEditorialTakes.mockResolvedValue({ takes: [] });
-    clientMock.getRelatedNews.mockResolvedValue({ articles: [] });
   });
 
   afterEach(() => {
@@ -83,24 +81,6 @@ describe("news server actions", () => {
       limit: 24,
       offset: 0,
       stockCode: "",
-    });
-  });
-
-  it("uses the direct server endpoint for related news", async () => {
-    const { getRelatedNews } = await import("../getRelatedNews");
-
-    await getRelatedNews("BHP", 6, "");
-
-    expect(createConnectTransportMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        baseUrl: "https://shorts-prod.run.app",
-        fetch: expect.any(Function),
-      }),
-    );
-    expect(clientMock.getRelatedNews).toHaveBeenCalledWith({
-      stockCode: "BHP",
-      limit: 6,
-      articleId: "",
     });
   });
 });

@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import * as SheetPrimitive from "@radix-ui/react-dialog";
-import { Cross2Icon } from "@radix-ui/react-icons";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "~/@/lib/utils";
+import { CloseGlyph } from "~/@/components/ui/close-glyph";
 
 const Sheet = SheetPrimitive.Root;
 
@@ -21,7 +21,7 @@ const SheetOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SheetPrimitive.Overlay
     className={cn(
-      "fixed inset-0 z-50 bg-black/80  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-50 bg-[var(--overlay-scrim,theme(colors.black/80%))] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className
     )}
     {...props}
@@ -30,8 +30,11 @@ const SheetOverlay = React.forwardRef<
 ));
 SheetOverlay.displayName = SheetPrimitive.Overlay.displayName;
 
+// The uplift (`<html data-ui="uplift">`) is CSS only: see dialog.tsx and
+// src/styles/uplift/surfaces.css. Classic values of every component variable
+// are main's.
 const sheetVariants = cva(
-  "fixed z-50 gap-4 bg-background p-6 shadow-lg transition ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:duration-500",
+  "sf-overlay fixed z-50 gap-4 bg-[hsl(var(--overlay-bg,var(--background)))] p-6 shadow-lg uplift:shadow-pop transition ease-in-out uplift:ease-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:duration-500",
   {
     variants: {
       side: {
@@ -68,8 +71,8 @@ const SheetContent = React.forwardRef<
       {/* -m-2 p-2 grows the 16px glyph to a 32px tap target without moving
           it: the padding adds 8px on every side and the negative margin
           takes the same 8px back out of the right/top offset. */}
-      <SheetPrimitive.Close className="absolute right-4 top-4 -m-2 p-2 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-secondary">
-        <Cross2Icon className="h-4 w-4" />
+      <SheetPrimitive.Close className="absolute right-4 top-4 -m-2 p-2 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-secondary uplift:rounded-md uplift:opacity-100 uplift:transition-colors uplift:duration-fast uplift:ease-out uplift:text-muted-foreground uplift:hover:text-foreground uplift:data-[state=open]:bg-transparent uplift:data-[state=open]:hover:bg-accent uplift:focus:ring-0 uplift:focus:ring-offset-0 uplift:focus-visible:ring-2 uplift:focus-visible:ring-offset-2">
+        <CloseGlyph />
         <span className="sr-only">Close</span>
       </SheetPrimitive.Close>
     </SheetPrimitive.Content>
@@ -97,7 +100,7 @@ const SheetFooter = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2",
+      "flex flex-col-reverse gap-[var(--overlay-footer-gap,normal)] sm:flex-row sm:justify-end sm:space-x-2 uplift:sm:space-x-0",
       className
     )}
     {...props}
@@ -111,7 +114,7 @@ const SheetTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SheetPrimitive.Title
     ref={ref}
-    className={cn("text-lg font-semibold text-foreground", className)}
+    className={cn("sf-overlay-title text-lg font-semibold leading-[var(--overlay-title-leading,1.75rem)] text-foreground", className)}
     {...props}
   />
 ));

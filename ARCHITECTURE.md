@@ -572,9 +572,7 @@ web/src/
 │   └── types/               # TypeScript types
 │
 ├── server/                   # Server-only code
-│   ├── apiClient.ts         # Authenticated API client
-│   ├── auth.ts              # NextAuth configuration
-│   └── getGoogleIdToken.ts
+│   └── auth.ts              # NextAuth configuration
 │
 └── gen/                      # Generated protobuf types
     ├── shorts/v1alpha1/

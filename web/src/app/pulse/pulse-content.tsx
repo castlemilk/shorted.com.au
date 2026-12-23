@@ -212,7 +212,7 @@ export function PulseContent({
                 <Card>
                   <CardHeader className="pb-2">
                     <CardTitle className="flex items-center gap-2 text-base">
-                      <ArrowUpRight className="h-4 w-4 text-red-500" aria-hidden />
+                      <ArrowUpRight className="h-4 w-4 text-red-500 uplift:text-loss" aria-hidden />
                       Shorts Building
                     </CardTitle>
                     <CardDescription className="text-xs">
@@ -237,7 +237,7 @@ export function PulseContent({
                         </Link>
                         <div className="flex items-center gap-2 shrink-0">
                           <div className="text-right font-mono tabular-nums text-xs">
-                            <div className="font-semibold text-red-600 dark:text-red-400">
+                            <div className="font-semibold text-red-600 dark:text-red-400 uplift:text-loss">
                               +{m.change.toFixed(2)} pp
                             </div>
                             <div className="text-muted-foreground">
@@ -263,7 +263,7 @@ export function PulseContent({
                   <CardHeader className="pb-2">
                     <CardTitle className="flex items-center gap-2 text-base">
                       <ArrowDownRight
-                        className="h-4 w-4 text-emerald-500"
+                        className="h-4 w-4 text-emerald-500 uplift:text-gain"
                         aria-hidden
                       />
                       Shorts Covering
@@ -290,7 +290,7 @@ export function PulseContent({
                         </Link>
                         <div className="flex items-center gap-2 shrink-0">
                           <div className="text-right font-mono tabular-nums text-xs">
-                            <div className="font-semibold text-emerald-600 dark:text-emerald-400">
+                            <div className="font-semibold text-emerald-600 dark:text-emerald-400 uplift:text-gain">
                               {m.change.toFixed(2)} pp
                             </div>
                             <div className="text-muted-foreground">
@@ -315,7 +315,7 @@ export function PulseContent({
                 <Card>
                   <CardHeader className="pb-2">
                     <CardTitle className="flex items-center gap-2 text-base">
-                      <Activity className="h-4 w-4 text-amber-500" aria-hidden />
+                      <Activity className="h-4 w-4 text-amber-500 uplift:text-warn" aria-hidden />
                       Most Volatile Positioning
                     </CardTitle>
                     <CardDescription className="text-xs">
@@ -373,7 +373,7 @@ export function PulseContent({
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <CardTitle className="flex items-center gap-2 text-base">
-                        <Flame className="h-4 w-4 text-orange-500" aria-hidden />
+                        <Flame className="h-4 w-4 text-orange-500 uplift:text-primary" aria-hidden />
                         Crowded Trades &amp; Squeeze Watch
                       </CardTitle>
                       <CardDescription className="text-xs">
@@ -422,9 +422,9 @@ export function PulseContent({
                               className={cn(
                                 "px-3 py-2 text-right font-mono tabular-nums",
                                 row.shortPctChange4w > 0
-                                  ? "text-red-600 dark:text-red-400"
+                                  ? "text-red-600 dark:text-red-400 uplift:text-loss"
                                   : row.shortPctChange4w < 0
-                                    ? "text-emerald-600 dark:text-emerald-400"
+                                    ? "text-emerald-600 dark:text-emerald-400 uplift:text-gain"
                                     : "text-muted-foreground",
                               )}
                             >
@@ -572,8 +572,8 @@ export function PulseContent({
                               className={cn(
                                 "font-mono font-semibold tabular-nums",
                                 move.changePct >= 0
-                                  ? "text-emerald-600 dark:text-emerald-400"
-                                  : "text-red-600 dark:text-red-400",
+                                  ? "text-emerald-600 dark:text-emerald-400 uplift:text-gain"
+                                  : "text-red-600 dark:text-red-400 uplift:text-loss",
                               )}
                             >
                               {move.changePct >= 0 ? "+" : ""}

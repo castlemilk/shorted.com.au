@@ -157,7 +157,7 @@ export default async function CouncilPage({ params }: PageProps) {
             <p className="mt-2 text-xs text-muted-foreground">Council series run to {fmtMonth(s.dataThrough)}.</p>
           ) : null}
           {note ? (
-            <p className="mt-4 max-w-3xl rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-muted-foreground" role="note">
+            <p className="mt-4 max-w-3xl rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-muted-foreground uplift:border-warn/30 uplift:bg-warn/5" role="note">
               {note}
             </p>
           ) : null}

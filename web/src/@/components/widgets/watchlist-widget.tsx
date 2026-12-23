@@ -10,7 +10,7 @@ import { Input } from "~/@/components/ui/input";
 import { ScrollArea } from "~/@/components/ui/scroll-area";
 import { TrendingUp, TrendingDown, Plus, X, ChartColumn } from "lucide-react";
 import Link from "next/link";
-import { Sparkline, type SparklineData } from "~/@/components/ui/sparkline";
+import { PriceSparkline, type PriceSparklineData } from "~/@/components/ui/price-sparkline";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "~/@/components/ui/tooltip";
 import { useWatchlistData } from "~/@/hooks/use-stock-queries";
@@ -32,7 +32,7 @@ export function WatchlistWidget({ config, onSettingsChange, sizeVariant = "stand
   const [searchQuery, setSearchQuery] = useState("");
   const [showAddStock, setShowAddStock] = useState(false);
   const [hoveredStock, setHoveredStock] = useState<string | null>(null);
-  const [hoveredData, setHoveredData] = useState<SparklineData | null>(null);
+  const [hoveredData, setHoveredData] = useState<PriceSparklineData | null>(null);
   const [timeInterval, setTimeInterval] = useState<WatchlistSettings["timeInterval"]>("1m");
   const { ref, hasBeenVisible } = useWidgetVisibility();
 
@@ -88,9 +88,9 @@ export function WatchlistWidget({ config, onSettingsChange, sizeVariant = "stand
 
   // Format short percentage with color coding
   const getShortIntensity = (percentage: number): string => {
-    if (percentage >= 15) return "text-red-600 font-semibold";
-    if (percentage >= 10) return "text-orange-500 font-medium";
-    if (percentage >= 5) return "text-yellow-600";
+    if (percentage >= 15) return "text-red-600 font-semibold uplift:text-loss";
+    if (percentage >= 10) return "text-orange-500 font-medium uplift:text-warn";
+    if (percentage >= 5) return "text-yellow-600 uplift:text-foreground";
     return "text-muted-foreground";
   };
 
@@ -225,7 +225,7 @@ export function WatchlistWidget({ config, onSettingsChange, sizeVariant = "stand
                 const shortData = shortPositions.get(symbol);
 
                 const historicalPrices = historicalData.get(symbol) ?? [];
-                const sparklineData: SparklineData[] = historicalPrices.map(d => ({
+                const sparklineData: PriceSparklineData[] = historicalPrices.map(d => ({
                   date: new Date(d.date),
                   value: d.close,
                 }));
@@ -316,7 +316,7 @@ export function WatchlistWidget({ config, onSettingsChange, sizeVariant = "stand
                           {/* Sparkline */}
                           {sparklineData.length > 0 && quote && (
                             <div className="flex items-center">
-                              <Sparkline
+                              <PriceSparkline
                                 data={sparklineData}
                                 width={100}
                                 height={40}

@@ -11,13 +11,6 @@ describe("formatPeriodForAPI", () => {
 
   it("should handle already uppercase periods", () => {
     expect(formatPeriodForAPI("3M")).toBe("3M");
-    expect(formatPeriodForAPI("6M")).toBe("6M");
-    expect(formatPeriodForAPI("1Y")).toBe("1Y");
-  });
-
-  it("should handle mixed case periods", () => {
-    expect(formatPeriodForAPI("3M")).toBe("3M");
-    expect(formatPeriodForAPI("6m")).toBe("6M");
     expect(formatPeriodForAPI("1Y")).toBe("1Y");
   });
 

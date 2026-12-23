@@ -38,8 +38,8 @@ interface TopStocksTableProps {
 }
 
 function bandDotClass(shortPct: number): string | null {
-  if (shortPct >= 10) return "bg-red-500";
-  if (shortPct >= 5) return "bg-amber-500";
+  if (shortPct >= 10) return "bg-red-500 uplift:bg-loss";
+  if (shortPct >= 5) return "bg-amber-500 uplift:bg-warn";
   return null;
 }
 
@@ -133,7 +133,7 @@ export function TopStocksTable({
                       {stock.code}
                     </span>
                     {stock.isNewEntrant && (
-                      <span className="rounded border border-amber-500/40 px-1 text-[9px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                      <span className="rounded border border-amber-500/40 px-1 text-[9px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400 uplift:border-primary/40 uplift:text-primary">
                         New
                       </span>
                     )}
@@ -176,8 +176,8 @@ export function TopStocksTable({
                 <div
                   className={cn(
                     "hidden text-right text-sm font-medium tabular-nums md:block",
-                    stock.wowChange > 0 && "text-red-500",
-                    stock.wowChange < 0 && "text-green-600",
+                    stock.wowChange > 0 && "text-red-500 uplift:text-loss",
+                    stock.wowChange < 0 && "text-green-600 uplift:text-gain",
                     stock.wowChange === 0 && "text-muted-foreground",
                   )}
                 >

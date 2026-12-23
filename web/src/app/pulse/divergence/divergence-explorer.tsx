@@ -49,11 +49,11 @@ const FILTER_OPTIONS: ReadonlyArray<{
 function signalBadgeClass(signal: DivergenceSignalKind): string {
   switch (signal) {
     case "squeeze_fuel":
-      return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+      return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 uplift:border-gain/40 uplift:bg-gain/10 uplift:text-gain";
     case "bullish_divergence":
       return "border-primary/50 bg-primary/10 text-foreground";
     case "bearish_alignment":
-      return "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300";
+      return "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 uplift:border-loss/40 uplift:bg-loss/10 uplift:text-loss";
   }
 }
 
@@ -139,7 +139,7 @@ export function DivergenceExplorer({ summary }: { summary: DivergenceSummary }) 
           <dt className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
             Shorts covering + buying
           </dt>
-          <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+          <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-400 uplift:text-gain">
             {summary.counts.squeezeFuel}
           </dd>
           <p className="mt-0.5 text-xs text-muted-foreground">
@@ -150,7 +150,7 @@ export function DivergenceExplorer({ summary }: { summary: DivergenceSummary }) 
           <dt className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
             Shorts + holders exiting
           </dt>
-          <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums text-rose-700 dark:text-rose-400">
+          <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums text-rose-700 dark:text-rose-400 uplift:text-loss">
             {summary.counts.bearishAlignment}
           </dd>
           <p className="mt-0.5 text-xs text-muted-foreground">
@@ -296,9 +296,9 @@ function DivergenceTableRow({ row }: { row: DivergenceRow }) {
     row.shortChangePp === null
       ? "text-muted-foreground"
       : row.shortChangePp > 0.05
-        ? "text-rose-700 dark:text-rose-400"
+        ? "text-rose-700 dark:text-rose-400 uplift:text-loss"
         : row.shortChangePp < -0.05
-          ? "text-emerald-700 dark:text-emerald-400"
+          ? "text-emerald-700 dark:text-emerald-400 uplift:text-gain"
           : "text-muted-foreground";
 
   return (
@@ -386,7 +386,7 @@ function DivergenceTableRow({ row }: { row: DivergenceRow }) {
         {row.directorActivity ? (
           <div>
             {row.directorActivity.buyCount90d > 0 ? (
-              <span className="text-emerald-700 dark:text-emerald-400">
+              <span className="text-emerald-700 dark:text-emerald-400 uplift:text-gain">
                 {row.directorActivity.buyCount90d} buy
                 {row.directorActivity.buyCount90d > 1 ? "s" : ""}
               </span>
@@ -396,7 +396,7 @@ function DivergenceTableRow({ row }: { row: DivergenceRow }) {
               <span className="text-muted-foreground"> / </span>
             ) : null}
             {row.directorActivity.sellCount90d > 0 ? (
-              <span className="text-rose-700 dark:text-rose-400">
+              <span className="text-rose-700 dark:text-rose-400 uplift:text-loss">
                 {row.directorActivity.sellCount90d} sell
                 {row.directorActivity.sellCount90d > 1 ? "s" : ""}
               </span>

@@ -266,11 +266,11 @@ export function SqueezeRadarExplorer({
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono tabular-nums">
                       {row.insiderBuys90d > 0 ? (
-                        <span className="text-emerald-600 dark:text-emerald-400">
+                        <span className="text-emerald-600 dark:text-emerald-400 uplift:text-gain uplift-dark:text-gain">
                           +{row.insiderBuys90d} buy{row.insiderBuys90d === 1 ? "" : "s"}
                         </span>
                       ) : row.insiderSells90d > 0 ? (
-                        <span className="text-rose-600 dark:text-rose-400">
+                        <span className="text-rose-600 dark:text-rose-400 uplift:text-loss uplift-dark:text-loss">
                           -{row.insiderSells90d} sell{row.insiderSells90d === 1 ? "" : "s"}
                         </span>
                       ) : (

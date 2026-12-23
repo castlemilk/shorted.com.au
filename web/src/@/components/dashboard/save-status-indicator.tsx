@@ -48,8 +48,8 @@ export function SaveStatusIndicator({
         return (
           <div className="flex items-center gap-1.5 text-muted-foreground">
             <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-yellow-500" />
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-400 opacity-75 uplift:bg-warn" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-yellow-500 uplift:bg-warn" />
             </span>
             <span className="text-xs">Unsaved</span>
           </div>
@@ -65,7 +65,7 @@ export function SaveStatusIndicator({
 
       case "saved":
         return (
-          <div className="flex items-center gap-1.5 text-lime-700 dark:text-lime-300">
+          <div className="flex items-center gap-1.5 text-lime-700 dark:text-lime-300 uplift:text-gain">
             <Check className="h-3 w-3" />
             <span className="text-xs">Saved</span>
           </div>
@@ -91,7 +91,7 @@ export function SaveStatusIndicator({
 
       case "offline":
         return (
-          <div className="flex items-center gap-1.5 text-orange-500">
+          <div className="flex items-center gap-1.5 text-orange-500 uplift:text-warn">
             <CloudOff className="h-3 w-3" />
             <span className="text-xs">Offline</span>
           </div>
@@ -101,7 +101,7 @@ export function SaveStatusIndicator({
       default:
         if (!isOnline) {
           return (
-            <div className="flex items-center gap-1.5 text-orange-500">
+            <div className="flex items-center gap-1.5 text-orange-500 uplift:text-warn">
               <CloudOff className="h-3 w-3" />
               <span className="text-xs">Offline</span>
             </div>

@@ -57,7 +57,7 @@ function StatusBadge({ status }: { status: StockObservation["status"] }) {
       return (
         <Badge
           variant="secondary"
-          className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400"
+          className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400 uplift:bg-gain/10 uplift:text-gain"
         >
           new
         </Badge>
@@ -66,7 +66,7 @@ function StatusBadge({ status }: { status: StockObservation["status"] }) {
       return (
         <Badge
           variant="secondary"
-          className="bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400"
+          className="bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400 uplift:bg-warn/10 uplift:text-warn"
         >
           changed
         </Badge>
@@ -75,7 +75,7 @@ function StatusBadge({ status }: { status: StockObservation["status"] }) {
       return (
         <Badge
           variant="secondary"
-          className="bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400"
+          className="bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400 uplift:bg-warn/15 uplift:text-warn"
         >
           missing from file
         </Badge>
@@ -234,7 +234,7 @@ export function SyncValidationPanel() {
             aria-label="Stock codes to validate"
             disabled={busy}
           />
-          {inputError && <span className="text-[11px] text-red-600">{inputError}</span>}
+          {inputError && <span className="text-[11px] text-red-600 uplift:text-destructive">{inputError}</span>}
         </div>
         <div className="flex items-center gap-1.5">
           <Input
@@ -273,8 +273,8 @@ export function SyncValidationPanel() {
       )}
 
       {phase.kind === "failed" && (
-        <div className="space-y-2 rounded border border-red-300/60 bg-red-50/60 p-3 dark:border-red-900/50 dark:bg-red-950/20">
-          <div className="flex items-start gap-2 text-xs text-red-700 dark:text-red-400">
+        <div className="space-y-2 rounded border border-red-300/60 bg-red-50/60 p-3 dark:border-red-900/50 dark:bg-red-950/20 uplift:border-destructive/30 uplift:bg-destructive/10">
+          <div className="flex items-start gap-2 text-xs text-red-700 dark:text-red-400 uplift:text-destructive">
             <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>{phase.message}</span>
           </div>
@@ -338,7 +338,7 @@ function ValidationReportView({
       )}
 
       {windowEmpty && (
-        <div className="flex items-start gap-2 rounded border border-red-300/60 bg-red-50/60 p-2 text-[11px] text-red-700 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-400">
+        <div className="flex items-start gap-2 rounded border border-red-300/60 bg-red-50/60 p-2 text-[11px] text-red-700 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-400 uplift:border-destructive/30 uplift:bg-destructive/10 uplift:text-destructive">
           <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
             {win?.problem ??
@@ -349,7 +349,7 @@ function ValidationReportView({
       )}
 
       {allUnchanged && (
-        <div className="flex items-start gap-2 rounded border border-emerald-300/60 bg-emerald-50/60 p-2 text-[11px] text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-400">
+        <div className="flex items-start gap-2 rounded border border-emerald-300/60 bg-emerald-50/60 p-2 text-[11px] text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-400 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
             Every row matches: the ASIC files and the database agree on all{" "}
@@ -384,14 +384,14 @@ function ValidationReportView({
       </div>
 
       {summary.files_failed && summary.files_failed.length > 0 && (
-        <div className="rounded border border-amber-300/60 bg-amber-50/60 p-2 text-[11px] text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-400">
+        <div className="rounded border border-amber-300/60 bg-amber-50/60 p-2 text-[11px] text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-400 uplift:border-warn/30 uplift:bg-warn/10 uplift:text-warn">
           {summary.files_failed.length} file(s) could not be downloaded or parsed:{" "}
           {summary.files_failed.map((f) => f.file).join(", ")}
         </div>
       )}
 
       {stocks && !windowEmpty && stocks.not_found.length > 0 && (
-        <div className="rounded border border-orange-300/60 bg-orange-50/60 p-2 text-[11px] text-orange-800 dark:border-orange-900/50 dark:bg-orange-950/20 dark:text-orange-400">
+        <div className="rounded border border-orange-300/60 bg-orange-50/60 p-2 text-[11px] text-orange-800 dark:border-orange-900/50 dark:bg-orange-950/20 dark:text-orange-400 uplift:border-warn/30 uplift:bg-warn/10 uplift:text-warn">
           Not present in any parsed file: <span className="font-mono">{stocks.not_found.join(", ")}</span>
           . ASIC omits a stock with no reportable short position, so this is not necessarily an
           error.

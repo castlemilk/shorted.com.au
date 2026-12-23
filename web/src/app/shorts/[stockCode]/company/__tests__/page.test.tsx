@@ -29,6 +29,9 @@ jest.mock("~/app/actions/getStock", () => ({ getStockOrNotFound: (...a: unknown[
 jest.mock("~/app/actions/getRelatedStocks", () => ({ getRelatedStocks: (...a: unknown[]) => mockGetRelatedStocks(...a) }));
 jest.mock("~/app/actions/getEconomy", () => ({ getStateExposureIndex: (...a: unknown[]) => mockGetStateExposureIndex(...a) }));
 jest.mock("~/app/actions/getDirectorTrades", () => ({ getDirectorTrades: (...a: unknown[]) => mockGetDirectorTrades(...a) }));
+// The ownership read holds nothing here, so its section is left out. Unmocked
+// it reached the network and retried with real backoff (3.5 s a render).
+jest.mock("~/app/actions/getOwnership", () => ({ getStockOwnership: () => Promise.resolve(undefined) }));
 jest.mock("~/@/lib/seo/stock-tab-metadata", () => ({ stockTabMetadata: (...a: unknown[]) => mockMetadata(...a) }));
 jest.mock("~/@/components/seo/breadcrumbs", () => ({
   BreadcrumbStructuredData: (props: unknown) => {

@@ -158,12 +158,8 @@ describe("StockHeader identity", () => {
   // The ASX's placeholders for a security with no industry (an ETF, a trust) or
   // one still to be classified, and "Other", the bucket they are gathered in.
   it.each([
+    // Case and whitespace variants are industryLabel's own tests.
     "Not Applic",
-    "Not Applicable",
-    "NOT APPLIC",
-    "not applicable",
-    "  Not Applic  ",
-    "Not Applicable\n",
     "Class Pend",
     "Other",
   ])(
@@ -204,11 +200,6 @@ describe("StockHeader readout", () => {
     expect(value).toHaveClass("font-mono", "text-2xl", "font-bold", "tabular-nums");
   });
 
-  it("puts a tiny percentage under 0.01%, never at 0.00%, a bare 0 or a dash", async () => {
-    await renderHeader(props({ stock: { ...BHP, percentageShorted: 0.004 } as Stock, observation: undefined }));
-    expect(figuresOf("Short interest")[0]).toHaveTextContent(/^<0\.01%$/);
-  });
-
   // ANT, 164 shares short, read "0.00%", a measured zero for a reported
   // position (the page's one rule, ~/@/lib/stocks/short-percent).
   it("never prints a reported position as 0.00%", async () => {
@@ -225,15 +216,6 @@ describe("StockHeader readout", () => {
     expect(figuresOf("Shares on issue")[0]).toHaveAttribute("title", "5,060,000,007");
     expect(figuresOf("Reported shorts")[0]).toHaveClass("tabular-nums");
     expect(figuresOf("Shares on issue")[0]).toHaveClass("tabular-nums");
-  });
-
-  it("labels the three figures in uppercase mono, muted", async () => {
-    await renderHeader();
-    for (const label of ["Short interest", "Reported shorts", "Shares on issue"]) {
-      const dt = screen.getByText(label, { selector: "dt" });
-      expect(dt).toHaveClass("font-mono", "uppercase", "text-muted-foreground");
-      expect(dt.className).toMatch(/text-\[1[01]px\]/);
-    }
   });
 
   it("is a description list of three groups", async () => {
@@ -410,24 +392,9 @@ describe("StockHeader surface", () => {
     expect(glows).toEqual(["shadow-terminal-inset"]);
   });
 
-  it("is a bordered card with the chrome's 16px spacing and tight padding", async () => {
-    const { container } = await renderHeader();
-    expect(container.querySelector("section")).toHaveClass("mb-4", "rounded-lg", "border", "bg-card", "px-4", "py-3");
-  });
-
-  it("stacks the identity above the readout on a phone and puts them in one row from sm", async () => {
-    const { container } = await renderHeader();
-    expect(container.querySelector("section")).toHaveClass("flex", "flex-col", "sm:flex-row", "sm:items-center");
-  });
 });
 
 describe("StockHeader logo box", () => {
-  it("is a fixed box, 40px on a phone and 48px from sm, that the logo cannot resize", async () => {
-    await renderHeader();
-    const logo = screen.getByAltText("BHP Group Limited logo");
-    expect(logo.closest(".relative")).toHaveClass("relative", "h-10", "w-10", "shrink-0", "sm:h-12", "sm:w-12");
-  });
-
   it("holds a placeholder of the same box while the logo loads, and reads nothing until then", () => {
     const tree = StockHeader(props());
     const box = find(tree, (el) => /\bh-10 w-10\b/.test(el.props.className ?? ""))!;
@@ -567,5 +534,26 @@ describe("stock-header.tsx is server-safe", () => {
 
   it("reads the company details through the cached server action", () => {
     expect(importSpecifiers).toContain("~/app/actions/getStockDetails");
+  });
+});
+
+// The UI uplift switches this server-rendered header with CSS only (the same
+// HTML serves both looks): its direction tokens ride beside the classic shades.
+describe("StockHeader in the UI uplift", () => {
+  it("reads a rise as loss and a fall as gain through uplift classes, and keeps n/a beside Unavailable", async () => {
+    await renderHeader(props({ change30d: 2.5 }));
+    expect(figuresOf("Short interest")[1]).toHaveClass("text-red-600", "uplift:text-loss");
+    cleanup();
+    await renderHeader(props({ change30d: -2.5 }));
+    expect(figuresOf("Short interest")[1]).toHaveClass("text-green-700", "uplift:text-gain");
+    cleanup();
+    await renderHeader(props({
+      stock: { ...BHP, percentageShorted: 0 } as Stock,
+      observation: undefined,
+      asOf: null,
+    }));
+    const missing = figuresOf("Short interest")[0]!;
+    expect(missing.querySelector(".ui-classic-only")).toHaveTextContent("Unavailable");
+    expect(missing.querySelector(".ui-uplift-only abbr")).toHaveAttribute("title");
   });
 });

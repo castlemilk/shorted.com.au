@@ -86,10 +86,10 @@ export function CompanyInfoWithRetry({ stockCode, initialData }: CompanyInfoClie
 
 function CompanyInfoError({ onRetry, stockCode }: { onRetry: () => void; stockCode: string }) {
   return (
-    <Card className="sm:col-span-4 border-amber-200 dark:border-amber-800">
+    <Card className="sm:col-span-4 border-amber-200 dark:border-amber-800 uplift:border-warn/40">
       <CardHeader className="pb-3">
         <CardTitle className="text-lg flex items-center gap-2">
-          <CircleAlert className="h-5 w-5 text-amber-500" />
+          <CircleAlert className="h-5 w-5 text-amber-500 uplift:text-warn" />
           Company details
         </CardTitle>
         <Separator />
@@ -101,7 +101,7 @@ function CompanyInfoError({ onRetry, stockCode }: { onRetry: () => void; stockCo
             variant="outline"
             size="sm"
             onClick={onRetry}
-            className="border-amber-300 hover:bg-amber-50 dark:border-amber-700 dark:hover:bg-amber-950"
+            className="border-amber-300 hover:bg-amber-50 dark:border-amber-700 dark:hover:bg-amber-950 uplift:border-warn/40 uplift:hover:bg-warn/10"
           >
             <RefreshCw className="mr-2 h-4 w-4" />
             Retry

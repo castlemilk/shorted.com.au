@@ -86,9 +86,9 @@ export function ScreenerWidget({
                   className={cn(
                     "py-1.5 px-2 text-right font-mono",
                     stock.shortPctChange4w > 0
-                      ? "text-red-500"
+                      ? "text-red-500 uplift:text-loss"
                       : stock.shortPctChange4w < 0
-                        ? "text-green-500"
+                        ? "text-green-500 uplift:text-gain"
                         : "",
                   )}
                 >

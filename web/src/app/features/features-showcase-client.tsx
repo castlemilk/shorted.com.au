@@ -113,15 +113,15 @@ function buildSegmentedAreaPath(
 const SHOWCASE_LOOKS = STYLE_LOOKS.slice(0, 5);
 
 function correlationTone(v: number): string {
-  if (v >= 0.85) return "bg-amber-500/35 text-amber-950 dark:text-amber-100 border-amber-500/45";
-  if (v >= 0.65) return "bg-amber-500/20 text-amber-950 dark:text-amber-200 border-amber-500/30";
-  if (v >= 0.45) return "bg-amber-500/10 text-foreground border-border/80";
+  if (v >= 0.85) return "bg-amber-500/35 text-amber-950 dark:text-amber-100 border-amber-500/45 uplift:bg-primary/35 uplift:text-foreground uplift:border-primary/45";
+  if (v >= 0.65) return "bg-amber-500/20 text-amber-950 dark:text-amber-200 border-amber-500/30 uplift:bg-primary/20 uplift:text-foreground uplift:border-primary/30";
+  if (v >= 0.45) return "bg-amber-500/10 text-foreground border-border/80 uplift:bg-primary/10";
   return "bg-muted/40 text-muted-foreground border-border/60";
 }
 
 function treemapTone(shortPct: number): string {
-  if (shortPct >= 9) return "bg-amber-500/20 border-amber-500/45 hover:border-amber-400";
-  if (shortPct >= 6) return "bg-amber-500/12 border-amber-500/30 hover:border-amber-400/80";
+  if (shortPct >= 9) return "bg-amber-500/20 border-amber-500/45 hover:border-amber-400 uplift:bg-primary/20 uplift:border-primary/45 uplift:hover:border-primary";
+  if (shortPct >= 6) return "bg-amber-500/12 border-amber-500/30 hover:border-amber-400/80 uplift:bg-primary/[0.12] uplift:border-primary/30 uplift:hover:border-primary/80";
   if (shortPct >= 4) return "bg-card border-border hover:border-primary/40";
   return "bg-muted/25 border-border/70 hover:border-primary/30";
 }
@@ -339,7 +339,7 @@ export function FeaturesShowcaseClient() {
             </span>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/80 px-2.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 uplift:bg-gain" />
             {SHOWCASE_SNAPSHOT_LABEL}
           </span>
         </div>
@@ -868,7 +868,7 @@ export function FeaturesShowcaseClient() {
                     <div
                       className={cn(
                         "text-[10px] inline-flex items-center gap-0.5",
-                        row.change30d >= 0 ? "text-red-400" : "text-emerald-400",
+                        row.change30d >= 0 ? "text-red-400 uplift:text-loss" : "text-emerald-400 uplift:text-gain",
                       )}
                     >
                       {row.change30d >= 0 ? (
@@ -980,7 +980,7 @@ export function FeaturesShowcaseClient() {
                       {item.filingType}
                     </span>
                   </div>
-                  <span className="font-mono text-[11px] tabular-nums text-amber-400">
+                  <span className="font-mono text-[11px] tabular-nums text-amber-400 uplift:text-primary">
                     {item.shortPct.toFixed(1)}% short
                   </span>
                 </div>
@@ -1159,7 +1159,7 @@ export function FeaturesShowcaseClient() {
                     {sec.name}
                   </div>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-mono tabular-nums mt-2">
-                    <span className="text-xs font-bold text-amber-400">
+                    <span className="text-xs font-bold text-amber-400 uplift:text-primary">
                       {sec.avgShortPct.toFixed(1)}%
                     </span>
                     <span className="text-[10px] text-muted-foreground whitespace-nowrap">
@@ -1260,15 +1260,15 @@ export function FeaturesShowcaseClient() {
           <div className="space-y-1.5 font-mono text-[11px]">
             <div className="flex items-center justify-between rounded border border-border/70 bg-background/60 px-2.5 py-1.5">
               <span className="text-foreground">PLS · Short % drops &gt; 1.5pp</span>
-              <span className="text-emerald-400">Daily</span>
+              <span className="text-emerald-400 uplift:text-gain">Daily</span>
             </div>
             <div className="flex items-center justify-between rounded border border-border/70 bg-background/60 px-2.5 py-1.5">
               <span className="text-foreground">BOE · Short % exceeds 20%</span>
-              <span className="text-amber-400">Active</span>
+              <span className="text-amber-400 uplift:text-primary">Active</span>
             </div>
             <div className="flex items-center justify-between rounded border border-border/70 bg-background/60 px-2.5 py-1.5">
               <span className="text-foreground">Materials · Enters Top 10</span>
-              <span className="text-sky-400">MCP / Email</span>
+              <span className="text-sky-400 uplift:text-info">MCP / Email</span>
             </div>
           </div>
 

@@ -303,7 +303,7 @@ export default async function IndustryIndexPage() {
                     </div>
                     {industry.topStock && (
                       <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <TrendingDown className="h-3 w-3 text-red-500" />
+                        <TrendingDown className="h-3 w-3 text-red-500 uplift:text-loss" />
                         <span>
                           {industry.topStock.code}:{" "}
                           {industry.topStock.shortPercent.toFixed(2)}%

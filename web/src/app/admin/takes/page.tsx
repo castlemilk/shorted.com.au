@@ -14,7 +14,7 @@ function statusBadge(take: {
 }): { label: string; className: string } {
   const hasPub = !!take.publishedAt;
   const hasTweet = !!take.tweetPublishedAt;
-  if (hasTweet) return { label: "Tweeted", className: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30" };
+  if (hasTweet) return { label: "Tweeted", className: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain" };
   if (hasPub) return { label: "Published", className: "bg-primary/10 text-primary border-primary/30" };
   return { label: "Draft", className: "bg-muted text-muted-foreground border-border" };
 }

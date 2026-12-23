@@ -102,7 +102,7 @@ export function TopShortsWidget({ config, sizeVariant = "standard" }: WidgetProp
                   <div className="text-lg font-bold">{percentageShorted.toFixed(1)}%</div>
                   <div className={cn(
                     "flex items-center gap-0.5 text-xs",
-                    isUp ? "text-red-500" : "text-green-500"
+                    isUp ? "text-red-500 uplift:text-loss" : "text-green-500 uplift:text-gain"
                   )}>
                     {isUp ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
                     {change >= 0 ? "+" : ""}{change.toFixed(2)}%

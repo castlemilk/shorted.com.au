@@ -103,6 +103,12 @@ components:
     typography: "{typography.label}"
 ---
 
+> **Two looks while the UI uplift is flagged.** This file describes today's site
+> (classic), which is what every visitor sees with the `web-ui-uplift` flag off.
+> The flagged uplift's design system (tokens, faces, the six ways to style
+> something uplift-only, the strip check) lives in
+> [`docs/feature/ui-uplift/design.md`](docs/feature/ui-uplift/design.md).
+
 # Design System: Shorted
 
 ## 1. Overview

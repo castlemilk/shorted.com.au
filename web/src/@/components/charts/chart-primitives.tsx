@@ -125,8 +125,11 @@ export const Axes = React.memo(function Axes({
   // "Apr 05Apr 12Apr 19…". Thin the generated ticks so neighbouring labels
   // keep at least `minGap` px — at desktop widths nothing is dropped.
   const xTickValues = timeTickValues(xScale, innerW, { compact, labelChars: timeLabelChars });
+  // In the UI uplift tick labels are set mono and tabular whatever the page's
+  // body face is: the axis margin and the time-tick thinning budget about 0.6em
+  // a character.
   return (
-    <g pointerEvents="none">
+    <g pointerEvents="none" className="uplift:font-mono uplift:tabular-nums">
       <AxisBottom
         top={innerH}
         scale={xScale}

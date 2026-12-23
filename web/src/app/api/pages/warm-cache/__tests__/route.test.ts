@@ -40,6 +40,12 @@ describe("homepage page warmer", () => {
         const response = await POST(request(headers));
         return { ok: response.ok, json: async () => { events.push("invalidate response"); return response.json(); } };
       }
+      if (url === "https://preview.vercel.app/" && headers.get("cookie")?.includes("shorted-ui-preview=uplift")) {
+        events.push("uplift request");
+        expect(headers.has("authorization")).toBe(false);
+        expect(headers.get("accept")).toBe("text/html");
+        return { ok: true, text: async () => { events.push("uplift read"); return "<main>Ready</main>"; } };
+      }
       events.push("homepage request");
       expect(url).toBe("https://preview.vercel.app/");
       expect(headers.has("authorization")).toBe(false);
@@ -50,10 +56,26 @@ describe("homepage page warmer", () => {
 
     const response = await GET(request(new Headers({ Authorization: "Bearer cron-test" })));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ success: true, warmed: "/" });
-    expect(invalidate.mock.calls).toEqual([["/", "page"]]);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(events).toEqual(["invalidate request", "invalidate response", "homepage request", "homepage read"]);
+    expect(await response.json()).toEqual({ success: true, warmed: "/", uplift: "warmed" });
+    expect(invalidate.mock.calls).toEqual([["/", "page"], ["/uplift/home", "page"]]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(events).toEqual([
+      "invalidate request",
+      "invalidate response",
+      "homepage request",
+      "homepage read",
+      "uplift request",
+      "uplift read",
+    ]);
+  });
+
+  it("reports a failed uplift fetch without failing the homepage warm", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ invalidated: true }) });
+    fetchMock.mockResolvedValueOnce({ ok: true, text: async () => "<main>Ready</main>" });
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 404 });
+    const response = await GET(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true, warmed: "/", uplift: "failed" });
   });
 
   it("does not invalidate or fetch anything without authorization", async () => {

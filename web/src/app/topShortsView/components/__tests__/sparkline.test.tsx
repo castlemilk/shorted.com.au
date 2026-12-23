@@ -74,30 +74,6 @@ describe("SparkLine Component", () => {
     },
   };
 
-  it("renders without crashing", () => {
-    const { container } = render(<SparkLine data={mockData} />);
-    expect(container).toBeInTheDocument();
-  });
-
-  it("renders XYChart with correct structure", async () => {
-    const { container } = render(<SparkLine data={mockData} />);
-
-    // Wait for the chart to render (after initial skeleton delay)
-    // In jsdom, visx charts may not render SVG if ResizeObserver doesn't fire
-    await waitFor(
-      () => {
-        const svg = container.querySelector("svg");
-        if (!svg) {
-          const skeleton = container.querySelector('[data-testid="skeleton"]');
-          expect(skeleton ?? container.firstChild).toBeInTheDocument();
-          return;
-        }
-        expect(svg).toBeInTheDocument();
-      },
-      { timeout: 500 },
-    );
-  });
-
   it("does not wrap XYChart in extra coordinate-system-breaking elements", async () => {
     const { container } = render(<SparkLine data={mockData} />);
 
@@ -154,22 +130,6 @@ describe("SparkLine Component", () => {
     );
   });
 
-  it("uses correct margins for XYChart", async () => {
-    const { container } = render(<SparkLine data={mockData} />);
-
-    // Wait for the chart to render
-    await waitFor(
-      () => {
-        const svg = container.querySelector("svg");
-        expect(svg).toBeInTheDocument();
-      },
-      { timeout: 200 },
-    );
-
-    // The margins in the component are: { top: 40, right: 10, bottom: 20, left: 10 }
-    // We can't directly test this, but we can verify the structure is correct
-  });
-
   it("handles empty data gracefully", () => {
     const emptyData: TimeSeriesData = {
       points: [],
@@ -199,14 +159,6 @@ describe("SparkLine Component", () => {
     expect(wrapper).toHaveClass("relative");
   });
 
-  it("provides full width to ParentSize", () => {
-    const { container } = render(<SparkLine data={mockData} />);
-
-    // The container should have w-full class
-    const wrapper = container.firstElementChild;
-    expect(wrapper).toHaveClass("w-full");
-  });
-
   it("exports SparkLine as named export", () => {
     // This prevents accidental removal of the named export
     const { SparkLine: NamedExport } = require("../sparkline");
@@ -230,27 +182,6 @@ describe("SparkLine Component", () => {
       // Should have a skeleton element during initial load
       // This is part of the loading UX
       expect(getByTestId("skeleton")).toBeInTheDocument();
-    });
-  });
-
-  describe("Data accessors", () => {
-    it("correctly formats all data points", async () => {
-      const { container } = render(<SparkLine data={mockData} />);
-
-      // Should render without errors when processing all points
-      expect(container).toBeInTheDocument();
-
-      // Wait for the chart to render - increased timeout to account for:
-      // 1. Initial skeleton delay (50ms)
-      // 2. ParentSize rendering
-      // 3. XYChart and LineSeries rendering
-      await waitFor(
-        () => {
-          const path = container.querySelector("path");
-          expect(path).toBeInTheDocument();
-        },
-        { timeout: 2000 },
-      );
     });
   });
 

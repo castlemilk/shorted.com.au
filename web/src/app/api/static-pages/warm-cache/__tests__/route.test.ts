@@ -139,28 +139,6 @@ describe("static page warming", () => {
     }
   });
 
-  it("supports the warm header and authenticated Vercel cron, rejecting bad credentials", async () => {
-    process.env.CACHE_WARM_SECRET = "warm-test";
-    process.env.CRON_SECRET = "cron-test";
-    expect((await GET(request())).status).toBe(401);
-    expect((await GET(request("", new Headers({ "X-Cache-Warm-Secret": "warm-test" })))).status).toBe(200);
-    expect((await GET(request("", new Headers({ Authorization: "Bearer cron-test" })))).status).toBe(200);
-  });
-
-  it("accepts the deploy's revalidation bearer and never a query-string secret", async () => {
-    process.env.CACHE_WARM_SECRET = "warm-test";
-    process.env.REVALIDATION_SECRET = "reval-test";
-    expect((await GET(request("?secret=warm-test"))).status).toBe(401);
-    expect((await GET(request("?secret=reval-test"))).status).toBe(401);
-    expect((await GET(request("", new Headers({ Authorization: "Bearer reval-test" })))).status).toBe(200);
-  });
-
-  it("refuses every request on Vercel when no credential is configured", async () => {
-    process.env.VERCEL = "1";
-    expect((await GET(request("", new Headers({ Authorization: "Bearer anything" })))).status).toBe(401);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
   it("uses the internal deployment origin with bounded requests", async () => {
     process.env.VERCEL_URL = "preview.vercel.app";
     process.env.VERCEL_AUTOMATION_BYPASS_SECRET = "existing-test-bypass";

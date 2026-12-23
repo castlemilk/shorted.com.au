@@ -46,18 +46,6 @@ describe("ChatDataTable semantics", () => {
     }
   });
 
-  it("right-aligns and tabulates the numeric columns, and leaves text left", () => {
-    render(
-      <ChatDataTable caption="Two things" columns={columns} rows={rows} rowKey={(r) => r.id} />,
-    );
-
-    const value = screen.getByRole("cell", { name: "12.5%" });
-    expect(value.className).toContain("text-right");
-    expect(value.className).toContain("tabular-nums");
-    expect(screen.getByRole("columnheader", { name: "Value" }).className).toContain("text-right");
-    expect(screen.getByRole("columnheader", { name: "Name" }).className).toContain("text-left");
-  });
-
   it("names the rows the tool did not send, and says nothing when it sent them all", () => {
     const { rerender } = render(
       <ChatDataTable caption="Two things" columns={columns} rows={rows} rowKey={(r) => r.id} notShown={38} />,

@@ -1020,8 +1020,8 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
                       <span
                         className={
                           quote.change >= 0
-                            ? "text-emerald-500"
-                            : "text-red-500"
+                            ? "text-emerald-500 uplift:text-gain"
+                            : "text-red-500 uplift:text-loss"
                         }
                       >
                         {formatPercent(quote.changePercent)}
@@ -1040,8 +1040,8 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
                       <span
                         className={
                           quote.change >= 0
-                            ? "text-emerald-500"
-                            : "text-red-500"
+                            ? "text-emerald-500 uplift:text-gain"
+                            : "text-red-500 uplift:text-loss"
                         }
                       >
                         {formatPercent(quote.changePercent)}

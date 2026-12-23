@@ -22,7 +22,7 @@ function StatusBadge({ status }: { status: string }) {
       return (
         <Badge
           variant="secondary"
-          className="gap-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400"
+          className="gap-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400 uplift:bg-gain/10 uplift:text-gain"
         >
           <CircleCheck className="h-3 w-3" />
           sent
@@ -118,8 +118,8 @@ export function BroadcastsClient({ initial }: { initial: Broadcast[] }) {
         <div
           className={`rounded-md border px-4 py-2.5 text-sm ${
             msg.ok
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-400"
-              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-400"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-400 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain uplift-dark:text-gain"
+              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-400 uplift:border-destructive/30 uplift:bg-destructive/10 uplift:text-destructive uplift-dark:text-destructive"
           }`}
         >
           {msg.text}
@@ -147,7 +147,7 @@ export function BroadcastsClient({ initial }: { initial: Broadcast[] }) {
                 key={b.id}
                 className={
                   b.status === "failed"
-                    ? "bg-red-50/50 dark:bg-red-950/10"
+                    ? "bg-red-50/50 dark:bg-red-950/10 uplift:bg-destructive/5"
                     : ""
                 }
               >

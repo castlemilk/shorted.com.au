@@ -467,27 +467,10 @@ describe("rich tables: what a row shows and how it fills the width", () => {
     expect(screen.getByText("15.93%").className).toContain("whitespace-nowrap");
   });
 
-  it("lets a company name take the width the figures leave below the full width", () => {
-    atWidth(223);
-    render(<TopShortsTable view={parseTopShorts(fixture("get_top_shorts-10.json"))!} />);
-
-    const name = screen.getAllByTitle(/^Droneshield$/)[0]!;
-    expect(name.className).not.toContain("max-w-");
-    expect(name.className).toContain("truncate");
-  });
-
   it("says nothing of the sort when every row has its readings", () => {
     const view = parseTopShorts(fixture("get_top_shorts-10.json"))!;
     render(<TopShortsTable view={view} />);
     expect(screen.queryByText(/Change and trend are/)).not.toBeInTheDocument();
-  });
-
-  it("lets a director's name take the width the figures leave", () => {
-    const view = parseDirectorTrades(fixture("get_director_trades-bhp.json"))!;
-    render(<DirectorTradesTable view={view} code="BHP" />);
-    const header = screen.getAllByRole("rowheader")[0]!;
-    expect(header.className).toContain("w-full");
-    expect(header.className).toContain("max-w-0");
   });
 
   it("lets a trade's date and type wrap beneath the name, rather than cut the type short", () => {

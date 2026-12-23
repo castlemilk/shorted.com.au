@@ -141,7 +141,7 @@ function MaxShortChip({ report }: { report: ReportListEntry }) {
     <span className="inline-flex items-baseline gap-1 text-xs text-muted-foreground">
       <span
         aria-hidden="true"
-        className="relative top-[-1px] inline-block h-1.5 w-1.5 rounded-full bg-red-500"
+        className="relative top-[-1px] inline-block h-1.5 w-1.5 rounded-full bg-red-500 uplift:bg-loss"
       />
       <span className="font-semibold tabular-nums text-foreground">
         {report.maxShortPct.toFixed(1)}%

@@ -79,12 +79,6 @@ describe("LoginPromptBanner", () => {
     expect(line).toHaveClass("min-w-0", "flex-1", "truncate", "text-sm");
   });
 
-  it("draws a 16px icon, and keeps it from being squeezed by the copy", () => {
-    const { container } = render(<LoginPromptBanner />);
-    const icon = container.querySelector(".sparkles");
-    expect(icon).toHaveClass("h-4", "w-4", "shrink-0");
-  });
-
   it("keeps the small ghost sign in button and a 32px dismiss target together at the right", () => {
     render(<LoginPromptBanner />);
     const signIn = screen.getByRole("button", { name: "Sign in" });

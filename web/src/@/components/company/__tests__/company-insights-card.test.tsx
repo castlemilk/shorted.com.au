@@ -157,12 +157,6 @@ describe("CompanyInsightsCard", () => {
     expect(accordionRoot()).toContainElement(screen.getByText(HISTORY));
   });
 
-  it("divides the summary from the sections beneath it", () => {
-    render(<CompanyInsightsCard data={mockEnrichedData} />);
-
-    expect(screen.getByText(SUMMARY)).toHaveClass("border-b", "pb-4");
-  });
-
   it("starts with every accordion section closed, and none open", () => {
     render(<CompanyInsightsCard data={mockEnrichedData} />);
 

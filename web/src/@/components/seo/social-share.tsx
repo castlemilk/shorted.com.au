@@ -76,7 +76,7 @@ export function SocialShare({ url, title }: SocialShareProps) {
       >
         {copied ? (
           <>
-            <Check className="h-4 w-4 text-lime-700 dark:text-lime-300" />
+            <Check className="h-4 w-4 text-lime-700 dark:text-lime-300 uplift:text-gain" />
             Copied!
           </>
         ) : (

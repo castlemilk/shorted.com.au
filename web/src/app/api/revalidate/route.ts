@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { type NextRequest, NextResponse } from "next/server";
 import { weeklyReportPath } from "~/@/lib/reports/weekly-slug";
+import { upliftPathFor } from "~/@/lib/ui-variant";
 import { invalidateSharedStockQuotes } from "~/@/lib/shared-stock-quotes";
 import {
   deleteCachedByPrefix,
@@ -178,8 +179,13 @@ export async function POST(request: NextRequest) {
     // expired as a layout: one call covers every tab for every code.
     if (path === "/shorts/[stockCode]") revalidatePath(path, "layout");
     else if (path.includes("[")) revalidatePath(path, "page");
-    else if (path === "/") revalidatePath("/", "page");
-    else revalidatePath(path);
+    else if (path === "/") {
+      revalidatePath("/", "page");
+      // The uplift home answers at "/" too (the middleware rewrites to it when
+      // the uplift is on), so whatever expires the home expires its twin.
+      const twin = upliftPathFor("/");
+      if (twin) revalidatePath(twin, "page");
+    } else revalidatePath(path);
   }
   // Why "/" is page-typed. On Vercel, a plain revalidatePath(p) expires every
   // page under p as well as p, whatever the docs say. Measured 2026-11-09:

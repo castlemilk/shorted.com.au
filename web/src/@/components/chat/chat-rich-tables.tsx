@@ -165,8 +165,8 @@ function changeCell(points: Reading[]): ReactNode {
       <span
         className={cn(
           "font-medium",
-          shown > 0 && "text-red-700 dark:text-red-400",
-          shown < 0 && "text-emerald-700 dark:text-emerald-400",
+          shown > 0 && "text-red-700 dark:text-red-400 uplift:text-loss",
+          shown < 0 && "text-emerald-700 dark:text-emerald-400 uplift:text-gain",
           shown === 0 && "text-muted-foreground",
         )}
       >

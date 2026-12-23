@@ -122,13 +122,10 @@ const config = {
       files: [
         "**/*chart*.tsx",
         "**/*Chart*.tsx",
-        "**/areaChart.tsx",
-        "**/brushChart.tsx",
         "**/chart.tsx",
         "**/*widget*.tsx",
         "**/*Widget*.tsx",
         "**/treemap-tooltip.tsx",
-        "**/use-stock-data.ts",
         "**/client-api.ts",
         "**/shorts-calculations.ts",
         "**/treemap/treeMap.tsx",

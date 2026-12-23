@@ -134,7 +134,7 @@ export function preprocessCitationMarkers(source: string): string {
 const REF_PILL_CLASS =
   "relative -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded bg-primary/10 px-0.5 text-[10px] font-semibold text-primary no-underline transition-colors hover:bg-primary/20";
 const REPORT_PILL_CLASS =
-  "relative -top-1 inline-flex h-4 min-w-5 items-center justify-center rounded bg-amber-500/15 px-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300 no-underline transition-colors hover:bg-amber-500/25";
+  "relative -top-1 inline-flex h-4 min-w-5 items-center justify-center rounded bg-amber-500/15 px-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300 no-underline transition-colors hover:bg-amber-500/25 uplift:bg-chart-6/15 uplift:text-chart-6 uplift:hover:bg-chart-6/25";
 
 /**
  * Numbered inline citation pill — links to the matching entry in the
@@ -184,7 +184,7 @@ export function CitationSources({ citations }: { citations: TakeCitation[] }) {
           const isReport = display?.isReport ?? c.type === "report";
           const label = display?.label ?? c.refId;
           const pillClass = isReport
-            ? "h-5 min-w-6 rounded bg-amber-500/15 px-1 text-amber-700 dark:text-amber-300"
+            ? "h-5 min-w-6 rounded bg-amber-500/15 px-1 text-amber-700 dark:text-amber-300 uplift:bg-chart-6/15 uplift:text-chart-6 uplift-dark:text-chart-6"
             : "h-5 min-w-5 rounded bg-primary/10 px-1 text-primary";
           return (
             <li key={c.refId} id={c.refId} className="flex gap-3 scroll-mt-20">
@@ -202,7 +202,7 @@ export function CitationSources({ citations }: { citations: TakeCitation[] }) {
                 </a>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
                   {isReport ? (
-                    <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1 py-px text-[9px] font-medium uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                    <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1 py-px text-[9px] font-medium uppercase tracking-wider text-amber-700 dark:text-amber-300 uplift:border-chart-6/40 uplift:bg-chart-6/10 uplift:text-chart-6">
                       Report
                     </span>
                   ) : null}

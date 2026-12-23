@@ -37,9 +37,20 @@ export async function GET(request: NextRequest) {
       getTopShortsData("1m", 50, 0),
       getTopShortsData("6m", 50, 0),
       getTopShortsData("1y", 50, 0),
+      // The uplift home's two ranking reads (app/actions/home/get-home-model.ts).
+      getTopShortsData("3m", 100, 0),
+      getTopShortsData("1m", 100, 0),
     ]);
 
-    const keys = ["top-shorts-3m", "treemap-3m", "top-shorts-1m", "top-shorts-6m", "top-shorts-1y"];
+    const keys = [
+      "top-shorts-3m",
+      "treemap-3m",
+      "top-shorts-1m",
+      "top-shorts-6m",
+      "top-shorts-1y",
+      "top-shorts-3m-100",
+      "top-shorts-1m-100",
+    ];
     settled.forEach((result, i) => {
       results[keys[i]!] = result.status === "fulfilled"
         ? { success: true }

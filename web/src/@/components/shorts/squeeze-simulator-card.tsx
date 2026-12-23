@@ -32,19 +32,19 @@ export interface SqueezeSimulatorProps {
 const RISK_STYLES: Record<SqueezeRiskTier, { label: string; className: string }> = {
   low: {
     label: "Low cover pressure",
-    className: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+    className: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 uplift:bg-gain/10 uplift:text-gain uplift:border-gain/30",
   },
   moderate: {
     label: "Moderate cover pressure",
-    className: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+    className: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 uplift:bg-warn/10 uplift:text-warn uplift:border-warn/30",
   },
   elevated: {
     label: "Elevated cover pressure",
-    className: "bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30",
+    className: "bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30 uplift:bg-loss/10 uplift:text-loss uplift:border-loss/30",
   },
   high: {
     label: "High squeeze sensitivity",
-    className: "bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/30",
+    className: "bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/30 uplift:bg-loss/15 uplift:text-loss uplift:border-loss/50",
   },
 };
 
@@ -132,7 +132,7 @@ export function ShortSqueezeSimulatorCard({
               id="squeeze-simulator-heading"
               className="flex items-center gap-2 text-lg"
             >
-              <Flame className="h-5 w-5 text-orange-500" aria-hidden />
+              <Flame className="h-5 w-5 text-orange-500 uplift:text-primary" aria-hidden />
               Short Squeeze &amp; Cover-Pressure Simulator
             </CardTitle>
             <CardDescription className="mt-1">
@@ -152,7 +152,7 @@ export function ShortSqueezeSimulatorCard({
               className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-2.5 text-xs font-medium hover:bg-accent transition-colors"
             >
               {copiedScenario ? (
-                <Check className="h-3.5 w-3.5 text-emerald-500" aria-hidden />
+                <Check className="h-3.5 w-3.5 text-emerald-500 uplift:text-gain" aria-hidden />
               ) : (
                 <Share2 className="h-3.5 w-3.5" aria-hidden />
               )}

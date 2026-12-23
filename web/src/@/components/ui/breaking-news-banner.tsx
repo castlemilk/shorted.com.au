@@ -32,10 +32,10 @@ export function BreakingNewsBanner() {
   // sensitive news, which is most of them.
   return (
     <div className="container mx-auto px-4 pb-4">
-      <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/30 rounded-lg p-3">
+      <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/30 rounded-lg p-3 uplift:bg-warn/10 uplift:border-warn/30">
         <div className="flex items-center gap-2 mb-2">
-          <TriangleAlert className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+          <TriangleAlert className="h-4 w-4 text-amber-600 dark:text-amber-400 uplift:text-warn" />
+          <span className="text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400 uplift:text-warn">
             Price Sensitive
           </span>
         </div>

@@ -9,11 +9,14 @@ import {
   isPreviewDeployment,
 } from "~/@/config/environment";
 import { isChromelessRoute } from "~/@/lib/chromeless-routes";
+import { useUiVariant } from "~/@/hooks/use-ui-variant";
+import { DevelopmentBar, PreviewBar } from "~/@/components/chrome/uplift/banners";
 
 export function EnvironmentBanner() {
   const pathname = usePathname();
   const [isVisible, setIsVisible] = useState(false);
   const [prNumber, setPrNumber] = useState<string | null>(null);
+  const variant = useUiVariant();
 
   useEffect(() => {
     // Only show in preview environments
@@ -35,6 +38,9 @@ export function EnvironmentBanner() {
       sessionStorage.setItem("preview-banner-dismissed", "true");
     }
   };
+
+  // Shown only after an effect, so the look is known by then.
+  if (variant === "uplift") return <PreviewBar prNumber={prNumber} onDismiss={handleDismiss} />;
 
   return (
     <div className="bg-yellow-50 dark:bg-yellow-900/20 border-b border-yellow-200 dark:border-yellow-800">
@@ -77,6 +83,7 @@ export function EnvironmentBanner() {
 export function DevelopmentBanner() {
   const pathname = usePathname();
   const [isVisible, setIsVisible] = useState(false);
+  const variant = useUiVariant();
 
   useEffect(() => {
     // Only show in development
@@ -87,6 +94,7 @@ export function DevelopmentBanner() {
 
   if (isChromelessRoute(pathname ?? "")) return null;
   if (!isVisible) return null;
+  if (variant === "uplift") return <DevelopmentBar apiUrl={config.api.url} />;
 
   return (
     <div className="bg-primary/10 border-b border-primary/25">

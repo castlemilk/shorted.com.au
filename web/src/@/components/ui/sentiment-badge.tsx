@@ -8,9 +8,9 @@ interface SentimentBadgeProps {
 
 const sentimentStyles: Record<string, string> = {
   positive:
-    "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800",
+    "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800 uplift:bg-gain/10 uplift:text-gain uplift:border-gain/30",
   negative:
-    "bg-red-100 text-red-800 border-red-200 dark:bg-red-950/30 dark:text-red-400 dark:border-red-800",
+    "bg-red-100 text-red-800 border-red-200 dark:bg-red-950/30 dark:text-red-400 dark:border-red-800 uplift:bg-loss/10 uplift:text-loss uplift:border-loss/30",
   neutral:
     "bg-muted text-muted-foreground border-border",
 };

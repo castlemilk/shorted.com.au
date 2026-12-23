@@ -3,6 +3,12 @@
 import { isChromelessRoute } from "~/@/lib/chromeless-routes";
 import { usePathname } from "next/navigation";
 import SiteHeader from "~/@/components/ui/site-header";
+import UpliftSiteHeader from "~/@/components/chrome/uplift/site-header";
+import { LookOnly } from "~/@/components/chrome/look-only";
+import { upliftPathFor } from "~/@/lib/ui-variant";
+
+/** The home page's uplift twin, in case a render sees the rewritten path instead of "/". */
+const UPLIFT_HOME = upliftPathFor("/");
 
 export function ConditionalHeader() {
   const pathname = usePathname();
@@ -21,7 +27,15 @@ export function ConditionalHeader() {
           Skip to filings
         </a>
       )}
-      <SiteHeader />
+      {/* Both looks' headers are in the HTML; CSS shows one, and only that one
+          hydrates (see chrome/look-only). */}
+      <LookOnly look="classic">
+        <SiteHeader />
+      </LookOnly>
+      <LookOnly look="uplift">
+        {/* The uplift's home page has its own large search field, so the header's is off there. */}
+        <UpliftSiteHeader search={pathname !== "/" && pathname !== UPLIFT_HOME} />
+      </LookOnly>
     </>
   );
 }

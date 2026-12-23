@@ -46,20 +46,20 @@ const EVENT_CONFIG: Record<
   },
   director_trade: {
     icon: ArrowLeftRight,
-    color: "text-lime-700 dark:text-lime-300",
-    dotColor: "bg-lime-600 dark:bg-lime-400",
+    color: "text-lime-700 dark:text-lime-300 uplift:text-chart-4",
+    dotColor: "bg-lime-600 dark:bg-lime-400 uplift:bg-chart-4",
     label: "Director trade",
   },
   news: {
     icon: Newspaper,
-    color: "text-amber-500",
-    dotColor: "bg-amber-500",
+    color: "text-amber-500 uplift:text-chart-6",
+    dotColor: "bg-amber-500 uplift:bg-chart-6",
     label: "News",
   },
   short_spike: {
     icon: TrendingUp,
-    color: "text-red-500",
-    dotColor: "bg-red-500",
+    color: "text-red-500 uplift:text-loss",
+    dotColor: "bg-red-500 uplift:bg-loss",
     label: "Short spike",
   },
 };
@@ -213,7 +213,7 @@ export function EventTimeline({
                         {event.isPriceSensitive && (
                           <Badge
                             variant="outline"
-                            className="text-[10px] py-0 px-1.5 h-4 font-medium border-orange-300 text-orange-700 dark:border-orange-700 dark:text-orange-400"
+                            className="text-[10px] py-0 px-1.5 h-4 font-medium border-orange-300 text-orange-700 dark:border-orange-700 dark:text-orange-400 uplift:border-warn/40 uplift:text-warn"
                           >
                             Price sensitive
                           </Badge>

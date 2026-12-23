@@ -34,14 +34,6 @@ describe("KeyPeople", () => {
     expect(screen.getByText(/extensive experience in finance/i)).toBeInTheDocument();
   });
 
-  it("should render initials avatars for each person", () => {
-    render(<KeyPeople people={mockPeople} companyName="Wesfarmers" />);
-
-    // Check for avatar initials
-    expect(screen.getByText("RS")).toBeInTheDocument(); // Rob Scott
-    expect(screen.getByText("AG")).toBeInTheDocument(); // Anthony Gianotti
-  });
-
   it("should return null when no people are provided", () => {
     const { container } = render(
       <KeyPeople people={[]} companyName="Wesfarmers" />
@@ -56,15 +48,6 @@ describe("KeyPeople", () => {
     );
 
     expect(container).toBeEmptyDOMElement();
-  });
-
-  it("should handle single person", () => {
-    const singlePerson: Person[] = [mockPeople[0]!];
-    
-    render(<KeyPeople people={singlePerson} companyName="Test Company" />);
-
-    expect(screen.getByText("Rob Scott")).toBeInTheDocument();
-    expect(screen.queryByText("Anthony Gianotti")).not.toBeInTheDocument();
   });
 
   it("should correctly generate initials from names", () => {

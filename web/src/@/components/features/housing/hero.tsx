@@ -11,7 +11,7 @@ export function Hero() {
     <header className="relative overflow-hidden border-b border-border bg-background">
       <div aria-hidden className="pointer-events-none absolute inset-0">
         {/* amber bloom */}
-        <div className="absolute -top-1/3 left-1/2 h-[55rem] w-[55rem] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,hsl(32_100%_65%/0.13),transparent)]" />
+        <div className="absolute -top-1/3 left-1/2 h-[55rem] w-[55rem] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,hsl(32_100%_65%/0.13),transparent)] uplift:hidden" />
         {/* faint grid */}
         <div
           className="absolute inset-0 opacity-[0.18]"

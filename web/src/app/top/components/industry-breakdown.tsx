@@ -53,9 +53,9 @@ const stockIndustryMap: Record<string, string> = {
 
 // Warm-system series voices only: amber (primary), rust (accent), avocado
 // (secondary), muted for the residual bucket. Tokens, so both rooms are correct.
-const AMBER = { bg: "bg-primary/20", border: "border-primary/70", text: "text-primary" };
-const RUST = { bg: "bg-accent/25", border: "border-accent/70", text: "text-accent" };
-const AVOCADO = { bg: "bg-secondary/25", border: "border-secondary/70", text: "text-secondary" };
+const AMBER = { bg: "bg-primary/20 uplift:bg-chart-6/20", border: "border-primary/70 uplift:border-chart-6/70", text: "text-primary uplift:text-chart-6" };
+const RUST = { bg: "bg-accent/25 uplift:bg-chart-3/20", border: "border-accent/70 uplift:border-chart-3/70", text: "text-accent uplift:text-chart-3" };
+const AVOCADO = { bg: "bg-secondary/25 uplift:bg-chart-4/20", border: "border-secondary/70 uplift:border-chart-4/70", text: "text-secondary uplift:text-chart-4" };
 const NEUTRAL = { bg: "bg-muted", border: "border-border", text: "text-muted-foreground" };
 
 const industryColors: Record<string, { bg: string; border: string; text: string }> = {
@@ -142,11 +142,11 @@ export function IndustryBreakdown({ data }: IndustryBreakdownProps) {
               <button
                 onClick={() => setExpandedIndustry(isExpanded ? null : industry)}
                 className={cn(
-                  "w-full rounded-lg border transition-colors duration-200 ease-out",
+                  "w-full rounded-lg border transition-colors duration-200 ease-out uplift:rounded-xl",
                   "hover:bg-muted/30",
                   isExpanded
                     ? `${colors.bg} ${colors.border}`
-                    : "border-border/40 bg-card/30"
+                    : "border-border/40 bg-card/30 uplift:border-border uplift:bg-card"
                 )}
                 aria-expanded={isExpanded}
                 aria-controls={`industry-${industry.replace(/\s+/g, "-").toLowerCase()}-stocks`}
@@ -173,7 +173,7 @@ export function IndustryBreakdown({ data }: IndustryBreakdownProps) {
                     <div className="flex items-center gap-4">
                       <div className="text-right">
                         <div className="text-xs text-muted-foreground">Avg</div>
-                        <div className="text-sm font-semibold tabular-nums">
+                        <div className="text-sm font-semibold tabular-nums uplift:font-mono">
                           {formatPercentage(avgShort)}
                         </div>
                       </div>
@@ -181,8 +181,8 @@ export function IndustryBreakdown({ data }: IndustryBreakdownProps) {
                         <div className="text-xs text-muted-foreground">Max</div>
                         <div
                           className={cn(
-                            "text-sm font-semibold tabular-nums",
-                            maxShort > 15 ? "text-red-500" : maxShort > 10 ? "text-orange-500" : "text-foreground"
+                            "text-sm font-semibold tabular-nums uplift:font-mono",
+                            maxShort > 15 ? "text-red-500 uplift:text-loss" : maxShort > 10 ? "text-orange-500 uplift:text-warn" : "text-foreground"
                           )}
                         >
                           {formatPercentage(maxShort)}
@@ -229,7 +229,7 @@ export function IndustryBreakdown({ data }: IndustryBreakdownProps) {
                       <div
                         className={cn(
                           "text-xs tabular-nums",
-                          stock.shortPct > 15 ? "text-red-500" : stock.shortPct > 10 ? "text-orange-500" : "text-muted-foreground"
+                          stock.shortPct > 15 ? "text-red-500 uplift:text-loss" : stock.shortPct > 10 ? "text-orange-500 uplift:text-warn" : "text-muted-foreground"
                         )}
                       >
                         {formatPercentage(stock.shortPct)}

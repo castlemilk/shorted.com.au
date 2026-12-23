@@ -101,7 +101,7 @@ export function CouncilLevelMap({
           data-testid="council-drops-freshness"
           className={cn(
             "pointer-events-none max-w-[240px] rounded-md px-2 py-1 text-[10px] leading-snug backdrop-blur",
-            dropsFresh.stale ? "bg-amber-500/15 text-amber-900 dark:text-amber-200" : "bg-card/85 text-muted-foreground",
+            dropsFresh.stale ? "bg-amber-500/15 text-amber-900 dark:text-amber-200 uplift:bg-warn/15 uplift:text-warn" : "bg-card/85 text-muted-foreground",
           )}
         >
           {dropsFresh.dataToLabel}
@@ -160,7 +160,7 @@ export function CouncilLevelMap({
             </span>
           </div>
           {hoveredPeriod ? (
-            <div className={`text-right text-[10px] ${hoveredPeriod !== periods.modal ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>
+            <div className={`text-right text-[10px] ${hoveredPeriod !== periods.modal ? "text-amber-600 dark:text-amber-400 uplift:text-warn uplift-dark:text-warn" : "text-muted-foreground"}`}>
               {hoveredPeriod}
             </div>
           ) : null}

@@ -48,17 +48,17 @@ interface PortfolioStressCardProps {
 }
 
 const RISK_STYLES: Record<PortfolioRiskTier, string> = {
-  low: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  moderate: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
-  elevated: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  high: "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+  low: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 uplift:border-gain/30 uplift:bg-gain/10 uplift:text-gain",
+  moderate: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 uplift:border-info/30 uplift:bg-info/10 uplift:text-info",
+  elevated: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 uplift:border-warn/30 uplift:bg-warn/10 uplift:text-warn",
+  high: "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 uplift:border-loss/30 uplift:bg-loss/10 uplift:text-loss",
 };
 
 const TIER_PILL: Record<string, string> = {
-  low: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  moderate: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
-  elevated: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  crowded: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
+  low: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 uplift:bg-gain/10 uplift:text-gain",
+  moderate: "bg-sky-500/10 text-sky-700 dark:text-sky-300 uplift:bg-info/10 uplift:text-info",
+  elevated: "bg-amber-500/10 text-amber-700 dark:text-amber-300 uplift:bg-warn/10 uplift:text-warn",
+  crowded: "bg-rose-500/10 text-rose-700 dark:text-rose-300 uplift:bg-loss/10 uplift:text-loss",
 };
 
 function downloadTextFile(filename: string, content: string, mimeType: string) {
@@ -186,7 +186,7 @@ export function PortfolioStressCard({
                 className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-accent transition-colors"
               >
                 {copiedLink ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-500" aria-hidden />
+                  <Check className="h-3.5 w-3.5 text-emerald-500 uplift:text-gain" aria-hidden />
                 ) : (
                   <Share2 className="h-3.5 w-3.5" aria-hidden />
                 )}
@@ -198,7 +198,7 @@ export function PortfolioStressCard({
                 className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-accent transition-colors"
               >
                 {copiedMd ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-500" aria-hidden />
+                  <Check className="h-3.5 w-3.5 text-emerald-500 uplift:text-gain" aria-hidden />
                 ) : (
                   <FileText className="h-3.5 w-3.5" aria-hidden />
                 )}
@@ -371,9 +371,9 @@ export function PortfolioStressCard({
                 className={cn(
                   "mt-1 text-xl font-bold font-mono tabular-nums",
                   analysis.crowdedShockImpactPct > 0
-                    ? "text-emerald-600 dark:text-emerald-400"
+                    ? "text-emerald-600 dark:text-emerald-400 uplift:text-gain"
                     : analysis.crowdedShockImpactPct < 0
-                      ? "text-rose-600 dark:text-rose-400"
+                      ? "text-rose-600 dark:text-rose-400 uplift:text-loss"
                       : "",
                 )}
               >

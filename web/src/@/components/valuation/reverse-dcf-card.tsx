@@ -179,8 +179,8 @@ export function ReverseDcfCard({
                   className={cn(
                     "mt-1 text-lg font-bold tabular-nums",
                     upsidePct !== null && upsidePct >= 0
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-red-600 dark:text-red-400",
+                      ? "text-emerald-600 dark:text-emerald-400 uplift:text-gain"
+                      : "text-red-600 dark:text-red-400 uplift:text-loss",
                   )}
                 >
                   {upsidePct !== null
@@ -373,12 +373,12 @@ export function ReverseDcfCard({
                                 cell.upsidePct === null
                                   ? "bg-muted/30 text-muted-foreground"
                                   : cell.upsidePct >= 20
-                                    ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                                    ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 uplift:bg-gain/20 uplift:text-gain"
                                     : cell.upsidePct >= 0
-                                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 uplift:bg-gain/10 uplift:text-gain"
                                       : cell.upsidePct <= -20
-                                        ? "bg-red-500/20 text-red-700 dark:text-red-300"
-                                        : "bg-red-500/10 text-red-700 dark:text-red-400";
+                                        ? "bg-red-500/20 text-red-700 dark:text-red-300 uplift:bg-loss/20 uplift:text-loss"
+                                        : "bg-red-500/10 text-red-700 dark:text-red-400 uplift:bg-loss/10 uplift:text-loss";
                               return (
                                 <td key={cell.terminalGrowthPct} className="p-0.5">
                                   <button
