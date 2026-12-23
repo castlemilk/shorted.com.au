@@ -242,7 +242,7 @@
       "firstLoadKB": 112
     },
     "/dashboards": {
-      "firstLoadKB": 258
+      "firstLoadKB": 273
     },
     "/data": {
       "firstLoadKB": 118
@@ -596,7 +596,7 @@
       "firstLoadKB": 112
     },
     "/portfolio": {
-      "firstLoadKB": 159
+      "firstLoadKB": 168
     },
     "/press": {
       "firstLoadKB": 131
@@ -668,7 +668,7 @@
       "firstLoadKB": 112
     },
     "/screener": {
-      "firstLoadKB": 222
+      "firstLoadKB": 235
     },
     "/screener/opengraph-image": {
       "firstLoadKB": 112
