@@ -3,6 +3,7 @@ import { Inter, Space_Grotesk } from "next/font/google";
 import "~/styles/uplift/base.css";
 import { UpliftFooter } from "~/@/components/uplift/footer";
 import { UpliftHeader } from "~/@/components/uplift/header";
+import { UpliftLookProvider } from "~/@/components/uplift/look";
 import { UPLIFT_FLAG_KEY } from "~/@/lib/uplift/preview";
 
 /**
@@ -36,7 +37,7 @@ export default function UpliftLayout({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       <UpliftHeader />
-      {children}
+      <UpliftLookProvider>{children}</UpliftLookProvider>
       <UpliftFooter copyrightYear={new Date().getFullYear()} />
     </div>
   );

@@ -1,0 +1,193 @@
+/*
+ * The uplift's stock pages: the header, the tab bar, and how the current tabs' own content
+ * sits in the new look (`.sh-reuse`).
+ */
+
+/* Header */
+.sh-page--stock {
+  gap: 24px;
+}
+.sh-stockhead {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+.sh-trail ol {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.sh-trail li + li::before {
+  content: "/";
+  margin: 0 8px;
+  color: var(--line-strong);
+}
+.sh-trail a:hover {
+  color: var(--ink);
+}
+.sh-trail [aria-current] {
+  color: var(--ink);
+}
+.sh-stockhead-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.sh-stockhead-name {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.sh-stockhead-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sh-stockhead-name h2 {
+  margin: 4px 0 0;
+  font: 600 clamp(26px, 3.4vw, 40px) / 1.12 var(--sh-display);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.sh-stockhead-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.sh-stockhead-note b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.sh-stockhead-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* Tab bar, under the site header while the tab scrolls */
+.sh-stocktabs {
+  position: sticky;
+  top: 64px;
+  z-index: 20;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(10px);
+}
+.sh-stocktabs .sh-tabs {
+  position: relative;
+}
+.sh-stocktabs .sh-tab {
+  position: relative;
+  margin: 0;
+}
+.sh-stocktab-wait {
+  position: absolute;
+  inset: auto 12px 0;
+  height: 2px;
+  background: var(--coral);
+  transform-origin: left;
+  animation: sh-tab-wait 0.9s var(--ease-out) infinite alternate;
+}
+@keyframes sh-tab-wait {
+  from {
+    transform: scaleX(0.15);
+  }
+}
+
+/* What an uplift page keeps from the current one. The colours and type come from the tokens;
+   these rules give its cards, headings and small labels the new shapes. */
+.sh-reuse {
+  min-width: 0;
+  transition: opacity 0.2s;
+}
+.sh-reuse.is-waiting {
+  opacity: 0.5;
+}
+.sh-reuse :is(section, div, nav, aside, article, li).rounded-lg.border.bg-card,
+.sh-reuse .rounded-xl.border.bg-card,
+.sh-reuse :is([aria-labelledby="stock-chart-heading"], #strategy-chart) {
+  border-color: var(--line);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 var(--highlight);
+}
+.sh-reuse .rounded-lg.border.bg-card.px-4.py-3,
+.sh-reuse .rounded-lg.border.bg-card.p-4 {
+  padding: 20px 22px;
+}
+/* The chart has no frame of its own on the current page. */
+.sh-reuse :is([aria-labelledby="stock-chart-heading"], #strategy-chart) {
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+.sh-reuse :is(h2, h3):not(.sr-only) {
+  font-family: var(--sh-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.sh-reuse h2:not(.sr-only) {
+  font-size: 20px;
+  line-height: 26px;
+}
+.sh-reuse h3:not(.sr-only) {
+  font-size: 16px;
+  line-height: 22px;
+}
+/* Small shouted labels read as plain ones. */
+.sh-reuse .uppercase {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.sh-reuse .uppercase:is(.text-\[10px\], .text-\[11px\], .text-xs) {
+  font: 500 13px/18px var(--sh-text);
+}
+.sh-reuse table {
+  font-variant-numeric: tabular-nums;
+}
+.sh-reuse th {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+.sh-reuse #stock-chart-heading {
+  font-size: 22px;
+  line-height: 28px;
+}
+
+/* Error and empty pages */
+.sh-empty h1 {
+  margin: 6px 0 0;
+  font: 600 22px/28px var(--sh-display);
+  letter-spacing: -0.01em;
+}
+.sh-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+@media (max-width: 639px) {
+  .sh-stockhead-actions {
+    width: 100%;
+  }
+  .sh-stockhead-actions .sh-btn {
+    flex: 1;
+    justify-content: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-reuse,
+  .sh-stocktab-wait {
+    transition: none;
+    animation: none;
+  }
+}
