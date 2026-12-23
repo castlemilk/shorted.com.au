@@ -4,6 +4,7 @@ import "~/styles/uplift/base.css";
 import { UpliftFooter } from "~/@/components/uplift/footer";
 import { UpliftHeader } from "~/@/components/uplift/header";
 import { UpliftLookProvider } from "~/@/components/uplift/look";
+import { serializeJsonLd } from "~/@/lib/seo/json-ld";
 import { UPLIFT_FLAG_KEY } from "~/@/lib/uplift/preview";
 
 /**
@@ -27,7 +28,7 @@ const display = Space_Grotesk({
 });
 
 /** Lets Flaggr's analytics compare errors and web vitals between the two looks. */
-const publishFlag = `window.__FLAGGR_FLAGS__=Object.assign(window.__FLAGGR_FLAGS__||{},${JSON.stringify({ [UPLIFT_FLAG_KEY]: true })})`;
+const publishFlag = `window.__FLAGGR_FLAGS__=Object.assign(window.__FLAGGR_FLAGS__||{},${serializeJsonLd({ [UPLIFT_FLAG_KEY]: true })})`;
 
 export default function UpliftLayout({ children }: { children: ReactNode }) {
   return (
