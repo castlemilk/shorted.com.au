@@ -30,7 +30,7 @@ const visit = (path: string, cookie?: string) => {
 /** An address for a route: each `[param]` filled in with one of its kind. */
 const SAMPLE: Record<string, string> = { stockCode: "BHP" };
 const addressOf = (route: string) =>
-  route.replace(/\[(\w+)\]/g, (_, name: string) => SAMPLE[name] ?? "sample");
+  route.replace("/[[...node]]", "").replace(/\[(\w+)\]/g, (_, name: string) => SAMPLE[name] ?? "sample");
 const ADDRESSES = UPLIFT_ROUTES.map(({ route }) => addressOf(route));
 /** Pages that send a signed-out visitor to sign in, before the look is decided. */
 const SIGNED_IN = /^\/(dashboards|portfolio|admin|developer|chat|billing)(\/|$)/;
@@ -62,7 +62,7 @@ describe("with the flag off", () => {
 
   it("does not ask about the flag on a page with no uplift version", async () => {
     await visit("/admin", SESSION);
-    await visit("/insider-trading/BHP");
+    await visit("/embed/chart");
     expect(readFlag).not.toHaveBeenCalled();
   });
 
