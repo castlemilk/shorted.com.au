@@ -10,6 +10,17 @@ import (
 )
 
 func TestIndustrySourceDefinitionsAreUniqueAndGated(t *testing.T) {
+	// Pin every source's CollectionMethod against the DB CHECK constraint
+	// (migrations 000075 + 000085: industry_intelligence_sources_method_check).
+	allowedMethods := map[string]bool{
+		"api":      true,
+		"ckan":     true,
+		"download": true,
+		"html":     true,
+		"manual":   true,
+		"derived":  true,
+	}
+
 	seen := map[string]bool{}
 	for _, source := range industrySourceDefinitions {
 		if source.SourceKey == "" {
@@ -22,6 +33,9 @@ func TestIndustrySourceDefinitionsAreUniqueAndGated(t *testing.T) {
 
 		if source.SourceURL == "" || source.DisplayName == "" || source.SignalKind == "" {
 			t.Fatalf("source %q is missing required display metadata: %+v", source.SourceKey, source)
+		}
+		if !allowedMethods[source.CollectionMethod] {
+			t.Fatalf("source %q has invalid CollectionMethod %q (violates industry_intelligence_sources_method_check)", source.SourceKey, source.CollectionMethod)
 		}
 	}
 
