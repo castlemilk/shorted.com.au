@@ -1,35 +1,5 @@
 /* The calculators and the backtester. Imported by their own pages. */
 
-/* A table's frame: page.css and base.css have the cells but not these. */
-.sh-tools .sh-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--surface-raised);
-}
-.sh-tools .sh-table {
-  width: 100%;
-  border-collapse: collapse;
-  font: 400 14px/20px var(--sh-text);
-  color: var(--ink);
-}
-.sh-tools .sh-table thead th {
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  white-space: nowrap;
-}
-.sh-tools .sh-table thead th.is-num {
-  text-align: right;
-}
-.sh-tools .sh-table :is(tbody th, td) {
-  border-bottom: 1px solid var(--line-subtle);
-  vertical-align: middle;
-}
-.sh-tools .sh-table tbody tr:last-child :is(th, td) {
-  border-bottom: 0;
-}
-
 /* Fields */
 .sh-tools-nums {
   display: flex;

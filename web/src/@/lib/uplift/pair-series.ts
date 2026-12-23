@@ -51,7 +51,7 @@ export function rebased(values: readonly (number | null)[]): (number | null)[] {
 /** The first line less the second, where both have a value. */
 export function gapOf({ a, b }: PairSeries): (number | null)[] {
   return a.map((value, index) => {
-    const other = b[index];
-    return value === null || other === null || other === undefined ? null : value - other;
+    const other = b[index] ?? null;
+    return value === null || other === null ? null : value - other;
   });
 }

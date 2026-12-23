@@ -1,33 +1,5 @@
 /* The uplift's market, industry, compare and pulse pages. Imported by those pages. */
 
-/* A table's frame, which base.css and page.css refine and do not draw. `:where` keeps it the weakest. */
-:where(.sh-markets) .sh-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--surface-raised);
-}
-:where(.sh-markets) .sh-table {
-  width: 100%;
-  border-collapse: collapse;
-  font: 400 14px/20px var(--sh-text);
-  color: var(--ink);
-}
-:where(.sh-markets) .sh-table thead th {
-  text-align: left;
-  white-space: nowrap;
-  border-bottom: 1px solid var(--line);
-}
-:where(.sh-markets) .sh-table td,
-:where(.sh-markets) .sh-table tbody th {
-  vertical-align: middle;
-  border-bottom: 1px solid var(--line-subtle);
-}
-:where(.sh-markets) .sh-table tbody tr:last-child > * {
-  border-bottom: 0;
-}
-
 /* Text in a cell under its figure. */
 .sh-mk-under {
   display: block;

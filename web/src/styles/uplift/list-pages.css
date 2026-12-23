@@ -3,32 +3,6 @@
  * Imported by those pages. Everything sits on or under `.sh-lists`, their <main>.
  */
 
-/* The table's frame, which page.css and base.css refine. `:where` keeps these the weakest. */
-:where(.sh-lists) .sh-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--surface-raised);
-}
-:where(.sh-lists) .sh-table {
-  width: 100%;
-  border-collapse: collapse;
-  font: 400 14px/20px var(--sh-text);
-  color: var(--ink);
-}
-:where(.sh-lists) .sh-table th,
-:where(.sh-lists) .sh-table td {
-  border-bottom: 1px solid var(--line-subtle);
-  text-align: left;
-  vertical-align: middle;
-}
-:where(.sh-lists) .sh-table thead th {
-  white-space: nowrap;
-}
-.sh-lists .sh-table tbody tr:last-child :is(td, th) {
-  border-bottom: 0;
-}
 .sh-lists .font-serif {
   font-family: var(--sh-display);
 }

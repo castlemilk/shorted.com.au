@@ -751,6 +751,47 @@ a.sh-stockcell:hover b {
   color: var(--coral-ink);
 }
 
+/* A table and its frame, which scrolls sideways when it must. base.css refines the cells. */
+.sh-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-raised);
+}
+.sh-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 400 14px/20px var(--sh-text);
+  color: var(--ink);
+}
+.sh-table :is(th, td) {
+  border-bottom: 1px solid var(--line-subtle);
+  text-align: left;
+  vertical-align: middle;
+}
+.sh-table thead th {
+  border-bottom-color: var(--line);
+  white-space: nowrap;
+}
+.sh-table tbody tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+@media (max-width: 640px) {
+  .sh-table :is(th, td) {
+    padding-inline: 10px;
+  }
+  .sh-table :is(th, td):first-child {
+    padding-left: 14px;
+  }
+  .sh-table :is(th, td):last-child {
+    padding-right: 14px;
+  }
+  .sh-phead-actions {
+    flex: 1 1 100%;
+  }
+}
+
 /* Tables: figures to the right, and a heading that sorts. */
 .sh-table :is(td, th).is-num {
   text-align: right;

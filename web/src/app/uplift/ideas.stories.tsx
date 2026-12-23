@@ -175,7 +175,7 @@ const exposure = shortExposure(
   HOLDINGS.map(({ symbol, shares }) => ({
     symbol,
     shares,
-    marketValue: PRICES[symbol] === undefined ? null : PRICES[symbol] * shares,
+    marketValue: (PRICES[symbol] ?? 0) * shares,
     shortPct: SHORTS[symbol]?.[0] ?? null,
     change30dPp: SHORTS[symbol]?.[1] ?? null,
     asOfDate: "2026-12-11",
