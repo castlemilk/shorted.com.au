@@ -3,7 +3,7 @@
  * Tests the market data historical prices proxy endpoint
  */
 
-import { POST } from "../route";
+import { GET, POST } from "../route";
 import { NextRequest } from "next/server";
 import {
   mockHistoricalPrices,
@@ -156,7 +156,7 @@ describe("/api/market-data/historical", () => {
 
       expect(response.status).toBe(200);
       expect(response.headers.get("Cache-Control")).toBe(
-        "public, s-maxage=86400, stale-while-revalidate=86400",
+        "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400",
       );
       expect(response.headers.get("X-Shorted-Market-Cache")).toBe("HITABLE");
     });
@@ -404,6 +404,36 @@ describe("/api/market-data/historical", () => {
 
       expect(data1.prices[0].stockCode).toBe("CBA");
       expect(data2.prices[0].stockCode).toBe("BHP");
+    });
+  });
+
+  describe("GET handler (browser & CDN cacheable)", () => {
+    it("serves historical prices via GET query params with browser + CDN Cache-Control", async () => {
+      (global.fetch as jest.Mock).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => mockHistoricalPrices.CBA.sixMonths,
+      });
+
+      const request = new NextRequest(
+        "http://localhost:3020/api/market-data/historical?stockCode=cba&period=6M",
+        { method: "GET" },
+      );
+
+      const response = await GET(request);
+      const data = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toContain("public");
+      expect(response.headers.get("Cache-Control")).toContain("max-age=300");
+      expect(response.headers.get("Cache-Control")).toContain("s-maxage=86400");
+      expect(data.prices[0].stockCode).toBe("CBA");
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining("/marketdata.v1.MarketDataService/GetHistoricalPrices"),
+        expect.objectContaining({
+          body: JSON.stringify({ stockCode: "CBA", period: "6m" }),
+        }),
+      );
     });
   });
 });

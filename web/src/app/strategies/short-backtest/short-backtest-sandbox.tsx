@@ -162,11 +162,9 @@ export function ShortBacktestSandbox() {
     try {
       const [shortRes, priceRes] = await Promise.all([
         fetch(`/api/stocks/short-series?code=${encodeURIComponent(code)}`),
-        fetch("/api/market-data/historical", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ stockCode: code, period: "max" }),
-        }),
+        fetch(
+          `/api/market-data/historical?stockCode=${encodeURIComponent(code)}&period=max`,
+        ),
       ]);
       if (!shortRes.ok) throw new Error(`Short data unavailable (${shortRes.status})`);
       if (!priceRes.ok) throw new Error(`Price history unavailable (${priceRes.status})`);
