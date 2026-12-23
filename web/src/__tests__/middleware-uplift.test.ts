@@ -251,10 +251,10 @@ describe("the rewrite told to next.config", () => {
   it("is set on a request sent to the uplift, and taken off one that arrives with it", async () => {
     const forwarded = `x-middleware-request-${UPLIFT_REWRITE_HEADER}`;
     readFlag.mockResolvedValue(true);
-    expect((await visit("/shorts/BHP")).headers.get(forwarded)).toBe("1");
+    expect((await visit("/")).headers.get(forwarded)).toBe("1");
 
     readFlag.mockResolvedValue(false);
-    const request = new NextRequest("https://shorted.com.au/shorts/BHP");
+    const request = new NextRequest("https://shorted.com.au/");
     request.headers.set(UPLIFT_REWRITE_HEADER, "1");
     const response = await middleware(request);
     expect(response.headers.get("x-middleware-next")).toBe("1");
