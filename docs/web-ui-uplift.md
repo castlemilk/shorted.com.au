@@ -52,10 +52,10 @@ week. `?ui=classic` holds today's look in the same way, to compare the two once 
 ## Building it
 
 While both looks are in the repository the build compiles most pages twice, and `next build` needs
-about 2.6 GB of heap. Node's default is a quarter of the machine's memory, which on the smaller
-rigs is less than that: the build ends with SIGABRT. So the live deploy (`terraform-deploy.yml`),
-`web/Dockerfile` and the community integration check ask for 3.5 GB. The need falls again when the
-current look is taken out.
+about 2.6 GB of heap, 3.3 GB of memory. The machine of the community integration check has less, so
+that check sets `SHORTED_LEAN_BUILD=1`: no webpack cache, and a process each for the server and the
+browser code. The build then stays under 2.7 GB. It changes how the build runs, not the site's code, and no
+other build uses it. The need falls again when the current look is taken out.
 
 ## Caching and search
 
