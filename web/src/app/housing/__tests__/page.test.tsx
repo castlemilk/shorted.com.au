@@ -118,7 +118,7 @@ describe("/housing affordability integration", () => {
       join(process.cwd(), "src/app/housing/page.tsx"),
       "utf8",
     );
-    expect(revalidate).toBe(3600);
+    expect(revalidate).toBe(21600);
     expect(HousingPage.length).toBe(0);
     expect(source).not.toContain("searchParams");
     expect(source).not.toContain("getHousePriceSeries");

@@ -25,7 +25,7 @@ const DESCRIPTION =
 
 // Static ISR, as the other workspace pages: the default holder's map and inspector
 // are in the HTML, and the islands read the URL for every other view.
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

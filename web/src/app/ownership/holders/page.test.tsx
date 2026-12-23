@@ -76,7 +76,7 @@ describe("holders page (spec 14.3)", () => {
   });
 
   it("is static ISR with its own metadata, and reads no search params", () => {
-    expect(revalidate).toBe(3600);
+    expect(revalidate).toBe(21600);
     expect(metadata.alternates).toEqual({ canonical: "https://shorted.com.au/ownership/holders" });
   });
 

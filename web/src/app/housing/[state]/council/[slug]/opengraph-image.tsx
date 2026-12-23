@@ -11,7 +11,7 @@ export const maxDuration = 15;
 export const alt = "Council profile — Shorted.com.au";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
-export const revalidate = 86400;
+export const revalidate = 604800;
 
 /**
  * The council card: the state silhouette beside the council's name and its

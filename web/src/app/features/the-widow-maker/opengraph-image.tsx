@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 
+export const revalidate = 604800;
 export const maxDuration = 15;
 
 export const alt =

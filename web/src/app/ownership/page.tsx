@@ -46,7 +46,7 @@ const LLM_SOURCE =
   "ASX substantial holding notices; APRA fund-level statistics; ASX Investment Products report; the holdings files index funds and super fund options publish";
 const REPORT_SUBJECT = "Ownership data: hub";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

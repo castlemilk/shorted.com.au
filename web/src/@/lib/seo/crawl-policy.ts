@@ -33,6 +33,12 @@ export const STEERED_CRAWLERS = [
   "DataForSeoBot",
   "Reflectionbot",
   "ShapBot",
+  "SERankingBacklinksBot",
+  "KeenableBot",
+  "ExaSearchBot",
+  "BLEXBot",
+  "Amazonbot",
+  "Meta-ExternalAgent",
 ];
 
 /** Where a steered crawler is sent, and the one page it may read. */

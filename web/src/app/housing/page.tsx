@@ -24,7 +24,7 @@ const TITLE = "Australian House Prices Tracker";
 const DESCRIPTION =
   "Live Australian house-price, affordability, mortgage-rate, housing-credit and household balance-sheet data sourced from the ABS and RBA.";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

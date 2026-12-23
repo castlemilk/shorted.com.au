@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getPostBySlug } from "~/@/lib/api";
 
+export const revalidate = 604800;
 export const maxDuration = 15;
 
 export const alt = "Shorted Blog Post";

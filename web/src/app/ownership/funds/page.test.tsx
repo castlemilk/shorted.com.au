@@ -48,7 +48,7 @@ describe("the funds page (spec 14.3, static ISR)", () => {
   });
 
   it("is static ISR: an hour, and it takes no search parameter", () => {
-    expect(revalidate).toBe(3600);
+    expect(revalidate).toBe(21600);
     expect(FundsPage.length).toBe(0);
   });
 

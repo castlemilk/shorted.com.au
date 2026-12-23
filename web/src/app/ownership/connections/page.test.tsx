@@ -37,7 +37,7 @@ beforeEach(() => {
 
 describe("the connections page (spec 14.3)", () => {
   it("is static for an hour and carries the wireframe's title and lede", async () => {
-    expect(revalidate).toBe(3600);
+    expect(revalidate).toBe(21600);
     render(await OwnershipConnectionsPage());
     expect(screen.getByRole("heading", { level: 1, name: "Follow the ownership connections" })).toBeInTheDocument();
     expect(screen.getByText("Disclosed interests by holder type and sector")).toBeInTheDocument();

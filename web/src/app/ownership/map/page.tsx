@@ -21,7 +21,7 @@ const DESCRIPTION =
   "A treemap of the ASX by sector: what the substantial holding notices disclose, the holdings of the tracked index funds, hedge funds and institutions, and the short position, one stock at a time.";
 
 /** The map reads the desk's default window, so the page is the same for every visitor and cached hourly. */
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

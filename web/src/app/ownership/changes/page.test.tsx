@@ -45,7 +45,7 @@ describe("the changes page (spec 14.3, static ISR)", () => {
   });
 
   it("is static ISR for an hour, and takes no search parameter", () => {
-    expect(revalidate).toBe(3600);
+    expect(revalidate).toBe(21600);
     expect(ChangesPage.length).toBe(0);
   });
 

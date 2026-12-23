@@ -33,7 +33,7 @@ const CRUMBS = [
 // scroll-mt-20 clears the sticky site header, so an anchor lands on its heading.
 const SECTION_HEADING = `${sectionTitle} scroll-mt-20`;
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: TITLE,

@@ -198,7 +198,7 @@ describe("NoticesPage", () => {
 
 describe("NoticesPage metadata", () => {
   it("is indexable and self-canonical, its title fits 60 characters, and the social card is the segment's own", () => {
-    expect(revalidate).toBe(3600);
+    expect(revalidate).toBe(21600);
     expect(Object.keys(metadata)).not.toContain("robots");
     expect(metadata.alternates?.canonical).toBe("https://shorted.com.au/ownership/notices");
     expect(String(metadata.title).length).toBeLessThan(60);

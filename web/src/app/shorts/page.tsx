@@ -55,7 +55,7 @@ const LOAD_CHUNK_SIZE = 20;
 // build-time prerendering (triggers Supabase circuit breaker)", which made the
 // revalidate inert and served the page `private, no-store` on every request
 // (2026-10-21); `/` prerenders the same read at build.
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 // Breadcrumbs for structured data
 const breadcrumbs = [

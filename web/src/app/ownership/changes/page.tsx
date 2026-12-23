@@ -27,7 +27,7 @@ import type { FundComparison } from "~/@/components/ownership/funds/fund-model";
 
 // Static ISR: the Changes page reads no search parameter. Its tab, its fund and its
 // two dates are read by the islands from the URL in the browser (spec 14.3).
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 const URL = "https://shorted.com.au/ownership/changes";
 const TITLE = "What changed in ASX ownership";

@@ -95,7 +95,7 @@ variable "static_cache_ttl" {
 variable "stock_page_cache_ttl" {
   description = "Seconds Cloudflare may reuse published anonymous public ISR HTML after an origin fill"
   type        = number
-  default     = 3600
+  default     = 21600
 }
 
 variable "cache_rules_enabled" {
@@ -853,6 +853,12 @@ variable "crawler_redirect_user_agents" {
     "DataForSeoBot",
     "Reflectionbot",
     "ShapBot",
+    "SERankingBacklinksBot",
+    "KeenableBot",
+    "ExaSearchBot",
+    "BLEXBot",
+    "Amazonbot",
+    "Meta-ExternalAgent",
   ]
 }
 

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { getEditorialTake } from "~/app/actions/getEditorialTake";
 import { ogImageFetchUrl } from "~/@/lib/og/image-fetch";
 
+export const revalidate = 604800;
 export const maxDuration = 15;
 
 export const alt = "Shorted Take";
