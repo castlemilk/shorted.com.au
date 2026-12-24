@@ -331,6 +331,10 @@
   cursor: crosshair;
   user-select: none;
 }
+/* A tap or a click on the chart draws no box round it; the keyboard still gets one. */
+.sh-sc-svg:focus:not(:focus-visible) {
+  outline: 0;
+}
 .sh-sc-svg:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
