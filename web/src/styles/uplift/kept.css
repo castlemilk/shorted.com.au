@@ -86,6 +86,12 @@
 .sh-kept :is([class*="bg-amber-500/"], [class*="bg-yellow-500/"], .bg-amber-50, .bg-amber-100) {
   background-color: color-mix(in srgb, var(--warn) 12%, transparent);
 }
+.sh-kept .bg-amber-500 {
+  background-color: var(--warn);
+}
+.sh-kept .bg-red-500 {
+  background-color: var(--loss);
+}
 .sh-kept [class*="bg-orange-500/"] {
   background-color: var(--coral-soft);
 }
