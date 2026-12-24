@@ -1,23 +1,12 @@
 name: Storybook Tests
 
-# Runs the dashboard component harness on every PR that touches the frontend:
-#  - interaction tests (Storybook play functions via the Vitest browser runner)
-#  - visual regression (Playwright screenshots vs committed PNG baselines)
-#
-# Debian Bookworm keeps the same FreeType and fontconfig stack as the committed
-# visual baselines. The browser installer uses Node 22 for Playwright 1.52.0,
-# which stalls while unpacking Chromium on Node 26 Linux. The test runner
-# uses tsx on Node 26 for test discovery. See
-# web/tests/visual/README.md for intentional baseline updates.
+# This branch only, never to merge: builds the redesign with made-up figures and photographs it
+# in real browsers inside the runner. See scripts/uplift-look/look.sh.
 
 on:
   pull_request:
     paths:
       - "web/**"
-      - "!web/Dockerfile"
-      - "!web/.dockerignore"
-      - "!web/**/*.md"
-      - "!web/e2e/**"
       - ".github/workflows/storybook-tests.yml"
 
 concurrency:
@@ -31,72 +20,37 @@ env:
   SKIP_ENV_VALIDATION: "1"
 
 jobs:
-  interaction:
-    name: Interaction tests (Vitest)
-    runs-on: [self-hosted, cuttlefish, linux]
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          # Partial clone uses the checkout action; avoids the native mirror path.
-          filter: blob:none
-          sparse-checkout: |
-            web
-            docs
-            content
-            api
-            proto
-            scripts
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: "26.13.1"
-
-      - name: Install dependencies
-        run: npm ci --legacy-peer-deps
-
-      - name: Session cookie compatibility (beta.22 fixtures)
-        run: npm run test:session-cookies
-
-      - name: Install Playwright Chromium
-        run: node scripts/playwright.mjs install --with-deps chromium
-
-      - name: Run Storybook interaction tests
-        run: npm run test:storybook
-
   visual:
     name: Visual regression
     runs-on: [self-hosted, cuttlefish, linux]
-    timeout-minutes: 25
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [desktop, phone]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
-      # Cuttlefish's nested Docker permits the checked-out workspace bind.
-      # Use the same Bookworm image for Chromium and the baseline font stack.
-      # The nested container's default 1 GiB is too small for Storybook.
-      - name: Run visual regression in Bookworm
+      - name: Photograph the redesign
         run: |
           docker run --rm \
-            --memory 4g \
+            --memory 6g \
             --volume "$GITHUB_WORKSPACE:/work" \
             --workdir /work/web \
             --env CI=true \
             --env GITHUB_WORKSPACE=/work \
             --env SKIP_ENV_VALIDATION \
+            --env LOOK_OUT=/work/uplift-look \
+            --env PART=${{ matrix.part }} \
             node:26.13.1-bookworm-slim \
-            bash scripts/test-visual-ci.sh
+            bash ../scripts/uplift-look/look.sh
 
-      - name: Upload diffs on failure
-        if: failure()
+      - name: Keep the pictures
+        if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: visual-diffs
-          path: |
-            web/test-results/
-            web/playwright-report/
+          name: uplift-look-${{ matrix.part }}
+          path: uplift-look/
           retention-days: 7
