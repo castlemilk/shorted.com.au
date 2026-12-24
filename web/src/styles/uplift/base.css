@@ -2708,8 +2708,9 @@ a.sh-fig--link:hover {
   .sh-callout-body p {
     overflow-wrap: anywhere;
   }
-  /* The name keeps room for its words; the table already scrolls when that is too wide. */
-  .sh-table-wrap > .sh-table tbody th[scope="row"] {
+  /* The name keeps room for its words; the table already scrolls when that is too wide.
+     A code alone needs none of it. */
+  .sh-table-wrap > .sh-table tbody th[scope="row"]:not(:has(.sh-stockcell-text > b:only-child)) {
     min-width: 136px;
   }
   .sh-phone-off {
