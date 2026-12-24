@@ -200,17 +200,27 @@ async function TopPageData() {
           <p className="text-muted-foreground leading-relaxed">
             A high short percentage signals that professional investors are
             positioned for the price to fall — but heavily shorted stocks can
-            also snap upward violently when shorts rush to cover. Track those
-            setups on the{" "}
+            also snap upward violently when shorts rush to cover. Track{" "}
+            <Link href="/pulse" className="text-primary hover:underline">
+              weekly short-interest big movers
+            </Link>
+            , inspect crowded setups on the{" "}
             <Link href="/battlegrounds" className="text-primary hover:underline">
               short squeeze candidates radar
             </Link>
-            , see market-wide totals on the{" "}
+            , see market-wide totals and the big-four banks basket on{" "}
             <Link href="/statistics" className="text-primary hover:underline">
               ASX short selling statistics
+            </Link>
+            , or compare sector concentrations across{" "}
+            <Link href="/industry" className="text-primary hover:underline">
+              ASX industries
             </Link>{" "}
-            page, or dig into any ticker&apos;s full short interest history
-            via the rankings above.
+            and{" "}
+            <Link href="/themes" className="text-primary hover:underline">
+              thematic short baskets
+            </Link>
+            .
           </p>
           <p className="text-muted-foreground leading-relaxed">
             New to shorting?{" "}
@@ -220,14 +230,25 @@ async function TopPageData() {
             >
               How to short the ASX
             </Link>{" "}
-            covers brokers, instruments and costs, and the{" "}
+            covers brokers, instruments and costs,{" "}
+            <Link
+              href="/learn/asx-short-interest-trackers-compared"
+              className="text-primary hover:underline"
+            >
+              ASX short interest trackers compared
+            </Link>{" "}
+            contrasts Shorted with Shortman and raw ASIC CSVs, and the{" "}
             <Link href="/reports" className="text-primary hover:underline">
               weekly short selling reports
             </Link>{" "}
-            analyse each week&apos;s biggest moves. Raw data downloads and
-            the free API live on the{" "}
+            analyse each week&apos;s biggest moves. Raw data downloads, live
+            embeds and the free API live on the{" "}
             <Link href="/data" className="text-primary hover:underline">
               open data hub
+            </Link>{" "}
+            and{" "}
+            <Link href="/press#embed" className="text-primary hover:underline">
+              press embed studio
             </Link>
             .
           </p>

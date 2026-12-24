@@ -362,7 +362,11 @@ ORDER BY s."DATE" DESC LIMIT 1`
 	defer rows.Close()
 
 	if !rows.Next() {
-		return nil, fmt.Errorf("stock not found: %s", productCode)
+		// Fall back to company-metadata so real ASX companies with no ASIC
+		// reportable short position (below threshold or never shorted) still
+		// render a valid /shorts/<code> page instead of returning 404 on
+		// internal links from news cards and politician registers.
+		return s.getStockFromMetadata(productCode)
 	}
 
 	stock := &stocksv1alpha1.Stock{}
@@ -386,6 +390,75 @@ ORDER BY s."DATE" DESC LIMIT 1`
 	stock.LiquidityBand = liquidityBand(stock.AverageDailyValue_20D)
 	stock.DaysToCover = daysToCover(float64(stock.ReportedShortPositions), stock.AverageDailyVolume_20D)
 	stock.SecurityType = string(ClassifySecurity(rawProduct, stock.ProductCode, float64(stock.TotalProductInIssue)))
+	return stock, nil
+}
+
+// getStockFromMetadata resolves a known ASX company from "company-metadata"
+// when it has no rows in the ASIC shorts table. PercentageShorted and
+// ReportedShortPositions remain 0; callers distinguish no-ASIC-data from an
+// active short via PercentageShorted == 0 and an empty short series.
+func (s *postgresStore) getStockFromMetadata(productCode string) (*stocksv1alpha1.Stock, error) {
+	query := `
+SELECT
+	m.stock_code as product_code,
+	COALESCE(NULLIF(m.company_name, ''), m.stock_code) as name,
+	COALESCE(m.industry, '') as industry,
+	COALESCE(m.tags, ARRAY[]::text[]) as tags,
+	COALESCE(m.logo_gcs_url, '') as logo_url,
+	COALESCE(
+		CASE
+			WHEN (m.key_metrics ->> 'market_cap') ~ '^[0-9]+(\.[0-9]+)?$'
+				THEN (m.key_metrics ->> 'market_cap')::double precision
+			WHEN m.market_cap ~ '^[0-9]+(\.[0-9]+)?$'
+				THEN m.market_cap::double precision
+			ELSE 0
+		END,
+		0
+	) as market_cap,
+	COALESCE(px.adv, 0) as average_daily_value_20d,
+	COALESCE(px.advol, 0) as average_daily_volume_20d
+FROM "company-metadata" m
+LEFT JOIN LATERAL (
+	SELECT
+		CASE WHEN COUNT(*) >= 5 THEN AVG(w.close * w.volume) END AS adv,
+		CASE WHEN COUNT(*) >= 5 THEN AVG(w.volume) END AS advol
+	FROM (
+		SELECT date, close, volume
+		FROM stock_prices
+		WHERE stock_code = m.stock_code
+		  AND volume > 0
+		ORDER BY date DESC
+		LIMIT 20
+	) w
+) px ON TRUE
+WHERE m.stock_code = $1
+LIMIT 1`
+
+	rows, err := s.db.Query(context.Background(), query, productCode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	if !rows.Next() {
+		return nil, fmt.Errorf("stock not found: %s", productCode)
+	}
+
+	stock := &stocksv1alpha1.Stock{}
+	if err := rows.Scan(
+		&stock.ProductCode,
+		&stock.Name,
+		&stock.Industry,
+		&stock.Tags,
+		&stock.LogoUrl,
+		&stock.MarketCap,
+		&stock.AverageDailyValue_20D,
+		&stock.AverageDailyVolume_20D,
+	); err != nil {
+		return nil, err
+	}
+	stock.LiquidityBand = liquidityBand(stock.AverageDailyValue_20D)
+	stock.SecurityType = string(ClassifySecurity(stock.Name, stock.ProductCode, 0))
 	return stock, nil
 }
 

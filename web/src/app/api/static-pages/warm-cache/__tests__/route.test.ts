@@ -171,4 +171,16 @@ describe("static page warming", () => {
       headers: expect.objectContaining({ "x-vercel-protection-bypass": "existing-test-bypass" }),
     }));
   });
+
+  it("warms the ASIC shorts hub set when mode=shorts is requested", async () => {
+    const response = await GET(request("?mode=shorts"));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.mode).toBe("shorts");
+    expect(body.success).toBe(true);
+    expect(Object.keys(body.results)).toEqual(
+      expect.arrayContaining(["/", "/top", "/battlegrounds", "/statistics", "/pulse", "/screener"]),
+    );
+    expect(invalidate).not.toHaveBeenCalled();
+  });
 });
