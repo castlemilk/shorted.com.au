@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 1,
+  "id": "shorted-omega-ha-web-migration",
+  "title": "Shorted Omega-HA & DeepHost Web Hosting",
+  "description": "Operational health, container saturation, origin latency, and Vercel cost-drop visibility for shorted.com.au running on DeepHost (Omega-HA) behind Flaggr shorted-web-deephost-primary with automatic Vercel failover.",
+  "tags": ["shorted", "omega-ha", "deephost", "cost-optimization"],
+  "providers": {
+    "deephostProm": "deephost/deephost-prometheus",
+    "vercelObserve": "observability/vercel-observe",
+    "cloudflareObserve": "observability/cloudflare-observe",
+    "shortedHealth": "shorted-jobs/shorted-observe-app-health"
+  },
+  "widgets": [
+    {
+      "id": "deephost-web-rps",
+      "title": "Shorted Web Origin RPS (DeepHost)",
+      "kind": "stat",
+      "provider": "deephost/deephost-prometheus",
+      "unit": "req/s",
+      "query": "sum(rate(deephost_router_app_http_requests_total{app=\"gamma-systems-pty-ltd-shorted-web\"}[5m]))"
+    },
+    {
+      "id": "deephost-web-error-rate",
+      "title": "Shorted Web Server Error Ratio (5m)",
+      "kind": "stat",
+      "provider": "deephost/deephost-prometheus",
+      "unit": "percentunit",
+      "query": "sum(rate(deephost_router_app_http_requests_total{app=\"gamma-systems-pty-ltd-shorted-web\",outcome=\"server_error\"}[5m])) / (sum(rate(deephost_router_app_http_requests_total{app=\"gamma-systems-pty-ltd-shorted-web\"}[5m])) > 0)"
+    },
+    {
+      "id": "deephost-web-p95-latency",
+      "title": "Shorted Web Origin p95 Latency",
+      "kind": "stat",
+      "provider": "deephost/deephost-prometheus",
+      "unit": "s",
+      "query": "histogram_quantile(0.95, sum by (le) (rate(deephost_router_app_http_request_duration_seconds_bucket{app=\"gamma-systems-pty-ltd-shorted-web\"}[5m])))"
+    },
+    {
+      "id": "vercel-cost-24h",
+      "title": "Vercel 24h Spend (Hot Standby)",
+      "kind": "stat",
+      "provider": "observability/vercel-observe",
+      "unit": "currencyUSD",
+      "query": "sum(vercel_cost_24h_usd{project=\"shorted-com-au\"})"
+    },
+    {
+      "id": "deephost-web-traffic-by-outcome",
+      "title": "Shorted Web Requests by Outcome (DeepHost Router)",
+      "kind": "timeseries",
+      "provider": "deephost/deephost-prometheus",
+      "unit": "req/s",
+      "query": "sum by (outcome) (rate(deephost_router_app_http_requests_total{app=\"gamma-systems-pty-ltd-shorted-web\"}[5m]))"
+    },
+    {
+      "id": "deephost-web-latency-quantiles",
+      "title": "Shorted Web Origin Latency p50 / p95 / p99",
+      "kind": "timeseries",
+      "provider": "deephost/deephost-prometheus",
+      "unit": "s",
+      "queries": [
+        {
+          "refId": "p50",
+          "legend": "p50",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(deephost_router_app_http_request_duration_seconds_bucket{app=\"gamma-systems-pty-ltd-shorted-web\"}[5m])))"
+        },
+        {
+          "refId": "p95",
+          "legend": "p95",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(deephost_router_app_http_request_duration_seconds_bucket{app=\"gamma-systems-pty-ltd-shorted-web\"}[5m])))"
+        },
+        {
+          "refId": "p99",
+          "legend": "p99",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(deephost_router_app_http_request_duration_seconds_bucket{app=\"gamma-systems-pty-ltd-shorted-web\"}[5m])))"
+        }
+      ]
+    },
+    {
+      "id": "omega-ha-shorted-memory-pct",
+      "title": "Omega-HA Pod Memory % of Limit (shorted-web + shorts-api)",
+      "kind": "timeseries",
+      "provider": "deephost/deephost-prometheus",
+      "unit": "percentunit",
+      "query": "container_memory_working_set_bytes{namespace=~\"deephost|shorted-jobs\",pod=~\"dh-image-.*|shorts-api.*\",container!=\"\"} / on (namespace, pod, container) kube_pod_container_resource_limits{namespace=~\"deephost|shorted-jobs\",pod=~\"dh-image-.*|shorts-api.*\",resource=\"memory\"}"
+    },
+    {
+      "id": "omega-ha-shorted-memory-bytes",
+      "title": "Omega-HA Pod Memory Working Set (shorted-web + shorts-api)",
+      "kind": "timeseries",
+      "provider": "deephost/deephost-prometheus",
+      "unit": "bytes",
+      "query": "sum by (namespace, pod) (container_memory_working_set_bytes{namespace=~\"deephost|shorted-jobs\",pod=~\"dh-image-.*|shorts-api.*\",container!=\"\"})"
+    },
+    {
+      "id": "omega-ha-shorted-cpu",
+      "title": "Omega-HA Pod CPU Cores & Throttling (shorted-web + shorts-api)",
+      "kind": "timeseries",
+      "provider": "deephost/deephost-prometheus",
+      "unit": "short",
+      "queries": [
+        {
+          "refId": "cpu",
+          "legend": "{{namespace}}/{{pod}} CPU cores",
+          "expr": "sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{namespace=~\"deephost|shorted-jobs\",pod=~\"dh-image-.*|shorts-api.*\",container!=\"\"}[5m]))"
+        },
+        {
+          "refId": "throttled",
+          "legend": "{{namespace}}/{{pod}} throttled s/s",
+          "expr": "sum by (namespace, pod) (rate(container_cpu_cfs_throttled_seconds_total{namespace=~\"deephost|shorted-jobs\",pod=~\"dh-image-.*|shorts-api.*\",container!=\"\"}[5m]))"
+        }
+      ]
+    },
+    {
+      "id": "deephost-web-egress-bytes",
+      "title": "Shorted Web Response Bandwidth (DeepHost)",
+      "kind": "timeseries",
+      "provider": "deephost/deephost-prometheus",
+      "unit": "Bps",
+      "query": "sum(rate(deephost_router_app_http_response_body_bytes_total{app=\"gamma-systems-pty-ltd-shorted-web\"}[5m]))"
+    },
+    {
+      "id": "vercel-daily-cost-trend",
+      "title": "Vercel Daily Spend Trend (shorted-com-au)",
+      "kind": "timeseries",
+      "provider": "observability/vercel-observe",
+      "unit": "currencyUSD",
+      "query": "sum by (meter) (vercel_cost_daily_usd{project=\"shorted-com-au\"})"
+    },
+    {
+      "id": "cloudflare-edge-worker-health",
+      "title": "Cloudflare Edge Worker Errors (1h)",
+      "kind": "timeseries",
+      "provider": "observability/cloudflare-observe",
+      "unit": "short",
+      "query": "sum by (script) (cloudflare_worker_errors_1h)"
+    },
+    {
+      "id": "shorted-synthetic-app-health",
+      "title": "Shorted End-to-End Synthetic Probes",
+      "kind": "stat",
+      "provider": "shorted-jobs/shorted-observe-app-health",
+      "unit": "short",
+      "queries": [
+        { "refId": "serving", "legend": "stock serving ok", "expr": "shorted_app_stock_serving_ok" },
+        { "refId": "page", "legend": "stock page ok", "expr": "shorted_app_stock_page_ok" }
+      ]
+    }
+  ]
+}

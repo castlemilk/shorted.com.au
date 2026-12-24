@@ -4,8 +4,10 @@ import worker, {
   evaluateFlaggrBooleanLocally,
   extractWebEvalContext,
   resetWebOriginRouterState,
+  verifyFlaggrTargetCookie,
   WEB_DEEPHOST_BREAKER_THRESHOLD,
 } from "./web-origin-router.js";
+import { signFlaggrTargetCookie } from "./auth-session.js";
 
 const DEEPHOST = "https://shorted-web.apps.deephost.benebsworth.com";
 const FLAGGR_URL = "https://flaggr.dev";
@@ -346,3 +348,192 @@ for (const [name, value] of [
     assert.deepEqual(await visit(), ["<html>today's look</html>", "deephost-edge-hit"]);
   });
 }
+
+test("caches Next.js standalone HTML with s-maxage Cache-Control (without literal public) and respects s-maxage TTL", async (t) => {
+  resetWebOriginRouterState();
+  const store = new Map();
+  globalThis.caches = {
+    default: {
+      match: async (key) => {
+        const k = typeof key === "string" ? key : key.url;
+        const found = store.get(k);
+        return found ? found.clone() : undefined;
+      },
+      put: async (key, resp) => {
+        const k = typeof key === "string" ? key : key.url;
+        store.set(k, resp.clone());
+      },
+    },
+  };
+  t.after(() => {
+    delete globalThis.caches;
+  });
+
+  let dhCalls = 0;
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.startsWith(FLAGGR_URL)) {
+      return new Response(
+        JSON.stringify({
+          flags: [{ key: "shorted-web-deephost-primary", enabled: true, defaultValue: true, overrides: [], targeting: [] }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url.startsWith(DEEPHOST)) {
+      dhCalls++;
+      return new Response("<html>BHP standalone ISR</html>", {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "s-maxage=3600, stale-while-revalidate=31532400",
+          "x-shorted-document": "public-stock-isr-v1",
+          "x-nextjs-cache": "HIT",
+        },
+      });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+
+  const ctx = makeCtx();
+  const r1 = await worker.fetch(new Request("https://shorted.com.au/shorts/BHP"), baseEnv(), ctx);
+  await ctx.flush();
+  assert.equal(r1.headers.get("x-shorted-web-origin"), "deephost");
+  const r2 = await worker.fetch(new Request("https://shorted.com.au/shorts/BHP"), baseEnv(), ctx);
+  await ctx.flush();
+  assert.equal(r2.headers.get("x-shorted-web-origin"), "deephost-edge-hit");
+  assert.equal(dhCalls, 1);
+  const storedEntry = [...store.entries()].find(([k]) => k.includes("/shorts/BHP"))?.[1];
+  assert.equal(storedEntry?.headers.get("cache-control"), "public, max-age=3600");
+});
+
+test("targets ONLY verified ben.ebsworth@gmail.com via HMAC cookie while rejecting spoofed cookies and keeping others on Vercel", async (t) => {
+  resetWebOriginRouterState();
+  const env = baseEnv();
+  const benCookie = await signFlaggrTargetCookie(
+    { email: "ben.ebsworth@gmail.com", userId: "JhKP8T9HoITH07eNBs4BOidsszP2" },
+    env.FLAGGR_API_KEY,
+  );
+  assert.ok(benCookie);
+  const verified = await verifyFlaggrTargetCookie(`shorted_flaggr_target=${benCookie}`, env.FLAGGR_API_KEY);
+  assert.deepEqual(verified, { email: "ben.ebsworth@gmail.com", userId: "JhKP8T9HoITH07eNBs4BOidsszP2" });
+  const tampered = await verifyFlaggrTargetCookie(`shorted_flaggr_target=${benCookie}tampered`, env.FLAGGR_API_KEY);
+  assert.equal(tampered, null);
+
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.startsWith(FLAGGR_URL)) {
+      return new Response(
+        JSON.stringify({
+          flags: [
+            {
+              key: "shorted-web-deephost-primary",
+              enabled: true,
+              defaultValue: false,
+              overrides: [],
+              targeting: [
+                {
+                  id: "ben-only",
+                  conditions: [{ attribute: "email", operator: "equals", value: "ben.ebsworth@gmail.com" }],
+                  conditionOperator: "and",
+                  value: true,
+                  rolloutPercentage: 100,
+                },
+              ],
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url.startsWith(DEEPHOST)) {
+      return new Response("deephost-page", { status: 200 });
+    }
+    return new Response("vercel-page", { status: 200 });
+  });
+
+  const ctx = makeCtx();
+  // 1. Signed-in Ben -> DeepHost
+  const benRes = await worker.fetch(
+    new Request("https://shorted.com.au/shorts/BHP", {
+      headers: { cookie: `__Secure-next-auth.session-token=enc; shorted_flaggr_target=${benCookie}` },
+    }),
+    env,
+    ctx,
+  );
+  assert.equal(benRes.headers.get("x-shorted-web-origin"), "deephost");
+  assert.equal(benRes.headers.get("x-flaggr-flags"), "shorted-web-deephost-primary=true");
+
+  // 2. Spoofed cookie -> rejected, stays on Vercel
+  const spoofRes = await worker.fetch(
+    new Request("https://shorted.com.au/shorts/BHP", {
+      headers: { cookie: `shorted_flaggr_target=${benCookie.slice(0, -4)}AAAA` },
+    }),
+    env,
+    ctx,
+  );
+  assert.equal(spoofRes.headers.get("x-shorted-web-origin"), "vercel");
+
+  // 3. Normal anonymous user -> stays on Vercel
+  const anonRes = await worker.fetch(new Request("https://shorted.com.au/shorts/BHP"), env, ctx);
+  assert.equal(anonRes.headers.get("x-shorted-web-origin"), "vercel");
+  await ctx.flush();
+});
+
+test("symmetric /_next/static/* 404 asset fallback prevents broken CSS/JS chunks across DeepHost and Vercel without tripping breaker", async (t) => {
+  resetWebOriginRouterState();
+  let flagEnabled = true;
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.startsWith(FLAGGR_URL)) {
+      return new Response(
+        JSON.stringify({
+          flags: [{ key: "shorted-web-deephost-primary", enabled: flagEnabled, defaultValue: flagEnabled, overrides: [], targeting: [] }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url === `${DEEPHOST}/_next/static/css/vercel-hash.css`) {
+      return new Response("not found", { status: 404 });
+    }
+    if (url === "https://shorted.com.au/_next/static/css/vercel-hash.css") {
+      return new Response("body{color:green}", {
+        status: 200,
+        headers: { "content-type": "text/css", "cache-control": "public, max-age=31536000, immutable" },
+      });
+    }
+    if (url === "https://shorted.com.au/_next/static/chunks/deephost-hash.js") {
+      return new Response("not found", { status: 404 });
+    }
+    if (url === `${DEEPHOST}/_next/static/chunks/deephost-hash.js`) {
+      return new Response("console.log('dh')", {
+        status: 200,
+        headers: { "content-type": "application/javascript", "cache-control": "public, max-age=31536000, immutable" },
+      });
+    }
+    if (url === `${DEEPHOST}/shorts/BHP`) {
+      return new Response("<html>ok</html>", { status: 200 });
+    }
+    return new Response("unexpected", { status: 500 });
+  });
+
+  const ctx = makeCtx();
+  // Repeated DeepHost 404s on Vercel-hashed CSS fall back cleanly to Vercel and never open circuit breaker.
+  for (let i = 0; i < WEB_DEEPHOST_BREAKER_THRESHOLD + 2; i++) {
+    const res = await worker.fetch(new Request("https://shorted.com.au/_next/static/css/vercel-hash.css"), baseEnv(), ctx);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("x-shorted-web-origin"), "vercel-asset-fallback");
+    assert.equal(await res.text(), "body{color:green}");
+  }
+  const stillOpen = await worker.fetch(new Request("https://shorted.com.au/shorts/BHP"), baseEnv(), ctx);
+  assert.equal(stillOpen.headers.get("x-shorted-web-origin"), "deephost");
+
+  // Flag OFF: browser holding cached DeepHost HTML requests DeepHost-hashed JS -> Vercel 404 falls back to DeepHost.
+  resetWebOriginRouterState();
+  flagEnabled = false;
+  const reverseRes = await worker.fetch(new Request("https://shorted.com.au/_next/static/chunks/deephost-hash.js"), baseEnv(), ctx);
+  assert.equal(reverseRes.status, 200);
+  assert.equal(reverseRes.headers.get("x-shorted-web-origin"), "deephost-asset-fallback");
+  assert.equal(await reverseRes.text(), "console.log('dh')");
+  await ctx.flush();
+});
