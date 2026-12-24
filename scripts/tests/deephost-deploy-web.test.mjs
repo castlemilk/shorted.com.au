@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deployDeepHostWeb } from "../deephost-deploy-web.mjs";
+import {
+  collectRuntimeEnv,
+  deployDeepHostWeb,
+  syncDeepHostEnvVars,
+} from "../deephost-deploy-web.mjs";
 
 test("submits DeployImage preserving App env/domains and polls until release & commit match", async () => {
   const calls = [];
@@ -73,6 +77,85 @@ test("fails fast without leaking token when DeployImage returns HTTP 401", async
     (err) => {
       assert.match(err.message, /401/);
       assert.doesNotMatch(err.message, /super_secret_token_xyz/);
+      return true;
+    },
+  );
+});
+
+test("collectRuntimeEnv picks only non-empty allowlisted keys", () => {
+  const picked = collectRuntimeEnv({
+    NEXTAUTH_SECRET: "auth-secret-1",
+    FLAGGR_API_KEY: "flg_live_123",
+    FLAGGR_SERVICE_ID: "service-1792895635757",
+    SHORTED_SSR_BYPASS_SECRET: "   ",
+    REVALIDATION_SECRET: "",
+    UNRELATED_KEY: "ignored",
+  });
+  assert.deepEqual(picked, {
+    NEXTAUTH_SECRET: "auth-secret-1",
+    FLAGGR_API_KEY: "flg_live_123",
+    FLAGGR_SERVICE_ID: "service-1792895635757",
+  });
+});
+
+test("syncs non-empty runtimeEnv via SetAppEnvVar before DeployImage", async () => {
+  const sequence = [];
+  const result = await deployDeepHostWeb({
+    controlPlaneUrl: "http://deephost-controlplane.deephost.svc.cluster.local:8080",
+    apiToken: "dh_secret_token",
+    image: "registry.apps.deephost.benebsworth.com/gamma-systems-pty-ltd/shorted-web:abc123456",
+    verifyUrl: "",
+    runtimeEnv: {
+      NEXTAUTH_SECRET: "nextauth-val",
+      FLAGGR_API_KEY: "flaggr-val",
+      FLAGGR_SERVICE_ID: "service-1792895635757",
+      EMPTY_IGNORED: "",
+    },
+    fetchImpl: async (url, init) => {
+      const rpc = url.split("/").pop();
+      const body = JSON.parse(init.body);
+      sequence.push({ rpc, body });
+      if (rpc === "SetAppEnvVar") {
+        assert.equal(init.headers.Authorization, "Bearer dh_secret_token");
+        assert.equal(body.tenant, "gamma-systems-pty-ltd");
+        assert.equal(body.app, "shorted-web");
+        assert.equal(body.environment, "production");
+        return new Response(JSON.stringify({ variable: { name: body.name } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ releaseId: "rel-image-synced" }), { status: 200 });
+    },
+  });
+
+  assert.deepEqual(
+    sequence.map((s) => (s.rpc === "SetAppEnvVar" ? `SetAppEnvVar:${s.body.name}` : s.rpc)),
+    [
+      "SetAppEnvVar:NEXTAUTH_SECRET",
+      "SetAppEnvVar:FLAGGR_API_KEY",
+      "SetAppEnvVar:FLAGGR_SERVICE_ID",
+      "DeployImage",
+    ],
+  );
+  assert.deepEqual(result.syncedEnvKeys, [
+    "NEXTAUTH_SECRET",
+    "FLAGGR_API_KEY",
+    "FLAGGR_SERVICE_ID",
+  ]);
+});
+
+test("syncDeepHostEnvVars fails fast without leaking secret value or token", async () => {
+  await assert.rejects(
+    () =>
+      syncDeepHostEnvVars({
+        controlPlaneUrl: "http://deephost-controlplane.deephost.svc.cluster.local:8080",
+        apiToken: "dh_tok_never_leak",
+        envVars: { FLAGGR_API_KEY: "flg_secret_never_leak" },
+        fetchImpl: async () => new Response("forbidden", { status: 403 }),
+      }),
+    (err) => {
+      assert.match(err.message, /FLAGGR_API_KEY/);
+      assert.match(err.message, /403/);
+      assert.doesNotMatch(err.message, /dh_tok_never_leak/);
+      assert.doesNotMatch(err.message, /flg_secret_never_leak/);
       return true;
     },
   );
