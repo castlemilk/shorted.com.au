@@ -13,7 +13,6 @@
 .sh-scp-plot {
   position: relative;
   min-width: 0;
-  min-height: 480px;
 }
 .sh-scp-wait {
   display: block;
@@ -217,7 +216,13 @@
     min-width: 0;
     padding: 0 6px;
   }
+  .sh-seg--wrap .sh-seg-opt {
+    flex: 1 0 auto;
+    padding: 0 10px;
+  }
   .sh-ctb-row--tools {
+    /* Holds the labels for screen readers, which would widen the page from outside it. */
+    position: relative;
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;

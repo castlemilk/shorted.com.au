@@ -140,10 +140,6 @@
   flex-wrap: wrap;
   gap: 12px;
 }
-.sh-callout-actions {
-  margin-top: 16px !important;
-}
-
 .sh-tiles {
   list-style: none;
   margin: 0;
@@ -300,6 +296,20 @@
    tokens; this takes away the page margins they bring. */
 .sh-reuse:empty {
   display: none;
+}
+.sh-reuse:not(.sh-reuse--prose) {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sh-reuse .bg-amber-50 {
+  padding: 16px 18px;
+  border-color: var(--line);
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+.sh-reuse .bg-amber-50 [class*="text-amber-"] {
+  color: var(--warn-ink);
 }
 .sh-reuse > section,
 .sh-reuse > div {

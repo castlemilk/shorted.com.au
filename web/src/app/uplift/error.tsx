@@ -17,7 +17,8 @@ export default function UpliftError({
     reportFlaggrError(error, { boundary: "uplift-page-error", digest: error.digest });
   }, [error]);
   return (
-    <section className="sh-empty sh-empty--page" role="alert">
+    <main id="content" className="sh-page">
+      <section className="sh-empty" role="alert">
       <span className="sh-empty-icon">
         <Icon name="info" size={26} />
       </span>
@@ -29,6 +30,7 @@ export default function UpliftError({
         </Button>
         <ButtonLink href="/">Go to the home page</ButtonLink>
       </div>
-    </section>
+      </section>
+    </main>
   );
 }

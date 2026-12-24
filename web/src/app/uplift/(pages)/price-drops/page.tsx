@@ -136,7 +136,7 @@ export default async function PriceDropsPage() {
             id="suburb-cuts"
             title="Suburbs cutting hardest"
             sub="Suburbs ranked by the number of listings with an asking-price cut in the 30-day period ending on the data date. A suburb needs at least three such listings to appear."
-            action={{ href: "/housing", label: "Every tracked suburb on the housing dashboard" }}
+            action={{ href: "/housing", label: "All tracked suburbs" }}
           >
             <SuburbCuts suburbs={suburbRows} />
           </Section>

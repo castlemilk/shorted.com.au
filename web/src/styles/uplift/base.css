@@ -85,6 +85,15 @@
   --input: 38.2 4.7% 53.9%;
   --ring: 9.1 75.2% 41.2%;
   --radius: 0.5rem;
+  /* A sparkline, the money bars and the Widow-Maker's second and third line, where shared. */
+  --line-stroke: var(--coral);
+  --receipt-donation: var(--chart-1);
+  --receipt-other: var(--chart-6);
+  --receipt-subscription: var(--chart-2);
+  --receipt-public: var(--chart-7);
+  --receipt-unspecified: var(--chart-8);
+  --feature-line-2: var(--chart-2);
+  --feature-line-3: var(--chart-3);
   --font-sans: var(--sh-text);
 }
 :is(.dark .sh-root, .dark:has(.sh-root)) {
@@ -1275,10 +1284,10 @@ html:not(.dark) .sh-footer .sh-footer-base {
 }
 .sh-footer-base {
   position: relative;
-  width: 100%;
-  max-width: 1280px;
+  width: calc(100% - 48px);
+  max-width: 1232px;
   margin: 0 auto;
-  padding: 14px 24px 18px;
+  padding: 14px 0 18px;
   display: flex;
   justify-content: space-between;
   gap: 12px;
@@ -1983,8 +1992,19 @@ html:not(.dark) .sh-phead-art:has(.sh-art-dawn) {
   font-size: 18px;
   line-height: 30px;
 }
+.sh-callout-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sh-callout-body > .sh-btn {
+  align-self: flex-start;
+}
 .sh-callout-body p {
   margin: 0;
+}
+.sh-callout-body .sh-mono {
+  overflow-wrap: anywhere;
 }
 .sh-lstack {
   display: inline-flex;
@@ -2545,4 +2565,153 @@ a.sh-fig--link:hover {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
+}
+
+/*
+ * Parts of the current site drawn inside the uplift, on any page: what is left of the old look
+ * in them. The parts themselves stay as they are, because the current site draws them too.
+ */
+
+/* One main button. */
+.sh-root :is(a, button).bg-primary {
+  background-color: var(--coral);
+  color: var(--on-coral);
+}
+.sh-root :is(a, button).bg-primary:hover {
+  background-color: var(--coral-ink);
+}
+/* "Sign in to unlock", which was yellow, with its lock and its bullets. */
+.sh-root :is(a, button).bg-yellow-400.text-yellow-950 {
+  background-color: var(--coral);
+  color: var(--on-coral);
+}
+.sh-root :is(a, button).bg-yellow-400.text-yellow-950:hover {
+  background-color: var(--coral-ink);
+}
+.sh-root .bg-yellow-100.text-yellow-700 {
+  background-color: var(--coral-soft);
+  color: var(--coral-ink);
+}
+.sh-root .bg-yellow-500.rounded-full {
+  background-color: var(--coral);
+}
+/* A quiet note, not a warning. */
+.sh-root p.bg-amber-500\/5 {
+  border-color: var(--line);
+  background-color: var(--surface-sunken);
+}
+/* The painted icons beside a label keep their drawing and lose their gold. */
+.sh-root :is([style*="/politics-icons/"], [style*="/housing-icons/"], [style*="/economy-icons/"]) {
+  filter: grayscale(1);
+}
+/* The search picture becomes the line icon, and the old mark the new one. */
+.sh-root img[src*="search.png"] {
+  width: 18px;
+  height: 18px;
+  opacity: 1;
+  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b8882' stroke-width='1.75' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E");
+}
+.sh-root img[width="96"][src*="search.png"] {
+  width: 36px;
+  height: 36px;
+}
+.sh-root img[src*="logo.png"] {
+  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' stroke-linejoin='round'%3E%3Cg fill='%23FF4D2E' stroke='%23FF4D2E' stroke-width='3'%3E%3Cpath d='M9 22 22 12 33 22 20 33Z'/%3E%3Cpath d='M91 22 78 12 67 22 80 33Z'/%3E%3Cpath d='M24 20H76L91 36 96 56 84 74 64 91H36L16 74 4 56 9 36Z'/%3E%3C/g%3E%3Cg fill='%23F5F3EF' stroke='%23F5F3EF' stroke-width='1.5'%3E%3Cpath d='M25 44 41 50 31 53Z'/%3E%3Cpath d='M75 44 59 50 69 53Z'/%3E%3Cpath d='M38 58H62L71 72 62 89H38L29 72Z'/%3E%3C/g%3E%3Cpath d='M42 64H58L50 75Z' fill='%230E0E10' stroke='%230E0E10' stroke-width='3'/%3E%3C/svg%3E");
+}
+/* Serif is not one of the uplift's faces. */
+.sh-root .font-serif {
+  font-family: var(--sh-display);
+}
+.sh-root p.font-serif {
+  font-family: var(--sh-text);
+}
+.sh-root [class*="first-letter:font-serif"]::first-letter {
+  font-family: var(--sh-display);
+}
+.sh-root ::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+/* The digest form beside a stock is narrower than its two fields in a row. */
+.sh-root form:has(#digest-optin-email-stock) > .flex {
+  flex-direction: column;
+  align-items: stretch;
+}
+/* A box that scrolls sideways holds its hidden labels, which would otherwise widen the page. */
+.sh-root :is(.overflow-x-auto, .overflow-auto, .sh-table-wrap):not(.absolute, .fixed, .sticky) {
+  position: relative;
+}
+/* A name on the left and a long count on the right: the count goes under when both do not fit. */
+.sh-root li.flex.items-baseline.justify-between:has(> .shrink-0.text-\[11px\]) {
+  flex-wrap: wrap;
+}
+/* The digest's box: a card like the ones around it, not a tint. */
+.sh-root section.border.bg-primary\/5 {
+  border-color: var(--line);
+  background-color: var(--surface-raised);
+}
+/* The finds of the ownership desk, wide enough for their own words. */
+.sh-root .w-40:has(> * input) {
+  width: 13rem;
+}
+/* A date is one word. */
+.sh-root time {
+  white-space: nowrap;
+}
+.sh-root table.font-mono :is(td, th) {
+  white-space: nowrap;
+}
+.sh-root aside:empty {
+  display: none;
+}
+.sh-root button[role="combobox"] > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The pair of heads over two lists side by side keep one line each. */
+@media (min-width: 901px) {
+  .sh-cols > .sh-section > .sh-section-head {
+    flex-wrap: nowrap;
+  }
+}
+/* A short page still ends with the footer at the foot of the window. */
+.sh-root > .sh-footer {
+  position: sticky;
+  top: 100vh;
+}
+@media (max-width: 760px) {
+  /* A table wider than the phone scrolls; the words under it do not. */
+  .sh-table-wrap > .sh-table caption {
+    max-width: calc(100vw - 34px);
+  }
+  .sh-root .flex-col > input.flex-1 {
+    flex: none;
+  }
+  .sh-callout-body p {
+    overflow-wrap: anywhere;
+  }
+  /* The name keeps room for its words; the table already scrolls when that is too wide. */
+  .sh-table-wrap > .sh-table tbody th[scope="row"] {
+    min-width: 136px;
+  }
+  .sh-phone-off {
+    display: none;
+  }
+  /* Two to a row, and the fifth of five takes the whole of the last one. */
+  .sh-root .grid.grid-cols-2.gap-px.bg-border > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .sh-chart-axes--top {
+    flex-direction: column;
+    gap: 2px;
+  }
+  /* A bar's name on its own line, with room to be read. */
+  .sh-hbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 14px;
+  }
+  .sh-hbar-label {
+    grid-column: 1 / -1;
+  }
 }

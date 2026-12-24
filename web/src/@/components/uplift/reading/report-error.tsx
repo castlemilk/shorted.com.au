@@ -26,23 +26,25 @@ export function ReportError({
     reportFlaggrError(error, { boundary, digest: error.digest });
   }, [boundary, error]);
   return (
-    <section className="sh-empty sh-empty--page" role="alert">
-      <span className="sh-empty-icon">
-        <Icon name="info" size={26} />
-      </span>
-      <h1>{title}</h1>
-      <p>{text}</p>
-      <div className="sh-empty-actions">
-        <Button variant="primary" icon="refresh" onClick={reset}>
-          Try again
-        </Button>
-        {list && (
-          <ButtonLink href="/reports" icon="report">
-            All reports
-          </ButtonLink>
-        )}
-        <ButtonLink href="/">Go to the home page</ButtonLink>
-      </div>
-    </section>
+    <main id="content" className="sh-page">
+      <section className="sh-empty" role="alert">
+        <span className="sh-empty-icon">
+          <Icon name="info" size={26} />
+        </span>
+        <h1>{title}</h1>
+        <p>{text}</p>
+        <div className="sh-empty-actions">
+          <Button variant="primary" icon="refresh" onClick={reset}>
+            Try again
+          </Button>
+          {list && (
+            <ButtonLink href="/reports" icon="report">
+              All reports
+            </ButtonLink>
+          )}
+          <ButtonLink href="/">Go to the home page</ButtonLink>
+        </div>
+      </section>
+    </main>
   );
 }
