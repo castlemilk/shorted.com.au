@@ -358,7 +358,7 @@ type fs1Literal struct {
 
 const (
 	migrationPriceFeatures = "000130_add_price_features.up.sql"
-	migrationDaysToCover   = "000080_mv_logo_icons.up.sql"
+	migrationDaysToCover   = "000175_bound_mv_screener_latest_shorts.up.sql"
 )
 
 // fs1Literals ties every fs1 parameter to the SQL it was ported from.

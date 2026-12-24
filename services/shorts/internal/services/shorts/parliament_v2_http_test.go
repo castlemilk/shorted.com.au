@@ -168,9 +168,11 @@ func TestParliamentV2Handlers(t *testing.T) {
 			StockCode string                              `json:"stockCode"`
 			Count     int                                 `json:"count"`
 			Items     []shortsstore.CommonwealthGrantItem `json:"items"`
+			Source    string                              `json:"source"`
 		}
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 		assert.Equal(t, "BHP", body.StockCode)
+		assert.Contains(t, body.Source, "CC BY 3.0 AU")
 		require.Len(t, body.Items, 1)
 		assert.Equal(t, "exact_abn", body.Items[0].MatchConfidence)
 		require.NotNil(t, body.Items[0].ValueAUD)

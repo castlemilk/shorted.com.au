@@ -976,6 +976,20 @@ export function getAllTermSlugs(): string[] {
   return [...new Set(allTerms.map((t) => t.slug))];
 }
 
+/**
+ * Only terms with multi-paragraph `details` copy carry enough original substance
+ * to warrant an indexed standalone URL. One-sentence stubs stay live and
+ * navigable from /glossary but are noindexed and excluded from sitemap-core.xml
+ * so thin pages do not dilute crawl equity (docs/seo-audit-2026-10.md).
+ */
+export function isIndexableGlossaryTerm(term: GlossaryTerm): boolean {
+  return Boolean(term.details && term.details.length > 0);
+}
+
+export function getIndexableTermSlugs(): string[] {
+  return [...new Set(allTerms.filter(isIndexableGlossaryTerm).map((t) => t.slug))];
+}
+
 // Find related terms as GlossaryTerm objects
 export function getRelatedTerms(term: GlossaryTerm): GlossaryTerm[] {
   return term.related

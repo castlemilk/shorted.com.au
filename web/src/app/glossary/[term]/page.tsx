@@ -19,6 +19,7 @@ import {
   getCategoryForTerm,
   getRelatedTerms,
   getAllTermSlugs,
+  isIndexableGlossaryTerm,
 } from "~/@/data/glossary-terms";
 import { TermStructuredData } from "../structured-data";
 
@@ -57,6 +58,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title,
     description,
+    ...(!isIndexableGlossaryTerm(term)
+      ? { robots: { index: false, follow: true } }
+      : {}),
     keywords: [
       `${term.term.toLowerCase()} definition`,
       `${term.term.toLowerCase()} meaning`,

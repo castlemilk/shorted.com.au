@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import "~/styles/uplift/list-pages.css";
 import { getTopShortsData } from "~/app/actions/getTopShorts";
-import { generateMetadata as current } from "~/app/screener/page";
+import { metadata as current } from "~/app/screener/page";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
 import { JsonLd } from "~/@/components/seo/json-ld";
@@ -17,9 +17,8 @@ import { withShareImage } from "~/@/lib/uplift/share-image";
 
 /** `/screener` in the uplift. The current one is app/screener/page.tsx. */
 
-export async function generateMetadata(props: Parameters<typeof current>[0]) {
-  return withShareImage(await current(props), { alt: "ASX Short Selling Screener" });
-}
+export const revalidate = 3600;
+export const metadata = withShareImage(current, { alt: "ASX Short Selling Screener" });
 
 const URL = `${siteConfig.url}/screener`;
 const webApplication = {

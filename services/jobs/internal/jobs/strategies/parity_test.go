@@ -21,11 +21,11 @@ import (
 // the migration's indentation ignored and nothing else.
 func normalise(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-// TestScreenerCTEsMatchMigration holds the copied CTE bodies to migration 000080
+// TestScreenerCTEsMatchMigration holds the copied CTE bodies to migration 000175
 // word for word. The migration is the source of truth; the job copies it because
 // the job image carries no migrations.
 func TestScreenerCTEsMatchMigration(t *testing.T) {
-	src, err := os.ReadFile("../../../../migrations/000080_mv_logo_icons.up.sql")
+	src, err := os.ReadFile("../../../../migrations/000175_bound_mv_screener_latest_shorts.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,13 +34,13 @@ func TestScreenerCTEsMatchMigration(t *testing.T) {
 	m1 := latest.FindSubmatch(src)
 	m2 := avg.FindSubmatch(src)
 	if m1 == nil || m2 == nil {
-		t.Fatal("000080 no longer defines latest_shorts and avg_volume in the shape the parity copies")
+		t.Fatal("000175 no longer defines latest_shorts and avg_volume in the shape the parity copies")
 	}
 	if got, want := normalise(latestShortsCTE), normalise(string(m1[1])); got != want {
-		t.Errorf("latestShortsCTE drifted from 000080:\n got %s\nwant %s", got, want)
+		t.Errorf("latestShortsCTE drifted from 000175:\n got %s\nwant %s", got, want)
 	}
 	if got, want := normalise(avgVolumeCTE), normalise(string(m2[1])); got != want {
-		t.Errorf("avgVolumeCTE drifted from 000080:\n got %s\nwant %s", got, want)
+		t.Errorf("avgVolumeCTE drifted from 000175:\n got %s\nwant %s", got, want)
 	}
 	// The average is the one the days-to-cover check reads over 35 calendar days.
 	if !strings.Contains(avgVolumeCTE, "CURRENT_DATE - '35 days'") {

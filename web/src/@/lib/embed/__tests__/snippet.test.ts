@@ -13,6 +13,7 @@ const ALL_TARGETS: EmbedTarget[] = [
   { kind: "top-shorts" },
   { kind: "treemap" },
   { kind: "basket" },
+  { kind: "pulse" },
 ];
 
 describe("buildEmbedSnippet", () => {
@@ -59,6 +60,11 @@ describe("buildEmbedSnippet", () => {
     expect(buildEmbedSnippet({ kind: "basket" })).toMatchObject({
       deepLink: "https://shorted.com.au/statistics",
       deepLinkAnchor: "ASX short selling statistics",
+    });
+    expect(buildEmbedSnippet({ kind: "pulse" })).toMatchObject({
+      iframeSrc: "https://shorted.com.au/embed/pulse",
+      deepLink: "https://shorted.com.au/pulse",
+      deepLinkAnchor: "ASX short flow pulse",
     });
   });
 

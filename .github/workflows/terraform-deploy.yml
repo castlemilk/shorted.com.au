@@ -415,6 +415,21 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          # All that a check reads. The rest is 0.94 GB of images, model weights
+          # and old CSVs, on Macs whose disks fill up. Pinned by ci-overhead-guards.test.mjs.
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/analysis/data/*
+            /analysis/data/asx_company_metadata_basic.csv
+            !/bin/
+            !/output/
+            !/services/data/
+            !/services/docker-credential-gcr
+            !/services/enrichment-processor/mobile_sam.pt
+            !/services/enrichment-processor/models/
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v4
@@ -2207,6 +2222,21 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          # All that a check reads. The rest is 0.94 GB of images, model weights
+          # and old CSVs, on Macs whose disks fill up. Pinned by ci-overhead-guards.test.mjs.
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/analysis/data/*
+            /analysis/data/asx_company_metadata_basic.csv
+            !/bin/
+            !/output/
+            !/services/data/
+            !/services/docker-credential-gcr
+            !/services/enrichment-processor/mobile_sam.pt
+            !/services/enrichment-processor/models/
 
       # The shared runner tool cache can hold an incomplete Go (on 2026-12-05
       # this job failed with "open .../hostedtoolcache/go/1.27.4/arm64/src/
@@ -2279,6 +2309,20 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
         with:
+          # All that a check reads. The rest is 0.94 GB of images, model weights
+          # and old CSVs, on Macs whose disks fill up. Pinned by ci-overhead-guards.test.mjs.
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/analysis/data/*
+            /analysis/data/asx_company_metadata_basic.csv
+            !/bin/
+            !/output/
+            !/services/data/
+            !/services/docker-credential-gcr
+            !/services/enrichment-processor/mobile_sam.pt
+            !/services/enrichment-processor/models/
           ref: ${{ needs.determine-environment.outputs.commit-sha }}
 
       # Release tests must not consume an incomplete, shared Go tool cache.
