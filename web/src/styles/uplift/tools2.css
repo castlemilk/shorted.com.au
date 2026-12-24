@@ -739,6 +739,16 @@
 .sh-t2-island fieldset {
   padding: 20px 24px;
 }
+/* A legend sits on its box's border unless it floats. */
+.sh-t2-island fieldset > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 0;
+}
+.sh-t2-island fieldset > legend + * {
+  clear: both;
+}
 .sh-t2-island input[type="checkbox"] {
   accent-color: var(--coral);
 }

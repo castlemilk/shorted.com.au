@@ -58,7 +58,9 @@ export function StockFunds({ rows, code }: { rows: readonly FundHolding[]; code:
                 <td className="is-wide">{source}</td>
                 <td className="is-num">
                   {row.value}
-                  <span className="sh-people-phone">{row.asAt || NOT_AVAILABLE}</span>
+                  <span className="sh-people-phone">
+                    {row.asAt ? <time dateTime={row.asAt}>{row.asAt}</time> : NOT_AVAILABLE}
+                  </span>
                 </td>
                 <td className="is-num">
                   {row.ofShares}
