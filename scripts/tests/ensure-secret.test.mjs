@@ -14,12 +14,16 @@ const script = new URL("../ensure-secret.sh", import.meta.url).pathname;
 function run({ describe, access, valueArg = "some-value", env = {} }) {
   const dir = mkdtempSync(join(tmpdir(), "ensure-secret-"));
   const calls = join(dir, "calls.log");
+  // A write reads its value, as gcloud does. A shim that exits first can leave the script's
+  // printf writing to a closed pipe, which fails the script on a busy machine.
   const shim = `#!/usr/bin/env bash
 echo "$*" >> "${calls}"
+case "$1 $2 $3" in
+  "secrets versions add" | "secrets create "*) cat > /dev/null; exit 0 ;;
+esac
 case "$1 $2" in
   "secrets describe") ${describe} ;;
   "secrets versions") ${access} ;;
-  "secrets create") exit 0 ;;
   *) exit 0 ;;
 esac
 `;

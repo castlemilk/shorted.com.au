@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { auth } from "~/server/auth";
+import { requireAdmin } from "~/server/admin";
 import Container from "@/components/ui/container";
 import {
   Card,
@@ -84,20 +84,7 @@ function diffCellClass(isDiff: boolean) {
 export default async function AdminEnrichmentsPage({
   searchParams,
 }: AdminEnrichmentsPageProps) {
-  const session = await auth();
-  if (!session?.user?.email) {
-    return (
-      <Container>
-        <Card>
-          <CardHeader>
-            <CardTitle>Admin Enrichments</CardTitle>
-            <CardDescription>You must be signed in.</CardDescription>
-          </CardHeader>
-        </Card>
-      </Container>
-    );
-  }
-
+  await requireAdmin();
   const { id } = await searchParams;
   
   // Wrap API calls in try-catch with retry logic to handle errors gracefully
