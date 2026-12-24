@@ -197,6 +197,34 @@ const files = segmentSourceFiles().map(
 const pages = files.filter(([name]) => path.posix.basename(name) === "page.tsx");
 const isrPages = pages.filter(([name]) => !DYNAMIC_BY_DESIGN.includes(name));
 
+/** The uplift's stock tabs re-export these pages, and Next reads the trio from each file's own text. */
+const UPLIFT_DIR = path.resolve(__dirname, "../../uplift/shorts/[stockCode]");
+const upliftFiles = segmentSourceFiles(UPLIFT_DIR).map(
+  (file) => [path.relative(UPLIFT_DIR, file).split(path.sep).join("/"), file] as const,
+);
+const revalidateOf = (source: string) => /\brevalidate = (\d+)/.exec(source)?.[1];
+
+describe("the uplift's stock tabs", () => {
+  const tabs = upliftFiles.filter(([name]) => path.posix.basename(name) === "page.tsx");
+
+  it("has one page for every current one", () => {
+    expect(tabs.map(([name]) => name)).toEqual(pages.map(([name]) => name));
+  });
+
+  it.each(upliftFiles)("%s reads nothing that would render it per request", (_name, file) => {
+    expect(dynamicReads(read(file), file)).toEqual([]);
+  });
+
+  it.each(tabs.filter(([name]) => !DYNAMIC_BY_DESIGN.includes(name)))(
+    "%s is ISR, for as long as the current tab",
+    (name, file) => {
+      const source = read(file);
+      expect(isrExportProblems(source, file)).toEqual([]);
+      expect(revalidateOf(source)).toBe(revalidateOf(read(path.join(STOCK_DIR, name))));
+    },
+  );
+});
+
 describe("stock segment ISR source safety", () => {
   describe("the segment's own files", () => {
     it("finds the layout, the loader, the OG image, the thread page and every tab page", () => {

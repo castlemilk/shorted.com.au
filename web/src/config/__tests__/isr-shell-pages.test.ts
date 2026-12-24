@@ -53,6 +53,7 @@ describe("isr-shell-pages.json", () => {
       "/housing/tas/council",
       "/housing/nt/council",
       "/housing/act/council",
+      "/ownership",
       "/ownership/notices",
       "/ownership/traders/australia",
       "/ownership/stocks",
@@ -270,11 +271,12 @@ describe("economy topic pages in the ISR sweep inventory", () => {
 // The ownership hub builds with no data (getOwnershipOverview and
 // listInstitutions skip at build, and bailOnEmptyRender no-ops there), so every
 // promote shipped "Ownership data is not available yet" for its hour while
-// sitemap-ownership.xml listed the hub with a lastmod. Its empty state draws no
-// data-isr-shell marker, so it is swept, not re-primed.
-describe("the ownership hub in the ISR sweep inventory", () => {
-  it("lists /ownership", () => {
+// sitemap-ownership.xml listed the hub with a lastmod. Its empty state now
+// draws the data-isr-shell marker, so it is in both the sweep and shell re-prime.
+describe("the ownership hub in the ISR sweep and shell re-prime", () => {
+  it("lists /ownership in both sets", () => {
     expect(isrPages).toContain("/ownership");
+    expect(isrShellPages).toContain("/ownership");
   });
 });
 

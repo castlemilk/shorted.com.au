@@ -16,20 +16,44 @@ const SHELL_MARKER = 'data-isr-shell="empty"';
 // under this handler's 150 s maxDuration and the 145 s its release callers allow.
 const CONCURRENCY = 9;
 
+// High-traffic ASIC shorts ISR hubs warmed immediately after short-data-sync
+// busts cache so Googlebot and readers after 11:35 AEDT never wait on cold renders.
+const SHORTS_WARM_PAGES = [
+  "/",
+  "/top",
+  "/battlegrounds",
+  "/statistics",
+  "/pulse",
+  "/reports",
+  "/scans",
+  "/screener",
+  "/market",
+  "/market-moves",
+  "/industry-intelligence",
+  "/press",
+] as const;
+
 // Builds deliberately skip live data and prerender empty shells. A deployment
 // explicitly invalidates and primes them. The scheduled repair (every six
 // hours, web/vercel.json) only invalidates confirmed shells, leaving healthy ISR
 // entries to their own TTL/data events. It is a backstop for a failed prime:
 // every shell page caps a runtime empty render at 60 s (bailOnEmptyRender,
 // pinned by isr-shell-pages.test.ts).
+//
+// `mode=shorts` is invoked by short-data-sync right after /api/revalidate busts
+// ASIC shorts caches: it warms the primary shorts hubs directly against the
+// Vercel deployment origin (bypassing Cloudflare challenges).
 export async function GET(request: NextRequest) {
   if (!isCacheWarmAuthorized(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const mode = request.nextUrl.searchParams.get("mode") ?? "repair";
-  if (mode !== "repair" && mode !== "deploy") {
-    return NextResponse.json({ error: "mode must be repair or deploy" }, { status: 400 });
+  if (mode !== "repair" && mode !== "deploy" && mode !== "shorts") {
+    return NextResponse.json(
+      { error: "mode must be repair, deploy, or shorts" },
+      { status: 400 },
+    );
   }
 
   // Direct deployment origin avoids Cloudflare challenges. Existing deployment
@@ -81,8 +105,11 @@ export async function GET(request: NextRequest) {
     return (await response.text()).includes(SHELL_MARKER);
   }
 
-  for (let offset = 0; offset < isrShellPages.length; offset += CONCURRENCY) {
-    await Promise.all(isrShellPages.slice(offset, offset + CONCURRENCY).map(async (path) => {
+  const targetPages: readonly string[] =
+    mode === "shorts" ? SHORTS_WARM_PAGES : isrShellPages;
+
+  for (let offset = 0; offset < targetPages.length; offset += CONCURRENCY) {
+    await Promise.all(targetPages.slice(offset, offset + CONCURRENCY).map(async (path) => {
       const pageStart = Date.now();
       let action: "checked" | "repair-pending" = "checked";
       try {
@@ -109,14 +136,14 @@ export async function GET(request: NextRequest) {
   }
 
   const successCount = Object.values(results).filter((result) => result.success).length;
-  const success = successCount === isrShellPages.length;
+  const success = successCount === targetPages.length;
   const pending = Object.values(results).some((result) => result.action === "repair-pending");
   const failed = Object.values(results).some((result) => result.error);
   return NextResponse.json({
     success,
     pending,
     mode,
-    message: `Ready ${successCount}/${isrShellPages.length} static pages`,
+    message: `Ready ${successCount}/${targetPages.length} static pages`,
     results,
     duration: `${Date.now() - start}ms`,
     timestamp: new Date().toISOString(),

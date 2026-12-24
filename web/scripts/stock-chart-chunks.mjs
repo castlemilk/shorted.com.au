@@ -45,9 +45,12 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-import { STOCK_ROUTES } from "./route-kinds.mjs";
+import { STOCK_ROUTES as CURRENT_ROUTES, UPLIFT_STOCK_ROUTES } from "./route-kinds.mjs";
 
-/** A string only StockChart.tsx puts in a bundle. */
+/** Both looks of every tab: each is a page of its own, so each has a manifest to check. */
+export const STOCK_ROUTES = [...CURRENT_ROUTES, ...UPLIFT_STOCK_ROUTES];
+
+/** A string only the stock charts put in a bundle: StockChart.tsx and the uplift's stacked-chart.tsx. */
 export const CHART_MARKER = "data-chart-capture";
 
 /**
@@ -162,7 +165,12 @@ function main(argv) {
     }
     // Check 3: each chart route loads its chart through its loader, and that
     // loader's import lists the chart's chunk.
-    for (const [route, file] of Object.entries(CHART_LOADERS)) {
+    // The uplift's tabs draw through the same loaders.
+    const chartRoutes = Object.entries(CHART_LOADERS).flatMap(([route, file]) => [
+      [route, file],
+      [`/uplift${route}`, file],
+    ]);
+    for (const [route, file] of chartRoutes) {
       if (!mapsLoader(manifests.get(route), file)) {
         problems.push(`${route}: maps no ${LOADER_ROOT}${file}, the client module that loads its chart`);
       }
@@ -189,7 +197,7 @@ function main(argv) {
     return 1;
   }
   console.log(
-    `stock-chart-chunks: ${STOCK_ROUTES.length} stock tabs load no chart code with their page, and ` +
+    `stock-chart-chunks: ${CURRENT_ROUTES.length} stock tabs load no chart code with their page in either look, and ` +
       `${Object.keys(CHART_LOADERS).length} chart routes load theirs through a client loader.`,
   );
   return 0;

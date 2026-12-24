@@ -35,6 +35,9 @@ const buildIdentityValues = buildIdentityEnv({
   packageVersion: packageJson.version,
 });
 
+// A production build on a machine with little memory (docs/web-ui-uplift.md, "Building it").
+const LEAN_BUILD = process.env.SHORTED_LEAN_BUILD === "1";
+
 // Bundle analyzer configuration (optional - only if installed)
 // Install with: npm install --save-dev @next/bundle-analyzer
 /**@type {(config: import("next").NextConfig) => import("next").NextConfig} */
@@ -119,6 +122,7 @@ const config = {
         "/shorts",
         "/stocks",
         "/battlegrounds",
+        "/squeeze-radar",
         "/squeeze",
         "/capital-raisings",
         "/short-flow",
@@ -444,10 +448,9 @@ const config = {
         destination: "/battlegrounds",
         permanent: true,
       },
-      { source: "/squeeze-radar", destination: "/squeeze", permanent: true },
       {
         source: "/short-squeeze-radar",
-        destination: "/squeeze",
+        destination: "/squeeze-radar",
         permanent: true,
       },
       { source: "/traders", destination: "/ownership/traders", permanent: true },
@@ -482,6 +485,9 @@ const config = {
   async rewrites() {
     return [
       ...upliftRewrites(),
+      // `/squeeze-radar` used to redirect here for good, and browsers remember
+      // that. Serve the page at this address too: a redirect back would loop.
+      { source: "/squeeze", destination: "/squeeze-radar" },
       {
         // RFC 9727 API catalog — app router can't host dot-prefixed paths
         source: "/.well-known/api-catalog",
@@ -654,10 +660,22 @@ export default withBundleAnalyzer(
       // rate-limit or fallback lines, so 8 would save seconds at up to 8x the
       // concurrent API and database load.
       staticGenerationMaxConcurrency: 1,
+      // For a machine with little memory: the server and browser code compile in
+      // a process each, one after the other. See `webpack` below for the rest.
+      ...(LEAN_BUILD && {
+        webpackBuildWorker: true,
+        webpackMemoryOptimizations: true,
+      }),
       // Next 15 defaults the client router cache for dynamic pages to 0 s
       // (Next 14 used 30 s). Keep 30 s, so a Link to a dynamic page reuses one
       // fetched in the last 30 s and the browser sends the same requests as before.
       staleTimes: { dynamic: 30 },
+      // Belt-and-suspenders alongside deephost-router's trusted-forwarded-hosts
+      // allowlist so Server Actions behind Cloudflare Workers/DeepHost always
+      // accept our public apex and www origins.
+      serverActions: {
+        allowedOrigins: ["shorted.com.au", "www.shorted.com.au"],
+      },
       optimizePackageImports: [
         "@radix-ui/react-icons",
         "lucide-react",
@@ -678,6 +696,10 @@ export default withBundleAnalyzer(
     },
     // Optimize bundle splitting
     webpack: (config, { isServer }) => {
+      // The build cache holds every compiled module in memory, and nothing reads
+      // it when the machine starts empty each time.
+      if (LEAN_BUILD) config.cache = false;
+
       // Existing webpack config for fallbacks
       config.resolve.fallback = {
         fs: false,

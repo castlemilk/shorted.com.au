@@ -12,28 +12,17 @@ import {
 } from "~/@/components/seo/enhanced-structured-data";
 import { RegimeBanner } from "~/@/components/picks/regime-banner";
 import { ExplorerIsland } from "~/@/components/strategies/explorer-island";
-import { buildExplorerModel, registryStrategy } from "~/@/lib/strategies/explorer";
+import { buildStrategyHub } from "~/@/lib/strategies/hub";
 import { PicksProvenance } from "~/@/components/picks/picks-provenance";
 import { RuleLegend, StatusLamp } from "~/@/components/picks/picks-table";
 import { StatusChain } from "~/@/components/picks/status-chain";
-import {
-  StrategyCard,
-  type StrategyCardProps,
-} from "~/@/components/picks/strategy-card";
+import { StrategyCard } from "~/@/components/picks/strategy-card";
 import { STRATEGIES, STRATEGY_SLUGS } from "~/@/lib/strategies/registry";
-import { firstNonEmpty } from "~/@/lib/strategies/format";
-import {
-  STATUS_DESCRIPTIONS,
-  STATUS_LABELS,
-  statusCountsOf,
-} from "~/@/lib/strategies/shortlist";
+import { STATUS_DESCRIPTIONS, STATUS_LABELS } from "~/@/lib/strategies/shortlist";
 import { PICK_STATUSES } from "~/@/lib/strategies/types";
 import { getStrategies } from "~/app/actions/getStrategies";
 import { getStrategyEvidence } from "~/app/actions/strategies/getStrategyEvidence";
-import {
-  getStrategyPicks,
-  type StrategyPicksResult,
-} from "~/app/actions/getStrategyPicks";
+import { getStrategyPicks } from "~/app/actions/getStrategyPicks";
 import { bailOnEmptyRender } from "~/app/actions/config";
 
 const TITLE = "ASX Stock Picker: Named Strategy Screens";
@@ -92,38 +81,6 @@ const breadcrumbs = [
   { name: "Strategies", url: PAGE_URL },
 ];
 
-/** How many names each row previews. */
-const LEADERS_PER_CARD = 3;
-
-function cardFor(
-  slug: string,
-  picks: StrategyPicksResult | null,
-  apiStrategy: { name: string; author: string; tagline: string } | undefined,
-): StrategyCardProps {
-  const seo = STRATEGIES[slug]!;
-  const strategy = picks?.strategy ?? apiStrategy;
-  const counts = picks ? statusCountsOf(picks) : null;
-  return {
-    slug,
-    name: firstNonEmpty(strategy?.name, seo.label),
-    author: strategy?.author ?? "",
-    tagline: firstNonEmpty(strategy?.tagline, seo.dek),
-    counts,
-    // Exact status_counts describe the whole list, so the tape is drawn over
-    // the whole list too; rows-only counts describe just the rows served.
-    ranked: picks?.statusCounts ? picks.totalCount : (picks?.picks.length ?? 0),
-    leaders: (picks?.picks ?? [])
-      .filter((row) => row.status === "triggered" || row.status === "setup")
-      .slice(0, LEADERS_PER_CARD)
-      .map((row) => ({
-        code: row.code,
-        name: row.name,
-        logoUrl: row.logoUrl,
-        status: row.status,
-      })),
-  };
-}
-
 export default async function PicksHubPage() {
   const [list, evidence, ...picks] = await Promise.all([
     getStrategies(),
@@ -139,28 +96,7 @@ export default async function PicksHubPage() {
     await bailOnEmptyRender();
   }
 
-  const apiById = new Map((list?.strategies ?? []).map((s) => [s.id, s]));
-  const cards = STRATEGY_SLUGS.map((slug, index) =>
-    cardFor(slug, picks[index] ?? null, apiById.get(slug)),
-  );
-  const provenanceSource = picks.find((result): result is StrategyPicksResult =>
-    Boolean(result),
-  );
-  // A render with no list (the build, an outage) still names every strategy: the
-  // registry supplies the names, so the table's rows are never missing from the HTML.
-  // The rail's counts and session come from the picks the page already holds; the
-  // evidence's own counts are the fallback (explorer.ts).
-  const today = Object.fromEntries(
-    STRATEGY_SLUGS.map((slug, index) => {
-      const result = picks[index] ?? null;
-      return [slug, result ? { counts: result.statusCounts ?? null, asOf: result.asOf } : undefined];
-    }),
-  );
-  const explorer = buildExplorerModel({
-    strategies: list?.strategies ?? STRATEGY_SLUGS.map(registryStrategy),
-    evidence,
-    today,
-  });
+  const { cards, provenanceSource, explorer } = buildStrategyHub({ list, evidence, picks });
 
   const header = (
     <section className="border-b border-border/40 pb-6 motion-safe:animate-phosphor-warm">

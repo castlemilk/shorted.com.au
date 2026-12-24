@@ -1,5 +1,4 @@
 import { type Metadata } from "next";
-import { industryLabel } from "~/@/lib/industry-placeholder";
 import { pageTitle } from "~/@/lib/typography";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -12,35 +11,13 @@ import { loadStockOrFail } from "~/app/shorts/[stockCode]/stock-page-data";
 import { JsonLd } from "~/@/components/seo/json-ld";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
-import { evaluatePairComparisonCaveats } from "~/@/lib/shorts/corporate-actions";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
+import { canonicalSlug, parsePair } from "./pair-code";
+import { fmtCap, fmtInt, pairView } from "./pair-view";
 
 type PageProps = {
   params: Promise<{ pair: string }>;
 };
-
-/**
- * Two codes GetStock accepts (validateStockCode in services/shorts: three or
- * four alphanumerics), so any other pair is a 404 before a read. The API
- * answers a shorter code InvalidArgument, which loadStockOrFail takes for a
- * failed read: the render would fail, cache nothing, and fail again on every
- * request.
- */
-const PAIR_RE = /^([A-Z0-9]{3,4})-vs-([A-Z0-9]{3,4})$/i;
-
-function parsePair(pair: string): [string, string] | null {
-  const m = PAIR_RE.exec(pair);
-  if (!m) return null;
-  const a = m[1]!.toUpperCase();
-  const b = m[2]!.toUpperCase();
-  if (a === b) return null;
-  return [a, b];
-}
-
-function canonicalSlug(a: string, b: string): string {
-  const [lo, hi] = a < b ? [a, b] : [b, a];
-  return `${lo}-vs-${hi}`;
-}
 
 export async function generateMetadata({
   params,
@@ -138,106 +115,24 @@ export default async function ComparePage({ params }: PageProps) {
     loadStockOrFail(hi),
   ]);
 
-  const pctA = stockA.percentageShorted ?? 0;
-  const pctB = stockB.percentageShorted ?? 0;
-  const posA = stockA.reportedShortPositions ?? 0;
-  const posB = stockB.reportedShortPositions ?? 0;
-  const nameA = stockA.name || lo;
-  const nameB = stockB.name || hi;
-  const industryA = industryLabel(stockA.industry);
-  const industryB = industryLabel(stockB.industry);
-
-  const rawDates = [stockA.lastReportedDate, stockB.lastReportedDate]
-    .filter((d): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d))
-    .map((d) => d.slice(0, 10))
-    .sort();
-  const asOfIso = rawDates.length > 0 ? rawDates[rawDates.length - 1] : undefined;
-  const asOfDisplay = asOfIso
-    ? new Date(`${asOfIso}T00:00:00Z`).toLocaleDateString("en-AU", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        timeZone: "UTC",
-      })
-    : null;
-  const fmtInt = (n: number) =>
-    n > 0 ? new Intl.NumberFormat("en-AU").format(Math.round(n)) : "—";
-  const fmtCap = (n: number | undefined) => {
-    if (!n || n <= 0) return "—";
-    if (n >= 1e9) return `A$${(n / 1e9).toFixed(2)}B`;
-    if (n >= 1e6) return `A$${(n / 1e6).toFixed(0)}M`;
-    return `A$${Math.round(n).toLocaleString("en-AU")}`;
-  };
-  const sameIndustry = Boolean(industryA && industryB && industryA === industryB);
-
-  const moreShorted =
-    pctA > pctB ? lo : pctB > pctA ? hi : null;
-  const diffPct = Math.abs(pctA - pctB);
-  const pairCaveats = evaluatePairComparisonCaveats({
-    codeA: lo,
-    dateA: stockA.lastReportedDate,
-    codeB: hi,
-    dateB: stockB.lastReportedDate,
-  });
-
-  const breadcrumbItems = [
-    { label: "Compare", href: "/compare" },
-    { label: `${lo} vs ${hi}`, href: `/compare/${canonical}` },
-  ];
-
-  const webPageSchema = {
-    "@context": "https://schema.org",
-    "@type": "WebPage",
-    name: `${lo} vs ${hi} — ASX Short Interest Comparison`,
-    url: `${siteConfig.url}/compare/${canonical}`,
-    description: `Side-by-side ASIC short interest comparison between ${nameA} (ASX:${lo}) and ${nameB} (ASX:${hi}).`,
-    ...(asOfIso ? { dateModified: asOfIso } : {}),
-    inLanguage: "en-AU",
-    isPartOf: {
-      "@type": "WebSite",
-      name: siteConfig.name,
-      url: siteConfig.url,
-    },
-    about: [
-      {
-        "@type": "Corporation",
-        name: nameA,
-        tickerSymbol: lo,
-        url: `${siteConfig.url}/shorts/${lo}`,
-      },
-      {
-        "@type": "Corporation",
-        name: nameB,
-        tickerSymbol: hi,
-        url: `${siteConfig.url}/shorts/${hi}`,
-      },
-    ],
-    mainEntity: {
-      "@type": "ItemList",
-      itemListElement: [
-        {
-          "@type": "ListItem",
-          position: 1,
-          item: {
-            "@type": "Corporation",
-            name: nameA,
-            tickerSymbol: lo,
-            url: `${siteConfig.url}/shorts/${lo}`,
-          },
-        },
-        {
-          "@type": "ListItem",
-          position: 2,
-          item: {
-            "@type": "Corporation",
-            name: nameB,
-            tickerSymbol: hi,
-            url: `${siteConfig.url}/shorts/${hi}`,
-          },
-        },
-      ],
-    },
-  };
+  const {
+    pctA,
+    pctB,
+    posA,
+    posB,
+    nameA,
+    nameB,
+    industryA,
+    industryB,
+    asOfIso,
+    asOfDisplay,
+    sameIndustry,
+    moreShorted,
+    diffPct,
+    pairCaveats,
+    breadcrumbItems,
+    webPageSchema,
+  } = pairView(lo, hi, stockA, stockB);
 
   return (
     <main className="min-h-screen">

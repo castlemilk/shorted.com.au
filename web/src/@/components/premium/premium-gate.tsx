@@ -6,7 +6,7 @@ import { useSubscription } from "~/@/hooks/use-subscription";
 import { ArrowRight, Lock, LoaderCircle } from "lucide-react";
 import { Button } from "~/@/components/ui/button";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { cn } from "~/@/lib/utils";
 import {
   planAnnualPerMonth,
@@ -40,7 +40,7 @@ export function PremiumGate({
 }: PremiumGateProps) {
   const { data: session, status: authStatus } = useSession();
   const { isPremium, isLoading } = useSubscription();
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const pricingCtx = usePricingContext();
   const annualReady = pricingCtx.annualAvailable.premium;
   const [interval, setInterval] = useState<BillingInterval>("month");

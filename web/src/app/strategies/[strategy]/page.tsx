@@ -12,18 +12,11 @@ import {
 import { RegimeBanner } from "~/@/components/picks/regime-banner";
 import { PicksProvenance } from "~/@/components/picks/picks-provenance";
 import { VersionChip } from "~/@/components/strategies/version-chip";
-import { RuleLegend, type RuleColumn } from "~/@/components/picks/picks-table";
+import { RuleLegend } from "~/@/components/picks/picks-table";
 import { StrategyPanel } from "~/@/components/picks/strategy-panel";
 import { StrategySwitcher } from "~/@/components/picks/strategy-switcher";
 import { STRATEGIES, getStrategy } from "~/@/lib/strategies/registry";
-import { strategyTabHref } from "~/@/lib/strategies/strategy-tabs";
-import {
-  STATUS_LABELS,
-  statusCountsOf,
-  shortlistRows,
-} from "~/@/lib/strategies/shortlist";
-import { firstNonEmpty, formatPrice } from "~/@/lib/strategies/format";
-import { fundamentalsHeld } from "~/@/lib/strategies/coverage";
+import { strategyProfile } from "~/@/lib/strategies/profile";
 import { EvidenceCard } from "~/@/components/strategies/evidence-card";
 import { getStrategyPicks } from "~/app/actions/getStrategyPicks";
 import { getStrategyEvidence } from "~/app/actions/strategies/getStrategyEvidence";
@@ -105,49 +98,21 @@ export default async function StrategyPicksPage({ params }: PageProps) {
   // shortens this route's revalidate like the picks read does, and the card is
   // left out rather than drawn from a guess.
   if (!evidenceList) await bailOnEmptyRender();
-  const evidence =
-    evidenceList?.strategies.find((s) => s.strategyId === seo.slug) ?? null;
-
-  const strategy = data?.strategy ?? null;
-  const rows = data?.picks ?? [];
-  const rules: RuleColumn[] = (strategy?.rules ?? []).map((rule) => ({
-    id: rule.id,
-    title: rule.title,
-    core: rule.core,
-  }));
+  const { strategy, strategyName, evidence, rules, filterProps, listed } = strategyProfile(
+    seo,
+    data,
+    evidenceList,
+  );
   const pageUrl = `${siteConfig.url}/strategies/${seo.slug}`;
-  const strategyName = firstNonEmpty(strategy?.name, seo.label);
   // The evidence card reads the evidence answer alone, so it renders whether the picks read
   // succeeded or not (both branches draw this one element).
   const card = evidence ? <EvidenceCard slug={seo.slug} evidence={evidence} /> : null;
-  // The shortlist is what the HTML and the island's props carry, so it is
-  // bounded (SHORTLIST_MAX_ROWS) and the island gets the status counts over
-  // every ranked row instead of the rows themselves. The ItemList names the
-  // same rows, so it is the shortlist too.
-  const shortlist = shortlistRows(rows);
-  const counts = statusCountsOf({
-    picks: rows,
-    totalCount: data?.totalCount ?? 0,
-    statusCounts: data?.statusCounts,
-  });
 
   const breadcrumbsSchema = [
     { name: "Home", url: siteConfig.url },
     { name: "Strategies", url: `${siteConfig.url}/strategies` },
     { name: seo.h1, url: pageUrl },
   ];
-  const filterProps = {
-    rows: shortlist,
-    counts,
-    totalCount: data?.totalCount ?? 0,
-    rules,
-    basePath: `/strategies/${seo.slug}`,
-    signalsHref: strategyTabHref(seo.slug, "signals"),
-    caption: `${seo.h1}: ranked ASX picks`,
-    showFundamentals: data
-      ? fundamentalsHeld(data.fundamentalsRowsCount, data.fundamentalsCoverageCount)
-      : false,
-  };
 
   return (
     <>
@@ -160,21 +125,11 @@ export default async function StrategyPicksPage({ params }: PageProps) {
           dateModified: data && data.asOf.length > 0 ? data.asOf : undefined,
         }}
       />
-      {shortlist.length > 0 ? (
+      {listed.length > 0 ? (
         <ItemListStructuredData
           name={`${seo.h1}: ASX stock picks`}
           description={seo.description}
-          items={shortlist.map((row) => ({
-            name: `${row.code} - ${row.name || row.code}`,
-            url: `${siteConfig.url}/shorts/${row.code}`,
-            description: [
-              `${STATUS_LABELS[row.status]} under ${strategyName}`,
-              `score ${Math.round(row.score)} of 100`,
-              row.close !== null ? `close ${formatPrice(row.close)}` : null,
-            ]
-              .filter(Boolean)
-              .join(", "),
-          }))}
+          items={listed}
         />
       ) : null}
 

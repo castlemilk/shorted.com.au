@@ -18,6 +18,7 @@ import {
   solveImpliedGrowthRate,
   type ReverseDcfSeed,
 } from "~/@/lib/valuation/reverse-dcf";
+import { initialScenarioGrowth, reverseDcfPresets } from "./reverse-dcf-presets";
 import { formatAmount, formatPct } from "~/@/lib/fundamentals/format";
 import { cn } from "~/@/lib/utils";
 
@@ -31,10 +32,7 @@ export function ReverseDcfCard({
   seed,
   hideCalculatorLink = false,
 }: ReverseDcfCardProps) {
-  const initialGrowth =
-    seed.impliedGrowthPct !== null
-      ? Math.max(-15, Math.min(35, Math.round(seed.impliedGrowthPct * 2) / 2))
-      : 6;
+  const initialGrowth = initialScenarioGrowth(seed.impliedGrowthPct);
 
   const [growthRatePct, setGrowthRatePct] = useState<number>(initialGrowth);
   const [waccPct, setWaccPct] = useState<number>(seed.defaultWaccPct);
@@ -213,23 +211,7 @@ export function ReverseDcfCard({
                 <span className="text-xs text-muted-foreground mr-1">
                   Presets:
                 </span>
-                {[
-                  {
-                    label: "Bear",
-                    g: Math.max(-10, (liveImpliedGrowth ?? 6) - 6),
-                    w: Math.min(14, seed.defaultWaccPct + 1.5),
-                  },
-                  {
-                    label: "Market-implied",
-                    g: liveImpliedGrowth ?? 6,
-                    w: seed.defaultWaccPct,
-                  },
-                  {
-                    label: "Bull",
-                    g: Math.min(30, (liveImpliedGrowth ?? 6) + 5),
-                    w: Math.max(7.5, seed.defaultWaccPct - 0.75),
-                  },
-                ].map((preset) => (
+                {reverseDcfPresets(liveImpliedGrowth, seed.defaultWaccPct).map((preset) => (
                   <button
                     key={preset.label}
                     type="button"

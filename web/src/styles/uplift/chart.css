@@ -1,0 +1,562 @@
+/*
+ * The uplift's stock chart: stacked panes, its toolbar and its readout
+ * (`@/components/uplift/chart/`). Loaded by the pages that draw it, never by the shared layout.
+ */
+
+/* Frame */
+.sh-scp {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.sh-scp-plot {
+  position: relative;
+  min-width: 0;
+  min-height: 480px;
+}
+.sh-scp-wait {
+  display: block;
+  width: 100%;
+  height: 480px;
+  border-radius: 12px;
+}
+.sh-scp-empty {
+  display: grid;
+  place-items: center;
+  min-height: 320px;
+  margin: 0;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  font-size: 14px;
+  color: var(--ink-muted);
+  text-align: center;
+}
+.sh-wide-only {
+  display: none;
+}
+@media (min-width: 640px) {
+  .sh-wide-only {
+    display: inline;
+  }
+  .sh-narrow-only {
+    display: none;
+  }
+}
+
+/* Toolbar: what you see and over how long on top, the tools under it. A chosen control is
+   lifted, never coral, so coral stays with the data. */
+.sh-ctb {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sh-ctb-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+}
+.sh-ctb-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sh-seg {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+}
+.sh-seg-opt {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-muted);
+  font: 500 13px var(--sh-text);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color 0.12s,
+    background-color 0.12s;
+}
+.sh-seg-opt:hover {
+  color: var(--ink);
+}
+.sh-seg-opt.is-active {
+  background: var(--surface-raised);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.sh-seg--wrap {
+  flex-wrap: wrap;
+  align-self: flex-start;
+}
+.sh-tgroup {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.sh-tbtn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.sh-tbtn:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.sh-tbtn.is-active {
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  color: var(--ink);
+}
+.sh-ctb-btn.sh-ctb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: 500 13px var(--sh-text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sh-ctb-btn .sh-icon {
+  color: var(--ink-muted);
+}
+.sh-ctb-btn.sh-ctb-btn:hover {
+  border-color: var(--line-strong);
+}
+.sh-ctb-btn.sh-ctb-btn.is-on {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  border-color: var(--line-strong);
+}
+.sh-ctb-btn.is-on .sh-icon {
+  color: var(--ink);
+}
+.sh-ctb-btn.sh-ctb-btn--ghost {
+  border-color: transparent;
+}
+.sh-ctb-btn.sh-ctb-btn--ghost:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  border-color: transparent;
+}
+.sh-ctb-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 11px;
+  font-weight: 600;
+}
+.sh-ctb-halfdot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, var(--chart-1) 50%, var(--chart-4) 50%);
+}
+.sh-ctb-corr {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.sh-ctb-corr b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.sh-drawrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 13px;
+}
+.sh-drawrow-hint {
+  color: var(--ink);
+}
+:is(.sh-seg-opt, .sh-tbtn, .sh-ctb-btn, .sh-readout-reset, .sh-sc-chip-x):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+/* A finger needs 40px. The rows scroll sideways instead of stacking four deep. */
+@media (max-width: 639px) {
+  .sh-seg,
+  .sh-scp .sh-range {
+    display: flex;
+    flex: 1 1 100%;
+  }
+  .sh-seg-opt,
+  .sh-scp .sh-range-opt {
+    flex: 1;
+    height: 36px;
+    min-width: 0;
+    padding: 0 6px;
+  }
+  .sh-ctb-row--tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -4px;
+    padding: 3px 4px;
+  }
+  .sh-ctb-row--tools .sh-ctb-tools {
+    flex-wrap: nowrap;
+  }
+  .sh-ctb-btn.sh-ctb-btn,
+  .sh-tgroup {
+    height: 40px;
+  }
+  .sh-tbtn {
+    width: 38px;
+    height: 34px;
+  }
+}
+
+/* Readout. It has one height at each width, so nothing below it moves as the pointer does. */
+.sh-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  min-height: 24px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.sh-readout--stack {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: start;
+  gap: 4px 12px;
+  min-height: 92px;
+}
+.sh-readout--stack > * {
+  grid-column: 1;
+}
+.sh-readout--stack > .sh-readout-reset {
+  grid-area: 1 / 2;
+}
+.sh-readout-date {
+  display: inline-flex;
+  gap: 6px;
+}
+.sh-readout-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sh-readout-item > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.sh-readout-item > i.sh-readout-vol {
+  border-radius: 1px;
+  background: var(--chart-8);
+}
+.sh-readout-date b,
+.sh-readout-item > b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.sh-readout-ohlc {
+  white-space: pre;
+}
+.sh-readout-reset {
+  margin-left: auto;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: 500 12px var(--sh-text);
+  cursor: pointer;
+}
+.sh-readout-reset:hover {
+  border-color: var(--line-strong);
+}
+
+/* Plot */
+.sh-sc {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.sh-chart-plot {
+  position: relative;
+}
+.sh-sc-svg {
+  display: block;
+  touch-action: pan-y;
+  cursor: crosshair;
+  user-select: none;
+}
+.sh-sc-svg:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.sh-chart-grid,
+.sh-sc-xgrid {
+  stroke: var(--chart-grid);
+}
+.sh-sc-xgrid {
+  opacity: 0.6;
+}
+.sh-sc-rule {
+  stroke: var(--line);
+}
+.sh-sc-ref {
+  stroke: var(--line-strong);
+  stroke-dasharray: 3 4;
+}
+.sh-chart-ref {
+  stroke: var(--ink-muted);
+  stroke-dasharray: 3 4;
+  opacity: 0.8;
+}
+.sh-chart-tick {
+  fill: var(--chart-axis);
+  font: 500 11px var(--sh-mono);
+}
+.sh-chart-reflabel,
+.sh-sc-note,
+.sh-sc-level-label,
+.sh-sc-event-label {
+  fill: var(--ink-muted);
+  font: 500 11px var(--sh-text);
+}
+.sh-sc-level-label,
+.sh-sc-event-label,
+.sh-chart-reflabel {
+  paint-order: stroke;
+  stroke: var(--surface-raised);
+  stroke-width: 3px;
+}
+.sh-sc-latest--price {
+  fill: var(--chart-2);
+}
+.sh-sc-latest--short {
+  fill: var(--chart-1);
+}
+.sh-sc-latest circle {
+  stroke: var(--surface-raised);
+  stroke-width: 2;
+}
+.sh-sc-latest text {
+  fill: var(--on-coral);
+  font: 600 11px var(--sh-mono);
+}
+html:not(.dark) .sh-sc-latest text {
+  fill: #ffffff;
+}
+.sh-sc-vol {
+  fill: var(--chart-8);
+  opacity: 0.5;
+}
+.sh-sc-osc-area {
+  opacity: 0.22;
+}
+.sh-sc-bandfill {
+  opacity: 0.09;
+}
+.sh-sc-candle--up {
+  fill: var(--gain);
+}
+.sh-sc-candle--down {
+  fill: var(--loss);
+}
+.sh-sc-wick {
+  fill: none;
+}
+.sh-sc-wick--up {
+  stroke: var(--gain);
+}
+.sh-sc-wick--down {
+  stroke: var(--loss);
+}
+.sh-sc-region--live {
+  fill: var(--warn);
+  opacity: 0.07;
+}
+.sh-sc-div--bearish {
+  fill: var(--chart-1);
+  opacity: 0.12;
+}
+.sh-sc-div--bullish {
+  fill: var(--chart-4);
+  opacity: 0.12;
+}
+.sh-sc-event {
+  stroke-dasharray: 2 3;
+}
+.sh-sc-draw {
+  stroke: var(--ink);
+  stroke-width: 1.25;
+}
+.sh-sc-draw.is-trend {
+  stroke-width: 1.5;
+}
+.sh-sc-drawend {
+  fill: var(--surface-raised);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.sh-sc-measure {
+  fill: var(--ink);
+  opacity: 0.07;
+}
+.sh-chart-cursor {
+  stroke: var(--ink);
+  stroke-dasharray: 3 3;
+  opacity: 0.55;
+}
+.sh-chart-cursor.is-pinned {
+  opacity: 1;
+}
+.sh-sc-curdate rect {
+  fill: var(--ink);
+}
+.sh-sc-curdate text {
+  fill: var(--surface);
+  font: 600 11px var(--sh-mono);
+}
+
+/* The whole period under the plot */
+.sh-sc-brush-bg {
+  fill: var(--surface-sunken);
+}
+.sh-sc-brush-area {
+  fill: var(--chart-8);
+  opacity: 0.35;
+}
+.sh-sc-brush-win {
+  fill: var(--ink);
+  fill-opacity: 0.07;
+  stroke: var(--line-strong);
+}
+.sh-sc-brush-date {
+  fill: var(--ink-muted);
+  font: 500 10px var(--sh-mono);
+}
+
+/* Names in the corner of each pane */
+.sh-sc-chips {
+  position: absolute;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  max-height: 18px;
+  overflow: hidden;
+  pointer-events: none;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+.sh-sc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.sh-sc-chip b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.sh-sc-chip.is-caption {
+  color: var(--ink);
+  font-weight: 500;
+}
+.sh-sc-chip-x {
+  pointer-events: auto;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.sh-sc-chip-x:hover {
+  background: var(--surface-sunken);
+  color: var(--ink);
+}
+.sh-sc-measbox {
+  position: absolute;
+  z-index: 2;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line-strong);
+  font-size: 11px;
+  color: var(--ink-muted);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.sh-sc-measbox b {
+  font-size: 14px;
+}
+.sh-up {
+  color: var(--gain);
+}
+.sh-down {
+  color: var(--loss);
+}
+.sh-sc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.sh-chart-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sh-chart-key i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.sh-sc-key-bear {
+  background: color-mix(in srgb, var(--chart-1) 35%, transparent);
+}
+.sh-sc-key-bull {
+  background: color-mix(in srgb, var(--chart-4) 35%, transparent);
+}
