@@ -8,6 +8,7 @@ import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { fixed, shortDate } from "~/@/components/uplift/format";
 import { AlertLink } from "~/@/components/uplift/markets/alert-link";
 import { DigestCopy } from "~/@/components/uplift/markets/digest-copy";
+import { buildEmbedSnippet } from "~/@/lib/embed/snippet";
 import { SecurityCell } from "~/@/components/uplift/markets/security-cell";
 import { BarList } from "~/@/components/uplift/page/bar-list";
 import { PageHead } from "~/@/components/uplift/page/page-head";
@@ -122,7 +123,10 @@ export default async function PulseDigestPage() {
         lead="The five largest ASX short-position increases, five largest reductions, high days-to-cover squeeze setups, and sector averages from official ASIC reports."
         actions={
           <>
-            <DigestCopy markdown={digest.markdownSummary} />
+            <DigestCopy
+              markdown={digest.markdownSummary}
+              embed={buildEmbedSnippet({ kind: "pulse" }).html}
+            />
             <a className="sh-btn sh-btn--secondary sh-btn--md" href="/pulse/rss.xml">
               RSS
             </a>

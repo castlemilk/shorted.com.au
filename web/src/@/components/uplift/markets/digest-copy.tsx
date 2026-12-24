@@ -1,15 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { PULSE_EMBED_SNIPPET } from "~/app/pulse/digest/embed-snippet";
 import { Button } from "../primitives";
 
-/** Copies the digest as markdown, or the code that embeds the pulse. */
-export function DigestCopy({ markdown }: { markdown: string }) {
+/**
+ * Copies the digest as markdown, or the code that embeds the pulse. The page builds that code on
+ * the server and passes it in, so the builder is not sent to the browser.
+ */
+export function DigestCopy({ markdown, embed }: { markdown: string; embed: string }) {
   const [copied, setCopied] = useState<"digest" | "embed" | null>(null);
   const copy = async (what: "digest" | "embed") => {
     try {
-      await navigator.clipboard.writeText(what === "digest" ? markdown : PULSE_EMBED_SNIPPET);
+      await navigator.clipboard.writeText(what === "digest" ? markdown : embed);
       setCopied(what);
       window.setTimeout(() => setCopied(null), 2000);
     } catch {

@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { Check, Code2, Copy } from "lucide-react";
-import { PULSE_EMBED_SNIPPET } from "./embed-snippet";
+import { buildEmbedSnippet } from "~/@/lib/embed/snippet";
+
+const PULSE_EMBED_SNIPPET = buildEmbedSnippet({ kind: "pulse" }).html;
 
 export function CopyDigestButton({ markdown }: { markdown: string }) {
   const [copied, setCopied] = useState<"md" | "embed" | null>(null);
