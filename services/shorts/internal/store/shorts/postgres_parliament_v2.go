@@ -35,7 +35,7 @@ type PoliticianAppointmentItem struct {
 	SourceURL       string  `json:"sourceUrl,omitempty"`
 }
 
-// CommonwealthGrantItem represents one GrantConnect (CC-BY 4.0) Commonwealth
+// CommonwealthGrantItem represents one GrantConnect (CC BY 3.0 AU) Commonwealth
 // grant award matched to an ASX-listed stock strictly by exact_abn or
 // verified_manual confidence (migration 000169, editorial standards §2).
 type CommonwealthGrantItem struct {
