@@ -373,6 +373,19 @@ func runPHD(ctx context.Context, st *pgStore, client *http.Client, cfg config) (
 			err = fmt.Errorf("no ASX holdings among %d rows", snap.RowsTotal)
 		}
 		if err != nil {
+			if !cfg.dryRun {
+				held, herr := st.LatestSnapshotAsAt(ctx, src.Institution, src.Option)
+				if herr == nil && phdPeriodHeld(held, now) {
+					// The file changes twice a year and this period's holdings
+					// are already stored, so a refused download loses nothing.
+					log.Printf("ownership phd %s: %v; kept the stored %q holdings as at %s, the current period",
+						src.Institution, err, src.Option, held)
+					continue
+				}
+				if herr != nil {
+					log.Printf("ownership phd %s: reading the stored snapshot: %v", src.Institution, herr)
+				}
+			}
 			log.Printf("ownership phd %s: %v", src.Institution, err)
 			failed = append(failed, "phd:"+src.Institution)
 			continue
