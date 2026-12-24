@@ -17,101 +17,57 @@ const ScreenerPageClient = dynamic(
   },
 );
 
-// Preset-specific metadata for SEO
-const PRESET_META: Record<string, { title: string; description: string }> = {
-  "short-squeeze": {
-    title: "Short Squeeze Candidates ASX",
-    description:
-      "Find ASX stocks with high short interest, declining positions, and director buying — potential short squeeze candidates. Screener uses official ASIC data.",
-  },
-  "dividend-pressure": {
-    title: "Dividend Stocks Under Pressure ASX",
-    description:
-      "High-yield ASX stocks with rising short interest, signalling potential dividend risk. Screen dividend aristocrats facing bearish pressure.",
-  },
-  "small-cap-bears": {
-    title: "Most Shorted Small Cap ASX Stocks",
-    description:
-      "Small-cap ASX stocks with high and rising short interest. Find bearish sentiment in the small-cap space using official ASIC data.",
-  },
-  "director-buying-shorted": {
-    title: "Director Buying Heavily Shorted ASX Stocks",
-    description:
-      "Heavily shorted ASX stocks where directors are buying with conviction. Insider buying vs short seller conviction — a key contrarian signal.",
-  },
-  "hard-to-cover": {
-    title: "Hard to Cover Stocks ASX — High Days to Cover",
-    description:
-      "ASX stocks with high days-to-cover ratios (>5 days). Short sellers in these positions would struggle to exit quickly if the price moves against them.",
-  },
-};
+// Event-driven ISR: 1h safety net, busted on-demand by short-data-sync and
+// pre-warmed via /api/static-pages/warm-cache?mode=shorts. Canonicalising
+// ?preset=* onto /screener stops preset query strings from splitting search
+// equity or forcing per-request dynamic SSR.
+export const revalidate = 3600;
 
-interface ScreenerPageProps {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}
+const SCREENER_TITLE = "ASX Short Interest Screener — Free Stock Filters";
+const SCREENER_DESCRIPTION =
+  "Screen ASX stocks using short positions, days to cover, price changes, fundamentals, director trades, and news sentiment. Pre-built presets for short squeeze candidates, dividend pressure, and hard-to-cover stocks.";
 
-export async function generateMetadata({
-  searchParams,
-}: ScreenerPageProps): Promise<Metadata> {
-  const params = await searchParams;
-  const preset = typeof params.preset === "string" ? params.preset : undefined;
-  const presetMeta = preset ? PRESET_META[preset] : undefined;
-
-  const title = presetMeta ? presetMeta.title : "ASX Short Interest Screener — Free Stock Filters";
-  const description =
-    presetMeta?.description ??
-    "Screen ASX stocks using short positions, price changes, fundamentals, director trades, and news sentiment. Pre-built presets for short squeeze candidates, dividend pressure, and more.";
-
-  return {
-    title,
-    description,
-    // Screener-intent terms only. This page inherits the site-level keyword
-    // set otherwise, which is the homepage's head-term list and says nothing
-    // about screening.
-    keywords: [
-      "ASX short interest screener",
-      "stock screener Australia",
-      "ASX stock screener",
-      "short squeeze candidates ASX",
-      "days to cover screener",
-      "screen ASX stocks by short interest",
-      "high short interest stocks ASX",
-      "ASX stock filters",
-    ],
-    openGraph: {
-      title,
-      description,
-      url: preset
-        ? `${siteConfig.url}/screener?preset=${preset}`
-        : `${siteConfig.url}/screener`,
-      siteName: siteConfig.name,
-      type: "website",
-      locale: "en_AU",
+export const metadata: Metadata = {
+  title: SCREENER_TITLE,
+  description: SCREENER_DESCRIPTION,
+  // Screener-intent terms only. This page inherits the site-level keyword
+  // set otherwise, which is the homepage's head-term list and says nothing
+  // about screening.
+  keywords: [
+    "ASX short interest screener",
+    "stock screener Australia",
+    "ASX stock screener",
+    "short squeeze candidates ASX",
+    "days to cover screener",
+    "screen ASX stocks by short interest",
+    "high short interest stocks ASX",
+    "ASX stock filters",
+  ],
+  openGraph: {
+    title: SCREENER_TITLE,
+    description: SCREENER_DESCRIPTION,
+    url: `${siteConfig.url}/screener`,
+    siteName: siteConfig.name,
+    type: "website",
+    locale: "en_AU",
     // No `images` key: this route ships its own opengraph-image.tsx and an
     // explicit `images` here would SHADOW the file convention.
+  },
+  twitter: {
+    site: "@shorted___",
+    creator: "@shorted___",
+    card: "summary_large_image",
+    title: SCREENER_TITLE,
+    description: SCREENER_DESCRIPTION,
+  },
+  alternates: {
+    canonical: `${siteConfig.url}/screener`,
+    languages: {
+      "en-AU": `${siteConfig.url}/screener`,
+      "x-default": `${siteConfig.url}/screener`,
     },
-    twitter: {
-      site: "@shorted___",
-      creator: "@shorted___",
-      card: "summary_large_image",
-      title,
-      description,
-    },
-    alternates: {
-      canonical: preset
-        ? `${siteConfig.url}/screener?preset=${preset}`
-        : `${siteConfig.url}/screener`,
-      languages: {
-        "en-AU": preset
-          ? `${siteConfig.url}/screener?preset=${preset}`
-          : `${siteConfig.url}/screener`,
-        "x-default": preset
-          ? `${siteConfig.url}/screener?preset=${preset}`
-          : `${siteConfig.url}/screener`,
-      },
-    },
-  };
-}
+  },
+};
 
 function ScreenerSkeleton() {
   return (

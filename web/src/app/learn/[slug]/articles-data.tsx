@@ -2300,14 +2300,14 @@ export const articlesData: Record<
   },
 
   "asx-short-interest-trackers-compared": {
-    title: "ASX Short Interest Trackers: ASIC, Shorted & Shortman",
+    title: "Shorted vs Shortman & ASIC CSVs: ASX Short Interest Trackers Compared",
     description:
-      "A factual comparison of how Australian investors inspect ASIC T+4 short position data — raw ASIC CSV reports, Shortman, and Shorted.com.au.",
+      "A factual comparison of ASX short-interest trackers — raw ASIC T+4 CSV reports, Shortman, and Shorted.com.au as a modern Shortman alternative with days-to-cover, squeeze radar, custom dashboards, embeds, and API.",
     readTime: "7 min read",
     level: "Beginner",
     datePublished: "2026-12-11",
-    dateModified: "2026-12-11",
-    topics: ["ASIC Data", "Shortman", "Shorted", "ASX Tools"],
+    dateModified: "2026-12-24",
+    topics: ["ASIC Data", "Shortman", "Shortman Alternative", "Shorted", "ASX Tools"],
     relatedArticles: [
       "how-to-view-asic-short-positions",
       "understanding-t4-delay",
@@ -2328,6 +2328,11 @@ export const articlesData: Record<
         question: "What extra context does Shorted add on top of raw ASIC files?",
         answer:
           "Shorted combines the full ASIC history back to 2010 with daily ASX share prices, 20-day liquidity and days-to-cover calculations, financial statements, interactive valuation and squeeze calculators, director trades, curated sector themes, email alerts, custom dashboards, a REST API, and an MCP server for AI assistants.",
+      },
+      {
+        question: "Is Shorted a full Shortman alternative for tracking ASX short positions?",
+        answer:
+          "Yes. Shorted tracks the exact same official ASIC daily aggregate short position dataset (back to 2010) and adds days-to-cover, Battlegrounds squeeze scoring, weekly big-mover scans, numerator-vs-denominator share-count checks, embeddable charts for newsletters and journalists, custom dashboards, email alerts, and a public API/MCP server.",
       },
     ],
     content: (
@@ -2382,6 +2387,14 @@ export const articlesData: Record<
                 <td className="p-3">Manual CSV download</td>
                 <td className="p-3">Web interface</td>
                 <td className="p-3">Stock/industry alerts, custom dashboards, REST API &amp; MCP server</td>
+              </tr>
+              <tr>
+                <td className="p-3 font-medium">Embeddable charts &amp; media citations</td>
+                <td className="p-3">None</td>
+                <td className="p-3">None</td>
+                <td className="p-3">
+                  Live HTML widgets &amp; 1200×630 PNG chart cards (<a href="/press#embed">Press Embed Studio</a>)
+                </td>
               </tr>
             </tbody>
           </table>

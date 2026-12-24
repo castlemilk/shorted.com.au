@@ -29,8 +29,8 @@ describe("robots.txt crawl policy", () => {
     expect(groups).toHaveLength(3);
     expect(everyone.agents).toEqual(["*"]);
     expect(ai.agents).toEqual([
-      "GPTBot", "ChatGPT-User", "Google-Extended", "PerplexityBot",
-      "ClaudeBot", "anthropic-ai", "CCBot",
+      "OAI-SearchBot", "GPTBot", "ChatGPT-User", "Google-Extended",
+      "PerplexityBot", "ClaudeBot", "anthropic-ai", "CCBot",
     ]);
     expect(steered.agents).toEqual(STEERED_CRAWLERS);
   });

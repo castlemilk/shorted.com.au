@@ -58,7 +58,7 @@ function skipExpressionForDescription(descriptionPrefix) {
 function tokenize(expression) {
   const tokens = [];
   const pattern =
-    /\(|\)|,|\band\b|\bor\b|starts_with|\beq\b|\bcontains\b|"((?:[^"\\]|\\.)*)"|[A-Za-z_][A-Za-z0-9_.]*/g;
+    /\(|\)|,|\band\b|\bor\b|starts_with|ends_with|\beq\b|\bcontains\b|"((?:[^"\\]|\\.)*)"|[A-Za-z_][A-Za-z0-9_.]*/g;
   let match;
   let consumed = 0;
   let cursor = 0;
@@ -105,15 +105,18 @@ function parse(tokens) {
       return inner;
     }
 
-    if (token.value === "starts_with") {
-      next();
+    if (token.value === "starts_with" || token.value === "ends_with") {
+      const fn = next().value;
       expect("(");
       const field = next();
       expect(",");
       const literal = next();
       expect(")");
-      assert.equal(literal.type, "string", "starts_with needs a string literal");
-      return (request) => String(readField(request, field.value)).startsWith(literal.value);
+      assert.equal(literal.type, "string", `${fn} needs a string literal`);
+      return (request) => {
+        const val = String(readField(request, field.value));
+        return fn === "starts_with" ? val.startsWith(literal.value) : val.endsWith(literal.value);
+      };
     }
 
     // `<field> eq "<literal>"` or `<field> contains "<literal>"`
@@ -220,6 +223,8 @@ const EXEMPT_PATHS = [
   "/terms/",
   "/faq",
   "/faq/",
+  "/blog/shorted-custom-dashboards/llm",
+  "/blog/asx-short-interest-going-into-2027/llm",
 ];
 
 for (const path of EXEMPT_PATHS) {
@@ -251,7 +256,18 @@ const STILL_CHALLENGED_PATHS = [
   "/privacy/export",
   "/terms-admin",
   "/faq/api-keys",
+  "/blog/shorted-custom-dashboards", // HTML blog posts stay under SBFM
+  "/blog/shorted-custom-dashboards/llms", // only exact /llm suffix skips
+  "/shorts/LYC/llm", // only /blog/*/llm skips
 ];
+
+test("blog /llm markdown endpoints exempt only GET and HEAD", () => {
+  for (const host of FRONTEND_HOSTS) {
+    const path = "/blog/shorted-custom-dashboards/llm";
+    for (const method of ["GET", "HEAD"]) assert.equal(skips({ host, path, method }), true);
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) assert.equal(skips({ host, path, method }), false);
+  }
+});
 
 test("public listing pages exempt only GET and HEAD", () => {
   for (const host of FRONTEND_HOSTS) {

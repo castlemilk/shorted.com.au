@@ -10,6 +10,7 @@ import { getShortStatistics } from "~/app/actions/getShortStatistics";
 import { BreadcrumbStructuredData } from "~/@/components/seo/breadcrumbs";
 import { EnhancedOrganizationSchema } from "~/@/components/seo/enhanced-structured-data";
 import { CopyButton } from "~/@/components/docs/copy-button";
+import { PressEmbedBuilder } from "./embed-builder";
 
 /**
  * Press & media kit.
@@ -230,21 +231,21 @@ export default async function PressPage() {
       {/* ---------------------------------------------------------------- */}
       <section className="mt-10" aria-labelledby="embed">
         <h2 id="embed" className={sectionTitle}>
-          Embeddable charts
+          Embeddable charts &amp; live widgets
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Every chart and table below carries a{" "}
-          <span className="font-medium text-foreground">Share</span> button with
-          a ready-made embed snippet for your site, and links that preview
-          cleanly in Discord, Slack, X and LinkedIn. The widgets update daily on
-          their own — no maintenance once published.
+          Copy a live HTML widget or 1200×630 PNG chart card for articles,
+          Substack newsletters, Discord, Slack, or X. Each widget updates daily
+          after ASIC&apos;s T+4 release — no maintenance once published — and
+          includes a ready-made attribution link.
         </p>
-        <ul className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+        <PressEmbedBuilder />
+        <ul className="mt-4 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
           {[
             { href: "/top", label: "Most shorted ASX stocks (table)" },
             { href: "/statistics", label: "Big-four bank short basket" },
-            { href: "/", label: "Short positions by industry (heatmap)" },
-            { href: "/shorts/BHP", label: "Any single stock's history (chart)" },
+            { href: "/pulse", label: "Market pulse & weekly movers" },
+            { href: "/learn/asx-short-interest-trackers-compared", label: "Shorted vs Shortman & ASIC CSVs" },
           ].map((item) => (
             <li key={item.href}>
               <Link
