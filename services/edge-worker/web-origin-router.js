@@ -526,6 +526,12 @@ const OG_CARD_PATH_RE = /\/(?:opengraph-image|twitter-image)$/;
 const PUBLISHED_DOC_MARKERS = new Set(["public-stock-isr-v1", "public-isr-v1"]);
 const PUBLISHED_CACHE_STATES = new Set(["HIT", "REVALIDATED", "PRERENDER", "MISS"]);
 const PUBLIC_OR_SMAXAGE_RE = /(?:^|,)\s*(?:public|s-maxage=[1-9]\d*)\b/i;
+const UNCACHEABLE_HTML_BODY_RE = /data-isr-shell="empty"|__CF\$cv\$?params|\/cdn-cgi\/challenge-platform|\snonce=["']/i;
+const MAX_EDGE_HTML_BYTES = 2 * 1024 * 1024;
+
+function isCacheableDeepHostHtmlBody(html) {
+  return html.includes("</html>") && !UNCACHEABLE_HTML_BODY_RE.test(html);
+}
 
 function resolveOriginEdgeTtl(response, fallbackTtlSec) {
   const cc = response.headers.get("cache-control") ?? "";
@@ -733,13 +739,29 @@ export default {
           : cachePolicy.ttlSec;
         storeHeaders.set("cache-control", `public, max-age=${edgeTtl}`);
         storeHeaders.delete("vary");
-        safeWaitUntil(
-          ctx,
-          popCache.put(
-            cachePolicy.cacheKeyUrl,
-            new Response(toStore.body, { status: toStore.status, headers: storeHeaders }),
-          ),
-        );
+        if (cachePolicy.kind === "html") {
+          safeWaitUntil(
+            ctx,
+            (async () => {
+              const buf = await toStore.arrayBuffer();
+              if (buf.byteLength > MAX_EDGE_HTML_BYTES) return;
+              const html = new TextDecoder().decode(buf);
+              if (!isCacheableDeepHostHtmlBody(html)) return;
+              await popCache.put(
+                cachePolicy.cacheKeyUrl,
+                new Response(buf, { status: toStore.status, headers: storeHeaders }),
+              );
+            })(),
+          );
+        } else {
+          safeWaitUntil(
+            ctx,
+            popCache.put(
+              cachePolicy.cacheKeyUrl,
+              new Response(toStore.body, { status: toStore.status, headers: storeHeaders }),
+            ),
+          );
+        }
       }
 
       return decorated;

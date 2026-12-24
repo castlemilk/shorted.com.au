@@ -537,3 +537,54 @@ test("symmetric /_next/static/* 404 asset fallback prevents broken CSS/JS chunks
   assert.equal(await reverseRes.text(), "console.log('dh')");
   await ctx.flush();
 });
+
+test("never stores a DeepHost HTML page containing data-isr-shell=\"empty\" in PoP cache", async (t) => {
+  resetWebOriginRouterState();
+  const popStore = new Map();
+  const prevCaches = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      match: async (key) => {
+        const hit = popStore.get(typeof key === "string" ? key : key.url);
+        return hit ? hit.clone() : undefined;
+      },
+      put: async (key, resp) => {
+        popStore.set(typeof key === "string" ? key : key.url, resp.clone());
+      },
+    },
+  };
+  t.after(() => {
+    globalThis.caches = prevCaches;
+  });
+
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.startsWith("https://flaggr.dev/api/sdk/v1/flags")) {
+      return new Response(
+        JSON.stringify({
+          flags: [{ key: "shorted-web-deephost-primary", enabled: true, defaultValue: true, rules: [], overrides: {} }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url === `${DEEPHOST}/ownership`) {
+      return new Response('<html><body><span hidden data-isr-shell="empty"></span>Ownership data is not available yet.</body></html>', {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "s-maxage=21600, stale-while-revalidate",
+          "x-shorted-document": "public-isr-v1",
+          "x-nextjs-cache": "PRERENDER",
+        },
+      });
+    }
+    return new Response("unexpected", { status: 500 });
+  });
+
+  const ctx = makeCtx();
+  const res = await worker.fetch(new Request("https://shorted.com.au/ownership"), baseEnv(), ctx);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("x-shorted-web-origin"), "deephost");
+  await ctx.flush();
+  assert.equal(popStore.has("https://shorted-deephost-edge.internal/ownership"), false);
+});

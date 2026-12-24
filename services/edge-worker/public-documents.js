@@ -412,6 +412,20 @@ function view(response, outcome, started) {
   return result;
 }
 
+// Prevent Cloudflare's zone HTML cache from storing an unpublished or empty
+// build-time ISR shell (e.g. x-vercel-cache: PRERENDER with data-isr-shell="empty")
+// when public-documents declines publication and falls through to origin.
+function noEdgeStore(response) {
+  const headers = new Headers(response.headers);
+  headers.set("cloudflare-cdn-cache-control", "no-store");
+  headers.set("cdn-cache-control", "no-store");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const started = Date.now();
@@ -441,7 +455,7 @@ export default {
       const existing = await cache.match(key);
       if (existing?.status === 204) {
         record("unpublished", "cooldown");
-        return fetchOriginWithDeepHostFallback(request, env, ctx);
+        return noEdgeStore(await fetchOriginWithDeepHostFallback(request, env, ctx));
       }
       if (existing) {
         record("hit");
@@ -504,6 +518,6 @@ export default {
       status: 204, headers: { "cache-control": "public, max-age=60" },
     })).catch(() => record("write-error")));
     record("unpublished", rejection);
-    return fetchOriginWithDeepHostFallback(request, env, ctx);
+    return noEdgeStore(await fetchOriginWithDeepHostFallback(request, env, ctx));
   },
 };

@@ -142,7 +142,12 @@ test("declined publication returns the original request and suppresses repeat fi
     const h = harness(t, r => r.url.endsWith("/nsw") ?
       new Response(options.html ?? body("housing-state-v1"), { status: options.status ?? 200,
         headers: { ...publicHeaders, ...options.headers } }) : new Response("original view"));
-    for (const sal of ["a", "b"]) assert.equal(await (await h.run(page("/housing/nsw?sal=" + sal))).text(), "original view");
+    for (const sal of ["a", "b"]) {
+      const res = await h.run(page("/housing/nsw?sal=" + sal));
+      assert.equal(await res.text(), "original view");
+      assert.equal(res.headers.get("cloudflare-cdn-cache-control"), "no-store");
+      assert.equal(res.headers.get("cdn-cache-control"), "no-store");
+    }
     assert.equal(h.calls.length, 3);
     assert.equal(h.objects.get(base + "/housing/nsw").status, 204);
     assert.deepEqual(h.events, ["unpublished", "unpublished"]);
