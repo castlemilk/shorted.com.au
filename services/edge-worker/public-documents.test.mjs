@@ -434,10 +434,12 @@ test("routes targeted signed-in user (ben.ebsworth@gmail.com) on / to DeepHost w
     headers: { cookie: `__Secure-next-auth.session-token=enc; shorted_flaggr_target=${benCookie}` },
   }));
   assert.equal(await benRes.text(), "<html>DeepHost Home for Ben</html>");
+  assert.equal(benRes.headers.get("x-shorted-web-origin"), "deephost");
   assert.ok(seen.includes("https://deephost.test/"));
 
   // Anonymous visitor stays on Vercel.
   const anonRes = await h.run(page("/"));
   assert.equal(anonRes.headers.get("x-shorted-document-cache"), "MISS");
+  assert.equal(anonRes.headers.get("x-shorted-web-origin"), "vercel");
   assert.ok(seen.includes("https://shorted.com.au/"));
 });

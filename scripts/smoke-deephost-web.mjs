@@ -161,36 +161,37 @@ export async function runDeepHostSmoke({
   // 4b. Optional HMAC canary targeting verification (e.g. ben.ebsworth@gmail.com-only canary)
   if (signedCanaryCookie) {
     let canaryOk = true;
-    const anonRes = await fetchImpl(`${edge}/`, { redirect: "manual" });
+    // Probe /api/version (uncached) so anonymous/forged requests always hit web-origin-router rather than edge KV.
+    const anonRes = await fetchImpl(`${edge}/api/version`, { redirect: "manual" });
     const anonOrigin = anonRes.headers.get("x-shorted-web-origin") || "";
     if (expectAnonymousOrigin && anonOrigin !== expectAnonymousOrigin) {
       canaryOk = false;
-      failures.push(`Canary anonymous GET ${edge}/ expected origin=${expectAnonymousOrigin}, got ${anonOrigin}`);
+      failures.push(`Canary anonymous GET ${edge}/api/version expected origin=${expectAnonymousOrigin}, got ${anonOrigin}`);
     }
     anonRes.body?.cancel?.().catch(() => {});
 
-    const spoofRes = await fetchImpl(`${edge}/`, {
+    const spoofRes = await fetchImpl(`${edge}/api/version`, {
       redirect: "manual",
       headers: { Cookie: "shorted_flaggr_target=v1.ZmFrZQ.invalid_sig" },
     });
     const spoofOrigin = spoofRes.headers.get("x-shorted-web-origin") || "";
     if (expectAnonymousOrigin && spoofOrigin !== expectAnonymousOrigin) {
       canaryOk = false;
-      failures.push(`Canary forged cookie GET ${edge}/ expected origin=${expectAnonymousOrigin}, got ${spoofOrigin}`);
+      failures.push(`Canary forged cookie GET ${edge}/api/version expected origin=${expectAnonymousOrigin}, got ${spoofOrigin}`);
     }
     spoofRes.body?.cancel?.().catch(() => {});
 
-    for (const canaryPath of ["/", "/ownership"]) {
+    for (const canaryPath of ["/api/version", "/", "/ownership"]) {
       const cRes = await fetchImpl(`${edge}${canaryPath}`, {
         redirect: "manual",
         headers: { Cookie: `shorted_flaggr_target=${signedCanaryCookie}` },
       });
       const cOrigin = cRes.headers.get("x-shorted-web-origin") || "";
-      const cHtml = await cRes.text();
+      const cBody = await cRes.text();
       if (cRes.status !== 200 || (cOrigin !== "deephost" && cOrigin !== "deephost-edge-hit")) {
         canaryOk = false;
         failures.push(`Canary signed GET ${edge}${canaryPath} expected DeepHost 200, got status=${cRes.status} origin=${cOrigin}`);
-      } else if (EMPTY_SHELL_RE.test(cHtml)) {
+      } else if (canaryPath !== "/api/version" && EMPTY_SHELL_RE.test(cBody)) {
         canaryOk = false;
         failures.push(`Canary signed GET ${edge}${canaryPath} rendered an empty ISR shell`);
       }

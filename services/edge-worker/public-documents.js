@@ -242,9 +242,19 @@ async function isDeepHostPrimaryEnabled(env, request, ctx) {
   return evaluateFlagForRequest(flag, identity) ? origin : "";
 }
 
+function withOriginHeader(response, label) {
+  const headers = new Headers(response.headers);
+  headers.set("x-shorted-web-origin", label);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 async function fetchOriginWithDeepHostFallback(request, env, ctx) {
   const deephostOrigin = await isDeepHostPrimaryEnabled(env, request, ctx);
-  if (!deephostOrigin) return fetch(request);
+  if (!deephostOrigin) return withOriginHeader(await fetch(request), "vercel");
   const reqUrl = new URL(request.url);
   const targetUrl = `${deephostOrigin}${reqUrl.pathname}${reqUrl.search}`;
   const headers = new Headers(request.headers);
@@ -262,11 +272,11 @@ async function fetchOriginWithDeepHostFallback(request, env, ctx) {
     });
     if (isSafe && deephostFailoverStatuses.has(resp.status)) {
       resp.body?.cancel?.().catch(() => {});
-      return fetch(request);
+      return withOriginHeader(await fetch(request), "vercel-fallback");
     }
-    return resp;
+    return withOriginHeader(resp, "deephost");
   } catch {
-    if (isSafe) return fetch(request);
+    if (isSafe) return withOriginHeader(await fetch(request), "vercel-fallback");
     throw new Error("DeepHost upstream fetch failed");
   }
 }

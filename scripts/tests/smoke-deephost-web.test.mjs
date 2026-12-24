@@ -125,19 +125,20 @@ test("mintSignedFlaggrTargetCookie round-trips with edge verifyFlaggrTargetCooki
     expectAnonymousOrigin: "vercel",
     routes: ["/", "/ownership"],
     fetchImpl: async (url, init) => {
+      if (url === "https://edge.test/api/version" || url === "https://edge.test/" || url === "https://edge.test/ownership") {
+        const cookie = new Headers(init?.headers).get("cookie") || "";
+        const ok = await verifyFlaggrTargetCookie(cookie, secret);
+        const body = url.endsWith("/api/version") ? JSON.stringify({ gitCommit: "abc1234" }) : (ok ? dhHtml : vcHtml);
+        if (ok?.email === "ben.ebsworth@gmail.com") {
+          return new Response(body, { status: 200, headers: { "x-shorted-web-origin": "deephost" } });
+        }
+        return new Response(body, { status: 200, headers: { "x-shorted-web-origin": "vercel" } });
+      }
       if (url.endsWith("/api/version")) return new Response(JSON.stringify({ gitCommit: "abc1234" }), { status: 200 });
       if (url.startsWith("https://dh.test/") && !url.includes("/_next/") && !url.includes("opengraph")) {
         return new Response(dhHtml, { status: 200 });
       }
       if (url === "https://vc.test/") return new Response(vcHtml, { status: 200 });
-      if (url === "https://edge.test/" || url === "https://edge.test/ownership") {
-        const cookie = new Headers(init?.headers).get("cookie") || "";
-        const ok = await verifyFlaggrTargetCookie(cookie, secret);
-        if (ok?.email === "ben.ebsworth@gmail.com") {
-          return new Response(dhHtml, { status: 200, headers: { "x-shorted-web-origin": "deephost" } });
-        }
-        return new Response(vcHtml, { status: 200, headers: { "x-shorted-web-origin": "vercel" } });
-      }
       if (url.endsWith(".css")) return new Response("body{}", { status: 200, headers: { "content-type": "text/css" } });
       if (url.endsWith("/shorts/BHP/opengraph-image")) return new Response(new Uint8Array(6000), { status: 200, headers: { "content-type": "image/jpeg" } });
       if (url.includes("/_next/image?")) return new Response(new Uint8Array(500), { status: 200, headers: { "content-type": "image/webp" } });
