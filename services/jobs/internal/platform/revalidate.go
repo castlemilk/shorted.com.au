@@ -117,6 +117,61 @@ func PingRevalidateOK(req RevalidateRequest) bool {
 	return true
 }
 
+// PingWarmCache asks the web tier's /api/static-pages/warm-cache endpoint to
+// re-prime invalidated ISR pages directly against the Vercel deployment origin
+// right after a cache bust, so the first visitor (often Googlebot) does not
+// wait on a cold regeneration. Best-effort on a detached context; never fails
+// the calling job.
+func PingWarmCache(reason, mode string) bool {
+	endpoint := os.Getenv("CACHE_WARM_URL")
+	if endpoint == "" {
+		reval := os.Getenv("REVALIDATION_URL")
+		if reval == "" {
+			log.Printf("[warm-cache:%s] REVALIDATION_URL/CACHE_WARM_URL not set; skipping warm", reason)
+			return true
+		}
+		endpoint = strings.Replace(reval, "/api/revalidate", "/api/static-pages/warm-cache", 1)
+	}
+	secret := os.Getenv("CACHE_WARM_SECRET")
+	if secret == "" {
+		secret = os.Getenv("REVALIDATION_SECRET")
+	}
+	if secret == "" {
+		log.Printf("[warm-cache:%s] CACHE_WARM_SECRET/REVALIDATION_SECRET not set; skipping warm", reason)
+		return true
+	}
+	if mode == "" {
+		mode = "shorts"
+	}
+
+	reqURL := endpoint + "?mode=" + url.QueryEscape(mode)
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
+	defer cancel()
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
+	if err != nil {
+		log.Printf("[warm-cache:%s] WARNING: build request failed: %v", reason, redactURLError(err))
+		return false
+	}
+	httpReq.Header.Set("Authorization", "Bearer "+secret)
+
+	resp, err := http.DefaultClient.Do(httpReq)
+	if err != nil {
+		log.Printf("[warm-cache:%s] WARNING: warm request failed: %v", reason, redactURLError(err))
+		return false
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
+		log.Printf("[warm-cache:%s] WARNING: warm non-2xx (status %d): %s",
+			reason, resp.StatusCode, strings.TrimSpace(string(snippet)))
+		return false
+	}
+	log.Printf("[warm-cache:%s] primed mode=%s (status %d)", reason, mode, resp.StatusCode)
+	return true
+}
+
 // redactURLError keeps endpoint details out of transport-error logs. The secret
 // now rides in a header, but retaining URL redaction avoids leaking other query
 // inputs or deployment host details.

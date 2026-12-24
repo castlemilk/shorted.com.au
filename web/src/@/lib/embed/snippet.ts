@@ -48,7 +48,8 @@ export type EmbedTarget =
     }
   | { kind: "top-shorts"; limit?: number }
   | { kind: "treemap"; period?: string }
-  | { kind: "basket"; basket?: string };
+  | { kind: "basket"; basket?: string }
+  | { kind: "pulse" };
 
 export interface EmbedSnippet {
   /** Absolute URL for the iframe `src`. */
@@ -214,6 +215,15 @@ function specFor(target: EmbedTarget): TargetSpec {
         deepLinkAnchor: "ASX short selling statistics",
         source: ASIC_SOURCE,
       };
+    case "pulse":
+      return {
+        path: "/embed/pulse",
+        height: 360,
+        title: "ASX short flow pulse — Shorted.com.au",
+        deepLinkPath: "/pulse",
+        deepLinkAnchor: "ASX short flow pulse",
+        source: ASIC_SOURCE,
+      };
   }
 }
 
@@ -259,5 +269,7 @@ export function embedNoun(target: EmbedTarget): string {
       return "heatmap";
     case "basket":
       return "chart";
+    case "pulse":
+      return "widget";
   }
 }

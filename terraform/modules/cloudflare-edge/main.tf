@@ -1559,6 +1559,7 @@ resource "cloudflare_ruleset" "app_api_security_skip" {
                 or http.request.uri.path eq "/sitemap-housing.xml"
                 or http.request.uri.path eq "/sitemap-politicians.xml"
                 or http.request.uri.path eq "/sitemap-ownership.xml"
+                or (starts_with(http.request.uri.path, "/blog/") and ends_with(http.request.uri.path, "/llm"))
               )
             )
             or starts_with(http.request.uri.path, "/docs/")
@@ -1566,7 +1567,7 @@ resource "cloudflare_ruleset" "app_api_security_skip" {
           )
         )
       EOT
-      description = "Allow non-verified feed readers, crawlers and API agents to fetch sitemap.xml, feed.xml, the OpenAPI spec, the /docs tree, /.well-known, public stock search and GET/HEAD privacy, terms and FAQ pages through SBFM, BIC, and Security Level checks"
+      description = "Allow non-verified feed readers, crawlers and API agents to fetch sitemap.xml, feed.xml, the OpenAPI spec, the /docs tree, /blog/*/llm markdown endpoints, /.well-known, public stock search and GET/HEAD privacy, terms and FAQ pages through SBFM, BIC, and Security Level checks"
       enabled     = true
       action_parameters = {
         phases   = ["http_request_sbfm"]
