@@ -12,6 +12,9 @@ export function DollarTable({
   rows: readonly ShortedStockDollar[];
   caption: string;
 }) {
+  if (rows.length === 0) {
+    return <p className="sh-muted">These positions are not in the latest report.</p>;
+  }
   return (
     <div className="sh-table-wrap">
       <table className="sh-table">

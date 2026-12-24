@@ -12,6 +12,10 @@ export function generateStaticParams(): Array<{ language: string }> {
   return [];
 }
 
+/** A command written between backticks, as `pip install requests` is, in the guides' own text. */
+const withCode = (text: string) =>
+  text.split("`").map((part, index) => (index % 2 === 1 ? <code key={index}>{part}</code> : part));
+
 export default async function ClientGuidePage({
   params,
 }: {
@@ -38,7 +42,7 @@ export default async function ClientGuidePage({
         <div className="sh-doctext">
           <ul>
             {guide.prerequisites.map((item) => (
-              <li key={item}>{item}</li>
+              <li key={item}>{withCode(item)}</li>
             ))}
           </ul>
         </div>
@@ -87,10 +91,12 @@ export default async function ClientGuidePage({
         <CodeSample code={guide.errorHandlingExample} />
       </Section>
 
-      <p className="sh-doctext">
-        See the <TextLink href="/docs/api">full API reference</TextLink> for all available endpoints,
-        request/response schemas, and the interactive &quot;Try It&quot; panel.
-      </p>
+      <div className="sh-doctext">
+        <p>
+          See the <TextLink href="/docs/api">full API reference</TextLink> for all available
+          endpoints, request/response schemas, and the interactive &quot;Try It&quot; panel.
+        </p>
+      </div>
     </>
   );
 }

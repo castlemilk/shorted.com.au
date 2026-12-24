@@ -36,7 +36,7 @@ export function DayTable({ rows, date, before }: { rows: DayRow[]; date: string;
               <td className="sh-rank sh-num">{row.rank}</td>
               <th scope="row">
                 <SecurityCell code={row.code} name={row.name} />
-                {row.type && <span className="sh-mk-under">Instrument type: {row.type}</span>}
+                {row.type && <span className="sh-mk-under sh-mk-under--in">Instrument type: {row.type}</span>}
               </th>
               <td className="is-wide">{row.industry ?? "–"}</td>
               <td className="is-num">{fixed(row.pct, 2)}%</td>

@@ -36,6 +36,7 @@ import { cx, signed } from "../format";
 import { Icon } from "../primitives";
 import { RangePicker } from "../range-picker";
 import type { DrawTool, Drawing } from "./drawings";
+import { INDICATOR_LOOK } from "./indicator-look";
 import { StackedChart } from "./stacked-chart";
 
 const PERIODS = CHART_PERIODS.map((value) => ({
@@ -174,7 +175,15 @@ export function UpliftStockChartPanel({
     [visible, history.pricePending, history.shortPending, history.waiting],
   );
   const menu = useIndicatorMenu();
-  const menuItems = useMemo(() => menuIndicators(shown), [shown]);
+  // The menu's colour marks are the lines' own (indicator-look.ts), not the registry's.
+  const menuItems = useMemo(
+    () =>
+      menuIndicators(shown).map((item) => {
+        const look = INDICATOR_LOOK[item.id];
+        return look ? { ...item, color: look.colour, dash: look.dash } : item;
+      }),
+    [shown],
+  );
 
   const regions = useMemo(
     () =>

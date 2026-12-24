@@ -172,32 +172,34 @@ export default async function PoliticiansPage() {
               <h3 id="by-industry">Industry movement</h3>
               {hub.industryTrends.length > 0 ? (
                 <>
-                  <table className="sh-table sh-table--compact">
-                    <thead>
-                      <tr>
-                        <th scope="col">Industry</th>
-                        <th scope="col" className="is-num">
-                          90 days ago
-                        </th>
-                        <th scope="col" className="is-num">
-                          Now
-                        </th>
-                        <th scope="col" className="is-num">
-                          Change
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {hub.industryTrends.slice(0, 8).map(({ industry, count90dAgo, currentCount }) => (
-                        <tr key={industry}>
-                          <th scope="row">{industry}</th>
-                          <td className="is-num">{count90dAgo}</td>
-                          <td className="is-num">{currentCount}</td>
-                          <td className="is-num">{signed(currentCount - count90dAgo)}</td>
+                  <div className="sh-table-wrap sh-people-inset">
+                    <table className="sh-table sh-table--compact">
+                      <thead>
+                        <tr>
+                          <th scope="col">Industry</th>
+                          <th scope="col" className="is-num">
+                            90 days ago
+                          </th>
+                          <th scope="col" className="is-num">
+                            Now
+                          </th>
+                          <th scope="col" className="is-num">
+                            Change
+                          </th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {hub.industryTrends.slice(0, 8).map(({ industry, count90dAgo, currentCount }) => (
+                          <tr key={industry}>
+                            <th scope="row">{industry}</th>
+                            <td className="is-num">{count90dAgo}</td>
+                            <td className="is-num">{currentCount}</td>
+                            <td className="is-num">{signed(currentCount - count90dAgo)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                   <p className="sh-people-note">
                     Distinct ASX-listed companies declared in each industry, now and 90 days ago. Dated entries only: an
                     entry whose start date the register does not state is excluded from both sides.

@@ -267,6 +267,10 @@ a.sh-rd-author:hover b {
   color: var(--ink);
   scroll-margin-top: 96px;
 }
+/* A boxed section's heading starts at the box's own padding. */
+.sh-rd-text section.border > h2:first-child {
+  margin-top: 0;
+}
 .sh-rd-text h3:not([data-article-figure] *, [data-article-callout] *) {
   margin: 32px 0 10px;
   font: 600 20px/27px var(--sh-display);
@@ -529,8 +533,11 @@ a.sh-rd-author:hover b {
   overflow: hidden;
 }
 .sh-rd-lead > .sh-rd-frame {
+  /* The words set the height: the picture fills its half instead of keeping its own shape. */
+  aspect-ratio: auto;
+  width: 100%;
   height: 100%;
-  min-height: 100%;
+  min-height: 340px;
   border: 0;
   border-radius: 0;
 }
@@ -554,6 +561,7 @@ a.sh-rd-author:hover b {
     grid-template-columns: minmax(0, 1fr);
   }
   .sh-rd-lead > .sh-rd-frame {
+    aspect-ratio: 16 / 9;
     height: auto;
     min-height: 0;
   }
@@ -1057,6 +1065,10 @@ tr:first-child .sh-rd-bar > span {
   font-weight: 500;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+/* The founder beside the figures: both start at the top. */
+.sh-cols--wide-right:has(> .sh-rd-founder) {
+  align-items: start;
 }
 .sh-rd-founder {
   display: flex;

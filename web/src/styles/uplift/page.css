@@ -568,7 +568,7 @@
   letter-spacing: -0.04em;
   color: var(--ink);
 }
-.sh-answer-value > span {
+.sh-answer-value > span:not(.sh-pl-good, .sh-pl-bad) {
   margin-left: 4px;
   font-size: 24px;
   letter-spacing: 0;
@@ -828,6 +828,8 @@ a.sh-stockcell:hover b {
   letter-spacing: inherit;
   text-transform: inherit;
   cursor: pointer;
+  min-height: 24px;
+  margin-block: -6px;
 }
 .sh-table .sh-sort:hover,
 .sh-table [aria-sort]:not([aria-sort="none"]) .sh-sort {
@@ -883,6 +885,12 @@ a.sh-stockcell:hover b {
 }
 .sh-searchbox {
   flex: 0 1 280px;
+}
+/* On its own in a section, which is a column, that basis would be its height. */
+.sh-section > .sh-searchbox {
+  flex: none;
+  width: 100%;
+  max-width: 320px;
 }
 .sh-map-wait {
   min-height: 480px;
