@@ -19,8 +19,8 @@
 
 export const WEB_DEEPHOST_DEFAULT_FLAG_KEY = "shorted-web-deephost-primary";
 export const WEB_DEEPHOST_FLAGGR_DEFAULT_URL = "https://flaggr.dev";
-export const WEB_DEEPHOST_FLAGGR_TTL_MS = 30_000;
-export const WEB_DEEPHOST_FLAGGR_MAX_STALE_MS = 300_000;
+export const WEB_DEEPHOST_FLAGGR_TTL_MS = 10_000;
+export const WEB_DEEPHOST_FLAGGR_MAX_STALE_MS = 30_000;
 export const WEB_DEEPHOST_FLAGGR_TIMEOUT_MS = 1_000;
 export const WEB_DEEPHOST_READ_TIMEOUT_MS = 8_000;
 export const WEB_DEEPHOST_MUTATION_TIMEOUT_MS = 20_000;
@@ -33,6 +33,47 @@ const SAFE_RETRY_METHODS = new Set(["GET", "HEAD"]);
 const INFRA_FAILOVER_STATUSES = new Set([502, 503, 504, 521, 522, 523, 524, 530]);
 const SESSION_COOKIE_RE = /(?:^|;\s*)(?:__(?:Secure|Host)-)?(?:next-auth|authjs)\.session-token(?:\.\d+)?=([^;]+)/i;
 const CANARY_COOKIE_RE = /(?:^|;\s*)shorted_web_canary=([^;]+)/i;
+const FLAGGR_TARGET_COOKIE_RE = /(?:^|;\s*)shorted_flaggr_target=([^;]+)/;
+const NEXT_STATIC_PREFIX = "/_next/static/";
+
+function fromBase64Url(str) {
+  const b64 = str.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+  const bin = atob(padded);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+export async function verifyFlaggrTargetCookie(cookieHeader, secret, nowSec = Math.floor(Date.now() / 1000)) {
+  if (!cookieHeader || !secret || typeof crypto === "undefined" || !crypto.subtle) return null;
+  const m = FLAGGR_TARGET_COOKIE_RE.exec(cookieHeader);
+  if (!m) return null;
+  const parts = m[1].trim().split(".");
+  if (parts.length !== 3 || parts[0] !== "v1") return null;
+  try {
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      "raw",
+      enc.encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["verify"],
+    );
+    const sigBytes = fromBase64Url(parts[2]);
+    const ok = await crypto.subtle.verify("HMAC", key, sigBytes, enc.encode(`${parts[0]}.${parts[1]}`));
+    if (!ok) return null;
+    const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(parts[1])));
+    if (!payload || typeof payload !== "object") return null;
+    if (typeof payload.exp !== "number" || payload.exp < nowSec) return null;
+    const email = typeof payload.e === "string" ? payload.e.trim().toLowerCase() : "";
+    const userId = typeof payload.u === "string" ? payload.u.trim() : "";
+    if (!email && !userId) return null;
+    return { email, userId };
+  } catch {
+    return null;
+  }
+}
 
 const snapshotCache = new Map();
 const snapshotRefreshUntil = new Map();
@@ -134,27 +175,29 @@ function matchTargetingCondition(cond, evalCtx) {
   const attr = String(cond.attribute || "");
   const actual = evalCtx[attr];
   if (actual === undefined || actual === null || actual === "") return false;
-  const actualStr = String(actual);
+  const isEmail = attr === "email";
+  const actualStr = isEmail ? String(actual).toLowerCase() : String(actual);
+  const normTarget = (v) => (isEmail ? String(v).toLowerCase() : String(v));
   const op = String(cond.operator || "equals").toLowerCase();
   const target = cond.value;
 
   switch (op) {
     case "equals":
     case "eq":
-      return actualStr === String(target);
+      return actualStr === normTarget(target);
     case "not_equals":
     case "neq":
-      return actualStr !== String(target);
+      return actualStr !== normTarget(target);
     case "in":
-      return Array.isArray(target) && target.map(String).includes(actualStr);
+      return Array.isArray(target) && target.map(normTarget).includes(actualStr);
     case "not_in":
-      return Array.isArray(target) && !target.map(String).includes(actualStr);
+      return Array.isArray(target) && !target.map(normTarget).includes(actualStr);
     case "contains":
-      return actualStr.includes(String(target));
+      return actualStr.includes(normTarget(target));
     case "starts_with":
-      return actualStr.startsWith(String(target));
+      return actualStr.startsWith(normTarget(target));
     case "ends_with":
-      return actualStr.endsWith(String(target));
+      return actualStr.endsWith(normTarget(target));
     default:
       return false;
   }
@@ -165,10 +208,13 @@ export function evaluateFlaggrBooleanLocally(flag, evalCtx, fallback = false) {
   const defaultVal = typeof flag.defaultValue === "boolean" ? flag.defaultValue : fallback;
   if (flag.enabled === false) return defaultVal;
 
-  const ids = new Set(
-    [evalCtx.targetingKey, evalCtx.userId, evalCtx.email, evalCtx.canaryTarget]
-      .filter((v) => typeof v === "string" && v.length > 0),
-  );
+  const ids = new Set();
+  for (const v of [evalCtx.targetingKey, evalCtx.userId, evalCtx.email, evalCtx.canaryTarget]) {
+    if (typeof v === "string" && v.length > 0) {
+      ids.add(v);
+      ids.add(v.toLowerCase());
+    }
+  }
 
   if (Array.isArray(flag.overrides) && flag.overrides.length > 0 && ids.size > 0) {
     const sorted = flag.overrides
@@ -176,7 +222,7 @@ export function evaluateFlaggrBooleanLocally(flag, evalCtx, fallback = false) {
       .sort((a, b) => (Number(b && b.priority) || 0) - (Number(a && a.priority) || 0));
     for (const ov of sorted) {
       if (!ov || !Array.isArray(ov.identifiers)) continue;
-      if (ov.identifiers.some((id) => ids.has(String(id)))) {
+      if (ov.identifiers.some((id) => ids.has(String(id)) || ids.has(String(id).toLowerCase()))) {
         if (typeof ov.value === "boolean") return ov.value;
       }
     }
@@ -412,6 +458,18 @@ export async function resolveDeepHostPrimaryEnabled(env, request, now = Date.now
   }
 
   const evalCtx = extractWebEvalContext(request);
+  const verified = await verifyFlaggrTargetCookie(
+    request?.headers?.get("cookie") || "",
+    env.FLAGGR_API_KEY.trim(),
+    Math.floor(now / 1000),
+  );
+  if (verified) {
+    if (verified.email && !evalCtx.email) evalCtx.email = verified.email;
+    if (verified.userId && !evalCtx.userId) evalCtx.userId = verified.userId;
+    if (!evalCtx.canaryTarget) {
+      evalCtx.targetingKey = verified.email || verified.userId || evalCtx.targetingKey;
+    }
+  }
   const enabled = evaluateFlaggrBooleanLocally(snap.flags[flagKey], evalCtx, false);
   recordLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, enabled, now, ctx);
   return { enabled, flagKey };
@@ -467,6 +525,20 @@ const STATIC_IMMUTABLE_PATH_RE = /^\/(?:_next\/static\/|assets\/|housing-banners
 const OG_CARD_PATH_RE = /\/(?:opengraph-image|twitter-image)$/;
 const PUBLISHED_DOC_MARKERS = new Set(["public-stock-isr-v1", "public-isr-v1"]);
 const PUBLISHED_CACHE_STATES = new Set(["HIT", "REVALIDATED", "PRERENDER", "MISS"]);
+const PUBLIC_OR_SMAXAGE_RE = /(?:^|,)\s*(?:public|s-maxage=[1-9]\d*)\b/i;
+
+function resolveOriginEdgeTtl(response, fallbackTtlSec) {
+  const cc = response.headers.get("cache-control") ?? "";
+  let ttl = fallbackTtlSec;
+  for (const directive of cc.split(",")) {
+    const [key, raw] = directive.trim().toLowerCase().split("=");
+    if (key === "s-maxage" && /^\d+$/.test(raw ?? "")) {
+      const parsed = Number(raw);
+      if (parsed > 0) ttl = Math.min(ttl, parsed);
+    }
+  }
+  return Math.max(30, ttl);
+}
 
 function onlyCloudflareCookies(cookieHeader) {
   if (!cookieHeader) return true;
@@ -521,7 +593,7 @@ function isCacheableDeepHostResponse(response, policy) {
     return ct.startsWith("text/html") &&
       PUBLISHED_DOC_MARKERS.has(docHeader) &&
       PUBLISHED_CACHE_STATES.has(cacheState) &&
-      /public/i.test(cc) &&
+      PUBLIC_OR_SMAXAGE_RE.test(cc) &&
       !/nonce-/i.test(h.get("content-security-policy") ?? "");
   }
   return false;
@@ -536,8 +608,31 @@ export default {
       : "";
 
     const { enabled, flagKey } = await resolveDeepHostPrimaryEnabled(env, request, started, ctx);
+    const isNextStaticAsset = SAFE_RETRY_METHODS.has(request.method.toUpperCase()) && url.pathname.startsWith(NEXT_STATIC_PREFIX);
+
     if (!enabled || !deephostOrigin) {
       const vercelResp = await fetch(request);
+      // Symmetric immutable static chunk fallback: if a visitor's browser holds
+      // DeepHost HTML right after a kill-switch or canary toggle, a 404 on
+      // /_next/static/* from Vercel transparently resolves from DeepHost.
+      if (isNextStaticAsset && vercelResp.status === 404 && deephostOrigin && circuitBreaker.openUntil <= started) {
+        try {
+          const dhAssetResp = await fetch(`${deephostOrigin}${url.pathname}${url.search}`, {
+            method: request.method,
+            redirect: "manual",
+            signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+              ? AbortSignal.timeout(WEB_DEEPHOST_READ_TIMEOUT_MS)
+              : undefined,
+          });
+          if (dhAssetResp.status === 200) {
+            vercelResp.body?.cancel?.().catch(() => {});
+            return decorateResponse(dhAssetResp, "deephost-asset-fallback", flagKey, false, started, url.origin, deephostOrigin);
+          }
+          dhAssetResp.body?.cancel?.().catch(() => {});
+        } catch {
+          // Keep original Vercel 404 if DeepHost fallback fails.
+        }
+      }
       return decorateResponse(vercelResp, "vercel", flagKey, false, started, url.origin, "");
     }
 
@@ -582,7 +677,8 @@ export default {
     if (cachePolicy && (cachePolicy.kind === "static" || cachePolicy.kind === "og")) {
       upstreamInit.cf = {
         cacheEverything: true,
-        cacheTtlByStatus: { "200-299": cachePolicy.ttlSec, "404": 60, "500-599": 0 },
+        // Never cache 404 on content-hashed static assets so cross-build fallback works immediately.
+        cacheTtlByStatus: { "200-299": cachePolicy.ttlSec, "404": 0, "500-599": 0 },
       };
     }
     if (!isSafeRetry && request.body !== null) {
@@ -591,6 +687,29 @@ export default {
 
     try {
       const dhResp = await fetch(upstreamUrl, upstreamInit);
+      // Cross-build immutable static asset fallback: when dual-origin HTML
+      // (e.g. cached Vercel HTML during canary or rolling deploys) references a
+      // content-hashed /_next/static/* chunk missing on DeepHost, transparently
+      // serve it from Vercel without tripping the circuit breaker.
+      if (isNextStaticAsset && dhResp.status === 404) {
+        dhResp.body?.cancel?.().catch(() => {});
+        const vercelAssetResp = await fetch(request);
+        const decoratedAsset = decorateResponse(vercelAssetResp, "vercel-asset-fallback", flagKey, true, started, url.origin, "");
+        if (popCache && cachePolicy && isCacheableDeepHostResponse(decoratedAsset, cachePolicy)) {
+          const toStore = decoratedAsset.clone();
+          const storeHeaders = new Headers(toStore.headers);
+          storeHeaders.set("cache-control", `public, max-age=${cachePolicy.ttlSec}`);
+          storeHeaders.delete("vary");
+          safeWaitUntil(
+            ctx,
+            popCache.put(
+              cachePolicy.cacheKeyUrl,
+              new Response(toStore.body, { status: toStore.status, headers: storeHeaders }),
+            ),
+          );
+        }
+        return decoratedAsset;
+      }
       const isPublic500 = dhResp.status === 500 && isSafeRetry && !url.pathname.startsWith("/api/");
       if (INFRA_FAILOVER_STATUSES.has(dhResp.status) || isPublic500) {
         recordDeepHostFailure(Date.now());
@@ -609,7 +728,10 @@ export default {
       if (popCache && cachePolicy && isCacheableDeepHostResponse(decorated, cachePolicy)) {
         const toStore = decorated.clone();
         const storeHeaders = new Headers(toStore.headers);
-        storeHeaders.set("cache-control", `public, max-age=${cachePolicy.ttlSec}`);
+        const edgeTtl = cachePolicy.kind === "html"
+          ? resolveOriginEdgeTtl(decorated, cachePolicy.ttlSec)
+          : cachePolicy.ttlSec;
+        storeHeaders.set("cache-control", `public, max-age=${edgeTtl}`);
         storeHeaders.delete("vary");
         safeWaitUntil(
           ctx,

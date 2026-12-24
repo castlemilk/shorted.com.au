@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "./public-documents.js";
+import { signFlaggrTargetCookie } from "./auth-session.js";
 
 const base = "https://shorted.com.au";
 const page = (path, options = {}) => new Request(base + path, {
@@ -337,4 +338,101 @@ test("caches /ownership/traders/asx/:code and /ownership/funds/:fund across clie
   assert.equal(s1.headers.get("x-shorted-document-cache"), "MISS");
   assert.equal(s2.headers.get("x-shorted-document-cache"), "HIT");
   assert.equal(hFunds.calls.length, 2);
+});
+
+test("fills public documents from DeepHost standalone s-maxage HTML when flag is enabled and falls back to Vercel on 502", async t => {
+  const deephostEnv = {
+    DEEPHOST_WEB_ORIGIN: "https://deephost.test",
+    WEB_DEEPHOST_PRIMARY_ENABLED: "true",
+  };
+  let failDeephost = false;
+  const seenUrls = [];
+  const h = harness(t, (req) => {
+    const url = typeof req === "string" ? req : req.url;
+    seenUrls.push(url);
+    if (url.startsWith("https://deephost.test/")) {
+      if (failDeephost) return new Response("bad gateway", { status: 502 });
+      return new Response(body("housing-hub-v1"), {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "s-maxage=21600, stale-while-revalidate=31514400",
+          "x-nextjs-cache": "HIT",
+        },
+      });
+    }
+    return new Response(body("housing-hub-v1"), {
+      status: 200,
+      headers: { ...publicHeaders },
+    });
+  }, deephostEnv);
+
+  const r1 = await h.run(page("/housing?state=nsw"));
+  assert.equal(r1.headers.get("x-shorted-document-cache"), "MISS");
+  assert.equal(seenUrls[0], "https://deephost.test/housing");
+  const r2 = await h.run(page("/housing?state=vic"));
+  assert.equal(r2.headers.get("x-shorted-document-cache"), "HIT");
+  assert.equal(seenUrls.length, 1);
+
+  // On DeepHost 502, transparently fall back to Vercel without breaking the page.
+  h.objects.clear();
+  failDeephost = true;
+  const r3 = await h.run(page("/housing?state=qld"));
+  assert.equal(r3.status, 200);
+  assert.equal(r3.headers.get("x-shorted-document-cache"), "MISS");
+  assert.equal(seenUrls[1], "https://deephost.test/housing");
+  assert.equal(seenUrls[2], "https://shorted.com.au/housing");
+});
+
+test("routes targeted signed-in user (ben.ebsworth@gmail.com) on / to DeepHost while keeping anonymous on Vercel", async t => {
+  const secret = "fgr_pubdoc_test_secret";
+  const benCookie = await signFlaggrTargetCookie(
+    { email: "ben.ebsworth@gmail.com", userId: "JhKP8T9HoITH07eNBs4BOidsszP2" },
+    secret,
+  );
+  const env = {
+    DEEPHOST_WEB_ORIGIN: "https://deephost.test",
+    FLAGGR_API_KEY: secret,
+    FLAGGR_SERVICE_ID: "service-1792895635757",
+    FLAGGR_ENVIRONMENT: "production",
+    FLAGGR_API_URL: "https://flaggr.test",
+    WEB_DEEPHOST_FLAGGR_KEY: "shorted-web-deephost-primary",
+  };
+  const seen = [];
+  const h = harness(t, (req) => {
+    const url = typeof req === "string" ? req : req.url;
+    seen.push(url);
+    if (url.startsWith("https://flaggr.test/api/sdk/v1/flags")) {
+      return new Response(
+        JSON.stringify({
+          flags: [
+            {
+              key: "shorted-web-deephost-primary",
+              enabled: true,
+              defaultValue: false,
+              overrides: [{ identifiers: ["ben.ebsworth@gmail.com"], value: true, priority: 10 }],
+              targeting: [],
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url.startsWith("https://deephost.test/")) {
+      return new Response("<html>DeepHost Home for Ben</html>", { status: 200, headers: { "content-type": "text/html" } });
+    }
+    return new Response(body("home-v1"), { status: 200, headers: { ...publicHeaders } });
+  }, env);
+
+  // Signed-in Ben bypasses shared cache and routes directly to DeepHost.
+  const benRes = await h.run(page("/", {
+    headers: { cookie: `__Secure-next-auth.session-token=enc; shorted_flaggr_target=${benCookie}` },
+  }));
+  assert.equal(await benRes.text(), "<html>DeepHost Home for Ben</html>");
+  assert.ok(seen.includes("https://deephost.test/"));
+
+  // Anonymous visitor stays on Vercel.
+  const anonRes = await h.run(page("/"));
+  assert.equal(anonRes.headers.get("x-shorted-document-cache"), "MISS");
+  assert.ok(seen.includes("https://shorted.com.au/"));
 });

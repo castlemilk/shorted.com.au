@@ -60,3 +60,32 @@ test("passes signed-in, authorized, non-GET, and other paths through to origin",
   }
   assert.equal(originCalls.length, passthroughs.length);
 });
+
+test("stamps HMAC-signed shorted_flaggr_target cookie on signed-in session and clears it on sign-out", async (t) => {
+  const secret = "fgr_test_signing_secret";
+  t.mock.method(globalThis, "fetch", async () =>
+    new Response(
+      JSON.stringify({ user: { id: "JhKP8T9HoITH07eNBs4BOidsszP2", email: "Ben.Ebsworth@gmail.com" } }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    ),
+  );
+
+  const signedIn = await worker.fetch(
+    new Request(SESSION_URL, { headers: { cookie: "__Secure-next-auth.session-token=valid-jwt" } }),
+    { FLAGGR_API_KEY: secret },
+  );
+  assert.equal(signedIn.status, 200);
+  const setCookie = signedIn.headers.get("set-cookie") || "";
+  assert.match(setCookie, /^shorted_flaggr_target=v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+;/);
+  assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /Secure/i);
+  assert.match(setCookie, /SameSite=Lax/i);
+
+  // Signing out (no session cookie, stale target cookie) clears shorted_flaggr_target at the edge.
+  const signedOut = await worker.fetch(
+    new Request(SESSION_URL, { headers: { cookie: setCookie.split(";")[0] } }),
+    { FLAGGR_API_KEY: secret },
+  );
+  assert.equal(signedOut.headers.get("x-shorted-edge-session"), "anon-short-circuit");
+  assert.match(signedOut.headers.get("set-cookie") || "", /shorted_flaggr_target=;\s*Path=\/;\s*Max-Age=0/i);
+});
