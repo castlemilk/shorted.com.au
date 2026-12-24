@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 
 import isrPages from "../isr-pages.json";
 import isrShellPages from "../isr-shell-pages.json";
@@ -331,3 +331,24 @@ describe("every shell page heals a runtime empty render by itself", () => {
   });
 });
 
+// The Squeeze Radar and its sister pages were built empty, as every live-data page is, and named
+// in no list, so after each release they said "no stocks" for up to six hours. This finds such a
+// page by itself: one that guards its own empty render is one the build leaves empty.
+describe("pages the build leaves empty", () => {
+  const app = join(__dirname, "../../app");
+  const routes = (readdirSync(app, { recursive: true }) as string[])
+    .filter((file) => file.endsWith(`${sep}page.tsx`) && !file.startsWith(`uplift${sep}`))
+    .filter((file) => readFileSync(join(app, file), "utf8").includes("await bailOnEmptyRender()"))
+    .map((file) => `/${relative(app, join(app, file, "..")).split(sep).filter((part) => !part.startsWith("(")).join("/")}`)
+    // A pattern such as /themes/[slug] is listed page by page, above.
+    .filter((route) => !route.includes("["));
+
+  it("finds them", () => {
+    expect(routes).toContain("/squeeze-radar");
+    expect(routes.length).toBeGreaterThan(20);
+  });
+
+  it.each(routes)("%s is refreshed after a release", (route) => {
+    expect(isrPages).toContain(route);
+  });
+});
