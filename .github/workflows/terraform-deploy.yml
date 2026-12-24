@@ -2096,9 +2096,6 @@ jobs:
       github.event.inputs.plan_only != 'true'
     environment: prod
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
-
       - name: Check DeepHost deploy credentials
         id: creds
         env:
@@ -2111,6 +2108,16 @@ jobs:
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Checkout code
+        if: steps.creds.outputs.configured == 'true'
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        if: steps.creds.outputs.configured == 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Decide whether web inputs changed
         id: web-check
