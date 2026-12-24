@@ -122,6 +122,7 @@ const config = {
         "/shorts",
         "/stocks",
         "/battlegrounds",
+        "/squeeze-radar",
         "/squeeze",
         "/capital-raisings",
         "/short-flow",
@@ -447,10 +448,9 @@ const config = {
         destination: "/battlegrounds",
         permanent: true,
       },
-      { source: "/squeeze-radar", destination: "/squeeze", permanent: true },
       {
         source: "/short-squeeze-radar",
-        destination: "/squeeze",
+        destination: "/squeeze-radar",
         permanent: true,
       },
       { source: "/traders", destination: "/ownership/traders", permanent: true },
@@ -485,6 +485,9 @@ const config = {
   async rewrites() {
     return [
       ...upliftRewrites(),
+      // `/squeeze-radar` used to redirect here for good, and browsers remember
+      // that. Serve the page at this address too: a redirect back would loop.
+      { source: "/squeeze", destination: "/squeeze-radar" },
       {
         // RFC 9727 API catalog — app router can't host dot-prefixed paths
         source: "/.well-known/api-catalog",
