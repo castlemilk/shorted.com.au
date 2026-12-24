@@ -85,6 +85,8 @@ the component under test exercises.**
 | `~/app/actions/getTopShorts`            | **full** (`__mocks__`) | `getTopShortsData`                                            |
 | `~/app/actions/getIndustryTreeMap`      | **full** (`__mocks__`) | `getIndustryTreeMap`                                          |
 | `~/app/actions/tooltip/getTooltipData`  | **full** (`__mocks__`) | `getTooltipData`                                              |
+| `~/app/actions/subscription`            | **full** (`__mocks__`) | `getSubscriptionStatus`                                       |
+| `~/app/actions/auth`                    | **full** (`__mocks__`) | `signInAction`                                                |
 | `~/app/actions/getStock`                | spy                   | `getStock`, `getStockOrNotFound`                              |
 | `~/app/actions/getStockData`            | spy                   | `getStockData`                                                |
 | `~/app/actions/screenStocks`            | spy                   | `screenStocks`                                                |

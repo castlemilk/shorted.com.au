@@ -6,7 +6,7 @@ import { Disclosure } from "~/@/components/ui/disclosure";
 import { ASIC_DELAY, SHORT_INTEREST_CONTEXT } from "~/@/lib/stocks/short-explanations";
 
 // The visible answer and FAQPage markup always use the same text.
-const FAQS: Array<{
+export const HOMEPAGE_FAQS: Array<{
   question: string;
   answer: string;
   guide?: string;
@@ -36,7 +36,7 @@ export function HomepageFaq() {
   return (
     <section className="container mx-auto px-4 py-6">
       <FAQStructuredData
-        faqs={FAQS.map(({ question, answer }) => ({ question, answer }))}
+        faqs={HOMEPAGE_FAQS.map(({ question, answer }) => ({ question, answer }))}
       />
       <h2 className={sectionTitle}>
         Short selling on the ASX: common questions
@@ -45,7 +45,7 @@ export function HomepageFaq() {
           (so the visible copy still backs the FAQPage schema above) while the
           page reads as four questions rather than four paragraphs. */}
       <div className="mt-4 rounded-lg border border-border/60 px-4">
-        {FAQS.map((faq, i) => (
+        {HOMEPAGE_FAQS.map((faq, i) => (
           <Disclosure
             key={faq.question}
             defaultOpen={i === 0}

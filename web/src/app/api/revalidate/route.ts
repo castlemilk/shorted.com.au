@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { type NextRequest, NextResponse } from "next/server";
 import { weeklyReportPath } from "~/@/lib/reports/weekly-slug";
+import { revalidateUpliftTwin } from "~/@/lib/uplift/revalidate";
 import { invalidateSharedStockQuotes } from "~/@/lib/shared-stock-quotes";
 import {
   deleteCachedByPrefix,
@@ -180,6 +181,7 @@ export async function POST(request: NextRequest) {
     else if (path.includes("[")) revalidatePath(path, "page");
     else if (path === "/") revalidatePath("/", "page");
     else revalidatePath(path);
+    revalidateUpliftTwin(path);
   }
   // Why "/" is page-typed. On Vercel, a plain revalidatePath(p) expires every
   // page under p as well as p, whatever the docs say. Measured 2026-11-09:

@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { type NextRequest, NextResponse } from "next/server";
 import { isCacheWarmAuthorized } from "~/@/lib/cache-warm-auth";
+import { revalidateUpliftTwin } from "~/@/lib/uplift/revalidate";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ export async function POST(request: NextRequest) {
 
   // On Vercel, untyped "/" invalidation expires pages throughout the site.
   revalidatePath("/", "page");
+  revalidateUpliftTwin("/");
   return NextResponse.json({ invalidated: true }, { headers: NO_STORE });
 }
 

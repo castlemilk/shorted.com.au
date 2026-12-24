@@ -42,6 +42,9 @@ for (const entry of entries) {
     await expect(root).not.toBeEmpty({ timeout: 15_000 });
     await expect(page.locator(".sb-show-errordisplay")).toHaveCount(0);
 
+    // A story that shows other stories in frames says when they have all drawn.
+    await expect(page.locator('[data-visual-ready="false"]')).toHaveCount(0, { timeout: 25_000 });
+
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(300);
 

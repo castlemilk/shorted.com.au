@@ -860,6 +860,18 @@ reached. See `docs/FIREBASE_AUTH_VALIDATION.md`.
 - **Git worktree**: `main` may be checked out elsewhere; use
   `git branch fix-name origin/main` instead of `git checkout main`.
 
+### The web UI uplift
+
+Full record: **`docs/web-ui-uplift.md`**. The redesign lives beside the current pages in
+`web/src/app/uplift/`, served at the same addresses by the middleware when the Flaggr flag
+`web-ui-uplift` is on (default off, and off when Flaggr is unreachable).
+
+- A page needs its file, its `UPLIFT_ROUTES` entry and its `config.matcher` line; one missing is
+  a 404 for flagged visitors. `routes.test.ts` checks the three.
+- Its public files go under `/assets/uplift/v1`, never `/uplift`, which is always a 404.
+- Uplift CSS is `sh-` prefixed or under `.sh-root`: Next keeps stylesheets between pages.
+- Uplift code reads the path with `useUpliftPathname`, never `usePathname`.
+
 ### React 19 / Next 15 (the web app's upgrade, 2026-11)
 
 Full record and measurements: **`docs/web-react19-next15.md`**.

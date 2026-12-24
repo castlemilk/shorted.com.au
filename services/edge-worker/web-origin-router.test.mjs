@@ -288,3 +288,61 @@ test("public GET HTTP 500 on DeepHost seamlessly fails over to Vercel", async (t
   assert.equal(await res.text(), "<html>vercel-ok</html>");
   assert.equal(res.headers.get("x-shorted-web-origin"), "vercel-fallback");
 });
+
+// A page that only flagged visitors get shares its URL with the page everybody else gets, so
+// it says no-store to the CDN alone (web/src/@/lib/uplift/middleware.ts).
+for (const [name, value] of [
+  ["cloudflare-cdn-cache-control", "no-store"],
+  ["cdn-cache-control", "private, max-age=60"],
+]) {
+  test(`never stores a DeepHost page whose ${name} says ${value}`, async (t) => {
+    resetWebOriginRouterState();
+    const store = new Map();
+    const prevCaches = Object.getOwnPropertyDescriptor(globalThis, "caches");
+    Object.defineProperty(globalThis, "caches", {
+      configurable: true,
+      value: {
+        default: {
+          match: async (key) => store.get(String(key))?.clone(),
+          put: async (key, resp) => store.set(String(key), resp.clone()),
+        },
+      },
+    });
+    t.after(() => (prevCaches ? Object.defineProperty(globalThis, "caches", prevCaches) : delete globalThis.caches));
+
+    let flagged = true;
+    t.mock.method(globalThis, "fetch", async (input) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (url.includes("/api/sdk/v1/flags")) {
+        return new Response(
+          JSON.stringify({ flags: [{ key: "shorted-web-deephost-primary", enabled: true, defaultValue: true }] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(flagged ? "<html>new look</html>" : "<html>today's look</html>", {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "public, max-age=0, must-revalidate",
+          "x-shorted-document": "public-stock-isr-v1",
+          "x-nextjs-cache": "HIT",
+          ...(flagged ? { [name]: value } : {}),
+        },
+      });
+    });
+
+    const ctx = makeCtx();
+    const visit = async () => {
+      const res = await worker.fetch(new Request("https://shorted.com.au/shorts/BHP"), baseEnv(), ctx);
+      await ctx.flush();
+      return [await res.text(), res.headers.get("x-shorted-web-origin")];
+    };
+    assert.deepEqual(await visit(), ["<html>new look</html>", "deephost"]);
+    assert.ok(![...store.keys()].some((key) => key.includes("/shorts/BHP")));
+
+    // The flag goes off: the next visitor gets today's page at once, and that one is shared.
+    flagged = false;
+    assert.deepEqual(await visit(), ["<html>today's look</html>", "deephost"]);
+    assert.deepEqual(await visit(), ["<html>today's look</html>", "deephost-edge-hit"]);
+  });
+}

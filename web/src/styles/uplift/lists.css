@@ -1,0 +1,401 @@
+/* The uplift's ranked list and treemap. Loaded by the pages that show them. */
+/* Treemap */
+.sh-treemap {
+  position: relative;
+  width: 100%;
+  font-family: var(--sh-text);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.sh-tile {
+  position: absolute;
+  padding: 10px;
+  border: 2px solid var(--surface);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: var(--ink);
+  overflow: hidden;
+}
+.sh-tile--0 {
+  background: var(--heat-0);
+}
+.sh-tile--1 {
+  background: var(--heat-1);
+}
+.sh-tile--2 {
+  background: var(--heat-2);
+}
+.sh-tile--3 {
+  background: var(--heat-3);
+}
+.sh-tile--4 {
+  background: var(--heat-4);
+  color: var(--on-heat);
+}
+.sh-tile-label {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.sh-tile-value {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.sh-tile-name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.sh-tile--flat {
+  background: var(--tm-flat);
+}
+.sh-tile--g1 {
+  background: var(--tm-gain-1);
+}
+.sh-tile--g2 {
+  background: var(--tm-gain-2);
+}
+.sh-tile--g3 {
+  background: var(--tm-gain-3);
+  color: var(--on-tm-strong);
+}
+.sh-tile--l1 {
+  background: var(--tm-loss-1);
+}
+.sh-tile--l2 {
+  background: var(--tm-loss-2);
+}
+.sh-tile--l3 {
+  background: var(--tm-loss-3);
+  color: var(--on-tm-strong);
+}
+.sh-tile-sub {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.86;
+  font-variant-numeric: tabular-nums;
+}
+.sh-tile-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sh-tm-group {
+  position: absolute;
+  border: 1px solid var(--surface);
+}
+.sh-tm-group-label {
+  position: absolute;
+  left: 8px;
+  top: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sh-tm-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sh-tm-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  flex-wrap: wrap;
+}
+.sh-tm-legend-scale {
+  display: flex;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.sh-tm-legend-scale span {
+  width: 22px;
+  height: 10px;
+}
+.sh-tm-group-label .sh-sector {
+  flex: none;
+  border-radius: 4px !important;
+}
+a.sh-tm-group-label:hover {
+  color: var(--ink);
+}
+.sh-tm-legend-steps {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+/* Short list */
+.sh-card.sh-slist {
+  padding: 0;
+}
+.sh-slist {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  --sh-slist-cols: 28px 32px minmax(0, 1fr) 92px 92px var(--sh-slist-spark);
+}
+.sh-slist-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 16px 10px 20px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.sh-slist-title {
+  margin: 0;
+  font: 600 18px/24px var(--sh-display);
+  letter-spacing: -0.01em;
+}
+.sh-slist-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sh-slist-cols,
+.sh-slist-row {
+  display: grid;
+  grid-template-columns: var(--sh-slist-cols);
+  align-items: center;
+  column-gap: 14px;
+  padding: 0 20px;
+}
+.sh-slist-cols {
+  height: 36px;
+  flex: none;
+  font: 500 11px var(--sh-text);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  border-bottom: 1px solid var(--line-subtle);
+  background: var(--surface-raised);
+}
+.sh-slist-cols > :nth-child(1) {
+  grid-column: 1;
+}
+.sh-slist-cols > :nth-child(2) {
+  grid-column: 2 / 4;
+}
+.sh-slist-cols > :nth-child(3),
+.sh-slist-cols > :nth-child(4) {
+  text-align: right;
+}
+.sh-slist-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.sh-slist-scroll:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.sh-slist-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sh-slist-li + .sh-slist-li {
+  border-top: 1px solid var(--line-subtle);
+}
+.sh-slist-row {
+  height: var(--sh-slist-row);
+  text-decoration: none;
+  color: var(--ink);
+  transition: background 0.12s var(--ease-out);
+}
+a.sh-slist-row:hover {
+  background: var(--highlight);
+}
+a.sh-slist-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.sh-slist-rank {
+  font: 500 12px var(--sh-mono);
+  color: var(--ink-muted);
+  text-align: right;
+}
+.sh-slist-id {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sh-slist-name {
+  font-size: 13px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sh-slist-si {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.sh-slist-si b {
+  font: 500 16px/20px var(--sh-mono);
+}
+.sh-slist-ch {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+}
+.sh-slist-note {
+  font-size: 11px;
+  color: var(--ink-muted);
+  line-height: 1.25;
+}
+.sh-slist-trend {
+  display: flex;
+  justify-content: flex-end;
+}
+.sh-slist-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--sh-slist-row);
+  padding: 0 20px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-muted);
+  font-size: 14px;
+  background: var(--surface-sunken);
+}
+.sh-slist-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  padding: 6px 20px;
+  border-top: 1px solid var(--line);
+  flex: none;
+  font-size: 13px;
+  background: var(--surface-raised);
+}
+.sh-slist-count {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.sh-slist-li.is-pending .sh-slist-row {
+  pointer-events: none;
+}
+@media (max-width: 640px) {
+  .sh-slist .sh-slist-bar {
+    flex-wrap: wrap;
+    padding: 14px 16px;
+  }
+  .sh-slist .sh-slist-tools {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .sh-slist .sh-range {
+    flex: 1;
+    min-width: 0;
+  }
+  .sh-slist .sh-range-opt {
+    flex: 1;
+    min-width: 0;
+    padding: 0 2px;
+    height: 36px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .sh-slist {
+    --sh-slist-cols: 24px 32px minmax(0, 1fr) 84px 84px
+      calc(var(--sh-slist-spark) * 0.7);
+  }
+}
+.sh-slist {
+  --sh-slist-row: 72px;
+  --sh-slist-spark: 200px;
+}
+.sh-slist-trend .sh-spark {
+  max-width: 100%;
+}
+.sh-slist-end {
+  margin: 0;
+}
+.sh-slist .sh-slist-more {
+  display: none;
+}
+.sh-slist-status .sh-lnk {
+  margin-left: auto;
+}
+
+/* On a phone and a tablet the list is part of the page: no box to scroll inside, two lines a
+   row, and a button in place of loading on scroll. */
+@media (max-width: 900px) {
+  .sh-slist .sh-slist-scroll {
+    overflow: visible;
+  }
+  .sh-slist .sh-slist-more {
+    display: inline-flex;
+  }
+  .sh-slist .sh-slist-status {
+    flex-wrap: wrap;
+    padding: 12px 16px;
+  }
+  .sh-slist .sh-slist-status .sh-btn {
+    order: -1;
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+  .sh-slist {
+    --sh-slist-cols: 24px 32px minmax(0, 1fr) auto;
+  }
+  .sh-slist .sh-slist-bar {
+    flex-wrap: wrap;
+    padding: 14px 16px;
+  }
+  .sh-slist .sh-slist-cols {
+    display: none;
+  }
+  .sh-slist .sh-slist-row {
+    grid-template-rows: auto auto;
+    row-gap: 6px;
+    height: auto;
+    min-height: var(--sh-slist-row);
+    padding: 12px 16px;
+    column-gap: 10px;
+  }
+  .sh-slist .sh-slist-rank {
+    grid-row: 1;
+  }
+  .sh-slist .sh-slist-si {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .sh-slist .sh-slist-ch {
+    grid-column: 3;
+    grid-row: 2;
+    align-items: flex-start;
+    flex-direction: row;
+    gap: 8px;
+  }
+  .sh-slist .sh-slist-trend {
+    grid-column: 4;
+    grid-row: 2;
+  }
+  .sh-slist .sh-slist-trend {
+    width: 120px;
+  }
+}

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import type { NextFetchEvent, NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { STOCK_CODE_PATTERN } from "./app/shorts/[stockCode]/stock-page-shared";
+import { upliftResponse } from "./@/lib/uplift/middleware";
 
 // ---------------------------------------------------------------------------
 // Browser rate limiting no longer lives here.
@@ -173,7 +174,7 @@ function isMalformedStockPagePath(pathname: string): boolean {
   }
 }
 
-export async function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest, event?: NextFetchEvent) {
   const { pathname } = request.nextUrl;
 
   // Always bypass auth routes completely to avoid interfering with CSRF
@@ -294,23 +295,53 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  return NextResponse.next();
+  // Last, so an uplift page keeps every rule above: which look a page is served in
+  // (@/lib/uplift). Returns null, and changes nothing, for a visitor without the flag.
+  const uplift = await upliftResponse(request, {
+    hasSession: hasSessionCookie(request),
+    identify: async () => {
+      const token = await readSessionToken(request).catch(() => null);
+      return {
+        userId: token?.id ?? token?.sub ?? undefined,
+        email: token?.email ?? undefined,
+      };
+    },
+    defer: event ? (work) => event.waitUntil(work) : undefined,
+  });
+  return uplift ?? NextResponse.next();
+}
+
+function sessionCookieName() {
+  return process.env.NODE_ENV === "production"
+    ? "__Secure-next-auth.session-token"
+    : "next-auth.session-token";
+}
+
+/** Large sessions are split into `<name>.0`, `<name>.1` and so on. */
+function hasSessionCookie(request: NextRequest): boolean {
+  const name = sessionCookieName();
+  return request.cookies.getAll().some((c) => c.name === name || c.name.startsWith(`${name}.`));
 }
 
 function readSessionToken(request: NextRequest) {
   return getToken({
     req: request,
     secret: process.env.NEXTAUTH_SECRET,
-    cookieName:
-      process.env.NODE_ENV === "production"
-        ? "__Secure-next-auth.session-token"
-        : "next-auth.session-token",
+    cookieName: sessionCookieName(),
   });
 }
 
 // Configure which routes use this middleware
 export const config = {
   matcher: [
+    /*
+     * Pages with an uplift version, and the internal tree that holds them
+     * (@/lib/uplift/routes.ts lists the same matchers; routes.test.ts holds
+     * the two together).
+     */
+    "/",
+    "/uplift",
+    "/uplift/:path*",
     /*
      * Rewrite-proxied API traffic — matched ONLY to stamp the first-party
      * marker (see withFirstPartyMarker). These mirror the rewrite sources in

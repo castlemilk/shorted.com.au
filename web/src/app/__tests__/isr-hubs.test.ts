@@ -56,6 +56,8 @@ const HUBS = [
   "ownership/funds/page.tsx",
   "ownership/holders/page.tsx",
   "ownership/changes/page.tsx",
+  // The uplift pages (docs/web-ui-uplift.md): who sees them is settled in the middleware.
+  "uplift/page.tsx",
 ];
 
 /**
