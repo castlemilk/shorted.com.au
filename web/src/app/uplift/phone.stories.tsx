@@ -3,7 +3,7 @@ import { waitFor } from "storybook/test";
 import { settled } from "./_story-frame";
 
 /**
- * The home stories 390px wide, side by side. Each is in a frame of its own, because a width
+ * The other stories 390px wide, side by side. Each is in a frame of its own, because a width
  * query reads the window and a narrow box would still get the desktop layout. Frames load
  * other stories by address, which only a built Storybook serves, so the Vitest run skips it.
  */
@@ -29,13 +29,13 @@ const meta: Meta = {
 export default meta;
 type Story = StoryObj;
 
-const frames = (ids: string[]) => (
+const frames = (ids: string[], file = "home") => (
   <div data-visual-ready="false" style={{ display: "flex", gap: 16, height: "100vh" }}>
     {ids.map((id) => (
       <iframe
         key={id}
         title={id}
-        src={`/iframe.html?id=uplift-home--${id}&viewMode=story`}
+        src={`/iframe.html?id=uplift-${file}--${id}&viewMode=story`}
         width={390}
         style={{ border: 0, height: "100%" }}
       />
@@ -43,6 +43,39 @@ const frames = (ids: string[]) => (
   </div>
 );
 
+/** Two whole pages at under half size: how the parts sit, not what they say. */
+const whole = (ids: string[], file: string) => (
+  <div data-visual-ready="false" style={{ display: "flex", gap: 16, height: "100vh", overflow: "hidden" }}>
+    {ids.map((id) => (
+      <div key={id} style={{ width: 632, overflow: "hidden" }}>
+        <iframe
+          title={id}
+          src={`/iframe.html?id=uplift-${file}--${id}&viewMode=story`}
+          width={1280}
+          height={1620}
+          style={{ border: 0, transform: "scale(0.494)", transformOrigin: "0 0" }}
+        />
+      </div>
+    ))}
+  </div>
+);
+
 // One theme to a story: the frames share an origin, and so the stored theme.
 export const Light: Story = { render: () => frames(["light", "map-light", "footer-links"]) };
 export const Dark: Story = { render: () => frames(["dark", "map-dark", "footer-dark"]) };
+export const Stock: Story = { render: () => frames(["light", "short-view"], "stock") };
+export const StockDark: Story = { render: () => frames(["dark-with-indicators", "chart-first"], "stock") };
+export const Kept: Story = { render: () => frames(["reading", "form"], "kept") };
+export const KeptDark: Story = { render: () => frames(["cards-dark", "table-dark"], "kept") };
+export const Pages: Story = { render: () => frames(["top-light"], "pages") };
+export const PagesDark: Story = { render: () => frames(["top-dark"], "pages") };
+export const Lists: Story = { render: () => frames(["shorts-light", "screener-light", "alerts-light"], "lists") };
+export const Tools: Story = { render: () => frames(["squeeze-light", "dislocation-light", "backtest-light"], "tools") };
+export const Markets: Story = { render: () => frames(["market-light", "industry-light", "pair-light"], "markets") };
+export const Ideas: Story = { render: () => frames(["strategies-light", "portfolio-light", "dashboards-light"], "ideas") };
+export const WholeLists: Story = { render: () => whole(["shorts-dark", "screener-dark"], "lists") };
+export const WholeCalculators: Story = { render: () => whole(["squeeze-dark", "dislocation-dark"], "tools") };
+export const WholeTools: Story = { render: () => whole(["dcf-dark", "backtest-dark"], "tools") };
+export const WholeMarkets: Story = { render: () => whole(["market-dark", "industry-dark"], "markets") };
+export const WholePair: Story = { render: () => whole(["pair-dark", "divergence-dark"], "markets") };
+export const WholeIdeas: Story = { render: () => whole(["strategies-dark", "themes-dark"], "ideas") };

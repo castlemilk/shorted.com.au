@@ -10,6 +10,7 @@ import {
   OWNERSHIP_ROUTES,
   OWNERSHIP_STATIC_ROUTES,
   STOCK_ROUTES,
+  UPLIFT_STOCK_ROUTES,
   STRATEGY_ROUTES,
   STRATEGY_STATIC_ROUTES,
 } from "../../web/scripts/route-kinds.mjs";
@@ -86,8 +87,10 @@ function run(t, manifest) {
 // is closed (dynamicParams = false), so its entry carries fallback: false; the rest are on-demand ISR.
 const ALL_DYNAMIC = [...EXPECTED, ...OWNERSHIP_ROUTES, ...STRATEGY_ROUTES];
 function dynamicFixture(routes) {
+  // Each stock tab brings its uplift version, which the gate checks with it.
+  const both = routes.flatMap((r) => (EXPECTED.includes(r) ? [r, `/uplift${r}`] : [r]));
   return Object.fromEntries(
-    routes.map((r) => [r, { fallback: STRATEGY_ROUTES.includes(r) ? false : null, routeRegex: "x", dataRoute: "y" }]),
+    both.map((r) => [r, { fallback: STRATEGY_ROUTES.includes(r) ? false : null, routeRegex: "x", dataRoute: "y" }]),
   );
 }
 
@@ -154,6 +157,15 @@ test("fails and names the route when one has slipped to per-request rendering", 
   assert.match(result.stdout, new RegExp(`${OWNERSHIP_ROUTES.length} ownership routes are ISR`));
   assert.match(result.stdout, new RegExp(`${OWNERSHIP_STATIC_ROUTES.length} static ownership routes are ISR`));
   assert.match(result.stdout, new RegExp(`${STRATEGY_ROUTES.length} strategy routes are ISR`));
+});
+
+test("checks the uplift version of every stock tab, and names one that slipped", (t) => {
+  assert.deepEqual(UPLIFT_STOCK_ROUTES, STOCK_ROUTES.map((route) => `/uplift${route}`));
+  const dynamicRoutes = dynamicFixture(ALL_DYNAMIC);
+  delete dynamicRoutes["/uplift/shorts/[stockCode]/news"];
+  const result = run(t, { version: 4, routes: staticRoutes(), dynamicRoutes });
+  assert.equal(result.status, 1);
+  assert.ok(result.stderr.split("\n").includes("  /uplift/shorts/[stockCode]/news"), result.stderr);
 });
 
 test("fails and names the ownership route when one has slipped to per-request rendering", (t) => {

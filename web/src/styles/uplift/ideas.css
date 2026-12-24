@@ -1,0 +1,729 @@
+/*
+ * Strategies, themes, the portfolio and the dashboards in the uplift. Imported by their pages
+ * in app/uplift/(pages)/, and by the strategies layout for the workspace bar.
+ */
+
+/* The strategy workspace's bar, docked under the floating header. */
+.sh-space > nav {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+.sh-space > nav.sticky {
+  top: 72px;
+  z-index: 10;
+}
+.sh-space > nav > div {
+  max-width: 1280px;
+  padding-inline: 24px;
+}
+/* Stronger than `.sh-kept .uppercase`, for the pages still kept. */
+.sh-space.sh-space > nav p.font-mono.uppercase {
+  margin: 0;
+  font: 600 11px/1.2 var(--sh-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.sh-space > nav li > a {
+  padding: 12px;
+  border-bottom-color: transparent;
+  font: 500 14px/20px var(--sh-text);
+  color: var(--ink-muted);
+}
+.sh-space > nav li > a:hover,
+.sh-space > nav li > a[aria-current] {
+  color: var(--ink);
+}
+.sh-space > nav li > a[aria-current] {
+  border-bottom-color: var(--ink);
+}
+.sh-space > nav li > a:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Waiting: the shape of what is coming. */
+.sh-skel {
+  display: block;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  animation: sh-skel 1.6s ease-in-out infinite;
+}
+.sh-skel--title {
+  width: min(100%, 420px);
+  height: 44px;
+  border-radius: 10px;
+}
+.sh-skel--line {
+  width: min(100%, 640px);
+  height: 20px;
+  border-radius: 6px;
+}
+.sh-skel--strip {
+  height: 98px;
+}
+.sh-skel--card {
+  height: 360px;
+}
+@keyframes sh-skel {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.sh-fineprint {
+  margin: 0;
+  max-width: 760px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.sh-empty h2 {
+  margin: 6px 0 0;
+  font: 600 20px/26px var(--sh-display);
+  letter-spacing: -0.01em;
+}
+
+/* The market's direction */
+.sh-regime {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 24px 48px;
+  align-items: center;
+}
+.sh-regime p,
+.sh-regime dl,
+.sh-regime dd {
+  margin: 0;
+}
+.sh-regime-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sh-regime-word {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.sh-regime-word b {
+  font: 600 28px/32px var(--sh-display);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.sh-regime-verdict {
+  max-width: 560px;
+  font-size: 15px;
+  line-height: 23px;
+}
+.sh-regime-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.sh-regime-figs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 20px;
+}
+.sh-regime-figs dt {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+.sh-regime-figs dd {
+  margin-top: 4px;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sh-regime-ladder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sh-regime-edge {
+  font: 500 11px/14px var(--sh-mono);
+  color: var(--ink-muted);
+}
+.sh-regime-track {
+  position: relative;
+  flex: 1;
+  height: 24px;
+}
+.sh-regime-track::before {
+  content: "";
+  position: absolute;
+  inset: 11px 0 auto;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--line);
+}
+.sh-regime-track i {
+  position: absolute;
+  top: 4px;
+  width: 0;
+  height: 16px;
+  border-left: 1px solid var(--ink-muted);
+}
+.sh-regime-track .is-50 {
+  top: 7px;
+  height: 10px;
+}
+.sh-regime-track .is-high {
+  border-left-style: dashed;
+}
+.sh-regime-track .is-close {
+  top: 0;
+  height: 24px;
+  margin-left: -1px;
+  border-left: 3px solid var(--ink);
+  border-radius: 2px;
+}
+
+/* A strategy or a theme as a card, all of it one link. */
+.sh-ideas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-ideas--two {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr));
+}
+.sh-idea {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+  transition: border-color var(--dur-base) var(--ease-out);
+}
+.sh-idea:hover {
+  border-color: var(--line-strong);
+}
+.sh-idea :is(p, dl, dd),
+.sh-idea-own :is(p, dl, dd) {
+  margin: 0;
+}
+.sh-idea :is(h2, h3) {
+  font: 600 20px/26px var(--sh-display);
+  letter-spacing: -0.015em;
+}
+.sh-idea :is(h2, h3) a {
+  color: inherit;
+  text-decoration: none;
+}
+.sh-idea-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+}
+.sh-root .sh-idea-link:focus-visible {
+  outline: 0;
+}
+.sh-idea-link:focus-visible::after {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+.sh-idea p {
+  font-size: 15px;
+  line-height: 23px;
+  color: var(--ink-muted);
+}
+.sh-idea .sh-kicker,
+.sh-idea-own .sh-kicker {
+  font-size: 11px;
+  line-height: 1.2;
+}
+.sh-idea:has(> .sh-idea-art) {
+  gap: 0;
+  padding: 0;
+}
+.sh-idea-art > div {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  aspect-ratio: 5 / 2;
+}
+.sh-idea .sh-idea-art {
+  border-bottom: 1px solid var(--line-subtle);
+}
+.sh-idea-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px;
+}
+.sh-idea .sh-idea-terms,
+.sh-idea .sh-idea-none,
+.sh-idea-own .sh-idea-terms {
+  font-size: 13px;
+  line-height: 20px;
+}
+.sh-idea-terms {
+  color: var(--ink-muted);
+}
+.sh-idea-counts {
+  margin-top: auto;
+  padding-top: 8px;
+}
+.sh-idea-counts dl {
+  display: flex;
+  gap: 32px;
+}
+.sh-idea-counts dt,
+.sh-theme-figs dt {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+.sh-idea-counts dd,
+.sh-theme-figs dd {
+  margin-top: 2px;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 500;
+  color: var(--ink);
+}
+/* Above the card's own link, so each stock is a link too. */
+.sh-idea-leaders {
+  position: relative;
+  z-index: 1;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-idea-leaders li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line-subtle);
+}
+.sh-idea-leaders a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+  text-decoration: none;
+}
+.sh-idea-leaders a b {
+  font: 600 13px/20px var(--sh-mono);
+  color: var(--ink);
+}
+.sh-idea-leaders a:hover b {
+  color: var(--coral-ink);
+}
+.sh-idea-leaders a > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sh-idea-own {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  padding: 0;
+  overflow: hidden;
+}
+.sh-idea-own .sh-idea-art {
+  border-right: 1px solid var(--line-subtle);
+}
+.sh-idea-own .sh-idea-art > div {
+  aspect-ratio: auto;
+}
+.sh-idea-own-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 32px;
+}
+.sh-idea-own h2 {
+  font: 600 32px/38px var(--sh-display);
+  letter-spacing: -0.025em;
+}
+.sh-idea-own h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+.sh-idea-own h2 a:hover,
+.sh-idea:hover .sh-idea-link {
+  color: var(--coral-ink);
+}
+.sh-idea-lead {
+  max-width: 560px;
+  font-size: 16px;
+  line-height: 26px;
+  color: var(--ink-muted);
+}
+.sh-idea-own .sh-idea-counts {
+  max-width: 420px;
+  margin-top: 0;
+}
+.sh-idea-own .sh-actions {
+  margin-top: 4px;
+}
+
+/* Themes */
+.sh-theme > p {
+  font-size: 14px;
+  line-height: 22px;
+}
+.sh-theme-figs {
+  display: flex;
+  gap: 32px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+.sh-theme .sh-theme-codes {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-subtle);
+  font-size: 12px;
+  line-height: 18px;
+}
+.sh-theme-codes .sh-num {
+  min-width: 0;
+}
+.sh-related {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 24px 32px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.sh-related h2 {
+  font: 600 14px/20px var(--sh-text);
+  letter-spacing: 0;
+}
+.sh-related ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-related a {
+  display: inline-block;
+  padding: 4px 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-muted);
+  text-decoration: none;
+}
+.sh-related a:hover {
+  color: var(--ink);
+}
+
+/* The current explorer, without its own page margins: the filters, the table and the rail. */
+.sh-explorer [data-workspace] {
+  max-width: none;
+}
+.sh-explorer [data-workspace] > div:first-child {
+  padding: 0;
+}
+.sh-explorer [data-workspace] > div:first-child > .mt-6 {
+  margin-top: 0;
+}
+.sh-explorer [data-workspace] > div:last-child:not(:first-child) {
+  padding-block: 0;
+  padding-right: 0;
+}
+.sh-explorer :is(select, input[type="search"]) {
+  height: 36px;
+  border-color: var(--line);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  font: 500 13px/20px var(--sh-text);
+}
+.sh-explorer :is(select, input[type="search"]):hover {
+  border-color: var(--line-strong);
+}
+.sh-explorer :is(a, button).inline-flex.rounded-md {
+  border-radius: 10px;
+}
+.sh-explorer a.bg-primary {
+  background: var(--coral);
+  color: var(--on-coral);
+  font-weight: 600;
+}
+.sh-explorer section.bg-card h2 {
+  font-size: 18px;
+  line-height: 24px;
+}
+
+.sh-statuskey {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 1px;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--line);
+}
+.sh-statuskey > div {
+  padding: 18px 20px;
+  background: var(--surface-raised);
+}
+.sh-statuskey dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.sh-statuskey dd {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+
+/* The portfolio's table */
+.sh-twoline {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.sh-rowtools {
+  display: inline-flex;
+  gap: 2px;
+  color: var(--ink-muted);
+}
+.sh-holdings td .sh-delta {
+  font-size: 12px;
+}
+
+/* A dashboard: as wide as the window allows, so the grid keeps its twelve columns. */
+.sh-page.sh-page--desk {
+  width: 100%;
+  max-width: 1760px;
+}
+/* Editing has five buttons, more than a phone's row. */
+.sh-page--desk .sh-phead-actions {
+  flex: 0 1 auto;
+}
+.sh-dash {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sh-dash-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+.sh-dash-bar > button {
+  height: 40px;
+  border-color: var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  font: 500 14px/20px var(--sh-text);
+}
+.sh-dash .sh-dash-vars {
+  padding: 10px 14px;
+  border-color: var(--line);
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+.sh-dash-vars :is(button, a, input, label, span) {
+  font-family: var(--sh-text);
+}
+.sh-dash-vars :is(button, a).inline-flex.border {
+  border-color: var(--line);
+  border-radius: 8px;
+  background: transparent;
+}
+.sh-dash-vars :is(button, a).inline-flex.border:hover {
+  border-color: var(--line-strong);
+}
+.sh-dash .react-grid-item > .rounded-lg.border.bg-card {
+  border-color: var(--line);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 var(--highlight);
+}
+.sh-dash .react-grid-item > .rounded-lg.border.bg-card:hover {
+  border-color: var(--line-strong);
+}
+/* The heading is 48px: its 24px buttons and this padding. The body has the rest. */
+.sh-dash .react-grid-item > .bg-card > div:first-child {
+  padding: 14px 16px 10px 20px;
+}
+.sh-dash .react-grid-item > .bg-card > div:first-child h3 {
+  font: 600 16px/22px var(--sh-display);
+  letter-spacing: -0.01em;
+}
+.sh-dash .react-grid-item > .bg-card > div:first-child button {
+  color: var(--ink-muted);
+}
+.sh-dash .react-grid-item > .bg-card > div:last-child {
+  height: calc(100% - 48px);
+  padding: 0 20px 18px;
+}
+.sh-dash .react-grid-item {
+  border-radius: 16px;
+}
+.sh-dash .react-grid-item.react-grid-placeholder {
+  background: var(--coral-soft);
+  opacity: 0.7;
+}
+.sh-dash-wait {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 16px;
+}
+.sh-dash-wait .sh-skel {
+  height: 400px;
+}
+
+@media (max-width: 900px) {
+  .sh-regime,
+  .sh-idea-own,
+  .sh-dash-wait {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sh-idea-own .sh-idea-art {
+    border-right: 0;
+    border-bottom: 1px solid var(--line-subtle);
+  }
+  .sh-idea-own .sh-idea-art > div {
+    aspect-ratio: 5 / 2;
+  }
+}
+@media (max-width: 640px) {
+  .sh-regime-figs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sh-idea-own-body {
+    padding: 24px 20px;
+  }
+  .sh-idea-own h2 {
+    font-size: 26px;
+    line-height: 32px;
+  }
+  .sh-space > nav > div {
+    padding-inline: 16px;
+  }
+  .sh-holdings :is(td, tbody th, thead th) {
+    padding-inline: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-skel {
+    animation: none;
+  }
+  .sh-idea {
+    transition: none;
+  }
+}
+
+/* A strategy: its heading and picture, the tab bar, then the tab. */
+.sh-profile-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
+  gap: 24px 48px;
+  align-items: center;
+}
+.sh-profile-head [data-strategy-art] {
+  border-color: var(--line);
+  border-radius: 16px;
+  background: var(--surface-raised);
+}
+/* A plain block, so the bar can stick for as long as the page lasts. */
+.sh-profile > nav {
+  top: 72px;
+  z-index: 10;
+  margin: 0 0 32px;
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+.sh-profile > nav > div {
+  padding: 0;
+}
+.sh-profile > nav a {
+  font: 500 14px/20px var(--sh-text);
+}
+.sh-profile > nav a[aria-current] {
+  font-weight: 600;
+}
+.sh-profile > nav a[aria-current] > span {
+  background: var(--ink);
+}
+.sh-profile-tab.sh-keptpage {
+  min-height: 0;
+  padding-bottom: 0;
+}
+.sh-profile-body {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  min-width: 0;
+}
+.sh-profile-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sh-profile-meta > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.sh-profile-meta nav a,
+.sh-picks nav a {
+  border-radius: 999px;
+  font: 500 13px/20px var(--sh-text);
+}
+.sh-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sh-picks .overflow-x-auto.rounded-lg {
+  border-color: var(--line);
+  border-radius: 16px;
+  background: var(--surface-raised);
+}
+.sh-picks thead tr {
+  background: transparent;
+}
+.sh-picks th {
+  font: 600 11px/16px var(--sh-mono);
+  letter-spacing: 0.04em;
+}
+.sh-profile-method section {
+  scroll-margin-top: 136px;
+}
+.sh-figword {
+  font: 600 18px/24px var(--sh-display);
+  letter-spacing: -0.01em;
+}
+@media (max-width: 900px) {
+  .sh-profile-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sh-profile-head > [data-strategy-art] {
+    max-width: 420px;
+    aspect-ratio: 5 / 2;
+  }
+}

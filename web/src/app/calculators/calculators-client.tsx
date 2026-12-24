@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "~/@/components/ui/card";
@@ -12,15 +12,15 @@ import {
   FunnelGatePrompt,
   UsageMeterPill,
 } from "~/@/components/funnel/funnel-gate-prompt";
-import { useFeatureGate } from "~/@/hooks/use-feature-gate";
-import {
-  DEFAULT_EQUITY_RISK_PREMIUM_PCT,
-  DEFAULT_TERMINAL_GROWTH_PCT,
-  solveImpliedGrowthRate,
-  type ReverseDcfSeed,
-} from "~/@/lib/valuation/reverse-dcf";
+import { type ReverseDcfSeed } from "~/@/lib/valuation/reverse-dcf";
 import { type PortfolioStockReference } from "~/@/lib/valuation/portfolio-stress";
 import { type DislocationInputStock } from "~/@/lib/valuation/dislocation";
+import {
+  customReverseDcfSeed,
+  readCalculatorParams,
+  type CalculatorTab,
+} from "./calculator-inputs";
+import { useCalculatorTicker } from "./use-calculator-ticker";
 
 export function CalculatorsClient({
   rbaRatePct,
@@ -35,25 +35,14 @@ export function CalculatorsClient({
   portfolioReferences?: readonly PortfolioStockReference[];
   portfolioAsOf?: string | null;
   dislocationStocks?: readonly DislocationInputStock[];
-  defaultTab?: "squeeze" | "dcf" | "portfolio" | "dislocation";
+  defaultTab?: CalculatorTab;
 }) {
   const searchParams = useSearchParams();
-  const rawTab = searchParams.get("tab");
-  const initialTab =
-    rawTab === "dcf"
-      ? "dcf"
-      : rawTab === "portfolio"
-        ? "portfolio"
-        : rawTab === "dislocation"
-          ? "dislocation"
-          : rawTab === "squeeze"
-            ? "squeeze"
-            : defaultTab;
-  const initialHoldingsQuery = searchParams.get("h");
-  const initialCode = (searchParams.get("code") ?? "ASX")
-    .trim()
-    .toUpperCase()
-    .slice(0, 4) || "ASX";
+  const {
+    tab: initialTab,
+    code: initialCode,
+    holdings: initialHoldingsQuery,
+  } = readCalculatorParams(searchParams, defaultTab);
 
   // Squeeze calculator inputs
   const [ticker, setTicker] = useState(initialCode);
@@ -72,85 +61,32 @@ export function CalculatorsClient({
   const [dcfSharesM, setDcfSharesM] = useState(250);
 
   // Meter custom ticker runs across Squeeze & Reverse-DCF tabs (anonymous 3 -> sign-in 10 -> Premium unlimited).
-  const tickerGate = useFeatureGate("calculator_ticker");
-  const seenTickersRef = useRef<Set<string>>(new Set([initialCode]));
+  const { gate: tickerGate, commit } = useCalculatorTicker(initialCode);
 
-  const commitTicker = (raw: string, target: "squeeze" | "dcf") => {
-    const cleaned = raw.trim().toUpperCase().slice(0, 4) || "ASX";
-    const apply = () => {
+  const commitTicker = (raw: string, target: "squeeze" | "dcf") =>
+    commit(raw, (code) => {
       if (target === "squeeze") {
-        setTicker(cleaned);
-        setTickerDraft(cleaned);
+        setTicker(code);
+        setTickerDraft(code);
       } else {
-        setDcfTicker(cleaned);
-        setDcfTickerDraft(cleaned);
+        setDcfTicker(code);
+        setDcfTickerDraft(code);
       }
-    };
-    if (seenTickersRef.current.has(cleaned)) {
-      apply();
-      return;
-    }
-    if (!tickerGate.attemptUse()) {
-      return;
-    }
-    seenTickersRef.current.add(cleaned);
-    apply();
-  };
+    });
 
-  const defaultWaccPct = Number(
-    Math.min(15, Math.max(7, rbaRatePct + DEFAULT_EQUITY_RISK_PREMIUM_PCT)).toFixed(2),
+  const dcfSeed = useMemo<ReverseDcfSeed>(
+    () =>
+      customReverseDcfSeed({
+        stockCode: dcfTicker,
+        marketCapM: dcfMarketCapM,
+        netDebtM: dcfNetDebtM,
+        freeCashFlowM: dcfFcfM,
+        sharesM: dcfSharesM,
+        rbaRatePct,
+        rbaAsOf,
+      }),
+    [dcfTicker, dcfMarketCapM, dcfNetDebtM, dcfFcfM, dcfSharesM, rbaRatePct, rbaAsOf],
   );
-
-  const dcfSeed = useMemo<ReverseDcfSeed>(() => {
-    const marketCapAud = Math.max(1, dcfMarketCapM) * 1e6;
-    const netDebt = dcfNetDebtM * 1e6;
-    const baseCashFlow = dcfFcfM * 1e6;
-    const sharesOutstanding = Math.max(0.1, dcfSharesM) * 1e6;
-    const sharePriceAud = marketCapAud / sharesOutstanding;
-    const impliedGrowthPct =
-      baseCashFlow > 0
-        ? solveImpliedGrowthRate({
-            baseCashFlow,
-            netDebt,
-            marketCap: marketCapAud,
-            sharesOutstanding,
-            waccPct: defaultWaccPct,
-            terminalGrowthPct: DEFAULT_TERMINAL_GROWTH_PCT,
-          })
-        : null;
-
-    return {
-      stockCode: dcfTicker || "ASX",
-      currency: "AUD",
-      isAudCurrency: true,
-      isFinancial: false,
-      isProperty: false,
-      sharePriceAud,
-      marketCapAud,
-      sharesOutstanding,
-      netDebt,
-      baseCashFlow,
-      baseCashFlowLabel: "Free cash flow",
-      baseRevenue: null,
-      basisPeriodEnd: "Custom assumption",
-      rbaCashRatePct: rbaRatePct,
-      rbaAsOf,
-      defaultWaccPct,
-      defaultTerminalGrowthPct: DEFAULT_TERMINAL_GROWTH_PCT,
-      impliedGrowthPct,
-      unavailableReason:
-        baseCashFlow <= 0 ? "Enter a positive base free cash flow to solve." : null,
-    };
-  }, [
-    dcfTicker,
-    dcfMarketCapM,
-    dcfNetDebtM,
-    dcfFcfM,
-    dcfSharesM,
-    rbaRatePct,
-    rbaAsOf,
-    defaultWaccPct,
-  ]);
 
   return (
     <Tabs defaultValue={initialTab} className="space-y-6">

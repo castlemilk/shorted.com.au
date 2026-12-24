@@ -23,6 +23,7 @@ import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-dat
 import { getIndustryData } from "../actions/industry/getIndustryData";
 import { getSectorImagePath, getSectorImageAlt } from "~/@/lib/sector-images";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { industryCollection } from "./collection";
 
 export const metadata: Metadata = {
   title: "ASX Short Positions by Industry | Sector Analysis",
@@ -79,35 +80,9 @@ export default async function IndustryIndexPage() {
     .sort((a, b) => b.avgShortPercent - a.avgShortPercent)
     .slice(0, 5);
 
-  // CollectionPage + ItemList: exposes every industry/sector as a
-  // structured child so crawlers can ingest the sector taxonomy.
-  const itemList = {
-    "@context": "https://schema.org",
-    "@type": "CollectionPage",
-    name: "ASX Short Positions by Industry",
-    description:
-      "Short selling activity across ASX industry sectors. Aggregated short interest, ranked stock lists, and sector trends from official ASIC data.",
-    url: "https://shorted.com.au/industry",
-    isPartOf: {
-      "@type": "WebSite",
-      name: "Shorted",
-      url: "https://shorted.com.au",
-    },
-    mainEntity: {
-      "@type": "ItemList",
-      numberOfItems: industryData.length,
-      itemListElement: industryData.map((industry, i) => ({
-        "@type": "ListItem",
-        position: i + 1,
-        url: `https://shorted.com.au/industry/${industry.slug}`,
-        name: `${industry.name} - ASX Short Positions`,
-      })),
-    },
-  };
-
   return (
     <DashboardLayout>
-      <JsonLd data={itemList} />
+      <JsonLd data={industryCollection(industryData)} />
       <BreadcrumbListSchema items={breadcrumbs} />
 
       <div className="space-y-8">

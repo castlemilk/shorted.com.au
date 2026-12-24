@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { ArrowRight, LoaderCircle, Lock, X } from "lucide-react";
 import {
   planAnnualPerMonth,
@@ -46,7 +46,7 @@ export function FunnelGatePrompt({
   onDismiss,
   className,
 }: FunnelGatePromptProps) {
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const pricingCtx = usePricingContext();
   const annualReady = pricingCtx.annualAvailable.premium;
   const [interval, setInterval] = useState<BillingInterval>("month");

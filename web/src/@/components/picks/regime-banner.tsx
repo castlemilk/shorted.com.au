@@ -27,7 +27,7 @@ import type { MarketRegimeView, RegimeLabel } from "~/@/lib/strategies/types";
  * (or the neutral one on the hub) and comes from the API.
  */
 
-const REGIME_WORD: Record<Exclude<RegimeLabel, "">, string> = {
+export const REGIME_WORD: Record<Exclude<RegimeLabel, "">, string> = {
   uptrend: "Uptrend",
   neutral: "Neutral",
   downtrend: "Downtrend",

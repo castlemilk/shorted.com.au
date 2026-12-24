@@ -1,0 +1,354 @@
+/* The calculators and the backtester. Imported by their own pages. */
+
+/* Fields */
+.sh-tools-nums {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sh-tools-num {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sh-tools-num .sh-field-label {
+  min-width: 0;
+}
+.sh-tools-numbox {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.sh-tools-code {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--sh-mono);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.sh-tools-code::placeholder {
+  font-weight: 400;
+}
+.sh-tools .sh-field {
+  min-width: 0;
+}
+.sh-tools .sh-field .sh-input {
+  width: 100%;
+  min-width: 0;
+}
+.sh-tools-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.sh-tools-add:not(:has(> :nth-child(3))) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.sh-tools-three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.sh-tools-three .sh-input {
+  padding: 0 6px;
+}
+.sh-tools .sh-tools-paste {
+  height: auto;
+  padding: 10px 12px;
+  font-family: var(--sh-mono);
+  line-height: 20px;
+  resize: vertical;
+}
+.sh-tools-summary {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--surface-sunken);
+  font: 400 14px/21px var(--sh-text);
+  color: var(--ink);
+}
+
+/* The holdings, a line each */
+.sh-tools-holdings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-tools-holdings > li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sh-tools-holding {
+  display: flex;
+  flex-direction: column;
+}
+.sh-tools-holding b {
+  font: 600 13px/18px var(--sh-mono);
+}
+.sh-tools-holding span {
+  font: 400 12px/16px var(--sh-text);
+  color: var(--ink-muted);
+}
+.sh-tools-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.sh-tools-remove:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
+/* Small choices that wrap */
+.sh-tools-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sh-tools-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: 500 13px/20px var(--sh-text);
+  text-align: left;
+  cursor: pointer;
+}
+.sh-tools-chip.sh-num {
+  padding: 4px 10px;
+  font-family: var(--sh-mono);
+}
+.sh-tools-chip > .sh-num {
+  color: var(--ink-muted);
+  font-family: var(--sh-mono);
+}
+.sh-tools-chip-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.sh-tools-chip:hover {
+  border-color: var(--line-strong);
+}
+.sh-tools-chip.is-active {
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 8%, var(--surface-raised));
+}
+:is(.sh-tools-chip, .sh-tools-remove, .sh-tools-cell):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.sh-tools-sectors {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sh-tools-sectors h2 {
+  margin: 0;
+  font-family: var(--sh-text);
+  line-height: 20px;
+  letter-spacing: 0;
+}
+
+/* The grid of assumptions */
+.sh-tools .sh-tools-grid :is(td, thead th.is-num) {
+  padding-left: 4px;
+  padding-right: 4px;
+}
+.sh-tools .sh-tools-grid td {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.sh-tools .sh-tools-grid thead th.is-num {
+  padding-right: 12px;
+}
+.sh-tools-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  width: 100%;
+  min-width: 68px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: 500 14px/18px var(--sh-mono);
+  cursor: pointer;
+}
+.sh-tools-cell small {
+  font-size: 12px;
+  line-height: 16px;
+}
+.sh-tools-cell .is-up {
+  color: var(--gain);
+}
+.sh-tools-cell .is-down {
+  color: var(--loss);
+}
+.sh-tools-cell:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.sh-tools-cell.is-active {
+  border-color: var(--ink);
+}
+.sh-tools-cell:disabled {
+  color: var(--ink-muted);
+  cursor: not-allowed;
+}
+
+/* The scatter */
+.sh-tools-scatter {
+  touch-action: pan-y;
+}
+.sh-tools-scatter:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+.sh-tools-dot {
+  fill: color-mix(in srgb, var(--chart-8) 30%, transparent);
+  stroke: var(--chart-8);
+  stroke-width: 1.25;
+}
+.sh-tools-dot.is-out {
+  opacity: 0.35;
+}
+.sh-tools-dot.is-marked {
+  fill: color-mix(in srgb, var(--chart-1) 36%, transparent);
+  stroke: var(--chart-1);
+}
+.sh-tools-dotring {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  pointer-events: none;
+}
+.sh-tools-dotlabel {
+  fill: var(--ink-muted);
+  font: 500 11px var(--sh-mono);
+  pointer-events: none;
+}
+.sh-tools-reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  min-height: 32px;
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.sh-tools-reading b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Around the tools */
+.sh-tools-links {
+  display: inline-flex;
+}
+.sh-tools-cap {
+  text-transform: capitalize;
+}
+.sh-tools-day {
+  white-space: nowrap;
+}
+.sh-tools-note {
+  margin: 0;
+  max-width: 760px;
+  font: 400 13px/20px var(--sh-text);
+  color: var(--ink-muted);
+}
+.sh-tools .sh-tool-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sh-tools p.sh-card {
+  margin: 0;
+}
+.sh-tools-wait {
+  min-height: 236px;
+}
+.sh-tools-panel,
+.sh-tools-pane {
+  min-width: 0;
+}
+.sh-tools-pane:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.sh-tools-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+.sh-tools-next p {
+  flex: 1 1 320px;
+  max-width: 560px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink-muted);
+}
+.sh-tools-next b {
+  color: var(--ink);
+}
+.sh-tools-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-tools-cards > li {
+  display: flex;
+  gap: 14px;
+}
+.sh-tools-cards h3 {
+  margin: 0;
+  font: 600 17px/24px var(--sh-display);
+  letter-spacing: -0.01em;
+}
+.sh-tools-cards p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--ink-muted);
+}
+
+/* The inputs stay in view beside a long result, so a panel taller than the window scrolls. */
+@media (min-width: 901px) {
+  .sh-tools .sh-tool-side {
+    max-height: calc(100vh - 104px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .sh-tools .sh-tool-side > .sh-card {
+    flex: none;
+  }
+}
