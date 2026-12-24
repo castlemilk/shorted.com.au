@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,38 +20,48 @@ type vicTransport func(*http.Request) (*http.Response, error)
 func (f vicTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestDataVicPublishedResource(t *testing.T) {
-	const latest = "https://www.land.vic.gov.au/houses-by-suburb-2015-2025.xlsx"
+	const latest = "https://www.land.vic.gov.au/houses-by-suburb-2020-2021.xlsx"
 	const catalogue = `{"success":true,"result":{"license_id":"cc-by","resources":[
-      {"url":"https://www.land.vic.gov.au/houses-by-suburb-2014-2024.xlsx"},
+      {"url":"https://www.land.vic.gov.au/houses-by-suburb-2014-2020.xlsx"},
       {"url":"https://unrelated.example/houses-by-suburb-2020-2030.xlsx"},
       {"url":"` + latest + `"}]}}`
 	for _, tc := range []struct {
-		name      string
-		status    int
-		body      []byte
-		wantError string
+		name        string
+		status      int
+		body        []byte
+		wantError   string
+		wantWbCalls int
 	}{
-		{"valid", 200, vicFixture(t), ""},
-		{"denied", 403, nil, "HTTP 403"},
-		{"invalid workbook", 200, []byte("not a workbook"), "zip"},
+		{"valid", 200, vicFixture(t), "", 1},
+		{"denied", 403, nil, "HTTP 403", 3},
+		{"invalid workbook", 200, []byte("not a workbook"), "zip", 3},
+		{"html challenge with 200", 200, []byte("<html><title>Just a moment...</title></html>"), "zip", 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			calls := 0
-			client := &http.Client{Transport: vicTransport(func(req *http.Request) (*http.Response, error) {
+			restore := stubVICRetryDelays(t)
+			defer restore()
+			calls, wbCalls := 0, 0
+			fetch := func(_ context.Context, resource, _ string) ([]byte, error) {
 				calls++
-				status, data := 200, []byte(catalogue)
-				switch req.URL.String() {
+				switch resource {
 				case vicCatalogueURL:
+					return []byte(catalogue), nil
 				case latest:
-					status, data = tc.status, tc.body
+					wbCalls++
+					if tc.status != http.StatusOK {
+						return nil, fmt.Errorf("HTTP %d", tc.status)
+					}
+					return tc.body, nil
 				default:
-					return nil, fmt.Errorf("unexpected request to %s", req.URL)
+					return nil, fmt.Errorf("unexpected request to %s", resource)
 				}
-				return &http.Response{StatusCode: status, Body: io.NopCloser(bytes.NewReader(data)), Header: make(http.Header)}, nil
-			})}
-			obs, err := readVICSuburbMedians(context.Background(), client)
-			if calls != 2 {
-				t.Fatalf("made %d requests", calls)
+			}
+			obs, err := readVICSuburbMedians(context.Background(), fetch)
+			if calls != 1+tc.wantWbCalls {
+				t.Fatalf("made %d requests, want %d", calls, 1+tc.wantWbCalls)
+			}
+			if wbCalls != tc.wantWbCalls {
+				t.Fatalf("made %d workbook requests, want %d", wbCalls, tc.wantWbCalls)
 			}
 			if tc.wantError != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantError) || len(obs) != 0 {
@@ -60,6 +71,79 @@ func TestDataVicPublishedResource(t *testing.T) {
 				t.Fatalf("got %v, %d rows", err, len(obs))
 			}
 		})
+	}
+}
+
+func stubVICRetryDelays(t *testing.T) func() {
+	t.Helper()
+	prev := vicWorkbookRetryDelays
+	vicWorkbookRetryDelays = []time.Duration{0, 0}
+	return func() { vicWorkbookRetryDelays = prev }
+}
+
+func TestVICWorkbookRetriesRecoverTransient403(t *testing.T) {
+	restore := stubVICRetryDelays(t)
+	defer restore()
+
+	const workbook = "https://www.land.vic.gov.au/houses-by-suburb-2020-2021.xlsx"
+	catalogue := `{"success":true,"result":{"license_id":"cc-by","resources":[{"url":"` + workbook + `"}]}}`
+	wbAttempts := 0
+	fetch := func(_ context.Context, resource, _ string) ([]byte, error) {
+		if resource == vicCatalogueURL {
+			return []byte(catalogue), nil
+		}
+		wbAttempts++
+		if wbAttempts < 3 {
+			return nil, fmt.Errorf("unexpected status: 403")
+		}
+		return vicFixture(t), nil
+	}
+	obs, err := readVICSuburbMedians(context.Background(), fetch)
+	if err != nil || len(obs) != 3 || wbAttempts != 3 {
+		t.Fatalf("got err=%v obs=%d wbAttempts=%d, want 3 obs and 3 attempts", err, len(obs), wbAttempts)
+	}
+}
+
+func TestVICWorkbookBackoffHonoursContextCancel(t *testing.T) {
+	prev := vicWorkbookRetryDelays
+	vicWorkbookRetryDelays = []time.Duration{time.Hour}
+	defer func() { vicWorkbookRetryDelays = prev }()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	calls := 0
+	fetch := func(ctx context.Context, _ string, _ string) ([]byte, error) {
+		calls++
+		cancel() // cancel on first failed fetch; backoff must abort at once
+		return nil, fmt.Errorf("HTTP 503")
+	}
+	start := time.Now()
+	_, err := fetchVICWorkbookWithRetry(ctx, fetch, "https://www.land.vic.gov.au/x.xlsx")
+	if err == nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if calls != 1 {
+		t.Fatalf("fetch calls = %d, want 1", calls)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Fatalf("backoff did not abort promptly (%s)", time.Since(start))
+	}
+}
+
+func TestVICRejectsWorkbookOlderThanPublishedPeriod(t *testing.T) {
+	restore := stubVICRetryDelays(t)
+	defer restore()
+
+	const workbook = "https://www.land.vic.gov.au/houses-by-suburb-2015-2025.xlsx"
+	catalogue := `{"success":true,"result":{"license_id":"cc-by","resources":[{"url":"` + workbook + `"}]}}`
+	fetch := func(_ context.Context, resource, _ string) ([]byte, error) {
+		if resource == vicCatalogueURL {
+			return []byte(catalogue), nil
+		}
+		return vicFixture(t), nil // fixture's newest year is 2021, not 2025
+	}
+	obs, err := readVICSuburbMedians(context.Background(), fetch)
+	if err == nil || !strings.Contains(err.Error(), "before published 2025-12-31") || len(obs) != 0 {
+		t.Fatalf("got err=%v obs=%d, want stale-period rejection", err, len(obs))
 	}
 }
 
@@ -201,8 +285,8 @@ func TestVICCheckCurrentAndLocalFileOverride(t *testing.T) {
 	}
 }
 
-// TestLiveVICSmoke downloads the published annual workbook over standard HTTP.
-// Gated behind RUN_LIVE=1.
+// TestLiveVICSmoke downloads the published annual workbook through the
+// production native-TLS fetch path. Gated behind RUN_LIVE=1.
 func TestLiveVICSmoke(t *testing.T) {
 	if os.Getenv("RUN_LIVE") != "1" {
 		t.Skip("set RUN_LIVE=1 to hit the live VIC fetch")
