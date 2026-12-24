@@ -137,6 +137,14 @@ export const UserAuthNav = () => {
                   Admin: Private API docs
                 </Link>
               </DropdownMenuItem>
+              <DropdownMenuItem
+                asChild
+                className="cursor-pointer focus:bg-secondary text-orange-700 dark:text-orange-300 font-medium"
+              >
+                <Link href="/admin/flags" prefetch={false} className="w-full">
+                  Admin: Feature flags
+                </Link>
+              </DropdownMenuItem>
             </>
           )}
         </div>

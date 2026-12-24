@@ -30,6 +30,8 @@ interface FlagBase {
    * that reads it decides.
    */
   fallback: boolean | string;
+  /** A component in the browser may ask for it (`useFlag`), so anyone can see its key. */
+  inBrowser?: true;
 }
 
 /** Puts a change in front of people bit by bit, then goes. */
@@ -106,6 +108,11 @@ export const FLAGS = {
 } as const satisfies Record<string, FlagDefinition>;
 
 export type FlagKey = keyof typeof FLAGS;
+
+/** The flags a component in the browser may ask for. None yet. */
+export type BrowserFlagKey = {
+  [Key in FlagKey]: (typeof FLAGS)[Key] extends { inBrowser: true } ? Key : never;
+}[FlagKey];
 
 /** The flags the site itself reads. */
 export type WebFlagKey = {
