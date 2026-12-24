@@ -1,15 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { readBooleanFlag, type FlagIdentity } from "./flaggr";
-import {
-  UPLIFT_CLASSIC_VALUE,
-  UPLIFT_FLAG_KEY,
-  UPLIFT_PREVIEW_COOKIE,
-  UPLIFT_PREVIEW_MAX_AGE,
-  UPLIFT_PREVIEW_PARAM,
-  UPLIFT_PREVIEW_VALUE,
-  UPLIFT_RESET_VALUE,
-  UPLIFT_REWRITE_HEADER,
-} from "./preview";
+import { UPLIFT_FLAG_KEY, UPLIFT_REWRITE_HEADER } from "./keys";
 import { hasUpliftPage, isUpliftPath, upliftPathFor } from "./routes";
 
 interface UpliftOptions {
@@ -60,59 +51,26 @@ async function chosenLook(
 
   if (!hasUpliftPage(pathname)) return null;
 
-  const choice = request.nextUrl.searchParams.get(UPLIFT_PREVIEW_PARAM);
-  if (
-    choice === UPLIFT_PREVIEW_VALUE ||
-    choice === UPLIFT_CLASSIC_VALUE ||
-    choice === UPLIFT_RESET_VALUE
-  ) {
-    return rememberChoice(request, choice);
-  }
-
-  const remembered = request.cookies.get(UPLIFT_PREVIEW_COOKIE)?.value;
-  if (remembered === UPLIFT_CLASSIC_VALUE) return null;
-  const previewing = remembered === UPLIFT_PREVIEW_VALUE;
-  if (!previewing) {
-    const identity = hasSession ? await identify() : {};
-    if (!(await readBooleanFlag(UPLIFT_FLAG_KEY, identity, defer))) return null;
-  }
+  // The flag alone decides. There is no address, cookie or header that shows the uplift
+  // without it: to see it early, target your own account in Flaggr.
+  const identity = hasSession ? await identify() : {};
+  if (!(await readBooleanFlag(UPLIFT_FLAG_KEY, identity, defer))) return null;
 
   const url = request.nextUrl.clone();
   url.pathname = upliftPathFor(pathname);
   const response = NextResponse.rewrite(url, { request: { headers: withRewriteHeader(request, true) } });
   keepOutOfSharedCaches(response);
   response.headers.set("X-Flaggr-Flags", `${UPLIFT_FLAG_KEY}=true`);
-  if (previewing) response.headers.set("X-Robots-Tag", "noindex");
-  return response;
-}
-
-function rememberChoice(request: NextRequest, choice: string): NextResponse {
-  const url = request.nextUrl.clone();
-  url.searchParams.delete(UPLIFT_PREVIEW_PARAM);
-  const response = NextResponse.redirect(url, 307);
-  if (choice === UPLIFT_RESET_VALUE) {
-    response.cookies.delete(UPLIFT_PREVIEW_COOKIE);
-  } else {
-    response.cookies.set(UPLIFT_PREVIEW_COOKIE, choice, {
-      httpOnly: true,
-      maxAge: UPLIFT_PREVIEW_MAX_AGE,
-      path: "/",
-      sameSite: "lax",
-      secure: request.nextUrl.protocol === "https:",
-    });
-  }
-  response.headers.set("Cache-Control", "private, no-store");
-  response.headers.set("X-Robots-Tag", "noindex");
   return response;
 }
 
 /**
  * Cloudflare shares public pages by URL alone, for up to a day
- * (terraform/modules/cloudflare-edge, services/edge-worker/public-documents.js). Both looks
- * have the same URL, so an uplift page must never enter those caches: a visitor without the
- * flag would be handed it, and turning the flag off would not take it back. Both layers
- * refuse a response that carries this header. Vercel does not read it, so the page is still
- * served from its own ISR cache.
+ * (terraform/modules/cloudflare-edge, and public-documents.js and web-origin-router.js in
+ * services/edge-worker). Both looks have the same URL, so an uplift page must never enter
+ * those caches: a visitor without the flag would be handed it, and turning the flag off
+ * would not take it back. All three refuse a response that carries this header. Vercel does
+ * not read it, so the page is still served from its own ISR cache.
  */
 function keepOutOfSharedCaches(response: NextResponse): void {
   response.headers.set("Cloudflare-CDN-Cache-Control", "no-store");

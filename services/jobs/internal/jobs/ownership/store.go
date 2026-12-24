@@ -469,6 +469,18 @@ func (s *pgStore) SaveSnapshot(ctx context.Context, snap snapshot) (int, error) 
 	return len(snap.Holdings), nil
 }
 
+// LatestSnapshotAsAt is the as-at date (YYYY-MM-DD) of the newest stored
+// snapshot of one fund option, or "" when none is stored.
+func (s *pgStore) LatestSnapshotAsAt(ctx context.Context, institution, fund string) (string, error) {
+	var asAt *string
+	err := s.db.QueryRow(ctx, `SELECT to_char(max(as_at), 'YYYY-MM-DD') FROM fund_holding_snapshots
+		WHERE institution_slug = $1 AND fund_name = $2`, institution, fund).Scan(&asAt)
+	if err != nil || asAt == nil {
+		return "", err
+	}
+	return *asAt, nil
+}
+
 // SaveIdentifiers records ISIN/SEDOL to code pairs. A pair seen again only
 // refreshes seen_at; a code change (a renamed company keeps its ISIN) wins.
 func (s *pgStore) SaveIdentifiers(ctx context.Context, ids map[string]identifier, source string) error {

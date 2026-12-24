@@ -11,7 +11,7 @@ import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { readBooleanFlag } from "~/@/lib/uplift/flaggr";
-import { UPLIFT_REWRITE_HEADER } from "~/@/lib/uplift/preview";
+import { UPLIFT_REWRITE_HEADER } from "~/@/lib/uplift/keys";
 import { UPLIFT_ROUTES, hasUpliftPage, upliftPathFor } from "~/@/lib/uplift/routes";
 import { config, middleware } from "../middleware";
 
@@ -168,55 +168,36 @@ describe("who is asked about", () => {
   });
 });
 
-describe("the preview link", () => {
-  it("remembers the choice in one browser and drops it from the address", async () => {
-    const response = await visit("/?ui=uplift&utm_source=x");
-    expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toBe("https://shorted.com.au/?utm_source=x");
-    expect(response.cookies.get("shorted_ui")).toMatchObject({
-      value: "uplift",
-      httpOnly: true,
-      secure: true,
-      sameSite: "lax",
-      path: "/",
-    });
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
+describe("without the flag, nothing a visitor sends shows the uplift", () => {
+  const values = ["uplift", "classic", "reset", "1", "true"];
+  it.each(
+    values.flatMap((value) => [
+      [`/?ui=${value}`, undefined],
+      [`/?ui=${value}`, `shorted_ui=${value}`],
+      ["/", `shorted_ui=${value}`],
+      ["/", `web-ui-uplift=${value}`],
+      [`/?web-ui-uplift=${value}`, undefined],
+    ]),
+  )("%s with the cookie %s", async (path, cookie) => {
+    const response = await visit(path!, cookie);
+    expect(headersOf(response)).toEqual({ "x-middleware-next": "1" });
+    expect(response.cookies.getAll()).toEqual([]);
+    expect(readFlag).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the uplift to that browser without Flaggr, and to no search engine", async () => {
-    const response = await visit("/", "shorted_ui=uplift");
-    expect(response.headers.get("x-middleware-rewrite")).toBe("https://shorted.com.au/uplift");
-    expect(response.headers.get("x-robots-tag")).toBe("noindex");
-    expect(readFlag).not.toHaveBeenCalled();
-  });
-
-  it("is undone by ?ui=reset", async () => {
-    const response = await visit("/?ui=reset", "shorted_ui=uplift");
-    expect(response.headers.get("location")).toBe("https://shorted.com.au/");
-    expect(response.cookies.get("shorted_ui")?.value).toBe("");
-  });
-
-  it("keeps today's look for a browser that asks for it, whatever the flag says", async () => {
+  it("and with it, nothing a visitor sends takes it away", async () => {
     readFlag.mockResolvedValue(true);
-    const choice = await visit("/?ui=classic");
-    expect(choice.cookies.get("shorted_ui")?.value).toBe("classic");
-    const response = await visit("/", "shorted_ui=classic");
-    expect(headersOf(response)).toEqual({ "x-middleware-next": "1" });
-    expect(readFlag).not.toHaveBeenCalled();
-  });
-
-  it("ignores any other value", async () => {
-    const response = await visit("/?ui=dark");
-    expect(headersOf(response)).toEqual({ "x-middleware-next": "1" });
+    const response = await visit("/?ui=classic", "shorted_ui=classic");
+    expect(response.headers.get("x-middleware-rewrite")).toContain("https://shorted.com.au/uplift");
   });
 });
 
 describe("the internal address", () => {
-  it.each(["/uplift", "/uplift/", "/uplift/shorts/BHP", "/uplift?ui=uplift"])(
+  it.each(["/uplift", "/uplift/", "/uplift/shorts/BHP", "/uplift?x=1"])(
     "%s is a page that does not exist, flag or no flag",
     async (path) => {
       readFlag.mockResolvedValue(true);
-      const response = await visit(path, "shorted_ui=uplift");
+      const response = await visit(path);
       expect(response.headers.get("x-middleware-rewrite")).toMatch(/\/_not-a-page\/?(\?|$)/);
       expect(response.cookies.getAll()).toEqual([]);
     },
