@@ -13,8 +13,28 @@ name: Go quality
 
 on:
   pull_request:
+    paths:
+      - "services/**"
+      - "!services/edge-worker/**"
+      - "proto/**"
+      - "test/integration/**"
+      - "scripts/prefetch-integration-images/**"
+      - "scripts/ci/go-test-rerun.*"
+      - "scripts/ci/install-release-go.sh"
+      - ".github/workflows/go-quality.yml"
+      - ".github/actions/extended-failure-issue/**"
   push:
     branches: [main]
+    paths:
+      - "services/**"
+      - "!services/edge-worker/**"
+      - "proto/**"
+      - "test/integration/**"
+      - "scripts/prefetch-integration-images/**"
+      - "scripts/ci/go-test-rerun.*"
+      - "scripts/ci/install-release-go.sh"
+      - ".github/workflows/go-quality.yml"
+      - ".github/actions/extended-failure-issue/**"
   # Nightly run of the extended lane below. Nothing gates on it.
   schedule:
     - cron: "17 16 * * *"
@@ -190,17 +210,18 @@ jobs:
           retention-days: 14
 
   # Extended lane: the slow suites that used to sit on the PR and deploy gates.
-  # Three independent jobs, so one failure never skips the others. They run on
-  # push to main, nightly and on demand, and they REPORT ONLY: no job here or in
-  # terraform-deploy.yml lists them in `needs`. A failing suite opens or comments
-  # on a tracking issue (see .github/actions/extended-failure-issue).
+  # Three independent jobs, so one failure never skips the others. They run
+  # nightly and on demand (never competing with main deploys for scarce runner
+  # slots), and they REPORT ONLY: no job here or in terraform-deploy.yml lists
+  # them in `needs`. A failing suite opens or comments on a tracking issue
+  # (see .github/actions/extended-failure-issue).
   #
   # The alerts evaluator and shorts store PostgreSQL suites gate the deploy in
   # terraform-deploy.yml run-tests (owner isolation and fail-closed checks).
 
   extended-race:
     name: Extended - race detector (collector, housingcrawl)
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 30
     permissions:
@@ -235,7 +256,7 @@ jobs:
 
   extended-collector-db:
     name: Extended - collector Postgres suites (testcontainers)
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 45
     permissions:
@@ -274,7 +295,7 @@ jobs:
 
   extended-integration:
     name: Extended - integration suites (testcontainers)
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: [self-hosted, cuttlefish, linux]
     timeout-minutes: 60
     permissions:

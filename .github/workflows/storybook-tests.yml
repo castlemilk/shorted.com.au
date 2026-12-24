@@ -14,6 +14,10 @@ on:
   pull_request:
     paths:
       - "web/**"
+      - "!web/Dockerfile"
+      - "!web/.dockerignore"
+      - "!web/**/*.md"
+      - "!web/e2e/**"
       - ".github/workflows/storybook-tests.yml"
 
 concurrency:
