@@ -19,8 +19,9 @@ async function open(browser, { size, theme, session, video }) {
   const context = await browser.newContext({
     viewport: SIZES[size], colorScheme: theme, deviceScaleFactor: 1, bypassCSP: false,
     ...(size === "phone" && { isMobile: true, hasTouch: true }),
-    ...(session && { extraHTTPHeaders: { cookie: session } }),
   });
+  // Chromium drops a cookie sent as an extra header; on localhost it takes a secure one.
+  if (session) await context.addCookies([{ name: cookieName, value: session.slice(cookieName.length + 1), url: "https://localhost", httpOnly: true, secure: true, sameSite: "Lax" }]);
   await context.addInitScript((t) => { try { localStorage.setItem("theme", t); } catch {} }, theme);
   // Only this machine. No analytics, no sign-in service, nothing leaves the container.
   await context.route((url) => url.hostname !== "localhost", (route) => route.abort());
