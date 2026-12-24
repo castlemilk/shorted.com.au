@@ -8,6 +8,7 @@ import {
   chartShareUrl,
   type EmbedTarget,
 } from "~/@/lib/embed/snippet";
+import { safeExternalHref } from "~/@/lib/safe-external-href";
 import type { ChartPeriod, ChartViewId } from "~/@/components/charts/chart-views";
 
 type WidgetKind = "chart" | "top-shorts" | "basket" | "treemap" | "pulse";
@@ -200,7 +201,7 @@ export function PressEmbedBuilder() {
               </button>
             )}
             <a
-              href={shareUrl}
+              href={safeExternalHref(shareUrl)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
