@@ -941,8 +941,9 @@ jobs:
     env:
       REGISTER_DRY_RUN: "false"
 
-  # GrantConnect (CC-BY 4.0) Commonwealth grant awards joined strictly on exact ABN
-  # (migration 000169). VKE-native weekly sync.
+  # GrantConnect (CC BY 3.0 AU per site footer) Commonwealth grant awards from the
+  # public GaPublished report XLSX export on grants.gov.au (no CKAN feed), joined
+  # strictly on exact ABN (migration 000169). VKE-native weekly sync.
   influence-grantconnect-grants:
     image: jobs
     args: ["influence", "-mode", "grants"]

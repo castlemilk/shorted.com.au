@@ -99,7 +99,7 @@ const HEURISTICS: ReadonlyArray<{ test: RegExp; slug: BlogCategorySlug }> = [
     slug: "guides",
   },
   {
-    test: /(^|-)(most-shorted|under-fire|candidates|hormuz|oil|iran|rotation|deep-dive|peaks?|banks?)(-|$)/i,
+    test: /(^|-)(most-shorted|under-fire|candidates|hormuz|oil|iran|rotation|deep-dive|peaks?|banks?|going-into-202\d)(-|$)/i,
     slug: "analysis",
   },
 ];

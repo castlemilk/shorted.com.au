@@ -67,7 +67,7 @@ latest cells are skipped, not zero-filled.
 | State | How | Licence | As at 2026-08-26 |
 |---|---|---|---|
 | SA | `data.sa.gov.au` CKAN datastore, "Metropolitan Median House Sales" (quarterly, dynamic median columns) | CC-BY | LIVE — 426/1,698 suburbs priced |
-| VIC | `land.vic.gov.au` "Median House by Suburb" XLSX behind Cloudflare, via `stealthhttp`'s **native** engine (curl gets the challenge page) | CC-BY-4.0 | Pinned to a 2014–2024 workbook, **frozen at Dec-2024** — 766/2,946 |
+| VIC | `land.vic.gov.au` "Houses by suburb" XLSX discovered via DataVic CKAN, fetched via `stealthhttp`'s **native** engine (plain Go/curl gets 403); `isVICCurrent` skips download when cursor matches | CC-BY-4.0 | **Live Dec-2025** (`2025-12-31`, 797 suburbs in `house_prices`; verified 2026-12-24) |
 | NSW | **Bulk Property Sales Information**: yearly zip → 53 weekly zips → ~95 `.DAT` files; we aggregate B-records into suburb medians ourselves | CC-BY (attribute "NSW Valuer-General") | **LIVE — 2,433/4,544 suburbs priced.** The Cloudflare-egress blocker below is resolved |
 | QLD, WA, TAS, NT, ACT | — | — | No VG tier exists — 0 suburbs priced |
 

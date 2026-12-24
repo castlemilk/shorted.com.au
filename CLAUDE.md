@@ -860,6 +860,13 @@ reached. See `docs/FIREBASE_AUTH_VALIDATION.md`.
 - **Git worktree**: `main` may be checked out elsewhere; use
   `git branch fix-name origin/main` instead of `git checkout main`.
 
+### Feature flags & Flaggr rollouts
+
+- **Safe, explicit defaults on creation**: Every new Flaggr feature flag MUST be created with an explicit type (`boolean` for on/off gates), `enabled: false`, and `defaultValue: false` (or the safest conservative off/legacy value). Never create a flag enabled globally or leave `defaultValue` unset/null.
+- **Target `ben.ebsworth@gmail.com` first**: Before exposing any flagged change to general users, configure an explicit user/email override or targeting rule for `ben.ebsworth@gmail.com` while keeping `defaultValue: false`. Verify the targeted flow end-to-end (including dual-origin asset/chunk parity and smoke checks) and get confirmation from Ben before widening traffic.
+- **Gradual percentage rollouts**: Ramp general traffic incrementally via percentage rollout rules (e.g., `10%` → `25%` → `50%` → `100%`), monitoring Flaggr RUM/error telemetry and backend metrics at each stage — never jump straight from `0%` to `100%`.
+- **Fast kill-switch**: Edge/server flag caches must keep stale/TTL windows short (≤30s max-stale) so flipping a flag off drains immediately.
+
 ### The web UI uplift
 
 Full record: **`docs/web-ui-uplift.md`**. The redesign lives beside the current pages in

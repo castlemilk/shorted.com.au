@@ -69,6 +69,32 @@ func TestIndustrySourceDefinitionsAreUniqueAndGated(t *testing.T) {
 	}
 }
 
+func TestProbeURLsAreSingleWellFormedURLs(t *testing.T) {
+	for _, source := range industrySourceDefinitions {
+		if source.ProbeURL == "" {
+			continue
+		}
+		if !strings.HasPrefix(source.ProbeURL, "https://") || strings.Count(source.ProbeURL, "https://") != 1 {
+			t.Errorf("source %q ProbeURL = %q, want a single absolute https URL", source.SourceKey, source.ProbeURL)
+		}
+		if strings.Contains(source.ProbeURL, "id=http") {
+			t.Errorf("source %q ProbeURL has a double-prefixed query value: %q", source.SourceKey, source.ProbeURL)
+		}
+	}
+
+	for _, source := range industrySourceDefinitions {
+		if source.SourceKey != "grantconnect-awards" {
+			continue
+		}
+		wantProbe := "https://www.grants.gov.au" + grantConnectFormPath
+		if source.ProbeURL != wantProbe {
+			t.Fatalf("grantconnect-awards ProbeURL = %q, want %q", source.ProbeURL, wantProbe)
+		}
+		return
+	}
+	t.Fatal("grantconnect-awards source definition not found")
+}
+
 func TestProbeIndustrySource(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

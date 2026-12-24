@@ -1,0 +1,132 @@
+---
+title: "How Shorted Verifies ASX Short Interest: From ASIC's T+4 CSV to Days-to-Cover"
+excerpt: "Every short-interest percentage on Shorted traces back to ASIC's official daily aggregate short-position CSV, published four trading days after the position date (T+4). How Shorted ingests, normalises, filters and verifies ordinary shares, days to cover and squeeze scores — and where missing data is kept distinct from zero."
+standfirst: "An auditable walkthrough of Shorted's ASX short-interest pipeline: how ASIC's daily T+4 CSV becomes stock pages, days-to-cover ratios, Battlegrounds scores and email alerts without inventing missing days."
+coverImage: "/assets/blog/asx-short-interest-methodology-and-data-pipeline/cover-editorial-v1.webp"
+thumbnailImage: "/assets/blog/asx-short-interest-methodology-and-data-pipeline/thumbnail-editorial-v1.webp"
+coverAlt: "A brushed stainless-steel sieve funnel and three tiered brass inspection trays align diagonally on stone-ivory paper, filtering charcoal mineral granules into a measured slate column beside an amber glass verification prism."
+date: "2026-12-24"
+category: guides
+tags: ["methodology", "asic", "short interest", "days to cover", "data quality"]
+author:
+  name: Ben Ebsworth
+  picture: "/assets/blog/authors/ben-ebsworth.jpg"
+ogImage:
+  url: "/assets/blog/asx-short-interest-methodology-and-data-pipeline/cover-editorial-v1.webp"
+---
+
+# How Shorted Verifies ASX Short Interest
+
+Short-selling numbers only earn trust when a reader can trace every percentage back to an official filing, a specific company, and an exact trading date. On the ASX, two websites frequently disagree on "the most shorted stocks" because they filter ETFs, CDIs and deferred-settlement lines differently, mix gross daily short sales with aggregate open positions, or stamp today's date onto data that is four trading days old.
+
+This guide documents the exact data pipeline Shorted runs every Sydney trading day — from ASIC's published CSV through entity normalisation, days-to-cover arithmetic, and stale-data guards.
+
+<GraphStat
+  title="Shorted's daily ASIC verification contract (as at 24 December 2026)"
+  items='[
+    {"value":"T+4","label":"statutory ASIC publication lag","hint":"positions held on Friday 18 December published Thursday 24 December","accent":true},
+    {"value":"11:30","label":"AEDT ASIC release window","hint":"polled at 11:32, 11:37, 11:47 and hourly to 15:15 Sydney time"},
+    {"value":"642","label":"ordinary & stapled lines in the 18 Dec file","hint":"ETFs, CDIs, CHESS depositary lines and deferred lines separated"},
+    {"value":"20d","label":"trailing average volume window","hint":"used to compute days-to-cover across stock pages and /battlegrounds"}
+  ]'
+/>
+
+## End-to-end data pipeline
+
+Every figure on a Shorted stock page, [Battlegrounds](/battlegrounds) table, [Industry Treemap](/treemap) or [email alert](/alerts) travels through one deterministic ingestion chain.
+
+<GraphFlow
+  title="From ASIC daily report to Shorted pages, alerts and API responses"
+  rows='[
+    {"nodes":[{"label":"ASIC T+4 Daily CSV","tone":"muted"},{"label":"UTF-16 / Comma Normaliser"},{"label":"Security Classifier (Ord vs ETF/CDI)","tone":"accent"},{"label":"PostgreSQL Series Store"}]},
+    {"nodes":[{"label":"PostgreSQL Series Store","tone":"muted"},{"label":"20d Volume Join (Days to Cover)"},{"label":"Battlegrounds & Alert Evaluators","tone":"accent"},{"label":"Web ISR · REST/Connect API · MCP"}]}
+  ]'
+/>
+
+## The T+4 timetable: why position date and publish date are never the same
+
+Under Corporations Act short-position reporting rules, sellers report net short positions above the statutory threshold to ASIC, which aggregates them and publishes the official CSV (`RRYYYYMMDD-001-SSDailyAggShortPos.csv`) **four trading days later**. Shorted stores and displays the **position date** — never the publication date or the page render time — so readers always know how old a position actually is.
+
+<GraphTimeline
+  title="Life of a single ASX short position (example: Friday 18 December 2026)"
+  events='[
+    {"date":"Day T (Fri 18 Dec)","label":"Short positions held at market close across ASX participants","state":"done"},
+    {"date":"T+1 to T+3 (Mon 21 – Wed 23 Dec)","label":"Participant lodgements received and aggregated by ASIC; position not yet public","state":"done"},
+    {"date":"T+4 ~11:30 AEDT (Thu 24 Dec)","label":"ASIC publishes RR20261218-001-SSDailyAggShortPos.csv (19 ordinary lines >= 10% short)","state":"now"},
+    {"date":"T+4 11:32 – 11:55 AEDT","label":"Shorted syncs the file, refreshes 20d days-to-cover and Battlegrounds scores, busts ISR tags and evaluates Premium email alerts","state":"now"}
+  ]'
+/>
+
+## Aggregate open positions vs gross daily short sales
+
+One of the most common errors in Australian retail market commentary is confusing ASIC's **daily aggregate short-position report** with ASX's **daily gross short-sales report**. They measure completely different things.
+
+<GraphCompare
+  title="ASIC aggregate short positions vs ASX gross daily short sales"
+  columns='["ASIC Aggregate Positions (Shorted)", "ASX Gross Daily Short Sales"]'
+  accent="ASIC Aggregate Positions (Shorted)"
+  rows='[
+    {"label":"What it measures","values":["Total open net short shares held at close","Short sales executed during that single session"]},
+    {"label":"Netting of intraday covers","values":["Yes — reflects open stock still borrowed","No — includes market-making and intraday flips"]},
+    {"label":"Publication lag","values":["T+4 trading days","T+1 trading day"]},
+    {"label":"Can derive % of shares on issue","values":[true,false]},
+    {"label":"Suitable for days-to-cover","values":[true,false]}
+  ]'
+/>
+
+For a deeper breakdown of how these two series diverge on active trading days, see [short interest vs short volume on the ASX](/blog/short-interest-vs-short-volume-asx).
+
+## Why Shorted stores both numerator and denominator
+
+ASIC publishes three numeric columns on every row: **Reported Short Positions** (shares), **Total Product in Issue** (shares), and **% of Total Product in Issue Reported as Short Positions**. Storing all three matters because a short-interest ratio can plunge even when short sellers barely buy back a share — or fall twice as fast when covering coincides with a merger share issue.
+
+Take [Genesis Minerals (GMD)](/shorts/GMD) between **18 November** and **18 December 2026**. Its reported short percentage dropped **-12.95 percentage points**, from **20.22%** to **7.26%**. Without checking share counts, a screener would label that the biggest short squeeze of December. Decomposing the two numbers shows what actually happened:
+
+<GraphWaterfall
+  title="Decomposing Genesis Minerals (GMD)'s -12.95pp drop (18 Nov to 18 Dec 2026)"
+  corner="ASIC numerator vs denominator"
+  items='[
+    {"label":"18 Nov baseline (237.55M / 1,175.1M)","value":20.22,"display":"20.22%","kind":"start"},
+    {"label":"Real short covering (-93.92M shares short)","value":-8.00,"display":"-8.00pp","kind":"out"},
+    {"label":"Vault merger share issue (+803.1M shares on issue)","value":-4.95,"display":"-4.95pp","kind":"out"},
+    {"label":"18 Dec reading (143.63M / 1,978.2M)","value":7.26,"display":"7.26%","kind":"end"}
+  ]'
+/>
+
+Holding shares on issue constant at 1,175.1 million, covering 93.92 million shares lowered short interest by **8.00 percentage points** (from 20.22% to 12.22%). Expanding the register to 1,978.2 million shares on completion of the Vault Minerals merger accounted for the remaining **4.95 percentage points** (taking 12.22% down to 7.26%). Shorted displays both share counts directly on every [stock page](/blog/shorted-stock-pages) and in every [email alert](/blog/shorted-short-interest-alerts).
+
+## Five data-hygiene rules enforced in code
+
+<Steps title="How Shorted prevents stale or synthetic readings from leaking onto pages">
+
+1. Separate ordinary equities from ETFs, CDIs and deferred lines
+
+   On 18 December 2026, ASIC's raw CSV included ETF units and CHESS Depositary Interests alongside ordinary ASX shares. Shorted's [Battlegrounds](/battlegrounds) and editorial leaderboards exclude ETFs, CDIs and deferred-settlement codes so a mechanically hedged ETF line never crowds out an operating company.
+
+2. Keep missing observations distinct from zero
+
+   If a company does not appear in ASIC's file on a trading date (because its net short position fell below the reporting threshold or trading was halted), Shorted does not invent a synthetic zero inside chart transforms. `@paprika/chart-kit/math` treats gaps as `null` and breaks plotted segments honestly.
+
+3. Stamp real data dates in page metadata and JSON-LD
+
+   Stock page snippets, `DatasetStructuredData`, and `/statistics` read the actual `as-of` trading date from the latest synced ASIC report — never `new Date()`. Any security absent from ASIC's report for more than 90 days automatically drops live percentage snippets (`isStaleShortDate`).
+
+4. Bound screener and statistics views to current reports
+
+   Aggregate market counters on `/statistics` count only codes present in the latest ASIC report so delisted or dormant tickers from earlier years cannot distort risers or market breadth.
+
+5. Pin rate limits, pricing and methodology to single sources of truth
+
+   Battlegrounds weights (`35% / 30% / 20% / 15%`), API rate limits and plan features are tested directly against backend constants in CI so documentation never drifts from live calculations.
+
+</Steps>
+
+<Callout type="warning" title="What ASIC's official file never discloses">
+
+Even with clean ingestion, ASIC's aggregate short-position report does not disclose **who** holds a short position, **when** it was opened, what **borrow fee** is being paid, or whether the short is directional versus a **convertible-bond or merger-arbitrage hedge**. Always read short interest alongside company announcements, capital-raising history and liquidity.
+
+</Callout>
+
+To inspect the live pipeline outputs yourself, check [Battlegrounds](/battlegrounds), explore any company's numerator and denominator on `/shorts/[code]` (such as [Lynas (LYC)](/shorts/LYC) or [WiseTech (WTC)](/shorts/WTC)), or query the raw endpoints via [Shorted's API docs](/docs/api).
+
+*General information and methodology documentation only; not financial advice.*

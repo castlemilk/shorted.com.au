@@ -6,6 +6,9 @@ on:
   pull_request:
     paths:
       - "web/**"
+      - "!web/Dockerfile"
+      - "!web/.dockerignore"
+      - "!web/**/*.md"
       - "services/migrations/000072_add_community_postgres_tables.up.sql"
       - ".github/workflows/community-integration.yml"
 

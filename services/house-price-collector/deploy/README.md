@@ -6,7 +6,14 @@ collector or browser. Remove existing portal launchd schedules to stop repeated
 invocations. A rig running staged scripts needs those copies refreshed before
 they get this behavior.
 
-The open-data collector runs in `official` mode. The dedicated NSW
+The open-data collector runs in `official` mode (`all` is an alias; scheduled as
+`house-price-collector-monthly` on Omega-HA, 5th of month 16:00 UTC), which includes
+VIC `vg_vic`. VIC discovers its
+annual workbook from DataVic CKAN and fetches it with `stealthhttp`'s native engine
+(plain Go HTTP 403s on `land.vic.gov.au`); `isVICCurrent()` skips the workbook
+download once `house_price_ingest_runs.last_period` reaches the published year-end,
+and `VIC_VPSR_FILE=/path/to/houses-by-suburb-YYYY-YYYY.xlsx` forces a local-file
+ingest when an operator override is needed. The dedicated NSW
 Valuer-General wrapper below remains available for the official PSI feed.
 
 ## NSW Valuer-General PSI (`-mode vg-nsw`)
