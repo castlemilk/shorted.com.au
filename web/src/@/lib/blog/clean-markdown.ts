@@ -108,6 +108,103 @@ export function mdxToCleanMarkdown(content: string): string {
         }
       }
 
+      if (items !== undefined && node.name === "GraphSlope") {
+        try {
+          const fromLabel = stringAttribute(node, "fromLabel") ?? "Before";
+          const toLabel = stringAttribute(node, "toLabel") ?? "After";
+          const parsed = JSON.parse(items) as Array<{ label: string; from: string | number; to: string | number }>;
+          if (Array.isArray(parsed) && parsed.length) {
+            const lines = parsed.map((item) =>
+              `- ${inlineText(item.label)}: ${inlineText(item.from)} (${inlineText(fromLabel)}) → ${inlineText(item.to)} (${inlineText(toLabel)})`,
+            );
+            return heading + lines.join("\n");
+          }
+        } catch {
+          return heading + renderChildren(node);
+        }
+      }
+
+      if (items !== undefined && node.name === "GraphWaterfall") {
+        try {
+          const parsed = JSON.parse(items) as Array<{ label: string; value: string | number; display?: string }>;
+          if (Array.isArray(parsed) && parsed.length) {
+            const lines = parsed.map((item) =>
+              `- ${inlineText(item.label)}: ${inlineText(item.display ?? item.value)}`,
+            );
+            return heading + lines.join("\n");
+          }
+        } catch {
+          return heading + renderChildren(node);
+        }
+      }
+
+      if (node.name === "GraphCompare") {
+        const colsAttr = stringAttribute(node, "columns");
+        const rowsAttr = stringAttribute(node, "rows");
+        if (colsAttr && rowsAttr) {
+          try {
+            const cols = JSON.parse(colsAttr) as string[];
+            const rows = JSON.parse(rowsAttr) as Array<{ label: string; values: Array<string | boolean> }>;
+            if (Array.isArray(cols) && Array.isArray(rows) && cols.length && rows.length) {
+              const header = `| Feature | ${cols.map(inlineText).join(" | ")} |`;
+              const sep = `| --- | ${cols.map(() => "---").join(" | ")} |`;
+              const bodyRows = rows.map((row) =>
+                `| ${inlineText(row.label)} | ${row.values.map((v) => inlineText(v === true ? "Yes" : v === false ? "No" : v)).join(" | ")} |`,
+              );
+              return heading + [header, sep, ...bodyRows].join("\n");
+            }
+          } catch {
+            return heading + renderChildren(node);
+          }
+        }
+      }
+
+      if (node.name === "GraphFlow") {
+        const rowsAttr = stringAttribute(node, "rows");
+        if (rowsAttr) {
+          try {
+            const rows = JSON.parse(rowsAttr) as Array<{ nodes: Array<{ label: string }> }>;
+            if (Array.isArray(rows) && rows.length) {
+              const lines = rows.map((row) =>
+                `- ${row.nodes.map((n) => inlineText(n.label)).join(" → ")}`,
+              );
+              return heading + lines.join("\n");
+            }
+          } catch {
+            return heading + renderChildren(node);
+          }
+        }
+      }
+
+      if (node.name === "GraphTimeline") {
+        const eventsAttr = stringAttribute(node, "events");
+        if (eventsAttr) {
+          try {
+            const events = JSON.parse(eventsAttr) as Array<{ date: string; label: string }>;
+            if (Array.isArray(events) && events.length) {
+              const lines = events.map((ev) => `- **${inlineText(ev.date)}:** ${inlineText(ev.label)}`);
+              return heading + lines.join("\n");
+            }
+          } catch {
+            return heading + renderChildren(node);
+          }
+        }
+      }
+
+      if (node.name === "GraphKpi" || node.name === "GraphSpark" || node.name === "GraphMeter") {
+        const parts: string[] = [];
+        const label = stringAttribute(node, "label");
+        const value = stringAttribute(node, "value");
+        const hint = stringAttribute(node, "hint");
+        const caption = stringAttribute(node, "caption");
+        const data = stringAttribute(node, "data");
+        if (value && label) parts.push(`- ${inlineText(value)} ${inlineText(label)}${hint ? ` — ${inlineText(hint)}` : ""}`);
+        else if (value) parts.push(`- ${inlineText(value)}${caption ? ` — ${inlineText(caption)}` : ""}`);
+        if (data) parts.push(`- Series: ${inlineText(data)}`);
+        if (caption && !(value && !label)) parts.push(inlineText(caption));
+        if (parts.length) return heading + parts.join("\n");
+      }
+
       const body = renderChildren(node);
       if (!body) return "";
       return node.type === "mdxJsxFlowElement" ? heading + body : body;

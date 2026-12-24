@@ -1,0 +1,103 @@
+{
+  "draft": "lynas-tops-asx-shorts-december-2026-rotation.mdx",
+  "knownCodes": [
+    "LYC",
+    "LOT",
+    "PDN",
+    "DRO",
+    "WTC",
+    "NXT",
+    "LTR",
+    "EOS",
+    "BMN",
+    "PLS",
+    "GMD",
+    "VUL",
+    "ZIP",
+    "DMP",
+    "TWE",
+    "SLX",
+    "IPX",
+    "XRO",
+    "SDR"
+  ],
+  "sources": [
+    {
+      "refId": "ref-1",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20261218-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 December 2026 daily aggregate short-position report",
+      "date": "2026-12-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename; published T+4 on 24 December 2026",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and parsed all ordinary and stapled equity rows (excluding ETF, CDI, CHESS and deferred lines) for counts above 5% (72) and 10% (19) and exact short-share, issued-share and percentage values for LYC, LOT, PDN, DRO, WTC, NXT, LTR, EOS, BMN, PLS, GMD, VUL, ZIP, DMP, TWE, SLX, IPX, XRO and SDR."
+    },
+    {
+      "refId": "ref-2",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20261118-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 November 2026 daily aggregate short-position report",
+      "date": "2026-11-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified one-month baseline percentages, reported short shares and shares on issue for every stock compared in the article."
+    },
+    {
+      "refId": "ref-3",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20260918-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 September 2026 daily aggregate short-position report",
+      "date": "2026-09-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified three-month baseline counts above 5% (64) and 10% (16) plus individual short percentages and share counts."
+    },
+    {
+      "refId": "ref-4",
+      "type": "news",
+      "url": "https://www.asx.com.au/asx/v2/statistics/displayAnnouncement.do?display=pdf&idsId=03182409",
+      "source": "ASX / Lynas Rare Earths",
+      "headline": "MEI: Dispatch of Scheme Booklet",
+      "date": "2026-12-22",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Announcement date recorded in Shorted's ASX announcements feed",
+      "verification": "Headline, date and idsId retrieved from Shorted's news_articles table on 24 December 2026. The PDF sits behind ASX's terms interstitial and was not opened; the article cites only the lodgement headline and date."
+    },
+    {
+      "refId": "ref-5",
+      "type": "news",
+      "url": "https://kalkinemedia.com/au/stocks/metal-and-mining/lynas-rare-earths-heads-short-data-before-its-vote-asxlyc",
+      "source": "Kalkine Media",
+      "headline": "ASX 300: Lynas Rare Earths Heads Short Data Before its Vote (ASX:LYC)",
+      "date": "2026-12-22",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; claims are attributed to Kalkine Media and limited to the stored summary."
+    },
+    {
+      "refId": "ref-6",
+      "type": "news",
+      "url": "https://kalkinemedia.com/au/stocks/gold/spasx-200-genesis-minerals-joins-the-market-leaders-after-vault-asxgmd",
+      "source": "Kalkine Media",
+      "headline": "S&P/ASX 200 Genesis Minerals Joins the Market Leaders after Vault (ASX:GMD)",
+      "date": "2026-12-22",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; used strictly to attribute completion of the Vault Minerals merger."
+    },
+    {
+      "refId": "ref-7",
+      "type": "news",
+      "url": "https://kalkinemedia.com/au/stocks/metal-and-mining/pls-group-bounces-as-futures-lift-and-short-bets-close-asxpls",
+      "source": "Kalkine Media",
+      "headline": "PLS Group Bounces as Futures Lift and Short Bets Close (ASX:PLS)",
+      "date": "2026-12-22",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; attributed to Kalkine Media for the Chinese lithium carbonate futures lift."
+    }
+  ]
+}
