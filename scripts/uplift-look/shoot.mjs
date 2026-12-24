@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const need = createRequire(join(here, "../../web/package.json"));
-const { chromium, webkit } = need("playwright");
+const { chromium, firefox } = need("playwright");
 const { encode } = await import(join(here, "../../web/node_modules/next-auth/jwt.js"));
 
 const OUT = process.argv[2], SITE = "http://localhost:3020";
@@ -37,7 +37,7 @@ function watch(page) {
 
 /** Scroll through, so lazy pictures and charts below the fold are there. */
 async function settle(page) {
-  await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
+  await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
   await page.evaluate(async () => {
     const step = innerHeight * 0.8;
     for (let y = 0; y < document.documentElement.scrollHeight && y < 30000; y += step) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); }
@@ -93,7 +93,7 @@ async function steps(browser, look, list) {
     const page = await context.newPage(); const seen = watch(page); const id = `${look.name}-${name}`;
     let found; try {
       await page.goto(SITE + path, { waitUntil: "load", timeout: 60000 });
-      await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
+      await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
       found = await act(page);
       await page.screenshot({ path: join(dir, `${id}.jpg`), type: "jpeg", quality: 78, fullPage: !!full });
     } catch (e) { found = "FAILED " + String(e.message).slice(0, 260); await page.screenshot({ path: join(dir, `${id}-failed.jpg`), type: "jpeg", quality: 60 }).catch(() => {}); }
@@ -102,7 +102,7 @@ async function steps(browser, look, list) {
     await page.close();
   }
   await context.close();
-  writeFileSync(join(OUT, "acts.json"), JSON.stringify(notes, null, 1));
+  writeFileSync(join(OUT, `acts-${PART.replace(" ", "-")}.json`), JSON.stringify(notes, null, 1));
 }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const chartHover = async (page) => {
@@ -142,10 +142,10 @@ const session = `${cookieName}=${await encode({ secret: process.env.NEXTAUTH_SEC
 const MEMBER = ["/", "/portfolio", "/dashboards", "/developer", "/chat", "/alerts", "/pricing", "/strategies/my", "/discord/settings", "/welcome", "/shorts/BHP", "/shorts/BHP/community", "/oauth/authorize"];
 const ART = ["/", "/strategies", "/themes", "/housing", "/economy", "/signin", "/signup", "/learn", "/reports", "/docs/api", "/pricing"];
 
-// Two jobs share the work: PART=desktop, PART=phone.
+// Two jobs share the work, PART=desktop and PART=phone; PART=clips follows the phone one.
 const PART = process.env.PART ?? "desktop phone";
 const sizes = Object.keys(SIZES).filter((size) => PART.includes(size));
-const c = await chromium.launch();
+const c = sizes.length ? await chromium.launch() : null;
 for (const theme of ["dark", "light"]) for (const size of sizes) {
   await steps(c, { name: `${size}-${theme}`, size, theme }, size === "phone" ? phone : desktop);
 }
@@ -153,11 +153,10 @@ for (const theme of ["dark", "light"]) for (const size of sizes) {
   await pictures(c, { name: `${size}-${theme}`, size, theme, pages: PAGES });
   await pictures(c, { name: `member-${size}-${theme}`, size, theme, pages: MEMBER, session });
 }
-await c.close();
+await c?.close();
 
-if (PART.includes("phone")) {
-  // Safari's engine plays the clips, which this Chromium has no decoder for.
-  const w = await webkit.launch();
+if (PART.includes("clips")) {
+  const w = await firefox.launch();
   const clips = ART.map((path) => [`clip-${file(path)}`, path, async (p) => {
     if (path === "/") await p.evaluate(() => scrollTo(0, 1e6));
     await pause(3000);
@@ -167,7 +166,6 @@ if (PART.includes("phone")) {
     await pause(2500);
     return { before, after: await read() };
   }]);
-  for (const theme of ["dark", "light"]) await steps(w, { name: `safari-${theme}`, size: "desktop", theme }, clips);
-  await pictures(w, { name: "safari-phone-dark", size: "phone", theme: "dark", pages: ["/", "/top", "/shorts/BHP", "/housing", "/ownership", "/screener", "/signin", "/pricing", "/calculators/reverse-dcf", "/strategies/canslim/backtest", "/politicians", "/learn/what-is-short-selling"] });
+  for (const theme of ["dark", "light"]) await steps(w, { name: `clips-${theme}`, size: "desktop", theme }, clips);
   await w.close();
 }

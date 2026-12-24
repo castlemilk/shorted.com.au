@@ -23,34 +23,70 @@ jobs:
   visual:
     name: Visual regression
     runs-on: [self-hosted, cuttlefish, linux]
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [desktop, phone]
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
-          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: |
+            web
+            docs
+            content
+            api
+            proto
+            scripts
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26.13.1"
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci --legacy-peer-deps
+
+      - name: Build the redesign with made-up figures
+        env:
+          STEP: build
+        run: bash scripts/uplift-look/look.sh
+
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: node scripts/playwright.mjs install --with-deps chromium
 
       - name: Photograph the redesign
-        run: |
-          docker run --rm \
-            --memory 6g \
-            --volume "$GITHUB_WORKSPACE:/work" \
-            --workdir /work/web \
-            --env CI=true \
-            --env GITHUB_WORKSPACE=/work \
-            --env SKIP_ENV_VALIDATION \
-            --env LOOK_OUT=/work/uplift-look \
-            --env PART=${{ matrix.part }} \
-            node:26.13.1-bookworm-slim \
-            bash ../scripts/uplift-look/look.sh
+        env:
+          STEP: shoot
+        run: bash scripts/uplift-look/look.sh
 
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: uplift-look-${{ matrix.part }}
-          path: uplift-look/
+          name: uplift-look
+          path: scripts/uplift-look/out/
+          retention-days: 7
+
+      # Chromium here has no H.264 decoder, so the clips are watched in Firefox with the system's.
+      - name: Install Firefox and its decoder
+        if: always()
+        working-directory: web
+        run: |
+          rm -rf .next/cache
+          node scripts/playwright.mjs install --with-deps firefox
+          $(command -v sudo) apt-get install -y -q --no-install-recommends ffmpeg
+
+      - name: Watch the clips
+        if: always()
+        env:
+          STEP: shoot
+          PART: clips
+          LOOK_OUT: ${{ github.workspace }}/scripts/uplift-look/out-clips
+        run: bash scripts/uplift-look/look.sh
+
+      - name: Keep the clips' pictures
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: uplift-look-clips
+          path: scripts/uplift-look/out-clips/
           retention-days: 7

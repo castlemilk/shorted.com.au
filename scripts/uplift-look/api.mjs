@@ -12,7 +12,8 @@ function text(name, i, parent) {
   if (/(_code|^code|ticker|symbol)$/.test(f)) return /state/.test(f) ? ["VIC", "NSW", "QLD"][i % 3] : /index/.test(f) ? "XJO" : CODES[i % CODES.length];
   if (/state$/.test(f)) return ["VIC", "NSW", "QLD"][i % 3];
   if (/url|link|href|website/.test(f)) return "https://example.com/" + i;
-  if (/(date|_at|_day|since|from|to|through|as_of|published|updated|timestamp|month)$/.test(f)) return day(i);
+  if (/(dates?|_at|_day|since|from|to|through|as_of|published|updated|timestamp|month)$/.test(f)) return day(i);
+  if (/strategy_id$|^strategy$/.test(f) || (f === "id" && /strateg/.test(parent)) || (f === "slug" && /strateg/.test(parent))) return ["canslim", "minervini-trend-template", "graham-turner", "momentum-breakout"][i % 4];
   if (/quarter$/.test(f)) return "2026-Q3";
   if (/period$/.test(f)) return day(i * 30);
   if (/slug$/.test(f)) return "sample-" + i;
