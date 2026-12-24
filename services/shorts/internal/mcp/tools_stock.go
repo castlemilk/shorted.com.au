@@ -34,8 +34,8 @@ type GetStockInput struct {
 // out, and a hand-written struct keeps the tool's contract from silently
 // widening when a field is added to the proto.
 type GetStockOutput struct {
-	Code                   string  `json:"code" jsonschema:"ASX ticker code."`
-	Name                   string  `json:"name,omitempty" jsonschema:"Company or product name."`
+	Code                   string  `json:"code"`
+	Name                   string  `json:"name,omitempty"`
 	Industry               string  `json:"industry,omitempty" jsonschema:"Industry classification, where known."`
 	PercentShorted         float64 `json:"percent_shorted" jsonschema:"Reported short positions as a percentage of total product in issue, 0-100."`
 	ReportedShortPositions float64 `json:"reported_short_positions" jsonschema:"Number of shares reported as short positions."`
@@ -156,8 +156,8 @@ type StockHistoryPoint struct {
 }
 
 type GetStockHistoryOutput struct {
-	Code               string  `json:"code" jsonschema:"ASX ticker code."`
-	Name               string  `json:"name,omitempty" jsonschema:"Company or product name."`
+	Code               string  `json:"code"`
+	Name               string  `json:"name,omitempty"`
 	Period             string  `json:"period" jsonschema:"The lookback window actually used."`
 	LatestShortPercent float64 `json:"latest_short_percent" jsonschema:"Most recent reported short position in the series, percent of shares on issue."`
 	TotalObservations  int     `json:"total_observations" jsonschema:"How many daily observations exist in the window, BEFORE downsampling."`

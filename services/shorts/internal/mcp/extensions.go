@@ -29,9 +29,11 @@ var overviewHTML string
 //go:embed ui/cards.html
 var cardsHTML string
 
+// Neither meta below names a visibility: model and app are the default, and
+// every session pays for the bytes (TestToolsListPreambleStaysWithinBudget).
 func entrypointMeta(uri string) sdk.Meta {
 	return sdk.Meta{
-		"ui":        map[string]any{"resourceUri": uri, "visibility": []string{"app", "model"}},
+		"ui":        map[string]any{"resourceUri": uri},
 		"openai/ui": map[string]any{"entrypoints": []map[string]string{{"type": "global"}, {"type": "thread"}}},
 	}
 }
@@ -39,7 +41,7 @@ func entrypointMeta(uri string) sdk.Meta {
 // cardMeta draws a tool's result as a card. Unlike entrypointMeta it does not
 // list the tool in the host's own menus: a card needs a result to show.
 func cardMeta() sdk.Meta {
-	return sdk.Meta{"ui": map[string]any{"resourceUri": cardsAppURI, "visibility": []string{"app", "model"}}}
+	return sdk.Meta{"ui": map[string]any{"resourceUri": cardsAppURI}}
 }
 func mentionMeta() sdk.Meta {
 	return sdk.Meta{"openai/extensions": map[string]any{"mentions/search": map[string]any{}}, "ui": map[string]any{"visibility": []string{"app"}}}
