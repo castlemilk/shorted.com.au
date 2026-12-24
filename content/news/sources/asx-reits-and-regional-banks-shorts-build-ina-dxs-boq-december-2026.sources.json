@@ -1,0 +1,100 @@
+{
+  "draft": "asx-reits-and-regional-banks-shorts-build-ina-dxs-boq-december-2026.mdx",
+  "knownCodes": [
+    "INA",
+    "BOQ",
+    "DXS",
+    "CHC",
+    "VCX"
+  ],
+  "sources": [
+    {
+      "refId": "ref-1",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20261218-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 December 2026 daily aggregate short-position report",
+      "date": "2026-12-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename; published T+4 on 24 December 2026",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified exact short percentages, short security counts and issued securities for INA, BOQ, DXS, CHC and VCX."
+    },
+    {
+      "refId": "ref-2",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20261211-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "11 December 2026 daily aggregate short-position report",
+      "date": "2026-12-11",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified one-week moves across INA, BOQ, DXS, CHC and VCX."
+    },
+    {
+      "refId": "ref-3",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20261118-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 November 2026 daily aggregate short-position report",
+      "date": "2026-11-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified one-month baseline values for INA, BOQ, DXS, CHC and VCX."
+    },
+    {
+      "refId": "ref-4",
+      "type": "news",
+      "url": "https://kalkinemedia.com/au/stocks/infrastructure-and-real-estate/asx-200-ingenia-communities-clears-the-final-peet-hurdle-asxina",
+      "source": "Kalkine Media",
+      "headline": "ASX 200 Ingenia Communities Clears the Final Peet Hurdle (ASX:INA)",
+      "date": "2026-12-22",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; attributed to Kalkine Media."
+    },
+    {
+      "refId": "ref-5",
+      "type": "news",
+      "url": "https://www.asx.com.au/asx/v2/statistics/displayAnnouncement.do?display=pdf&idsId=03181981",
+      "source": "ASX / Ingenia Communities",
+      "headline": "Ceasing to be a substantial holder from MS",
+      "date": "2026-12-21",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Announcement date recorded in Shorted's ASX announcements feed",
+      "verification": "Headline, date and idsId retrieved from Shorted's news_articles table on 24 December 2026; PDF not opened, only lodgement title and date cited."
+    },
+    {
+      "refId": "ref-6",
+      "type": "news",
+      "url": "https://www.asx.com.au/asx/v2/statistics/displayAnnouncement.do?display=pdf&idsId=03180552",
+      "source": "ASX / Dexus",
+      "headline": "Update - Notification of buy-back - DXS",
+      "date": "2026-12-17",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Announcement date recorded in Shorted's ASX announcements feed",
+      "verification": "Headline, date and idsId retrieved from Shorted's news_articles table on 24 December 2026; PDF not opened, only lodgement title and date cited."
+    },
+    {
+      "refId": "ref-7",
+      "type": "news",
+      "url": "https://www.asx.com.au/asx/v2/statistics/displayAnnouncement.do?display=pdf&idsId=03180928",
+      "source": "ASX / Bank of Queensland",
+      "headline": "Update - Notification of buy-back - BOQ",
+      "date": "2026-12-20",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Announcement date recorded in Shorted's ASX announcements feed",
+      "verification": "Headline, date and idsId retrieved from Shorted's news_articles table on 24 December 2026; PDF not opened, only lodgement title and date cited."
+    },
+    {
+      "refId": "ref-8",
+      "type": "news",
+      "url": "https://kalkinemedia.com/au/stocks/infrastructure-and-real-estate/asx-200s-vicinity-centres-asxvcx-in-focus-as-christmas-shopping-peaks",
+      "source": "Kalkine Media",
+      "headline": "ASX 200's Vicinity Centres (ASX:VCX) in Focus as Christmas Shopping Peaks",
+      "date": "2026-12-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; attributed to Kalkine Media."
+    }
+  ]
+}

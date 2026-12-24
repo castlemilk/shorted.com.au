@@ -1,0 +1,134 @@
+---
+title: "ASX Short Interest API & Developer Guide: Querying ASIC Data via REST, Connect and MCP"
+excerpt: "Shorted exposes 102 public protobuf-defined endpoints covering ASX short positions, market prices, housing, ABS/RBA economic series and parliamentary disclosures, backed by Bearer tokens, Cloudflare edge caching and an official MCP server. Exact rate limits, pricing (A$4 Premium / A$20 API Access) and workflow examples."
+standfirst: "Query official ASIC short positions, days-to-cover, economic series and parliamentary disclosures programmatically through Shorted's 102 public endpoints — with transparent rate limits and an MCP server for AI assistants."
+coverImage: "/assets/blog/asx-short-interest-api-and-developer-guide/cover-editorial-v1.webp"
+thumbnailImage: "/assets/blog/asx-short-interest-api-and-developer-guide/thumbnail-editorial-v1.webp"
+coverAlt: "A machined brushed-aluminium manifold block on deep midnight petrol-navy splits one matte-charcoal intake conduit into three parallel brass-collared outlet valves, with a burnt-amber anodized collar engaged on the middle port."
+date: "2026-12-24"
+category: guides
+tags: ["api", "developers", "mcp", "asic", "data access"]
+author:
+  name: Ben Ebsworth
+  picture: "/assets/blog/authors/ben-ebsworth.jpg"
+ogImage:
+  url: "/assets/blog/asx-short-interest-api-and-developer-guide/cover-editorial-v1.webp"
+---
+
+# ASX Short Interest API & Developer Guide
+
+Downloading ASIC's daily UTF-16 CSV files by hand works once. Turning those files into a reliable quant screen, a portfolio risk check, a weekly newsletter or an AI research assistant means handling T+4 holidays, share consolidations, company metadata joins, 20-day volume calculations and rate-limited caching.
+
+Shorted packages that entire dataset behind **102 public, protobuf-defined endpoints** documented live at **[/docs/api](/docs/api)**, plus a native Model Context Protocol server documented at **[/docs/mcp.md](/docs/mcp.md)** (and introduced in [Shorted MCP Server](/blog/shorted-mcp-server)).
+
+<GraphStat
+  title="Shorted programmatic API surface (24 December 2026)"
+  items='[
+    {"value":"102","label":"public documented endpoints","hint":"generated directly from Shorted protobuf & OpenAPI specs","accent":true},
+    {"value":"10,000","label":"monthly API requests on API Access","hint":"120 req/min at A$20/month (or A$180/year)"},
+    {"value":"1,000","label":"monthly API requests on Premium","hint":"60 req/min at A$4/month (or A$36/year) with token minting"},
+    {"value":"211ms","label":"measured live /rpc p95 latency","hint":"0% 5xx on Omega VKE with Cloudflare edge caching"}
+  ]'
+/>
+
+## Architecture: one source of truth across Web, API and MCP
+
+Shorted does not maintain a separate "dumbed-down" API database. The same Connect-Go services (`api.shorted.com.au`) that power `/shorts/[code]`, `/battlegrounds`, `/economy`, `/housing` and `/politicians` serve programmatic API tokens and MCP tool calls directly.
+
+<GraphFlow
+  title="How programmatic requests reach Shorted's data layer"
+  rows='[
+    {"nodes":[{"label":"Your Script / Notebook / AI Agent","tone":"muted"},{"label":"Authorization: Bearer Token","tone":"accent"},{"label":"Cloudflare Edge + Sliding-Window Limiter"},{"label":"Connect-Go API (102 Public Endpoints)"}]},
+    {"nodes":[{"label":"Connect-Go API","tone":"muted"},{"label":"ASIC T+4 Shorts · ASX Prices · ABS/RBA · APH Registers"},{"label":"JSON / Connect / OpenAPI Response","tone":"accent"}]}
+  ]'
+/>
+
+## Public vs private endpoints — no hidden paywalled routes
+
+Every one of the **102 endpoints** listed on [/docs/api](/docs/api) is **public**. Your subscription tier changes **rate limits, token issuance and commercial/programmatic terms**, never which public read endpoints exist:
+
+- **Anonymous (no token):** `30` requests/minute, `500` requests/month per IP address. Subject to automated-access protection and grants no programmatic reuse rights.
+- **Premium (A$4/month or A$36/year):** Mints personal Bearer tokens at `60` requests/minute and `1,000` requests/month, plus unlimited signed-in browsing, 50 email alert monitors, AI chat and full CSV/JSON/Markdown downloads across Screener, Battlegrounds and Industry Intelligence.
+- **API Access (A$20/month or A$180/year):** Built specifically for scripts, notebooks and automated pipelines — `120` requests/minute and `10,000` requests/month with self-serve token management on [/docs/api](/docs/api) and unlimited signed-in browsing.
+- **Enterprise:** `300` requests/minute and `50,000` requests/month.
+
+<GraphCompare
+  title="Choosing the right Shorted data access path"
+  columns='["Web + Exports", "Premium Token", "API Access", "MCP Server"]'
+  accent="API Access"
+  rows='[
+    {"label":"Monthly price (AUD)","values":["Free / A$4","A$4 (A$36/yr)","A$20 (A$180/yr)","Included w/ plan"]},
+    {"label":"Programmatic Bearer token","values":[false,true,true,true]},
+    {"label":"Rate limit (req / min)","values":["Browser tier","60 / min","120 / min","Matches token tier"]},
+    {"label":"Monthly API quota","values":["—","1,000 / mo","10,000 / mo","Matches token tier"]},
+    {"label":"Best suited for","values":["Interactive research","Light scripts + alerts","Daily pipelines & models","Claude / AI workflows"]}
+  ]'
+/>
+
+## Example: authenticating and querying ASX short positions
+
+Once signed in on [/docs/api](/docs/api), mint a personal Bearer token in the Authentication panel and pass it in the `Authorization` header. Connect endpoints accept standard JSON `POST` bodies alongside `GET` convenience routes such as `/api/search/stocks`.
+
+```bash
+# Search ASX stocks with short-interest metadata
+curl -sS "https://api.shorted.com.au/api/search/stocks?q=LYC&limit=5" \
+  -H "Authorization: Bearer YOUR_API_KEY"
+
+# Query top shorted ASX stocks over a 3-month window via Connect JSON
+curl -sS -X POST "https://api.shorted.com.au/shorts.v1alpha1.ShortedStocksService/GetTopShorts" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"period":"3m","limit":10}'
+
+# Pull ABS / RBA economic series alongside equity positioning
+curl -sS -X POST "https://api.shorted.com.au/shorts.v1alpha1.EconomyService/ListEconomicSeries" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+## Five datasets exposed on the same token
+
+<GraphTable title="Core domain groups in Shorted's 102-endpoint OpenAPI reference">
+
+| Service group | Representative endpoints | Underlying public sources |
+| --- | --- | --- |
+| Shorts & Market | `GetTopShorts`, `GetStockData`, `GetBattlegrounds`, `GetIndustryTreeMap`, `SearchStocks` | ASIC daily T+4 aggregate reports + ASX daily OHLCV |
+| Reports & News | Weekly/monthly reports, aggregated newsroom takes, `/feed.xml` | ASIC weekly diffs + ASX announcements + curated RSS |
+| Economy | `ListEconomicSeries`, `GetEconomicSeries`, `ListSeriesCorrelations`, `GetStateCompanyAggregates` | ABS CPI/labour/housing + RBA cash rate & yields |
+| Parliament & Influence | Politician roll, declared holdings, appointments, industry intelligence | APH Registers of Interests, APH Handbook OData, ATO/CER/AusTender/AEC |
+| Alerts & MCP | `PauseAlertMonitorByToken`, MCP alert & screening tools | Premium alert monitors evaluated against each new ASIC file |
+
+</GraphTable>
+
+## Practical guidelines for clean integrations
+
+<Steps title="Four habits that keep Shorted API scripts fast and within quota">
+
+1. Sync once after ASIC's 11:30 AEDT release
+
+   ASIC publishes one aggregate short-position file per trading day around 11:30 Sydney time. Polling every 30 seconds wastes monthly quota on identical T+4 data; running a single post-12:00 AEDT sweep catches the fresh print cleanly.
+
+2. Cache responses locally by position date
+
+   Historical short-position readings for past dates rarely change. Keying your local cache on `(stock_code, date)` keeps a 50-stock daily monitor comfortably inside the 1,000-request Premium tier or 10,000-request API Access tier.
+
+3. Check `shares_short` and `total_product_in_issue` together
+
+   Always pull both numerator and denominator when automating alerts or backtests so a scrip merger or share consolidation never triggers a false "short squeeze" flag.
+
+4. Use MCP when connecting an AI assistant
+
+   Instead of hand-coding custom tool wrappers around REST calls, point Claude or another MCP-compatible client at Shorted's MCP server so every tool response arrives with structured citations and dates intact.
+
+</Steps>
+
+<Callout type="note" title="Rate-limit enforcement and terms">
+
+Rate limits are enforced with a sliding-window limiter on the backend. Anonymous scraping without a Bearer token triggers automated-access protection (`HTTP 403`) — minting a token on [/docs/api](/docs/api) is the documented, sanctioned path for all scripts and integrations.
+
+</Callout>
+
+Browse every schema and mint a token at **[/docs/api](/docs/api)**, compare plans at **[/pricing](/pricing)**, or read the MCP setup walkthrough in [Shorted MCP Server](/blog/shorted-mcp-server).
+
+*General information and developer documentation only; not financial advice.*

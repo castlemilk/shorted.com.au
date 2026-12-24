@@ -16,7 +16,7 @@
 //	-mode tax-records     Publish exact-matched ATO facts into industry records.
 //	-mode emissions       Import CER NGER exact ABN-matched emissions records.
 //	-mode austender       Import AusTender exact ABN-matched contract records.
-//	-mode grants          Import GrantConnect (CC-BY 4.0) Commonwealth grant awards with exact ABN spine matching.
+//	-mode grants          Import GrantConnect (CC BY 3.0 AU) Commonwealth grant awards with exact ABN spine matching.
 //	-mode aec             Import AEC Transparency Register exact-matched returns.
 //	-mode lobbyists       Import lobbyist + FITS register exact-matched counts.
 //	-mode trade           Import ABS trade-in-goods industry-level records.

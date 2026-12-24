@@ -23,6 +23,13 @@ The gateway's full runbook (routes, cache TTLs, bypass rules, bindings, troubles
 - Cloudflare proxies the site to Vercel, which controls frontend caching. Preserve client IP forwarding and test rate limiting. Keep the trusted test exception disabled by default and require both a test marker and the secret header. Preserve managed WAF, application auth, permissions, subscriptions and backend limits. Keep secrets out of logs and tracked configuration. Protect Terraform state.
 - Use Cloudflare automatic analytics injection on proxied production hosts. Avoid duplicate beacons. The manual fallback requires an exact-host token and same-origin `/cdn-cgi/rum`. Use page views as the denominator for [route cost attribution](docs/observability/cost-attribution.md).
 
+## Feature flags & Flaggr rollouts
+
+- **Safe, explicit defaults on creation**: Every new Flaggr feature flag MUST be created with an explicit type (`boolean` for on/off gates), `enabled: false`, and `defaultValue: false` (or the safest conservative legacy/off value). Never create a flag enabled globally or with an unset/null `defaultValue`.
+- **Target `ben.ebsworth@gmail.com` first**: Before exposing any flagged change to general traffic, add an explicit user/email override or targeting rule for `ben.ebsworth@gmail.com` while keeping `defaultValue: false`. Verify the targeted flow end-to-end (including asset/chunk parity and smoke tests) and confirm with Ben before widening traffic.
+- **Gradual percentage rollouts**: After `ben.ebsworth@gmail.com` canary verification passes, ramp via percentage rollout rules (`10%` → `25%` → `50%` → `100%`) while monitoring Flaggr RUM/error telemetry and backend metrics at each stage — never jump straight from `0%` to `100%`.
+- **Fast kill-switch**: Edge/server flag caches must keep stale/TTL windows short (≤30s max-stale) so disabling a flag drains traffic immediately.
+
 ## Check the change
 
 Run `node --test services/edge-worker/*.test.mjs terraform/modules/cloudflare-edge/rate-limit-expression.test.mjs` for edge work. Run `task verify` before a commit and `task check` before a push. After a requested rollout verify the actual production revision and public and private responses separately.

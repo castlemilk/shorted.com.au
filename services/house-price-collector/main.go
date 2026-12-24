@@ -250,10 +250,9 @@ func run() (code int) {
 		// or refresh failure so launchd cannot report a silent success.
 		return runNSWVG(ctx, pool)
 	case "vg-vic":
-		// Same rationale as vg-nsw: land.vic.gov.au Cloudflare-challenges
-		// datacenter egress, so the scheduled Cloud Run run records a 403 and the
-		// VIC medians go stale. This mode runs the one source from a residential
-		// rig and propagates ingest/freshness/refresh failures as a non-zero exit.
+		// VIC VG medians via the native-TLS fetch (clears land.vic.gov.au's TLS
+		// challenge from cluster egress) or VIC_VPSR_FILE. Runs standalone with
+		// its own freshness + refresh gate and propagates failures non-zero.
 		return runVICVG(ctx, pool)
 	case "listings":
 		// Supplementary property-LISTING crawl — opt-in only, never part of the
@@ -776,9 +775,10 @@ func refreshWithViews(pool *pgxpool.Pool, refreshViews func(context.Context, *pg
 	return refErr
 }
 
-// scheduledOfficialJobs contains sources safe to run from the Cloud Run job.
-// NSW PSI is intentionally absent: its Cloudflare challenge only clears from the
-// residential rig, which invokes the dedicated -mode vg-nsw path below.
+// scheduledOfficialJobs contains sources run by the scheduled official job.
+// NSW PSI is intentionally absent: its challenge only clears from approved
+// residential egress (-mode vg-nsw). VIC runs via native TLS and is skipped by
+// isVICCurrent when the persisted period already matches the catalogue.
 func scheduledOfficialJobs() []officialJob {
 	return append(marketOfficialJobs(), officialJob{name: vicSource, fn: ingestVICSuburbMedians, checkCurrent: isVICCurrent})
 }
@@ -1046,11 +1046,9 @@ func runNSWVG(ctx context.Context, pool *pgxpool.Pool) int {
 	return runVGRig(ctx, pool, newNSWVGJob())
 }
 
-// runVICVG is the VIC counterpart. land.vic.gov.au is Cloudflare-challenged from
-// datacenter egress — the scheduled Cloud Run job has recorded
-// `fetch VIC xlsx: unexpected status: 403` and left prod frozen at 2024-12-31 —
-// so, like NSW, it needs a residential rig. Measured from one: listing page
-// 149ms, workbook 63ms, 8,739 suburb-year observations parsed in 275ms.
+// runVICVG runs VIC alone with the shared official job pipeline (isVICCurrent
+// skip, fetch via stealthhttp native or VIC_VPSR_FILE, regression guard,
+// upsert, freshness gate, MV refresh). Used by operator jobs and manual runs.
 func runVICVG(ctx context.Context, pool *pgxpool.Pool) int {
 	return runVGRig(ctx, pool, officialJob{name: vicSource, fn: ingestVICSuburbMedians, checkCurrent: isVICCurrent})
 }

@@ -90,3 +90,27 @@ test("all blog articles produce content and preserve ordinary opening prose", ()
     assert.doesNotMatch(markdown, /<RegisterEmail\b/, filename);
   }
 });
+
+test("extended editorial figures serialize cleanly into LLM markdown", () => {
+  const sample = `
+<GraphFlow title="Pipeline" rows='[{"nodes":[{"label":"ASIC CSV"},{"label":"Postgres"},{"label":"Edge Cache"}]}]' />
+
+<GraphSlope title="One-month shift" fromLabel="18 Nov" toLabel="18 Dec" items='[{"label":"WiseTech","from":10.69,"to":14.93}]' />
+
+<GraphWaterfall title="Score breakdown" items='[{"label":"Days to cover","value":35,"display":"+35.0","kind":"in"},{"label":"Total","value":99.9,"display":"99.9","kind":"end"}]' />
+
+<GraphCompare title="Access paths" columns='["Web","API"]' rows='[{"label":"Token","values":[false,true]}]' />
+
+<GraphTimeline title="Timetable" events='[{"date":"Day T","label":"Position held"}]' />
+
+<GraphKpi title="Crowded count" label="Stocks >= 10%" value="19" data="[16,18,19]" />
+`;
+  const markdown = mdxToCleanMarkdown(sample);
+  assert.ok(markdown.includes("- ASIC CSV → Postgres → Edge Cache"));
+  assert.ok(markdown.includes("- WiseTech: 10.69 (18 Nov) → 14.93 (18 Dec)"));
+  assert.ok(markdown.includes("- Days to cover: +35.0"));
+  assert.ok(markdown.includes("| Token | No | Yes |"));
+  assert.ok(markdown.includes("- **Day T:** Position held"));
+  assert.ok(markdown.includes("- 19 Stocks >= 10%"));
+  assert.doesNotMatch(markdown, /<Graph(?:Flow|Slope|Waterfall|Compare|Timeline|Kpi)\b/);
+});

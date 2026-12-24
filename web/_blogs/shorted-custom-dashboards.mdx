@@ -1,0 +1,139 @@
+---
+title: "Shorted Custom Dashboards: Build an ASX Short-Interest Workspace with Overlay Math"
+excerpt: "Shorted's custom dashboards combine 11 modular ASX widgets, 9 one-click starter templates, dashboard-wide $ticker and $period variables, and gap-safe overlay math powered by @paprika/chart-kit. How the workspace is structured, which transforms it runs, and what overlay math cannot tell you."
+standfirst: "Arrange Shorted's 11 ASX widgets on a persistent bento grid, switch tickers across every panel from one variable bar, and apply gap-safe overlay transforms to official ASIC short series."
+coverImage: "/assets/blog/shorted-custom-dashboards/cover-editorial-v1.webp"
+thumbnailImage: "/assets/blog/shorted-custom-dashboards/thumbnail-editorial-v1.webp"
+coverAlt: "A dark cast-iron compositor tray holds bevelled ivory and charcoal modular plates on a mineral-blue desk while a translucent burnt-amber acetate square slides into an open corner slot."
+date: "2026-12-24"
+category: product
+tags: ["dashboards", "analytics", "overlay math", "charts", "product"]
+author:
+  name: Ben Ebsworth
+  picture: "/assets/blog/authors/ben-ebsworth.jpg"
+ogImage:
+  url: "/assets/blog/shorted-custom-dashboards/cover-editorial-v1.webp"
+---
+
+# Shorted Custom Dashboards
+
+Most investors do not read short interest one stock at a time. A uranium or lithium move usually plays out across four or five listed peers simultaneously, while a sector-wide unwind shows up in an industry treemap days before it changes a single-stock headline.
+
+Shorted's custom dashboards at **[/dashboards](/dashboards)** put those views on one persistent, drag-and-drop canvas. Instead of opening six tabs across `/top`, `/treemap`, `/screener` and individual `/shorts/[code]` pages, you arrange the widgets you actually check, tie them to shared `$ticker`, `$sector` and `$period` variables, and save multiple workspaces for different parts of the market.
+
+You can preview the interactive overlays without signing in at **[/features](/features)** or clone a ready-made layout from **[/templates](/templates)** straight into `/dashboards`.
+
+<GraphStat
+  title="What ships in Shorted's dashboard workspace (December 2026)"
+  items='[
+    {"value":"11","label":"registered dashboard widgets","hint":"from Top Shorts and Industry Treemap to Correlation Matrix and Screener","accent":true},
+    {"value":"9","label":"one-click starter templates","hint":"clonable from /templates into /dashboards with public read data"},
+    {"value":"11","label":"gap-safe overlay math functions","hint":"SMA, EMA, Bollinger, Z-Score, RoC, Drawdown, Rolling Corr, Rebased, Percentile, Ratio, Spread"},
+    {"value":"T+4","label":"ASIC reporting lag preserved everywhere","hint":"every panel displays the underlying position date, never a synthetic live print"}
+  ]'
+/>
+
+## How the grid and variable bar work
+
+Every workspace on `/dashboards` is built on a responsive 12-column bento grid with edit mode, drag-and-drop resizing, auto-save and undo/redo history. Rather than forcing you to edit five widget dialogs every time you inspect a new stock, a single **Dashboard Variables Bar** sits at the top of the canvas with three bindings: `$ticker`, `$sector` and `$period`.
+
+When a widget's title or settings reference `$ticker` or `$period` — as in the **Single-Stock Deep Dive** template (`$ticker Price & Short Interest ($period)`) — changing `$ticker` from `PLS` to `LYC` or `WTC` updates the dual-axis chart, short-interest trajectory and comparison panels together.
+
+<GraphFlow
+  title="How a variable change propagates across a Shorted custom dashboard"
+  rows='[
+    {"nodes":[{"label":"ASIC T+4 & ASX Prices","tone":"muted"},{"label":"Variables Bar ($ticker, $sector, $period)","tone":"accent"},{"label":"11 Lazy-Loaded Widgets"},{"label":"@paprika/chart-kit/math Overlays"}]}
+  ]'
+/>
+
+<Steps title="From a starter template to a saved ASX research desk">
+
+1. Start from a public template or blank canvas
+
+   Open [/templates](/templates) to inspect nine pre-built desks covering broad market positioning, single-stock deep dives, sector crowding (lithium/uranium, Big 4 banks, discretionary retail, energy) and squeeze monitoring. Clicking **Use template** opens `/dashboards?template=<id>`.
+
+2. Add or rearrange widgets in edit mode
+
+   Toggle edit mode to pick from 11 registered widget types, resize panels across the 12-column grid, or adjust each panel's window (`1m`, `3m`, `6m`, `1y`, `2y`, `max`) and display mode. Changes support full undo and redo before and after saving.
+
+3. Bind shared variables across panels
+
+   Set `$ticker`, `$sector` or `$period` in the variables bar so linked charts and tables pivot in lockstep when you move from one company or sector to the next.
+
+4. Layer mathematical transforms onto the series
+
+   Switch a chart overlay from raw dual-axis price and ASIC short percentage to rolling averages, Z-scores, velocity in percentage points, drawdown, rebased peer indices or rolling price-versus-short correlation.
+
+</Steps>
+
+## The 11 widgets and 9 starter templates
+
+Each widget is lazy-loaded inside an isolated error boundary so a slow or empty panel never blocks the rest of the workspace.
+
+<GraphTable title="Registered widgets in Shorted's dashboard engine">
+
+| Widget | Category | What it shows |
+| --- | --- | --- |
+| Top Shorted Stocks | Overview | Ranked ASIC short-interest leaders over `1m` to `max` windows |
+| Industry Treemap | Analysis | Sector and industry short-position concentration (`CURRENT_CHANGE` or `PERCENTAGE_CHANGE`) |
+| Stock Chart | Charts | Dual-axis price and ASIC short-interest history with indicator overlays and `$ticker` binding |
+| Time Series Analysis | Analysis | Multi-stock comparison across crowded peers (for example `BOE`, `PLS`, `DRO`, `PDN`) |
+| Correlation Matrix | Analysis | Pairwise co-movement across a basket of ASX short-interest or return series |
+| Sector Performance | Overview | Cross-sector positioning summary for macro and rotation desks |
+| Screener | Analysis | Multi-filter ASX short-interest table embedded directly inside a workspace |
+| Portfolio Summary | Portfolio | Exposure check across holdings you track |
+| Watchlist | Portfolio | Saved short-interest watchlist tied to your account |
+| Market Watchlist | Overview | Quick-scan ticker table for active market sessions |
+| News Feed | News | Recent ASX announcements and aggregated market coverage alongside positioning |
+
+</GraphTable>
+
+Nine curated templates live at [/templates](/templates): **ASX Short Market Overview**, **Single-Stock Deep Dive**, **Lithium & Uranium Squeeze Desk**, **Big 4 Banks Short & Macro Desk**, **ASX Retail & RBA Sensitivity Desk**, **Uranium & Energy Crowding Monitor**, **Short-Squeeze & Days-to-Cover Desk**, **Small-Cap Dilution & Cash Runway Watch**, and **Macro & Sector Rotation Regime**. All nine use public read widgets so anonymous visitors can inspect the layout before signing in to save customisations.
+
+## Gap-safe overlay math (`@paprika/chart-kit/math`)
+
+Raw short-interest percentages answer "how much of the register is short?" They do not immediately show whether a 13% position is normal for that stock, how fast it built over the last five sessions, or whether short sellers are adding into a rising or falling share price.
+
+Shorted executes its chart math through `@paprika/chart-kit/math` (wrapped in `chart-overlay-math.ts`), which treats missing observations as `null` rather than zero so trading halts, public holidays and thin-data gaps never fabricate artificial spikes or smooth across absent days.
+
+<GraphTable title="Overlay transforms available across Shorted charts and /features">
+
+| Transform | Formula / Output | Research question it answers |
+| --- | --- | --- |
+| Simple & Exponential Moving Average | `sma(series, n)`, `ema(series, n)` | Separates multi-week accumulation from single-day ASIC print noise |
+| Bollinger Bands | `bollingerBands(series, n, k)` | Flags when short interest breaks above or below its recent `2σ` band |
+| Rolling Z-Score | `zScore(series, n)` | Standardises crowding across stocks with different baseline short levels |
+| Rate of Change (Velocity) | `rateOfChange(series, n, 'diff')` | Measures short builds and unwinds in percentage points over a fixed window |
+| Drawdown | `drawdown(price)` | Shows distance from peak close beside the timing of short entry or exit |
+| Rolling Correlation | `rollingCorrelation(price, shortPct, n)` | Checks whether shorts are leaning against rallies (positive) or pressing sell-offs (negative) |
+| Normalised Index (Rebased 100) | `normalizedIndex(price, 100)` | Compares percentage moves across peers with different share prices |
+| Percentile Rank, Ratio & Spread | `percentileRank`, `seriesRatio`, `seriesSpread` | Ranks a reading against its own history or compares two tickers directly |
+
+</GraphTable>
+
+On [/features](/features), you can toggle eight of these modes live (`Raw`, `SMA (8)`, `Bollinger (8, 2σ)`, `Z-Score (σ)`, `Velocity (5d pp)`, `Drawdown (%)`, `Rolling Corr`, and `Rebased (100)`) alongside five Paprika chart studio themes on cached market snapshots.
+
+<GraphSpark
+  title="Example input series: WiseTech Global (WTC) weekly ASIC short interest, 18 Sep to 18 Dec 2026 (%)"
+  corner="ASIC T+4 · 15 readings"
+  data="[10.01, 10.56, 11.05, 11.03, 10.78, 10.95, 10.88, 10.40, 10.53, 10.51, 10.63, 10.93, 15.20, 14.97, 14.93]"
+  caption="Eleven flat weeks between 10.01% and 11.05% followed by a +4.27pp step to 15.20% on 11 December — the exact regime shift that Bollinger (2σ), Z-Score and Velocity (pp) overlays isolate immediately."
+/>
+
+## What dashboards and overlay math cannot tell you
+
+<Callout type="warning" title="Transforms summarise history — they do not remove ASIC's T+4 lag">
+
+Every short-interest series on Shorted comes from ASIC's daily aggregate short-position report, published four trading days after the position date (T+4). Applying a Z-score, Bollinger band or velocity transform makes historical regimes easier to compare, but it never turns a T+4 aggregate disclosure into a real-time order-flow signal or a trade recommendation.
+
+</Callout>
+
+Three limits apply across every dashboard:
+
+- **Aggregate positions only.** ASIC reports net short shares per security, never individual holders, borrow costs or whether a short hedges a convertible bond or merger arbitrage leg.
+- **Share-count changes move ratios.** A falling percentage on a chart can reflect share issuance rather than short covering. Always pair a chart panel with shares short and shares on issue on the stock's detail page (see [why short interest falls without covering](/blog/why-short-interest-falls-without-covering)).
+- **Missing data stays null.** Where a stock has no published price or short reading on a date, Shorted breaks the plotted segment rather than interpolating a zero.
+
+To try the interactive overlay math first, visit **[/features](/features)**. To clone a starter layout into your own workspace, start at **[/templates](/templates)** or open **[/dashboards](/dashboards)**.
+
+*General information only, not financial advice.*

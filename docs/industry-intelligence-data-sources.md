@@ -35,7 +35,7 @@ out of the user-facing UI until imported, reconciled, reviewed, and dated.
 | Source | Collector key | Current state |
 | --- | --- | --- |
 | ABS Input-Output Tables | `abs-input-output-tables` | Official XLSX downloads are discoverable. Needs industry mapping and metric design before publication. |
-| GrantConnect grants awarded | `grantconnect-awards` | Official reports URL is identified, but current unauthenticated automated access returned HTTP 403 from CloudFront. Do not bypass. |
+| GrantConnect grants awarded | `grantconnect-awards` | Public anonymous **Grant Award Published** report export on `grants.gov.au` (`/reports/gapublishedform` → `GaPublishedDownload` `.xlsx` via cookie-jar form session), monthly windows split above 45k rows, exact ABN spine only. Licensed CC BY 3.0 AU per the site footer (older metadata said CC-BY 4.0). Weekly `influence-grantconnect-grants` CronJob runs on Omega-HA. Manual overrides: `GRANTCONNECT_XLSX_PATH`, `GRANTCONNECT_CSV_PATH`, `GRANTCONNECT_CSV_URL`, `GRANTCONNECT_DATE_START`/`GRANTCONNECT_DATE_END`. |
 
 ## Collector Modes
 
