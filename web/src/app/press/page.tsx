@@ -10,7 +10,7 @@ import { getShortStatistics } from "~/app/actions/getShortStatistics";
 import { BreadcrumbStructuredData } from "~/@/components/seo/breadcrumbs";
 import { EnhancedOrganizationSchema } from "~/@/components/seo/enhanced-structured-data";
 import { CopyButton } from "~/@/components/docs/copy-button";
-import { PressEmbedBuilder } from "./embed-builder";
+import { PressEmbedBuilderLazy } from "./embed-builder-lazy";
 
 /**
  * Press & media kit.
@@ -239,7 +239,7 @@ export default async function PressPage() {
           after ASIC&apos;s T+4 release — no maintenance once published — and
           includes a ready-made attribution link.
         </p>
-        <PressEmbedBuilder />
+        <PressEmbedBuilderLazy />
         <ul className="mt-4 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
           {[
             { href: "/top", label: "Most shorted ASX stocks (table)" },
