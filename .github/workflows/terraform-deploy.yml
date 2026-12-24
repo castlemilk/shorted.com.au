@@ -2075,6 +2075,119 @@ jobs:
           echo "### Backend Services" >> $GITHUB_STEP_SUMMARY
           echo "- **Shorts API**: ${{ steps.resolve-urls.outputs.shorts_url }}" >> $GITHUB_STEP_SUMMARY
 
+  # Parallel DeepHost (Omega-HA) container deploy keeping primary origin on the
+  # exact same commit SHA as the Vercel hot standby. Skips cleanly when DeepHost
+  # CI secrets are not yet configured so main deployments are never blocked.
+  deploy-deephost-prod:
+    needs: [determine-environment, terraform-apply, run-tests]
+    runs-on: [self-hosted, cuttlefish, linux]
+    timeout-minutes: 30
+    concurrency:
+      group: deephost-prod-promote
+      cancel-in-progress: false
+    if: |
+      github.event_name != 'pull_request' &&
+      needs.determine-environment.result == 'success' &&
+      needs.determine-environment.outputs.environment == 'prod' &&
+      needs.terraform-apply.result == 'success' &&
+      needs.run-tests.result == 'success' &&
+      needs.determine-environment.outputs.commit-sha != '' &&
+      needs.run-tests.outputs.services-tested-sha == needs.determine-environment.outputs.commit-sha &&
+      github.event.inputs.plan_only != 'true'
+    environment: prod
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Check DeepHost deploy credentials
+        id: creds
+        env:
+          DEEPHOST_API_TOKEN: ${{ secrets.DEEPHOST_API_TOKEN }}
+          DEEPHOST_REGISTRY_PASSWORD: ${{ secrets.DEEPHOST_REGISTRY_PASSWORD }}
+        run: |
+          if [ -z "${DEEPHOST_API_TOKEN}" ] || [ -z "${DEEPHOST_REGISTRY_PASSWORD}" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "ℹ️ Skipping DeepHost web deploy: set DEEPHOST_API_TOKEN and DEEPHOST_REGISTRY_PASSWORD secrets to enable automated dual-deploy."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Decide whether web inputs changed
+        id: web-check
+        if: steps.creds.outputs.configured == 'true'
+        env:
+          RELEASE_EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$RELEASE_EVENT" = "workflow_dispatch" ] || [ "$RELEASE_EVENT" = "release" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          LIVE_SHA="$(curl -sf --max-time 10 https://gamma-systems-pty-ltd-shorted-web.apps.deephost.benebsworth.com/api/version | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(d.gitCommitFull || "");' 2>/dev/null || true)"
+          if [ -z "$LIVE_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --quiet "${LIVE_SHA}..${GITHUB_SHA}" -- web content docs proto api scripts 2>/dev/null; then
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "ℹ️ DeepHost shorted-web already serves identical web inputs (${LIVE_SHA:0:9}); skipping rebuild."
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and push shorted-web linux/amd64 image to DeepHost registry
+        if: steps.creds.outputs.configured == 'true' && steps.web-check.outputs.deploy == 'true'
+        env:
+          DEEPHOST_REGISTRY_USER: ${{ secrets.DEEPHOST_REGISTRY_USER || 'gamma-systems-pty-ltd' }}
+          DEEPHOST_REGISTRY_PASSWORD: ${{ secrets.DEEPHOST_REGISTRY_PASSWORD }}
+          SHORTED_RELEASE_SHA: ${{ github.sha }}
+          NEXT_PUBLIC_ALGOLIA_APP_ID: ${{ secrets.ALGOLIA_APP_ID }}
+          NEXT_PUBLIC_ALGOLIA_SEARCH_KEY: ${{ secrets.ALGOLIA_SEARCH_KEY }}
+          NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY_PROD }}
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN_PROD }}
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_PROJECT_ID_PROD }}
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET_PROD }}
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID_PROD }}
+          NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID_PROD }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA:0:9}"
+          IMAGE_REPO="registry.apps.deephost.benebsworth.com/gamma-systems-pty-ltd/shorted-web"
+          printf '%s' "$DEEPHOST_REGISTRY_PASSWORD" | docker login registry.apps.deephost.benebsworth.com -u "$DEEPHOST_REGISTRY_USER" --password-stdin
+          docker build \
+            --platform linux/amd64 \
+            -f web/Dockerfile \
+            -t "${IMAGE_REPO}:${SHORT_SHA}" \
+            -t "${IMAGE_REPO}:latest" \
+            --build-arg "SHORTED_RELEASE_SHA=${SHORTED_RELEASE_SHA}" \
+            --build-arg "NEXT_PUBLIC_API_URL=https://api.shorted.com.au" \
+            --build-arg "NEXT_PUBLIC_SITE_URL=https://shorted.com.au" \
+            --build-arg "NEXT_PUBLIC_SHORTS_SERVICE_ENDPOINT=https://api.shorted.com.au" \
+            --build-arg "NEXT_PUBLIC_MARKET_DATA_API_URL=https://api.shorted.com.au" \
+            --build-arg "NEXT_PUBLIC_ALGOLIA_APP_ID=${NEXT_PUBLIC_ALGOLIA_APP_ID}" \
+            --build-arg "NEXT_PUBLIC_ALGOLIA_SEARCH_KEY=${NEXT_PUBLIC_ALGOLIA_SEARCH_KEY}" \
+            --build-arg "NEXT_PUBLIC_FIREBASE_API_KEY=${NEXT_PUBLIC_FIREBASE_API_KEY}" \
+            --build-arg "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN}" \
+            --build-arg "NEXT_PUBLIC_FIREBASE_PROJECT_ID=${NEXT_PUBLIC_FIREBASE_PROJECT_ID}" \
+            --build-arg "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=${NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET}" \
+            --build-arg "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=${NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID}" \
+            --build-arg "NEXT_PUBLIC_FIREBASE_APP_ID=${NEXT_PUBLIC_FIREBASE_APP_ID}" \
+            .
+          docker push "${IMAGE_REPO}:${SHORT_SHA}"
+          docker push "${IMAGE_REPO}:latest"
+
+      - name: Deploy release to DeepHost and verify /api/version
+        if: steps.creds.outputs.configured == 'true' && steps.web-check.outputs.deploy == 'true'
+        env:
+          DEEPHOST_CP: ${{ vars.DEEPHOST_CP || 'http://deephost-controlplane.deephost.svc.cluster.local:8080' }}
+          DEEPHOST_API_TOKEN: ${{ secrets.DEEPHOST_API_TOKEN }}
+          SHORTED_RELEASE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          export DEEPHOST_IMAGE="registry.apps.deephost.benebsworth.com/gamma-systems-pty-ltd/shorted-web:${GITHUB_SHA:0:9}"
+          node scripts/deephost-deploy-web.mjs
+          node scripts/smoke-deephost-web.mjs
+
   # The contract and golden gate. It runs on PRs AND on pushes to main, and
   # terraform-apply lists it in `needs`, so a red contract stops the deploy.
   # It does not re-run the collector package: unit-tests (go-quality.yml) runs

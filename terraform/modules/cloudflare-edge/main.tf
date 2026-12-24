@@ -580,6 +580,11 @@ resource "cloudflare_workers_script" "auth_session" {
   main_module        = "auth-session.js"
   compatibility_date = "2026-01-15"
   content            = file("${path.module}/../../../services/edge-worker/auth-session.js")
+  bindings = var.flaggr_api_key != "" ? [{
+    type = "secret_text"
+    name = "FLAGGR_API_KEY"
+    text = var.flaggr_api_key
+  }] : []
 }
 
 resource "cloudflare_workers_route" "auth_session" {

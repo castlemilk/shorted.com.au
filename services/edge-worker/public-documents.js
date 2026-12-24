@@ -86,9 +86,87 @@ const maxEdgeTtl = 21600;
 const publishedVercelCache = new Set(["HIT", "REVALIDATED", "PRERENDER", "MISS"]);
 const publicOrSMaxAgeRe = /(?:^|,)\s*(?:public|s-maxage=[1-9]\d*)\b/i;
 const deephostFailoverStatuses = new Set([500, 502, 503, 504, 521, 522, 523, 524, 530]);
+const flaggrTargetCookieRe = /(?:^|;\s*)shorted_flaggr_target=([^;]+)/;
+const canaryCookieRe = /(?:^|;\s*)shorted_web_canary=([^;]+)/i;
 const flaggrSnapCache = new Map();
 
-async function isDeepHostPrimaryEnabled(env, ctx) {
+function decodeB64Url(str) {
+  const b64 = str.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+  const bin = atob(padded);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+async function verifyTargetCookie(cookieHeader, secret, nowSec) {
+  if (!cookieHeader || !secret || typeof crypto === "undefined" || !crypto.subtle) return null;
+  const m = flaggrTargetCookieRe.exec(cookieHeader);
+  if (!m) return null;
+  const parts = m[1].trim().split(".");
+  if (parts.length !== 3 || parts[0] !== "v1") return null;
+  try {
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+    const ok = await crypto.subtle.verify("HMAC", key, decodeB64Url(parts[2]), enc.encode(`${parts[0]}.${parts[1]}`));
+    if (!ok) return null;
+    const p = JSON.parse(new TextDecoder().decode(decodeB64Url(parts[1])));
+    if (!p || typeof p.exp !== "number" || p.exp < nowSec) return null;
+    return {
+      email: typeof p.e === "string" ? p.e.trim().toLowerCase() : "",
+      userId: typeof p.u === "string" ? p.u.trim() : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function evaluateFlagForRequest(flag, identity) {
+  if (!flag || typeof flag !== "object") return false;
+  const def = flag.defaultValue === true;
+  if (flag.enabled === false) return def;
+  const ids = new Set();
+  for (const v of [identity.canaryTarget, identity.email, identity.userId]) {
+    if (typeof v === "string" && v.length > 0) {
+      ids.add(v);
+      ids.add(v.toLowerCase());
+    }
+  }
+  if (Array.isArray(flag.overrides) && ids.size > 0) {
+    const sorted = flag.overrides.slice().sort((a, b) => (Number(b?.priority) || 0) - (Number(a?.priority) || 0));
+    for (const ov of sorted) {
+      if (!ov || !Array.isArray(ov.identifiers)) continue;
+      if (ov.identifiers.some((id) => ids.has(String(id)) || ids.has(String(id).toLowerCase()))) {
+        if (typeof ov.value === "boolean") return ov.value;
+      }
+    }
+  }
+  if (Array.isArray(flag.targeting)) {
+    for (const rule of flag.targeting) {
+      if (!rule || typeof rule !== "object") continue;
+      const conds = Array.isArray(rule.conditions) ? rule.conditions : [];
+      if (conds.length > 0) {
+        const op = rule.conditionOperator === "or" ? "or" : "and";
+        const check = (c) => {
+          const val = identity[String(c?.attribute || "")];
+          if (!val) return false;
+          const actual = c.attribute === "email" ? String(val).toLowerCase() : String(val);
+          const target = c.attribute === "email" ? String(c.value ?? "").toLowerCase() : String(c.value ?? "");
+          const cop = String(c.operator || "equals").toLowerCase();
+          if (cop === "equals" || cop === "eq") return actual === target;
+          if (cop === "in" && Array.isArray(c.value)) return c.value.map((x) => (c.attribute === "email" ? String(x).toLowerCase() : String(x))).includes(actual);
+          return false;
+        };
+        const matched = op === "or" ? conds.some(check) : conds.every(check);
+        if (!matched) continue;
+        if (typeof rule.value === "boolean") return rule.value;
+      }
+    }
+  }
+  return def;
+}
+
+async function isDeepHostPrimaryEnabled(env, request, ctx) {
   const origin = typeof env?.DEEPHOST_WEB_ORIGIN === "string" ? env.DEEPHOST_WEB_ORIGIN.trim().replace(/\/+$/, "") : "";
   if (!origin) return "";
   if (!env?.FLAGGR_API_KEY || !env?.FLAGGR_SERVICE_ID) {
@@ -101,7 +179,7 @@ async function isDeepHostPrimaryEnabled(env, ctx) {
   const snapKey = `${apiUrl}|${serviceId}|${environment}`;
   const now = Date.now();
   let entry = flaggrSnapCache.get(snapKey);
-  if (!entry || (now - entry.fetchedAt) >= 30_000) {
+  if (!entry || (now - entry.fetchedAt) >= 10_000) {
     const popCache = typeof caches !== "undefined" && caches?.default ? caches.default : null;
     const popUrl = `https://flaggr-web-snapshot.internal/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`;
     if (!entry && popCache) {
@@ -116,7 +194,7 @@ async function isDeepHostPrimaryEnabled(env, ctx) {
         }
       } catch {}
     }
-    if (!entry || (now - entry.fetchedAt) >= 30_000) {
+    if (!entry || (now - entry.fetchedAt) >= 10_000) {
       const refresh = async () => {
         try {
           const r = await fetch(`${apiUrl}/api/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`, {
@@ -134,14 +212,14 @@ async function isDeepHostPrimaryEnabled(env, ctx) {
           const fresh = { flags: byKey, fetchedAt: Date.now() };
           flaggrSnapCache.set(snapKey, fresh);
           if (popCache) {
-            popCache.put(popUrl, new Response(JSON.stringify(fresh), { headers: { "content-type": "application/json", "cache-control": "public, max-age=300" } })).catch(() => {});
+            popCache.put(popUrl, new Response(JSON.stringify(fresh), { headers: { "content-type": "application/json", "cache-control": "public, max-age=30" } })).catch(() => {});
           }
           return fresh;
         } catch {
           return null;
         }
       };
-      if (entry && (now - entry.fetchedAt) < 300_000 && ctx?.waitUntil) {
+      if (entry && (now - entry.fetchedAt) < 30_000 && ctx?.waitUntil) {
         ctx.waitUntil(refresh());
       } else {
         const loaded = await refresh();
@@ -151,11 +229,21 @@ async function isDeepHostPrimaryEnabled(env, ctx) {
   }
   const flag = entry?.flags?.[flagKey];
   if (!flag || flag.enabled === false) return "";
-  return flag.defaultValue === true ? origin : "";
+  const cookieHeader = request?.headers?.get("cookie") || "";
+  const canaryHeader = request?.headers?.get("x-shorted-canary-target")?.trim() || "";
+  const canaryMatch = canaryCookieRe.exec(cookieHeader);
+  const canaryTarget = canaryHeader || (canaryMatch ? decodeURIComponent(canaryMatch[1]).trim() : "");
+  const verified = await verifyTargetCookie(cookieHeader, env.FLAGGR_API_KEY.trim(), Math.floor(now / 1000));
+  const identity = {
+    canaryTarget,
+    email: verified?.email || "",
+    userId: verified?.userId || "",
+  };
+  return evaluateFlagForRequest(flag, identity) ? origin : "";
 }
 
 async function fetchOriginWithDeepHostFallback(request, env, ctx) {
-  const deephostOrigin = await isDeepHostPrimaryEnabled(env, ctx);
+  const deephostOrigin = await isDeepHostPrimaryEnabled(env, request, ctx);
   if (!deephostOrigin) return fetch(request);
   const reqUrl = new URL(request.url);
   const targetUrl = `${deephostOrigin}${reqUrl.pathname}${reqUrl.search}`;

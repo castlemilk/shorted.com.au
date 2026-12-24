@@ -36,7 +36,7 @@ async function resolveImageDeepHostOrigin(env, ctx) {
   const snapKey = `${apiUrl}|${serviceId}|${environment}`;
   const now = Date.now();
   let entry = flaggrImgSnapCache.get(snapKey);
-  if (!entry || (now - entry.fetchedAt) >= 30_000) {
+  if (!entry || (now - entry.fetchedAt) >= 10_000) {
     const popCache = typeof caches !== "undefined" && caches?.default ? caches.default : null;
     const popUrl = `https://flaggr-web-snapshot.internal/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`;
     if (!entry && popCache) {
@@ -51,7 +51,7 @@ async function resolveImageDeepHostOrigin(env, ctx) {
         }
       } catch {}
     }
-    if (!entry || (now - entry.fetchedAt) >= 30_000) {
+    if (!entry || (now - entry.fetchedAt) >= 10_000) {
       const refresh = async () => {
         try {
           const r = await fetch(`${apiUrl}/api/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`, {
@@ -69,14 +69,14 @@ async function resolveImageDeepHostOrigin(env, ctx) {
           const fresh = { flags: byKey, fetchedAt: Date.now() };
           flaggrImgSnapCache.set(snapKey, fresh);
           if (popCache) {
-            popCache.put(popUrl, new Response(JSON.stringify(fresh), { headers: { "content-type": "application/json", "cache-control": "public, max-age=300" } })).catch(() => {});
+            popCache.put(popUrl, new Response(JSON.stringify(fresh), { headers: { "content-type": "application/json", "cache-control": "public, max-age=30" } })).catch(() => {});
           }
           return fresh;
         } catch {
           return null;
         }
       };
-      if (entry && (now - entry.fetchedAt) < 300_000 && ctx?.waitUntil) {
+      if (entry && (now - entry.fetchedAt) < 30_000 && ctx?.waitUntil) {
         ctx.waitUntil(refresh());
       } else {
         const loaded = await refresh();
