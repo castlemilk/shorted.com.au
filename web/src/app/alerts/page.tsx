@@ -1,8 +1,7 @@
 import { type Metadata } from "next";
 import { siteConfig } from "~/@/config/site";
-import { industryLabel } from "~/@/lib/industry-placeholder";
-import { getIndustryData } from "~/app/actions/industry/getIndustryData";
 import { AlertsContent } from "./alerts-content";
+import { loadIndustryNames } from "./industry-names";
 
 // Industry names change at most daily; query-string prefills (?industry=,
 // ?stock=, ?threshold=, etc.) are read in the client inside AlertsContent so
@@ -23,25 +22,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
   alternates: { canonical: `${siteConfig.url}/alerts` },
 };
-
-/**
- * Industry names for the builder's datalist. The feed is cached, and a failed
- * read leaves the list empty rather than failing the page: the server checks
- * the industry on save either way.
- */
-async function loadIndustryNames(): Promise<string[]> {
-  try {
-    const industries = await getIndustryData();
-    const names = new Set<string>();
-    for (const industry of industries) {
-      const name = industryLabel(industry.name);
-      if (name) names.add(name);
-    }
-    return [...names].sort((a, b) => a.localeCompare(b));
-  } catch {
-    return [];
-  }
-}
 
 export default async function AlertsPage() {
   const industryNames = await loadIndustryNames();

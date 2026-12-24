@@ -1,5 +1,4 @@
 import { type Metadata } from "next";
-import { industryLabel } from "~/@/lib/industry-placeholder";
 import { pageTitle } from "~/@/lib/typography";
 import Link from "next/link";
 import { siteConfig } from "~/@/config/site";
@@ -7,9 +6,9 @@ import {
   Breadcrumbs,
   BreadcrumbStructuredData,
 } from "~/@/components/seo/breadcrumbs";
-import { getTopShortsData } from "~/app/actions/getTopShorts";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { buildFeaturedPairs, pairCollection } from "./featured-pairs";
 
 export const metadata: Metadata = {
   title: "ASX Stock Short Interest Comparisons",
@@ -43,62 +42,6 @@ export const metadata: Metadata = {
 
 export const revalidate = 86400;
 
-/**
- * Generate the featured pair list deterministically from the top-shorted
- * stocks. We intersect the top-20 by short interest % and pick pairs
- * from the same industry where possible, then pad with cross-industry
- * pairs from the same top-20. This produces a stable, non-thin set of
- * comparison links for crawlers.
- */
-async function buildFeaturedPairs(): Promise<
-  Array<{ slug: string; a: string; b: string; industry: string }>
-> {
-  try {
-    const data = await getTopShortsData("1m", 30, 0);
-    const top = (data?.timeSeries ?? [])
-      .map((ts) => ({
-        code: ts.productCode,
-        industry: industryLabel((ts as { industry?: string }).industry),
-      }))
-      .filter((s) => !!s.code);
-
-    const pairs: Array<{ slug: string; a: string; b: string; industry: string }> =
-      [];
-    const seen = new Set<string>();
-
-    // Same-industry pairs first (naturally comparable).
-    for (let i = 0; i < top.length; i++) {
-      for (let j = i + 1; j < top.length; j++) {
-        const a = top[i]!;
-        const b = top[j]!;
-        if (!a.industry || a.industry !== b.industry) continue;
-        const [lo, hi] = a.code < b.code ? [a.code, b.code] : [b.code, a.code];
-        const slug = `${lo}-vs-${hi}`;
-        if (seen.has(slug)) continue;
-        seen.add(slug);
-        pairs.push({ slug, a: lo, b: hi, industry: a.industry });
-        if (pairs.length >= 30) return pairs;
-      }
-    }
-
-    // Pad with cross-industry pairs from top of list.
-    for (let i = 0; i < top.length && pairs.length < 30; i++) {
-      for (let j = i + 1; j < top.length && pairs.length < 30; j++) {
-        const a = top[i]!;
-        const b = top[j]!;
-        const [lo, hi] = a.code < b.code ? [a.code, b.code] : [b.code, a.code];
-        const slug = `${lo}-vs-${hi}`;
-        if (seen.has(slug)) continue;
-        seen.add(slug);
-        pairs.push({ slug, a: lo, b: hi, industry: "" });
-      }
-    }
-    return pairs;
-  } catch {
-    return [];
-  }
-}
-
 export default async function CompareIndexPage() {
   const pairs = await buildFeaturedPairs();
   // A failed/cold fetch must not bake the "pairs are being built" shell into
@@ -111,29 +54,7 @@ export default async function CompareIndexPage() {
     <main className="min-h-screen">
       {(pairs.length === 0) && <span hidden data-isr-shell="empty" />}
       <BreadcrumbStructuredData items={breadcrumbItems} />
-      <JsonLd data={{
-        "@context": "https://schema.org",
-        "@type": "CollectionPage",
-        name: "ASX Stock Short Interest Comparisons",
-        url: `${siteConfig.url}/compare`,
-        description:
-          "Side-by-side short interest comparisons for ASX-listed stocks, built from ASIC short position reports.",
-        isPartOf: {
-          "@type": "WebSite",
-          name: siteConfig.name,
-          url: siteConfig.url,
-        },
-        mainEntity: {
-          "@type": "ItemList",
-          numberOfItems: pairs.length,
-          itemListElement: pairs.slice(0, 30).map((p, i) => ({
-            "@type": "ListItem",
-            position: i + 1,
-            url: `${siteConfig.url}/compare/${p.slug}`,
-            name: `${p.a} vs ${p.b}`,
-          })),
-        },
-      }} />
+      <JsonLd data={pairCollection(pairs)} />
 
       <div className="container mx-auto max-w-4xl px-4 py-8">
         <div className="mb-4">

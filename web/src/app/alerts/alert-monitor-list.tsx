@@ -1,9 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 
 import {
@@ -20,22 +18,13 @@ import {
 import { Badge } from "~/@/components/ui/badge";
 import { Button } from "~/@/components/ui/button";
 import {
-  deleteAlertMonitor,
-  listAlertMonitors,
-  setAlertMonitorStatus,
-} from "~/app/actions/alerts";
-import {
-  ALERT_EVENTS_QUERY_KEY,
-  ALERT_MONITORS_QUERY_KEY,
   buildMonitorSummary,
   formatReportDate,
   lastTriggeredCopy,
   type AlertMonitorView,
   skippedDeliveryNotice,
 } from "./alert-model";
-
-const ACTION_FAILED = "Could not update the monitor. Try again shortly.";
-const DELETE_FAILED = "Could not delete the monitor. Try again shortly.";
+import { useAlertMonitors } from "./use-alert-lists";
 
 // Loaded client-only, so the verification prompt and its code are fetched only for
 // an unverified account, not on every visit to /alerts.
@@ -89,41 +78,8 @@ export function AlertDeliveryNote() {
  * Premium, and the server says so).
  */
 export function AlertMonitorList() {
-  const { data: session, status } = useSession();
-  const signedIn = status === "authenticated" && !!session?.user;
-  const verified = session?.user?.emailVerified === true;
-  const queryClient = useQueryClient();
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  const query = useQuery({
-    queryKey: ALERT_MONITORS_QUERY_KEY,
-    queryFn: () => listAlertMonitors(),
-    enabled: signedIn,
-  });
-
-  function refreshAfterChange() {
-    void queryClient.invalidateQueries({ queryKey: ALERT_MONITORS_QUERY_KEY });
-    void queryClient.invalidateQueries({ queryKey: ALERT_EVENTS_QUERY_KEY });
-  }
-
-  const statusMutation = useMutation({
-    mutationFn: ({ id, next }: { id: string; next: "active" | "paused" }) =>
-      setAlertMonitorStatus(id, next),
-    onSuccess: (result) => {
-      setActionError(result.ok ? null : result.error);
-    },
-    onError: () => setActionError(ACTION_FAILED),
-    onSettled: refreshAfterChange,
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteAlertMonitor(id),
-    onSuccess: (result) => {
-      setActionError(result.ok ? null : result.error);
-    },
-    onError: () => setActionError(DELETE_FAILED),
-    onSettled: refreshAfterChange,
-  });
+  const { status, signedIn, verified, query, actionError, busyId, statusMutation, deleteMutation } =
+    useAlertMonitors();
 
   if (status === "loading") {
     return (
@@ -168,12 +124,6 @@ export function AlertMonitorList() {
       </div>
     );
   }
-
-  const busyId = statusMutation.isPending
-    ? statusMutation.variables?.id
-    : deleteMutation.isPending
-      ? deleteMutation.variables
-      : undefined;
 
   return (
     <div className="space-y-4">

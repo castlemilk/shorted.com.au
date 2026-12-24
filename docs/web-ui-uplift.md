@@ -39,8 +39,8 @@ Nobody but the owner of the accounts can do this; no key is in this repository.
    `true`. It applies while they are signed in.
 4. **For everyone**: add a targeting rule with no conditions, value `true`.
 
-A change reaches the site within about 30 seconds of the next visit. If Flaggr stops answering,
-the last answer holds for five minutes and then the flag reads as off.
+A change reaches every visitor within 30 seconds. If Flaggr stops answering, the last answer holds
+for 30 seconds and then the flag reads as off.
 
 Do not use a percentage rollout to test on visitors. Signed-out visitors have no identity, so a
 share of users leaves all of them out.

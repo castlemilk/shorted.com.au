@@ -1,14 +1,10 @@
 "use client";
 import { pageTitle, lede } from "~/@/lib/typography";
 
-import { useState, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useSession } from "next-auth/react";
 import { Card } from "~/@/components/ui/card";
 import { Button } from "~/@/components/ui/button";
-import { Input } from "~/@/components/ui/input";
-import { Label } from "~/@/components/ui/label";
 import { Badge } from "~/@/components/ui/badge";
 import { Skeleton } from "~/@/components/ui/skeleton";
 import {
@@ -19,13 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/@/components/ui/table";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "~/@/components/ui/dialog";
+import { Dialog, DialogTrigger } from "~/@/components/ui/dialog";
 import { ScrollArea } from "~/@/components/ui/scroll-area";
 import {
   Plus,
@@ -34,10 +24,11 @@ import {
   DollarSign,
   Target,
   ChartColumn,
-  LoaderCircle,
   Bell,
 } from "lucide-react";
-import type { HoldingShortExposure } from "./portfolio-short-brief";
+import { type PortfolioHolding } from "~/@/lib/portfolio-service";
+import { AddStockDialogContent } from "./add-stock-dialog";
+import { usePortfolio } from "./use-portfolio";
 
 const PortfolioShortBriefCard = dynamic(
   () =>
@@ -46,309 +37,28 @@ const PortfolioShortBriefCard = dynamic(
     ),
   { ssr: false, loading: () => null },
 );
-import { StockAutocomplete } from "~/@/components/ui/stock-autocomplete";
-import {
-  getMultipleStockQuotes,
-  type StockQuote,
-} from "~/@/lib/stock-data-service";
-import {
-  portfolioService,
-  type PortfolioHolding,
-} from "~/@/lib/portfolio-service";
-import { useToast } from "~/@/hooks/use-toast";
-
-interface PortfolioData {
-  holdings: PortfolioHolding[];
-  totalValue: number;
-  totalCost: number;
-  totalGainLoss: number;
-  totalGainLossPercent: number;
-  topPerformer: { symbol: string; gainLoss: number; percent: number } | null;
-  worstPerformer: { symbol: string; gainLoss: number; percent: number } | null;
-}
 
 interface PortfolioClientProps {
   initialHoldings: PortfolioHolding[];
 }
 
-interface ShortSnapshot {
-  shortPct: number | null;
-  change30dPp: number | null;
-  asOfDate: string | null;
-}
-
-async function fetchShortSnapshot(symbol: string): Promise<ShortSnapshot> {
-  try {
-    const res = await fetch(
-      "/shorts.v1alpha1.ShortedStocksService/GetStockData",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Connect-Protocol-Version": "1",
-        },
-        body: JSON.stringify({ productCode: symbol.toUpperCase(), period: "1m" }),
-      },
-    );
-    if (!res.ok) return { shortPct: null, change30dPp: null, asOfDate: null };
-    const data = (await res.json()) as {
-      points?: Array<{ shortPosition?: number; timestamp?: string }>;
-    };
-    const pts = (data.points ?? []).filter(
-      (p) => typeof p.shortPosition === "number" && Number.isFinite(p.shortPosition),
-    );
-    if (pts.length === 0) {
-      return { shortPct: null, change30dPp: null, asOfDate: null };
-    }
-    const latest = pts[pts.length - 1]!;
-    const first = pts[0]!;
-    const latestPct = latest.shortPosition ?? null;
-    const firstPct = first.shortPosition ?? null;
-    const change30dPp =
-      latestPct !== null && firstPct !== null && pts.length > 1
-        ? latestPct - firstPct
-        : null;
-    const asOfDate =
-      typeof latest.timestamp === "string" ? latest.timestamp.slice(0, 10) : null;
-    return { shortPct: latestPct, change30dPp, asOfDate };
-  } catch {
-    return { shortPct: null, change30dPp: null, asOfDate: null };
-  }
-}
-
 export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
-  const { data: session } = useSession();
-  const { toast } = useToast();
-  const [holdings, setHoldings] = useState<PortfolioHolding[]>(initialHoldings);
-  const [quotes, setQuotes] = useState<Map<string, StockQuote>>(new Map());
-  const [shortSnapshots, setShortSnapshots] = useState<Map<string, ShortSnapshot>>(
-    new Map(),
-  );
-  const [loadingShorts, setLoadingShorts] = useState(false);
-  const [portfolioData, setPortfolioData] = useState<PortfolioData | null>(
-    null,
-  );
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [addDialogOpen, setAddDialogOpen] = useState(false);
-  const [newHolding, setNewHolding] = useState({
-    symbol: "",
-    shares: "",
-    averagePrice: "",
-  });
-
-  // Fetch stock quotes and calculate portfolio data
-  useEffect(() => {
-    const fetchPortfolioData = async () => {
-      if (holdings.length === 0) {
-        setLoading(false);
-        return;
-      }
-
-      setLoading(true);
-
-      try {
-        const symbols = holdings.map((h) => h.symbol);
-        const stockQuotes = await getMultipleStockQuotes(symbols);
-        setQuotes(stockQuotes);
-
-        let totalValue = 0;
-        let totalCost = 0;
-        let topPerformer: {
-          symbol: string;
-          gainLoss: number;
-          percent: number;
-        } | null = null;
-        let worstPerformer: {
-          symbol: string;
-          gainLoss: number;
-          percent: number;
-        } | null = null;
-
-        holdings.forEach((holding) => {
-          const quote = stockQuotes.get(holding.symbol);
-          if (quote) {
-            const currentValue = quote.price * holding.shares;
-            const cost = holding.averagePrice * holding.shares;
-            const gainLoss = currentValue - cost;
-            const gainLossPercent = (gainLoss / cost) * 100;
-
-            totalValue += currentValue;
-            totalCost += cost;
-
-            if (!topPerformer || gainLossPercent > topPerformer.percent) {
-              topPerformer = {
-                symbol: holding.symbol,
-                gainLoss,
-                percent: gainLossPercent,
-              };
-            }
-            if (!worstPerformer || gainLossPercent < worstPerformer.percent) {
-              worstPerformer = {
-                symbol: holding.symbol,
-                gainLoss,
-                percent: gainLossPercent,
-              };
-            }
-          }
-        });
-
-        const totalGainLoss = totalValue - totalCost;
-        const totalGainLossPercent =
-          totalCost > 0 ? (totalGainLoss / totalCost) * 100 : 0;
-
-        setPortfolioData({
-          holdings,
-          totalValue,
-          totalCost,
-          totalGainLoss,
-          totalGainLossPercent,
-          topPerformer,
-          worstPerformer,
-        });
-      } catch (error) {
-        console.error("Failed to fetch portfolio data:", error);
-        setQuotes(new Map());
-        setPortfolioData(null);
-
-        toast({
-          title: "Market data unavailable",
-          description:
-            "Unable to fetch current stock prices. Portfolio values may not be current.",
-          variant: "destructive",
-        });
-      }
-
-      setLoading(false);
-    };
-
-    void fetchPortfolioData();
-
-    // Refresh every 5 minutes
-    const interval = setInterval(
-      () => void fetchPortfolioData(),
-      5 * 60 * 1000,
-    );
-    return () => clearInterval(interval);
-  }, [holdings, toast]);
-
-  // Fetch edge-cached ASIC short position snapshots for every holding
-  useEffect(() => {
-    let active = true;
-    if (holdings.length === 0) {
-      setShortSnapshots(new Map());
-      setLoadingShorts(false);
-      return;
-    }
-    setLoadingShorts(true);
-    const symbols = [...new Set(holdings.map((h) => h.symbol.toUpperCase()))];
-    void Promise.all(
-      symbols.map(async (sym) => [sym, await fetchShortSnapshot(sym)] as const),
-    ).then((entries) => {
-      if (!active) return;
-      setShortSnapshots(new Map(entries));
-      setLoadingShorts(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [holdings]);
-
-  const holdingExposures = useMemo<HoldingShortExposure[]>(
-    () =>
-      holdings.map((h) => {
-        const sym = h.symbol.toUpperCase();
-        const quote = quotes.get(h.symbol) ?? quotes.get(sym);
-        const snap = shortSnapshots.get(sym);
-        return {
-          symbol: sym,
-          shares: h.shares,
-          marketValue: quote ? quote.price * h.shares : null,
-          shortPct: snap?.shortPct ?? null,
-          change30dPp: snap?.change30dPp ?? null,
-          asOfDate: snap?.asOfDate ?? null,
-        };
-      }),
-    [holdings, quotes, shortSnapshots],
-  );
-
-  const handleAddStock = async () => {
-    if (!session?.user?.id) {
-      toast({
-        title: "Authentication required",
-        description: "Please sign in to manage your portfolio",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!newHolding.symbol || !newHolding.shares || !newHolding.averagePrice) {
-      return;
-    }
-
-    setSaving(true);
-    try {
-      const holding: PortfolioHolding = {
-        symbol: newHolding.symbol.toUpperCase(),
-        shares: parseInt(newHolding.shares),
-        averagePrice: parseFloat(newHolding.averagePrice),
-      };
-
-      await portfolioService.addHolding(holding);
-
-      // Reload portfolio
-      const portfolio = await portfolioService.getPortfolio();
-      setHoldings(portfolio.holdings as PortfolioHolding[]);
-
-      setNewHolding({ symbol: "", shares: "", averagePrice: "" });
-      setAddDialogOpen(false);
-
-      toast({
-        title: "Stock added",
-        description: `${holding.symbol} has been added to your portfolio`,
-      });
-    } catch (error) {
-      console.error("Failed to add stock:", error);
-      toast({
-        title: "Error",
-        description: "Failed to add stock to portfolio",
-        variant: "destructive",
-      });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleRemoveStock = async (symbol: string) => {
-    if (!session?.user?.id) {
-      toast({
-        title: "Authentication required",
-        description: "Please sign in to manage your portfolio",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    try {
-      await portfolioService.removeHolding(symbol);
-
-      // Reload portfolio
-      const portfolio = await portfolioService.getPortfolio();
-      setHoldings(portfolio.holdings as PortfolioHolding[]);
-
-      toast({
-        title: "Stock removed",
-        description: `${symbol} has been removed from your portfolio`,
-      });
-    } catch (error) {
-      console.error("Failed to remove stock:", error);
-      toast({
-        title: "Error",
-        description: "Failed to remove stock from portfolio",
-        variant: "destructive",
-      });
-    }
-  };
+  const {
+    holdings,
+    quotes,
+    shortSnapshots,
+    loadingShorts,
+    portfolioData,
+    loading,
+    saving,
+    addDialogOpen,
+    setAddDialogOpen,
+    newHolding,
+    setNewHolding,
+    holdingExposures,
+    handleAddStock,
+    handleRemoveStock,
+  } = usePortfolio(initialHoldings);
 
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat("en-AU", {
@@ -394,79 +104,12 @@ export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
               Add Stock
             </Button>
           </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Add Stock to Portfolio</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4 mt-4">
-              <div>
-                <Label htmlFor="symbol">Stock Symbol</Label>
-                <StockAutocomplete
-                  value={newHolding.symbol}
-                  onChange={(value) =>
-                    setNewHolding({ ...newHolding, symbol: value })
-                  }
-                  onSelect={(stock) => {
-                    setNewHolding({ ...newHolding, symbol: stock.code });
-                    setTimeout(() => {
-                      const sharesInput = document.getElementById(
-                        "shares",
-                      ) as HTMLInputElement;
-                      sharesInput?.focus();
-                    }, 100);
-                  }}
-                  placeholder="Search for a stock (e.g. CBA)"
-                />
-              </div>
-              <div>
-                <Label htmlFor="shares">Number of Shares</Label>
-                <Input
-                  id="shares"
-                  type="number"
-                  placeholder="100"
-                  value={newHolding.shares}
-                  onChange={(e) =>
-                    setNewHolding({ ...newHolding, shares: e.target.value })
-                  }
-                />
-              </div>
-              <div>
-                <Label htmlFor="price">Average Purchase Price</Label>
-                <Input
-                  id="price"
-                  type="number"
-                  step="0.01"
-                  placeholder="95.50"
-                  value={newHolding.averagePrice}
-                  onChange={(e) =>
-                    setNewHolding({
-                      ...newHolding,
-                      averagePrice: e.target.value,
-                    })
-                  }
-                />
-              </div>
-              <Button
-                onClick={handleAddStock}
-                className="w-full"
-                disabled={
-                  saving ||
-                  !newHolding.symbol ||
-                  !newHolding.shares ||
-                  !newHolding.averagePrice
-                }
-              >
-                {saving ? (
-                  <>
-                    <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
-                    Adding...
-                  </>
-                ) : (
-                  "Add to Portfolio"
-                )}
-              </Button>
-            </div>
-          </DialogContent>
+          <AddStockDialogContent
+            newHolding={newHolding}
+            setNewHolding={setNewHolding}
+            saving={saving}
+            onAdd={handleAddStock}
+          />
         </Dialog>
       </div>
 

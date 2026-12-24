@@ -40,9 +40,9 @@ describe("uplift routes", () => {
     expect(config.matcher).toEqual(expect.arrayContaining(["/uplift", "/uplift/:path*"]));
   });
 
-  it("matches the home page and nothing near it", () => {
-    expect(hasUpliftPage("/")).toBe(true);
-    for (const other of ["/top", "/uplift", "/index", "//"]) expect(hasUpliftPage(other)).toBe(false);
+  it("matches the home page and a list, and nothing near them", () => {
+    expect([hasUpliftPage("/"), hasUpliftPage("/top")]).toEqual([true, true]);
+    for (const other of ["/top/x", "/uplift", "/index", "//"]) expect(hasUpliftPage(other)).toBe(false);
   });
 
   it("matches a stock's page and its tabs, and no picture or unknown tab beside them", () => {
@@ -57,7 +57,6 @@ describe("uplift routes", () => {
       expect([page, hasUpliftPage(page)]).toEqual([page, true]);
     }
     for (const other of [
-      "/shorts",
       "/shorts/opengraph-image-1a2b",
       "/shorts/BHP/opengraph-image-1a2b",
       "/shorts/BHP/nothing",

@@ -46,6 +46,19 @@ for (const entry of entries) {
     await expect(page.locator('[data-visual-ready="false"]')).toHaveCount(0, { timeout: 25_000 });
 
     await page.evaluate(() => document.fonts.ready);
+    // Company logos come over the network, and a tile without its logo is just as still as one with it.
+    await page
+      .waitForFunction(
+        () =>
+          Array.from(document.images).every((image) => {
+            const { top, bottom, width } = image.getBoundingClientRect();
+            if (width === 0 || bottom <= 0 || top >= window.innerHeight) return true;
+            return image.complete && (image.naturalWidth > 0 || !image.closest(".sh-slogo"));
+          }),
+        undefined,
+        { timeout: 10_000 },
+      )
+      .catch(() => undefined);
     await page.waitForTimeout(300);
 
     await expect(page).toHaveScreenshot(`${entry.id}.png`, {

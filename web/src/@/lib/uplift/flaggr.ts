@@ -148,9 +148,12 @@ export function evaluateBooleanFlag(
 // ---------------------------------------------------------------------------
 
 /** A snapshot is used as is for this long, then refreshed behind the next request. */
-const FRESH_MS = 30_000;
-/** Past this age it is no longer trusted: a request waits for a new one, or gets `false`. */
-const MAX_STALE_MS = 5 * 60_000;
+const FRESH_MS = 15_000;
+/**
+ * Past this age it is no longer trusted: a request waits for a new one, or gets `false`.
+ * AGENTS.md caps it at 30 s, so that turning the flag off reaches every visitor that soon.
+ */
+const MAX_STALE_MS = 30_000;
 /** The most a request can wait on Flaggr, on the first read of a new instance. */
 const TIMEOUT_MS = 500;
 /** After a failed read nobody waits again for this long. */
