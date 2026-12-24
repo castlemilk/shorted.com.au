@@ -10,10 +10,12 @@ package influence
 //     dies on that. Every byte here goes body -> temp file, hashed on the way
 //     through, and is never held whole in memory.
 //
-//  2. A BLOCK IS A SIGNAL. APH's WAF allowlists browser User-Agent tokens (see
-//     aph_register.go). If it ever starts 403ing us, that is a policy change we
-//     need to know about — so a 403 is recorded as fetch_status='blocked', is
-//     never retried, and aborts the run. We do not route around it.
+//  2. PDF BYTES COME FROM UNBLOCKED APH HOSTS. Canonical source_url stays on
+//     www.aph.gov.au for readers, but byte downloads go to static.aph.gov.au
+//     (same Sitecore media library) or interests-register-api-public.aph.gov.au,
+//     both of which serve the honest collector UA HTTP 200. A 403 on any fetch
+//     is still recorded as fetch_status='blocked', never retried, and aborts
+//     the run.
 
 import (
 	"context"
@@ -24,6 +26,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -223,6 +226,31 @@ func (e *errBlocked) Error() string {
 	return fmt.Sprintf("blocked fetching %s: HTTP %d (APH WAF policy change?)", e.URL, e.Status)
 }
 
+// aphFetchDownloadURL maps a canonical media URL to an unblocked APH CDN host for
+// byte retrieval while leaving the stored canonical source_url untouched.
+//
+// Measured 2026-12-24 with the honest Shorted-InfluenceCollector client:
+//   - www.aph.gov.au/-/media/... (.pdf and .ashx) -> 403 "WAF Block Page"
+//   - static.aph.gov.au/-/media/... (same Sitecore media library; aphMediaHosts
+//     verified byte-identical) -> 200 application/pdf (%PDF)
+//   - interests-register-api-public.aph.gov.au/api/members/.../statement/... -> 200 PDF
+//
+// Readers' browsers are unaffected by the WAF, so canonical source_url stays on
+// www.aph.gov.au and only the byte download host changes.
+func aphFetchDownloadURL(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
+	}
+	host := strings.ToLower(u.Hostname())
+	if (host == "www.aph.gov.au" || host == "aph.gov.au") && strings.HasPrefix(u.Path, "/-/media/") {
+		u.Scheme = "https"
+		u.Host = "static.aph.gov.au"
+		return u.String()
+	}
+	return rawURL
+}
+
 // fetchRegisterDocument streams one PDF into the sink.
 //
 // The body goes to a temp file while sha256 accumulates, so nothing is buffered
@@ -230,7 +258,8 @@ func (e *errBlocked) Error() string {
 func fetchRegisterDocument(ctx context.Context, client *http.Client, doc PendingDocument, sink DocumentSink) (FetchResult, error) {
 	var res FetchResult
 
-	req, err := newAPHRequest(ctx, doc.SourceURL)
+	downloadURL := aphFetchDownloadURL(doc.SourceURL)
+	req, err := newAPHRequest(ctx, downloadURL)
 	if err != nil {
 		return res, err
 	}

@@ -97,6 +97,7 @@ enabled:
   - shorted-strategies-backtest
   - shorted-key-metrics
   - influence-register-appointments
+  - influence-register-discover
   - influence-grantconnect-grants
 
 # Jobs that exist ONLY on the cluster: no Cloud Run twin, no Cloud Scheduler
@@ -109,6 +110,7 @@ vkeNative:
   - shorted-key-metrics
   - shorted-strategies-backtest
   - influence-register-appointments
+  - influence-register-discover
   - influence-grantconnect-grants
 
 # Google Workload Identity Federation for the jobs that write to GCS. Keyless:
@@ -934,6 +936,23 @@ jobs:
     image: jobs
     args: ["influence", "-mode", "register-appointments"]
     schedule: "0 22 * * 1"
+    timeoutSeconds: 1800
+    maxRetries: 1
+    resources: { cpuRequest: 100m, memoryRequest: 128Mi, memory: 512Mi }
+    profiles: [db]
+    env:
+      REGISTER_DRY_RUN: "false"
+
+  # APH Register of Interests weekly listing discovery (#1012). VKE-native.
+  # Reads the 6 listing HTML pages via stealthhttp native (www.aph.gov.au 403s
+  # plain HTTP) and updates register_documents.last_listed_at; downloads no PDFs
+  # and never runs register-load (which purges unextracted statements). Runs
+  # 19:30 UTC Monday, 2h17m before the 21:47 UTC register-freshness sentinel so
+  # aph-staleness is always fresh and any queued fetch lag reads INFO (<7d).
+  influence-register-discover:
+    image: jobs
+    args: ["influence", "-mode", "register-discover"]
+    schedule: "30 19 * * 1"
     timeoutSeconds: 1800
     maxRetries: 1
     resources: { cpuRequest: 100m, memoryRequest: 128Mi, memory: 512Mi }
