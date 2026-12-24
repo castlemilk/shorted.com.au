@@ -11,6 +11,11 @@ on:
   pull_request:
     paths:
       - "web/**"
+      - "!web/Dockerfile"
+      - "!web/.dockerignore"
+      - "!web/**/*.md"
+      - "!web/e2e/**"
+      - "!web/tests/**"
       - "docs/perf/**"
       - ".github/workflows/perf-budget.yml"
       - "scripts/vercel-release.mjs"

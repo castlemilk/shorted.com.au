@@ -2,8 +2,28 @@ name: Stripe Testbench
 
 on:
   pull_request:
+    paths:
+      - "web/src/app/api/stripe/**"
+      - "web/src/app/billing/**"
+      - "web/src/app/pricing/**"
+      - "web/src/lib/stripe*"
+      - "web/e2e/*stripe*"
+      - "scripts/e2e/run_stripe_testmode_testbench.sh"
+      - "services/shorts/internal/services/shorts/*stripe*"
+      - "services/shorts/internal/services/shorts/*subscription*"
+      - ".github/workflows/stripe-testbench.yml"
   push:
     branches: [main]
+    paths:
+      - "web/src/app/api/stripe/**"
+      - "web/src/app/billing/**"
+      - "web/src/app/pricing/**"
+      - "web/src/lib/stripe*"
+      - "web/e2e/*stripe*"
+      - "scripts/e2e/run_stripe_testmode_testbench.sh"
+      - "services/shorts/internal/services/shorts/*stripe*"
+      - "services/shorts/internal/services/shorts/*subscription*"
+      - ".github/workflows/stripe-testbench.yml"
   workflow_dispatch:
 
 # Supersede a PR's own earlier runs. Every job here competes for the shared

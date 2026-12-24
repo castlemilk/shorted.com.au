@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -16,6 +17,8 @@ import (
 	"time"
 
 	"github.com/xuri/excelize/v2"
+
+	"github.com/castlemilk/shorted.com.au/services/pkg/stealthhttp"
 )
 
 // DataVic publishes the annual workbook as a machine-readable CKAN resource.
@@ -116,6 +119,13 @@ func checkVICCurrentWithClient(ctx context.Context, client *http.Client, persist
 	return false, ""
 }
 
+type vicFetchFunc func(ctx context.Context, resource, accept string) ([]byte, error)
+
+// vicWorkbookRetryDelays are the backoff waits before attempts 2 and 3.
+// land.vic.gov.au occasionally 403s or rate-limits; two spaced retries recover
+// transient blocks without turning an outage into a hammer.
+var vicWorkbookRetryDelays = []time.Duration{5 * time.Second, 15 * time.Second}
+
 func ingestVICSuburbMedians(ctx context.Context) ([]Observation, error) {
 	if localPath := strings.TrimSpace(os.Getenv("VIC_VPSR_FILE")); localPath != "" {
 		data, err := os.ReadFile(localPath)
@@ -124,23 +134,85 @@ func ingestVICSuburbMedians(ctx context.Context) ([]Observation, error) {
 		}
 		return parseVICSuburbMedians(data)
 	}
-	return readVICSuburbMedians(ctx, newVICHTTPClient())
+	// land.vic.gov.au challenges Go's default TLS/HTTP fingerprint with 403.
+	// stealthhttp's native engine sends browser-realistic TLS + headers and is
+	// the same posture used by VIC LGPRF and NSW PSI (verified 200 from Omega-HA).
+	client, err := stealthhttp.New(stealthhttp.WithTimeout(60 * time.Second))
+	if err != nil {
+		return nil, fmt.Errorf("DataVic native client init: %w", err)
+	}
+	return readVICSuburbMedians(ctx, func(ctx context.Context, resource, accept string) ([]byte, error) {
+		data, _, err := client.FetchBytes(ctx, resource, accept)
+		return data, err
+	})
 }
 
-func readVICSuburbMedians(ctx context.Context, client *http.Client) ([]Observation, error) {
-	catalogue, err := readVICResource(ctx, client, vicCatalogueURL, "application/json", 2<<20)
+func readVICSuburbMedians(ctx context.Context, fetch vicFetchFunc) ([]Observation, error) {
+	catalogue, err := fetch(ctx, vicCatalogueURL, "application/json")
 	if err != nil {
 		return nil, fmt.Errorf("DataVic catalogue: %w", err)
 	}
-	workbook, err := selectVICWorkbook(catalogue)
+	if len(catalogue) > 2<<20 {
+		return nil, fmt.Errorf("DataVic catalogue exceeds %d bytes", 2<<20)
+	}
+	workbook, publishedPeriod, err := selectVICWorkbookMeta(catalogue)
 	if err != nil {
 		return nil, err
 	}
-	data, err := readVICResource(ctx, client, workbook, xlsxAccept, 32<<20)
+	data, err := fetchVICWorkbookWithRetry(ctx, fetch, workbook)
 	if err != nil {
 		return nil, fmt.Errorf("DataVic annual workbook: %w", err)
 	}
-	return parseVICSuburbMedians(data)
+	obs, err := parseVICSuburbMedians(data)
+	if err != nil {
+		return nil, fmt.Errorf("DataVic annual workbook: %w", err)
+	}
+	latest := latestPeriod(obs)
+	if latest == nil || latest.Before(publishedPeriod) {
+		return nil, fmt.Errorf("DataVic annual workbook: latest period %s is before published %s",
+			fmtPeriod(latest), publishedPeriod.Format("2006-01-02"))
+	}
+	return obs, nil
+}
+
+func fetchVICWorkbookWithRetry(ctx context.Context, fetch vicFetchFunc, workbookURL string) ([]byte, error) {
+	delays := append([]time.Duration{0}, vicWorkbookRetryDelays...)
+	var lastErr error
+	for attempt, delay := range delays {
+		if delay > 0 {
+			log.Printf("[vg_vic] workbook fetch failed (%v); waiting %s before attempt %d/%d",
+				lastErr, delay, attempt+1, len(delays))
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return nil, ctx.Err()
+			case <-timer.C:
+			}
+		}
+		data, err := fetch(ctx, workbookURL, xlsxAccept)
+		if err == nil {
+			err = validateVICWorkbookBytes(data)
+		}
+		if err == nil {
+			return data, nil
+		}
+		lastErr = err
+	}
+	return nil, lastErr
+}
+
+// validateVICWorkbookBytes refuses HTML challenge pages served with HTTP 200
+// before they reach excelize, and caps the body at 32 MiB.
+func validateVICWorkbookBytes(data []byte) error {
+	const maxVICWorkbookBytes = 32 << 20
+	if int64(len(data)) > maxVICWorkbookBytes {
+		return fmt.Errorf("response exceeds %d bytes", maxVICWorkbookBytes)
+	}
+	if len(data) < 4 || data[0] != 'P' || data[1] != 'K' || data[2] != 3 || data[3] != 4 {
+		return fmt.Errorf("response is not an xlsx zip archive (%d bytes)", len(data))
+	}
+	return nil
 }
 
 func readVICResource(ctx context.Context, client *http.Client, resource, accept string, limit int64) ([]byte, error) {

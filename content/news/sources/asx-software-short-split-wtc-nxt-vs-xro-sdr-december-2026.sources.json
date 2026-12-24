@@ -1,0 +1,101 @@
+{
+  "draft": "asx-software-short-split-wtc-nxt-vs-xro-sdr-december-2026.mdx",
+  "knownCodes": [
+    "WTC",
+    "NXT",
+    "XRO",
+    "SDR",
+    "HSN",
+    "PXA"
+  ],
+  "sources": [
+    {
+      "refId": "ref-1",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20261218-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 December 2026 daily aggregate short-position report",
+      "date": "2026-12-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename; published T+4 on 24 December 2026",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified exact short percentages, short share counts and issued shares for WTC, NXT, XRO, SDR, HSN and PXA."
+    },
+    {
+      "refId": "ref-2",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20261118-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 November 2026 daily aggregate short-position report",
+      "date": "2026-11-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified one-month baseline values and constant share counts across all six software tickers."
+    },
+    {
+      "refId": "ref-3",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20260918-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 September 2026 daily aggregate short-position report",
+      "date": "2026-09-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified three-month baseline percentages and share counts across all six software tickers."
+    },
+    {
+      "refId": "ref-4",
+      "type": "news",
+      "url": "https://www.asx.com.au/asx/v2/statistics/displayAnnouncement.do?display=pdf&idsId=03180905",
+      "source": "ASX / WiseTech Global",
+      "headline": "Change of Director's Interest Notice",
+      "date": "2026-12-20",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Announcement date recorded in Shorted's ASX announcements feed",
+      "verification": "Headline, date and idsId retrieved from Shorted's news_articles table on 24 December 2026; PDF not opened, only lodgement title and date cited."
+    },
+    {
+      "refId": "ref-5",
+      "type": "news",
+      "url": "https://kalkinemedia.com/au/stocks/technology/wisetech-global-draws-insider-and-broker-backing-asxwtc",
+      "source": "Kalkine Media",
+      "headline": "WiseTech Global Draws Insider and Broker Backing (ASX:WTC)",
+      "date": "2026-12-22",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; attributed to Kalkine Media."
+    },
+    {
+      "refId": "ref-6",
+      "type": "news",
+      "url": "https://www.asx.com.au/asx/v2/statistics/displayAnnouncement.do?display=pdf&idsId=03182573",
+      "source": "ASX / NEXTDC",
+      "headline": "Class Action",
+      "date": "2026-12-22",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Announcement date recorded in Shorted's ASX announcements feed",
+      "verification": "Headline, date and idsId retrieved from Shorted's news_articles table on 24 December 2026; PDF not opened, only lodgement title and date cited."
+    },
+    {
+      "refId": "ref-7",
+      "type": "news",
+      "url": "https://stockhead.com.au/tech/nextdc-being-sued-after-data-centre-delays-trigger-share-price-crash/",
+      "source": "Stockhead",
+      "headline": "NextDC being sued after data centre delays trigger share price crash",
+      "date": "2026-12-23",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; attributed to Stockhead for the convertible-note holders suing over earlier disclosures."
+    },
+    {
+      "refId": "ref-8",
+      "type": "news",
+      "url": "https://kalkinemedia.com/au/stocks/technology/xero-builds-on-its-recovery-as-melio-scales-asxxro",
+      "source": "Kalkine Media",
+      "headline": "Xero Builds on its Recovery as Melio Scales (ASX:XRO)",
+      "date": "2026-12-22",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; attributed to Kalkine Media."
+    }
+  ]
+}

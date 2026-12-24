@@ -61,6 +61,30 @@
       "thumbnail": "web/public/assets/blog/asx-sectors-most-shorted/thumbnail-editorial-v2.webp"
     },
     {
+      "slug": "asx-short-interest-api-and-developer-guide",
+      "asset": "web/public/assets/blog/asx-short-interest-api-and-developer-guide/cover-editorial-v1.webp",
+      "alt": "A machined brushed-aluminium manifold block on deep midnight petrol-navy splits one matte-charcoal intake conduit into three parallel brass-collared outlet valves, with a burnt-amber anodized collar engaged on the middle port.",
+      "prompt": "output/article-covers/asx-short-interest-api-and-developer-guide.md",
+      "original": "output/article-covers/asx-short-interest-api-and-developer-guide.png",
+      "thumbnail": "web/public/assets/blog/asx-short-interest-api-and-developer-guide/thumbnail-editorial-v1.webp"
+    },
+    {
+      "slug": "asx-short-interest-going-into-2027",
+      "asset": "web/public/assets/blog/asx-short-interest-going-into-2027/cover-editorial-v1.webp",
+      "alt": "Five stepped matte-charcoal stone plinths on deep botanical ink green carry distinct geometric specimens — topped by a faceted burnt-amber mineral block — casting crisp parallel shadows across a brushed-brass threshold bar.",
+      "prompt": "output/article-covers/asx-short-interest-going-into-2027.md",
+      "original": "output/article-covers/asx-short-interest-going-into-2027.png",
+      "thumbnail": "web/public/assets/blog/asx-short-interest-going-into-2027/thumbnail-editorial-v1.webp"
+    },
+    {
+      "slug": "asx-short-interest-methodology-and-data-pipeline",
+      "asset": "web/public/assets/blog/asx-short-interest-methodology-and-data-pipeline/cover-editorial-v1.webp",
+      "alt": "A brushed stainless-steel sieve funnel and three tiered brass inspection trays align diagonally on stone-ivory paper, filtering charcoal mineral granules into a measured slate column beside an amber glass verification prism.",
+      "prompt": "output/article-covers/asx-short-interest-methodology-and-data-pipeline.md",
+      "original": "output/article-covers/asx-short-interest-methodology-and-data-pipeline.png",
+      "thumbnail": "web/public/assets/blog/asx-short-interest-methodology-and-data-pipeline/thumbnail-editorial-v1.webp"
+    },
+    {
       "slug": "asx-short-squeeze-candidates",
       "asset": "web/public/assets/blog/asx-short-squeeze-candidates/cover-editorial-v2.webp",
       "alt": "An amber band passes four screening gates toward a dark spring restrained by a closed latch.",
@@ -173,6 +197,14 @@
       "thumbnail": "web/public/assets/blog/how-to-short-a-stock-australia/thumbnail-editorial-v2.webp"
     },
     {
+      "slug": "how-to-spot-asx-short-covering",
+      "asset": "web/public/assets/blog/how-to-spot-asx-short-covering/cover-editorial-v1.webp",
+      "alt": "Two parallel pale-ivory stone channels on terracotta-oxblood paper: on the left a dark paper stack has shrunk inside fixed brass walls, while on the right an identical stack sits inside brass walls widened outward by a burnt-amber shim block.",
+      "prompt": "output/article-covers/how-to-spot-asx-short-covering.md",
+      "original": "output/article-covers/how-to-spot-asx-short-covering.png",
+      "thumbnail": "web/public/assets/blog/how-to-spot-asx-short-covering/thumbnail-editorial-v1.webp"
+    },
+    {
       "slug": "institutional-vs-retail-short-selling",
       "asset": "web/public/assets/blog/institutional-vs-retail-short-selling/cover-editorial-v3.webp",
       "alt": "A large charcoal cable reel and a small amber spool feed continuous strands diagonally into one foreground borrowing clamp.",
@@ -221,6 +253,22 @@
       "thumbnail": "web/public/assets/blog/shorted-2026-platform-update/thumbnail-editorial-v2.webp"
     },
     {
+      "slug": "shorted-battlegrounds-squeeze-radar",
+      "asset": "web/public/assets/blog/shorted-battlegrounds-squeeze-radar/cover-editorial-v1.webp",
+      "alt": "Four pale limestone counterweights sit on brass balance pans along a black iron beam on an ink-green field; one burnt-amber weight tips its arm sharply upward against a dark slate stop-pin.",
+      "prompt": "output/article-covers/shorted-battlegrounds-squeeze-radar.md",
+      "original": "output/article-covers/shorted-battlegrounds-squeeze-radar.png",
+      "thumbnail": "web/public/assets/blog/shorted-battlegrounds-squeeze-radar/thumbnail-editorial-v1.webp"
+    },
+    {
+      "slug": "shorted-custom-dashboards",
+      "asset": "web/public/assets/blog/shorted-custom-dashboards/cover-editorial-v1.webp",
+      "alt": "A dark cast-iron compositor tray holds bevelled ivory and charcoal modular plates on a mineral-blue desk while a translucent burnt-amber acetate square slides into an open corner slot.",
+      "prompt": "output/article-covers/shorted-custom-dashboards.md",
+      "original": "output/article-covers/shorted-custom-dashboards.png",
+      "thumbnail": "web/public/assets/blog/shorted-custom-dashboards/thumbnail-editorial-v1.webp"
+    },
+    {
       "slug": "shorted-economy-explorer",
       "asset": "web/public/assets/blog/shorted-economy-explorer/cover-editorial-v1.webp",
       "alt": "A burnt-orange windsock streams out from a brass mast fixed to the top of a stack of three cream card boxes on a pale grey-blue ground.",
@@ -251,6 +299,14 @@
       "prompt": "output/article-covers/shorted-ownership-explorer.md",
       "original": "output/article-covers/shorted-ownership-explorer.png",
       "thumbnail": "web/public/assets/blog/shorted-ownership-explorer/thumbnail-editorial-v1.webp"
+    },
+    {
+      "slug": "shorted-politicians-and-influence",
+      "asset": "web/public/assets/blog/shorted-politicians-and-influence/cover-editorial-v1.webp",
+      "alt": "An open cream parliamentary folder tied with dark green ribbon on an oxblood desk binds three fanned specimen strips — a share slip, a pale property card and an amber appointment strip — at one brass rivet.",
+      "prompt": "output/article-covers/shorted-politicians-and-influence.md",
+      "original": "output/article-covers/shorted-politicians-and-influence.png",
+      "thumbnail": "web/public/assets/blog/shorted-politicians-and-influence/thumbnail-editorial-v1.webp"
     },
     {
       "slug": "shorted-short-interest-alerts",
