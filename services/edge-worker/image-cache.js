@@ -20,6 +20,74 @@ const CACHE_NAME = "shorted-image-cache-v1";
 const EDGE_TTL_SECONDS = 604800; // 7 days (matches cache_next_image_optimizer)
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_PARAMS = new Set(["url", "w", "q"]);
+const DEEPHOST_IMG_FAILOVER_STATUSES = new Set([500, 502, 503, 504, 521, 522, 523, 524, 530]);
+const flaggrImgSnapCache = new Map();
+
+async function resolveImageDeepHostOrigin(env, ctx) {
+  const origin = typeof env?.DEEPHOST_WEB_ORIGIN === "string" ? env.DEEPHOST_WEB_ORIGIN.trim().replace(/\/+$/, "") : "";
+  if (!origin) return "";
+  if (!env?.FLAGGR_API_KEY || !env?.FLAGGR_SERVICE_ID) {
+    return String(env?.WEB_DEEPHOST_PRIMARY_ENABLED || "").toLowerCase() === "true" ? origin : "";
+  }
+  const flagKey = (env.WEB_DEEPHOST_FLAGGR_KEY || "shorted-web-deephost-primary").trim();
+  const apiUrl = (env.FLAGGR_API_URL || "https://flaggr.dev").replace(/\/+$/, "");
+  const serviceId = env.FLAGGR_SERVICE_ID.trim();
+  const environment = (env.FLAGGR_ENVIRONMENT || "production").trim();
+  const snapKey = `${apiUrl}|${serviceId}|${environment}`;
+  const now = Date.now();
+  let entry = flaggrImgSnapCache.get(snapKey);
+  if (!entry || (now - entry.fetchedAt) >= 30_000) {
+    const popCache = typeof caches !== "undefined" && caches?.default ? caches.default : null;
+    const popUrl = `https://flaggr-web-snapshot.internal/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`;
+    if (!entry && popCache) {
+      try {
+        const cached = await popCache.match(popUrl);
+        if (cached) {
+          const parsed = await cached.json();
+          if (parsed?.flags && typeof parsed.fetchedAt === "number") {
+            entry = parsed;
+            flaggrImgSnapCache.set(snapKey, parsed);
+          }
+        }
+      } catch {}
+    }
+    if (!entry || (now - entry.fetchedAt) >= 30_000) {
+      const refresh = async () => {
+        try {
+          const r = await fetch(`${apiUrl}/api/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`, {
+            headers: { Authorization: `Bearer ${env.FLAGGR_API_KEY.trim()}`, Accept: "application/json" },
+            signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(1_000) : undefined,
+          });
+          if (!r.ok) {
+            r.body?.cancel?.().catch(() => {});
+            return null;
+          }
+          const data = await r.json();
+          if (!Array.isArray(data?.flags)) return null;
+          const byKey = {};
+          for (const f of data.flags) if (f?.key) byKey[f.key] = f;
+          const fresh = { flags: byKey, fetchedAt: Date.now() };
+          flaggrImgSnapCache.set(snapKey, fresh);
+          if (popCache) {
+            popCache.put(popUrl, new Response(JSON.stringify(fresh), { headers: { "content-type": "application/json", "cache-control": "public, max-age=300" } })).catch(() => {});
+          }
+          return fresh;
+        } catch {
+          return null;
+        }
+      };
+      if (entry && (now - entry.fetchedAt) < 300_000 && ctx?.waitUntil) {
+        ctx.waitUntil(refresh());
+      } else {
+        const loaded = await refresh();
+        if (loaded) entry = loaded;
+      }
+    }
+  }
+  const flag = entry?.flags?.[flagKey];
+  if (!flag || flag.enabled === false) return "";
+  return flag.defaultValue === true ? origin : "";
+}
 // External news publisher CDNs render exclusively inside fixed-aspect NewsCard
 // slots (~380–512px wide). Next.js <Image fill> emits 7 srcset widths (256..2048)
 // which image crawlers scrape exhaustively, causing ~54% of /_next/image traffic
@@ -171,28 +239,68 @@ export default {
     // cf.cacheEverything so cold PoP evictions don't re-hit Vercel. Never set
     // cacheEverything for orig on the unpartitioned originUrl so WebP/JPEG
     // cannot collide in tiered cache.
-    const canonical = new Request(parsed.originUrl, {
+    const deephostOrigin = await resolveImageDeepHostOrigin(env, ctx);
+    const parsedOriginUrl = new URL(parsed.originUrl);
+    const fetchUrl = deephostOrigin
+      ? `${deephostOrigin}${parsedOriginUrl.pathname}${parsedOriginUrl.search}`
+      : parsed.originUrl;
+    const canonicalHeaders = {
+      accept: parsed.fmt === "webp" ? "image/webp,*/*" : "image/jpeg,image/png,*/*",
+      "user-agent": "Shorted-Image-Cache/1.0",
+    };
+    if (deephostOrigin) {
+      canonicalHeaders["x-forwarded-host"] = url.host;
+      canonicalHeaders["x-forwarded-proto"] = "https";
+    }
+    const canonical = new Request(fetchUrl, {
       method: "GET",
-      headers: {
-        accept: parsed.fmt === "webp" ? "image/webp,*/*" : "image/jpeg,image/png,*/*",
-        "user-agent": "Shorted-Image-Cache/1.0",
-      },
+      headers: canonicalHeaders,
       redirect: "manual",
     });
 
     let originResp;
     try {
-      originResp = parsed.fmt === "webp"
-        ? await fetch(canonical, {
+      const fetchOpts = parsed.fmt === "webp"
+        ? {
             cf: {
               cacheEverything: true,
               cacheTtlByStatus: { "200-299": EDGE_TTL_SECONDS },
             },
-          })
-        : await fetch(canonical);
+          }
+        : undefined;
+      originResp = await fetch(canonical, fetchOpts);
+      if (deephostOrigin && DEEPHOST_IMG_FAILOVER_STATUSES.has(originResp.status)) {
+        originResp.body?.cancel?.().catch(() => {});
+        const vercelCanonical = new Request(parsed.originUrl, {
+          method: "GET",
+          headers: {
+            accept: canonicalHeaders.accept,
+            "user-agent": canonicalHeaders["user-agent"],
+          },
+          redirect: "manual",
+        });
+        originResp = await fetch(vercelCanonical, fetchOpts);
+      }
     } catch {
-      record("origin-error");
-      return fetch(request);
+      if (deephostOrigin) {
+        try {
+          const vercelCanonical = new Request(parsed.originUrl, {
+            method: "GET",
+            headers: {
+              accept: canonicalHeaders.accept,
+              "user-agent": canonicalHeaders["user-agent"],
+            },
+            redirect: "manual",
+          });
+          originResp = await fetch(vercelCanonical);
+        } catch {
+          record("origin-error");
+          return fetch(request);
+        }
+      } else {
+        record("origin-error");
+        return fetch(request);
+      }
     }
 
     if (!isCacheableImageResponse(originResp, parsed.fmt)) {

@@ -84,6 +84,104 @@ const staticDocumentRoutes = {
 };
 const maxEdgeTtl = 21600;
 const publishedVercelCache = new Set(["HIT", "REVALIDATED", "PRERENDER", "MISS"]);
+const publicOrSMaxAgeRe = /(?:^|,)\s*(?:public|s-maxage=[1-9]\d*)\b/i;
+const deephostFailoverStatuses = new Set([500, 502, 503, 504, 521, 522, 523, 524, 530]);
+const flaggrSnapCache = new Map();
+
+async function isDeepHostPrimaryEnabled(env, ctx) {
+  const origin = typeof env?.DEEPHOST_WEB_ORIGIN === "string" ? env.DEEPHOST_WEB_ORIGIN.trim().replace(/\/+$/, "") : "";
+  if (!origin) return "";
+  if (!env?.FLAGGR_API_KEY || !env?.FLAGGR_SERVICE_ID) {
+    return String(env?.WEB_DEEPHOST_PRIMARY_ENABLED || "").toLowerCase() === "true" ? origin : "";
+  }
+  const flagKey = (env.WEB_DEEPHOST_FLAGGR_KEY || "shorted-web-deephost-primary").trim();
+  const apiUrl = (env.FLAGGR_API_URL || "https://flaggr.dev").replace(/\/+$/, "");
+  const serviceId = env.FLAGGR_SERVICE_ID.trim();
+  const environment = (env.FLAGGR_ENVIRONMENT || "production").trim();
+  const snapKey = `${apiUrl}|${serviceId}|${environment}`;
+  const now = Date.now();
+  let entry = flaggrSnapCache.get(snapKey);
+  if (!entry || (now - entry.fetchedAt) >= 30_000) {
+    const popCache = typeof caches !== "undefined" && caches?.default ? caches.default : null;
+    const popUrl = `https://flaggr-web-snapshot.internal/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`;
+    if (!entry && popCache) {
+      try {
+        const cached = await popCache.match(popUrl);
+        if (cached) {
+          const parsed = await cached.json();
+          if (parsed?.flags && typeof parsed.fetchedAt === "number") {
+            entry = parsed;
+            flaggrSnapCache.set(snapKey, parsed);
+          }
+        }
+      } catch {}
+    }
+    if (!entry || (now - entry.fetchedAt) >= 30_000) {
+      const refresh = async () => {
+        try {
+          const r = await fetch(`${apiUrl}/api/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`, {
+            headers: { Authorization: `Bearer ${env.FLAGGR_API_KEY.trim()}`, Accept: "application/json" },
+            signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(1_000) : undefined,
+          });
+          if (!r.ok) {
+            r.body?.cancel?.().catch(() => {});
+            return null;
+          }
+          const data = await r.json();
+          if (!Array.isArray(data?.flags)) return null;
+          const byKey = {};
+          for (const f of data.flags) if (f?.key) byKey[f.key] = f;
+          const fresh = { flags: byKey, fetchedAt: Date.now() };
+          flaggrSnapCache.set(snapKey, fresh);
+          if (popCache) {
+            popCache.put(popUrl, new Response(JSON.stringify(fresh), { headers: { "content-type": "application/json", "cache-control": "public, max-age=300" } })).catch(() => {});
+          }
+          return fresh;
+        } catch {
+          return null;
+        }
+      };
+      if (entry && (now - entry.fetchedAt) < 300_000 && ctx?.waitUntil) {
+        ctx.waitUntil(refresh());
+      } else {
+        const loaded = await refresh();
+        if (loaded) entry = loaded;
+      }
+    }
+  }
+  const flag = entry?.flags?.[flagKey];
+  if (!flag || flag.enabled === false) return "";
+  return flag.defaultValue === true ? origin : "";
+}
+
+async function fetchOriginWithDeepHostFallback(request, env, ctx) {
+  const deephostOrigin = await isDeepHostPrimaryEnabled(env, ctx);
+  if (!deephostOrigin) return fetch(request);
+  const reqUrl = new URL(request.url);
+  const targetUrl = `${deephostOrigin}${reqUrl.pathname}${reqUrl.search}`;
+  const headers = new Headers(request.headers);
+  headers.set("x-forwarded-host", reqUrl.host);
+  headers.set("x-forwarded-proto", reqUrl.protocol.replace(":", ""));
+  headers.delete("host");
+  const isSafe = request.method === "GET" || request.method === "HEAD";
+  try {
+    const resp = await fetch(targetUrl, {
+      method: request.method,
+      headers,
+      body: isSafe ? undefined : request.body,
+      redirect: "manual",
+      signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(8_000) : undefined,
+    });
+    if (isSafe && deephostFailoverStatuses.has(resp.status)) {
+      resp.body?.cancel?.().catch(() => {});
+      return fetch(request);
+    }
+    return resp;
+  } catch {
+    if (isSafe) return fetch(request);
+    throw new Error("DeepHost upstream fetch failed");
+  }
+}
 const trackingParams = new Set(["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"]);
 const nextVary = new Set(["accept-encoding", "rsc", "next-router-prefetch", "next-router-state-tree", "next-router-segment-prefetch"]);
 const maxDocumentBytes = 2 * 1024 * 1024;
@@ -141,7 +239,7 @@ function publishedTTL(response, ttlCap) {
   const originCache = h.get("x-vercel-cache") ?? h.get("x-nextjs-cache");
   if (response.status !== 200 || h.has("set-cookie") || h.has("cf-mitigated") || h.has("content-range") ||
       !/^text\/html(?:;|$)/i.test(h.get("content-type") ?? "") || !publishedVercelCache.has(originCache)) return 0;
-  if (!/(?:^|,)\s*public\s*(?:,|$)/i.test(h.get("cache-control") ?? "")) return 0;
+  if (!publicOrSMaxAgeRe.test(h.get("cache-control") ?? "")) return 0;
   let freshness = ttlCap;
   for (const name of ["cache-control", "cdn-cache-control", "cloudflare-cdn-cache-control", "vercel-cdn-cache-control"]) {
     const directives = h.get(name) ?? "";
@@ -231,7 +329,7 @@ export default {
     const started = Date.now();
     const url = new URL(request.url);
     const route = resolveRoute(url.pathname);
-    if (!route) return fetch(request);
+    if (!route) return fetchOriginWithDeepHostFallback(request, env, ctx);
     const cachePath = route.canonicalPath;
     function record(outcome, reason) {
       try {
@@ -243,7 +341,7 @@ export default {
     const bypass = bypassReason(request, url, route.filters);
     if (bypass) {
       record("bypass", bypass);
-      return fetch(request);
+      return fetchOriginWithDeepHostFallback(request, env, ctx);
     }
     let cache;
     // A named cache keeps edge-only entries separate from ordinary CDN reads.
@@ -255,7 +353,7 @@ export default {
       const existing = await cache.match(key);
       if (existing?.status === 204) {
         record("unpublished", "cooldown");
-        return fetch(request);
+        return fetchOriginWithDeepHostFallback(request, env, ctx);
       }
       if (existing) {
         record("hit");
@@ -263,7 +361,7 @@ export default {
       }
     } catch {
       record("unavailable");
-      return fetch(request);
+      return fetchOriginWithDeepHostFallback(request, env, ctx);
     }
     const snapshotKey = "v1" + cachePath;
     if (env.PUBLIC_DOCUMENTS) {
@@ -285,7 +383,7 @@ export default {
     });
     let rejection = "headers";
     try {
-      const response = await fetch(canonical);
+      const response = await fetchOriginWithDeepHostFallback(canonical, env, ctx);
       const ttl = publishedTTL(response, route.ttlCap);
       if (ttl) {
         rejection = "document";
@@ -318,6 +416,6 @@ export default {
       status: 204, headers: { "cache-control": "public, max-age=60" },
     })).catch(() => record("write-error")));
     record("unpublished", rejection);
-    return fetch(request);
+    return fetchOriginWithDeepHostFallback(request, env, ctx);
   },
 };

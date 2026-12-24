@@ -346,3 +346,61 @@ for (const [name, value] of [
     assert.deepEqual(await visit(), ["<html>today's look</html>", "deephost-edge-hit"]);
   });
 }
+
+test("caches Next.js standalone HTML with s-maxage Cache-Control (without literal public) and respects s-maxage TTL", async (t) => {
+  resetWebOriginRouterState();
+  const store = new Map();
+  globalThis.caches = {
+    default: {
+      match: async (key) => {
+        const k = typeof key === "string" ? key : key.url;
+        const found = store.get(k);
+        return found ? found.clone() : undefined;
+      },
+      put: async (key, resp) => {
+        const k = typeof key === "string" ? key : key.url;
+        store.set(k, resp.clone());
+      },
+    },
+  };
+  t.after(() => {
+    delete globalThis.caches;
+  });
+
+  let dhCalls = 0;
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.startsWith(FLAGGR_URL)) {
+      return new Response(
+        JSON.stringify({
+          flags: [{ key: "shorted-web-deephost-primary", enabled: true, defaultValue: true, overrides: [], targeting: [] }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url.startsWith(DEEPHOST)) {
+      dhCalls++;
+      return new Response("<html>BHP standalone ISR</html>", {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "s-maxage=3600, stale-while-revalidate=31532400",
+          "x-shorted-document": "public-stock-isr-v1",
+          "x-nextjs-cache": "HIT",
+        },
+      });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+
+  const ctx = makeCtx();
+  const r1 = await worker.fetch(new Request("https://shorted.com.au/shorts/BHP"), baseEnv(), ctx);
+  await ctx.flush();
+  assert.equal(r1.headers.get("x-shorted-web-origin"), "deephost");
+  const r2 = await worker.fetch(new Request("https://shorted.com.au/shorts/BHP"), baseEnv(), ctx);
+  await ctx.flush();
+  assert.equal(r2.headers.get("x-shorted-web-origin"), "deephost-edge-hit");
+  assert.equal(dhCalls, 1);
+  const storedEntry = [...store.entries()].find(([k]) => k.includes("/shorts/BHP"))?.[1];
+  assert.equal(storedEntry?.headers.get("cache-control"), "public, max-age=3600");
+});
