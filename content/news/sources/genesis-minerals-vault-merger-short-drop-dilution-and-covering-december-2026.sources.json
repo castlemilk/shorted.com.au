@@ -1,0 +1,74 @@
+{
+  "draft": "genesis-minerals-vault-merger-short-drop-dilution-and-covering-december-2026.mdx",
+  "knownCodes": [
+    "GMD"
+  ],
+  "sources": [
+    {
+      "refId": "ref-1",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20261218-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 December 2026 daily aggregate short-position report",
+      "date": "2026-12-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename; published T+4 on 24 December 2026",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified GMD reported short shares (143,630,000 rounded to 143.63M), issued shares (1,978.2M) and percentage (7.26%)."
+    },
+    {
+      "refId": "ref-2",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20261118-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 November 2026 daily aggregate short-position report",
+      "date": "2026-11-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified GMD pre-merger peak (237.55M short / 1,175.1M issued = 20.22%)."
+    },
+    {
+      "refId": "ref-3",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20260918-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 September 2026 daily aggregate short-position report",
+      "date": "2026-09-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified GMD baseline (96.03M short / 1,174.9M issued = 8.17%)."
+    },
+    {
+      "refId": "ref-4",
+      "type": "news",
+      "url": "https://kalkinemedia.com/au/stocks/gold/spasx-200-genesis-minerals-joins-the-market-leaders-after-vault-asxgmd",
+      "source": "Kalkine Media",
+      "headline": "S&P/ASX 200 Genesis Minerals Joins the Market Leaders after Vault (ASX:GMD)",
+      "date": "2026-12-22",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; attributed to Kalkine Media."
+    },
+    {
+      "refId": "ref-5",
+      "type": "news",
+      "url": "https://kalkinemedia.com/au/stocks/smallcap/genesis-minerals-feels-the-gold-pullback-as-producers-lag-asxgmd",
+      "source": "Kalkine Media",
+      "headline": "Genesis Minerals Feels the Gold Pullback as Producers Lag (ASX:GMD)",
+      "date": "2026-12-21",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; attributed to Kalkine Media."
+    },
+    {
+      "refId": "ref-6",
+      "type": "news",
+      "url": "https://www.asx.com.au/asx/v2/statistics/displayAnnouncement.do?display=pdf&idsId=03181469",
+      "source": "ASX / Genesis Minerals",
+      "headline": "Change in substantial holding notice for HMG- late lodgement",
+      "date": "2026-12-20",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Announcement date recorded in Shorted's ASX announcements feed",
+      "verification": "Headline, date and idsId retrieved from Shorted's news_articles table on 24 December 2026; PDF not opened, only lodgement title and date cited."
+    }
+  ]
+}

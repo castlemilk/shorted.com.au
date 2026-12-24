@@ -1,0 +1,112 @@
+{
+  "draft": "uranium-nuclear-shorts-surge-bmn-pdn-slx-december-2026.mdx",
+  "knownCodes": [
+    "BMN",
+    "LOT",
+    "PDN",
+    "BOE",
+    "SLX",
+    "DYL"
+  ],
+  "sources": [
+    {
+      "refId": "ref-1",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20261218-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 December 2026 daily aggregate short-position report",
+      "date": "2026-12-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename; published T+4 on 24 December 2026",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and extracted exact short percentages, short share counts and issued share counts for LOT, PDN, BMN, BOE, SLX and DYL."
+    },
+    {
+      "refId": "ref-2",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20261211-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "11 December 2026 daily aggregate short-position report",
+      "date": "2026-12-11",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified one-week short-interest changes across all six uranium and nuclear names."
+    },
+    {
+      "refId": "ref-3",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20261118-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 November 2026 daily aggregate short-position report",
+      "date": "2026-11-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified one-month baseline values for LOT, PDN, BMN, BOE, SLX and DYL."
+    },
+    {
+      "refId": "ref-4",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20260918-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 September 2026 daily aggregate short-position report",
+      "date": "2026-09-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified three-month baseline percentages and share counts including Paladin's share-base expansion."
+    },
+    {
+      "refId": "ref-5",
+      "type": "news",
+      "url": "https://www.asx.com.au/asx/v2/statistics/displayAnnouncement.do?display=pdf&idsId=03181752",
+      "source": "ASX / Lotus Resources",
+      "headline": "Initial Inventory Financing Facility Drawdown",
+      "date": "2026-12-21",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Announcement date recorded in Shorted's ASX announcements feed",
+      "verification": "Headline, date and idsId retrieved from Shorted's news_articles table on 24 December 2026; PDF not opened, only lodgement title and date cited."
+    },
+    {
+      "refId": "ref-6",
+      "type": "news",
+      "url": "https://www.asx.com.au/asx/v2/statistics/displayAnnouncement.do?display=pdf&idsId=03181562",
+      "source": "ASX / Paladin Energy",
+      "headline": "CNSC Sets Hearing Schedule for PLS Project",
+      "date": "2026-12-21",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Announcement date recorded in Shorted's ASX announcements feed",
+      "verification": "Headline, date and idsId retrieved from Shorted's news_articles table on 24 December 2026; PDF not opened, only lodgement title and date cited."
+    },
+    {
+      "refId": "ref-7",
+      "type": "news",
+      "url": "https://www.asx.com.au/asx/v2/statistics/displayAnnouncement.do?display=pdf&idsId=03178375",
+      "source": "ASX / Silex Systems",
+      "headline": "Q-Si Laser Enrichment Production Project Update",
+      "date": "2026-12-13",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Announcement date recorded in Shorted's ASX announcements feed",
+      "verification": "Headline, date and idsId retrieved from Shorted's news_articles table on 24 December 2026; PDF not opened, only lodgement title and date cited."
+    },
+    {
+      "refId": "ref-8",
+      "type": "news",
+      "url": "https://kalkinemedia.com/au/stocks/smallcap/bannerman-energy-leads-a-uranium-rebound-asxbmn",
+      "source": "Kalkine Media",
+      "headline": "Bannerman Energy Leads a Uranium Rebound (ASX:BMN)",
+      "date": "2026-12-21",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; attributed to Kalkine Media."
+    },
+    {
+      "refId": "ref-9",
+      "type": "news",
+      "url": "https://kalkinemedia.com/au/stocks/energy/boss-energy-asxboe-all-ordinaries-uranium-miner-faces-wellfield-scrutiny",
+      "source": "Kalkine Media",
+      "headline": "Boss Energy (ASX:BOE): All Ordinaries Uranium Miner Faces Wellfield Scrutiny",
+      "date": "2026-12-22",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; attributed to Kalkine Media."
+    }
+  ]
+}

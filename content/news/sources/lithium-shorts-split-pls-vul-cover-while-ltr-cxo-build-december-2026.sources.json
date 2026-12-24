@@ -1,0 +1,100 @@
+{
+  "draft": "lithium-shorts-split-pls-vul-cover-while-ltr-cxo-build-december-2026.mdx",
+  "knownCodes": [
+    "PLS",
+    "VUL",
+    "LTR",
+    "CXO",
+    "ELV"
+  ],
+  "sources": [
+    {
+      "refId": "ref-1",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20261218-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 December 2026 daily aggregate short-position report",
+      "date": "2026-12-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename; published T+4 on 24 December 2026",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and extracted exact short percentages, short share counts and issued share counts for PLS, VUL, LTR, CXO and ELV."
+    },
+    {
+      "refId": "ref-2",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20261118-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 November 2026 daily aggregate short-position report",
+      "date": "2026-11-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified one-month baseline values and unchanged share registers across all five lithium tickers."
+    },
+    {
+      "refId": "ref-3",
+      "type": "report",
+      "url": "https://download.asic.gov.au/short-selling/RR20260918-001-SSDailyAggShortPos.csv",
+      "source": "ASIC",
+      "headline": "18 September 2026 daily aggregate short-position report",
+      "date": "2026-09-18",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Position date encoded in official ASIC report filename",
+      "verification": "Downloaded official CSV with curl on 24 December 2026 and verified three-month baseline values across PLS, VUL, LTR, CXO and ELV."
+    },
+    {
+      "refId": "ref-4",
+      "type": "news",
+      "url": "https://kalkinemedia.com/au/stocks/metal-and-mining/pls-group-bounces-as-futures-lift-and-short-bets-close-asxpls",
+      "source": "Kalkine Media",
+      "headline": "PLS Group Bounces as Futures Lift and Short Bets Close (ASX:PLS)",
+      "date": "2026-12-22",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; attributed to Kalkine Media."
+    },
+    {
+      "refId": "ref-5",
+      "type": "news",
+      "url": "https://kalkinemedia.com/au/stocks/smallcap/vulcan-energy-resources-trims-lionheart-well-plan-asxvul",
+      "source": "Kalkine Media",
+      "headline": "Vulcan Energy Resources Trims Lionheart Well Plan (ASX:VUL)",
+      "date": "2026-12-21",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; attributed to Kalkine Media."
+    },
+    {
+      "refId": "ref-6",
+      "type": "news",
+      "url": "https://kalkinemedia.com/au/stocks/lithium/asx-200-liontown-faces-cost-strain-at-kathleen-valley-mine-asxltr",
+      "source": "Kalkine Media",
+      "headline": "ASX 200 Liontown Faces Cost Strain at Kathleen Valley Mine (ASX:LTR)",
+      "date": "2026-12-22",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; attributed to Kalkine Media."
+    },
+    {
+      "refId": "ref-7",
+      "type": "news",
+      "url": "https://kalkinemedia.com/au/stocks/smallcap/core-lithium-weighs-a-finniss-restart-path-asxcxo",
+      "source": "Kalkine Media",
+      "headline": "Core Lithium Weighs a Finniss Restart Path (ASX:CXO)",
+      "date": "2026-12-21",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Publication date recorded in Shorted's aggregated news feed",
+      "verification": "Headline, publisher, date and summary retrieved from Shorted's news_articles table on 24 December 2026; attributed to Kalkine Media."
+    },
+    {
+      "refId": "ref-8",
+      "type": "news",
+      "url": "https://www.asx.com.au/asx/v2/statistics/displayAnnouncement.do?display=pdf&idsId=03180232",
+      "source": "ASX / Elevra Lithium",
+      "headline": "Moblan Scoping Study Update",
+      "date": "2026-12-17",
+      "retrievedDate": "2026-12-24",
+      "dateBasis": "Announcement date recorded in Shorted's ASX announcements feed",
+      "verification": "Headline, date and idsId retrieved from Shorted's news_articles table on 24 December 2026; PDF not opened, only lodgement title and date cited."
+    }
+  ]
+}

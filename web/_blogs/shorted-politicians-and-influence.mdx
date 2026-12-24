@@ -1,0 +1,126 @@
+---
+title: "Parliament's Portfolio: Federal MPs' Interests, Gifts and Corporate Influence on Shorted"
+excerpt: "Shorted indexes 491 federal parliamentarians, 54,575 declared register items, 3,373 parliamentary appointments, 369 declared ASX companies and 34,999 public industry-intelligence records. How the dataset is assembled, where each row links back to its source, and what the registers never show."
+standfirst: "Cross-reference Australia's federal Registers of Members' and Senators' Interests, ministry and committee appointments, gifts, and public corporate-influence records in one searchable index — with strict provenance and explicit limits."
+coverImage: "/assets/blog/shorted-politicians-and-influence/cover-editorial-v1.webp"
+thumbnailImage: "/assets/blog/shorted-politicians-and-influence/thumbnail-editorial-v1.webp"
+coverAlt: "An open cream parliamentary folder tied with dark green ribbon on an oxblood desk binds three fanned specimen strips — a share slip, a pale property card and an amber appointment strip — at one brass rivet."
+date: "2026-12-24"
+category: product
+tags: ["politicians", "parliament", "disclosures", "industry intelligence", "product"]
+author:
+  name: Ben Ebsworth
+  picture: "/assets/blog/authors/ben-ebsworth.jpg"
+ogImage:
+  url: "/assets/blog/shorted-politicians-and-influence/cover-editorial-v1.webp"
+---
+
+# Parliament's Portfolio and Corporate Influence
+
+Australian federal MPs and Senators are required to declare shareholdings, real estate, gifts, sponsored travel and other registrable interests to Parliament. Those disclosures are public, yet they sit across hundreds of individual PDF statements tabled separately by the House of Representatives and the Senate.
+
+Shorted's **Parliament's Portfolio** hub at **[/politicians](/politicians)** and its companion **[/industry-intelligence](/industry-intelligence)** surface turn those public filings into a structured, cross-referenced research index. Every extracted row links back to its official parliamentary or government source document — Shorted publishes extracted facts, never rehosted PDFs.
+
+<GraphStat
+  title="Indexed public parliamentary and influence corpus on Shorted (24 December 2026)"
+  items='[
+    {"value":"491","label":"federal parliamentarians indexed","hint":"covering 1,096 parliamentary terms across both chambers","accent":true},
+    {"value":"54,575","label":"declared register items","hint":"extracted from 952 official documents and 4,805 tabled statements"},
+    {"value":"3,373","label":"ministry and committee appointments","hint":"resolved from the official APH Handbook OData feed"},
+    {"value":"369","label":"distinct ASX companies declared","hint":"linked across 154 parliamentarians via 6,980 security matches"}
+  ]'
+/>
+
+## What the `/politicians` hub covers
+
+The hub breaks the parliamentary record into focused sub-views so you can move from an individual MP to a company, a suburb or a category of disclosure:
+
+- **Main roll and heatmap ([/politicians](/politicians))** — Filter federal MPs and Senators by chamber, party and declared categories, with a register heatmap showing which item types appear most often across Parliament.
+- **Individual profiles (`/politicians/[slug]`)** — Full declaration timeline, holding periods, resolved ASX stocks, suburb-level property declarations (2,313 resolved locations across the corpus), and official ministry, shadow ministry and parliamentary committee appointments.
+- **Short-interest intersection ([/politicians/short-interest](/politicians/short-interest))** — Connects ASX stocks declared in parliamentary registers directly to Shorted's daily ASIC short-interest series so readers can see where parliamentary shareholdings overlap with heavily shorted names.
+- **Gifts, travel and hospitality ([/politicians/gifts](/politicians/gifts))** — Dedicated view of declared gifts, flight upgrades, club memberships and sponsored travel items extracted from the registers.
+- **Donations ([/politicians/donations](/politicians/donations))** — Political donation disclosures sourced from the Australian Electoral Commission (AEC) Transparency Register.
+- **Changes & side-by-side compare ([/politicians/changes](/politicians/changes), [/politicians/compare](/politicians/compare))** — Tracks newly tabled additions and deletions over time and compares two parliamentarians' declared holdings side by side.
+
+## Which ASX stocks appear most often in Parliament
+
+Across the 154 parliamentarians with resolved ASX shareholdings in Shorted's database at 24 December 2026, declarations cluster heavily in blue-chip Australian banks, telecoms and diversified miners rather than speculative small caps.
+
+<GraphRank
+  title="Most frequently declared ASX companies by distinct federal parliamentarians (24 December 2026)"
+  max="60"
+  items='[
+    {"label":"Telstra (TLS)","value":53,"display":"53 MPs","accent":true},
+    {"label":"BHP Group (BHP)","value":32,"display":"32 MPs"},
+    {"label":"Commonwealth Bank (CBA)","value":31,"display":"31 MPs"},
+    {"label":"National Australia Bank (NAB)","value":31,"display":"31 MPs"},
+    {"label":"Westpac (WBC)","value":30,"display":"30 MPs"},
+    {"label":"ANZ Group (ANZ)","value":21,"display":"21 MPs"},
+    {"label":"Wesfarmers (WES)","value":20,"display":"20 MPs"},
+    {"label":"South32 (S32)","value":16,"display":"16 MPs"},
+    {"label":"AMP (AMP)","value":15,"display":"15 MPs"},
+    {"label":"IAG (IAG)","value":14,"display":"14 MPs"}
+  ]'
+/>
+
+A single count means the company appeared in a parliamentarian's register declarations (held directly, jointly or via a spouse or family trust, depending on the filing). It says nothing about whether the position is 100 shares or 100,000 shares.
+
+## Pairing parliamentary registers with Industry Intelligence
+
+<GraphFlow
+  title="Provenance pipeline: from official Commonwealth disclosures to /politicians and /industry-intelligence"
+  rows='[
+    {"nodes":[{"label":"APH Registers & Handbook OData","tone":"muted"},{"label":"Exact PHID & Ticker Resolution","tone":"accent"},{"label":"/politicians (491 MPs · 54,575 items)"}]},
+    {"nodes":[{"label":"ATO · CER · AusTender · AEC · AGD","tone":"muted"},{"label":"Exact 11-Digit ABN Spine","tone":"accent"},{"label":"/industry-intelligence (34,999 records)"}]}
+  ]'
+/>
+
+Shareholdings alone are only one slice of how listed companies intersect with the Commonwealth. Shorted's **[/industry-intelligence](/industry-intelligence)** workspace holds **34,999 public records** compiled exclusively from official Australian government datasets and matched to ASX entities only by exact ABN or manually reviewed entity resolution — never by fuzzy name guesses.
+
+<GraphTable title="Public government feeds integrated into Shorted's Industry Intelligence">
+
+| Public source | Access path | Entity resolution rule |
+| --- | --- | --- |
+| ATO Corporate Tax Transparency | data.gov.au CKAN package | Exact ASX / ABN mapping; total income, taxable income and tax payable per entity-year |
+| Clean Energy Regulator (NGER) | CER published CSV downloads | Exact ABN mapping for corporate Scope 1 & 2 emissions |
+| AusTender Contract Notices | data.gov.au CKAN historical resources | Exact supplier ABN mapping; values are life-of-contract maxima |
+| AEC Transparency Register | Official bulk `AllAnnualData` zip | Exact normalised-name mapping; ambiguous names dropped |
+| Register of Lobbyists (AGD) | Official register export (XLSX) | Per-company aggregate counts after exact ABN/name mapping |
+| Foreign Influence Transparency Scheme | Official FITS export (XLSX) | Per-company aggregate counts after exact ABN/name mapping |
+| ABS International Trade in Goods | ABS Data API (SDMX-CSV) | Industry-level only via commodity crosswalk; no individual-company claims |
+| APH Parliamentary Appointments | APH Handbook OData API | Keyed by parliamentary PHID across ministry, shadow ministry and committee records |
+
+</GraphTable>
+
+Shorted maintains a strict publication boundary: blocked or unverified feeds stay out of user-facing pages. For example, GrantConnect grant awards remain marked as source-ready rather than live because automated access currently lacks an open bulk feed, and Shorted never bypasses WAF or login walls to scrape restricted endpoints.
+
+## What the registers never tell you
+
+<Callout type="warning" title="What is held — never quantity, price or intent">
+
+Australia's federal Registers of Members' and Senators' Interests record the *existence* of a shareholding, property suburb, gift or sponsored trip. They do **not** require parliamentarians to disclose share counts, purchase prices, market values or exact trade execution dates. A declaration is a statutory transparency record, not evidence of a conflict of interest or wrongdoing.
+
+</Callout>
+
+<GraphCompare
+  title="What each public disclosure dataset records on Shorted"
+  columns='["Parliamentary Registers", "Industry Intelligence", "ASIC Short Reports"]'
+  accent="Parliamentary Registers"
+  rows='[
+    {"label":"Names individual entities or MPs","values":[true,true,false]},
+    {"label":"Reports share count or dollar size","values":[false,"Source-dependent",true]},
+    {"label":"Links directly to official source document","values":[true,true,true]},
+    {"label":"Updates daily on trading schedule","values":[false,false,true]},
+    {"label":"Publishes fuzzy or unverified matches","values":[false,false,false]}
+  ]'
+/>
+
+Three caveats belong beside every reading on `/politicians`:
+
+1. **No share counts or dollar values.** Knowing 53 parliamentarians declared Telstra does not reveal portfolio weight, cost base or whether shares are held in a small retail parcel or a self-managed super fund.
+2. **Spouse and dependent declarations are grouped.** The registers include interests of spouses and dependent children; Shorted preserves the declared holder field (`member`, `spouse`, `joint`, etc.) verbatim from each statement.
+3. **Chamber coverage differs.** The House of Representatives and the Senate publish registers on separate schedules and formats. Shorted flags known extraction gaps explicitly in its coverage notes rather than treating missing records as nil holdings.
+
+Explore the index at **[/politicians](/politicians)**, inspect short-interest overlap at **[/politicians/short-interest](/politicians/short-interest)**, or browse corporate tax, emissions, procurement and lobbying records at **[/industry-intelligence](/industry-intelligence)**.
+
+*Public disclosure analysis only; not financial advice and not an allegation of misconduct.*
