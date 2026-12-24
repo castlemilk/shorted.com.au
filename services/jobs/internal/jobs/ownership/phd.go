@@ -76,6 +76,12 @@ func phdPeriod(now time.Time) time.Time {
 }
 
 // previousPeriod is the period before p.
+// phdPeriodHeld is true when the stored snapshot's as-at date (YYYY-MM-DD,
+// "" when none) is the period a fetch now would read, or later.
+func phdPeriodHeld(storedAsAt string, now time.Time) bool {
+	return storedAsAt != "" && storedAsAt >= phdPeriod(now).Format("2006-01-02")
+}
+
 func previousPeriod(p time.Time) time.Time {
 	if p.Month() == time.December {
 		return time.Date(p.Year(), 6, 30, 0, 0, 0, 0, time.UTC)
@@ -321,12 +327,12 @@ func fetchPHD(ctx context.Context, client *http.Client, src phdSource, codes cod
 	if strings.Contains(src.URL, "{") {
 		periods = append(periods, previousPeriod(period))
 	}
-	var lastErr error
+	var errs []error
 	for _, p := range periods {
 		url := expandPeriod(src.URL, p)
 		body, err := fetchFile(ctx, client, url)
 		if err != nil {
-			lastErr = fmt.Errorf("%s: %w", url, err)
+			errs = append(errs, fmt.Errorf("%s: %w", url, err))
 			continue
 		}
 		if src.Format == "xlsx" {
@@ -336,7 +342,7 @@ func fetchPHD(ctx context.Context, client *http.Client, src phdSource, codes cod
 		reader.ReuseRecord = true
 		return parsePHD(src, url, reader.Read, codes, ids, p)
 	}
-	return snapshot{}, lastErr
+	return snapshot{}, errors.Join(errs...)
 }
 
 func parsePHDWorkbook(src phdSource, url string, body []byte, codes codeSet, ids map[string]identifier, period time.Time) (snapshot, error) {
