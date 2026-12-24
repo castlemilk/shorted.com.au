@@ -11,7 +11,30 @@
  *   DEEPHOST_ORIGIN=https://... VERCEL_ORIGIN=https://... CANARY_EDGE_ORIGIN=https://shorted.com.au node scripts/smoke-deephost-web.mjs
  */
 
+import { createHmac } from "node:crypto";
+
 const STATIC_ASSET_RE = /\/_next\/static\/(?:css|chunks)\/[a-zA-Z0-9._/%-]+\.(?:css|js)/g;
+const EMPTY_SHELL_RE = /data-isr-shell="empty"|Ownership data is not available yet/i;
+const FLAGGR_TARGET_TTL_SEC = 86_400;
+
+function toBase64Url(buf) {
+  return Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/**
+ * Mints a `shorted_flaggr_target` cookie value byte-for-byte compatible with
+ * `services/edge-worker/auth-session.js` (`signFlaggrTargetCookie`).
+ */
+export function mintSignedFlaggrTargetCookie(email, userId, secret, nowSec = Math.floor(Date.now() / 1000)) {
+  if (!secret) return "";
+  const normEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+  const normUserId = typeof userId === "string" ? userId.trim() : "";
+  if (!normEmail && !normUserId) return "";
+  const payload = JSON.stringify({ e: normEmail, u: normUserId, exp: nowSec + FLAGGR_TARGET_TTL_SEC });
+  const data = `v1.${toBase64Url(Buffer.from(payload, "utf8"))}`;
+  const sig = createHmac("sha256", secret).update(data).digest();
+  return `${data}.${toBase64Url(sig)}`;
+}
 
 export function extractStaticAssets(html) {
   const matches = String(html || "").match(STATIC_ASSET_RE) || [];
@@ -23,6 +46,10 @@ export async function runDeepHostSmoke({
   vercelOrigin = "https://shorted-com-au.vercel.app",
   canaryEdgeOrigin = "",
   canaryHeader = "",
+  canaryEmail = "",
+  canaryUserId = "",
+  flaggrApiKey = "",
+  expectAnonymousOrigin = "vercel",
   routes = ["/", "/shorts/BHP", "/housing", "/ownership", "/news", "/blog"],
   checkCommitParity = false,
   fetchImpl = fetch,
@@ -37,6 +64,7 @@ export async function runDeepHostSmoke({
     routesChecked: 0,
     deephostAssetsChecked: 0,
     crossOriginAssetsChecked: 0,
+    canaryCheckOk: null,
     ogImageOk: false,
     nextImageOk: false,
   };
@@ -76,6 +104,9 @@ export async function runDeepHostSmoke({
       failures.push(`DeepHost GET ${route} returned truncated HTML`);
       continue;
     }
+    if (EMPTY_SHELL_RE.test(html)) {
+      failures.push(`DeepHost GET ${route} rendered an empty ISR shell`);
+    }
     const assets = extractStaticAssets(html);
     if (assets.length === 0) {
       failures.push(`DeepHost GET ${route} referenced 0 /_next/static assets`);
@@ -96,20 +127,76 @@ export async function runDeepHostSmoke({
   }
 
   // 4. Cross-origin chunk compatibility check (catches mixed Vercel HTML + DeepHost static 404s!)
+  const signedCanaryCookie = edge && canaryEmail && flaggrApiKey
+    ? mintSignedFlaggrTargetCookie(canaryEmail, canaryUserId, flaggrApiKey)
+    : "";
+  const canaryReqHeaders = {};
+  if (canaryHeader) canaryReqHeaders["X-Shorted-Canary-Target"] = canaryHeader;
+  if (signedCanaryCookie) canaryReqHeaders.Cookie = `shorted_flaggr_target=${signedCanaryCookie}`;
+
   if (vc && edge) {
     const vcHomeRes = await fetchImpl(`${vc}/`, { redirect: "manual" });
     if (vcHomeRes.ok) {
       const vcAssets = extractStaticAssets(await vcHomeRes.text()).slice(0, 12);
-      const headers = canaryHeader ? { "X-Shorted-Canary-Target": canaryHeader } : {};
       for (const asset of vcAssets) {
         summary.crossOriginAssetsChecked += 1;
-        const res = await fetchImpl(`${edge}${asset}`, { headers });
+        const res = await fetchImpl(`${edge}${asset}`, { headers: canaryReqHeaders });
         const body = await res.arrayBuffer();
         if (res.status !== 200 || body.byteLength === 0) {
           failures.push(`Cross-origin asset ${asset} via ${edge} returned ${res.status} (${body.byteLength}B)`);
         }
       }
     }
+    // Also verify DeepHost-hashed chunks resolve through the public edge (anonymous path -> symmetric fallback)
+    for (const asset of [...dhAssetSet].slice(0, 8)) {
+      summary.crossOriginAssetsChecked += 1;
+      const res = await fetchImpl(`${edge}${asset}`);
+      const body = await res.arrayBuffer();
+      if (res.status !== 200 || body.byteLength === 0) {
+        failures.push(`Reverse cross-origin asset ${asset} via ${edge} returned ${res.status} (${body.byteLength}B)`);
+      }
+    }
+  }
+
+  // 4b. Optional HMAC canary targeting verification (e.g. ben.ebsworth@gmail.com-only canary)
+  if (signedCanaryCookie) {
+    let canaryOk = true;
+    // Probe /api/version (uncached) so anonymous/forged requests always hit web-origin-router rather than edge KV.
+    const anonRes = await fetchImpl(`${edge}/api/version`, { redirect: "manual" });
+    const anonOrigin = anonRes.headers.get("x-shorted-web-origin") || "";
+    if (expectAnonymousOrigin && anonOrigin !== expectAnonymousOrigin) {
+      canaryOk = false;
+      failures.push(`Canary anonymous GET ${edge}/api/version expected origin=${expectAnonymousOrigin}, got ${anonOrigin}`);
+    }
+    anonRes.body?.cancel?.().catch(() => {});
+
+    const spoofRes = await fetchImpl(`${edge}/api/version`, {
+      redirect: "manual",
+      headers: { Cookie: "shorted_flaggr_target=v1.ZmFrZQ.invalid_sig" },
+    });
+    const spoofOrigin = spoofRes.headers.get("x-shorted-web-origin") || "";
+    if (expectAnonymousOrigin && spoofOrigin !== expectAnonymousOrigin) {
+      canaryOk = false;
+      failures.push(`Canary forged cookie GET ${edge}/api/version expected origin=${expectAnonymousOrigin}, got ${spoofOrigin}`);
+    }
+    spoofRes.body?.cancel?.().catch(() => {});
+
+    for (const canaryPath of ["/api/version", "/", "/ownership"]) {
+      const cRes = await fetchImpl(`${edge}${canaryPath}`, {
+        redirect: "manual",
+        headers: { Cookie: `shorted_flaggr_target=${signedCanaryCookie}` },
+      });
+      const cOrigin = cRes.headers.get("x-shorted-web-origin") || "";
+      const cBody = await cRes.text();
+      if (cRes.status !== 200 || (cOrigin !== "deephost" && cOrigin !== "deephost-edge-hit")) {
+        canaryOk = false;
+        failures.push(`Canary signed GET ${edge}${canaryPath} expected DeepHost 200, got status=${cRes.status} origin=${cOrigin}`);
+      } else if (canaryPath !== "/api/version" && EMPTY_SHELL_RE.test(cBody)) {
+        canaryOk = false;
+        failures.push(`Canary signed GET ${edge}${canaryPath} rendered an empty ISR shell`);
+      }
+    }
+    summary.canaryCheckOk = canaryOk;
   }
 
   // 5. Sharp-backed OG JPEG and /_next/image optimization
@@ -143,6 +230,10 @@ if (isMain) {
     vercelOrigin: process.env.VERCEL_ORIGIN ?? "https://shorted-com-au.vercel.app",
     canaryEdgeOrigin: process.env.CANARY_EDGE_ORIGIN || "",
     canaryHeader: process.env.CANARY_HEADER || "",
+    canaryEmail: process.env.CANARY_EMAIL || "",
+    canaryUserId: process.env.CANARY_USER_ID || "",
+    flaggrApiKey: process.env.FLAGGR_API_KEY || "",
+    expectAnonymousOrigin: process.env.EXPECT_ANONYMOUS_ORIGIN ?? "vercel",
     checkCommitParity: process.env.CHECK_COMMIT_PARITY === "true",
   })
     .then((result) => {
