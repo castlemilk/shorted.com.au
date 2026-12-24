@@ -82,7 +82,11 @@ const cache = {};
 const SPANS = { "1d": 2, "1w": 5, "1m": 22, "3m": 65, "6m": 128, "1y": 250, "2y": 500, "5y": 1250, "10y": 1250, max: 1250 };
 http.createServer((q, r) => {
   let body = ""; q.on("data", (c) => (body += c)); q.on("end", () => {
-    const path = q.url.split("?")[0], [, service, method] = path.split("/");
+    let path = q.url.split("?")[0];
+    // The chart's own read: a plain address in front of the same call.
+    const plain = /^\/edge\/v1\/stock\/([^/]+)\/data$/.exec(path);
+    if (plain) { path = "/shorts.v1alpha1.StockService/GetStockData"; body = JSON.stringify({ productCode: plain[1], period: new URL(q.url, "http://x").searchParams.get("period") ?? "1y" }); }
+    const [, service, method] = path.split("/");
     const m = services[service]?.methods.find((x) => x.name === method);
     let ask = {}; try { ask = JSON.parse(body || new URL(q.url, "http://x").searchParams.get("message") || "{}"); } catch {}
     const code = String(ask.stockCode ?? ask.productCode ?? ask.code ?? "").toUpperCase();

@@ -7,7 +7,7 @@ here="$(cd "$(dirname "$0")" && pwd)"; web="$here/../../web"; out="${LOOK_OUT:-$
 mkdir -p "$out"; cd "$web"
 export SKIP_ENV_VALIDATION=1 NEXT_TELEMETRY_DISABLED=1 NEXTAUTH_URL=http://localhost:3020 AUTH_TRUST_HOST=true
 export NEXTAUTH_SECRET="${NEXTAUTH_SECRET:-$(node -p 'crypto.randomUUID()')}"
-export SHORTS_SERVICE_ENDPOINT=http://localhost:9092 SHORTS_API_URL=http://localhost:9092 NEXT_PUBLIC_API_URL=http://localhost:9092 MARKET_DATA_API_URL=http://localhost:9092 NEXT_PUBLIC_MARKET_DATA_API_URL=http://localhost:9092
+export SHORTS_SERVICE_ENDPOINT=http://localhost:9092 SHORTS_API_URL=http://localhost:9092 NEXT_PUBLIC_API_URL=http://localhost:9092 NEXT_PUBLIC_EDGE_API_URL=http://localhost:9092 MARKET_DATA_API_URL=http://localhost:9092 NEXT_PUBLIC_MARKET_DATA_API_URL=http://localhost:9092
 export SHORTED_LEAN_BUILD=1
 pids=(); trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
 node_modules/.bin/esbuild "$here/entry.ts" --bundle --format=esm --platform=node --outfile="$here/gen.mjs" --log-level=error

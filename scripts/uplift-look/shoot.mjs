@@ -46,7 +46,8 @@ async function settle(page) {
   });
 }
 
-const measure = (page) => page.evaluate(() => {
+const measure = (page) => page.evaluate((screen) => {
+  const innerWidth = screen;
   const wide = document.documentElement.scrollWidth - innerWidth;
   const label = (e) => `${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className).split(" ").slice(0, 2).join(".")}`;
   const past = wide > 0 ? [...document.querySelectorAll("body *")].filter((e) => { const b = e.getBoundingClientRect(); return b.width && b.right > innerWidth + 1; }).slice(0, 6).map(label) : [];
@@ -58,7 +59,7 @@ const measure = (page) => page.evaluate(() => {
   const small = innerWidth < 500 ? [...document.querySelectorAll("main button, main a.sh-btn, main select, main input")].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.height < 24 || b.width < 24) && !e.closest(".sh-visually-hidden,.sr-only"); }).slice(0, 5).map((e) => `${label(e)} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`) : [];
   const broken = [...document.images].filter((i) => i.complete && i.src.startsWith(location.origin) && !i.naturalWidth && i.getClientRects().length).map((i) => i.src.slice(location.origin.length)).slice(0, 5);
   return { uplift: !!document.querySelector(".sh-root"), h1: document.querySelector("h1")?.textContent.trim().slice(0, 70) ?? "", height: document.documentElement.scrollHeight, wide, past, cut, small, broken };
-});
+}, page.viewportSize().width);
 
 async function pictures(browser, look) {
   const { size, theme, pages, name, session } = look;
@@ -73,7 +74,7 @@ async function pictures(browser, look) {
         const answer = await page.goto(SITE + path, { waitUntil: "load", timeout: 60000 });
         await settle(page);
         Object.assign(row, { status: answer?.status(), at: page.url().slice(SITE.length) }, await measure(page));
-        await page.screenshot({ path: join(dir, `${file(path)}.jpg`), type: "jpeg", quality: 62, fullPage: row.height < 16000 });
+        await page.screenshot({ path: join(dir, `${file(path)}.jpg`), type: "jpeg", quality: 62, ...(row.height < 16000 ? { fullPage: true } : { fullPage: true, clip: { x: 0, y: 0, width: SIZES[size].width, height: 16000 } }) });
       } catch (e) { row.broke = String(e.message).slice(0, 200); }
       row.errors = [...new Set(seen.errors)].slice(0, 6); row.failed = [...new Set(seen.failed)].slice(0, 6);
       rows.push(row); await page.close();
@@ -125,7 +126,8 @@ const desktop = [
   ["chart-divergence", "/shorts/BHP", async (p) => { await press(p, "Divergence"); await chartHover(p); }],
   ["chart-indicators", "/shorts/BHP", async (p) => { await p.getByRole("button", { name: /^Indicators/ }).first().click(); await pause(500); }],
   ["chart-draw", "/shorts/BHP", async (p) => { await press(p, "Trend line"); const c = p.locator('[role="application"]').first(); await c.scrollIntoViewIfNeeded(); const b = await c.boundingBox(); await p.mouse.move(b.x + b.width * 0.2, b.y + b.height * 0.35); await p.mouse.down(); await p.mouse.move(b.x + b.width * 0.7, b.y + b.height * 0.2, { steps: 8 }); await p.mouse.up(); await pause(300); return p.locator(".sh-drawrow").textContent(); }],
-  ["chart-5y", "/shorts/BHP", async (p) => { await p.getByRole("radio", { name: "5Y" }).first().click(); await pause(1500); await chartHover(p); }],
+  ["chart-2y", "/shorts/BHP", async (p) => { await p.getByRole("radio", { name: "2Y" }).first().click(); await pause(1500); await chartHover(p); }],
+  ["signals-chart", "/strategies/canslim/signals", async (p) => { await p.locator("#signals-evidence").scrollIntoViewIfNeeded(); await pause(1500); }],
   ["map-hover", "/", async (p) => { const m = p.locator("a[href^='/shorts/'] >> visible=true").last(); await m.scrollIntoViewIfNeeded(); await m.hover(); await pause(400); }],
 ];
 const phone = [
