@@ -4,9 +4,9 @@ import { serializeJsonLd } from "~/@/lib/seo/json-ld";
 // This is a public site identifier, not a Flaggr API credential. The pinned
 // script and its SRI hash come from https://cdn.flaggr.dev/manifest.json.
 const FLAGGR_SITE_ID = "site_869df5560db33f777d73f0f9";
-const FLAGGR_SCRIPT = "https://cdn.flaggr.dev/a-0.1.16.js";
+const FLAGGR_SCRIPT = "https://cdn.flaggr.dev/a-0.1.18.js";
 const FLAGGR_INTEGRITY =
-  "sha384-4PuIitgbx+jSpQ3WQtilvr8tJFoOdqBvH08TGlstiLhKohQYVZAz+loHtXkQjxMA";
+  "sha384-55Mo6YBGmMAFEr0xCsJUBCZ3LCXM8NexqZ1sbvhDRXQIAcKWBB3aP246Y02fGsCj";
 const FLAGGR_API_ORIGINS = "https://api.shorted.com.au";
 const FLAGGR_CONFIG = serializeJsonLd({
   apiOrigins: FLAGGR_API_ORIGINS,
