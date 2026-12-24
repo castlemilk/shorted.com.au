@@ -463,6 +463,70 @@ function recordDeepHostSuccess() {
   circuitBreaker.openUntil = 0;
 }
 
+const STATIC_IMMUTABLE_PATH_RE = /^\/(?:_next\/static\/|assets\/|housing-banners\/|favicon\.|icon-\d+\.png$|logo(?:-small)?\.png$|manifest\.json$|robots\.txt$|sitemap.*\.xml$)/i;
+const OG_CARD_PATH_RE = /\/(?:opengraph-image|twitter-image)$/;
+const PUBLISHED_DOC_MARKERS = new Set(["public-stock-isr-v1", "public-isr-v1"]);
+const PUBLISHED_CACHE_STATES = new Set(["HIT", "REVALIDATED", "PRERENDER", "MISS"]);
+
+function onlyCloudflareCookies(cookieHeader) {
+  if (!cookieHeader) return true;
+  return cookieHeader
+    .split(";")
+    .every((pair) => /^(?:__cf_bm|cf_clearance|shorted_web_canary)=[A-Za-z0-9._~+/=-]+$/.test(pair.trim()));
+}
+
+function classifyEdgeCachePolicy(request, url) {
+  if (request.method !== "GET") return null;
+  const h = request.headers;
+  if (h.has("authorization") || h.has("proxy-authorization") || h.has("range")) return null;
+  if (/(?:^|,)\s*no-store\b/i.test(h.get("cache-control") ?? "")) return null;
+
+  if (STATIC_IMMUTABLE_PATH_RE.test(url.pathname)) {
+    return { kind: "static", ttlSec: 31536000, cacheKeyUrl: `https://shorted-deephost-edge.internal${url.pathname}${url.search}` };
+  }
+  if (!onlyCloudflareCookies(h.get("cookie") || "")) return null;
+  if (h.has("rsc") || h.has("next-action") || url.searchParams.has("_rsc")) return null;
+
+  if (OG_CARD_PATH_RE.test(url.pathname)) {
+    return { kind: "og", ttlSec: 86400, cacheKeyUrl: `https://shorted-deephost-edge.internal${url.pathname}${url.search}` };
+  }
+  if (!url.pathname.startsWith("/api/") && !url.pathname.startsWith("/_next/") && url.search === "") {
+    return { kind: "html", ttlSec: 21600, cacheKeyUrl: `https://shorted-deephost-edge.internal${url.pathname}` };
+  }
+  return null;
+}
+
+function isCacheableDeepHostResponse(response, policy) {
+  if (!policy || response.status !== 200) return false;
+  const h = response.headers;
+  if (h.has("set-cookie") || h.has("cf-mitigated") || h.has("content-range")) return false;
+  const cc = h.get("cache-control") ?? "";
+  // The CDN headers count too, as in public-documents.js. The web app marks a page that only
+  // some visitors get (a flagged look at a shared URL) with Cloudflare-CDN-Cache-Control:
+  // no-store and leaves Cache-Control alone. This cache is keyed by path and holds for hours.
+  if (["cache-control", "cdn-cache-control", "cloudflare-cdn-cache-control"]
+    .some((name) => /(?:private|no-store|no-cache)/i.test(h.get(name) ?? ""))) return false;
+
+  if (policy.kind === "static") {
+    return /(?:public|immutable|max-age=[1-9])/i.test(cc);
+  }
+  if (policy.kind === "og") {
+    const ct = (h.get("content-type") ?? "").toLowerCase();
+    return (ct.startsWith("image/jpeg") || ct.startsWith("image/png")) && /public/i.test(cc);
+  }
+  if (policy.kind === "html") {
+    const ct = (h.get("content-type") ?? "").toLowerCase();
+    const docHeader = h.get("x-shorted-document") ?? "";
+    const cacheState = h.get("x-vercel-cache") ?? h.get("x-nextjs-cache") ?? "";
+    return ct.startsWith("text/html") &&
+      PUBLISHED_DOC_MARKERS.has(docHeader) &&
+      PUBLISHED_CACHE_STATES.has(cacheState) &&
+      /public/i.test(cc) &&
+      !/nonce-/i.test(h.get("content-security-policy") ?? "");
+  }
+  return false;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const started = Date.now();
@@ -483,6 +547,21 @@ export default {
       return decorateResponse(vercelResp, "vercel-circuit-open", flagKey, true, started, url.origin, "");
     }
 
+    // Preserve Cloudflare PoP edge caching on DeepHost cross-zone traffic so
+    // static chunks, OG cards, and published anonymous ISR HTML stay <15ms.
+    const cachePolicy = classifyEdgeCachePolicy(request, url);
+    const popCache = cachePolicy && typeof caches !== "undefined" && caches?.default ? caches.default : null;
+    if (popCache && cachePolicy) {
+      try {
+        const cached = await popCache.match(cachePolicy.cacheKeyUrl);
+        if (cached) {
+          return decorateResponse(cached, "deephost-edge-hit", flagKey, true, started, url.origin, deephostOrigin);
+        }
+      } catch {
+        // Cache API read failure must never block origin fetch.
+      }
+    }
+
     const upstreamUrl = `${deephostOrigin}${url.pathname}${url.search}`;
     const upstreamHeaders = new Headers(request.headers);
     upstreamHeaders.set("x-forwarded-host", url.host);
@@ -500,13 +579,20 @@ export default {
         ? AbortSignal.timeout(timeoutMs)
         : undefined,
     };
+    if (cachePolicy && (cachePolicy.kind === "static" || cachePolicy.kind === "og")) {
+      upstreamInit.cf = {
+        cacheEverything: true,
+        cacheTtlByStatus: { "200-299": cachePolicy.ttlSec, "404": 60, "500-599": 0 },
+      };
+    }
     if (!isSafeRetry && request.body !== null) {
       upstreamInit.body = request.body;
     }
 
     try {
       const dhResp = await fetch(upstreamUrl, upstreamInit);
-      if (INFRA_FAILOVER_STATUSES.has(dhResp.status)) {
+      const isPublic500 = dhResp.status === 500 && isSafeRetry && !url.pathname.startsWith("/api/");
+      if (INFRA_FAILOVER_STATUSES.has(dhResp.status) || isPublic500) {
         recordDeepHostFailure(Date.now());
         reportDeepHostFailureToFlaggr(env, flagKey, url.pathname, `HTTP ${dhResp.status}`, ctx);
         if (isSafeRetry) {
@@ -518,7 +604,23 @@ export default {
       }
 
       recordDeepHostSuccess();
-      return decorateResponse(dhResp, "deephost", flagKey, true, started, url.origin, deephostOrigin);
+      const decorated = decorateResponse(dhResp, "deephost", flagKey, true, started, url.origin, deephostOrigin);
+
+      if (popCache && cachePolicy && isCacheableDeepHostResponse(decorated, cachePolicy)) {
+        const toStore = decorated.clone();
+        const storeHeaders = new Headers(toStore.headers);
+        storeHeaders.set("cache-control", `public, max-age=${cachePolicy.ttlSec}`);
+        storeHeaders.delete("vary");
+        safeWaitUntil(
+          ctx,
+          popCache.put(
+            cachePolicy.cacheKeyUrl,
+            new Response(toStore.body, { status: toStore.status, headers: storeHeaders }),
+          ),
+        );
+      }
+
+      return decorated;
     } catch (err) {
       recordDeepHostFailure(Date.now());
       const msg = err instanceof Error ? err.message : String(err);
