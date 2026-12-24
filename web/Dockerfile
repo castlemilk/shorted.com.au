@@ -9,7 +9,8 @@
 #   - readOnlyRootFilesystem: true with writable /tmp
 #   - listens on 0.0.0.0:${PORT:-8080}, health check on /api/version
 
-FROM node:26.13.1-slim AS builder
+FROM --platform=$BUILDPLATFORM node:26.13.1-slim AS builder
+ARG TARGETARCH
 
 ENV NEXT_TELEMETRY_DISABLED=1 \
     SKIP_ENV_VALIDATION=1
@@ -70,6 +71,23 @@ COPY web ./web
 
 RUN cd web && npx next build
 
+# When cross-building (e.g. Apple Silicon -> linux/amd64), swap host sharp native
+# binaries in standalone output for the target architecture so /_next/image and
+# compactSocialJpeg run natively on linux/amd64 without QEMU build emulation.
+RUN if [ "$TARGETARCH" = "amd64" ] && [ "$(uname -m)" != "x86_64" ]; then \
+      mkdir -p /tmp/sharp-x64 && cd /tmp/sharp-x64 && \
+      npm init -y >/dev/null 2>&1 && \
+      npm install --no-save --os=linux --cpu=x64 --libc=glibc sharp@0.33.5 && \
+      for dir in /repo/web/.next/standalone/node_modules/@img /repo/web/.next/standalone/web/node_modules/@img; do \
+        if [ -d "$dir" ]; then \
+          rm -rf "$dir"/sharp-linux-arm64 "$dir"/sharp-libvips-linux-arm64; \
+          cp -r /tmp/sharp-x64/node_modules/@img/sharp-linux-x64 "$dir"/; \
+          cp -r /tmp/sharp-x64/node_modules/@img/sharp-libvips-linux-x64 "$dir"/; \
+        fi; \
+      done; \
+      rm -rf /tmp/sharp-x64; \
+    fi
+
 # ---- Runtime stage ----
 FROM node:26.13.1-slim AS runner
 
@@ -95,11 +113,14 @@ COPY --from=builder --chown=10001:10001 /repo/content ./content
 COPY --from=builder --chown=10001:10001 /repo/docs ./docs
 COPY --from=builder --chown=10001:10001 /repo/api ./api
 
-# Redirect Next.js ISR/image cache to writable /tmp for readOnlyRootFilesystem: true.
-RUN rm -rf /app/web/.next/cache && ln -s /tmp/next-cache /app/web/.next/cache
+# Redirect Next.js ISR/image/route caches to writable /tmp for readOnlyRootFilesystem: true.
+RUN rm -rf /app/web/.next/cache /app/web/.next/server/route-cache && \
+    mkdir -p /app/web/.next/server && \
+    ln -s /tmp/next-cache /app/web/.next/cache && \
+    ln -s /tmp/next-route-cache /app/web/.next/server/route-cache
 
 USER 10001:10001
 EXPOSE 8080
 
 # Standalone monorepo entrypoint; server.js serves from /app/web.
-CMD ["sh", "-c", "mkdir -p /tmp/next-cache && exec node /app/web/server.js"]
+CMD ["sh", "-c", "mkdir -p /tmp/next-cache /tmp/next-route-cache && exec node /app/web/server.js"]

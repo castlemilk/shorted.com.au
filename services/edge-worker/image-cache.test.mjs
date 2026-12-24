@@ -5,7 +5,7 @@ import worker, { parseImageRequest } from "./image-cache.js";
 const BASE = "https://shorted.com.au";
 const LOGO = "https%3A%2F%2Fstorage.googleapis.com%2Fshorted-company-logos-prod%2Flogos-normalized%2FBHP.png%3Fv%3D2026-12";
 
-function harness(t, origin) {
+function harness(t, origin, extraEnv = {}) {
   const store = new Map();
   const calls = [];
   const events = [];
@@ -32,6 +32,7 @@ function harness(t, origin) {
           IMAGE_CACHE: {
             writeDataPoint: (dp) => events.push({ host: dp.indexes[0], outcome: dp.blobs[0], fmt: dp.blobs[1], w: dp.blobs[2] }),
           },
+          ...extraEnv,
         },
         { waitUntil: (p) => pending.push(p) },
       );
@@ -179,4 +180,47 @@ test("collapses news publisher srcset widths to a single canonical 640px/q65 ent
   const parsedLogo = parseImageRequest(logoReq, new URL(logoReq.url));
   assert.equal(parsedLogo.w, "48");
   assert.equal(parsedLogo.q, "75");
+});
+
+test("fills /_next/image from DeepHost when primary flag is enabled and falls back to Vercel on 502", async (t) => {
+  const webpBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46]);
+  let failDeephost = false;
+  const seen = [];
+  const h = harness(t, (req) => {
+    const url = typeof req === "string" ? req : req.url;
+    seen.push(url);
+    if (url.startsWith("https://deephost.test/")) {
+      if (failDeephost) return new Response("bad gateway", { status: 502 });
+      return new Response(webpBytes, {
+        status: 200,
+        headers: { "content-type": "image/webp", "cache-control": "public, max-age=2678400" },
+      });
+    }
+    return new Response(webpBytes, {
+      status: 200,
+      headers: { "content-type": "image/webp", "cache-control": "public, max-age=2678400" },
+    });
+  }, { DEEPHOST_WEB_ORIGIN: "https://deephost.test", WEB_DEEPHOST_PRIMARY_ENABLED: "true" });
+
+  const r1 = await h.run(new Request(`${BASE}/_next/image?url=${LOGO}&w=64&q=75`, {
+    headers: { accept: "image/webp,*/*" },
+  }));
+  assert.equal(r1.headers.get("x-shorted-image-cache"), "MISS");
+  assert.match(seen[0], /^https:\/\/deephost\.test\/_next\/image\?/);
+
+  const r2 = await h.run(new Request(`${BASE}/_next/image?url=${LOGO}&w=64&q=75`, {
+    headers: { accept: "image/webp,*/*" },
+  }));
+  assert.equal(r2.headers.get("x-shorted-image-cache"), "HIT");
+  assert.equal(seen.length, 1);
+
+  h.store.clear();
+  failDeephost = true;
+  const r3 = await h.run(new Request(`${BASE}/_next/image?url=${LOGO}&w=64&q=75`, {
+    headers: { accept: "image/webp,*/*" },
+  }));
+  assert.equal(r3.status, 200);
+  assert.equal(r3.headers.get("x-shorted-image-cache"), "MISS");
+  assert.match(seen[1], /^https:\/\/deephost\.test\/_next\/image\?/);
+  assert.match(seen[2], /^https:\/\/shorted\.com\.au\/_next\/image\?/);
 });
