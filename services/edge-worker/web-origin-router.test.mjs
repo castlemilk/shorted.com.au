@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker, {
-  evaluateFlaggrBooleanLocally,
   extractWebEvalContext,
   resetWebOriginRouterState,
   verifyFlaggrTargetCookie,
@@ -189,21 +188,14 @@ test("POST mutations do NOT replay against Vercel after DeepHost 502 (prevents d
   assert.equal(vercelCalls, 0);
 });
 
-test("extractWebEvalContext & evaluateFlaggrBooleanLocally support cookie canary and percentage rollouts", () => {
+test("extractWebEvalContext reads the canary cookie", () => {
   const req = new Request("https://shorted.com.au/ownership", {
     headers: { cookie: "__cf_bm=abc; shorted_web_canary=owner-1" },
   });
   const evalCtx = extractWebEvalContext(req);
   assert.equal(evalCtx.canaryTarget, "owner-1");
+  assert.equal(evalCtx.targetingKey, "owner-1");
   assert.equal(evalCtx.path, "/ownership");
-
-  const pctFlag = {
-    key: "shorted-web-deephost-primary",
-    enabled: true,
-    defaultValue: false,
-    targeting: [{ conditions: [], rolloutPercentage: 100, value: true }],
-  };
-  assert.equal(evaluateFlaggrBooleanLocally(pctFlag, evalCtx, false), true);
 });
 
 test("caches published anonymous DeepHost HTML and static assets in PoP cache while bypassing authenticated sessions", async (t) => {
@@ -434,7 +426,7 @@ test("targets ONLY verified ben.ebsworth@gmail.com via HMAC cookie while rejecti
               targeting: [
                 {
                   id: "ben-only",
-                  conditions: [{ attribute: "email", operator: "equals", value: "ben.ebsworth@gmail.com" }],
+                  conditions: [{ property: "email", operator: "equals", value: "ben.ebsworth@gmail.com" }],
                   conditionOperator: "and",
                   value: true,
                   rolloutPercentage: 100,

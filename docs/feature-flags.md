@@ -82,5 +82,21 @@ When a release flag has been on for everyone and nobody wants the old side back:
 
 ## Flags outside the site
 
-The Cloudflare Workers, the chat service and the newsroom job read their own flags, each in one
-file listed in `READERS` in `scripts/flags.mjs`. Add their flags to the registry with their surface.
+Add these to the registry too, with their surface.
+
+**The Cloudflare Workers** answer with the site's own `evaluate.ts`. Terraform uploads each Worker as
+one file, so `node scripts/flags.mjs sync` writes the shared code into it, between two marked lines.
+Edit the source, never the block, then run it: the check fails when a Worker carries an old copy.
+
+- The three Workers in front of shorted.com.au also share
+  `services/edge-worker/shared/deephost-choice.js`, which decides whether DeepHost serves a request.
+  A page and its style files must come from the same build, so they must never decide apart.
+- There a signed-out visitor does have a key, made from their address, so a share takes them in. A
+  copy that every visitor shares is asked about as nobody: only a flag that is on for everyone moves it.
+- The Workers know who is signed in from a signed cookie that `auth-session.js` sets when the site
+  asks for the session, so someone newly signed in is recognised from their second page.
+
+**The chat service and the newsroom job** ask Flaggr to evaluate the flag, in `model_flag.go` and
+`scripts/take-writer/src/flaggr.ts`.
+
+A new file that asks Flaggr by itself fails the check until it is in `READERS` in `scripts/flags.mjs`.
