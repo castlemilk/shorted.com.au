@@ -338,3 +338,47 @@ test("caches /ownership/traders/asx/:code and /ownership/funds/:fund across clie
   assert.equal(s2.headers.get("x-shorted-document-cache"), "HIT");
   assert.equal(hFunds.calls.length, 2);
 });
+
+test("fills public documents from DeepHost standalone s-maxage HTML when flag is enabled and falls back to Vercel on 502", async t => {
+  const deephostEnv = {
+    DEEPHOST_WEB_ORIGIN: "https://deephost.test",
+    WEB_DEEPHOST_PRIMARY_ENABLED: "true",
+  };
+  let failDeephost = false;
+  const seenUrls = [];
+  const h = harness(t, (req) => {
+    const url = typeof req === "string" ? req : req.url;
+    seenUrls.push(url);
+    if (url.startsWith("https://deephost.test/")) {
+      if (failDeephost) return new Response("bad gateway", { status: 502 });
+      return new Response(body("housing-hub-v1"), {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "s-maxage=21600, stale-while-revalidate=31514400",
+          "x-nextjs-cache": "HIT",
+        },
+      });
+    }
+    return new Response(body("housing-hub-v1"), {
+      status: 200,
+      headers: { ...publicHeaders },
+    });
+  }, deephostEnv);
+
+  const r1 = await h.run(page("/housing?state=nsw"));
+  assert.equal(r1.headers.get("x-shorted-document-cache"), "MISS");
+  assert.equal(seenUrls[0], "https://deephost.test/housing");
+  const r2 = await h.run(page("/housing?state=vic"));
+  assert.equal(r2.headers.get("x-shorted-document-cache"), "HIT");
+  assert.equal(seenUrls.length, 1);
+
+  // On DeepHost 502, transparently fall back to Vercel without breaking the page.
+  h.objects.clear();
+  failDeephost = true;
+  const r3 = await h.run(page("/housing?state=qld"));
+  assert.equal(r3.status, 200);
+  assert.equal(r3.headers.get("x-shorted-document-cache"), "MISS");
+  assert.equal(seenUrls[1], "https://deephost.test/housing");
+  assert.equal(seenUrls[2], "https://shorted.com.au/housing");
+});

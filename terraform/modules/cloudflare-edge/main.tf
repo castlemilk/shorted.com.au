@@ -477,6 +477,42 @@ locals {
     "politicians/compare", "politicians/gifts",
     "calculators", "strategies/short-backtest", "top",
   ])
+  web_deephost_bindings = concat(
+    var.web_deephost_origin != "" ? [
+      {
+        type = "plain_text"
+        name = "DEEPHOST_WEB_ORIGIN"
+        text = var.web_deephost_origin
+      },
+      {
+        type = "plain_text"
+        name = "WEB_DEEPHOST_FLAGGR_KEY"
+        text = var.web_deephost_flaggr_key
+      }
+    ] : [],
+    (var.web_deephost_origin != "" && var.flaggr_api_key != "" && var.flaggr_service_id != "") ? [
+      {
+        type = "secret_text"
+        name = "FLAGGR_API_KEY"
+        text = var.flaggr_api_key
+      },
+      {
+        type = "plain_text"
+        name = "FLAGGR_SERVICE_ID"
+        text = var.flaggr_service_id
+      },
+      {
+        type = "plain_text"
+        name = "FLAGGR_ENVIRONMENT"
+        text = var.flaggr_environment
+      },
+      {
+        type = "plain_text"
+        name = "FLAGGR_API_URL"
+        text = var.flaggr_api_url
+      }
+    ] : []
+  )
 }
 
 resource "cloudflare_workers_kv_namespace" "public_documents" {
@@ -490,7 +526,7 @@ resource "cloudflare_workers_script" "public_documents" {
   main_module        = "public-documents.js"
   compatibility_date = "2026-01-15"
   content            = file("${path.module}/../../../services/edge-worker/public-documents.js")
-  bindings = [{
+  bindings = concat([{
     type    = "analytics_engine"
     name    = "DOCUMENT_CACHE"
     dataset = "shorted_document_cache_${var.environment}"
@@ -498,7 +534,7 @@ resource "cloudflare_workers_script" "public_documents" {
     type         = "kv_namespace"
     name         = "PUBLIC_DOCUMENTS"
     namespace_id = cloudflare_workers_kv_namespace.public_documents.id
-  }]
+  }], local.web_deephost_bindings)
 }
 
 resource "cloudflare_workers_route" "public_documents" {
@@ -511,9 +547,12 @@ resource "cloudflare_workers_route" "public_documents" {
 resource "cloudflare_workers_route" "document_descendants" {
   # ownership/funds/* is handled directly by public_documents for /ownership/funds/:fund
   # (where client filter queries like ?focus=...&tab=... previously bypassed cache).
+  # When web_origin_router is enabled, route descendants through web_origin_router so
+  # suburb/council/stock-subpage fills also use DeepHost instead of bypassing to Vercel.
   for_each = setsubtract(local.public_map_documents, toset(["ownership/funds"]))
   zone_id  = var.cloudflare_zone_id
   pattern  = "https://shorted.com.au/${each.key}/*"
+  script   = var.web_deephost_router_enabled && var.web_deephost_origin != "" ? cloudflare_workers_script.web_origin_router[0].id : null
 }
 
 resource "cloudflare_workers_route" "public_traders_asx" {
@@ -558,11 +597,11 @@ resource "cloudflare_workers_script" "image_cache" {
   main_module        = "image-cache.js"
   compatibility_date = "2026-01-15"
   content            = file("${path.module}/../../../services/edge-worker/image-cache.js")
-  bindings = [{
+  bindings = concat([{
     type    = "analytics_engine"
     name    = "IMAGE_CACHE"
     dataset = "shorted_image_cache_${var.environment}"
-  }]
+  }], local.web_deephost_bindings)
 }
 
 resource "cloudflare_workers_route" "image_cache_apex" {

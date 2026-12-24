@@ -467,6 +467,20 @@ const STATIC_IMMUTABLE_PATH_RE = /^\/(?:_next\/static\/|assets\/|housing-banners
 const OG_CARD_PATH_RE = /\/(?:opengraph-image|twitter-image)$/;
 const PUBLISHED_DOC_MARKERS = new Set(["public-stock-isr-v1", "public-isr-v1"]);
 const PUBLISHED_CACHE_STATES = new Set(["HIT", "REVALIDATED", "PRERENDER", "MISS"]);
+const PUBLIC_OR_SMAXAGE_RE = /(?:^|,)\s*(?:public|s-maxage=[1-9]\d*)\b/i;
+
+function resolveOriginEdgeTtl(response, fallbackTtlSec) {
+  const cc = response.headers.get("cache-control") ?? "";
+  let ttl = fallbackTtlSec;
+  for (const directive of cc.split(",")) {
+    const [key, raw] = directive.trim().toLowerCase().split("=");
+    if (key === "s-maxage" && /^\d+$/.test(raw ?? "")) {
+      const parsed = Number(raw);
+      if (parsed > 0) ttl = Math.min(ttl, parsed);
+    }
+  }
+  return Math.max(30, ttl);
+}
 
 function onlyCloudflareCookies(cookieHeader) {
   if (!cookieHeader) return true;
@@ -521,7 +535,7 @@ function isCacheableDeepHostResponse(response, policy) {
     return ct.startsWith("text/html") &&
       PUBLISHED_DOC_MARKERS.has(docHeader) &&
       PUBLISHED_CACHE_STATES.has(cacheState) &&
-      /public/i.test(cc) &&
+      PUBLIC_OR_SMAXAGE_RE.test(cc) &&
       !/nonce-/i.test(h.get("content-security-policy") ?? "");
   }
   return false;
@@ -609,7 +623,10 @@ export default {
       if (popCache && cachePolicy && isCacheableDeepHostResponse(decorated, cachePolicy)) {
         const toStore = decorated.clone();
         const storeHeaders = new Headers(toStore.headers);
-        storeHeaders.set("cache-control", `public, max-age=${cachePolicy.ttlSec}`);
+        const edgeTtl = cachePolicy.kind === "html"
+          ? resolveOriginEdgeTtl(decorated, cachePolicy.ttlSec)
+          : cachePolicy.ttlSec;
+        storeHeaders.set("cache-control", `public, max-age=${edgeTtl}`);
         storeHeaders.delete("vary");
         safeWaitUntil(
           ctx,
