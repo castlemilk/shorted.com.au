@@ -670,6 +670,12 @@ export default withBundleAnalyzer(
       // (Next 14 used 30 s). Keep 30 s, so a Link to a dynamic page reuses one
       // fetched in the last 30 s and the browser sends the same requests as before.
       staleTimes: { dynamic: 30 },
+      // Belt-and-suspenders alongside deephost-router's trusted-forwarded-hosts
+      // allowlist so Server Actions behind Cloudflare Workers/DeepHost always
+      // accept our public apex and www origins.
+      serverActions: {
+        allowedOrigins: ["shorted.com.au", "www.shorted.com.au"],
+      },
       optimizePackageImports: [
         "@radix-ui/react-icons",
         "lucide-react",

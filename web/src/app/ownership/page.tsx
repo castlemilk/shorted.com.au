@@ -164,6 +164,7 @@ export default async function OwnershipPage() {
     return (
       <DashboardLayout fullWidth>
         <div className="mx-auto w-full max-w-[100rem] space-y-10">
+          <span hidden data-isr-shell="empty" />
           <header className="space-y-1.5">{title}</header>
           <section aria-label="Status" className="rounded-lg border bg-card p-6">
             <p className="max-w-[70ch] text-sm">
@@ -261,7 +262,11 @@ export default async function OwnershipPage() {
         {/* A flex column, not space-y, so the order classes below can move the band, the records and the
             method after the panes on a phone (backlog D2). The DOM order is unchanged: the focus order
             still runs the band first, and the order classes only change what a sighted reader sees. */}
-        <div className="mx-auto flex w-full max-w-[100rem] flex-col gap-8" data-public-document="ownership-hub-v1">
+        <div
+          className="mx-auto flex w-full max-w-[100rem] flex-col gap-8"
+          data-public-document={deskOk && directoryOk ? "ownership-hub-v1" : undefined}
+        >
+          {(!deskOk || !directoryOk) && <span hidden data-isr-shell="empty" />}
           {/* Kept by backlog B2 for the record links that use it; nothing on the hub references it today. */}
           <ExternalLinkSymbol />
           <header className="space-y-1.5">
