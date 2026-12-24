@@ -191,6 +191,10 @@ var catalog = map[string]catalogEntry{
 		DisplayName: "APH Ministry & Committee Appointments",
 		Category:    "Parliament & influence",
 	},
+	"influence-register-discover": {
+		DisplayName: "APH Register Listing Discovery",
+		Category:    "Parliament & influence",
+	},
 	"influence-grantconnect-grants": {
 		DisplayName: "GrantConnect Commonwealth Grants",
 		Category:    "Parliament & influence",
