@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Shorted</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --raised: #fff;
+        --sunken: #ece9e3;
+        --line: #dad6cf;
+        --line-subtle: #e7e3dc;
+        --ink: #0e0e10;
+        --muted: #5c5953;
+        --coral-ink: #b8321a;
+        --coral-soft: #ffe1da;
+        --loss: #c0263a;
+        --gain: #15803d;
+        --series: #e8401f;
+        --grid: #e4e0d9;
+        --cursor: #8f8b84;
+        --bar: #cfcac1;
+        --sans: Inter, var(--font-sans, system-ui), system-ui, sans-serif;
+        --display: "Space Grotesk", Inter, var(--font-sans, system-ui),
+          system-ui, sans-serif;
+        --mono: "IBM Plex Mono", var(--font-mono, ui-monospace), ui-monospace,
+          Menlo, Consolas, monospace;
+      }
+      :root[data-theme="dark"] {
+        --raised: #18181b;
+        --sunken: #08080a;
+        --line: #2a2a2e;
+        --line-subtle: #1e1e22;
+        --ink: #f5f3ef;
+        --muted: #a3a09a;
+        --coral-ink: #ff6a4f;
+        --coral-soft: #3a1610;
+        --loss: #f2495c;
+        --gain: #34c77b;
+        --series: #ff4d2e;
+        --grid: #1f1f23;
+        --cursor: #6e6e76;
+        --bar: #3a3a40;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: transparent;
+        color: var(--ink);
+        font: 400 15px/1.5 var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      p,
+      h1,
+      dl,
+      dd,
+      ol {
+        margin: 0;
+        padding: 0;
+      }
+      .card {
+        max-width: 640px;
+        margin: 0 auto;
+        background: var(--raised);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        overflow: hidden;
+      }
+      header,
+      footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      header {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--line-subtle);
+      }
+      h1 {
+        font: 600 17px/24px var(--display);
+        letter-spacing: -0.01em;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .logo {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex: none;
+        font: 600 14px/1 var(--display);
+        letter-spacing: -0.02em;
+      }
+      .body {
+        padding: 16px 20px 18px;
+      }
+      footer {
+        flex-wrap: wrap;
+        padding: 12px 20px;
+        background: var(--sunken);
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .num {
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+      }
+      .up {
+        color: var(--loss);
+      }
+      .down {
+        color: var(--gain);
+      }
+      .delta {
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .delta i {
+        font-style: normal;
+        font-size: 0.7em;
+        margin-right: 4px;
+      }
+      .code {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 24%;
+        background: var(--coral-soft);
+        color: var(--coral-ink);
+        box-shadow: inset 0 0 0 1px var(--line);
+        font: 600 11px/1 var(--mono);
+        letter-spacing: -0.02em;
+        width: 32px;
+        height: 32px;
+      }
+      .code.big {
+        width: 42px;
+        height: 42px;
+        font-size: 14px;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 14px;
+      }
+      .top > .who {
+        flex: 1;
+        min-width: 0;
+      }
+      .who b,
+      .who span {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .who span {
+        font-size: 13px;
+      }
+      .figure {
+        flex: none;
+        text-align: right;
+      }
+      .figure b {
+        display: block;
+        font-size: 24px;
+        line-height: 30px;
+        font-weight: 600;
+      }
+      .facts {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 14px;
+        padding-top: 14px;
+        border-top: 1px solid var(--line-subtle);
+      }
+      .facts dt {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .facts dd {
+        margin-top: 3px;
+        font-size: 16px;
+      }
+      .facts small {
+        display: block;
+        color: var(--muted);
+        font: 400 12px/16px var(--sans);
+      }
+      .chart {
+        position: relative;
+        touch-action: pan-y;
+      }
+      .chart svg {
+        display: block;
+        width: 100%;
+        height: 180px;
+      }
+      .chart text {
+        fill: var(--muted);
+        font: 400 11px/1 var(--mono);
+      }
+      .read {
+        min-height: 20px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .rows {
+        list-style: none;
+      }
+      .rows > li {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr) auto 44px;
+        gap: 12px;
+        align-items: center;
+        padding: 11px 0;
+      }
+      .rows > li + li {
+        border-top: 1px solid var(--line-subtle);
+      }
+      .rows .who b {
+        font: 600 14px/20px var(--mono);
+      }
+      .rows .level {
+        font-size: 13px;
+        text-align: right;
+      }
+      .rows .score {
+        font-weight: 600;
+        text-align: right;
+      }
+      .bars {
+        list-style: none;
+      }
+      .bars > li {
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr) auto;
+        gap: 12px;
+        align-items: center;
+        padding: 6px 0;
+        font-size: 14px;
+      }
+      .bars .track {
+        height: 14px;
+      }
+      .bars .track i {
+        display: block;
+        height: 100%;
+        border-radius: 3px;
+        background: var(--bar);
+      }
+      .bars > li:first-child .track i {
+        background: var(--series);
+      }
+      .bars .value {
+        min-width: 92px;
+        text-align: right;
+      }
+      .note {
+        margin-top: 14px;
+        font-size: 14px;
+      }
+      button {
+        font: 500 13px/20px var(--sans);
+        color: var(--coral-ink);
+        background: none;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+        text-align: left;
+      }
+      button:hover {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      button:disabled {
+        color: var(--muted);
+        cursor: default;
+        text-decoration: none;
+      }
+      :focus-visible {
+        outline: 2px solid var(--coral-ink);
+        outline-offset: 2px;
+        border-radius: 4px;
+      }
+      @media (max-width: 420px) {
+        header,
+        .body,
+        footer {
+          padding-left: 16px;
+          padding-right: 16px;
+        }
+        .facts {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .rows > li {
+          grid-template-columns: 32px minmax(0, 1fr) 32px;
+        }
+        .rows .level {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <article class="card">
+      <header>
+        <h1 id="title">Shorted</h1>
+        <span class="logo" role="img" aria-label="shorted">
+          <svg
+            viewBox="0 0 100 100"
+            width="18"
+            height="18"
+            aria-hidden="true"
+            stroke-linejoin="round"
+          >
+            <g fill="#FF4D2E" stroke="#FF4D2E" stroke-width="3">
+              <path d="M9 22 L22 12 L33 22 L20 33 Z" />
+              <path d="M91 22 L78 12 L67 22 L80 33 Z" />
+              <path
+                d="M24 20 H76 L91 36 L96 56 L84 74 L64 91 H36 L16 74 L4 56 L9 36 Z"
+              />
+            </g>
+            <g fill="#F5F3EF" stroke="#F5F3EF" stroke-width="1.5">
+              <path d="M25 44 L41 50 L31 53 Z" />
+              <path d="M75 44 L59 50 L69 53 Z" />
+              <path d="M38 58 H62 L71 72 L62 89 H38 L29 72 Z" />
+            </g>
+            <path
+              d="M42 64 H58 L50 75 Z"
+              fill="#0E0E10"
+              stroke="#0E0E10"
+              stroke-width="3"
+            />
+          </svg>
+          shorted
+        </span>
+      </header>
+      <div id="body" class="body" aria-live="polite">
+        <p class="muted" role="status">Reading the result…</p>
+      </div>
+      <footer id="foot" hidden></footer>
+    </article>
+    <script>
+      (() => {
+        "use strict";
+        const SITE = "https://shorted.com.au";
+        const SVG = "http://www.w3.org/2000/svg";
+        const root = document.documentElement;
+        const el = (id) => document.getElementById(id);
+        const pending = new Map();
+        let seq = 0,
+          disposed = false,
+          canOpen = false,
+          canCall = false,
+          last = null;
+
+        // Everything a tool returns is written as text, never as HTML.
+        function node(tag, text, cls) {
+          const n = document.createElement(tag);
+          if (text !== undefined && text !== null) n.textContent = String(text);
+          if (cls) n.className = cls;
+          return n;
+        }
+        function shape(tag, attrs, text) {
+          const n = document.createElementNS(SVG, tag);
+          for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+          if (text !== undefined) n.textContent = text;
+          return n;
+        }
+
+        /* ---- The host ---- */
+        function send(msg) {
+          if (!disposed && parent !== window)
+            parent.postMessage({ jsonrpc: "2.0", ...msg }, "*");
+        }
+        function request(method, params, timeout = 35000) {
+          return new Promise((resolve, reject) => {
+            const id = ++seq;
+            const timer = setTimeout(() => {
+              pending.delete(id);
+              reject(Error("The request timed out."));
+            }, timeout);
+            pending.set(id, { resolve, reject, timer });
+            send({ id, method, params });
+          });
+        }
+        function applyContext(ctx) {
+          if (["light", "dark"].includes(ctx?.theme))
+            root.dataset.theme = ctx.theme;
+          for (const [k, v] of Object.entries(ctx?.styles?.variables || {}))
+            if (/^--font-/.test(k) && typeof v === "string" && v.length < 500)
+              root.style.setProperty(k, v);
+        }
+        let height = 0;
+        function tellSize() {
+          const next = Math.ceil(root.getBoundingClientRect().height);
+          if (next === height) return;
+          height = next;
+          send({
+            method: "ui/notifications/size-changed",
+            params: { width: Math.ceil(root.clientWidth), height },
+          });
+        }
+
+        /* ---- Figures ---- */
+        const finite = (v) => typeof v === "number" && Number.isFinite(v);
+        const pct = (v, d = 2) => (finite(v) ? v.toFixed(d) + "%" : "Unknown");
+        function day(iso, year = true) {
+          const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
+          if (!m) return "";
+          return new Date(Date.UTC(+m[1], m[2] - 1, +m[3])).toLocaleDateString(
+            "en-AU",
+            {
+              day: "numeric",
+              month: "short",
+              ...(year ? { year: "numeric" } : {}),
+              timeZone: "UTC",
+            },
+          );
+        }
+        function shares(v) {
+          if (!finite(v) || v <= 0) return "Unknown";
+          for (const [size, unit] of [
+            [1e9, "b"],
+            [1e6, "m"],
+            [1e3, "k"],
+          ])
+            if (v >= size) return (v / size).toFixed(1) + unit;
+          return String(Math.round(v));
+        }
+        const dollars = (v) => "$" + Math.round(v).toLocaleString("en-AU");
+        // A rise in short interest is red, a fall is green, and the glyph says
+        // which so that it reads without colour.
+        function delta(v) {
+          const flat = Math.abs(v) < 0.005;
+          const n = node("span", null, "delta num");
+          if (!flat) n.classList.add(v > 0 ? "up" : "down");
+          const glyph = node("i", flat ? "▬" : v > 0 ? "▲" : "▼");
+          glyph.setAttribute("aria-hidden", "true");
+          n.append(
+            glyph,
+            (flat ? "" : v > 0 ? "+" : "−") + Math.abs(v).toFixed(2) + " pp",
+          );
+          return n;
+        }
+
+        /* ---- Pieces ---- */
+        function head(code, name, sub, figure, change) {
+          const box = node("div", null, "top");
+          const tile = node("span", code, "code big");
+          tile.setAttribute("aria-hidden", "true");
+          const who = node("div", null, "who");
+          who.append(node("b", name || code), node("span", sub, "muted"));
+          const fig = node("div", null, "figure");
+          fig.append(node("b", figure, "num"));
+          if (change) fig.append(change);
+          box.append(tile, who, fig);
+          return box;
+        }
+        function facts(list) {
+          const dl = node("dl", null, "facts");
+          for (const [label, value, note] of list) {
+            const group = node("div");
+            const dd = node("dd", value, "num");
+            if (note) dd.append(node("small", note));
+            group.append(node("dt", label), dd);
+            dl.append(group);
+          }
+          return dl;
+        }
+        function show(title, parts, note, path, label) {
+          el("title").textContent = title;
+          el("body").replaceChildren(...parts);
+          const foot = el("foot");
+          foot.hidden = false;
+          foot.replaceChildren(node("span", note));
+          if (path && canOpen) {
+            const b = node("button", label);
+            b.type = "button";
+            b.onclick = () =>
+              request("ui/open-link", { url: SITE + path }).catch(() => {
+                b.disabled = true;
+                b.textContent = "The link could not be opened";
+              });
+            foot.append(b);
+          }
+          tellSize();
+        }
+
+        // One line of short interest. The scale starts near the lowest reading
+        // and says so with its labels; gaps in the data stay gaps in time.
+        function chart(points) {
+          // Drawn at the card's own width, so the labels keep their size.
+          const W = Math.max(240, (el("body").clientWidth || 640) - 40),
+            H = 180,
+            L = 6,
+            R = 48,
+            T = 12,
+            B = 24;
+          const box = node("div", null, "chart");
+          const read = node("p", null, "read num");
+          const xs = points.map((p) => Date.parse(p.date + "T00:00:00Z"));
+          const ys = points.map((p) => p.short_percent);
+          let lo = Math.min(...ys),
+            hi = Math.max(...ys);
+          const pad = (hi - lo || Math.max(hi, 1) * 0.2) * 0.12;
+          lo = Math.max(0, lo - pad);
+          hi += pad;
+          const x0 = xs[0],
+            span = xs[xs.length - 1] - x0 || 1;
+          const X = (i) => L + ((xs[i] - x0) / span) * (W - L - R);
+          const Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+          const svg = shape("svg", {
+            viewBox: `0 0 ${W} ${H}`,
+            role: "img",
+            "aria-label": `Short interest from ${pct(ys[0])} on ${day(points[0].date)} to ${pct(ys[ys.length - 1])} on ${day(points[points.length - 1].date)}`,
+          });
+          for (const f of [0, 0.5, 1]) {
+            const v = lo + (hi - lo) * f;
+            svg.append(
+              shape("line", {
+                x1: L,
+                x2: W - R,
+                y1: Y(v),
+                y2: Y(v),
+                stroke: "var(--grid)",
+              }),
+              shape(
+                "text",
+                { x: W, y: Y(v) + 4, "text-anchor": "end" },
+                v.toFixed(1) + "%",
+              ),
+            );
+          }
+          const end = points.length - 1;
+          svg.append(
+            shape("text", { x: L, y: H - 4 }, day(points[0].date)),
+            shape(
+              "text",
+              { x: W - R, y: H - 4, "text-anchor": "end" },
+              day(points[end].date),
+            ),
+            shape("polyline", {
+              points: ys
+                .map((v, i) => X(i).toFixed(1) + "," + Y(v).toFixed(1))
+                .join(" "),
+              fill: "none",
+              stroke: "var(--series)",
+              "stroke-width": 2,
+              "stroke-linejoin": "round",
+              "stroke-linecap": "round",
+            }),
+          );
+          const rule = shape("line", {
+            y1: T,
+            y2: H - B,
+            stroke: "var(--cursor)",
+            visibility: "hidden",
+          });
+          const dot = shape("circle", { r: 4, fill: "var(--series)" });
+          svg.append(rule, dot);
+          box.append(svg);
+          box.tabIndex = 0;
+          box.setAttribute("role", "group");
+          box.setAttribute(
+            "aria-label",
+            "Chart. Use the left and right arrow keys to read each day.",
+          );
+          let at = end;
+          function mark(i, reading) {
+            at = Math.max(0, Math.min(end, i));
+            const x = X(at);
+            rule.setAttribute("x1", x);
+            rule.setAttribute("x2", x);
+            rule.setAttribute("visibility", reading ? "visible" : "hidden");
+            dot.setAttribute("cx", x);
+            dot.setAttribute("cy", Y(ys[at]));
+            read.textContent = day(points[at].date) + " · " + pct(ys[at]);
+          }
+          box.onpointermove = box.onpointerdown = (e) => {
+            const r = svg.getBoundingClientRect();
+            if (!r.width) return;
+            const t =
+              x0 +
+              ((((e.clientX - r.left) / r.width) * W - L) / (W - L - R)) * span;
+            let best = 0;
+            xs.forEach((x, i) => {
+              if (Math.abs(x - t) < Math.abs(xs[best] - t)) best = i;
+            });
+            mark(best, true);
+          };
+          box.onpointerleave = () => mark(end, false);
+          box.onblur = () => mark(end, false);
+          box.onkeydown = (e) => {
+            const to = {
+              ArrowLeft: at - 1,
+              ArrowRight: at + 1,
+              Home: 0,
+              End: end,
+            }[e.key];
+            if (to === undefined) return;
+            e.preventDefault();
+            mark(to, true);
+          };
+          mark(end, false);
+          return [read, box];
+        }
+
+        /* ---- The cards ---- */
+        function historyCard(d) {
+          const points = d.points.filter((p) => finite(p.short_percent));
+          const path = "/shorts/" + encodeURIComponent(d.code);
+          if (!points.length)
+            return show(
+              d.code + " short interest",
+              [node("p", "No short positions were reported in this window.")],
+              "ASIC short position reports.",
+              path,
+              "Open the stock",
+            );
+          const first = points[0],
+            end = points[points.length - 1];
+          const high = points.reduce((a, b) =>
+            b.short_percent > a.short_percent ? b : a,
+          );
+          const low = points.reduce((a, b) =>
+            b.short_percent < a.short_percent ? b : a,
+          );
+          const parts = [
+            head(
+              d.code,
+              d.name,
+              d.code,
+              pct(end.short_percent),
+              points.length > 1
+                ? delta(end.short_percent - first.short_percent)
+                : null,
+            ),
+          ];
+          if (points.length > 1) parts.push(...chart(points));
+          parts.push(
+            facts([
+              ["Highest", pct(high.short_percent), day(high.date)],
+              ["Lowest", pct(low.short_percent), day(low.date)],
+              ["Shares short", shares(end.short_positions)],
+            ]),
+          );
+          show(
+            (d.name || d.code) + " short interest",
+            parts,
+            "ASIC, " +
+              day(end.date) +
+              "." +
+              (d.downsampled ? " Highest and lowest of the days drawn." : ""),
+            path,
+            "Open the chart",
+          );
+        }
+        function stockCard(d) {
+          const parts = [
+            head(
+              d.code,
+              d.name,
+              [d.code, d.industry].filter(Boolean).join(" · "),
+              pct(d.percent_shorted),
+              node("span", "of shares short", "muted delta"),
+            ),
+            facts([
+              ["Shares short", shares(d.reported_short_positions)],
+              ["Shares on issue", shares(d.total_product_in_issue)],
+            ]),
+          ];
+          if (canCall) {
+            const p = node("p", null, "note");
+            const b = node("button", "Show the last 6 months");
+            b.type = "button";
+            b.onclick = async () => {
+              b.disabled = true;
+              b.textContent = "Loading…";
+              try {
+                const r = await request("tools/call", {
+                  name: "get_stock_history",
+                  arguments: { code: d.code, period: "6M" },
+                });
+                if (r?.isError || !Array.isArray(r?.structuredContent?.points))
+                  throw Error();
+                last = r;
+                historyCard(r.structuredContent);
+              } catch {
+                b.disabled = false;
+                b.textContent = "The chart did not load. Try again";
+              }
+            };
+            p.append(b);
+            parts.push(p);
+          }
+          show(
+            (d.name || d.code) + " short interest",
+            parts,
+            "Latest ASIC report, published four trading days after its date.",
+            "/shorts/" + encodeURIComponent(d.code),
+            "Open the stock",
+          );
+        }
+        function housingCard(d) {
+          const all = d.metrics.filter((m) => finite(m.value));
+          const mean = all.filter(
+            (m) =>
+              m.measure === "mean_price" &&
+              m.unit === "AUD" &&
+              (!m.dwelling_type || m.dwelling_type === "all"),
+          );
+          // States when they are there, then cities, then the nation: one
+          // geography to a chart, so that every bar compares with the next.
+          const [type, title] = [
+            ["state", "Mean home price by state"],
+            ["gccsa", "Mean home price by capital city"],
+            ["national", "Mean home price"],
+          ].find(([t]) => mean.some((m) => m.region_type === t)) || [null, ""];
+          const rows = mean
+            .filter((m) => m.region_type === type)
+            .sort((a, b) => b.value - a.value);
+          const note = d.source || "";
+          if (!rows.length)
+            return show(
+              "Housing figures",
+              [
+                node(
+                  "p",
+                  all.length
+                    ? "There is no mean price to draw in this result. The figures are in the answer."
+                    : "No housing figures are available.",
+                ),
+              ],
+              note,
+              "/housing",
+              "Open housing",
+            );
+          const max = rows[0].value;
+          const list = node("ol", null, "bars");
+          for (const m of rows) {
+            const li = node("li");
+            if (type !== "state")
+              li.style.gridTemplateColumns =
+                "minmax(80px,34%) minmax(0,1fr) auto";
+            const track = node("span", null, "track");
+            const fill = node("i");
+            fill.style.width = (m.value / max) * 100 + "%";
+            track.append(fill);
+            li.append(
+              node("span", type === "state" ? m.state || m.region : m.region),
+              track,
+              node("span", dollars(m.value), "value num"),
+            );
+            list.append(li);
+          }
+          const parts = [list];
+          const moved = rows.filter(
+            (m) => finite(m.yoy_pct) && m.yoy_pct !== 0,
+          );
+          if (moved.length) {
+            const sorted = [...moved].sort((a, b) => a.yoy_pct - b.yoy_pct);
+            const say = (m) =>
+              m.region +
+              (m.yoy_pct < 0 ? " fell " : " rose ") +
+              Math.abs(m.yoy_pct).toFixed(2) +
+              "% in a year.";
+            const ends =
+              sorted.length > 1
+                ? [sorted[0], sorted[sorted.length - 1]]
+                : sorted;
+            parts.push(node("p", ends.map(say).join(" "), "note muted"));
+          }
+          show(
+            title,
+            parts,
+            (rows[0].period ? "To " + day(rows[0].period) + ". " : "") + note,
+            "/housing",
+            "Open housing",
+          );
+        }
+        function strategyCard(d) {
+          const ready = d.picks.filter((p) => p.status === "triggered");
+          const rows = (ready.length ? ready : d.picks).slice(0, 5);
+          const when = d.as_of ? " on " + day(d.as_of) : "";
+          const n = ready.length;
+          const lead = !d.picks.length
+            ? "No stocks came back for this strategy" + when + "."
+            : n
+              ? `${n} ${n === 1 ? "stock" : "stocks"} in this answer triggered${when}.`
+              : `None triggered${when}. The closest, by rank:`;
+          const p = node("p", lead, "muted");
+          p.style.cssText = "margin-bottom:6px;font-size:14px";
+          const list = node("ol", null, "rows");
+          for (const r of rows) {
+            const li = node("li");
+            const tile = node("span", r.code, "code");
+            tile.setAttribute("aria-hidden", "true");
+            const who = node("div", null, "who");
+            who.append(
+              node("b", r.code),
+              node(
+                "span",
+                finite(r.short_pct)
+                  ? pct(r.short_pct) + " short"
+                  : r.name || "",
+                "muted",
+              ),
+            );
+            const score = node("span", Math.round(r.score), "score num");
+            score.setAttribute("aria-label", "Score " + Math.round(r.score));
+            li.append(
+              tile,
+              who,
+              node(
+                "span",
+                finite(r.pivot) ? "over $" + r.pivot.toFixed(2) : "",
+                "level num muted",
+              ),
+              score,
+            );
+            list.append(li);
+          }
+          show(
+            d.strategy.name,
+            [p, list],
+            "Score out of 100. Not financial advice.",
+            "/strategies/" + encodeURIComponent(d.strategy.id),
+            "See the rules",
+          );
+        }
+        // The tools word a question they can't answer ("no ASX stock found with
+        // code ABC") differently from a service that did not reply ("could not
+        // look up BHP: …"). The first helps the reader; the second never does.
+        function errorCard(result) {
+          const said = (result?.content || [])
+            .filter((c) => c.type === "text")
+            .map((c) => c.text)
+            .join(" ")
+            .trim();
+          const theirs =
+            said && said.length < 300 && !/^could not /i.test(said);
+          const sentence = theirs
+            ? said[0].toUpperCase() +
+              said.slice(1) +
+              (/[.!?]$/.test(said) ? "" : ".")
+            : "The data service did not reply. Your question was not the problem.";
+          const parts = [node("p", sentence)];
+          if (!theirs) {
+            const p = node("p", "Ask again in a minute.", "muted");
+            p.style.marginTop = "8px";
+            parts.push(p);
+          }
+          show("No answer this time", parts, "Nothing was changed.");
+        }
+
+        function draw() {
+          if (!last) return;
+          const d = last.structuredContent;
+          if (last.isError || !d) return errorCard(last);
+          if (Array.isArray(d.points) && d.code) historyCard(d);
+          else if (Array.isArray(d.metrics)) housingCard(d);
+          else if (Array.isArray(d.picks) && d.strategy) strategyCard(d);
+          else if (d.code && finite(d.percent_shorted)) stockCard(d);
+          else errorCard(null);
+        }
+
+        window.addEventListener("message", (event) => {
+          const msg = event.data;
+          if (event.source !== parent || disposed || msg?.jsonrpc !== "2.0")
+            return;
+          if (msg.id !== undefined && !msg.method) {
+            const p = pending.get(msg.id);
+            if (!p) return;
+            clearTimeout(p.timer);
+            pending.delete(msg.id);
+            if (msg.error)
+              p.reject(Error(msg.error.message || "Host request failed."));
+            else p.resolve(msg.result);
+          } else if (msg.method === "ui/notifications/tool-result") {
+            last = msg.params || {};
+            draw();
+          } else if (msg.method === "ui/notifications/tool-cancelled") {
+            show(
+              "Stopped",
+              [
+                node(
+                  "p",
+                  "This question was cancelled before it was answered.",
+                ),
+              ],
+              "Nothing was changed.",
+            );
+          } else if (msg.method === "ui/notifications/host-context-changed")
+            applyContext(msg.params);
+          else if (msg.method === "ui/resource-teardown") {
+            send({ id: msg.id, result: {} });
+            disposed = true;
+            for (const p of pending.values()) clearTimeout(p.timer);
+            pending.clear();
+          } else if (msg.method === "ping") send({ id: msg.id, result: {} });
+          else if (msg.id !== undefined)
+            send({
+              id: msg.id,
+              error: { code: -32601, message: "Method not supported" },
+            });
+        });
+        if (window.matchMedia?.("(prefers-color-scheme: dark)").matches)
+          root.dataset.theme = "dark";
+        let width = root.clientWidth;
+        if (window.ResizeObserver)
+          new ResizeObserver(() => {
+            if (root.clientWidth !== width) {
+              width = root.clientWidth;
+              draw();
+            }
+            tellSize();
+          }).observe(root);
+        if (parent !== window)
+          request(
+            "ui/initialize",
+            {
+              appInfo: { name: "Shorted cards", version: "1.0.0" },
+              appCapabilities: { availableDisplayModes: ["inline"] },
+              protocolVersion: "2026-01-26",
+            },
+            10000,
+          )
+            .then((r) => {
+              canOpen = Boolean(r?.hostCapabilities?.openLinks);
+              canCall = Boolean(r?.hostCapabilities?.serverTools);
+              applyContext(r?.hostContext);
+              send({ method: "ui/notifications/initialized", params: {} });
+              draw();
+              tellSize();
+            })
+            .catch(() => {
+              if (!last) errorCard(null);
+            });
+        else errorCard(null);
+      })();
+    </script>
+  </body>
+</html>

@@ -64,7 +64,9 @@ func getStockTool() Tool {
 	// Closes over tool so the SDK definition is derived from the registry entry
 	// rather than restated beside it.
 	tool.register = func(server *sdk.Server, src DataSource) {
-		sdk.AddTool(server, tool.spec(), getStockHandler(src))
+		spec := tool.spec()
+		spec.Meta = cardMeta()
+		sdk.AddTool(server, spec, getStockHandler(src))
 	}
 	return tool
 }
@@ -195,7 +197,9 @@ func getStockHistoryTool() Tool {
 		Domain:      "stock",
 	}
 	tool.register = func(server *sdk.Server, src DataSource) {
-		sdk.AddTool(server, tool.spec(), getStockHistoryHandler(src))
+		spec := tool.spec()
+		spec.Meta = cardMeta()
+		sdk.AddTool(server, spec, getStockHistoryHandler(src))
 	}
 	return tool
 }

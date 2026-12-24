@@ -7,31 +7,43 @@
     <style>
       :root {
         color-scheme: light dark;
-        --bg: #fafaf8;
-        --fg: #202723;
-        --muted: #646e68;
-        --line: #dce1db;
-        --accent: #266443;
-        --warn: #925014;
+        --bg: #f5f3ef;
+        --fg: #0e0e10;
+        --muted: #5c5953;
+        --line: #dad6cf;
+        --line-subtle: #e7e3dc;
+        --line-strong: #8f8b84;
+        --accent: #b8321a;
+        --accent-soft: #ffe1da;
+        --warn: #8a5a00;
         --panel: #fff;
-        font-family: var(--font-sans, system-ui, sans-serif);
+        --sunken: #ece9e3;
+        --display: "Space Grotesk", Inter, var(--font-sans, system-ui),
+          system-ui, sans-serif;
+        --mono: "IBM Plex Mono", var(--font-mono, ui-monospace), ui-monospace,
+          Menlo, Consolas, monospace;
+        font-family: Inter, var(--font-sans, system-ui), system-ui, sans-serif;
       }
       :root[data-theme="dark"] {
-        --bg: #171c19;
-        --fg: #ebf0ec;
-        --muted: #a4afa8;
-        --line: #3a463f;
-        --accent: #8bd6a4;
-        --warn: #f3bc70;
-        --panel: #202822;
+        --bg: #0e0e10;
+        --fg: #f5f3ef;
+        --muted: #a3a09a;
+        --line: #2a2a2e;
+        --line-subtle: #1e1e22;
+        --line-strong: #6e6e76;
+        --accent: #ff6a4f;
+        --accent-soft: #3a1610;
+        --warn: #ffb020;
+        --panel: #18181b;
+        --sunken: #08080a;
       }
       * {
         box-sizing: border-box;
       }
       body {
         margin: 0;
-        background: var(--color-background-primary, var(--bg));
-        color: var(--color-text-primary, var(--fg));
+        background: var(--bg);
+        color: var(--fg);
         font-size: 14px;
         line-height: 1.5;
       }
@@ -47,13 +59,15 @@
         gap: 20px;
       }
       h1 {
+        font-family: var(--display);
         font-size: 28px;
-        font-weight: 650;
-        letter-spacing: -0.04em;
+        font-weight: 600;
+        letter-spacing: -0.03em;
         line-height: 1.15;
         margin: 4px 0 12px;
       }
       h2 {
+        font-family: var(--display);
         font-size: 18px;
         margin: 0 0 14px;
       }
@@ -76,8 +90,8 @@
         font: inherit;
         color: inherit;
         background: var(--panel);
-        border: 1px solid var(--line);
-        border-radius: 6px;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
         padding: 8px 12px;
       }
       button {
@@ -162,6 +176,117 @@
         color: var(--muted);
         max-width: 430px;
       }
+      .number,
+      .rank {
+        font-family: var(--mono);
+      }
+      .rank {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .logo {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font: 600 14px/1 var(--display);
+        letter-spacing: -0.02em;
+      }
+      /* The public view is a card in the conversation; the jobs view is a page. */
+      [data-mode="market"] body {
+        background: transparent;
+      }
+      [data-mode="market"] main {
+        max-width: 640px;
+        padding: 0;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        overflow: hidden;
+      }
+      [data-mode="market"].full main {
+        max-width: 1180px;
+      }
+      [data-mode="market"] header {
+        display: flex;
+        align-items: center;
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--line-subtle);
+      }
+      [data-mode="market"] h1 {
+        margin: 0;
+        font-size: 17px;
+        line-height: 24px;
+        letter-spacing: -0.01em;
+      }
+      [data-mode="market"] .eyebrow,
+      [data-mode="market"] #subtitle,
+      [data-mode="market"] #summary,
+      [data-mode="admin"] .logo {
+        display: none;
+      }
+      /* Hidden from the eye, still read out as the table's column names. */
+      [data-mode="market"] th {
+        height: 1px;
+        padding: 0;
+        border: 0;
+        font-size: 0;
+      }
+      [data-mode="market"] #connection,
+      [data-mode="market"] .controls,
+      [data-mode="market"] #empty,
+      [data-mode="market"] #more {
+        margin: 0;
+        padding: 12px 20px 0;
+      }
+      [data-mode="market"] #connection {
+        font-size: 13px;
+      }
+      [data-mode="market"] .warning,
+      [data-mode="market"] .detail {
+        margin: 12px 20px;
+      }
+      [data-mode="market"] .table-wrap {
+        border: 0;
+        padding: 4px 20px 6px;
+      }
+      [data-mode="market"] td {
+        padding: 11px 12px 11px 0;
+        border-color: var(--line-subtle);
+        vertical-align: middle;
+      }
+      [data-mode="market"] td:last-child {
+        padding-right: 0;
+      }
+      [data-mode="market"] td small {
+        font-size: 12.5px;
+      }
+      [data-mode="market"] .name {
+        font-family: var(--mono);
+        font-size: 14px;
+        color: var(--fg);
+      }
+      [data-mode="market"] .short {
+        font-size: 15px;
+        font-weight: 600;
+        text-align: right;
+      }
+      [data-mode="market"] #more {
+        padding: 0 20px 16px;
+      }
+      [data-mode="market"] #more button {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--accent);
+        font-size: 13px;
+        font-weight: 500;
+      }
+      [data-mode="market"] footer {
+        margin: 0;
+        padding: 12px 20px;
+        background: var(--sunken);
+        font-size: 13px;
+      }
       .number {
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
@@ -180,8 +305,9 @@
       }
       .detail {
         margin: 22px 0;
+        background: var(--panel);
         border: 1px solid var(--line);
-        border-radius: 8px;
+        border-radius: 16px;
         padding: 20px;
         overflow-wrap: anywhere;
       }
@@ -229,11 +355,14 @@
         h1 {
           font-size: 24px;
         }
-        header {
+        [data-mode="admin"] header {
           display: block;
         }
-        header .actions {
+        [data-mode="admin"] header .actions {
           margin-top: 12px;
+        }
+        [data-mode="market"] .industry {
+          display: none;
         }
         .summary {
           gap: 20px;
@@ -264,11 +393,40 @@
           <span class="eyebrow"
             >Shorted / <span id="section">Market</span></span
           >
-          <h1 id="heading">Reported short positions</h1>
+          <h1 id="heading">Most shorted ASX stocks</h1>
           <p class="muted" id="subtitle">
             ASX short interest · ASIC reports with a T+4 trading-day delay
           </p>
         </div>
+        <span class="logo" role="img" aria-label="shorted">
+          <svg
+            viewBox="0 0 100 100"
+            width="18"
+            height="18"
+            aria-hidden="true"
+            stroke-linejoin="round"
+          >
+            <g fill="#FF4D2E" stroke="#FF4D2E" stroke-width="3">
+              <path d="M9 22 L22 12 L33 22 L20 33 Z" />
+              <path d="M91 22 L78 12 L67 22 L80 33 Z" />
+              <path
+                d="M24 20 H76 L91 36 L96 56 L84 74 L64 91 H36 L16 74 L4 56 L9 36 Z"
+              />
+            </g>
+            <g fill="#F5F3EF" stroke="#F5F3EF" stroke-width="1.5">
+              <path d="M25 44 L41 50 L31 53 Z" />
+              <path d="M75 44 L59 50 L69 53 Z" />
+              <path d="M38 58 H62 L71 72 L62 89 H38 L29 72 Z" />
+            </g>
+            <path
+              d="M42 64 H58 L50 75 Z"
+              fill="#0E0E10"
+              stroke="#0E0E10"
+              stroke-width="3"
+            />
+          </svg>
+          shorted
+        </span>
         <div class="actions">
           <button id="refresh" disabled>Refresh</button
           ><button id="expand" disabled>Expand</button>
@@ -299,6 +457,7 @@
           <tbody id="rows"></tbody>
         </table>
       </div>
+      <p id="more" class="hidden"><button type="button"></button></p>
       <p id="empty" class="hidden">No matching results.</p>
       <section id="detail" class="detail hidden" aria-live="polite"></section>
       <footer id="coverage"></footer>
@@ -316,6 +475,8 @@
           seq = 0,
           generation = 0,
           selectionGeneration = 0,
+          showAll = false,
+          height = 0,
           selected = null,
           host = {},
           fallback,
@@ -497,12 +658,18 @@
           );
           const headings = admin
             ? ["Job", "State", "Activity", "Last run"]
-            : ["Stock", "Short interest", "Industry"];
+            : ["Rank", "Stock", "Industry", "Short interest"];
           const tr = node("tr");
           headings.forEach((h) => tr.append(node("th", h)));
           el("head").replaceChildren(tr);
           el("rows").replaceChildren();
-          for (const row of filtered) {
+          // The card opens on the first five. Filtering, or asking for the
+          // rest, shows every stock the ranking returned.
+          const short = !admin && !q && !showAll && filtered.length > 6;
+          el("more").classList.toggle("hidden", !short);
+          el("more").firstElementChild.textContent =
+            "Show all " + filtered.length;
+          for (const row of short ? filtered.slice(0, 5) : filtered) {
             const tr = node("tr"),
               name = node("td"),
               button = node(
@@ -520,6 +687,10 @@
                   : row.name,
               ),
             );
+            if (!admin)
+              tr.append(
+                node("td", row.rank || rows().indexOf(row) + 1, "rank"),
+              );
             tr.append(name);
             if (admin) {
               const state = node("td");
@@ -542,14 +713,14 @@
               );
             } else {
               tr.append(
+                node("td", row.industry || "—", "industry muted"),
                 node(
                   "td",
                   Number.isFinite(row.percent_shorted)
                     ? row.percent_shorted.toFixed(2) + "%"
                     : "Unknown",
-                  "number",
+                  "number short",
                 ),
-                node("td", row.industry || "—"),
               );
             }
             el("rows").append(tr);
@@ -574,7 +745,7 @@
               );
           } else {
             el("coverage").textContent =
-              "Short interest is the reported share of issued stock held short. It is not live short-sale volume.";
+              "ASIC, published four trading days after its date. Reported positions, not live short sales.";
           }
         }
         function accept(result) {
@@ -890,6 +1061,10 @@
             });
         });
         el("refresh").onclick = load;
+        el("more").firstElementChild.onclick = () => {
+          showAll = true;
+          render();
+        };
         el("query").oninput = render;
         el("status").onchange = render;
         el("expand").onclick = async () => {
@@ -898,8 +1073,11 @@
               mode: host.displayMode === "fullscreen" ? "inline" : "fullscreen",
             });
             host.displayMode = r.mode;
-            el("expand").textContent =
-              r.mode === "fullscreen" ? "Collapse" : "Expand";
+            const full = r.mode === "fullscreen";
+            el("expand").textContent = full ? "Collapse" : "Expand";
+            document.documentElement.classList.toggle("full", full);
+            if (full) showAll = true;
+            render();
           } catch (e) {
             warn(e.message);
           }
@@ -915,6 +1093,20 @@
         if (window.matchMedia?.("(prefers-color-scheme: dark)").matches)
           document.documentElement.dataset.theme = "dark";
         window.addEventListener("pagehide", dispose, { once: true });
+        // Without this the host guesses a height, and a short card sits in a
+        // tall frame or a long one scrolls inside the conversation.
+        if (window.ResizeObserver)
+          new ResizeObserver(() => {
+            const next = Math.ceil(
+              document.documentElement.getBoundingClientRect().height,
+            );
+            if (!connected || next === height) return;
+            height = next;
+            notify("ui/notifications/size-changed", {
+              width: document.documentElement.clientWidth,
+              height,
+            });
+          }).observe(document.documentElement);
         render();
         if (parent !== window)
           request(
