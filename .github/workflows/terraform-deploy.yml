@@ -2099,6 +2099,11 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
 
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: "26.13.1"
+
       - name: Check DeepHost deploy credentials
         id: creds
         env:
