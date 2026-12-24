@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextFetchEvent, NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { STOCK_CODE_PATTERN } from "./app/shorts/[stockCode]/stock-page-shared";
+import { visitorFrom } from "./@/lib/flags/visitor";
 import { upliftResponse } from "./@/lib/uplift/middleware";
 
 // ---------------------------------------------------------------------------
@@ -299,13 +300,7 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
   // (@/lib/uplift). Returns null, and changes nothing, for a visitor without the flag.
   const uplift = await upliftResponse(request, {
     hasSession: hasSessionCookie(request),
-    identify: async () => {
-      const token = await readSessionToken(request).catch(() => null);
-      return {
-        userId: token?.id ?? token?.sub ?? undefined,
-        email: token?.email ?? undefined,
-      };
-    },
+    identify: async () => visitorFrom(await readSessionToken(request).catch(() => null)),
     defer: event ? (work) => event.waitUntil(work) : undefined,
   });
   return uplift ?? NextResponse.next();
