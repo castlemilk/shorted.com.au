@@ -45,17 +45,18 @@ the last answer holds for five minutes and then the flag reads as off.
 Do not use a percentage rollout to test on visitors. Signed-out visitors have no identity, so a
 share of users leaves all of them out.
 
-**Without Flaggr:** `?ui=uplift` on a page with an uplift version shows it in that browser for a
-week. `?ui=classic` holds today's look in the same way, to compare the two once the flag is on, and
-`?ui=reset` hands the choice back to the flag. Previewed pages are `noindex`.
+**Nothing but the flag shows it.** There is no preview address, cookie or header, on any
+deployment. To look at it before anyone else, use step 3 with your own account. On your own machine,
+set the variables above in `web/.env.local`, with `FLAGGR_ENVIRONMENT=development` and the flag on
+in that environment.
 
 ## Caching and search
 
 - Uplift responses carry `Cloudflare-CDN-Cache-Control: no-store`, so Cloudflare and the edge
-  worker, which key pages by address alone, never store one. Vercel still serves it from ISR.
+  workers, which key pages by address alone, never store one. Vercel still serves it from ISR.
 - So turning the flag **off** takes effect at once. Turning it **on for everyone** does not reach
-  signed-out visitors whose page Cloudflare already holds until that copy expires (up to a day)
-  or is purged.
+  signed-out visitors whose page Cloudflare already holds until that copy expires (up to a day,
+  or six hours for the copies `web-origin-router.js` keeps of DeepHost pages) or is purged.
 - `/api/revalidate` and the warm-cache routes expire both versions of a page
   (`@/lib/uplift/revalidate.ts`).
 - Titles, descriptions, canonical addresses, structured data and links match the current page.

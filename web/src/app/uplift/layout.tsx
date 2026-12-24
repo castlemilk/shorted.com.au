@@ -4,7 +4,7 @@ import "~/styles/uplift/base.css";
 import { UpliftFooter } from "~/@/components/uplift/footer";
 import { UpliftHeader } from "~/@/components/uplift/header";
 import { serializeJsonLd } from "~/@/lib/seo/json-ld";
-import { UPLIFT_FLAG_KEY } from "~/@/lib/uplift/preview";
+import { UPLIFT_FLAG_KEY } from "~/@/lib/uplift/keys";
 
 /**
  * The redesign's own shell (docs/web-ui-uplift.md). Every page under `app/uplift/` is the

@@ -501,7 +501,11 @@ function isCacheableDeepHostResponse(response, policy) {
   const h = response.headers;
   if (h.has("set-cookie") || h.has("cf-mitigated") || h.has("content-range")) return false;
   const cc = h.get("cache-control") ?? "";
-  if (/(?:private|no-store|no-cache)/i.test(cc)) return false;
+  // The CDN headers count too, as in public-documents.js. The web app marks a page that only
+  // some visitors get (a flagged look at a shared URL) with Cloudflare-CDN-Cache-Control:
+  // no-store and leaves Cache-Control alone. This cache is keyed by path and holds for hours.
+  if (["cache-control", "cdn-cache-control", "cloudflare-cdn-cache-control"]
+    .some((name) => /(?:private|no-store|no-cache)/i.test(h.get(name) ?? ""))) return false;
 
   if (policy.kind === "static") {
     return /(?:public|immutable|max-age=[1-9])/i.test(cc);
