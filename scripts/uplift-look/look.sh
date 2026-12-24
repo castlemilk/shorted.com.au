@@ -15,7 +15,7 @@ node "$here/api.mjs" & pids+=($!)
 node "$here/flaggr.mjs" & pids+=($!)
 if [ "${STEP:-build}" = build ]; then
   free -m || true; df -h . || true
-  NODE_OPTIONS=--max-old-space-size=2560 node_modules/.bin/next build --no-lint > "$out/build.log" 2>&1 || { tail -c 3000 "$out/build.log"; free -m; exit 1; }
+  NODE_OPTIONS=--max-old-space-size=6144 node_modules/.bin/next build --no-lint > "$out/build.log" 2>&1 || { tail -c 3000 "$out/build.log"; free -m; exit 1; }
   tail -4 "$out/build.log"; exit
 fi
 FLAGGR_API_KEY=stand-in FLAGGR_SERVICE_ID=stand-in FLAGGR_API_URL=http://localhost:9093 FLAGGR_ENVIRONMENT=production \
