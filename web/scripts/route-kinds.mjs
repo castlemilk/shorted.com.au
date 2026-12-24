@@ -65,6 +65,9 @@ export const STOCK_ROUTES = [
   "/shorts/[stockCode]/community",
 ];
 
+// The same tabs in the uplift (docs/web-ui-uplift.md), which are ISR entries of their own.
+export const UPLIFT_STOCK_ROUTES = STOCK_ROUTES.map((route) => `/uplift${route}`);
+
 // The dynamic institution, register, fund and trader routes. All export generateStaticParams with dynamicParams
 // on, so a slug, code or fund Next cannot prerender renders on its first request
 // and is cached for its revalidate, as the stock tabs are.
@@ -151,7 +154,7 @@ function main(argv) {
   }
   // Every list is checked before the verdict, so a manifest that slips on several names every route it lost.
   let failed = false;
-  const missing = missingIsrRoutes(manifest);
+  const missing = missingIsrRoutes(manifest, [...STOCK_ROUTES, ...UPLIFT_STOCK_ROUTES]);
   if (missing.length) {
     console.error("route-kinds: these stock routes are NOT ISR (absent from prerender-manifest dynamicRoutes):");
     for (const r of missing) console.error(`  ${r}`);
@@ -166,7 +169,7 @@ function main(argv) {
     );
     failed = true;
   } else {
-    console.log(`route-kinds: ${STOCK_ROUTES.length} stock routes are ISR.`);
+    console.log(`route-kinds: ${STOCK_ROUTES.length} stock routes are ISR, and so are their uplift versions.`);
   }
   const missingOwnership = missingIsrRoutes(manifest, OWNERSHIP_ROUTES);
   if (missingOwnership.length) {

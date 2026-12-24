@@ -12,11 +12,14 @@ import { eyebrow, pageTitle } from "~/@/lib/typography";
 import { cn } from "~/@/lib/utils";
 import { CalculatorsClient } from "../calculators-client";
 import { loadCalculatorData } from "../calculator-data";
+import { CALCULATOR_PAGES } from "../calculator-pages";
 
-const PAGE_URL = `${siteConfig.url}/calculators/short-squeeze`;
-const TITLE = "ASX Short Squeeze & Days-to-Cover Calculator";
-const DESCRIPTION =
-  "Model how many trading sessions short sellers need to unwind an ASX short position under volume-participation caps. Built for official ASIC T+4 short data.";
+const {
+  url: PAGE_URL,
+  title: TITLE,
+  description: DESCRIPTION,
+  faqs: FAQS,
+} = CALCULATOR_PAGES["short-squeeze"];
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -49,17 +52,6 @@ export const metadata: Metadata = {
 };
 
 export const revalidate = 86400;
-
-const FAQS = [
-  {
-    q: "How is Days-to-Cover calculated for ASX stocks?",
-    a: "Days-to-Cover divides reported ASIC short shares by the stock's 20-day average daily trading volume. Applying a realistic participation cap (for example 15%–25% of daily volume) estimates how many sessions a crowded short position takes to exit without dominating tape volume.",
-  },
-  {
-    q: "Why does ASIC short interest carry a T+4 lag?",
-    a: "Under ASIC Regulatory Guide 196, short sellers report net positions the next trading morning and ASIC publishes aggregated market totals four trading days after the trade date.",
-  },
-];
 
 export default async function ShortSqueezeCalculatorPage() {
   const data = await loadCalculatorData();

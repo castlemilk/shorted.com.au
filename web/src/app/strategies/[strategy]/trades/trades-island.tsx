@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { useSession } from "next-auth/react";
 import { useEffect, useState, useTransition, type FormEvent } from "react";
 
@@ -49,7 +49,7 @@ export function signInHref(pathname: string | null): string {
  * out), and the paged list otherwise. The list is drawn with the APPLIED filters only.
  */
 export function TradesIsland({ runId, exitReasons }: TradesIslandProps) {
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const { data: session, status } = useSession();
   const signedIn = status === "authenticated" && Boolean(session?.user?.id);
   const [draftStock, setDraftStock] = useState("");

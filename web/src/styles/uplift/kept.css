@@ -1,0 +1,105 @@
+/*
+ * How the current site's own content sits on an uplift page (`.sh-kept`).
+ */
+
+/* The colours and type come from the tokens; these rules give the cards, headings and small
+   labels the new shapes. */
+.sh-kept {
+  min-width: 0;
+  transition: opacity 0.2s;
+}
+.sh-kept.is-waiting {
+  opacity: 0.5;
+}
+.sh-kept :is(section, div, nav, aside, article, li).rounded-lg.border.bg-card,
+.sh-kept .rounded-xl.border.bg-card,
+.sh-kept :is([aria-labelledby="stock-chart-heading"], #strategy-chart) {
+  border-color: var(--line);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 var(--highlight);
+}
+.sh-kept .rounded-lg.border.bg-card.px-4.py-3,
+.sh-kept .rounded-lg.border.bg-card.p-4 {
+  padding: 20px 22px;
+}
+/* The chart has no frame of its own on the current page. */
+.sh-kept :is([aria-labelledby="stock-chart-heading"], #strategy-chart) {
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+.sh-kept :is(h2, h3):not(.sr-only) {
+  font-family: var(--sh-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.sh-kept h2:not(.sr-only) {
+  font-size: 20px;
+  line-height: 26px;
+}
+.sh-kept h3:not(.sr-only) {
+  font-size: 16px;
+  line-height: 22px;
+}
+/* Small shouted labels read as plain ones. */
+.sh-kept .uppercase {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.sh-kept .uppercase:is(.text-\[10px\], .text-\[11px\], .text-xs) {
+  font: 500 13px/18px var(--sh-text);
+}
+.sh-kept table {
+  font-variant-numeric: tabular-nums;
+}
+.sh-kept th {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+.sh-kept #stock-chart-heading {
+  font-size: 22px;
+  line-height: 28px;
+}
+/*
+ * Up and down. The pages name Tailwind's reds, greens and ambers directly, in a dozen shades;
+ * here each family is one token. `:not` leaves a colour that is only for hover alone.
+ */
+.sh-kept :is([class*="text-red-"], [class*="text-rose-"]):not([class*="hover:text-red-"]) {
+  color: var(--loss);
+}
+.sh-kept :is([class*="text-green-"], [class*="text-emerald-"], [class*="text-lime-"]) {
+  color: var(--gain);
+}
+.sh-kept :is([class*="text-amber-"], [class*="text-yellow-"]) {
+  color: var(--warn-ink);
+}
+.sh-kept [class*="text-orange-"] {
+  color: var(--coral-ink);
+}
+.sh-kept :is([class*="bg-red-500/"], [class*="bg-rose-500/"], .bg-red-50, .bg-red-100) {
+  background-color: var(--loss-soft);
+}
+.sh-kept :is([class*="bg-green-500/"], [class*="bg-emerald-500/"], [class*="bg-lime-600/"]) {
+  background-color: var(--gain-soft);
+}
+.sh-kept :is([class*="bg-amber-500/"], [class*="bg-yellow-500/"], .bg-amber-50, .bg-amber-100) {
+  background-color: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+.sh-kept [class*="bg-orange-500/"] {
+  background-color: var(--coral-soft);
+}
+.sh-kept :is([class*="border-red-"], [class*="border-rose-"]) {
+  border-color: color-mix(in srgb, var(--loss) 40%, transparent);
+}
+.sh-kept :is([class*="border-green-"], [class*="border-emerald-"]) {
+  border-color: color-mix(in srgb, var(--gain) 40%, transparent);
+}
+.sh-kept :is([class*="border-amber-"], [class*="border-yellow-"]) {
+  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-kept {
+    transition: none;
+  }
+}

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { ArrowRight, X } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useSubscription } from "~/@/hooks/use-subscription";
@@ -13,7 +13,7 @@ const DISMISS_KEY = "shorted_funnel_banner_dismissed";
 export function PremiumUpsellBanner() {
   const { data: session, status } = useSession();
   const { isPremium, isLoading } = useSubscription();
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const [dismissed, setDismissed] = useState(() => {
     if (typeof window === "undefined") return false;
     try {

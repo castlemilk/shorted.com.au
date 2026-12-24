@@ -25,6 +25,8 @@
 
 import dynamic from "next/dynamic";
 import { activeStockTab, type StockTabId } from "@/lib/stocks/stock-tabs";
+import { isUpliftDocument, useUpliftLook } from "~/@/components/uplift/look";
+import type { StockChartPanelProps } from "./StockChartPanel";
 import { StockChartPanelSkeleton } from "./stock-chart-section";
 
 // The tabs that show the chart. Start fetching the panel's code as soon as this
@@ -44,13 +46,28 @@ if (
   typeof window !== "undefined" &&
   CHART_TABS.includes(activeStockTab(window.location.pathname))
 ) {
-  void import("./StockChartPanel");
+  if (isUpliftDocument()) void import("~/@/components/uplift/chart/stock-chart-panel");
+  else void import("./StockChartPanel");
 }
 
-export const StockChartPanelLazy = dynamic(
+const CurrentPanel = dynamic(
   () => import("./StockChartPanel").then((m) => m.StockChartPanel),
   {
     ssr: false,
     loading: () => <StockChartPanelSkeleton />,
   },
 );
+
+const UpliftPanel = dynamic(
+  () =>
+    import("~/@/components/uplift/chart/stock-chart-panel").then((m) => m.UpliftStockChartPanel),
+  {
+    ssr: false,
+    loading: () => <span className="sh-pending sh-scp-wait" aria-hidden />,
+  },
+);
+
+/** The panel for the look the page is served in (docs/web-ui-uplift.md). */
+export function StockChartPanelLazy(props: StockChartPanelProps) {
+  return useUpliftLook() ? <UpliftPanel key={props.stockCode} {...props} /> : <CurrentPanel {...props} />;
+}

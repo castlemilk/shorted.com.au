@@ -176,8 +176,9 @@
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
+/* No margins here: the page's own reset has them at 0, and a rule this strong would also
+   cancel the spacing that a kept page or a piece of prose asks for. */
 .sh-root :where(h1, h2, h3) {
-  margin: 0;
   font-family: var(--sh-display);
   font-weight: 600;
   color: var(--ink);
@@ -199,7 +200,6 @@
   letter-spacing: -0.01em;
 }
 .sh-root :where(p) {
-  margin: 0;
   text-wrap: pretty;
 }
 .sh-muted {
@@ -2532,4 +2532,17 @@ a.sh-fig--link:hover {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
+}
+
+/* Error and empty pages */
+.sh-empty h1 {
+  margin: 6px 0 0;
+  font: 600 22px/28px var(--sh-display);
+  letter-spacing: -0.01em;
+}
+.sh-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }

@@ -12,11 +12,14 @@ import { eyebrow, pageTitle } from "~/@/lib/typography";
 import { cn } from "~/@/lib/utils";
 import { CalculatorsClient } from "../calculators-client";
 import { loadCalculatorData } from "../calculator-data";
+import { CALCULATOR_PAGES } from "../calculator-pages";
 
-const PAGE_URL = `${siteConfig.url}/calculators/reverse-dcf`;
-const TITLE = "ASX Reverse-DCF Valuation Calculator";
-const DESCRIPTION =
-  "Solve the 10-year free-cash-flow growth rate implied by an ASX stock's current market cap and net debt, anchored to the live RBA cash rate.";
+const {
+  url: PAGE_URL,
+  title: TITLE,
+  description: DESCRIPTION,
+  faqs: FAQS,
+} = CALCULATOR_PAGES["reverse-dcf"];
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -49,17 +52,6 @@ export const metadata: Metadata = {
 };
 
 export const revalidate = 86400;
-
-const FAQS = [
-  {
-    q: "What does a Reverse-DCF tell you about a shorted ASX stock?",
-    a: "Instead of guessing future growth, a Reverse-DCF works backward from today's enterprise value to reveal the exact 10-year annual free-cash-flow growth rate the market is already pricing in.",
-  },
-  {
-    q: "How is the default discount rate anchored in Australia?",
-    a: "The default WACC starts from the live RBA cash rate plus an Australian equity risk premium, and can be adjusted in real time to stress-test sensitivity to rate changes.",
-  },
-];
 
 export default async function ReverseDcfCalculatorPage() {
   const data = await loadCalculatorData();

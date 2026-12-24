@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { useEffect, useState } from "react";
 import { WorkspaceSubNav } from "~/@/components/workspace/workspace-sub-nav";
 import {
@@ -25,7 +25,7 @@ import {
  * depends on this visitor's storage. Viewing a strategy records it.
  */
 export function StrategiesSubNav() {
-  const pathname = usePathname() ?? "";
+  const pathname = usePublicPathname() ?? "";
   const [stored, setStored] = useState<string | null>(null);
   const viewing = strategyFromPath(pathname);
 

@@ -165,7 +165,7 @@ describe("readBooleanFlag", () => {
   it("refreshes behind the request once the snapshot is old", async () => {
     fetchMock.mockResolvedValue(answer([everyone], '"1"'));
     await readBooleanFlag(KEY, {});
-    now += 31_000;
+    now += 16_000;
     fetchMock.mockResolvedValue(answer([on()]));
     const deferred: Promise<unknown>[] = [];
     // This visitor still gets the held answer, with no wait.
@@ -180,9 +180,9 @@ describe("readBooleanFlag", () => {
     fetchMock.mockResolvedValue(answer([everyone]));
     expect(await readBooleanFlag(KEY, {})).toBe(true);
     fetchMock.mockRejectedValue(new Error("offline"));
-    now += 4 * 60_000;
+    now += 16_000;
     expect(await readBooleanFlag(KEY, {})).toBe(true);
-    now += 2 * 60_000;
+    now += 15_000;
     expect(await readBooleanFlag(KEY, {})).toBe(false);
   });
 
@@ -197,7 +197,7 @@ describe("readBooleanFlag", () => {
     fetchMock.mockResolvedValue(answer([everyone]));
     await readBooleanFlag(KEY, {});
     fetchMock.mockReturnValue(new Promise(() => undefined));
-    now += 31_000;
+    now += 16_000;
     expect(await readBooleanFlag(KEY, {})).toBe(true);
     now += 1_000;
     await readBooleanFlag(KEY, {});

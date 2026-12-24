@@ -6,8 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-import { CHART_LOADERS } from "../../web/scripts/stock-chart-chunks.mjs";
-import { STOCK_ROUTES } from "../../web/scripts/route-kinds.mjs";
+import { CHART_LOADERS, STOCK_ROUTES } from "../../web/scripts/stock-chart-chunks.mjs";
 
 const script = fileURLToPath(new URL("../../web/scripts/stock-chart-chunks.mjs", import.meta.url));
 
@@ -17,7 +16,9 @@ const LINK = "/repo/web/node_modules/next/dist/client/link.js";
 const PANEL = "/repo/web/src/@/components/charts/StockChartPanel.tsx";
 
 /** A stock route's loader, as its client manifest names it: an absolute path under src/@/. */
-const loaderOf = (route) => `/repo/web/src/@/${CHART_LOADERS[route]}`;
+const loaderOf = (route) => `/repo/web/src/@/${CHART_LOADERS[currentOf(route)]}`;
+/** The route of the current look: the uplift's tabs sit under /uplift and share the loaders. */
+const currentOf = (route) => route.replace(/^\/uplift/, "");
 
 /** A client reference as Next writes it: chunk ids and files, interleaved. */
 const ref = (id, ...files) => ({
@@ -55,7 +56,7 @@ function build(t, modules = () => undefined, loadable = LOADABLE) {
   writeFileSync(join(dir, "react-loadable-manifest.json"), JSON.stringify(loadable));
   for (const route of STOCK_ROUTES) {
     const clientModules = modules(route) ??
-      (CHART_LOADERS[route]
+      (CHART_LOADERS[currentOf(route)]
         ? { [loaderOf(route)]: ref("9", PLAIN_CHUNK), [LINK]: ref("231", PLAIN_CHUNK) }
         : { [LINK]: ref("231", PLAIN_CHUNK) });
     const file = join(dir, "server", "app", route, "page_client-reference-manifest.js");
