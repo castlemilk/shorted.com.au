@@ -3,7 +3,7 @@ import { waitFor } from "storybook/test";
 import { settled } from "./_story-frame";
 
 /**
- * The home stories 390px wide, side by side. Each is in a frame of its own, because a width
+ * The other stories 390px wide, side by side. Each is in a frame of its own, because a width
  * query reads the window and a narrow box would still get the desktop layout. Frames load
  * other stories by address, which only a built Storybook serves, so the Vitest run skips it.
  */
@@ -29,13 +29,13 @@ const meta: Meta = {
 export default meta;
 type Story = StoryObj;
 
-const frames = (ids: string[]) => (
+const frames = (ids: string[], file = "home") => (
   <div data-visual-ready="false" style={{ display: "flex", gap: 16, height: "100vh" }}>
     {ids.map((id) => (
       <iframe
         key={id}
         title={id}
-        src={`/iframe.html?id=uplift-home--${id}&viewMode=story`}
+        src={`/iframe.html?id=uplift-${file}--${id}&viewMode=story`}
         width={390}
         style={{ border: 0, height: "100%" }}
       />
@@ -46,3 +46,5 @@ const frames = (ids: string[]) => (
 // One theme to a story: the frames share an origin, and so the stored theme.
 export const Light: Story = { render: () => frames(["light", "map-light", "footer-links"]) };
 export const Dark: Story = { render: () => frames(["dark", "map-dark", "footer-dark"]) };
+export const Stock: Story = { render: () => frames(["light", "short-view"], "stock") };
+export const StockDark: Story = { render: () => frames(["dark-with-indicators", "chart-first"], "stock") };

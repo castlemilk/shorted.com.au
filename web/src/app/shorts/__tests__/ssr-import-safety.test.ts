@@ -947,6 +947,8 @@ describe("/shorts SSR Import Safety", () => {
         })),
       ).toEqual([
         { specifier: "@/components/charts/StockChartPanel.tsx", ssrFalse: true },
+        // The same chart in the look behind the web-ui-uplift flag.
+        { specifier: "@/components/uplift/chart/stock-chart-panel.tsx", ssrFalse: true },
       ]);
     });
 

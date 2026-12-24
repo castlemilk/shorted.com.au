@@ -50,6 +50,14 @@ deployment. To look at it before anyone else, use step 3 with your own account. 
 set the variables above in `web/.env.local`, with `FLAGGR_ENVIRONMENT=development` and the flag on
 in that environment.
 
+## Building it
+
+While both looks are in the repository the build compiles most pages twice, and `next build` needs
+about 2.6 GB of heap, 3.3 GB of memory. The machine of the community integration check has less, so
+that check sets `SHORTED_LEAN_BUILD=1`: no webpack cache, and a process each for the server and the
+browser code. The build then stays under 2.7 GB. It changes how the build runs, not the site's code, and no
+other build uses it. The need falls again when the current look is taken out.
+
 ## Caching and search
 
 - Uplift responses carry `Cloudflare-CDN-Cache-Control: no-store`, so Cloudflare and the edge
@@ -64,8 +72,15 @@ in that environment.
 
 ## Adding a page
 
-1. Create `app/uplift/<path>/page.tsx`. It inherits the uplift header and footer. Repeat the
-   current page's `metadata` and `revalidate`; do not import from its `page.tsx`.
+1. Create `app/uplift/<path>/page.tsx`. It inherits the uplift header and footer. Two ways:
+   - **Rebuilt**, as the home page: write the page and repeat the current one's metadata.
+   - **Kept**, as the stock tabs: re-export the current page's `default` and
+     `generateMetadata`, inside `.sh-kept` (`styles/uplift/kept.css`). Nothing is lost and the
+     two can never disagree. A part that needs a new drawing asks `useUpliftLook()`, as the
+     stock chart's loader does; the part it does not draw is never downloaded.
+
+   Either way write `revalidate`, `dynamicParams` and `generateStaticParams` out in the file.
+   Next reads them from its text and does not follow a re-export.
 2. Add it to `UPLIFT_ROUTES` and its matcher to `config.matcher` in `middleware.ts`. Next reads
    that list at build time, so it cannot be derived. `routes.test.ts` fails if either is missing.
 3. Build it from `@/components/uplift/primitives.tsx` and `styles/uplift/base.css`. Every class

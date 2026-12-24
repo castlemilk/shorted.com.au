@@ -1,0 +1,67 @@
+/*
+ * How the current site's own content sits on an uplift page (`.sh-kept`).
+ */
+
+/* The colours and type come from the tokens; these rules give the cards, headings and small
+   labels the new shapes. */
+.sh-kept {
+  min-width: 0;
+  transition: opacity 0.2s;
+}
+.sh-kept.is-waiting {
+  opacity: 0.5;
+}
+.sh-kept :is(section, div, nav, aside, article, li).rounded-lg.border.bg-card,
+.sh-kept .rounded-xl.border.bg-card,
+.sh-kept :is([aria-labelledby="stock-chart-heading"], #strategy-chart) {
+  border-color: var(--line);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 var(--highlight);
+}
+.sh-kept .rounded-lg.border.bg-card.px-4.py-3,
+.sh-kept .rounded-lg.border.bg-card.p-4 {
+  padding: 20px 22px;
+}
+/* The chart has no frame of its own on the current page. */
+.sh-kept :is([aria-labelledby="stock-chart-heading"], #strategy-chart) {
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+.sh-kept :is(h2, h3):not(.sr-only) {
+  font-family: var(--sh-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.sh-kept h2:not(.sr-only) {
+  font-size: 20px;
+  line-height: 26px;
+}
+.sh-kept h3:not(.sr-only) {
+  font-size: 16px;
+  line-height: 22px;
+}
+/* Small shouted labels read as plain ones. */
+.sh-kept .uppercase {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.sh-kept .uppercase:is(.text-\[10px\], .text-\[11px\], .text-xs) {
+  font: 500 13px/18px var(--sh-text);
+}
+.sh-kept table {
+  font-variant-numeric: tabular-nums;
+}
+.sh-kept th {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+.sh-kept #stock-chart-heading {
+  font-size: 22px;
+  line-height: 28px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-kept {
+    transition: none;
+  }
+}

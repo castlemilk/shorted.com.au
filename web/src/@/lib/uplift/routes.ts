@@ -27,6 +27,18 @@ export const UPLIFT_PREFIX = `/${UPLIFT_SEGMENT}`;
 
 export const UPLIFT_ROUTES: readonly UpliftRoute[] = [
   { route: "/", pattern: /^\/$/, matcher: "/" },
+  { route: "/shorts/[stockCode]", pattern: /^\/shorts\/[A-Za-z0-9]{1,4}$/, matcher: "/shorts/:code" },
+  // Each tab by name, so an address that is no tab keeps the 404 it has today.
+  ...["short-interest", "strategy", "financials", "company", "news", "community"].map((tab) => ({
+    route: `/shorts/[stockCode]/${tab}`,
+    pattern: new RegExp(`^/shorts/[^/]+/${tab}$`),
+    matcher: "/shorts/:code/:tab",
+  })),
+  {
+    route: "/shorts/[stockCode]/community/[threadId]",
+    pattern: /^\/shorts\/[^/]+\/community\/[^/]+$/,
+    matcher: "/shorts/:code/community/:thread",
+  },
 ];
 
 export function hasUpliftPage(pathname: string): boolean {

@@ -340,6 +340,9 @@ export const config = {
      * the two together).
      */
     "/",
+    "/shorts/:code",
+    "/shorts/:code/:tab",
+    "/shorts/:code/community/:thread",
     "/uplift",
     "/uplift/:path*",
     /*

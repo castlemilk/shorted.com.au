@@ -504,7 +504,8 @@ describe("/shorts/[stockCode]/strategy", () => {
     // chart is 360; the captions are one 16px line; the three sit in a gap-3
     // (12px) column.
     const islandHeight = 30 + 12 + 360 + 12 + 16;
-    expect(mockDynamicOptions).toHaveLength(1);
+    // The second is the chart in the look behind the web-ui-uplift flag.
+    expect(mockDynamicOptions).toHaveLength(2);
     const { ssr, loading } = mockDynamicOptions[0]!;
     expect(ssr).toBe(false);
     const { container } = render(<>{loading?.()}</>);
