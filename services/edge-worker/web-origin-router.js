@@ -533,6 +533,73 @@ function isCacheableDeepHostHtmlBody(html) {
   return html.includes("</html>") && !UNCACHEABLE_HTML_BODY_RE.test(html);
 }
 
+const REVALIDATE_PATHNAME = "/api/revalidate";
+
+export function buildRevalidateMirrorUrl(url, targetOrigin) {
+  const mirrorUrl = new URL(`${url.pathname}${url.search}`, targetOrigin);
+  const flushRaw = mirrorUrl.searchParams.get("flush");
+  if (flushRaw !== null) {
+    const flushTargets = flushRaw.split(",").map((s) => s.trim()).filter(Boolean);
+    if (flushTargets.includes("shorts")) {
+      const existingTags = (mirrorUrl.searchParams.get("tag") || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!existingTags.includes("shorts-data")) {
+        existingTags.push("shorts-data");
+        mirrorUrl.searchParams.set("tag", existingTags.join(","));
+      }
+    }
+    // Primary origin already flushed shared Upstash Redis; strip `flush` so we
+    // don't double-bill Upstash SCAN commands while still invalidating Next.js ISR.
+    mirrorUrl.searchParams.delete("flush");
+  }
+  const hasTagOrPath =
+    Boolean((mirrorUrl.searchParams.get("tag") || "").trim()) ||
+    Boolean((mirrorUrl.searchParams.get("path") || "").trim());
+  return { mirrorUrl: mirrorUrl.toString(), hasTagOrPath };
+}
+
+function mirrorRevalidateAndPurgeEdge(ctx, mirrorReq, url, deephostOrigin, mirrorToDeepHost, popCache) {
+  safeWaitUntil(ctx, async () => {
+    // 1. Evict any explicit paths from the DeepHost edge PoP cache so stale
+    //    published HTML is immediately cleared on on-demand revalidation.
+    if (popCache) {
+      const paths = (url.searchParams.get("path") || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter((p) => p.startsWith("/") && !p.includes("["));
+      await Promise.allSettled(
+        paths.map((p) => popCache.delete?.(`https://shorted-deephost-edge.internal${p}`)),
+      );
+    }
+
+    // 2. Mirror Next.js ISR invalidation to the secondary origin.
+    const bodyText = mirrorReq.body !== null ? await mirrorReq.text().catch(() => "") : "";
+    const targetOrigin = mirrorToDeepHost ? deephostOrigin : url.origin;
+    const { mirrorUrl, hasTagOrPath } = buildRevalidateMirrorUrl(url, targetOrigin);
+    if (!hasTagOrPath && bodyText.trim() === "") return;
+
+    const headers = new Headers(mirrorReq.headers);
+    if (mirrorToDeepHost) {
+      headers.set("x-forwarded-host", url.host);
+      headers.set("x-forwarded-proto", url.protocol.replace(":", ""));
+      headers.delete("host");
+    }
+    const init = {
+      method: "POST",
+      headers,
+      redirect: "manual",
+      signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(WEB_DEEPHOST_READ_TIMEOUT_MS)
+        : undefined,
+    };
+    if (bodyText !== "") init.body = bodyText;
+    const resp = await fetch(mirrorUrl, init);
+    resp?.body?.cancel?.().catch(() => {});
+  });
+}
+
 function resolveOriginEdgeTtl(response, fallbackTtlSec) {
   const cc = response.headers.get("cache-control") ?? "";
   let ttl = fallbackTtlSec;
@@ -615,9 +682,19 @@ export default {
 
     const { enabled, flagKey } = await resolveDeepHostPrimaryEnabled(env, request, started, ctx);
     const isNextStaticAsset = SAFE_RETRY_METHODS.has(request.method.toUpperCase()) && url.pathname.startsWith(NEXT_STATIC_PREFIX);
+    const isRevalidatePost = request.method.toUpperCase() === "POST" && url.pathname === REVALIDATE_PATHNAME;
+    const mirrorReq = isRevalidatePost && deephostOrigin ? request.clone() : null;
+    const globalPopCache = typeof caches !== "undefined" && caches?.default ? caches.default : null;
 
     if (!enabled || !deephostOrigin) {
       const vercelResp = await fetch(request);
+      if (mirrorReq) {
+        if (vercelResp.status >= 200 && vercelResp.status < 300 && circuitBreaker.openUntil <= started) {
+          mirrorRevalidateAndPurgeEdge(ctx, mirrorReq, url, deephostOrigin, true, globalPopCache);
+        } else {
+          mirrorReq.body?.cancel?.().catch(() => {});
+        }
+      }
       // Symmetric immutable static chunk fallback: if a visitor's browser holds
       // DeepHost HTML right after a kill-switch or canary toggle, a 404 on
       // /_next/static/* from Vercel transparently resolves from DeepHost.
@@ -644,6 +721,7 @@ export default {
 
     // Circuit breaker open -> skip DeepHost until cooldown elapses.
     if (circuitBreaker.openUntil > started) {
+      mirrorReq?.body?.cancel?.().catch(() => {});
       const vercelResp = await fetch(request);
       return decorateResponse(vercelResp, "vercel-circuit-open", flagKey, true, started, url.origin, "");
     }
@@ -729,6 +807,13 @@ export default {
       }
 
       recordDeepHostSuccess();
+      if (mirrorReq) {
+        if (dhResp.status >= 200 && dhResp.status < 300) {
+          mirrorRevalidateAndPurgeEdge(ctx, mirrorReq, url, deephostOrigin, false, globalPopCache);
+        } else {
+          mirrorReq.body?.cancel?.().catch(() => {});
+        }
+      }
       const decorated = decorateResponse(dhResp, "deephost", flagKey, true, started, url.origin, deephostOrigin);
 
       if (popCache && cachePolicy && isCacheableDeepHostResponse(decorated, cachePolicy)) {
@@ -766,6 +851,7 @@ export default {
 
       return decorated;
     } catch (err) {
+      mirrorReq?.body?.cancel?.().catch(() => {});
       recordDeepHostFailure(Date.now());
       const msg = err instanceof Error ? err.message : String(err);
       reportDeepHostFailureToFlaggr(env, flagKey, url.pathname, msg, ctx);
