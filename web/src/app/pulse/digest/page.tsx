@@ -8,6 +8,7 @@ import {
   Rss,
 } from "lucide-react";
 import { siteConfig } from "~/@/config/site";
+import { buildEmbedSnippet } from "~/@/lib/embed/snippet";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
 import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
@@ -129,7 +130,10 @@ export default async function PulseDigestPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <CopyDigestButton markdown={digest.markdownSummary} />
+            <CopyDigestButton
+              markdown={digest.markdownSummary}
+              embed={buildEmbedSnippet({ kind: "pulse" }).html}
+            />
             <a
               href="/pulse/rss.xml"
               className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 font-mono text-xs font-medium text-foreground hover:bg-muted transition-colors"

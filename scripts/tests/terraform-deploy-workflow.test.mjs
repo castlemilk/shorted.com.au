@@ -993,3 +993,13 @@ for (const [jobName, stepName] of SYNC_STEPS) {
     }
   });
 }
+
+test("deploy-deephost-prod syncs critical auth, Flaggr, and SSR secrets matching deploy-vercel-prod", () => {
+  const deployStep = step("deploy-deephost-prod", "Deploy release to DeepHost and verify /api/version");
+  assert.equal(deployStep.env.NEXTAUTH_SECRET, "${{ secrets.NEXTAUTH_SECRET }}");
+  assert.equal(deployStep.env.FLAGGR_API_KEY, "${{ secrets.FLAGGR_API_KEY }}");
+  assert.equal(deployStep.env.FLAGGR_SERVICE_ID, "${{ secrets.FLAGGR_SERVICE_ID }}");
+  assert.equal(deployStep.env.SHORTED_SSR_BYPASS_SECRET, "${{ secrets.CLOUDFLARE_SSR_BYPASS_SECRET }}");
+  assert.equal(deployStep.env.NEXTAUTH_URL, "https://shorted.com.au");
+  assert.equal(deployStep.env.ADMIN_EMAILS, "ben.ebsworth@gmail.com");
+});

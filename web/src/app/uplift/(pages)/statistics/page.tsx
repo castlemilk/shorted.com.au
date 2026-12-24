@@ -260,7 +260,7 @@ export default async function StatisticsPage() {
                 </em>
               </p>
               <p>
-                Please link to <span className="sh-mono">https://shorted.com.au/statistics</span>. For
+                Please link to <span className="sh-mono">https://shorted.com.au/<wbr />statistics</span>. For
                 historical series, methodology and API access see the{" "}
                 <TextLink href="/data">open data hub</TextLink>; for media enquiries email{" "}
                 <a className="sh-lnk" href="mailto:ben@shorted.com.au">

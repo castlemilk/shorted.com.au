@@ -57,6 +57,9 @@
   font: 600 12px var(--sh-mono);
 }
 .sh-chart-reflabel {
+  paint-order: stroke;
+  stroke: var(--surface-raised);
+  stroke-width: 4px;
   fill: var(--ink-muted);
   font: 500 11px var(--sh-text);
 }
@@ -660,9 +663,9 @@
   .sh-presets {
     display: flex;
     overflow-x: auto;
-    margin: 0 -20px;
-    padding: 0 20px 4px;
-    scroll-padding-inline: 20px;
+    margin: 0 -16px;
+    padding: 0 16px 4px;
+    scroll-padding-inline: 16px;
     scroll-snap-type: x proximity;
     scrollbar-width: none;
   }
@@ -840,8 +843,22 @@ a.sh-stockcell:hover b {
 }
 
 @media (max-width: 640px) {
-  .sh-stockcell-text span {
+  /* A bar's name on its own line, with room to be read. */
+  .sh-hbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 14px;
+  }
+  .sh-hbar-label {
+    grid-column: 1 / -1;
+  }
+  .sh-table .sh-stockcell-text span {
     max-width: 112px;
+  }
+  .sh-field .sh-range {
+    display: flex;
+  }
+  .sh-field .sh-range-opt {
+    flex: 1;
   }
   .sh-page.sh-page--flat {
     gap: 24px;
@@ -887,7 +904,7 @@ a.sh-stockcell:hover b {
   flex: 0 1 280px;
 }
 /* On its own in a section, which is a column, that basis would be its height. */
-.sh-section > .sh-searchbox {
+:is(.sh-section, .sh-page) > .sh-searchbox {
   flex: none;
   width: 100%;
   max-width: 320px;

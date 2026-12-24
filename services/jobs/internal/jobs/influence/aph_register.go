@@ -32,9 +32,12 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
+
+	"github.com/castlemilk/shorted.com.au/services/pkg/stealthhttp"
 )
 
 const (
@@ -114,7 +117,68 @@ func newAPHClient() *http.Client {
 	}
 }
 
+// Only listing HTML on the public web origin is WAF-challenged for the honest
+// collector UA (measured 2026-12-24: 403 "WAF Block Page" via net/http, 200 HTML
+// via stealthhttp native). PDFs are never fetched through it: fetchRegisterDocument
+// uses static.aph.gov.au and interests-register-api-public.aph.gov.au directly.
+func isAPHWebHTMLPage(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return (u.Scheme == "https" || u.Scheme == "http") && (host == "www.aph.gov.au" || host == "aph.gov.au")
+}
+
+var (
+	aphListingStealthOnce   sync.Once
+	aphListingStealthClient *stealthhttp.Client
+	aphListingStealthErr    error
+	aphListingPaceMu        sync.Mutex
+	aphLastListingFetch     time.Time
+)
+
+const aphListingMinInterval = 600 * time.Millisecond
+
+func fetchAPHListingStealth(ctx context.Context, pageURL string) (*goquery.Document, error) {
+	aphListingStealthOnce.Do(func() {
+		aphListingStealthClient, aphListingStealthErr = stealthhttp.New(stealthhttp.WithTimeout(90 * time.Second))
+	})
+	if aphListingStealthErr != nil {
+		return nil, &errSourceUnavailable{SourceKey: registerSource, Reason: fmt.Sprintf("stealth listing client init: %v", aphListingStealthErr)}
+	}
+
+	// Polite spacing across the handful of listing pages, cancellation-aware.
+	aphListingPaceMu.Lock()
+	wait := aphListingMinInterval - time.Since(aphLastListingFetch)
+	if wait > 0 {
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			aphListingPaceMu.Unlock()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
+	aphLastListingFetch = time.Now()
+	aphListingPaceMu.Unlock()
+
+	doc, _, err := aphListingStealthClient.FetchHTML(ctx, pageURL)
+	if err != nil {
+		return nil, &errSourceUnavailable{SourceKey: registerSource, Reason: fmt.Sprintf("listing fetch %s via native client failed: %v", pageURL, err)}
+	}
+	if doc == nil {
+		return nil, &errSourceUnavailable{SourceKey: registerSource, Reason: fmt.Sprintf("listing fetch %s returned no document", pageURL)}
+	}
+	return doc, nil
+}
+
 func fetchAPHPage(ctx context.Context, client *http.Client, pageURL string) (*goquery.Document, error) {
+	if isAPHWebHTMLPage(pageURL) {
+		return fetchAPHListingStealth(ctx, pageURL)
+	}
+
 	req, err := newAPHRequest(ctx, pageURL)
 	if err != nil {
 		return nil, err

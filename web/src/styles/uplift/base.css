@@ -2595,6 +2595,21 @@ a.sh-fig--link:hover {
 .sh-root .bg-yellow-500.rounded-full {
   background-color: var(--coral);
 }
+.sh-root :is(pre, code, kbd).font-mono {
+  font-family: var(--sh-mono);
+}
+/* The API page's two small painted pictures become plain tiles in the uplift's colour. */
+.sh-root img:is([src*="api-access-small"], [src*="premium-icon-small"]) {
+  padding: 22%;
+  border-radius: 10px;
+  background: var(--coral-soft);
+  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FF4D2E' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='15' r='4'/%3E%3Cpath d='m11 12 8-8M16 7l3 3'/%3E%3C/svg%3E");
+}
+/* The header's search box is the box's width, at rest and in use. */
+.sh-header-search input {
+  width: 100%;
+  min-width: 0;
+}
 /* A quiet note, not a warning. */
 .sh-root p.bg-amber-500\/5 {
   border-color: var(--line);
@@ -2698,6 +2713,13 @@ a.sh-fig--link:hover {
   .sh-phone-off {
     display: none;
   }
+  /* The open section first, where the row would hide it past the edge. */
+  .sh-root nav[aria-label="Parliament's Portfolio sections"] li:has(> [aria-current]) {
+    order: -1;
+  }
+  .sh-root [data-heatmap-scroll] caption {
+    max-width: calc(100vw - 64px);
+  }
   /* Two to a row, and the fifth of five takes the whole of the last one. */
   .sh-root .grid.grid-cols-2.gap-px.bg-border > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
@@ -2705,13 +2727,5 @@ a.sh-fig--link:hover {
   .sh-chart-axes--top {
     flex-direction: column;
     gap: 2px;
-  }
-  /* A bar's name on its own line, with room to be read. */
-  .sh-hbar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px 14px;
-  }
-  .sh-hbar-label {
-    grid-column: 1 / -1;
   }
 }
