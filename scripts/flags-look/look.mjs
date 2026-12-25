@@ -32,6 +32,8 @@ for (const [size, viewport] of Object.entries({ desktop: { width: 1440, height: 
     await context.addInitScript((t) => localStorage.setItem("theme", t), theme);
     await context.route((url) => url.hostname !== "localhost", (route) => route.abort());
     const page = await context.newPage();
+    page.on("console", (m) => m.type() === "error" && console.log("SEEN", size, theme, m.text().replace(/\s+/g, " ").slice(0, 700)));
+    page.on("pageerror", (e) => console.log("SEEN pageerror", size, theme, String(e.message).slice(0, 700)));
     const answer = await page.goto(`${SITE}/admin/flags`, { waitUntil: "load", timeout: 240000 });
     await page.waitForTimeout(4000);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -40,10 +42,16 @@ for (const [size, viewport] of Object.entries({ desktop: { width: 1440, height: 
     if (h1 !== "Feature flags" || wide > 0) bad++;
     await page.screenshot({ path: join(out, `${size}-${theme}.png`), fullPage: true });
     if (size === "desktop" && theme === "light") {
-      const menu = page.locator('header button[aria-haspopup="menu"], nav button[aria-haspopup="menu"]').last();
+      const menu = page.locator('header button:has(img), nav button:has(img), header button:has([class*="avatar" i])').last();
+      await menu.waitFor({ timeout: 60000 }).catch(() => console.log("menu button never came"));
       await menu.click({ timeout: 8000 }).catch((e) => console.log("menu", String(e.message).split("\n")[0]));
       await page.waitForTimeout(600);
       await page.screenshot({ path: join(out, "menu.png") });
+    }
+    if (theme === "dark") {
+      console.log("SEEN --- /admin/enrichments, a page this change leaves alone");
+      await page.goto(`${SITE}/admin/enrichments`, { waitUntil: "load", timeout: 240000 }).catch((e) => console.log(e.message));
+      await page.waitForTimeout(4000);
     }
     await context.close();
   }
