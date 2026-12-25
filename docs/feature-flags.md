@@ -24,11 +24,21 @@ The registry says what a flag is. Only Flaggr says whether it is on.
    if (await isFlagOn("my-flag", visitorFrom(session?.user))) { … }
    ```
 
-   A key that is not in the registry, or is not for the site, does not compile.
+   A key that is not in the registry, or is not for the site, does not compile. Where to read it:
+
+   | The place | Read it with |
+   | --- | --- |
+   | A route handler, a server action, or a page that already renders on every request | `await isFlagOnForMember("my-flag")` from `~/@/lib/flags/member`, which finds the member itself |
+   | The middleware, or anywhere that already has the visitor | `isFlagOn`, as above |
+   | A whole page that is cached for everyone (ISR) | The middleware, as [web-ui-uplift.md](web-ui-uplift.md) does |
+   | A part of a page that is cached for everyone | `useFlag("my-flag")` from `@/hooks/use-flag`, in a client component. Add `inBrowser: true` to the flag first: it lets anyone see the key |
+
+   `useFlag` is `false` until the browser has asked, so a visitor with the flag sees the change
+   swap in. Do not use it to keep something secret: both sides are in the page's script.
 3. Test both answers: `jest.mock("~/@/lib/flags/read", () => ({ isFlagOn: jest.fn() }))`.
 4. In Flaggr, create the flag as a boolean with default `false` and not enabled, in `production`.
 
-**A page cached for everyone (ISR) must not call `isFlagOn`.** Knowing who is signed in makes it
+**A page cached for everyone (ISR) must not call `isFlagOn` or `isFlagOnForMember`.** Knowing who is signed in makes it
 render on every request, and one visitor's answer could be stored for the next. Choose in the
 middleware instead, before anything renders, and keep the response out of the shared caches:
 `@/lib/uplift/middleware.ts` does both, and [web-ui-uplift.md](web-ui-uplift.md) says how.
@@ -58,7 +68,9 @@ are weighted variants. `__tests__/cases.json` beside it holds the behaviour, cas
 
 ## "It is on, and I do not see it"
 
-In order of how often it is the reason:
+Sign in and open `/admin/flags`. It says what each flag answers for you and why, whether that
+server can ask Flaggr, and which host and release drew it. For someone else, or when you cannot
+open it, in order of how often it is the reason:
 
 1. **You are not signed in**, or not with the email in the rule.
 2. **The setting is missing.** The server that drew the page needs `FLAGGR_API_KEY` and
