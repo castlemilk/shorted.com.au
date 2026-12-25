@@ -13,8 +13,8 @@ describe("revalidateUpliftTwin", () => {
   });
 
   it("does nothing for a page with no uplift version", () => {
-    revalidateUpliftTwin("/about");
-    revalidateUpliftTwin("/reports/weekly/[slug]");
+    revalidateUpliftTwin("/embed/chart");
+    revalidateUpliftTwin("/admin");
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

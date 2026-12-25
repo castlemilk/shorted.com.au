@@ -19,16 +19,11 @@ import {
   getHousingRanking,
   type RankingDefinition,
 } from "~/@/lib/housing-rankings/registry";
-import { rankSuburbs, type RankedSuburb } from "~/@/lib/housing-rankings/rank";
-import {
-  STATE_NAMES,
-  stateSlug,
-  suburbHref,
-} from "~/@/lib/housing/states";
+import type { RankedSuburb } from "~/@/lib/housing-rankings/rank";
+import { STATE_NAMES, suburbHref } from "~/@/lib/housing/states";
 import { cn } from "~/@/lib/utils";
 import { eyebrow, pageTitle } from "~/@/lib/typography";
-import { bailOnEmptyRender } from "~/app/actions/config";
-import { getHousingRankingData } from "~/app/actions/getHousingRankingData";
+import { leaderValue, loadRanking } from "./load-ranking";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -77,30 +72,6 @@ export async function generateMetadata({
   };
 }
 
-const MAX_RENDERED_ROWS = 100;
-
-function formatAsOf(iso: string): string {
-  if (!iso) return "";
-  const date = new Date(`${iso}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString("en-AU", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
-
-function leaderValue(row: RankedSuburb, ranking: RankingDefinition): string {
-  if (ranking.metric === "growth-asc" || ranking.metric === "growth-desc") {
-    return `${row.yoyPct > 0 ? "+" : ""}${row.yoyPct.toFixed(1)}%`;
-  }
-  if (ranking.metric === "affordability") {
-    return `${row.affordabilityRatio!.toFixed(1)}× income`;
-  }
-  return formatHousingMoney(row.latestMedianPrice);
-}
-
 function LeaderTiles({
   rows,
   ranking,
@@ -143,19 +114,8 @@ export default async function HousingRankingPage({ params }: PageProps) {
   const ranking = getHousingRanking(slug);
   if (!ranking) notFound();
 
-  const data = await getHousingRankingData(ranking.stateCode);
-  const rankedRows = data ? rankSuburbs(data.suburbs, ranking.metric) : [];
-  if (rankedRows.length === 0) await bailOnEmptyRender();
-
-  const visibleRows = rankedRows.slice(0, MAX_RENDERED_ROWS);
-  const stateName = STATE_NAMES[ranking.stateCode]!;
-  const statePath = `/housing/${stateSlug(ranking.stateCode)}`;
-  const asOf = formatAsOf(data?.asOfDate ?? "");
-  const sameMetricOtherStates = Object.values(HOUSING_RANKINGS).filter(
-    (candidate) =>
-      candidate.metric === ranking.metric &&
-      candidate.stateCode !== ranking.stateCode,
-  );
+  const { data, rankedRows, visibleRows, stateName, statePath, asOf, sameMetricOtherStates } =
+    await loadRanking(ranking);
 
   const breadcrumbItems = [
     { label: "Housing", href: "/housing" },

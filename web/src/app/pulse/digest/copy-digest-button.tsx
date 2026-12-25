@@ -2,17 +2,15 @@
 
 import { useState } from "react";
 import { Check, Code2, Copy } from "lucide-react";
-import { buildEmbedSnippet } from "~/@/lib/embed/snippet";
 
-const PULSE_EMBED_SNIPPET = buildEmbedSnippet({ kind: "pulse" }).html;
-
-export function CopyDigestButton({ markdown }: { markdown: string }) {
+/** `embed` is built by the page, on the server, so the builder is not sent to the browser. */
+export function CopyDigestButton({ markdown, embed }: { markdown: string; embed: string }) {
   const [copied, setCopied] = useState<"md" | "embed" | null>(null);
 
   const handleCopy = async (kind: "md" | "embed") => {
     try {
       await navigator.clipboard.writeText(
-        kind === "md" ? markdown : PULSE_EMBED_SNIPPET,
+        kind === "md" ? markdown : embed,
       );
       setCopied(kind);
       window.setTimeout(() => setCopied(null), 2000);

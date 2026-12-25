@@ -316,18 +316,35 @@ describe("the workspace pages in the sweep and the shell re-prime", () => {
 // failed re-prime, and it runs every six hours, not every hour, only because
 // every page here carries the guard.
 describe("every shell page heals a runtime empty render by itself", () => {
-  const pageFile = (path: string) =>
-    join(
-      __dirname,
-      "../../app",
-      path.replace(/^\/housing\/[a-z]+\/council$/, "/housing/[state]/council"),
-      "page.tsx",
+  const app = join(__dirname, "../../app");
+  const route = (path: string) => path.replace(/^\/housing\/[a-z]+\/council$/, "/housing/[state]/council");
+  const read = (path: string) => {
+    const file = [`${path}.ts`, `${path}.tsx`].find((name) => existsSync(name));
+    return file ? readFileSync(file, "utf8") : "";
+  };
+  // Both looks read through a loader beside the current page, so the guard may sit there.
+  const guarded = (page: string, siblings: string) => {
+    const source = readFileSync(page, "utf8");
+    const loaders = Array.from(source.matchAll(/from "(?:\.|~\/app\/[^"]*?)\/([\w-]+)"/g), ([, name]) =>
+      read(join(siblings, name!)),
     );
+    return [source, ...loaders].some((text) => /await bailOnEmptyRender\(\)/.test(text));
+  };
 
   it.each(isrShellPages as string[])("%s calls bailOnEmptyRender", (path) => {
-    const file = pageFile(path);
-    expect(existsSync(file)).toBe(true);
-    expect(readFileSync(file, "utf8")).toMatch(/await bailOnEmptyRender\(\)/);
+    const folder = join(app, route(path));
+    expect(guarded(join(folder, "page.tsx"), folder)).toBe(true);
+  });
+
+  it.each(isrShellPages as string[])("%s calls it in the uplift too", (path) => {
+    const page = ["(home)", "(pages)", "(kept)", "."]
+      .map((group) => join(app, "uplift", group, route(path), "page.tsx"))
+      .find((file) => existsSync(file));
+    if (!page) return; // No uplift page: the flag leaves this address alone.
+    const current = join(app, route(path));
+    const text = readFileSync(page, "utf8");
+    const reexports = text.includes(`from "~/app${route(path).replace(/\/$/, "")}/page"`);
+    expect(guarded(page, current) || reexports).toBe(true);
   });
 });
 

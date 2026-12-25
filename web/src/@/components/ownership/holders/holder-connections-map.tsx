@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 import { ScreenReaderTable } from "~/@/components/politicians/explorer/screen-reader-table";
@@ -65,7 +66,7 @@ export function HolderConnectionsMap(props: HolderConnectionsMapProps) {
 
 /** The only reader of the URL: the holder and the selection, then the map drawn from them. */
 function MapReader(props: HolderConnectionsMapProps) {
-  const pathname = usePathname() ?? "";
+  const pathname = usePublicPathname() ?? "";
   const router = useRouter();
   const params = useSearchParams();
   const search = params?.toString() ?? "";

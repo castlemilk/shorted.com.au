@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { Suspense, useMemo, useState, type ReactNode } from "react";
 import { SearchCombobox } from "~/@/components/gamma/SearchCombobox";
 import { SegmentedControl } from "~/@/components/gamma/SegmentedControl";
@@ -122,7 +123,7 @@ export function HolderBrowser(props: HolderBrowserProps) {
 const noop = (): void => undefined;
 
 function HolderBrowserBody({ holders, defaultKey, children }: HolderBrowserProps) {
-  const pathname = usePathname() ?? "";
+  const pathname = usePublicPathname() ?? "";
   const router = useRouter();
   const params = useSearchParams();
   const search = params?.toString() ?? "";

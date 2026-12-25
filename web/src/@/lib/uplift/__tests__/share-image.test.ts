@@ -33,6 +33,12 @@ describe("withShareImage", () => {
     ]);
   });
 
+  it("takes the picture of a folder above when the page has none", () => {
+    const image = (from: string) => withShareImage(page, { alt: "", from }).openGraph?.images;
+    expect(image("/ownership")).toMatchObject([{ url: "https://shorted.com.au/ownership/opengraph-image" }]);
+    expect(image("")).toMatchObject([{ url: "https://shorted.com.au/opengraph-image" }]);
+  });
+
   it("leaves a page that names its picture, or has no address, alone", () => {
     const own = { ...page, openGraph: { images: ["/own.png"] } };
     expect(withShareImage(own, { alt: "" })).toBe(own);

@@ -1,12 +1,8 @@
 import Link from "next/link";
 import type { SuburbPriceDrop } from "~/gen/shorts/v1alpha1/housing_pb";
 import { fmtPriceShort } from "@/lib/housing/price-scale";
+import { cleanName } from "@/lib/housing/crawl-names";
 import { suburbHref } from "@/lib/housing/states";
-
-/** "Bondi, NSW 2026" -> "bondi"; a bare "Bondi" -> "bondi". */
-function cleanName(salName: string): string {
-  return salName.replace(/,.*$/, "").trim().toLowerCase();
-}
 
 /**
  * The suburbs where asking prices are falling hardest: cuts count, cut depth,

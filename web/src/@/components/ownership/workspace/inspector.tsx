@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { Fragment, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SideSheet } from "~/@/components/gamma/SideSheet";
 import { Skeleton } from "~/@/components/gamma/Skeleton";
@@ -143,7 +144,7 @@ function LargestMoves({ block }: { block: LargestMovesBlock }) {
 }
 
 function InspectorBody({ resolve, emptyText, largestMoves }: InspectorProps) {
-  const pathname = usePathname() ?? "";
+  const pathname = usePublicPathname() ?? "";
   const router = useRouter();
   const params = useSearchParams();
   const search = params?.toString() ?? "";
@@ -472,7 +473,7 @@ function MergedLink({
   params: Record<string, string | null>;
   className?: string;
 }) {
-  const pathname = usePathname() ?? "";
+  const pathname = usePublicPathname() ?? "";
   const search = useSearchParams();
   const next = new URLSearchParams(search?.toString() ?? "");
   for (const [name, value] of Object.entries(params)) {

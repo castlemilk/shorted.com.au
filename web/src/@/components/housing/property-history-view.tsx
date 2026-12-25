@@ -11,6 +11,8 @@ import { safeExternalHref } from "~/@/lib/safe-external-href";
 
 export interface PropertyHistoryViewProps {
   addressKey: string;
+  /** The address's heading: "h2" on a page that has its own title. */
+  heading?: "h1" | "h2";
 }
 
 const PRICE_KIND_LABEL: Record<string, string> = {
@@ -68,7 +70,10 @@ function toneClass(tone: "green" | "red" | "muted"): string {
  * drops drill-down). Deep-links OUT to the live portal listing rather than
  * reproducing it; only derived price/status facts are rendered here.
  */
-export function PropertyHistoryView({ addressKey }: PropertyHistoryViewProps) {
+export function PropertyHistoryView({
+  addressKey,
+  heading: Heading = "h1",
+}: PropertyHistoryViewProps) {
   const { data, isLoading, isError } = useQuery({
     queryKey: ["property-history", addressKey],
     queryFn: () => getPropertyHistoryClient(addressKey),
@@ -88,7 +93,7 @@ export function PropertyHistoryView({ addressKey }: PropertyHistoryViewProps) {
 
   const current = data?.current;
   if (isError || !data || !current) {
-    return <EmptyState />;
+    return <EmptyState heading={Heading} />;
   }
 
   const events = [...data.events].sort((a, b) => a.observedAt.localeCompare(b.observedAt));
@@ -99,9 +104,9 @@ export function PropertyHistoryView({ addressKey }: PropertyHistoryViewProps) {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="font-serif text-2xl text-foreground sm:text-3xl">
+        <Heading className="font-serif text-2xl text-foreground sm:text-3xl">
           {data.displayAddress || "Property history"}
-        </h1>
+        </Heading>
         <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
           <HousingIcon name="location" size={15} />
           {[data.suburb, data.stateCode, data.postcode].filter(Boolean).join(" ")}
@@ -176,11 +181,11 @@ function PriceTrendChart({ events }: { events: PropertyPriceEvent[] }) {
   );
 }
 
-function EmptyState() {
+function EmptyState({ heading: Heading }: { heading: "h1" | "h2" }) {
   return (
     <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
       <HousingIcon name="median-price" size={28} className="mx-auto mb-3 opacity-60" />
-      <h1 className="font-serif text-lg text-foreground">Per-address history isn&apos;t available yet</h1>
+      <Heading className="font-serif text-lg text-foreground">Per-address history isn&apos;t available yet</Heading>
       <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
         We couldn&apos;t find a tracked price history for this address. It may not have been crawled yet, or
         per-address history may not be enabled for your account.

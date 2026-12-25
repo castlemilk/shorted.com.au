@@ -46,6 +46,8 @@ const NOT_STORED: Record<string, string> = {
     "SOURCES, an editorial constant in features/housing/data/sources.ts",
   "@/components/housing/calculators/stamp-duty-calculator.tsx info.sourceUrl":
     "a constant in lib/housing/stamp-duty.ts",
+  "@/components/uplift/places/calculators.tsx info.sourceUrl":
+    "a constant in lib/housing/stamp-duty.ts",
   "@/components/ui/news-source-badge.tsx config.url": "NEWS_SOURCES, a constant map in the same file",
   "app/authors/[slug]/page.tsx author.sameAs.linkedin": "AUTHORS, a constant in data/authors.ts",
   "app/authors/[slug]/page.tsx author.sameAs.twitter": "AUTHORS, a constant in data/authors.ts",
@@ -58,6 +60,8 @@ const NOT_STORED: Record<string, string> = {
     "the OAuth redirect URI, checked by the authorization server (services/shorts/internal/oauth/clients.go), which also admits RFC 8252 private-use schemes that an http(s)-only check would break",
   "app/oauth/authorize/consent-screen.tsx url":
     "the same OAuth redirect URI, handed to HandoffFallback",
+  "@/components/uplift/accounts/consent-view.tsx handoff.url":
+    "the same OAuth redirect URI, on the uplift's consent screen",
 };
 
 /** Every source file under src/, as paths from src/. */
