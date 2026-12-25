@@ -345,10 +345,12 @@
 @media (min-width: 901px) {
   .sh-tools .sh-tool-side {
     max-height: calc(100vh - 104px);
+  }
+  /* The panel scrolls inside its own border, so its foot is never sliced off. */
+  .sh-tools .sh-tool-side > .sh-card {
+    flex: 0 1 auto;
+    min-height: 0;
     overflow-y: auto;
     scrollbar-width: thin;
-  }
-  .sh-tools .sh-tool-side > .sh-card {
-    flex: none;
   }
 }

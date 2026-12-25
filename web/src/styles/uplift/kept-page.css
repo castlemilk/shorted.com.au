@@ -17,6 +17,10 @@
 .sh-keptpage > header.container {
   padding-inline: 24px;
 }
+/* A page that brings no air of its own under the header. */
+.sh-keptpage main > .container.py-6:not(:has(> .py-8)) {
+  padding-top: 48px;
+}
 /* The page's own grid already leaves the gap under the header. */
 .sh-keptpage .min-h-screen {
   min-height: 0;
@@ -35,8 +39,7 @@
   line-height: 27px;
   color: var(--ink-muted);
 }
-.sh-keptpage .font-serif:not(h1) {
-  font-family: var(--sh-display);
+.sh-keptpage .font-serif:not(h1, p) {
   letter-spacing: -0.015em;
 }
 .sh-keptpage h2:is(.text-2xl, .text-xl, .font-serif):not(.sr-only) {
@@ -45,9 +48,7 @@
 }
 /* The small line above a heading: coral square, then the name. */
 .sh-keptpage :is(p, span, div).uppercase:has(+ h1) {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: block;
   margin-bottom: 10px;
   font: 500 11px/16px var(--sh-mono);
   letter-spacing: 0.1em;
@@ -56,8 +57,11 @@
 }
 .sh-keptpage :is(p, span, div).uppercase:has(+ h1)::before {
   content: "";
+  display: inline-block;
   width: 6px;
   height: 6px;
+  margin-right: 8px;
+  vertical-align: 2px;
   background: var(--coral);
 }
 /* The tinted icon tile beside a heading is the old look's. */
@@ -74,9 +78,6 @@
   transition: background-color var(--dur-base), border-color var(--dur-base), color var(--dur-base);
 }
 .sh-keptpage :is(button, a).inline-flex.rounded-md.bg-primary {
-  border-radius: 999px;
-  background: var(--coral);
-  color: var(--on-coral);
   font-weight: 600;
 }
 .sh-keptpage :is(button, a).inline-flex.rounded-md.bg-primary:hover {
@@ -140,7 +141,73 @@
   background: color-mix(in srgb, var(--surface) 92%, transparent);
 }
 
+/* The roadmap's title stands on its moving ground, which is dark in both themes. */
+.sh-keptpage h1.text-white {
+  color: #f5f3ef;
+}
+.sh-keptpage h1.text-white + p {
+  max-width: none;
+  color: #f5f3ef;
+}
+.sh-keptpage .text-center:has(> h1.text-white) {
+  background: radial-gradient(closest-side, rgba(14, 14, 16, 0.86), transparent);
+}
+
+/* Technology: the four column heads were white on a colour the uplift has as a pale grey. */
+.sh-keptpage .bg-gradient-to-r.text-white.text-center {
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  color: var(--ink);
+}
+.sh-keptpage .justify-between.px-12.-mt-2 {
+  display: none;
+}
+
+/* Features: its amber marks. */
+.sh-features :is([class*="bg-amber-500/35"], [class*="bg-amber-500/20"], [class*="bg-amber-500/12"]) {
+  border-color: color-mix(in srgb, var(--coral) 40%, transparent);
+  background-color: color-mix(in srgb, var(--coral) 22%, transparent);
+  color: var(--ink);
+}
+.sh-features [class*="bg-amber-500/35"] {
+  background-color: color-mix(in srgb, var(--coral) 40%, transparent);
+}
+.sh-features [class*="bg-amber-500/10"].border {
+  border-color: var(--line);
+  background-color: color-mix(in srgb, var(--coral) 9%, transparent);
+}
+.sh-features .text-amber-400 {
+  color: var(--ink);
+}
+.sh-features [fill="rgb(245 158 11)"] {
+  fill: var(--chart-8);
+}
+/* The Widow-Maker's amber glow. */
+.sh-keptpage [class*="hsl(32_100%"] {
+  display: none;
+}
+
+/* A shared chart's page has a bar of its own, made for a page with no site header. */
+.sh-keptpage .h-\[100dvh\] > header.border-b {
+  margin-top: 10px;
+}
+.sh-keptpage > .h-\[100dvh\],
+.sh-keptpage main.h-\[100dvh\] {
+  max-width: 1280px;
+  margin-inline: auto;
+}
+.sh-keptpage .h-\[100dvh\] > header.border-b a[href="/"] {
+  display: none;
+}
+
 @media (max-width: 640px) {
+  .sh-keptpage main > .container > .px-4 {
+    padding-inline: 0;
+  }
+  .sh-keptpage .absolute.bottom-6.right-6:has(> h4) {
+    position: static;
+    margin: 0 16px 80px;
+  }
   .sh-keptpage main > .container,
   .sh-keptpage > .container,
   .sh-keptpage > header.container {

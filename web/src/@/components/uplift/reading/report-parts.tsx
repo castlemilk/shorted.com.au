@@ -275,7 +275,10 @@ export function Movers({ movers }: { movers: readonly EnhancedReportMover[] }) {
                     <span className="sh-rd-under">
                       {unusual >= 2 && (
                         <span title="Standard deviations against this stock's own 13-week change history">
-                          <b>Unusual move</b>, {unusual.toFixed(1)}σ against its 13-week norm
+                          <b>Unusual move</b>
+                          <span className="sh-phone-off">
+                            , {unusual.toFixed(1)}σ against its 13-week norm
+                          </span>
                         </span>
                       )}
                       {unusual >= 2 && streak >= 3 && ". "}

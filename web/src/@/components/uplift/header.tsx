@@ -65,6 +65,11 @@ export function UpliftHeader() {
     };
   }, [open, mobile]);
   useEffect(() => () => clearTimeout(timer.current), []);
+  // `html.anon` is a guess made before the session is known (app/layout.tsx), and it holds room
+  // for the sign-in banner. A member has no banner, so the room goes once we know.
+  useEffect(() => {
+    if (status === "authenticated") document.documentElement.classList.remove("anon");
+  }, [status]);
 
   const hover = (id: MenuId) => {
     if (mobile) return;
@@ -155,8 +160,8 @@ export function UpliftHeader() {
           {session ? (
             <UserAuthNav />
           ) : (
-            // Held blank until the session is known, unless the page already knows there is
-            // none (`html.anon`, app/layout.tsx), so a member never sees "Sign in" flash.
+            // Held blank until the session is known, unless the page has already guessed that
+            // there is none (`html.anon`, app/layout.tsx).
             <div className="sh-header-guest" data-pending={status === "loading" || undefined}>
               <ButtonLink href="/signin" variant="ghost" className="sh-header-signin">
                 Sign in

@@ -37,8 +37,10 @@
   position: sticky;
   top: 88px;
   max-height: calc(100vh - 104px);
+  padding-bottom: 36px;
   overflow-y: auto;
   scrollbar-width: thin;
+  mask-image: linear-gradient(#000 calc(100% - 36px), transparent);
   font: 400 14px/20px var(--sh-text);
 }
 .sh-docnav-toggle {
@@ -439,8 +441,14 @@
   }
 }
 @media (max-width: 760px) {
+  /* Code runs the full width of a phone, so the copy button gets a line of its own. */
+  .sh-code:not(:has(figcaption)) pre {
+    padding-top: 46px;
+    padding-right: 16px;
+  }
   .sh-docs-how {
     display: block;
+    min-width: 200px;
     font-size: 13px;
     font-weight: 400;
     color: var(--ink-muted);
@@ -730,6 +738,16 @@
 }
 .sh-t2-island fieldset {
   padding: 20px 24px;
+}
+/* A legend sits on its box's border unless it floats. */
+.sh-t2-island fieldset > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 0;
+}
+.sh-t2-island fieldset > legend + * {
+  clear: both;
 }
 .sh-t2-island input[type="checkbox"] {
   accent-color: var(--coral);

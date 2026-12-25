@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { activeStockTab, stockTabHref, stockTabLabel } from "~/@/lib/stocks/stock-tabs";
+import { stockTabHref, stockTabLabel } from "~/@/lib/stocks/stock-tabs";
+import { openStockTab } from "./open-tab";
 import { useUpliftPathname } from "../use-uplift-pathname";
 
 /** Stocks / CODE / tab. The structured data for it is in each page. */
 export function StockTrail({ stockCode }: { stockCode: string }) {
-  const tab = activeStockTab(useUpliftPathname());
+  const tab = openStockTab(useUpliftPathname());
   return (
     <nav aria-label="Breadcrumb" className="sh-trail">
       <ol>

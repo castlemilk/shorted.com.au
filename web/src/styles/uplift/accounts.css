@@ -752,6 +752,7 @@
 .sh-start-tool {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
   gap: 6px 16px;
   padding: 24px;
 }

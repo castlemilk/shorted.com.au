@@ -4,9 +4,10 @@ import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useFocusClearance } from "~/@/hooks/use-focus-clearance";
-import { STOCK_TABS, activeStockTab, stockTabHref } from "~/@/lib/stocks/stock-tabs";
+import { STOCK_TABS, stockTabHref } from "~/@/lib/stocks/stock-tabs";
 import { isPlainLeftClick } from "~/@/lib/utils";
 import { cx } from "../format";
+import { openStockTab } from "./open-tab";
 import { useUpliftPathname } from "../use-uplift-pathname";
 
 /** The floating header and the air above it, as `.sh-stocktabs` docks under it. */
@@ -37,7 +38,7 @@ export function UpliftStockTabs({
   stockCode: string;
   children: ReactNode;
 }) {
-  const active = activeStockTab(useUpliftPathname());
+  const active = openStockTab(useUpliftPathname());
   const router = useRouter();
   const bar = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);

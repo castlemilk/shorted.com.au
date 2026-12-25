@@ -231,6 +231,10 @@
 .sh-people-pair > * {
   min-width: 0;
 }
+/* The two drawings take the whole width: at half of it their names were too small to read. */
+.sh-people-pair > :is(:has(> #desk-map), :has(> #desk-flows)) {
+  grid-column: 1 / -1;
+}
 @media (max-width: 1000px) {
   .sh-people-side,
   .sh-people-pair {
@@ -267,6 +271,12 @@
 .sh-table td.is-date {
   font: 400 13px/20px var(--sh-mono);
   white-space: nowrap;
+}
+/* A table inside a card that has its own border. */
+.sh-people-inset.sh-table-wrap {
+  border: 0;
+  border-radius: 0;
+  background: none;
 }
 .sh-table .is-name {
   max-width: 280px;

@@ -12,6 +12,7 @@
   opacity: 0.5;
 }
 .sh-kept :is(section, div, nav, aside, article, li).rounded-lg.border.bg-card,
+.sh-kept :is(section, aside).rounded-md.border.bg-card,
 .sh-kept .rounded-xl.border.bg-card,
 .sh-kept :is([aria-labelledby="stock-chart-heading"], #strategy-chart) {
   border-color: var(--line);
@@ -84,6 +85,12 @@
 }
 .sh-kept :is([class*="bg-amber-500/"], [class*="bg-yellow-500/"], .bg-amber-50, .bg-amber-100) {
   background-color: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+.sh-kept .bg-amber-500 {
+  background-color: var(--warn);
+}
+.sh-kept .bg-red-500 {
+  background-color: var(--loss);
 }
 .sh-kept [class*="bg-orange-500/"] {
   background-color: var(--coral-soft);

@@ -9,8 +9,8 @@ export const AXIS_TEXT = "hsl(var(--muted-foreground))";
 export const AXIS_LINE = "hsl(var(--border))";
 export const GRID = "hsl(var(--border))";
 export const AMBER = "hsl(var(--primary))";
-export const OLIVE = "hsl(var(--secondary))";
-export const RUST = "hsl(var(--accent))";
+export const OLIVE = "var(--feature-line-2, hsl(var(--secondary)))";
+export const RUST = "var(--feature-line-3, hsl(var(--accent)))";
 export const MARKER = "hsl(var(--muted-foreground))";
 
 export const TOOLTIP_STYLE: CSSProperties = {
