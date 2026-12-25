@@ -1,12 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cache } from "react";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
-import {
-  DirectorRecords,
-  type DirectorRecord,
-} from "~/@/components/ownership/traders/director-records";
+import { DirectorRecords } from "~/@/components/ownership/traders/director-records";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
 import { graphHref } from "~/@/lib/ownership/graph-links";
 import { registerHref } from "~/@/lib/ownership/kinds";
@@ -14,14 +10,10 @@ import {
   ASX_CODE,
   DIRECTOR_READ_LIMIT,
   directorHref,
-  isNamedDirectorTrade,
   TRADERS_PATH,
 } from "~/@/lib/ownership/traders";
-import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { lede, pageTitle } from "~/@/lib/typography";
-import { getDirectorTrades } from "~/app/actions/getDirectorTrades";
-import { getStockOrNotFound } from "~/app/actions/getStock";
-import { NotFoundError } from "~/app/actions/withRetry";
+import { directorRecords, readDirectorTrades } from "./directors-data";
 
 export const revalidate = 21600;
 export const dynamicParams = true;
@@ -31,26 +23,9 @@ export function generateStaticParams(): Array<{ code: string }> {
 
 type Props = { params: Promise<{ code: string }> };
 
-const read = cache(async (code: string) => {
-  if (!ASX_CODE.test(code)) notFound();
-  const trades = await getDirectorTrades(code, DIRECTOR_READ_LIMIT);
-  if (!trades) throw new Error(`Director filings unavailable for ${code}`);
-  // A recorded filing establishes the issuer even when it has no ASIC short series.
-  if (!trades.trades.length) {
-    try {
-      if (!(await getStockOrNotFound(code)))
-        throw new Error(`Company lookup unavailable for ${code}`);
-    } catch (error) {
-      if (error instanceof NotFoundError) notFound();
-      throw error;
-    }
-  }
-  return trades.trades;
-});
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const code = (await params).code.toUpperCase();
-  await read(code);
+  await readDirectorTrades(code);
   // Canonicalise to `/insider-trading/[code]` so director-disclosure queries
   // consolidate onto one primary URL instead of cannibalising each other.
   return {
@@ -61,37 +36,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-const price = new Intl.NumberFormat("en-AU", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 4,
-});
-const value = new Intl.NumberFormat("en-AU", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-const types: Record<string, string> = {
-  buy: "Acquisition",
-  sell: "Disposal",
-  exercise_options: "Option exercise",
-};
-
 export default async function AsxDirectorsPage({ params }: Props) {
   const raw = (await params).code;
   const code = raw.toUpperCase();
   if (!ASX_CODE.test(code)) notFound();
-  const trades = await read(code);
-  const rows: DirectorRecord[] = trades
-    .filter(isNamedDirectorTrade)
-    .map((t) => ({
-      id: t.id,
-      director: t.directorName.trim(),
-      date: t.tradeDate.slice(0, 10),
-      type: types[t.tradeType] ?? "Other change",
-      units: t.sharesTraded.toLocaleString("en-AU"),
-      price: t.pricePerShare > 0 ? price.format(t.pricePerShare) : "n/a",
-      value: t.totalValue > 0 ? value.format(t.totalValue) : "n/a",
-      source: safeExternalHref(t.announcementUrl),
-    }));
+  const trades = await readDirectorTrades(code);
+  const rows = directorRecords(trades);
   const crumbs = [
     { label: "Ownership", href: "/ownership" },
     { label: "Traders", href: TRADERS_PATH },

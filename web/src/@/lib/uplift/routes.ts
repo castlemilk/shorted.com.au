@@ -31,8 +31,10 @@ const PARAM = "(?!opengraph-image|twitter-image)[^/.]+";
 /** A page whose addresses are its route with every `[param]` filled in. */
 const page = (route: string): UpliftRoute => ({
   route,
-  pattern: new RegExp(`^${route.replace(/\[\w+\]/g, PARAM)}$`),
-  matcher: route.replace(/\[(\w+)\]/g, ":$1"),
+  pattern: new RegExp(
+    `^${route.replace(/\/\[\[\.\.\.\w+\]\]/, `(?:/${PARAM})*`).replace(/\[\w+\]/g, PARAM)}$`,
+  ),
+  matcher: route.replace(/\[\[\.\.\.(\w+)\]\]/, ":$1*").replace(/\[(\w+)\]/g, ":$1"),
 });
 
 /** The current pages in the uplift's look: `app/uplift/(kept)`. */
@@ -80,6 +82,110 @@ const KEPT_ROUTES = [
   "/top",
 ];
 
+/** The rest of the current site in the uplift's look. */
+const REST_ROUTES = [
+  "/about",
+  "/alerts/unsubscribe",
+  "/authors",
+  "/authors/[slug]",
+  "/blog",
+  "/blog/[slug]",
+  "/blog/category/[category]",
+  "/capital-raisings",
+  "/cash-runway",
+  "/chart/[code]",
+  "/chat",
+  "/contact",
+  "/data",
+  "/developer",
+  "/directory",
+  "/directory/[letter]",
+  "/disclaimer",
+  "/discord/settings",
+  "/docs/api",
+  "/docs/api/[endpoint]",
+  "/docs/api/clients/[language]",
+  "/docs/data-licence",
+  "/docs/discord",
+  "/docs/embeds",
+  "/docs/llm-context",
+  "/docs/mcp",
+  "/economy",
+  "/economy/[state]",
+  "/economy/[state]/[topic]",
+  "/faq",
+  "/features",
+  "/features/the-widow-maker",
+  "/glossary",
+  "/glossary/[term]",
+  "/housing",
+  "/housing/[state]",
+  "/housing/[state]/[suburb]",
+  "/housing/[state]/council",
+  "/housing/[state]/council/[slug]",
+  "/housing/calculators",
+  "/housing/capitals",
+  "/housing/capitals/[slug]",
+  "/housing/property/[addressKey]",
+  "/housing/rankings",
+  "/housing/rankings/[slug]",
+  "/insider-trading",
+  "/insider-trading/[stockCode]",
+  "/learn",
+  "/learn/[slug]",
+  "/methodology",
+  "/metrics",
+  "/news",
+  "/news/[slug]",
+  "/oauth/authorize",
+  "/ownership",
+  "/ownership/[slug]",
+  "/ownership/activity",
+  "/ownership/changes",
+  "/ownership/connections",
+  "/ownership/connections/explore/[[...node]]",
+  "/ownership/funds",
+  "/ownership/funds/[fund]",
+  "/ownership/holders",
+  "/ownership/map",
+  "/ownership/notices",
+  "/ownership/stocks",
+  "/ownership/stocks/[code]",
+  "/ownership/traders",
+  "/ownership/traders/[slug]",
+  "/ownership/traders/asx/[code]",
+  "/ownership/traders/asx/[code]/holders",
+  "/ownership/traders/australia",
+  "/ownership/traders/australia/[slug]",
+  "/politicians",
+  "/politicians/[slug]",
+  "/politicians/changes",
+  "/politicians/compare",
+  "/politicians/donations",
+  "/politicians/gifts",
+  "/politicians/short-interest",
+  "/press",
+  "/price-drops",
+  "/pricing",
+  "/privacy",
+  "/reports",
+  "/reports/monthly/[slug]",
+  "/reports/weekly",
+  "/reports/weekly/[slug]",
+  "/reports/yearly/[slug]",
+  "/roadmap",
+  "/search",
+  "/short-flow",
+  "/signin",
+  "/signup",
+  "/squeeze-radar",
+  "/subscribe/success",
+  "/technology",
+  "/terms",
+  "/unsubscribe",
+  "/welcome",
+];
+
 export const UPLIFT_ROUTES: readonly UpliftRoute[] = [
   { route: "/", pattern: /^\/$/, matcher: "/" },
   { route: "/shorts/[stockCode]", pattern: /^\/shorts\/[A-Za-z0-9]{1,4}$/, matcher: "/shorts/:code" },
@@ -95,11 +201,18 @@ export const UPLIFT_ROUTES: readonly UpliftRoute[] = [
     matcher: "/shorts/:code/community/:thread",
   },
   ...KEPT_ROUTES.map(page),
+  ...REST_ROUTES.map(page),
 ];
 
 export function hasUpliftPage(pathname: string): boolean {
   return UPLIFT_ROUTES.some(({ pattern }) => pattern.test(pathname));
 }
+
+/**
+ * Pages only the uplift has. With the flag off their addresses are not found, as they are today,
+ * so nothing outside the uplift may link to them.
+ */
+export const NEW_PAGES: readonly string[] = ["/contact", "/docs/embeds", "/docs/mcp"];
 
 /** The internal path that serves the uplift version of a public path. */
 export function upliftPathFor(pathname: string): string {

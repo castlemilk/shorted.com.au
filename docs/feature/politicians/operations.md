@@ -165,6 +165,18 @@ over an unscheduled crawl trains everyone to ignore a sentinel that also carries
 
 ## Re-crawling prod
 
+**Scheduled on Omega-HA:** the VKE-native CronJob `influence-register-discover`
+runs `-mode register-discover` weekly at **19:30 UTC Monday**
+(`deploy/kubernetes/jobs/chart/values.yaml`), before the 21:47 UTC Monday
+`register-freshness` sentinel. Discovery only reads the 6 listing HTML pages via
+`stealthhttp` native (browser-realistic TLS; plain Go HTTP gets a 403 `WAF Block
+Page` from `www.aph.gov.au`) and updates `register_documents.last_listed_at`. It
+never downloads PDFs and never runs `register-load` — which calls
+`purgeNonExtractedStatements` and must stay operator-gated. Byte fetches by an
+operator (`-mode register-fetch`) map `www.aph.gov.au/-/media/...` to
+`static.aph.gov.au` (same Sitecore media library, serves HTTP 200 `%PDF` to the
+honest collector UA), while API statement URLs already fetch direct.
+
 The crawl is incremental (pipeline.md, "Re-crawling"), so a re-crawl fetches only
 what changed. Order is not optional.
 

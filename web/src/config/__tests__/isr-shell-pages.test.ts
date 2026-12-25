@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 
 import isrPages from "../isr-pages.json";
 import isrShellPages from "../isr-shell-pages.json";
@@ -53,6 +53,7 @@ describe("isr-shell-pages.json", () => {
       "/housing/tas/council",
       "/housing/nt/council",
       "/housing/act/council",
+      "/ownership",
       "/ownership/notices",
       "/ownership/traders/australia",
       "/ownership/stocks",
@@ -270,11 +271,12 @@ describe("economy topic pages in the ISR sweep inventory", () => {
 // The ownership hub builds with no data (getOwnershipOverview and
 // listInstitutions skip at build, and bailOnEmptyRender no-ops there), so every
 // promote shipped "Ownership data is not available yet" for its hour while
-// sitemap-ownership.xml listed the hub with a lastmod. Its empty state draws no
-// data-isr-shell marker, so it is swept, not re-primed.
-describe("the ownership hub in the ISR sweep inventory", () => {
-  it("lists /ownership", () => {
+// sitemap-ownership.xml listed the hub with a lastmod. Its empty state now
+// draws the data-isr-shell marker, so it is in both the sweep and shell re-prime.
+describe("the ownership hub in the ISR sweep and shell re-prime", () => {
+  it("lists /ownership in both sets", () => {
     expect(isrPages).toContain("/ownership");
+    expect(isrShellPages).toContain("/ownership");
   });
 });
 
@@ -314,18 +316,56 @@ describe("the workspace pages in the sweep and the shell re-prime", () => {
 // failed re-prime, and it runs every six hours, not every hour, only because
 // every page here carries the guard.
 describe("every shell page heals a runtime empty render by itself", () => {
-  const pageFile = (path: string) =>
-    join(
-      __dirname,
-      "../../app",
-      path.replace(/^\/housing\/[a-z]+\/council$/, "/housing/[state]/council"),
-      "page.tsx",
+  const app = join(__dirname, "../../app");
+  const route = (path: string) => path.replace(/^\/housing\/[a-z]+\/council$/, "/housing/[state]/council");
+  const read = (path: string) => {
+    const file = [`${path}.ts`, `${path}.tsx`].find((name) => existsSync(name));
+    return file ? readFileSync(file, "utf8") : "";
+  };
+  // Both looks read through a loader beside the current page, so the guard may sit there.
+  const guarded = (page: string, siblings: string) => {
+    const source = readFileSync(page, "utf8");
+    const loaders = Array.from(source.matchAll(/from "(?:\.|~\/app\/[^"]*?)\/([\w-]+)"/g), ([, name]) =>
+      read(join(siblings, name!)),
     );
+    return [source, ...loaders].some((text) => /await bailOnEmptyRender\(\)/.test(text));
+  };
 
   it.each(isrShellPages as string[])("%s calls bailOnEmptyRender", (path) => {
-    const file = pageFile(path);
-    expect(existsSync(file)).toBe(true);
-    expect(readFileSync(file, "utf8")).toMatch(/await bailOnEmptyRender\(\)/);
+    const folder = join(app, route(path));
+    expect(guarded(join(folder, "page.tsx"), folder)).toBe(true);
+  });
+
+  it.each(isrShellPages as string[])("%s calls it in the uplift too", (path) => {
+    const page = ["(home)", "(pages)", "(kept)", "."]
+      .map((group) => join(app, "uplift", group, route(path), "page.tsx"))
+      .find((file) => existsSync(file));
+    if (!page) return; // No uplift page: the flag leaves this address alone.
+    const current = join(app, route(path));
+    const text = readFileSync(page, "utf8");
+    const reexports = text.includes(`from "~/app${route(path).replace(/\/$/, "")}/page"`);
+    expect(guarded(page, current) || reexports).toBe(true);
   });
 });
 
+// The Squeeze Radar and its sister pages were built empty, as every live-data page is, and named
+// in no list, so after each release they said "no stocks" for up to six hours. This finds such a
+// page by itself: one that guards its own empty render is one the build leaves empty.
+describe("pages the build leaves empty", () => {
+  const app = join(__dirname, "../../app");
+  const routes = (readdirSync(app, { recursive: true }) as string[])
+    .filter((file) => file.endsWith(`${sep}page.tsx`) && !file.startsWith(`uplift${sep}`))
+    .filter((file) => readFileSync(join(app, file), "utf8").includes("await bailOnEmptyRender()"))
+    .map((file) => `/${relative(app, join(app, file, "..")).split(sep).filter((part) => !part.startsWith("(")).join("/")}`)
+    // A pattern such as /themes/[slug] is listed page by page, above.
+    .filter((route) => !route.includes("["));
+
+  it("finds them", () => {
+    expect(routes).toContain("/squeeze-radar");
+    expect(routes.length).toBeGreaterThan(20);
+  });
+
+  it.each(routes)("%s is refreshed after a release", (route) => {
+    expect(isrPages).toContain(route);
+  });
+});

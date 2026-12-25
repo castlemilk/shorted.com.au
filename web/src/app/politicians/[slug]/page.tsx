@@ -23,18 +23,13 @@ import { TrendArea } from "@/components/politicians/explorer/trend-area";
 import {
   registerLastUpdated,
   selectProfileAggregates,
-  type ProfileItemCount,
 } from "@/components/politicians/profile/aggregates";
-import {
-  HOLDER_FILTER,
-  buildDeclarationRows,
-} from "@/components/politicians/profile/declaration-rows";
+import { buildDeclarationRows } from "@/components/politicians/profile/declaration-rows";
 import { DeclarationsTable } from "@/components/politicians/profile/declarations-table";
 import { DistinctiveHoldings } from "@/components/politicians/profile/distinctive-holdings";
 import { FundingReturns } from "@/components/politicians/profile/funding-returns";
 import { ParliamentaryAppointments } from "@/components/politicians/profile/parliamentary-appointments";
 import { fetchPoliticianAppointments } from "~/server/parliament-v2";
-import { buildProfileKeyFacts } from "@/components/politicians/profile/key-facts";
 import {
   IndustryBars,
   RecentChanges,
@@ -47,19 +42,21 @@ import { getPoliticianFunding } from "~/app/actions/getPoliticianFunding";
 import { getPolitician } from "~/app/actions/getPoliticians";
 import { getPoliticianExplorerProfile } from "~/app/actions/getPoliticianExplorerProfile";
 import { pageTitle, sectionTitle, eyebrow } from "@/lib/typography";
-import { partyLabel } from "@/lib/politics/party-palette";
+import {
+  fundingReturnRows,
+  profileChanges,
+  profileFigures,
+  profileJsonLd,
+  profileKeyFacts,
+  profileSegments,
+  shortDate,
+} from "@/lib/politics/profile-page";
 import {
   hasRegisterEntries,
   profileIsIndexable,
   SENATE_REGISTER_GAP,
 } from "@/lib/politics/register-coverage";
-import { HOLDER_ICON, registerItemIcon } from "@/lib/politics/register-item-icons";
 import { SectionIcon } from "@/components/politicians/politics-icon";
-import type { PoliticsIconName } from "@/components/politicians/politics-icons.generated";
-import {
-  RegisterChangeKind,
-  RegisterHolder,
-} from "~/gen/shorts/v1alpha1/politicians_pb";
 import { JsonLd } from "~/@/components/seo/json-ld";
 
 // Fully server-rendered: this is the SEO asset. The one client island (the
@@ -126,67 +123,6 @@ export async function generateMetadata({
     },
     twitter: { card: "summary_large_image", creator: "@shorted___" },
   };
-}
-
-/** The register's own item numbers, for the tiles that name one. */
-const REAL_ESTATE_ITEM = 3;
-const LIABILITY_ITEM = 6;
-const GIFT_TRAVEL_ITEMS = [11, 12];
-
-/**
- * Holder order, fixed so every profile reads the same way.
- *
- * Typed as plain numbers: the aggregates these are matched against are
- * proto-free by design (profile/aggregates.ts is pure and testable without the
- * protobuf runtime), so the comparison is between numbers on both sides.
- */
-const HOLDER_ORDER: number[] = [
-  RegisterHolder.SELF,
-  RegisterHolder.SPOUSE_PARTNER,
-  RegisterHolder.DEPENDENT_CHILDREN,
-  RegisterHolder.UNSPECIFIED,
-];
-
-/**
- * The holder donut's icons. UNSPECIFIED is deliberately absent — "Holder not
- * stated" is the absence of a fact and the set holds no glyph for one, for the
- * same reason HolderBadge draws none.
- */
-const HOLDER_SEGMENT_ICON: Partial<Record<number, PoliticsIconName>> = {
-  [RegisterHolder.SELF]: HOLDER_ICON.self,
-  [RegisterHolder.SPOUSE_PARTNER]: HOLDER_ICON.spouse,
-  [RegisterHolder.DEPENDENT_CHILDREN]: HOLDER_ICON.dependent,
-};
-
-function shortDate(date?: Date): string {
-  return date
-    ? date.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" })
-    : "";
-}
-
-/**
- * `2025-04-17` -> `17 Apr 2025`, or "" when the AEC return omitted the date.
- *
- * Formatted in UTC on purpose: `new Date("2025-04-17")` is UTC midnight, and
- * formatting that in a timezone behind UTC prints the previous day — a donation
- * dated one day off its return is a wrong fact, not a cosmetic one.
- */
-function isoDayLabel(iso: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
-  const date = new Date(`${iso}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("en-AU", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
-
-function sumItems(counts: ProfileItemCount[], itemNos: number[]): number {
-  return counts
-    .filter((count) => itemNos.includes(count.itemNo))
-    .reduce((sum, count) => sum + count.currentCount, 0);
 }
 
 /**
@@ -273,33 +209,7 @@ export default async function PoliticianPage({
     companyCount: count.companyCount,
   }));
 
-  const currentEntryCount = itemCounts.reduce((sum, count) => sum + count.currentCount, 0);
-  // Distinct ASX codes among the entries declared as current. A count of
-  // COMPANIES NAMED, which is all the register supports.
-  const currentCompanyCount = new Set(
-    interests.filter((i) => i.currentlyDeclared && i.stockCode).map((i) => i.stockCode),
-  ).size;
-  const realEstateCount = sumItems(itemCounts, [REAL_ESTATE_ITEM]);
-  const liabilityCount = sumItems(itemCounts, [LIABILITY_ITEM]);
-  const giftTravelCount = sumItems(itemCounts, GIFT_TRAVEL_ITEMS);
-
-  const changes = (explorer?.recentChanges ?? [])
-    .map((change, index) => ({
-      id: `${change.stockCode || change.declaredText}-${index}`,
-      added: change.kind === RegisterChangeKind.ADDED,
-      date: shortDate(toDate(change.changedOn)),
-      declaredText: change.declaredText,
-      itemLabel: change.itemLabel,
-      sourceUrl: change.sourceUrl,
-      changedOn: toDate(change.changedOn),
-    }))
-    // Newest first, undated last. An event with no date cannot be placed on the
-    // timeline and must not be presented as the most recent one.
-    .sort(
-      (a, b) =>
-        (b.changedOn?.getTime() ?? Number.NEGATIVE_INFINITY) -
-        (a.changedOn?.getTime() ?? Number.NEGATIVE_INFINITY),
-    );
+  const changes = profileChanges(explorer?.recentChanges ?? []);
   const latestChange = changes.find((change) => !!change.changedOn);
   // "Register last updated": the newest dated change we hold for this member,
   // then the newest date this member's own entries carry. NEVER a refresh clock
@@ -308,6 +218,14 @@ export default async function PoliticianPage({
   // neither date, and the tile is then omitted rather than invented.
   const lastUpdated = registerLastUpdated(latestChange?.changedOn, asAt);
 
+  const {
+    currentEntryCount,
+    currentCompanyCount,
+    realEstateCount,
+    liabilityCount,
+    giftTravelCount,
+  } = profileFigures(itemCounts, interests);
+
   const sourceDocuments = (explorer?.sourceDocuments ?? []).map((doc) => ({
     label: doc.label,
     sourceUrl: doc.sourceUrl,
@@ -315,56 +233,21 @@ export default async function PoliticianPage({
     chamber: doc.chamber,
   }));
 
-  const keyFacts = buildProfileKeyFacts({
+  const keyFacts = profileKeyFacts({
     itemCounts,
-    holderCounts: holderCounts.map((count) => ({
-      key: (HOLDER_FILTER[count.holder] ?? HOLDER_FILTER[RegisterHolder.UNSPECIFIED]!).key,
-      currentCount: count.currentCount,
-    })),
+    holderCounts,
     industryCounts,
     undatedCount,
-    latestChange: latestChange
-      ? { date: latestChange.date, href: latestChange.sourceUrl || undefined }
-      : undefined,
+    latestChange,
   });
 
-  const categorySegments = [...itemCounts]
-    .filter((count) => count.currentCount > 0)
-    .sort((a, b) => b.currentCount - a.currentCount || a.itemNo - b.itemNo)
-    .map((count) => ({
-      label: count.label,
-      count: count.currentCount,
-      // The register category's own icon, so the donut legend, the category
-      // tabs beneath it and every declaration row agree on what a category
-      // looks like.
-      icon: registerItemIcon(count.itemNo),
-    }));
-  const holderSegments = HOLDER_ORDER.map((holder) => ({
-    label: (HOLDER_FILTER[holder] ?? HOLDER_FILTER[RegisterHolder.UNSPECIFIED]!).label,
-    count: holderCounts.find((count) => count.holder === holder)?.currentCount ?? 0,
-    // Only the three holder kinds have a figure; "Holder not stated" is the
-    // absence of one and the set holds no glyph for it, deliberately — see
-    // HolderBadge. That segment renders its label alone.
-    icon: HOLDER_SEGMENT_ICON[holder],
-  })).filter((segment) => segment.count > 0);
+  const { categorySegments, holderSegments } = profileSegments(itemCounts, holderCounts);
   const timelinePoints = (explorer?.timeline ?? []).map((point) => ({
     month: point.month,
     count: point.declaredCount,
   }));
 
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Person",
-    name: p.displayName,
-    jobTitle: role,
-    url,
-    memberOf: {
-      "@type": "Organization",
-      name: "Parliament of Australia",
-      url: "https://www.aph.gov.au",
-    },
-    ...(p.partyAb ? { affiliation: { "@type": "Organization", name: partyLabel(p.partyAb) } } : {}),
-  };
+  const jsonLd = profileJsonLd(p, role, url);
 
   return (
     <>
@@ -684,41 +567,7 @@ export default async function PoliticianPage({
                 nothing" — an absence claim the corpus cannot support.
               */}
               <FundingReturns
-                annualReturns={(funding?.annualReturns ?? []).map((row) => ({
-                  financialYear: row.financialYear,
-                  financialYearEnd: row.financialYearEnd,
-                  returnType: row.returnType,
-                  chamber: row.chamber,
-                  memberName: row.memberName,
-                  totalDonationsCents: Number(row.totalDonationsCents),
-                  donorCount: row.donorCount,
-                  sourceUrl: row.sourceUrl,
-                }))}
-                candidateReturns={(funding?.candidateReturns ?? []).map((row) => ({
-                  event: row.event,
-                  eventYear: row.eventYear,
-                  returnType: row.returnType,
-                  candidateName: row.candidateName,
-                  partyName: row.partyName,
-                  electorateName: row.electorateName,
-                  electorateState: row.electorateState,
-                  nilReturn: row.nilReturn,
-                  amendmentNo: row.amendmentNo,
-                  totalGiftCents: Number(row.totalGiftCents),
-                  donorCount: row.donorCount,
-                  expenditureCents: Number(row.expenditureCents),
-                  discretionaryCents: Number(row.discretionaryCents),
-                  donations: (row.donations ?? []).map((donation) => ({
-                    donorName: donation.donorName,
-                    // Formatted server-side so the server and hydrated renders
-                    // cannot differ.
-                    dateLabel: isoDayLabel(donation.donationDate),
-                    amountCents: Number(donation.amountCents),
-                  })),
-                  eventReturnCount: row.eventReturnCount,
-                  eventItemisedReturnCount: row.eventItemisedReturnCount,
-                  sourceUrl: row.sourceUrl,
-                }))}
+                {...fundingReturnRows(funding)}
                 coverageNote={funding?.coverageNote}
                 attributionNote={funding?.attributionNote}
                 censoringNote={funding?.censoringNote}

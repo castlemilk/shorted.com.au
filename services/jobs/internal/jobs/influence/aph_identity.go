@@ -19,10 +19,36 @@ import (
 )
 
 // honorifics are stripped before a name becomes a key. The listing writes them
-// inconsistently ("Hon", "The Hon", "Hon Dr", "Professor").
+// inconsistently ("Hon", "The Hon", "Hon Dr", "Professor", and occasional OCR/
+// listing typos such as "Hom" on "Hom Keith Pitt").
 var honorifics = map[string]bool{
-	"THE": true, "HON": true, "MR": true, "MRS": true, "MS": true, "MISS": true,
+	"THE": true, "HON": true, "HOM": true, "MR": true, "MRS": true, "MS": true, "MISS": true,
 	"DR": true, "PROF": true, "PROFESSOR": true, "SENATOR": true, "RT": true,
+}
+
+// givenNameAliases collapses common parliamentary diminutives and spelling
+// variants to one canonical given name inside personKey, so APH listing a
+// member as "Chris Bowen" in one parliament and "Christopher Bowen" in another
+// does not mint a duplicate politician row and slug. Display names and minted
+// slugs keep whatever spelling first appeared.
+var givenNameAliases = map[string]string{
+	"ALEX":   "ALEXANDER",
+	"ANTONY": "ANTHONY",
+	"TONY":   "ANTHONY",
+	"CHRIS":  "CHRISTOPHER",
+	"DAN":    "DANIEL",
+	"ED":     "EDHAM",
+	"JIM":    "JAMES",
+	"JOSH":   "JOSHUA",
+	"LIBBY":  "ELIZABETH",
+	"LLEW":   "LLEWELLYN",
+	"MATT":   "MATTHEW",
+	"MIKE":   "MICHAEL",
+	"PAT":    "PATRICK",
+	"REBEKA": "REBEKHA",
+	"ROB":    "ROBERT",
+	"STEVE":  "STEVEN",
+	"TIM":    "TIMOTHY",
 }
 
 // postNominals appear glued to the SURNAME field, e.g.
@@ -83,7 +109,7 @@ func parseMemberHint(hint string) PersonIdentity {
 		GivenNames: given,
 		Honorific:  honorific,
 	}
-	id.PersonKey = personKey(surname, given)
+	id.PersonKey = canonicalPersonKey(surname, given)
 	id.DisplayName = strings.TrimSpace(strings.TrimSpace(given) + " " + surname)
 	if id.DisplayName == "" {
 		id.DisplayName = surname
@@ -140,6 +166,24 @@ func personKey(surname, given string) string {
 	first := ""
 	if fields := strings.Fields(strings.ToUpper(given)); len(fields) > 0 {
 		first = nameSplitRe.ReplaceAllString(fields[0], "")
+	}
+	return s + "|" + first
+}
+
+// canonicalPersonKey extends personKey with common parliamentary diminutive
+// collapsing (e.g. Chris→Christopher, Jim→James, Tony→Anthony) so House
+// listing hints written with short vs formal names resolve to one identity.
+func canonicalPersonKey(surname, given string) string {
+	s := nameSplitRe.ReplaceAllString(strings.ToUpper(strings.TrimSpace(surname)), "")
+	if s == "" {
+		return ""
+	}
+	first := ""
+	if fields := strings.Fields(strings.ToUpper(given)); len(fields) > 0 {
+		first = nameSplitRe.ReplaceAllString(fields[0], "")
+		if canonical, ok := givenNameAliases[first]; ok {
+			first = canonical
+		}
 	}
 	return s + "|" + first
 }

@@ -93,9 +93,19 @@ async function isDeepHostPrimaryEnabled(env, request, ctx) {
   return enabled ? origin : "";
 }
 
+function withOriginHeader(response, label) {
+  const headers = new Headers(response.headers);
+  headers.set("x-shorted-web-origin", label);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 async function fetchOriginWithDeepHostFallback(request, env, ctx) {
   const deephostOrigin = await isDeepHostPrimaryEnabled(env, request, ctx);
-  if (!deephostOrigin) return fetch(request);
+  if (!deephostOrigin) return withOriginHeader(await fetch(request), "vercel");
   const reqUrl = new URL(request.url);
   const targetUrl = `${deephostOrigin}${reqUrl.pathname}${reqUrl.search}`;
   const headers = new Headers(request.headers);
@@ -113,11 +123,11 @@ async function fetchOriginWithDeepHostFallback(request, env, ctx) {
     });
     if (isSafe && deephostFailoverStatuses.has(resp.status)) {
       resp.body?.cancel?.().catch(() => {});
-      return fetch(request);
+      return withOriginHeader(await fetch(request), "vercel-fallback");
     }
-    return resp;
+    return withOriginHeader(resp, "deephost");
   } catch {
-    if (isSafe) return fetch(request);
+    if (isSafe) return withOriginHeader(await fetch(request), "vercel-fallback");
     throw new Error("DeepHost upstream fetch failed");
   }
 }
@@ -263,6 +273,20 @@ function view(response, outcome, started) {
   return result;
 }
 
+// Prevent Cloudflare's zone HTML cache from storing an unpublished or empty
+// build-time ISR shell (e.g. x-vercel-cache: PRERENDER with data-isr-shell="empty")
+// when public-documents declines publication and falls through to origin.
+function noEdgeStore(response) {
+  const headers = new Headers(response.headers);
+  headers.set("cloudflare-cdn-cache-control", "no-store");
+  headers.set("cdn-cache-control", "no-store");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const started = Date.now();
@@ -292,7 +316,7 @@ export default {
       const existing = await cache.match(key);
       if (existing?.status === 204) {
         record("unpublished", "cooldown");
-        return fetchOriginWithDeepHostFallback(request, env, ctx);
+        return noEdgeStore(await fetchOriginWithDeepHostFallback(request, env, ctx));
       }
       if (existing) {
         record("hit");
@@ -355,7 +379,7 @@ export default {
       status: 204, headers: { "cache-control": "public, max-age=60" },
     })).catch(() => record("write-error")));
     record("unpublished", rejection);
-    return fetchOriginWithDeepHostFallback(request, env, ctx);
+    return noEdgeStore(await fetchOriginWithDeepHostFallback(request, env, ctx));
   },
 };
 

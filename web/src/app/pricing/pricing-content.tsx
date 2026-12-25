@@ -1,27 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useSession } from "next-auth/react";
-import { useSubscription } from "~/@/hooks/use-subscription";
-import { usePricingContext } from "~/@/hooks/use-pricing-context";
 import {
   PLANS,
   planAnnualMonthlyPrice,
   planAnnualPerMonth,
   planAnnualPrice,
   planAnnualSavingsAmount,
-  planAnnualSavingsPercent,
   planPrice,
   planPricePerMonth,
-  type BillingInterval,
 } from "~/@/config/pricing";
-import { formatLocalCurrencyEstimate } from "~/@/lib/pricing/geo-pricing";
-import {
-  trackCheckoutStart,
-  trackPricingIntervalToggle,
-  trackPricingPppCopy,
-  trackPricingView,
-} from "~/@/lib/funnel/funnel-analytics";
 import { Button } from "~/@/components/ui/button";
 import {
   Card,
@@ -43,186 +30,35 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { cn } from "~/@/lib/utils";
+import { PRICING_COMPARISON, PRICING_QUESTIONS } from "./pricing-copy";
+import { usePricing } from "./use-pricing";
 
 export function PricingContent() {
-  const { data: session, status: authStatus } = useSession();
-  const { isPremium, isLoading: subLoading } = useSubscription();
-  const pricingCtx = usePricingContext();
-  const [billingInterval, setBillingInterval] = useState<BillingInterval>("month");
-  const intervalInitializedRef = useRef(false);
-  const [checkoutLoading, setCheckoutLoading] = useState(false);
-  const [portalLoading, setPortalLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // Set when Checkout refuses because a live subscription already exists. The
-  // fix is the billing portal, not another checkout.
-  const [alreadySubscribed, setAlreadySubscribed] = useState(false);
-  const [checkoutCanceled, setCheckoutCanceled] = useState(false);
-  const [autoCheckoutRequested, setAutoCheckoutRequested] = useState(false);
-  const [requestedInterval, setRequestedInterval] =
-    useState<BillingInterval | null>(null);
-  const [pppDismissed, setPppDismissed] = useState(false);
-  const [promoCopied, setPromoCopied] = useState(false);
-  const autoCheckoutTriggeredRef = useRef(false);
-
-  const isLoading = authStatus === "loading" || subLoading;
-  const annualReady = pricingCtx.annualAvailable.premium;
-  const activeInterval: BillingInterval =
-    annualReady && billingInterval === "year" ? "year" : "month";
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const canceled = params.get("canceled") === "true";
-    const wantCheckout = params.get("checkout") === "1";
-    const urlInterval = params.get("interval");
-    if (urlInterval === "year" || urlInterval === "annual") {
-      setRequestedInterval("year");
-    } else if (urlInterval === "month" || urlInterval === "monthly") {
-      setRequestedInterval("month");
-    }
-    setCheckoutCanceled(canceled);
-    setAutoCheckoutRequested(wantCheckout);
-    trackPricingView(canceled);
-  }, []);
-
-  // Default to Annual once runtime pricing context confirms the annual Stripe
-  // price is configured, unless the visitor explicitly chose monthly in URL.
-  useEffect(() => {
-    if (!pricingCtx.loaded || intervalInitializedRef.current) return;
-    intervalInitializedRef.current = true;
-    if (requestedInterval === "month") {
-      setBillingInterval("month");
-    } else if (pricingCtx.annualAvailable.premium) {
-      setBillingInterval("year");
-    }
-  }, [pricingCtx.loaded, pricingCtx.annualAvailable.premium, requestedInterval]);
-
-  const handleUpgrade = useCallback(
-    async (source = "pricing", intervalOverride?: BillingInterval) => {
-      const chosenInterval = intervalOverride ?? activeInterval;
-      trackCheckoutStart({
-        tier: "premium",
-        interval: chosenInterval,
-        source,
-        pathname: "/pricing",
-      });
-      setCheckoutLoading(true);
-      setError(null);
-      setAlreadySubscribed(false);
-
-      try {
-        const response = await fetch("/api/stripe/checkout", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            tier: "premium",
-            interval: chosenInterval,
-            source,
-            returnUrl: "/pricing",
-          }),
-        });
-
-        const data = (await response.json()) as {
-          url?: string;
-          error?: string;
-          message?: string;
-        };
-
-        if (response.status === 409) {
-          setAlreadySubscribed(true);
-          throw new Error(
-            data.message ?? "Checkout is not available. Contact support.",
-          );
-        }
-
-        if (!response.ok) {
-          throw new Error(data.error ?? "Failed to create checkout session");
-        }
-
-        if (data.url) {
-          window.location.href = data.url;
-        }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Something went wrong");
-        setCheckoutLoading(false);
-      }
-    },
-    [activeInterval],
-  );
-
-  // Returning from `/signup?callbackUrl=/pricing?checkout=1...` auto-resumes Stripe Checkout once.
-  useEffect(() => {
-    if (
-      !autoCheckoutRequested ||
-      autoCheckoutTriggeredRef.current ||
-      !pricingCtx.loaded ||
-      isLoading ||
-      !session ||
-      isPremium
-    ) {
-      return;
-    }
-    autoCheckoutTriggeredRef.current = true;
-    const targetInterval: BillingInterval =
-      requestedInterval === "month"
-        ? "month"
-        : pricingCtx.annualAvailable.premium
-          ? "year"
-          : "month";
-    void handleUpgrade("pricing_post_signup", targetInterval);
-  }, [
-    autoCheckoutRequested,
-    pricingCtx.loaded,
-    pricingCtx.annualAvailable.premium,
-    requestedInterval,
-    isLoading,
+  const {
     session,
     isPremium,
+    isLoading,
+    pricingCtx,
+    annualReady,
+    isAnnualSelected,
+    chooseInterval,
+    checkoutLoading,
+    portalLoading,
+    error,
+    alreadySubscribed,
+    checkoutCanceled,
+    pppDismissed,
+    setPppDismissed,
+    promoCopied,
     handleUpgrade,
-  ]);
-
-  const handleManageSubscription = async () => {
-    setPortalLoading(true);
-    setError(null);
-
-    try {
-      const response = await fetch("/api/stripe/portal", { method: "POST" });
-      const data = (await response.json()) as { url?: string; error?: string };
-
-      if (!response.ok) {
-        throw new Error(data.error ?? "Failed to open portal");
-      }
-
-      if (data.url) {
-        window.location.href = data.url;
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
-      setPortalLoading(false);
-    }
-  };
-
-  const handleCopyPromo = async (code: string) => {
-    trackPricingPppCopy(code);
-    try {
-      await navigator.clipboard.writeText(code);
-      setPromoCopied(true);
-      window.setTimeout(() => setPromoCopied(false), 2000);
-    } catch {
-      // Ignore restricted clipboard contexts
-    }
-  };
-
-  const freeFeatures = PLANS.free.features;
-  const premiumFeatures = PLANS.premium.features;
-  const savingsPct = planAnnualSavingsPercent("premium");
-  const isAnnualSelected = activeInterval === "year";
-  const displayedMonthlyCents = isAnnualSelected
-    ? Math.round(PLANS.premium.annualAmountCents / 12)
-    : PLANS.premium.amountCents;
-  const localMonthlyHint = pricingCtx.localCurrency
-    ? formatLocalCurrencyEstimate(displayedMonthlyCents, pricingCtx.localCurrency)
-    : null;
-  const signupCallback = `/pricing?checkout=1&interval=${activeInterval}`;
+    handleManageSubscription,
+    handleCopyPromo,
+    freeFeatures,
+    premiumFeatures,
+    savingsPct,
+    localMonthlyHint,
+    signupCallback,
+  } = usePricing();
 
   return (
     <div className="container max-w-4xl py-12 px-4">
@@ -244,10 +80,7 @@ export function PricingContent() {
               <button
                 type="button"
                 aria-pressed={isAnnualSelected}
-                onClick={() => {
-                  setBillingInterval("year");
-                  trackPricingIntervalToggle("year");
-                }}
+                onClick={() => chooseInterval("year")}
                 className={cn(
                   "inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors",
                   isAnnualSelected
@@ -263,10 +96,7 @@ export function PricingContent() {
               <button
                 type="button"
                 aria-pressed={!isAnnualSelected}
-                onClick={() => {
-                  setBillingInterval("month");
-                  trackPricingIntervalToggle("month");
-                }}
+                onClick={() => chooseInterval("month")}
                 className={cn(
                   "rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors",
                   !isAnnualSelected
@@ -561,65 +391,13 @@ export function PricingContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border text-xs sm:text-sm">
-              <tr>
-                <td className="py-3 px-4 font-medium">
-                  ASIC short positions (2010–present)
-                </td>
-                <td className="py-3 px-4 text-muted-foreground">Full history</td>
-                <td className="py-3 px-4 font-medium">Full history</td>
-              </tr>
-              <tr>
-                <td className="py-3 px-4 font-medium">
-                  Short-squeeze calculators &amp; backtester
-                </td>
-                <td className="py-3 px-4 text-muted-foreground">Included</td>
-                <td className="py-3 px-4 font-medium">Included</td>
-              </tr>
-              <tr>
-                <td className="py-3 px-4 font-medium">
-                  CSV, JSON &amp; Markdown exports
-                </td>
-                <td className="py-3 px-4 text-muted-foreground">
-                  Up to 5 / 30 days (signed in)
-                </td>
-                <td className="py-3 px-4 font-medium">Unlimited</td>
-              </tr>
-              <tr>
-                <td className="py-3 px-4 font-medium">
-                  Email short-interest alerts
-                </td>
-                <td className="py-3 px-4 text-muted-foreground">
-                  Weekly digest only
-                </td>
-                <td className="py-3 px-4 font-medium">
-                  Up to 50 active monitors (daily or weekly)
-                </td>
-              </tr>
-              <tr>
-                <td className="py-3 px-4 font-medium">AI research chat</td>
-                <td className="py-3 px-4 text-muted-foreground">Not included</td>
-                <td className="py-3 px-4 font-medium">40 / 24h · 600 / 30d</td>
-              </tr>
-              <tr>
-                <td className="py-3 px-4 font-medium">
-                  Signed-in browse rate limit
-                </td>
-                <td className="py-3 px-4 text-muted-foreground">
-                  120 req/min · 10,000/mo
-                </td>
-                <td className="py-3 px-4 font-medium">No limit</td>
-              </tr>
-              <tr>
-                <td className="py-3 px-4 font-medium">
-                  MCP alerts &amp; API tokens
-                </td>
-                <td className="py-3 px-4 text-muted-foreground">
-                  Read-only MCP
-                </td>
-                <td className="py-3 px-4 font-medium">
-                  Alerts via MCP + API tokens
-                </td>
-              </tr>
+              {PRICING_COMPARISON.map((row) => (
+                <tr key={row.capability}>
+                  <td className="py-3 px-4 font-medium">{row.capability}</td>
+                  <td className="py-3 px-4 text-muted-foreground">{row.free}</td>
+                  <td className="py-3 px-4 font-medium">{row.premium}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -637,37 +415,17 @@ export function PricingContent() {
           Billing &amp; data questions
         </h2>
         <dl className="grid gap-4 sm:grid-cols-2 text-sm">
-          <div className="rounded-lg border border-border bg-card p-4 space-y-1">
-            <dt className="font-medium">Can I cancel anytime?</dt>
-            <dd className="text-xs text-muted-foreground leading-relaxed">
-              Yes. Cancel in two clicks from the Stripe billing portal and keep
-              access until the end of your paid billing period.
-            </dd>
-          </div>
-          <div className="rounded-lg border border-border bg-card p-4 space-y-1">
-            <dt className="font-medium">How fresh is the ASIC short data?</dt>
-            <dd className="text-xs text-muted-foreground leading-relaxed">
-              ASIC publishes daily aggregated short positions with a mandatory
-              T+4 trading day delay. Shorted syncs each release automatically.
-            </dd>
-          </div>
-          <div className="rounded-lg border border-border bg-card p-4 space-y-1">
-            <dt className="font-medium">Do promo codes work at checkout?</dt>
-            <dd className="text-xs text-muted-foreground leading-relaxed">
-              Yes. Enter any valid promotion code on the Stripe Checkout screen
-              before confirming payment.
-            </dd>
-          </div>
-          <div className="rounded-lg border border-border bg-card p-4 space-y-1">
-            <dt className="font-medium">
-              What is the difference from API Access?
-            </dt>
-            <dd className="text-xs text-muted-foreground leading-relaxed">
-              {PLANS.premium.name} covers web alerts, AI chat and unlimited
-              exports. {PLANS.apiAccess.name} raises programmatic API quotas for
-              scripts and quant pipelines.
-            </dd>
-          </div>
+          {PRICING_QUESTIONS.map(({ question, answer }) => (
+            <div
+              key={question}
+              className="rounded-lg border border-border bg-card p-4 space-y-1"
+            >
+              <dt className="font-medium">{question}</dt>
+              <dd className="text-xs text-muted-foreground leading-relaxed">
+                {answer}
+              </dd>
+            </div>
+          ))}
         </dl>
       </section>
 

@@ -1,17 +1,8 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { CompanyLogo } from "./company-logo";
-import { screenStocks } from "~/app/actions/screenStocks";
-import { ScreenerSortField, SortDirection } from "~/gen/shorts/v1alpha1/screener_pb";
-
-const DIRECTORY_SIZE = 48;
-
-function formatMarketCap(value: number): string {
-  if (!value || value <= 0) return "";
-  if (value >= 1e9) return `$${(value / 1e9).toFixed(1)}B`;
-  if (value >= 1e6) return `$${(value / 1e6).toFixed(0)}M`;
-  return `$${Math.round(value / 1e3)}K`;
-}
+import { loadDirectory } from "../directory";
+import { formatMarketCap } from "../format";
 
 /** Only render logos from hosts already in next.config remotePatterns —
  *  an unlisted host makes next/image THROW at render time (500s the page). */
@@ -35,19 +26,7 @@ function safeLogoUrl(url: string | undefined): string | null {
  * traffic. Degrades to null if the API is unavailable (search still works).
  */
 export async function CompanyDirectory() {
-  let stocks;
-  try {
-    const res = await screenStocks(
-      undefined,
-      ScreenerSortField.MARKET_CAP,
-      SortDirection.DESC,
-      DIRECTORY_SIZE,
-      0,
-    );
-    stocks = res?.stocks ?? [];
-  } catch {
-    return null;
-  }
+  const stocks = await loadDirectory();
   if (!stocks.length) return null;
 
   return (

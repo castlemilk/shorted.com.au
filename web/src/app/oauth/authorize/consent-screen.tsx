@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Image from "next/image";
 import { TriangleAlert, Check, LoaderCircle, Lock, X } from "lucide-react";
 
@@ -13,12 +12,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  approveAuthorization,
-  denyAuthorization,
-  type AuthorizationRequest,
-  type ConsentDescribeResult,
-} from "./actions";
+import type { AuthorizationRequest, ConsentDescribeResult } from "./actions";
+import { PERSONAL_DATA_NOTE, scopeNote } from "./scope-notes";
+import { useConsent } from "./use-consent";
 
 /**
  * The consent screen.
@@ -34,21 +30,6 @@ import {
  * hides the destination cannot be used to notice that "Claude" is delivering to
  * somebody else's callback.
  */
-/**
- * How long the approval screen is held before handing the browser back.
- *
- * Without a pause the redirect fires within a frame and the confirmation is
- * never seen — the user goes from "Approve" to their app with no acknowledgement
- * that anything happened, which is exactly when people wonder whether it
- * worked. A beat and a half is long enough to read "Access approved" and short
- * enough that nobody experiences it as latency.
- *
- * The code is already issued by this point, so the wait costs nothing but the
- * wait itself. Cancelling gets a shorter one: there is less to read, and
- * lingering on a refusal is just friction.
- */
-const HANDOFF_PAUSE_MS = { approve: 1500, deny: 700 };
-
 export function ConsentScreen({
   request,
   described,
@@ -58,15 +39,7 @@ export function ConsentScreen({
   described: ConsentDescribeResult;
   userEmail: string | null;
 }) {
-  const [pending, setPending] = useState<null | "approve" | "deny">(null);
-  const [failure, setFailure] = useState<string | null>(null);
-  // Set once the decision is made and we are handing the browser back to the
-  // client. See the handoff state below for why this is a screen and not just
-  // a redirect.
-  const [handoff, setHandoff] = useState<null | {
-    decision: "approve" | "deny";
-    url: string;
-  }>(null);
+  const { pending, failure, handoff, decide } = useConsent(request);
 
   // A refused request never reaches the decision UI. There is nothing for a
   // human to decide about a request the authorization server will not honour,
@@ -216,29 +189,6 @@ export function ConsentScreen({
     );
   }
 
-  async function decide(decision: "approve" | "deny") {
-    setPending(decision);
-    setFailure(null);
-    const result =
-      decision === "approve"
-        ? await approveAuthorization(request)
-        : await denyAuthorization(request);
-
-    if (!result.ok) {
-      setPending(null);
-      setFailure(result.description);
-      return;
-    }
-    // Show the handoff first, then navigate after a beat. A full navigation,
-    // not a router
-    // push: the destination belongs to the OAuth client (usually a loopback
-    // listener on the user's own machine) and is not a route in this app.
-    setHandoff({ decision, url: result.redirectTo });
-    window.setTimeout(() => {
-      window.location.href = result.redirectTo;
-    }, HANDOFF_PAUSE_MS[decision]);
-  }
-
   return (
     <Shell>
       <Card className="w-full shadow-lg">
@@ -302,10 +252,7 @@ export function ConsentScreen({
                 role="alert"
                 className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200"
               >
-                This grants access to <strong>personal data</strong> about
-                Shorted&apos;s users: account emails, subscriptions and the
-                mailing list. Administrators only. Approve only if you started
-                this connection yourself.
+                {PERSONAL_DATA_NOTE}
               </p>
             ) : null}
             {writeScopeNote(details.scopes.map((line) => line.scope))}
@@ -382,56 +329,16 @@ export function ConsentScreen({
  * detect from here, so the link and the explanation sit behind the redirect: if
  * it works nobody reads this, and if it does not, nobody is stranded.
  */
-/**
- * The note under the scope list for the write scopes a grant carries. The admin
- * warning is for the admin server's write scopes only; alerts:write is the signed-in
- * user's own alerts, and its copy says what it can and cannot do, without the
- * admin's "spend money" caveat.
- */
+/** The note under the scope list for the scopes a grant carries (scope-notes.tsx). */
 export function writeScopeNote(scopes: string[]): React.ReactNode {
-  if (scopes.includes("users:read")) {
-    // users:read is read-only but reaches other people's data. Shown alongside whichever
-    // note follows, so it is rendered here and the caller does not need to know.
-    return (
-      <p
-        role="alert"
-        className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200"
-      >
-        This grants access to <strong>personal data</strong> about Shorted&apos;s
-        users: account emails, subscriptions and the mailing list. Administrators
-        only. Approve only if you started this connection yourself.
-      </p>
-    );
-  }
-  if (scopes.every((scope) => scope.endsWith(":read"))) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        Read-only. It cannot change anything in your account, and this does not grant
-        access to your billing or API keys.
-      </p>
-    );
-  }
-  if (scopes.every((scope) => scope.endsWith(":read") || scope === "alerts:write")) {
-    // alerts:write is the only public write scope. Its copy is accurate for what the tools do:
-    // they change the user's own alerts, read their history, and need Premium to create or resume.
-    return (
-      <p className="text-xs text-muted-foreground">
-        Lets this app create, pause, resume and delete <strong>your</strong> short-interest
-        alerts, and read your alert history. Creating or resuming an alert needs a Premium
-        subscription. Nothing is spent, and it cannot change your billing or API keys.
-      </p>
-    );
-  }
-  // An admin write scope (news:publish or jobs:run): the list above names the actions,
-  // and this says they change the live site.
+  const { warning, body } = scopeNote(scopes);
+  if (!warning) return <p className="text-xs text-muted-foreground">{body}</p>;
   return (
     <p
       role="alert"
       className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200"
     >
-      This grants <strong>write access</strong>: the actions listed above change the live
-      site and its data, and some spend money (image generation, upstream data pulls).
-      Administrators only. Approve only if you started this connection yourself.
+      {body}
     </p>
   );
 }

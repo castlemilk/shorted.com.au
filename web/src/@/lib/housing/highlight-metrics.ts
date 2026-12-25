@@ -1,5 +1,6 @@
 import { scaleLinear, scaleSequential, scaleSequentialSqrt, scaleDiverging, scaleSqrt } from "d3-scale";
 import { interpolateBlues, interpolateOranges, interpolateRdBu, interpolateYlOrRd } from "d3-scale-chromatic";
+import type { ColorRamp } from "./map-ramp";
 import { fmtPriceShort } from "./price-scale";
 import { ZONE_FAMILY_COLORS, ZONE_FAMILY_SHORT, zoneFamilyColorForLabel, type ZoneFamily } from "./zone-families";
 import type { HousingIconName } from "@/components/housing/housing-icons.generated";
@@ -73,7 +74,7 @@ export type ContinuousMetric = Base & {
   /** fixed [min,max] (e.g. [0,100] for a percentage) instead of the data range. */
   domain?: [number, number];
   /** custom colour scale (e.g. diverging) instead of the amber ramp. */
-  makeScale?: (min: number, max: number) => (v: number) => string;
+  makeScale?: (min: number, max: number, ramp?: ColorRamp) => (v: number) => string;
 };
 
 export type CategoricalMetric = Base & {
@@ -95,7 +96,7 @@ export type ColumnMetric = Base & {
   format: (v: number) => string;
   sqrt?: boolean;
   domain?: [number, number];
-  makeScale?: (min: number, max: number) => (v: number) => string;
+  makeScale?: (min: number, max: number, ramp?: ColorRamp) => (v: number) => string;
   /** Legend "no data" wording — column metrics have per-state coverage. */
   noDataLabel?: string;
   /** Section label in the picker. */
@@ -382,21 +383,21 @@ export const HIGHLIGHT_METRICS: HighlightMetric[] = [
     legendLabel: "Break-ins (percentile within state)",
     value: (s) => (s.crimeBreakInsRank > 0 ? s.crimeBreakInsRank : null),
     format: (v) => `${Math.round(v)}th pctile`,
-    domain: [0, 100], makeScale: () => crimeRankScale(),
+    domain: [0, 100], makeScale: (_min, _max, ramp) => crimeRankScale(ramp),
   },
   {
     kind: "continuous", key: "crime_violent", label: "Violent crime",
     legendLabel: "Violent crime (percentile within state)",
     value: (s) => (s.crimeViolentRank > 0 ? s.crimeViolentRank : null),
     format: (v) => `${Math.round(v)}th pctile`,
-    domain: [0, 100], makeScale: () => crimeRankScale(),
+    domain: [0, 100], makeScale: (_min, _max, ramp) => crimeRankScale(ramp),
   },
   {
     kind: "continuous", key: "crime_motor_vehicle", label: "Car theft",
     legendLabel: "Motor-vehicle theft (percentile within state)",
     value: (s) => (s.crimeMotorVehicleRank > 0 ? s.crimeMotorVehicleRank : null),
     format: (v) => `${Math.round(v)}th pctile`,
-    domain: [0, 100], makeScale: () => crimeRankScale(),
+    domain: [0, 100], makeScale: (_min, _max, ramp) => crimeRankScale(ramp),
   },
   {
     kind: "continuous", key: "amenity_density", label: "Amenity density",
@@ -571,7 +572,7 @@ export const HIGHLIGHT_METRICS: HighlightMetric[] = [
   {
     kind: "column", key: "bushfire_prone_share_pct", label: "Bushfire prone land",
     legendLabel: "Land designated bushfire prone", group: "hazard",
-    format: fmtPct, domain: [0, 100], makeScale: () => fireScale(0, 100),
+    format: fmtPct, domain: [0, 100], makeScale: (_min, _max, ramp) => fireScale(0, 100, ramp),
     noDataLabel: "No statutory layer",
   },
   // --- planning (statutory zoning grouped into harmonised families) ---
@@ -655,8 +656,12 @@ export const METRIC_ICON: Record<MetricKey, HousingIconName> = {
 };
 
 /** Amber sequential ramp over [min,max] for a continuous metric. */
-export function amberScale(min: number, max: number, sqrt = false): (v: number) => string {
-  const interp = (t: number) => interpolateOranges(0.18 + 0.74 * t);
+export function amberScale(
+  min: number,
+  max: number,
+  sqrt = false,
+  interp: ColorRamp = (t) => interpolateOranges(0.18 + 0.74 * t),
+): (v: number) => string {
   const s = sqrt ? scaleSequentialSqrt(interp) : scaleSequential(interp);
   return s.domain([min, Math.max(min + 1, max)]);
 }
@@ -674,8 +679,12 @@ export function waterScale(min: number, max: number): (v: number) => string {
 }
 
 /** Warm sequential ramp for bushfire-prone share. */
-export function fireScale(min: number, max: number): (v: number) => string {
-  return scaleSequential((t: number) => interpolateYlOrRd(0.2 + 0.75 * t)).domain([min, Math.max(min + 1, max)]);
+export function fireScale(
+  min: number,
+  max: number,
+  ramp: ColorRamp = (t) => interpolateYlOrRd(0.2 + 0.75 * t),
+): (v: number) => string {
+  return scaleSequential(ramp).domain([min, Math.max(min + 1, max)]);
 }
 
 /** Terrain: sea-level teal through green to brown at altitude (a hypsometric
@@ -692,6 +701,8 @@ export function terrainScale(min: number, max: number): (v: number) => string {
 }
 
 /** Sequential yellow-to-red danger ramp for crime percentile ranks (0..100). */
-export function crimeRankScale(): (v: number) => string {
-  return scaleSequential((t: number) => interpolateYlOrRd(0.15 + 0.8 * t)).domain([0, 100]);
+export function crimeRankScale(
+  ramp: ColorRamp = (t) => interpolateYlOrRd(0.15 + 0.8 * t),
+): (v: number) => string {
+  return scaleSequential(ramp).domain([0, 100]);
 }

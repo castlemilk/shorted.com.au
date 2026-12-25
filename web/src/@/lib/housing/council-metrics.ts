@@ -12,6 +12,7 @@ import { interpolateOranges, interpolatePuOr } from "d3-scale-chromatic";
 import type { CouncilSummary } from "~/gen/shorts/v1alpha1/housing_pb";
 import type { HousingIconName } from "@/components/housing/housing-icons.generated";
 import { fmtDensity } from "./council";
+import { upliftDivergingRamp, type ColorRamp } from "./map-ramp";
 import { fmtPriceShort } from "./price-scale";
 
 /** The CouncilSummary fields a metric reads (a structural subset). */
@@ -169,7 +170,11 @@ export function councilMetricPeriods(metric: CouncilMetric, councils: readonly C
 }
 
 /** Colour scale for a metric over the values actually present. */
-export function councilMetricScale(metric: CouncilMetric, values: readonly number[]): {
+export function councilMetricScale(
+  metric: CouncilMetric,
+  values: readonly number[],
+  ramp?: ColorRamp,
+): {
   scale: (v: number) => string; min: number; max: number;
 } {
   const [lo, hi] = metric.domain ?? [
@@ -179,10 +184,13 @@ export function councilMetricScale(metric: CouncilMetric, values: readonly numbe
   if (metric.diverging) {
     const span = Math.max(Math.abs(lo), Math.abs(hi), 0.1);
     // PuOr: orange = growth, purple = decline; white at zero.
-    const s = scaleDiverging<string>([-span, 0, span], (t: number) => interpolatePuOr(1 - t));
+    const s = scaleDiverging<string>(
+      [-span, 0, span],
+      ramp ? (t: number) => upliftDivergingRamp(t) : (t: number) => interpolatePuOr(1 - t),
+    );
     return { scale: (v) => s(v), min: lo, max: hi };
   }
-  const interp = (t: number) => interpolateOranges(0.18 + 0.74 * t);
+  const interp = ramp ?? ((t: number) => interpolateOranges(0.18 + 0.74 * t));
   const s = (metric.sqrt ? scaleSequentialSqrt(interp) : scaleSequential(interp)).domain([lo, hi > lo ? hi : lo + 1]);
   return { scale: (v) => s(v), min: lo, max: hi };
 }

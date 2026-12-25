@@ -9,15 +9,9 @@ import {
   SourceLine,
 } from "@/components/politicians/compliance";
 import { PoliticiansSectionNav } from "@/components/politicians/explorer/section-nav";
-import {
-  ShortInterestOverlapExplorer,
-  type ShortInterestOverlapMember,
-  type ShortInterestOverlapRow,
-} from "@/components/politicians/short-interest-overlap-explorer";
-import {
-  listShortInterestOverlap,
-  listStockPoliticians,
-} from "~/app/actions/getPoliticians";
+import { ShortInterestOverlapExplorer } from "@/components/politicians/short-interest-overlap-explorer";
+import { overlapRows } from "@/lib/politics/overlap-rows";
+import { listShortInterestOverlap } from "~/app/actions/getPoliticians";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { pageTitle, eyebrow, lede } from "@/lib/typography";
 
@@ -36,89 +30,12 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", creator: "@shorted___" },
 };
 
-const MEMBER_LOOKUP_CONCURRENCY = 8;
-const MEMBER_LOOKUP_TIMEOUT_MS = 2500;
-
-async function fetchMembersForStock(
-  stockCode: string,
-): Promise<ShortInterestOverlapMember[]> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const resp = await Promise.race([
-      listStockPoliticians(stockCode),
-      new Promise<undefined>((resolve) => {
-        timer = setTimeout(() => resolve(undefined), MEMBER_LOOKUP_TIMEOUT_MS);
-      }),
-    ]);
-    if (!resp?.interests?.length) return [];
-
-    const bySlug = new Map<string, ShortInterestOverlapMember>();
-    for (const item of resp.interests) {
-      const p = item.politician;
-      if (!p?.slug || bySlug.has(p.slug)) continue;
-      bySlug.set(p.slug, {
-        slug: p.slug,
-        displayName: p.displayName,
-        partyAb: p.partyAb ?? "",
-        chamber: p.chamber ?? "",
-        stateCode: p.stateCode ?? "",
-      });
-    }
-    return [...bySlug.values()].sort((a, b) =>
-      a.displayName.localeCompare(b.displayName),
-    );
-  } catch {
-    return [];
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
-async function enrichMembersBatch(
-  stockCodes: readonly string[],
-): Promise<Map<string, ShortInterestOverlapMember[]>> {
-  const results = new Map<string, ShortInterestOverlapMember[]>();
-  let cursor = 0;
-
-  async function worker(): Promise<void> {
-    while (cursor < stockCodes.length) {
-      const code = stockCodes[cursor++];
-      if (!code) continue;
-      const members = await fetchMembersForStock(code);
-      results.set(code, members);
-    }
-  }
-
-  const workers = Array.from(
-    { length: Math.min(MEMBER_LOOKUP_CONCURRENCY, stockCodes.length) },
-    () => worker(),
-  );
-  await Promise.all(workers);
-  return results;
-}
-
 export default async function ShortInterestOverlapPage() {
   const data = await listShortInterestOverlap(2, 60);
   if (!data || data.overlaps.length === 0) await bailOnEmptyRender();
 
   const overlaps = data?.overlaps ?? [];
-  const membersByStock = await enrichMembersBatch(
-    overlaps.map((o) => o.stockCode),
-  );
-
-  const rows: ShortInterestOverlapRow[] = overlaps.map((o) => ({
-    stockCode: o.stockCode,
-    companyName: o.companyName,
-    industry: o.industry ?? "",
-    shortPercent: o.shortPercent,
-    politicianCount: o.politicianCount,
-    partyCounts: (o.partyCounts ?? []).map((pc) => ({
-      partyAb: pc.partyAb ?? "",
-      party: pc.party ?? "",
-      politicianCount: pc.politicianCount ?? 0,
-    })),
-    members: membersByStock.get(o.stockCode) ?? [],
-  }));
+  const rows = await overlapRows(overlaps);
 
   return (
     <>

@@ -19,17 +19,9 @@ import { UNIT_CORRECTION_WEEK } from "~/@/lib/reports/weekly-corrections";
 import { siteConfig } from "~/@/config/site";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { Badge } from "~/@/components/ui/badge";
-import {
-  BreadcrumbListSchema,
-  ItemListStructuredData,
-  DatasetStructuredData,
-} from "~/@/components/seo/enhanced-structured-data";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
 import { MoversTable } from "~/@/components/reports/movers-table";
-import {
-  WeekNavigation,
-  WEEKLY_ARCHIVE_LIMIT,
-} from "~/@/components/reports/week-navigation";
+import { WeekNavigation } from "~/@/components/reports/week-navigation";
 import { CitationFootnotes } from "~/@/components/reports/citation-renderer";
 import { LinkifiedNarrative } from "~/@/components/reports/linkified-narrative";
 import { StatTile } from "~/@/components/reports/stat-tile";
@@ -38,11 +30,9 @@ import { IndustryBreakdown } from "~/@/components/reports/industry-breakdown";
 import {
   getWeeklyReportDataStrict,
   getEnhancedWeeklyReportDataStrict,
-  getStockFinancialHighlightsStrict,
-  getReportsListStrict,
-  type StockFinancialHighlight,
 } from "~/app/actions/reports/getReportData";
-import { JsonLd } from "~/@/components/seo/json-ld";
+import { financialFigures } from "~/@/lib/reports/financial-figures";
+import { WeeklyReportSchema, formatDate, formatWeekTitle, loadWeeklyReport } from "./report";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -55,21 +45,6 @@ export const revalidate = 86400;
 export const dynamicParams = true;
 export function generateStaticParams(): Array<{ slug: string }> {
   return [];
-}
-
-function formatWeekTitle(slug: string): string {
-  const match = slug.match(/^(\d{4})-W(\d{2})$/);
-  if (!match?.[1] || !match[2]) return slug;
-  return `Week ${parseInt(match[2])}, ${match[1]}`;
-}
-
-function formatDate(dateStr: string): string {
-  const date = new Date(dateStr + "T00:00:00");
-  return date.toLocaleDateString("en-AU", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -190,154 +165,30 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function WeeklyReportPage({ params }: PageProps) {
   const { slug: rawSlug } = await params;
 
-  // Backstop for the redirect/404 already performed in generateMetadata.
-  const resolved = resolveWeeklySlugParam(rawSlug);
-  if (!resolved) {
-    notFound();
-  }
-  if (!resolved.canonical) {
-    permanentRedirect(weeklyReportPath(resolved.dbSlug));
-  }
-  const slug = resolved.dbSlug;
-
-  // Strict data accessors distinguish definitive absence from an unavailable
-  // API in both metadata and the body; failures must abort cache generation.
-  // publishedWeekly drives the prev/next pagination below. It's the same
-  // 1h-cached ListReports call the /reports index makes (and it already
-  // filters headline-less partial rows), so the neighbours we link are weeks
-  // that definitely rendered — not blind week arithmetic into gaps. It
-  // A failed archive fetch must not bake navigation into unpublished gaps.
-  const [rawData, enhanced, publishedWeekly] = await Promise.all([
-    getWeeklyReportDataStrict(slug),
-    getEnhancedWeeklyReportDataStrict(slug),
-    getReportsListStrict("weekly", WEEKLY_ARCHIVE_LIMIT),
-  ]);
-  if (!enhanced && rawData.topStocks.length === 0) {
-    notFound();
-  }
-
-  // A published narrative can outrun the successfully fetched snapshot in
-  // the ASIC T+4 lag window; its own top-stock snapshot remains renderable.
-  const data = rawData;
-
-  // financialHighlights depends on topStocks (falls back to the narrative's
-  // own top-shorted list when market data is lagging).
-  const topCodes = (
-    data.topStocks.length > 0
-      ? data.topStocks.slice(0, 20).map((s) => s.code)
-      : (enhanced?.topShorted ?? []).slice(0, 20).map((s) => s.code)
-  );
-  const financialHighlights = topCodes.length > 0
-    ? await getStockFinancialHighlightsStrict(topCodes)
-    : ({} as Record<string, StockFinancialHighlight[]>);
-
-  const weekTitle = formatWeekTitle(slug);
+  const report = await loadWeeklyReport(rawSlug);
+  const {
+    slug,
+    data,
+    enhanced,
+    topCodes,
+    financialHighlights,
+    weekTitle,
+    weeklySlugs,
+    breadcrumbItems,
+    topStock,
+    displayTopStocks,
+    risers,
+    fallers,
+    faqs,
+    citations,
+    marketStats,
+    industryBreakdown,
+  } = report;
   const hasNarrative = !!enhanced?.narrative?.openingHook;
-  const weeklySlugs = publishedWeekly.map((r) => r.slug);
-
-  const breadcrumbItems = [
-    { label: "Reports", href: "/reports" },
-    { label: "Weekly", href: "/reports/weekly" },
-    { label: weekTitle, href: weeklyReportPath(slug) },
-  ];
-
-  const breadcrumbsSchema = [
-    { name: "Home", url: siteConfig.url },
-    { name: "Reports", url: `${siteConfig.url}/reports` },
-    { name: "Weekly Reports", url: `${siteConfig.url}/reports/weekly` },
-    { name: weekTitle, url: `${siteConfig.url}${weeklyReportPath(slug)}` },
-  ];
-
-  const topStock = data.topStocks[0];
-
-  // Use enhanced data if available, otherwise fall back to basic data
-  const displayTopStocks = enhanced?.topShorted ?? data.topStocks.slice(0, 10).map((s, i) => ({
-    rank: i + 1,
-    code: s.code,
-    name: s.name,
-    shortPct: s.shortPercent,
-    wowChange: 0,
-    industry: s.industry,
-  }));
-
-  const risers = enhanced?.risers ?? [];
-  const fallers = enhanced?.fallers ?? [];
-  const faqs = enhanced?.faqs ?? [];
-  const citations = enhanced?.citations ?? [];
-  const marketStats = enhanced?.marketStats;
-  const industryBreakdown = enhanced?.industryBreakdown ?? [];
-
-  // Article schema for SEO (when narrative exists)
-    // Citation markers ([ref-N]/[report-N]) from the grounding pipeline must
-  // not leak into structured data.
-  const cleanSummary = (enhanced?.summary ?? "")
-    .replace(/\[(?:ref|report)-\d+\]/g, "")
-    .replace(/\s+/g, " ")
-    .trim() || undefined;
-
-  const canonicalUrl = `${siteConfig.url}${weeklyReportPath(slug)}`;
-  // NewsArticle (not plain Article): the weekly series competes on freshness
-  // SERPs where the ranking incumbents all carry NewsArticle markup.
-  const articleSchema = hasNarrative ? {
-    "@context": "https://schema.org",
-    "@type": "NewsArticle",
-    headline: enhanced?.headline ?? `The 10 Most Shorted ASX Stocks — ${weekTitle}`,
-    alternativeHeadline: `The 10 Most Shorted ASX Stocks — ${weekTitle}`,
-    description: cleanSummary,
-    // Organization author only — "Shorted AI Research" is not a Person, and
-    // Google's guidance requires author to accurately represent authorship.
-    author: [
-      {
-        "@type": "Organization",
-        name: siteConfig.name,
-        url: siteConfig.url,
-      },
-    ],
-    publisher: {
-      "@type": "Organization",
-      name: siteConfig.name,
-      url: siteConfig.url,
-      logo: { "@type": "ImageObject", url: siteConfig.logo.url, width: siteConfig.logo.width, height: siteConfig.logo.height },
-    },
-    isPartOf: {
-      "@type": "CreativeWorkSeries",
-      name: "The 10 Most Shorted ASX Stocks — Weekly Series",
-      url: `${siteConfig.url}/reports`,
-    },
-    articleSection: "Short Selling",
-    inLanguage: "en-AU",
-    isAccessibleForFree: true,
-    mainEntityOfPage: canonicalUrl,
-    image: [siteConfig.ogImage],
-  } : null;
 
   return (
     <DashboardLayout>
-      {/* Schema Markup */}
-      <BreadcrumbListSchema items={breadcrumbsSchema} />
-      {articleSchema && (
-        <JsonLd data={articleSchema} />
-      )}
-      {/* FAQPage schema removed — only eligible for government/healthcare sites since Aug 2023 */}
-      <ItemListStructuredData
-        name={`Top Shorted ASX Stocks — ${weekTitle}`}
-        description={`The most shorted stocks on the ASX for ${weekTitle}`}
-        items={displayTopStocks.slice(0, 10).map((s) => ({
-          name: `${s.code} — ${s.name}`,
-          url: `${siteConfig.url}/shorts/${s.code}`,
-          description: `${s.shortPct.toFixed(2)}% short interest`,
-        }))}
-      />
-      <DatasetStructuredData
-        datasetInfo={{
-          name: `ASX Short Positions — ${weekTitle}`,
-          description: `ASIC short position data for ASX-listed companies during ${weekTitle}`,
-          url: `${siteConfig.url}${weeklyReportPath(slug)}`,
-          datePublished: null,
-          temporalCoverage: `${data.startDate}/${data.endDate}`,
-        }}
-      />
-
+      <WeeklyReportSchema report={report} />
       <div className="space-y-8">
         <div className="mb-4">
           <Breadcrumbs items={breadcrumbItems} />
@@ -515,16 +366,9 @@ export default async function WeeklyReportPage({ params }: PageProps) {
               Key financial metrics from recent company reports for the most shorted stocks.
             </p>
             <div className="space-y-3">
-              {displayTopStocks.slice(0, 10).filter((s) => financialHighlights[s.code]?.length).map((stock) => {
-                const reports = financialHighlights[stock.code]!;
-                const report = reports[0]!;
-                const keyMetrics = report.metrics.filter((m) =>
-                  ["revenue", "net_profit", "npat", "eps", "ebitda", "dividend"].includes(m.metricType) &&
-                  // Extractions can store empty placeholder metrics ({source_text: ""}) —
-                  // skip anything with no renderable value.
-                  (Boolean(m.attributes.value_millions) || Boolean(m.attributes.value_cents) || Boolean(m.attributes.value) || m.sourceText.trim() !== "")
-                ).slice(0, 4);
-                if (keyMetrics.length === 0) return null;
+              {displayTopStocks.slice(0, 10).map((stock) => {
+                const report = financialFigures(financialHighlights[stock.code]);
+                if (!report) return null;
                 return (
                   <div key={stock.code} className="rounded-lg border border-border/60 bg-card/50 p-4">
                     <div className="flex items-center justify-between mb-2">
@@ -533,25 +377,15 @@ export default async function WeeklyReportPage({ params }: PageProps) {
                         <span className="text-sm text-muted-foreground ml-2">{stock.name}</span>
                       </Link>
                       <span className="text-xs text-muted-foreground">
-                        {report.reportTitle} ({report.reportDate})
+                        {report.title} ({report.date})
                       </span>
                     </div>
                     <div className="flex flex-wrap gap-x-6 gap-y-1">
-                      {keyMetrics.map((m, i) => {
-                        const label = m.metricType.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-                        const attrs = m.attributes;
-                        const val = attrs.value_millions
-                          ? `$${Number(attrs.value_millions).toLocaleString()}M`
-                          : attrs.value_cents
-                            ? `${Number(attrs.value_cents).toFixed(1)}c`
-                            : attrs.value
-                              ? attrs.value
-                              : m.sourceText.slice(0, 60);
-                        const period = attrs.period ?? "";
+                      {report.figures.map(({ label, value, period }, i) => {
                         return (
                           <div key={i} className="text-sm">
                             <span className="text-muted-foreground">{label}:</span>{" "}
-                            <span className="font-medium tabular-nums">{val}</span>
+                            <span className="font-medium tabular-nums">{value}</span>
                             {period && <span className="text-xs text-muted-foreground ml-1">({period})</span>}
                           </div>
                         );

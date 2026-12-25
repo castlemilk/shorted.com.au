@@ -563,16 +563,18 @@ describe("ownership ISR source safety", () => {
 // list must draw the marker on its failed read path.
 describe("ownership shell pages draw the empty marker", () => {
   const SHELL_LIST = path.resolve(OWNERSHIP_DIR, "..", "..", "config", "isr-shell-pages.json");
-  const shellPages = (JSON.parse(read(SHELL_LIST)) as string[]).filter((entry) =>
-    entry.startsWith("/ownership/"),
+  const shellPages = (JSON.parse(read(SHELL_LIST)) as string[]).filter(
+    (entry) => entry === "/ownership" || entry.startsWith("/ownership/"),
   );
 
-  it("lists the ownership shell pages", () => {
+  it("lists the ownership shell pages including the /ownership hub", () => {
     expect(shellPages.length).toBeGreaterThan(0);
+    expect(shellPages).toContain("/ownership");
   });
 
   it.each(shellPages)("%s has a page.tsx that draws data-isr-shell=\"empty\"", (entry) => {
-    const file = path.join(OWNERSHIP_DIR, ...entry.replace(/^\/ownership\/?/, "").split("/"), "page.tsx");
+    const segments = entry === "/ownership" ? [] : entry.replace(/^\/ownership\/?/, "").split("/");
+    const file = path.join(OWNERSHIP_DIR, ...segments, "page.tsx");
     expect(fs.existsSync(file)).toBe(true);
     // Matched in the code, not a comment, and as a rendered element: a marker only mentioned in a
     // comment or in a string would pass a plain substring check.

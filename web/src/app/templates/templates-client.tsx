@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -14,19 +13,12 @@ import {
   X,
 } from "lucide-react";
 import { type DashboardTemplate } from "~/@/lib/dashboard-templates";
-import { type PublishedCommunityDashboard } from "~/@/lib/community-dashboards";
-import { type DashboardVariables } from "~/@/types/dashboard";
-import {
-  decodeShareableDashboard,
-  encodeShareableDashboard,
-  type ImportedDashboardPayload,
-} from "~/@/lib/dashboard-portability";
-import { normalizeDashboardVariables } from "~/@/lib/dashboard-variables";
 import { DashboardVariablesBar } from "~/@/components/dashboard/dashboard-variables-bar";
 import { Button } from "~/@/components/ui/button";
 import { Badge } from "~/@/components/ui/badge";
 import { Skeleton } from "~/@/components/ui/skeleton";
 import { cn } from "~/@/lib/utils";
+import { countClone, useTemplates } from "./use-templates";
 
 const DashboardGrid = dynamic(
   () =>
@@ -53,164 +45,27 @@ export function TemplatesClient({
 }: {
   templates: readonly DashboardTemplate[];
 }) {
-  const [selectedId, setSelectedId] = useState<string>(
-    templates[0]?.id ?? "asx-market-overview",
-  );
-  const selected = useMemo(
-    () => templates.find((t) => t.id === selectedId) ?? templates[0]!,
-    [templates, selectedId],
-  );
-  const [variables, setVariables] = useState<DashboardVariables>(
-    () => selected.defaultVariables ?? { ticker: "", sector: "", period: "3m" },
-  );
-  const [sharedDashboard, setSharedDashboard] =
-    useState<ImportedDashboardPayload | null>(null);
-  const [sharedToken, setSharedToken] = useState<string | null>(null);
-  const [categoryFilter, setCategoryFilter] = useState<string>("All");
-  const [copiedShareLink, setCopiedShareLink] = useState(false);
-  const [communityDesks, setCommunityDesks] = useState<
-    PublishedCommunityDashboard[]
-  >([]);
-  const [upvotedIds, setUpvotedIds] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    if (typeof fetch !== "function") return;
-    let active = true;
-    void fetch("/api/community-dashboards")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { dashboards?: PublishedCommunityDashboard[] } | null) => {
-        if (active && Array.isArray(data?.dashboards)) {
-          setCommunityDesks(data.dashboards);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const handleUpvoteCommunityDesk = async (deskId: string) => {
-    if (upvotedIds[deskId]) return;
-    setUpvotedIds((prev) => ({ ...prev, [deskId]: true }));
-    setCommunityDesks((prev) =>
-      prev.map((d) => (d.id === deskId ? { ...d, upvotes: d.upvotes + 1 } : d)),
-    );
-    try {
-      await fetch(`/api/community-dashboards/${encodeURIComponent(deskId)}/interact`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "upvote" }),
-      });
-    } catch {
-      // Optimistic count stays local if network fails
-    }
-  };
-
-  const handlePreviewCommunityDesk = (desk: PublishedCommunityDashboard) => {
-    setSharedDashboard({
-      name: desk.name,
-      description: desk.description,
-      variables: desk.variables,
-      widgets: desk.widgets,
-    });
-    setSharedToken(desk.shareToken);
-    setVariables(
-      normalizeDashboardVariables(
-        desk.variables ?? { ticker: "", sector: "", period: "3m" },
-      ),
-    );
-  };
-
-  const categories = useMemo(
-    () => ["All", ...Array.from(new Set(templates.map((t) => t.category)))],
-    [templates],
-  );
-  const filteredTemplates = useMemo(
-    () =>
-      categoryFilter === "All"
-        ? templates
-        : templates.filter((t) => t.category === categoryFilter),
-    [templates, categoryFilter],
-  );
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const shareParam = params.get("share");
-    const templateParam = params.get("template");
-    const tickerParam = params.get("ticker");
-    const periodParam = params.get("period");
-
-    if (shareParam) {
-      let active = true;
-      void decodeShareableDashboard(shareParam).then((decoded) => {
-        if (!active || !decoded) return;
-        setSharedDashboard(decoded);
-        setSharedToken(shareParam);
-        setVariables(
-          normalizeDashboardVariables(
-            decoded.variables ?? { ticker: "", sector: "", period: "3m" },
-          ),
-        );
-      });
-      return () => {
-        active = false;
-      };
-    }
-
-    if (templateParam) {
-      const match = templates.find((t) => t.id === templateParam);
-      if (match) {
-        setSelectedId(match.id);
-        setVariables(
-          normalizeDashboardVariables({
-            ...match.defaultVariables,
-            ...(tickerParam ? { ticker: tickerParam } : {}),
-            ...(periodParam ? { period: periodParam } : {}),
-          }),
-        );
-      }
-    }
-  }, [templates]);
-
-  const handleSelectTemplate = (tpl: DashboardTemplate) => {
-    setSharedDashboard(null);
-    setSharedToken(null);
-    setSelectedId(tpl.id);
-    setVariables(tpl.defaultVariables ?? { ticker: "", sector: "", period: "" });
-    if (typeof window !== "undefined" && Boolean(window.location.search)) {
-      window.history.replaceState({}, "", "/templates");
-    }
-  };
-
-  const activeName = sharedDashboard?.name ?? selected.name;
-  const activeDescription =
-    sharedDashboard?.description && sharedDashboard.description.length > 0
-      ? sharedDashboard.description
-      : selected.description;
-  const activeWidgets = sharedDashboard?.widgets ?? selected.widgets;
-  const cloneHref = sharedToken
-    ? `/dashboards?share=${encodeURIComponent(sharedToken)}`
-    : `/dashboards?template=${encodeURIComponent(selected.id)}`;
-
-  const handleCopyDeskShareLink = async () => {
-    if (typeof window === "undefined") return;
-    const token = encodeShareableDashboard({
-      name: activeName,
-      description: activeDescription,
-      variables,
-      widgets: activeWidgets,
-    });
-    if (!token) return;
-    const url = `${window.location.origin}/templates?share=${encodeURIComponent(token)}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopiedShareLink(true);
-      window.setTimeout(() => setCopiedShareLink(false), 2000);
-    } catch {
-      window.history.replaceState({}, "", `/templates?share=${encodeURIComponent(token)}`);
-    }
-  };
+  const {
+    selected,
+    variables,
+    setVariables,
+    sharedDashboard,
+    categoryFilter,
+    setCategoryFilter,
+    copiedShareLink,
+    communityDesks,
+    upvotedIds,
+    handleUpvoteCommunityDesk,
+    handlePreviewCommunityDesk,
+    categories,
+    filteredTemplates,
+    handleSelectTemplate,
+    activeName,
+    activeDescription,
+    activeWidgets,
+    cloneHref,
+    handleCopyDeskShareLink,
+  } = useTemplates(templates);
 
   return (
     <div className="space-y-6">
@@ -445,14 +300,7 @@ export function TemplatesClient({
                       href={`/dashboards?share=${encodeURIComponent(desk.shareToken)}`}
                       prefetch={false}
                       onClick={() => {
-                        void fetch(
-                          `/api/community-dashboards/${encodeURIComponent(desk.id)}/interact`,
-                          {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ action: "clone" }),
-                          },
-                        ).catch(() => undefined);
+                        countClone(desk.id);
                       }}
                       className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
                     >

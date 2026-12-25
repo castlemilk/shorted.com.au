@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker, {
+  buildRevalidateMirrorUrl,
   extractWebEvalContext,
   resetWebOriginRouterState,
   verifyFlaggrTargetCookie,
@@ -528,4 +529,178 @@ test("symmetric /_next/static/* 404 asset fallback prevents broken CSS/JS chunks
   assert.equal(reverseRes.headers.get("x-shorted-web-origin"), "deephost-asset-fallback");
   assert.equal(await reverseRes.text(), "console.log('dh')");
   await ctx.flush();
+});
+
+test("never stores a DeepHost HTML page containing data-isr-shell=\"empty\" in PoP cache", async (t) => {
+  resetWebOriginRouterState();
+  const popStore = new Map();
+  const prevCaches = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      match: async (key) => {
+        const hit = popStore.get(typeof key === "string" ? key : key.url);
+        return hit ? hit.clone() : undefined;
+      },
+      put: async (key, resp) => {
+        popStore.set(typeof key === "string" ? key : key.url, resp.clone());
+      },
+    },
+  };
+  t.after(() => {
+    globalThis.caches = prevCaches;
+  });
+
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.startsWith("https://flaggr.dev/api/sdk/v1/flags")) {
+      return new Response(
+        JSON.stringify({
+          flags: [{ key: "shorted-web-deephost-primary", enabled: true, defaultValue: true, rules: [], overrides: {} }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url === `${DEEPHOST}/ownership`) {
+      return new Response('<html><body><span hidden data-isr-shell="empty"></span>Ownership data is not available yet.</body></html>', {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "s-maxage=21600, stale-while-revalidate",
+          "x-shorted-document": "public-isr-v1",
+          "x-nextjs-cache": "PRERENDER",
+        },
+      });
+    }
+    return new Response("unexpected", { status: 500 });
+  });
+
+  const ctx = makeCtx();
+  const res = await worker.fetch(new Request("https://shorted.com.au/ownership"), baseEnv(), ctx);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("x-shorted-web-origin"), "deephost");
+  await ctx.flush();
+  assert.equal(popStore.has("https://shorted-deephost-edge.internal/ownership"), false);
+});
+
+test("buildRevalidateMirrorUrl strips flush to avoid double Upstash scans while preserving shorts-data broad tag", () => {
+  const ownership = buildRevalidateMirrorUrl(
+    new URL("https://shorted.com.au/api/revalidate?path=/ownership&flush=ownership"),
+    DEEPHOST,
+  );
+  assert.equal(ownership.mirrorUrl, `${DEEPHOST}/api/revalidate?path=%2Fownership`);
+  assert.equal(ownership.hasTagOrPath, true);
+
+  const shorts = buildRevalidateMirrorUrl(
+    new URL("https://shorted.com.au/api/revalidate?flush=shorts"),
+    DEEPHOST,
+  );
+  assert.equal(shorts.mirrorUrl, `${DEEPHOST}/api/revalidate?tag=shorts-data`);
+  assert.equal(shorts.hasTagOrPath, true);
+
+  const flushOnly = buildRevalidateMirrorUrl(
+    new URL("https://shorted.com.au/api/revalidate?flush=ownership"),
+    DEEPHOST,
+  );
+  assert.equal(flushOnly.hasTagOrPath, false);
+});
+
+test("POST /api/revalidate mirrors 2xx invalidations across Vercel and DeepHost, evicts PoP cache, and never mirrors 401", async (t) => {
+  resetWebOriginRouterState();
+  const popStore = new Map([
+    ["https://shorted-deephost-edge.internal/ownership", new Response("<html>stale</html>", { status: 200 })],
+  ]);
+  const prevCaches = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      match: async (key) => popStore.get(typeof key === "string" ? key : key.url)?.clone(),
+      put: async (key, resp) => popStore.set(typeof key === "string" ? key : key.url, resp.clone()),
+      delete: async (key) => popStore.delete(typeof key === "string" ? key : key.url),
+    },
+  };
+  t.after(() => {
+    globalThis.caches = prevCaches;
+  });
+
+  let flagEnabled = false;
+  let primaryStatus = 200;
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.startsWith(FLAGGR_URL)) {
+      return new Response(
+        JSON.stringify({
+          flags: [{ key: "shorted-web-deephost-primary", enabled: flagEnabled, defaultValue: flagEnabled, overrides: [], targeting: [] }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    const headers = new Headers(init?.headers || (typeof input !== "string" ? input.headers : undefined));
+    const method = init?.method || (typeof input !== "string" ? input.method : "GET");
+    calls.push({ url, method, secret: headers.get("x-revalidate-secret") });
+    return new Response(JSON.stringify({ revalidated: primaryStatus === 200 }), {
+      status: primaryStatus,
+      headers: { "content-type": "application/json" },
+    });
+  });
+
+  // 1. Flag OFF (Vercel primary) + 200 OK -> mirrors to DeepHost (without flush=) and evicts PoP cache
+  const ctx1 = makeCtx();
+  const r1 = await worker.fetch(
+    new Request("https://shorted.com.au/api/revalidate?path=/ownership&flush=ownership", {
+      method: "POST",
+      headers: { "x-revalidate-secret": "top-secret" },
+    }),
+    baseEnv(),
+    ctx1,
+  );
+  assert.equal(r1.status, 200);
+  assert.equal(r1.headers.get("x-shorted-web-origin"), "vercel");
+  await ctx1.flush();
+  assert.equal(popStore.has("https://shorted-deephost-edge.internal/ownership"), false);
+  const dhMirror = calls.find((c) => c.url.startsWith(`${DEEPHOST}/api/revalidate`));
+  assert.ok(dhMirror, `expected DeepHost mirror call, got ${JSON.stringify(calls)}`);
+  assert.equal(dhMirror.url, `${DEEPHOST}/api/revalidate?path=%2Fownership`);
+  assert.equal(dhMirror.secret, "top-secret");
+
+  // 2. Flag ON (DeepHost primary) + 200 OK -> mirrors to Vercel hot standby
+  resetWebOriginRouterState();
+  popStore.clear();
+  calls.length = 0;
+  flagEnabled = true;
+  const ctx2 = makeCtx();
+  const r2 = await worker.fetch(
+    new Request("https://shorted.com.au/api/revalidate?path=/shorts/BHP", {
+      method: "POST",
+      headers: { "x-revalidate-secret": "top-secret" },
+    }),
+    baseEnv(),
+    ctx2,
+  );
+  assert.equal(r2.status, 200);
+  assert.equal(r2.headers.get("x-shorted-web-origin"), "deephost");
+  await ctx2.flush();
+  const vcMirror = calls.find((c) => c.url === "https://shorted.com.au/api/revalidate?path=/shorts/BHP");
+  assert.ok(vcMirror, `expected Vercel mirror call, got ${JSON.stringify(calls)}`);
+  assert.equal(vcMirror.secret, "top-secret");
+
+  // 3. 401 Unauthorized on primary -> NEVER mirrors and NEVER evicts PoP cache
+  resetWebOriginRouterState();
+  popStore.clear();
+  calls.length = 0;
+  flagEnabled = false;
+  primaryStatus = 401;
+  popStore.set("https://shorted-deephost-edge.internal/ownership", new Response("<html>keep</html>", { status: 200 }));
+  const ctx3 = makeCtx();
+  const r3 = await worker.fetch(
+    new Request("https://shorted.com.au/api/revalidate?path=/ownership", {
+      method: "POST",
+      headers: { "x-revalidate-secret": "wrong" },
+    }),
+    baseEnv(),
+    ctx3,
+  );
+  assert.equal(r3.status, 401);
+  await ctx3.flush();
+  assert.equal(calls.filter((c) => c.url.startsWith(DEEPHOST)).length, 0);
+  assert.equal(popStore.has("https://shorted-deephost-edge.internal/ownership"), true);
 });

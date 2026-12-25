@@ -27,7 +27,7 @@ func TestParseMemberHint(t *testing.T) {
 		{
 			hint:    "O'Brien, Mr Llew, Member for Wide Bay, QLD",
 			surname: "O'Brien", given: "Llew", honorific: "Mr",
-			personKey: "OBRIEN|LLEW", display: "Llew O'Brien", slugBase: "llew-o-brien",
+			personKey: "OBRIEN|LLEWELLYN", display: "Llew O'Brien", slugBase: "llew-o-brien",
 			nameOfCase: "apostrophe surname",
 		},
 		{
@@ -40,7 +40,7 @@ func TestParseMemberHint(t *testing.T) {
 		{
 			hint:    "Kelly, Hon Dr Mike, Member for Eden-Monaro, NSW¹",
 			surname: "Kelly", given: "Mike", honorific: "Hon Dr",
-			personKey: "KELLY|MIKE", display: "Mike Kelly", slugBase: "mike-kelly",
+			personKey: "KELLY|MICHAEL", display: "Mike Kelly", slugBase: "mike-kelly",
 			nameOfCase: "compound honorific + footnote",
 		},
 		{
@@ -118,8 +118,40 @@ func TestPersonKeyIgnoresSurnamePunctuation(t *testing.T) {
 	if len(keys) != 1 {
 		t.Errorf("punctuation variants produced %d keys, want 1: %v", len(keys), keys)
 	}
-	if !keys["OBRIEN|LLEW"] {
+	if !keys["OBRIEN|LLEWELLYN"] {
 		t.Errorf("unexpected key set %v", keys)
+	}
+}
+
+// Diminutives and APH honorific typos ("Hom" for "Hon") must collapse to the
+// same personKey so register-load does not mint duplicate politician profiles.
+func TestPersonKeyCollapsesGivenNameAliases(t *testing.T) {
+	pairs := [][2]string{
+		{"Bowen, Hon Chris, Member for McMahon, NSW", "Bowen, Hon Christopher, Member for McMahon, NSW"},
+		{"Burke, Hon Tony, Member for Watson, NSW", "Burke, Hon Anthony, Member for Watson, NSW"},
+		{"Chalmers, Hon Jim, Member for Rankin, QLD", "Chalmers, Hon James, Member for Rankin, QLD"},
+		{"Coker, Ms Libby, Member for Corangamite, VIC", "Coker, Ms Elizabeth, Member for Corangamite, VIC"},
+		{"Conroy, Hon Pat, Member for Shortland, NSW", "Conroy, Hon Patrick, Member for Shortland, NSW"},
+		{"Freelander, Dr Mike, Member for Macarthur, NSW", "Freelander, Dr Michael, Member for Macarthur, NSW"},
+		{"Georganas, Mr Steve, Member for Adelaide, SA", "Georganas, Mr Steven, Member for Adelaide, SA"},
+		{"Hawke, Hon Alex, Member for Mitchell, NSW", "Hawke, Hon Alexander, Member for Mitchell, NSW"},
+		{"Husic, Hon Ed, Member for Chifley, NSW", "Husic, The Hon Edham, Member for Chifley, NSW"},
+		{"Mitchell, Mr Rob, Member for McEwen, VIC", "Mitchell, Mr Robert, Member for McEwen, VIC"},
+		{"O'Brien, Mr Llew, Member for Wide Bay, QLD", "O'Brien, Mr Llewellyn, Member for Wide Bay, QLD"},
+		{"Pasin, Mr Tony, Member for Barker, SA", "Pasin, Mr Antony, Member for Barker, SA"},
+		{"Pitt, Hom Keith, Member for Hinkler, QLD", "Pitt, Hon Keith, Member for Hinkler, QLD"},
+		{"Sharkie, Ms Rebeka, Member for Mayo, SA", "Sharkie, Ms Rebekha, Member for Mayo, SA"},
+		{"Tehan, Hon Dan, Member for Wannon, VIC", "Tehan, Hon Daniel, Member for Wannon, VIC"},
+		{"Thistlethwaite, Hon Matt, Member for Kingsford Smith, NSW", "Thistlethwaite, Hon Matthew, Member for Kingsford Smith, NSW"},
+		{"Watts, Hon Tim, Member for Gellibrand, VIC", "Watts, Hon Timothy, Member for Gellibrand, VIC"},
+		{"Wilson, Mr Josh, Member for Fremantle, WA", "Wilson, Mr Joshua, Member for Fremantle, WA"},
+	}
+	for _, pair := range pairs {
+		a := parseMemberHint(pair[0])
+		b := parseMemberHint(pair[1])
+		if a.PersonKey != b.PersonKey {
+			t.Errorf("pair diverged: %q (%q) vs %q (%q)", pair[0], a.PersonKey, pair[1], b.PersonKey)
+		}
 	}
 }
 

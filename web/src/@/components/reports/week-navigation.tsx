@@ -60,7 +60,7 @@ function getNextWeek(year: number, week: number): string {
   return formatSlug(year, week + 1);
 }
 
-function formatWeekLabel(slug: string): string {
+export function formatWeekLabel(slug: string): string {
   const parsed = parseWeekSlug(slug);
   if (!parsed) return slug;
   return `Week ${parsed.week}, ${parsed.year}`;
@@ -93,10 +93,11 @@ function neighboursFromList(
   };
 }
 
-export function WeekNavigation({
-  currentSlug,
-  availableSlugs,
-}: WeekNavigationProps) {
+/** The weeks before and after this one, or null for a slug that names no week. */
+export function weekNeighbours(
+  currentSlug: string,
+  availableSlugs?: string[],
+): { prevSlug: string | null; nextSlug: string | null } | null {
   const parsed = parseWeekSlug(currentSlug);
   if (!parsed) return null;
 
@@ -127,6 +128,15 @@ export function WeekNavigation({
     if (weekOrdinal(nextSlug) > currentOrdinal) nextSlug = null;
   }
 
+  return { prevSlug, nextSlug };
+}
+
+export function WeekNavigation({
+  currentSlug,
+  availableSlugs,
+}: WeekNavigationProps) {
+  const { prevSlug, nextSlug } =
+    weekNeighbours(currentSlug, availableSlugs) ?? {};
   if (!prevSlug && !nextSlug) return null;
 
   return (

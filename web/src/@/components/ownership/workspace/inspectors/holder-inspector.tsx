@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { SideSheet } from "~/@/components/gamma/SideSheet";
 import { Skeleton } from "~/@/components/gamma/Skeleton";
@@ -58,7 +59,7 @@ export function HolderInspector(props: HolderInspectorProps) {
 }
 
 function InspectorReader(props: HolderInspectorProps) {
-  const pathname = usePathname() ?? "";
+  const pathname = usePublicPathname() ?? "";
   const router = useRouter();
   const params = useSearchParams();
   const search = params?.toString() ?? "";
