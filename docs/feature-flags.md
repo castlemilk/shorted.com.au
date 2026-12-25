@@ -31,9 +31,9 @@ The registry says what a flag is. Only Flaggr says whether it is on.
    | A route handler, a server action, or a page that already renders on every request | `await isFlagOnForMember("my-flag")` from `~/@/lib/flags/member`, which finds the member itself |
    | The middleware, or anywhere that already has the visitor | `isFlagOn`, as above |
    | A whole page that is cached for everyone (ISR) | The middleware, as [web-ui-uplift.md](web-ui-uplift.md) does |
-   | A part of a page that is cached for everyone | `useFlag("my-flag")` from `@/hooks/use-flag`, in a client component. Add `inBrowser: true` to the flag first: it lets anyone see the key |
+   | A part of a page that is cached for everyone | `useFlag("my-flag", false)` from `@/hooks/use-flag`, in a client component. The second argument is the flag's fallback, and any other does not compile. Add `inBrowser: true` to the flag first: it lets anyone see the key |
 
-   `useFlag` is `false` until the browser has asked, so a visitor with the flag sees the change
+   `useFlag` answers the fallback until the browser has asked, so a visitor with the flag sees the change
    swap in. Do not use it to keep something secret: both sides are in the page's script.
 3. Test both answers: `jest.mock("~/@/lib/flags/read", () => ({ isFlagOn: jest.fn() }))`.
 4. In Flaggr, create the flag as a boolean with default `false` and not enabled, in `production`.
@@ -52,9 +52,43 @@ middleware instead, before anything renders, and keep the response out of the sh
 | Everyone | A rule with no conditions, value `true`. |
 
 A change reaches every visitor within 30 seconds. If Flaggr stops answering, the last answer holds
-for up to 30 seconds and then every flag reads as its fallback, which for the site is off.
+for up to 30 seconds and then every flag reads as its fallback: off for a change being released, on
+for a feature with a switch (below).
 
 A signed-out visitor has no id, so a share of members never includes one.
+
+## A switch that takes a feature down
+
+Some features are on for everyone and have a flag only so that they can be taken down without a
+release. Their fallback is `true`: with no such flag in Flaggr, or no answer from it, the feature
+stays up.
+
+| Flag | Off, it takes away |
+| --- | --- |
+| `politician-interests` | What politicians declare in the registers of interests: the `/politicians` pages (404) and their menu link, and every answer about it from the API, the public one and MCP included |
+| `stock-verdict` | The bear or bull card under a stock's short interest, and that answer from the API |
+
+Create one so that its Enabled toggle is the switch: a boolean with default `false`, **one rule with
+no conditions and the value `true`**, and enabled, in `production`. Turn Enabled off and the feature
+is gone within 30 seconds; turn it on and it is back. Give it the rule and enable it before any
+release reads it: a flag with default `false` that has no rule, or is not enabled, is an off switch.
+
+- **It is one switch for everyone.** The edge and the pages ask as nobody, because what they answer
+  is shared, so a rule for one email or for a share of members does nothing.
+- **How it works.** The edge worker reads the flag and names what is off in a request header,
+  `X-Shorted-Off`, which it never takes from a caller. The API leaves that out
+  (`services/shorts/internal/switches`), and no stored copy is used or made meanwhile. The API has no
+  Flaggr settings of its own, so a caller that comes past the edge worker is not covered.
+- **What stays a while.** A page already drawn keeps what it shows until it is next drawn, off and on
+  again alike: the politicians on a stock's or a suburb's page, for one. Cloudflare can hold `/politicians/gifts` and
+  `/politicians/compare` for up to six hours. In a browser, the menu link goes when a menu is opened.
+- **For a takedown that must hold whatever Flaggr does**, set `POLITICIAN_INTERESTS_ENABLED=false` on
+  the shorts API as well. Donations have a switch of their own, `AEC_DONATIONS_ENABLED`, and their
+  page stays.
+
+To add one: give it `fallback: true` in the registry, add it with the requests it covers to
+`SWITCH_FLAGS` in `worker.js` and to `switches.go`, and ask `switches.Off` in its handlers before
+their cache.
 
 ## What a rule can say
 

@@ -29,9 +29,11 @@ export { isActivePath };
 interface MainNavProps {
   items?: NavItemWithGroup[];
   modeToggle?: React.ReactNode;
+  /** Called when "More" or the phone menu opens. */
+  onMenuOpen?: () => void;
 }
 
-export const MainNav = ({ items, modeToggle }: MainNavProps) => {
+export const MainNav = ({ items, modeToggle, onMenuOpen }: MainNavProps) => {
   const pathname = usePathname();
   const router = useRouter();
   const { data: session } = useSession();
@@ -55,7 +57,7 @@ export const MainNav = ({ items, modeToggle }: MainNavProps) => {
     // gap-2 below sm: the header must fit hamburger + logo + sign-in +
     // theme toggle inside a 320px viewport
     <div className="flex w-full min-w-0 items-center gap-2 sm:gap-3 lg:gap-5 [@container_site-bar_(max-width:16rem)]:gap-0">
-      <MobileNav items={items} />
+      <MobileNav items={items} onOpen={onMenuOpen} />
       <Link
         href="/"
         prefetch={false}
@@ -81,7 +83,13 @@ export const MainNav = ({ items, modeToggle }: MainNavProps) => {
 
           {/* "More" dropdown for secondary items */}
           {secondaryItems.length > 0 && (
-            <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+            <Popover
+              open={moreOpen}
+              onOpenChange={(open) => {
+                setMoreOpen(open);
+                if (open) onMenuOpen?.();
+              }}
+            >
               <PopoverTrigger asChild>
                 <button
                   className={cn(

@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import type { NextFetchEvent, NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { STOCK_CODE_PATTERN } from "./app/shorts/[stockCode]/stock-page-shared";
+import { isFlagOn } from "./@/lib/flags/read";
 import { visitorFrom } from "./@/lib/flags/visitor";
-import { upliftResponse } from "./@/lib/uplift/middleware";
+import { keepOutOfSharedCaches, upliftResponse } from "./@/lib/uplift/middleware";
 
 // ---------------------------------------------------------------------------
 // Browser rate limiting no longer lives here.
@@ -296,14 +297,31 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
     }
   }
 
+  const defer = event ? (work: Promise<unknown>) => event.waitUntil(work) : undefined;
+
+  // The register of interests has a switch, for a takedown. The API obeys it at once; the pages
+  // are already drawn, so they are taken away here. Asked as nobody: it is off for everyone.
+  if (isRegisterPage(pathname) && !(await isFlagOn("politician-interests", {}, defer))) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/_not-a-page";
+    const response = NextResponse.rewrite(url);
+    keepOutOfSharedCaches(response);
+    return response;
+  }
+
   // Last, so an uplift page keeps every rule above: which look a page is served in
   // (@/lib/uplift). Returns null, and changes nothing, for a visitor without the flag.
   const uplift = await upliftResponse(request, {
     hasSession: hasSessionCookie(request),
     identify: async () => visitorFrom(await readSessionToken(request).catch(() => null)),
-    defer: event ? (work) => event.waitUntil(work) : undefined,
+    defer,
   });
   return uplift ?? NextResponse.next();
+}
+
+/** The politicians' pages, but for donations: those are the electoral commission's, with a switch of their own. */
+function isRegisterPage(pathname: string): boolean {
+  return /^\/politicians(?:\/(?!donations$)|$)/.test(pathname);
 }
 
 function sessionCookieName() {

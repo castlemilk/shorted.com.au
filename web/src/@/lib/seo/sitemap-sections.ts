@@ -1010,11 +1010,11 @@ export async function buildHousingSitemap(): Promise<SitemapEntry[]> {
  * the sitemap must never advertise a page the route marks noindex.
  *
  * THE HUB URLS ARE GATED ON THE REGISTER ACTUALLY BEING ON (§6.3 open item 2).
- * POLITICIAN_INTERESTS_ENABLED is a takedown switch: with it off the rpcs
- * return empty by design, but the routes still render, so a sitemap that
- * advertises them unconditionally hands a crawler empty pages about named
- * individuals during exactly the period someone flipped the switch to stop
- * publishing them. The gate is the DATA, not a second copy of the env var.
+ * The register has a takedown switch (docs/feature-flags.md): with it off the
+ * rpcs return empty by design, so a sitemap that advertises the pages
+ * unconditionally sends a crawler to them during exactly the period someone
+ * flipped the switch to stop publishing them. The gate is the DATA, not a
+ * second reading of the switch.
  *
  * No lastmod anywhere in this section: the register RPCs expose no per-record
  * revision date, and the ASIC data date this section used to borrow was pure

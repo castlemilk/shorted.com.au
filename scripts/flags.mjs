@@ -125,7 +125,7 @@ function list(today = new Date().toISOString().slice(0, 10)) {
     const due = flag.reviewBy && flag.reviewBy <= today ? "  <- due" : "";
     console.log(`${key}  (${flag.kind}, ${flag.surfaces.join(", ")})`);
     console.log(`  ${flag.purpose}`);
-    console.log(`  Added ${flag.added}. Without Flaggr: ${flag.fallback === false ? "off" : flag.fallback}.`);
+    console.log(`  Added ${flag.added}. Without Flaggr: ${{ true: "on", false: "off" }[flag.fallback] ?? flag.fallback}.`);
     if (flag.kind === "release") {
       console.log(`  Look at it again by ${flag.reviewBy}.${due}`);
       console.log(`  To retire: ${flag.retire}`);

@@ -6,9 +6,9 @@ import { useSession } from "next-auth/react";
 import { ModeToggle } from "~/@/components/ui/mode-toggle";
 import { NavSearchInput } from "~/@/components/ui/nav-search-input";
 import { UserAuthNav } from "~/@/components/ui/user-auth-nav";
+import { useFlag } from "~/@/hooks/use-flag";
 import { useFocusClearance } from "~/@/hooks/use-focus-clearance";
 import { isActivePath } from "~/@/lib/active-path";
-import { politicianInterestsEnabled } from "~/@/lib/politician-interests";
 import { UPLIFT_ASSETS } from "./assets";
 import { cx } from "./format";
 import { SiteLink } from "./nav-link";
@@ -193,7 +193,8 @@ export function UpliftHeader() {
 function MenuPanel({ menu, open, pathname }: { menu: Menu; open: boolean; pathname: string }) {
   const [at, setAt] = useState<number | null>(null);
   const item = at === null ? undefined : menu.items[at];
-  const more = politicianInterestsEnabled()
+  // Asked when the panel opens: the link is nowhere else, so no page view costs a request.
+  const more = useFlag("politician-interests", true, { ask: open })
     ? menu.more
     : menu.more.filter(({ href }) => href !== "/politicians");
   return (

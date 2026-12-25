@@ -510,9 +510,10 @@ that trusted its upstream, so:
 2. `mv_register_public_holdings` — only identity-resolved people, only cleanly
    extracted documents
 3. the store queries re-assert `stock_code IS NOT NULL` rather than trusting (2)
-4. `POLITICIAN_INTERESTS_ENABLED` — a kill switch, default ON, returning an
+4. the Flaggr flag `politician-interests` — a kill switch, default ON, returning an
    **empty response rather than an error** so a surface degrades instead of
-   breaking
+   breaking. `POLITICIAN_INTERESTS_ENABLED=false` on the API does the same without
+   Flaggr. See "A switch that takes a feature down" in `docs/feature-flags.md`
 
 ### Editorial constraints held in the API itself
 
@@ -606,8 +607,9 @@ writes that table**, and `mv_register_public_holdings` does not join
 `industry_intelligence_sources`. So the `FALSE` on the registry row is inert for
 every politician read path. It is kept for catalogue completeness, not as a gate.
 
-The only runtime control is `POLITICIAN_INTERESTS_ENABLED` (`politicians.go`),
-which defaults **ON** and is a *takedown kill switch*, not a dark-launch flag.
+The only runtime control is `registerEnabled()` (`politicians.go`): the Flaggr flag
+`politician-interests`, or `POLITICIAN_INTERESTS_ENABLED` on the API. It
+defaults **ON** and is a *takedown kill switch*, not a dark-launch flag.
 That default is deliberate and matches the standing preference against opt-in
 dark flags — but it means **merging this branch publishes the feature**.
 
@@ -618,12 +620,11 @@ Therefore the gate is enforced by a human at merge time:
    rules 1-8 is signed off and the outcome recorded (who / when / commit),
 3. only then does the branch merge.
 
-If a genuine runtime dark period is ever needed, `POLITICIAN_INTERESTS_ENABLED=false`
-alone is **not sufficient**: the rpcs return HTTP 200 `{}`, so the routes still
-render empty, the nav entry still shows, and `sitemap.ts` still advertises
-`/politicians`, `/politicians/short-interest` and `/politicians/changes` — which
-would get empty pages indexed. Gate the nav item and those three sitemap entries
-on the same value if you take that path.
+If a genuine runtime dark period is ever needed, use the flag.
+`POLITICIAN_INTERESTS_ENABLED=false` alone is **not sufficient**: the rpcs return
+HTTP 200 `{}`, so the routes still render empty and the nav entry still shows. The
+flag also answers 404 for the pages and hides the link; the sitemap leaves them out
+either way, because it goes by the data.
 
 ### 2.9 Item 3 merges multi-property rows — purpose suppressed on read
 
@@ -961,9 +962,8 @@ Outcome:
    `UPDATE` followed by `register-load` + `register-resolve`.
 2. ~~**The sitemap and nav are not gated by the kill switch.**~~ **CLOSED
    2026-07-31.** `sitemap.ts` now emits the three hub URLs only when the register
-   actually returns politicians, and the nav entry is filtered on
-   `NEXT_PUBLIC_POLITICIAN_INTERESTS_ENABLED` (default ON, matching
-   `registerEnabled()` exactly). The sitemap gate is deliberately on the DATA,
+   actually returns politicians, and the nav entry is filtered on the Flaggr flag
+   `politician-interests` (since 2026-12-25; a build setting before). The sitemap gate is deliberately on the DATA,
    not a second copy of the env var: one switch with two places to flip is a
    switch that gets half-flipped. An API **outage** keeps the hubs — a failed
    call is not evidence of a takedown, and the sitemap must not shrink because

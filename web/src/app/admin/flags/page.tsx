@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 export const dynamic = "force-dynamic";
 
 const WHY: Record<FlagAnswer["reason"], string> = {
-  missing: "Flaggr has no such flag in this service and environment",
+  missing: "Flaggr has no such flag in this service and environment, so it answers its fallback",
   disabled: "The flag is switched off, so it answers its default",
   override: "An override names you",
   targeting: "A rule matches you",
@@ -18,8 +18,8 @@ const WHY: Record<FlagAnswer["reason"], string> = {
 
 const FLAGGR: Record<FlagReport["flaggr"], string> = {
   answered: "Flaggr answered",
-  "no answer": "Flaggr did not answer, so every flag of the site is off",
-  "not set up": "FLAGGR_API_KEY or FLAGGR_SERVICE_ID is not set on this server, so every flag of the site is off",
+  "no answer": "Flaggr did not answer, so every flag of the site is at its fallback",
+  "not set up": "FLAGGR_API_KEY or FLAGGR_SERVICE_ID is not set on this server, so every flag of the site is at its fallback",
 };
 
 const WHERE = {

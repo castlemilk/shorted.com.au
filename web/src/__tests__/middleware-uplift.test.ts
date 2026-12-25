@@ -18,7 +18,9 @@ import { config, middleware } from "../middleware";
 jest.mock("next-auth/jwt", () => ({ getToken: jest.fn() }));
 jest.mock("~/@/lib/flags/read", () => ({ isFlagOn: jest.fn() }));
 
-const readFlag = jest.mocked(isFlagOn);
+/** The uplift flag, and the switch that takes the register's pages down. */
+const readFlag = jest.fn();
+let registerOn = true;
 const token = jest.mocked(getToken);
 const SESSION = "__Secure-next-auth.session-token=abc";
 const visit = (path: string, cookie?: string) => {
@@ -43,6 +45,10 @@ beforeEach(() => {
   jest.clearAllMocks();
   process.env.NODE_ENV = "production";
   readFlag.mockResolvedValue(false);
+  registerOn = true;
+  jest.mocked(isFlagOn).mockImplementation(async (key, visitor, defer) =>
+    key === "politician-interests" ? registerOn : ((await readFlag(key, visitor, defer)) as boolean),
+  );
 });
 
 describe("with the flag off", () => {
@@ -189,6 +195,35 @@ describe("without the flag, nothing a visitor sends shows the uplift", () => {
     readFlag.mockResolvedValue(true);
     const response = await visit("/?ui=classic", "shorted_ui=classic");
     expect(response.headers.get("x-middleware-rewrite")).toContain("https://shorted.com.au/uplift");
+  });
+});
+
+describe("with the register of interests switched off", () => {
+  beforeEach(() => {
+    registerOn = false;
+  });
+  const PAGES = ADDRESSES.filter((path) => path.startsWith("/politicians") && path !== "/politicians/donations");
+
+  it.each(PAGES)("%s does not exist, in either look, and no shared cache keeps that", async (path) => {
+    for (const uplift of [false, true]) {
+      readFlag.mockResolvedValue(uplift);
+      const response = await visit(path);
+      expect(response.headers.get("x-middleware-rewrite")).toMatch(/\/_not-a-page\/?(\?|$)/);
+      expect(response.headers.get("cloudflare-cdn-cache-control")).toBe("no-store");
+    }
+  });
+
+  it("asks as nobody, since it is off for everyone", async () => {
+    token.mockResolvedValue({ id: "u1", sub: "s1", email: "a@example.com" });
+    await visit("/politicians", SESSION);
+    expect(isFlagOn).toHaveBeenCalledWith("politician-interests", {}, undefined);
+  });
+
+  it("leaves every other page alone, the donations one too", async () => {
+    expect(PAGES).toHaveLength(6);
+    for (const path of ["/", "/politicians/donations", "/shorts/BHP"]) {
+      expect(headersOf(await visit(path))).toEqual({ "x-middleware-next": "1" });
+    }
   });
 });
 

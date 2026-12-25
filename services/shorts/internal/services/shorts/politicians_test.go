@@ -159,17 +159,17 @@ func TestKillSwitchReturnsEmptyNotError(t *testing.T) {
 
 func TestKillSwitchDefaultsOn(t *testing.T) {
 	t.Setenv("POLITICIAN_INTERESTS_ENABLED", "")
-	if !registerEnabled() {
+	if !registerEnabled(t.Context()) {
 		t.Error("the surface must be enabled by default; the env var is a kill switch, not an opt-in")
 	}
 	for _, off := range []string{"false", "0", "off", "no", "FALSE"} {
 		t.Setenv("POLITICIAN_INTERESTS_ENABLED", off)
-		if registerEnabled() {
+		if registerEnabled(t.Context()) {
 			t.Errorf("%q did not disable the surface", off)
 		}
 	}
 	t.Setenv("POLITICIAN_INTERESTS_ENABLED", "nonsense")
-	if !registerEnabled() {
+	if !registerEnabled(t.Context()) {
 		t.Error("an unparseable value must leave the surface enabled")
 	}
 }

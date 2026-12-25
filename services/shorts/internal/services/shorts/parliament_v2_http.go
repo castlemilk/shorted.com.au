@@ -307,7 +307,16 @@ func (s *ShortsServer) politicianGiftsHandlerWithStore(store ParliamentV2Store) 
 			filter.Offset = n
 		}
 
-		resp, err := store.ListPoliticianGifts(r.Context(), filter)
+		// These are register entries, so the register's switch takes them down too. Empty and
+		// not an error, like the RPCs, and never stored: it must not outlast the switch.
+		cacheControl := parliamentV2CacheControl
+		var resp *shortsstore.PoliticianGiftsResponse
+		var err error
+		if registerEnabled(r.Context()) {
+			resp, err = store.ListPoliticianGifts(r.Context(), filter)
+		} else {
+			cacheControl = "no-store"
+		}
 		if err != nil {
 			w.Header().Set("Cache-Control", "no-store")
 			http.Error(w, "failed to load politician gifts", http.StatusInternalServerError)
@@ -324,7 +333,7 @@ func (s *ShortsServer) politicianGiftsHandlerWithStore(store ParliamentV2Store) 
 		}
 
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", parliamentV2CacheControl)
+		w.Header().Set("Cache-Control", cacheControl)
 		w.WriteHeader(http.StatusOK)
 		if r.Method == http.MethodHead {
 			return
