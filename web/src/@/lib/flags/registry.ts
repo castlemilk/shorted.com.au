@@ -26,9 +26,8 @@ interface FlagBase {
   /** The day it came into the code. */
   added: `${number}-${number}-${number}`;
   /**
-   * What it answers when Flaggr cannot be reached or has no such flag: today's behaviour.
-   * That is `false` for a change being released, and `true` for a feature with a switch to take
-   * it down. In words where the place that reads it decides.
+   * What it answers when Flaggr cannot be reached: the safe side. In words where the place
+   * that reads it decides.
    */
   fallback: boolean | string;
   /** A component in the browser may ask for it (`useFlag`), so anyone can see its key. */
@@ -83,7 +82,7 @@ export const FLAGS = {
     surfaces: ["edge", "web"],
     purpose: "Shows what politicians declare in the registers of interests, on the site and in the API.",
     added: "2026-12-25",
-    fallback: true,
+    fallback: false,
     inBrowser: true,
   },
   "stock-verdict": {
@@ -91,7 +90,7 @@ export const FLAGS = {
     surfaces: ["edge"],
     purpose: "Answers the stock verdict, the bear or bull card under a stock's short interest.",
     added: "2026-12-25",
-    fallback: true,
+    fallback: false,
   },
   "chat-model": {
     kind: "operational",
@@ -124,11 +123,6 @@ export const FLAGS = {
 } as const satisfies Record<string, FlagDefinition>;
 
 export type FlagKey = keyof typeof FLAGS;
-
-/** What a flag answers with no word from Flaggr. `false` for one that its own service decides. */
-export function fallbackOf(key: string): boolean {
-  return (FLAGS as Record<string, FlagDefinition>)[key]?.fallback === true;
-}
 
 /** The flags a component in the browser may ask for. */
 export type BrowserFlagKey = {

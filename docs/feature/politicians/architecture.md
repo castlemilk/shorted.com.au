@@ -510,7 +510,7 @@ that trusted its upstream, so:
 2. `mv_register_public_holdings` — only identity-resolved people, only cleanly
    extracted documents
 3. the store queries re-assert `stock_code IS NOT NULL` rather than trusting (2)
-4. the Flaggr flag `politician-interests` — a kill switch, default ON, returning an
+4. the Flaggr flag `politician-interests` — a kill switch, on only while Flaggr says so, returning an
    **empty response rather than an error** so a surface degrades instead of
    breaking. `POLITICIAN_INTERESTS_ENABLED=false` on the API does the same without
    Flaggr. See "A switch that takes a feature down" in `docs/feature-flags.md`
@@ -608,8 +608,9 @@ writes that table**, and `mv_register_public_holdings` does not join
 every politician read path. It is kept for catalogue completeness, not as a gate.
 
 The only runtime control is `registerEnabled()` (`politicians.go`): the Flaggr flag
-`politician-interests`, or `POLITICIAN_INTERESTS_ENABLED` on the API. It
-defaults **ON** and is a *takedown kill switch*, not a dark-launch flag.
+`politician-interests`, or `POLITICIAN_INTERESTS_ENABLED` on the API. The flag
+is off when Flaggr is down; the setting defaults **ON**. Both are a *takedown kill
+switch*, not a dark launch.
 That default is deliberate and matches the standing preference against opt-in
 dark flags — but it means **merging this branch publishes the feature**.
 

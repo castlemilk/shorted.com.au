@@ -2,8 +2,8 @@
 //
 // The service does not ask Flaggr itself: neither place it runs has Flaggr's key. The edge
 // worker in front of it does (services/edge-worker/worker.js), and names in one request header
-// what is off. No header means everything is on, so a caller that comes past the worker, a
-// local run, or a worker that cannot reach Flaggr all get today's answers.
+// what is off, which is also what it names when it cannot reach Flaggr. No header means
+// everything is on: that is a local run, or a caller that comes past the worker.
 //
 // The header can only hide something from the request that carries it, so it needs no proof of
 // who sent it. The worker removes it from callers all the same: an answer it stores is shared.

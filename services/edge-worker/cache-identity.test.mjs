@@ -63,18 +63,26 @@ async function withEdge(originReply, fn) {
 
   globalThis.caches = {
     default: {
+      // A string key is the Worker's copy of the flags, not an answer to a caller.
       async match(request) {
+        if (typeof request === "string") return undefined;
         state.cacheReads.push(request.url);
         const hit = state.cacheStore.get(request.url);
         return hit ? hit.clone() : undefined;
       },
       async put(request, response) {
+        if (typeof request === "string") return;
         state.cacheWrites.push(request.url);
         state.cacheStore.set(request.url, response.clone());
       },
     },
   };
   globalThis.fetch = async (url, init) => {
+    // The features with a switch are on (switches.test.mjs has the rest).
+    if (String(url).startsWith("https://flaggr.dev/")) {
+      const on = { enabled: true, defaultValue: true };
+      return Response.json({ flags: [{ key: "politician-interests", ...on }, { key: "stock-verdict", ...on }] });
+    }
     const call = {
       url: String(url),
       method: init?.method,
@@ -88,6 +96,8 @@ async function withEdge(originReply, fn) {
     SHORTS_API_ORIGIN: ORIGIN,
     MARKET_DATA_ORIGIN: "https://market-origin.test",
     EDGE_ANALYTICS_SAMPLE_RATE: "0",
+    FLAGGR_API_KEY: "k",
+    FLAGGR_SERVICE_ID: "s",
     EDGE_KV: {
       async get(key) {
         state.kvReads.push(key);

@@ -127,8 +127,8 @@ function ContributionBar({ contribution }: { contribution: number }) {
 }
 
 /**
- * On for everyone. The Flaggr flag `stock-verdict` takes it down: the API then answers NotFound,
- * and the card draws nothing, as for a stock without a verdict.
+ * Shown while the Flaggr flag `stock-verdict` is on. Off, or with Flaggr down, the API answers
+ * NotFound and the card draws nothing, as for a stock without a verdict.
  */
 export function StockVerdict({ stockCode }: StockVerdictProps) {
   const { data, isLoading, isError } = useQuery({

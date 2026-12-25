@@ -1,5 +1,5 @@
-// The features a Flaggr flag takes down without a release: on, off, missing, and with Flaggr
-// out of reach. Off, the API is told and no stored copy is used; otherwise nothing changes.
+// The features a Flaggr flag takes down without a release. On, nothing changes. Off, missing, or
+// with Flaggr out of reach, the API is told and no stored copy is used or made.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
@@ -47,7 +47,7 @@ async function withWorld(run) {
       flaggr,
       origin,
       later: (ms) => (clock += ms),
-      ask: async (path, headers = {}) => {
+      ask: async (path, headers = {}, env = ENV) => {
         const get = path.startsWith("/api/");
         const response = await worker.fetch(
           new Request(API + path, {
@@ -55,7 +55,7 @@ async function withWorld(run) {
             headers: { "content-type": "application/json", "connect-protocol-version": "1", ...headers },
             body: get ? undefined : "{}",
           }),
-          ENV,
+          env,
           { waitUntil() {} },
         );
         return { cache: response.headers.get("X-Shorted-Cache"), ...(await response.json()) };
@@ -70,28 +70,59 @@ async function withWorld(run) {
   }
 }
 
-const on = {
-  "is on": () => SWITCHES.map((key) => flag(key, true)),
-  "is not in Flaggr": () => [],
-  "cannot be asked about": () => { throw new Error("Flaggr is out of reach"); },
-};
-for (const [name, answer] of Object.entries(on)) {
-  test(`a feature whose flag ${name} is served as before, from the copy the edge holds`, () =>
+const on = () => SWITCHES.map((key) => flag(key, true));
+const down = () => { throw new Error("Flaggr is out of reach"); };
+
+test("a feature whose flag is on is served as before, from the copy the edge holds", () =>
+  withWorld(async ({ flaggr, origin, ask }) => {
+    flaggr.answer = on;
+    for (const path of [REGISTER, VERDICT]) {
+      const first = await ask(path);
+      assert.deepEqual([first.cache, (await ask(path)).cache, (await ask(path)).answer], ["MISS", "HOT", first.answer]);
+    }
+    await ask("/mcp");
+    assert.deepEqual(origin.map(({ off }) => off), [null, null, null]);
+    assert.equal(flaggr.asked, 1, "one read of Flaggr does for them all");
+  }));
+
+for (const [name, answer, env] of [
+  ["is not in Flaggr", () => [], ENV],
+  ["cannot be asked about", down, ENV],
+  ["cannot be asked about, for want of settings", on, { ...ENV, FLAGGR_API_KEY: "" }],
+]) {
+  test(`a feature whose flag ${name} is off`, () =>
     withWorld(async ({ flaggr, origin, ask }) => {
       flaggr.answer = answer;
-      for (const path of [REGISTER, VERDICT]) {
-        const first = await ask(path);
-        assert.deepEqual([first.cache, (await ask(path)).cache, (await ask(path)).answer], ["MISS", "HOT", first.answer]);
-      }
-      await ask("/mcp");
-      assert.deepEqual(origin.map(({ off }) => off), [null, null, null]);
-      assert.equal(flaggr.asked, 1, "one read of Flaggr, or one failed one, does for them all");
+      for (const path of [REGISTER, VERDICT, "/mcp"]) await ask(path, {}, env);
+      assert.deepEqual(origin.map(({ off }) => off), ["politician-interests", "stock-verdict", "politician-interests,stock-verdict"]);
     }));
 }
 
+test("when Flaggr goes down the last answer stands for 30 seconds, then both are off, and they come back with it", () =>
+  withWorld(async ({ flaggr, origin, ask, later }) => {
+    flaggr.answer = on;
+    const stored = await ask(REGISTER);
+    flaggr.answer = down;
+    later(29_000);
+    assert.equal((await ask(REGISTER)).cache, "HOT");
+    later(1_000);
+    assert.equal((await ask(REGISTER)).cache, "BYPASS");
+    assert.equal(origin.at(-1).off, "politician-interests");
+    flaggr.answer = on;
+    later(15_000);
+    assert.equal((await ask(REGISTER)).answer, stored.answer, "nothing empty was stored meanwhile");
+  }));
+
+test("one failed read does not take a feature away", () =>
+  withWorld(async ({ flaggr, origin, ask }) => {
+    flaggr.answer = () => (flaggr.asked === 1 ? down() : on());
+    await ask(REGISTER);
+    assert.equal(origin.at(-1).off, null);
+  }));
+
 test("a flag that is switched off reaches the API past every stored copy, and on again uses them", () =>
   withWorld(async ({ flaggr, origin, ask, later }) => {
-    flaggr.answer = on["is on"];
+    flaggr.answer = on;
     const stored = await ask(REGISTER);
     await ask(VERDICT);
 
@@ -101,7 +132,7 @@ test("a flag that is switched off reaches the API past every stored copy, and on
     assert.deepEqual(origin.slice(-2).map(({ off }) => off), ["politician-interests", "politician-interests"]);
     assert.equal((await ask(VERDICT)).cache, "HOT", "the other feature is left alone");
 
-    flaggr.answer = on["is on"];
+    flaggr.answer = on;
     later(30_000);
     assert.equal((await ask(REGISTER)).answer, stored.answer);
   }));
@@ -118,7 +149,8 @@ test("MCP is told of every switch, and other reads of none", () =>
   }));
 
 test("a caller cannot switch anything off", () =>
-  withWorld(async ({ origin, ask }) => {
+  withWorld(async ({ flaggr, origin, ask }) => {
+    flaggr.answer = on;
     await ask(REGISTER, { [SWITCHED_OFF_HEADER]: "politician-interests" });
     await ask("/mcp", { [SWITCHED_OFF_HEADER]: "politician-interests" });
     assert.deepEqual(origin.map(({ off }) => off), [null, null]);
@@ -126,19 +158,19 @@ test("a caller cannot switch anything off", () =>
 
 test("while Flaggr is out of reach nobody waits on it twice, and it is asked again later", () =>
   withWorld(async ({ flaggr, origin, ask, later }) => {
-    flaggr.answer = on["cannot be asked about"];
+    flaggr.answer = down;
     await ask("/mcp");
     await ask("/mcp");
-    assert.equal(flaggr.asked, 1);
-    flaggr.answer = () => [flag("politician-interests", false)];
+    assert.equal(flaggr.asked, 2, "asked twice for the first request, and not for the second");
+    flaggr.answer = on;
     later(15_000);
     await ask("/mcp");
-    assert.equal(origin.at(-1).off, "politician-interests");
+    assert.equal(origin.at(-1).off, null);
   }));
 
 test("the switches are the registry's, and the paths are the handlers in Go that obey them", () => {
   const source = readFileSync(new URL("worker.js", import.meta.url), "utf8");
-  for (const key of SWITCHES) assert.equal(FLAGS[key].fallback, true, key);
+  for (const key of SWITCHES) assert.equal(FLAGS[key].fallback, false, key);
 
   const listed = /politician-gifts\$\|[^(]*\(\?:([\w|]+)\)/.exec(source)[1].split("|");
   const service = new URL("../shorts/internal/services/shorts/", import.meta.url);

@@ -8,8 +8,8 @@ jest.mock("next-auth/react", () => ({ useSession: jest.fn() }));
 
 const session = (status: string, id?: string) =>
   (useSession as jest.Mock).mockReturnValue({ status, data: id ? { user: { id } } : null });
-// Any key and any fallback: the types only let through what the registry has.
-const useAnyFlag = useFlag as (key: string, fallback: boolean, options?: { ask?: boolean }) => boolean;
+// The types only let through what the registry has.
+const useAnyFlag = useFlag as (key: string, options?: { until?: boolean; ask?: boolean }) => boolean;
 
 describe("useFlag", () => {
   const originalFetch = global.fetch;
@@ -30,14 +30,14 @@ describe("useFlag", () => {
   });
 
   it("is off until the answer comes, then what the server said, in one request", async () => {
-    const { result } = renderHook(() => [useAnyFlag("one", false), useAnyFlag("two", false)], { wrapper });
+    const { result } = renderHook(() => [useAnyFlag("one"), useAnyFlag("two")], { wrapper });
     expect(result.current).toEqual([false, false]);
     await waitFor(() => expect(result.current).toEqual([true, false]));
     expect(fetchMock.mock.calls).toEqual([["/api/flags"]]);
   });
 
   it("does not carry one member's answer to the next", async () => {
-    const { result, rerender } = renderHook(() => useAnyFlag("one", false), { wrapper });
+    const { result, rerender } = renderHook(() => useAnyFlag("one"), { wrapper });
     await waitFor(() => expect(result.current).toBe(true));
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ on: [] }) });
     session("unauthenticated");
@@ -49,7 +49,7 @@ describe("useFlag", () => {
 
   it("waits for the session, and stays off when the request fails", async () => {
     session("loading");
-    const { result, rerender } = renderHook(() => useAnyFlag("one", false), { wrapper });
+    const { result, rerender } = renderHook(() => useAnyFlag("one"), { wrapper });
     expect(fetchMock).not.toHaveBeenCalled();
     fetchMock.mockResolvedValue({ ok: false, status: 503 });
     session("unauthenticated");
@@ -59,9 +59,9 @@ describe("useFlag", () => {
     expect(result.current).toBe(false);
   });
 
-  it("asks nothing until told to, and a feature with a switch is there until it is said to be off", async () => {
+  it("asks nothing until told to, and draws what it is told to until the answer comes", async () => {
     const { result, rerender } = renderHook(
-      ({ ask }) => [useAnyFlag("one", true, { ask }), useAnyFlag("two", true, { ask })],
+      ({ ask }) => [useAnyFlag("one", { until: true, ask }), useAnyFlag("two", { until: true, ask })],
       { wrapper, initialProps: { ask: false } },
     );
     expect(result.current).toEqual([true, true]);
@@ -70,9 +70,9 @@ describe("useFlag", () => {
     await waitFor(() => expect(result.current).toEqual([true, false]));
   });
 
-  it("leaves a feature with a switch in place when the request fails", async () => {
+  it("keeps drawing that when the request fails", async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 503 });
-    const { result } = renderHook(() => useAnyFlag("one", true), { wrapper });
+    const { result } = renderHook(() => useAnyFlag("one", { until: true }), { wrapper });
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(result.current).toBe(true);

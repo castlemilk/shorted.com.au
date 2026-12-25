@@ -194,7 +194,7 @@ function MenuPanel({ menu, open, pathname }: { menu: Menu; open: boolean; pathna
   const [at, setAt] = useState<number | null>(null);
   const item = at === null ? undefined : menu.items[at];
   // Asked when the panel opens: the link is nowhere else, so no page view costs a request.
-  const more = useFlag("politician-interests", true, { ask: open })
+  const more = useFlag("politician-interests", { until: true, ask: open })
     ? menu.more
     : menu.more.filter(({ href }) => href !== "/politicians");
   return (

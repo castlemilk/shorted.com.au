@@ -152,6 +152,30 @@ describe("isFlagOn", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  describe("a slow Flaggr", () => {
+    beforeEach(() => jest.useFakeTimers({ doNotFake: ["Date"] }));
+    afterEach(() => jest.useRealTimers());
+    const answerIn = (ms: number) =>
+      fetchMock.mockReturnValue(new Promise((done) => setTimeout(() => done(answer([everyone])), ms)));
+
+    it("holds a visitor for half a second, and its answer serves the next one", async () => {
+      answerIn(900);
+      const first = isFlagOn(KEY, {});
+      await jest.advanceTimersByTimeAsync(500);
+      expect(await first).toBe(false);
+      await jest.advanceTimersByTimeAsync(400);
+      expect(await isFlagOn(KEY, {})).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("gets longer from a flag whose off side is a loss", async () => {
+      answerIn(900);
+      const patient = isFlagOn(KEY, {}, undefined, 2_000);
+      await jest.advanceTimersByTimeAsync(900);
+      expect(await patient).toBe(true);
+    });
+  });
+
   it("never writes the key to a log", async () => {
     fetchMock.mockRejectedValue(new Error("offline"));
     await isFlagOn(KEY, {});

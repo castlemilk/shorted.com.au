@@ -1,10 +1,8 @@
 package shorts
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -96,31 +94,24 @@ func TestSwitchesAreIndependent(t *testing.T) {
 }
 
 func TestGiftsAreRegisterEntriesToo(t *testing.T) {
-	fake := &fakeParliamentV2Store{gifts: &shortsstore.PoliticianGiftsResponse{
-		Total: 1, Entries: []shortsstore.PoliticianGiftEntry{{}},
-	}}
+	fake := &fakeParliamentV2Store{gifts: &shortsstore.PoliticianGiftsResponse{Total: 1}}
 	srv := &ShortsServer{store: NewStoreAdapter(fake), logger: NewLoggerAdapter()}
 	mux := http.NewServeMux()
 	srv.RegisterParliamentV2Routes(mux)
 
-	gifts := func(off string) (shortsstore.PoliticianGiftsResponse, string) {
+	for off, want := range map[string]struct {
+		status       int
+		cacheControl string
+	}{
+		"":                     {http.StatusOK, parliamentV2CacheControl},
+		"stock-verdict":        {http.StatusOK, parliamentV2CacheControl},
+		"politician-interests": {http.StatusNotFound, "no-store"},
+	} {
 		req := httptest.NewRequest(http.MethodGet, PoliticianGiftsPath, nil)
 		req.Header.Set(switches.Header, off)
 		rec := httptest.NewRecorder()
 		rootHandler(mux).ServeHTTP(rec, req)
-		require.Equal(t, http.StatusOK, rec.Code)
-		body, err := io.ReadAll(rec.Body)
-		require.NoError(t, err)
-		var got shortsstore.PoliticianGiftsResponse
-		require.NoError(t, json.NewDecoder(bytes.NewReader(body)).Decode(&got))
-		return got, rec.Header().Get("Cache-Control")
+		assert.Equal(t, want.status, rec.Code, off)
+		assert.Equal(t, want.cacheControl, rec.Header().Get("Cache-Control"), off)
 	}
-
-	on, cacheControl := gifts("")
-	assert.Len(t, on.Entries, 1)
-	assert.Equal(t, parliamentV2CacheControl, cacheControl)
-
-	off, cacheControl := gifts("politician-interests")
-	assert.Empty(t, off.Entries)
-	assert.Equal(t, "no-store", cacheControl)
 }

@@ -15,8 +15,10 @@ const FRESH_MS = 15_000;
  * AGENTS.md caps it at 30 s, so that turning the flag off reaches every visitor that soon.
  */
 const MAX_STALE_MS = 30_000;
-/** The most a request can wait on Flaggr, on the first read of a new instance. */
-const TIMEOUT_MS = 500;
+/** The most a request waits on Flaggr, on the first read of a new instance, unless it says more. */
+const WAIT_MS = 500;
+/** A slower answer than that is still read, for the requests that follow. */
+const TIMEOUT_MS = 2_000;
 /** After a failed read nobody waits again for this long. */
 const RETRY_AFTER_MS = 15_000;
 /** A read that has not settled by now never will: the next request may start another. */
@@ -117,12 +119,20 @@ export function flaggrIsConfigured(): boolean {
   return flaggrConfig() !== null;
 }
 
+/** Settles with the work, or after `ms` if that comes first. */
+async function atMost(ms: number, work: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([work, new Promise((done) => (timer = setTimeout(done, ms)))]);
+  clearTimeout(timer);
+}
+
 /**
  * The flags by key, or null when there is no answer to trust. `defer` keeps a background
  * refresh alive after the response (the middleware passes `event.waitUntil`).
  */
 export async function flagSnapshot(
   defer?: (work: Promise<unknown>) => void,
+  waitMs = WAIT_MS,
 ): Promise<ReadonlyMap<string, FlaggrFlag> | null> {
   const config = flaggrConfig();
   if (!config) {
@@ -142,8 +152,8 @@ export async function flagSnapshot(
         if (refreshing === started) refreshing = null;
       });
     }
-    if (age < MAX_STALE_MS) defer?.(refreshing.read);
-    else await refreshing.read;
+    defer?.(refreshing.read);
+    if (age >= MAX_STALE_MS) await atMost(waitMs, refreshing.read);
   }
   if (!snapshot || Date.now() - snapshot.at >= MAX_STALE_MS) return null;
   return snapshot.flags;

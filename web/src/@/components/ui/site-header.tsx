@@ -55,7 +55,7 @@ const SiteHeader: FC = () => {
   // view should not cost a request. While the flag is off, its pages answer 404 (middleware.ts).
   const [menuOpened, setMenuOpened] = useState(false);
   const onMenuOpen = useCallback(() => setMenuOpened(true), []);
-  const navItems = useFlag("politician-interests", true, { ask: menuOpened })
+  const navItems = useFlag("politician-interests", { until: true, ask: menuOpened })
     ? items
     : items.filter((i) => i.href !== "/politicians");
 

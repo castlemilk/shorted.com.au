@@ -25,9 +25,9 @@ describe("the politicians link", () => {
   it("is in the menu, and the switch is asked about once a menu is opened", () => {
     render(<SiteHeader />);
     expect(nav().dataset.links).toContain("/politicians");
-    expect(flag).toHaveBeenLastCalledWith("politician-interests", true, { ask: false });
+    expect(flag).toHaveBeenLastCalledWith("politician-interests", { until: true, ask: false });
     fireEvent.doubleClick(nav());
-    expect(flag).toHaveBeenLastCalledWith("politician-interests", true, { ask: true });
+    expect(flag).toHaveBeenLastCalledWith("politician-interests", { until: true, ask: true });
   });
 
   it("goes when it is switched off, and nothing else does", () => {

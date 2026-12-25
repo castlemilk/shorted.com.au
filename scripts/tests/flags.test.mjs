@@ -23,9 +23,9 @@ test("the keys a reader names are found however it names them", () => {
   assert.deepEqual(keysNamedIn('headers.get("content-type"); const enabled = "x-y";'), []);
 });
 
-test("a change being released on the site stays off without Flaggr", () => {
+test("a flag for the site is off without Flaggr", () => {
   for (const [key, flag] of Object.entries(FLAGS)) {
-    if (flag.surfaces.includes("web") && flag.kind === "release") assert.equal(flag.fallback, false, key);
+    if (flag.surfaces.includes("web")) assert.equal(flag.fallback, false, key);
   }
 });
 

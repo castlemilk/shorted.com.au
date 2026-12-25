@@ -198,7 +198,7 @@ describe("without the flag, nothing a visitor sends shows the uplift", () => {
   });
 });
 
-describe("with the register of interests switched off", () => {
+describe("with the register of interests switched off, or Flaggr down", () => {
   beforeEach(() => {
     registerOn = false;
   });
@@ -213,10 +213,10 @@ describe("with the register of interests switched off", () => {
     }
   });
 
-  it("asks as nobody, since it is off for everyone", async () => {
+  it("asks as nobody, since it is one switch for everyone, and gives a slow Flaggr time", async () => {
     token.mockResolvedValue({ id: "u1", sub: "s1", email: "a@example.com" });
     await visit("/politicians", SESSION);
-    expect(isFlagOn).toHaveBeenCalledWith("politician-interests", {}, undefined);
+    expect(isFlagOn).toHaveBeenCalledWith("politician-interests", {}, undefined, 2_000);
   });
 
   it("leaves every other page alone, the donations one too", async () => {

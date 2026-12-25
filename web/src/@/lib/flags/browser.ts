@@ -1,5 +1,5 @@
 import { evaluateFlag, type FlagVisitor } from "./evaluate";
-import { fallbackOf, FLAGS, type FlagDefinition } from "./registry";
+import { FLAGS, type FlagDefinition } from "./registry";
 import { flagSnapshot } from "./snapshot";
 
 /** The keys marked `inBrowser` in the registry. */
@@ -11,5 +11,5 @@ export function browserFlagKeys(flags: Record<string, FlagDefinition> = FLAGS): 
 export async function browserFlagsOn(keys: string[], visitor: FlagVisitor): Promise<string[]> {
   if (keys.length === 0) return [];
   const flags = await flagSnapshot();
-  return keys.filter((key) => evaluateFlag(flags?.get(key), visitor, fallbackOf(key)).value);
+  return keys.filter((key) => evaluateFlag(flags?.get(key), visitor).value);
 }

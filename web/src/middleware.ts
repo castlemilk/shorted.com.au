@@ -300,8 +300,9 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
   const defer = event ? (work: Promise<unknown>) => event.waitUntil(work) : undefined;
 
   // The register of interests has a switch, for a takedown. The API obeys it at once; the pages
-  // are already drawn, so they are taken away here. Asked as nobody: it is off for everyone.
-  if (isRegisterPage(pathname) && !(await isFlagOn("politician-interests", {}, defer))) {
+  // are already drawn, so they are taken away here. Asked as nobody: it is one switch for everyone.
+  // Off is also the answer when Flaggr is down, so give a slow one two seconds before a 404.
+  if (isRegisterPage(pathname) && !(await isFlagOn("politician-interests", {}, defer, 2_000))) {
     const url = request.nextUrl.clone();
     url.pathname = "/_not-a-page";
     const response = NextResponse.rewrite(url);

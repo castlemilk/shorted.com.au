@@ -194,6 +194,13 @@ func (s *ShortsServer) politicianGiftsHandlerWithStore(store ParliamentV2Store) 
 			http.Error(w, "politician gifts store unavailable", http.StatusServiceUnavailable)
 			return
 		}
+		// These are register entries, so the register's switch takes them down too. Not an empty
+		// list: that would say nobody declared a gift, and the site would store it.
+		if !registerEnabled(r.Context()) {
+			w.Header().Set("Cache-Control", "no-store")
+			http.Error(w, "the registers of interests are switched off", http.StatusNotFound)
+			return
+		}
 
 		q := r.URL.Query()
 		filter := shortsstore.PoliticianGiftFilter{
@@ -307,16 +314,7 @@ func (s *ShortsServer) politicianGiftsHandlerWithStore(store ParliamentV2Store) 
 			filter.Offset = n
 		}
 
-		// These are register entries, so the register's switch takes them down too. Empty and
-		// not an error, like the RPCs, and never stored: it must not outlast the switch.
-		cacheControl := parliamentV2CacheControl
-		var resp *shortsstore.PoliticianGiftsResponse
-		var err error
-		if registerEnabled(r.Context()) {
-			resp, err = store.ListPoliticianGifts(r.Context(), filter)
-		} else {
-			cacheControl = "no-store"
-		}
+		resp, err := store.ListPoliticianGifts(r.Context(), filter)
 		if err != nil {
 			w.Header().Set("Cache-Control", "no-store")
 			http.Error(w, "failed to load politician gifts", http.StatusInternalServerError)
@@ -333,7 +331,7 @@ func (s *ShortsServer) politicianGiftsHandlerWithStore(store ParliamentV2Store) 
 		}
 
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", cacheControl)
+		w.Header().Set("Cache-Control", parliamentV2CacheControl)
 		w.WriteHeader(http.StatusOK)
 		if r.Method == http.MethodHead {
 			return

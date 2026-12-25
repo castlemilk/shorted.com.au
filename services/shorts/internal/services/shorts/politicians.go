@@ -43,10 +43,10 @@ const shortInterestDisclosure = "Short interest is a market-wide ASIC figure for
 	"The registers record what is held, never quantity or value, so this says nothing about " +
 	"any member's holding, its size, or any gain or loss."
 
-// registerEnabled is the kill switch, for a takedown request or a data dispute. ON by
-// default. Turn it off with the Flaggr flag politician-interests, which needs no release
+// registerEnabled is the kill switch, for a takedown request or a data dispute. The Flaggr
+// flag politician-interests turns it off with no release, and so does Flaggr being down
 // (docs/feature-flags.md). POLITICIAN_INTERESTS_ENABLED=false on the service does the same
-// with no Flaggr in between, and also for a caller that comes past the edge worker.
+// whatever Flaggr says, and also for a caller that comes past the edge worker.
 func registerEnabled(ctx context.Context) bool {
 	if switches.Off(ctx, switches.PoliticianInterests) {
 		return false

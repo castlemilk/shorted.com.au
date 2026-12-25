@@ -1970,12 +1970,14 @@ async function fetchFlaggrEdgeSnapshot(
   const popCache = typeof caches !== "undefined" && caches && caches.default ? caches.default : null;
   const popCacheUrl = `https://flaggr-snapshot.internal/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`;
   let cachedEntry = l1 || null;
-  if (!cachedEntry && popCache) {
+  const tooOld = cachedEntry && (now - cachedEntry.fetchedAt) >= maxStaleMs;
+  if ((!cachedEntry || tooOld) && popCache) {
     try {
       const popResp = await popCache.match(popCacheUrl);
       if (popResp) {
         const parsed = await popResp.json();
-        if (parsed && parsed.flags && typeof parsed.fetchedAt === "number") {
+        if (parsed && parsed.flags && typeof parsed.fetchedAt === "number" &&
+            parsed.fetchedAt > (cachedEntry ? cachedEntry.fetchedAt : -Infinity)) {
           cachedEntry = parsed;
           shortsVkeSnapshotCache.set(snapKey, parsed);
           if ((now - parsed.fetchedAt) < ttlMs) {
@@ -2117,8 +2119,8 @@ async function fetchFlaggrEdgeSnapshot(
 export const SWITCHED_OFF_HEADER = "x-shorted-off";
 
 /**
- * The flags, and the requests each one is asked about. A switch is on unless Flaggr says it is
- * off: a flag that is missing, or a Flaggr that does not answer, changes nothing.
+ * The flags, and the requests each one is asked about. A feature is on only while Flaggr says
+ * so: off with no such flag, and off once Flaggr has been out of reach for SWITCH_MAX_STALE_MS.
  * switches.test.mjs holds the first list to the handlers in Go that obey the switch.
  */
 const SWITCH_FLAGS = [
@@ -2130,7 +2132,7 @@ const SWITCH_FLAGS = [
 ];
 
 const SWITCH_FRESH_MS = 15_000;
-/** AGENTS.md: a flag turned off reaches everyone within 30 s. */
+/** How long the last answer stands. AGENTS.md: a flag turned off reaches everyone within 30 s. */
 const SWITCH_MAX_STALE_MS = 30_000;
 /** After Flaggr failed to answer, nobody waits on it again for this long. */
 const SWITCH_RETRY_AFTER_MS = 15_000;
@@ -2139,9 +2141,10 @@ let switchesFailedAt = -Infinity;
 /** The switches that are off for this path. Asked as nobody, since the answers are shared. */
 async function switchedOff(path, env, ctx, now) {
   const asked = SWITCH_FLAGS.filter(({ paths }) => isMcpPath(path) || paths.test(path));
-  if (asked.length === 0 || !isShortsVkeFlaggrConfigured(env)) return [];
-  if (now - switchesFailedAt < SWITCH_RETRY_AFTER_MS) return [];
-  const snapshot = await fetchFlaggrEdgeSnapshot(
+  if (asked.length === 0) return [];
+  const everything = asked.map(({ flagKey }) => flagKey);
+  if (!isShortsVkeFlaggrConfigured(env) || now - switchesFailedAt < SWITCH_RETRY_AFTER_MS) return everything;
+  const read = () => fetchFlaggrEdgeSnapshot(
     env,
     String(env.FLAGGR_API_URL || SHORTS_VKE_FLAGGR_DEFAULT_URL).trim().replace(/\/+$/, ""),
     env.FLAGGR_SERVICE_ID.trim(),
@@ -2151,11 +2154,13 @@ async function switchedOff(path, env, ctx, now) {
     ctx,
     SWITCH_MAX_STALE_MS,
   );
+  // One failed read is not Flaggr being down, so ask twice before taking a feature away.
+  const snapshot = (await read()) ?? (await read());
   if (!snapshot) {
     switchesFailedAt = now;
-    return [];
+    return everything;
   }
-  return asked.map(({ flagKey }) => flagKey).filter((key) => !evaluateFlag(snapshot.flags[key], {}, true).value);
+  return everything.filter((key) => !evaluateFlag(snapshot.flags[key]).value);
 }
 
 /**

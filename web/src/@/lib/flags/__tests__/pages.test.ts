@@ -67,10 +67,8 @@ describe("the flags a browser may ask for", () => {
     expect(await browserFlagsOn(["one", "two"], {})).toEqual([]);
   });
 
-  it("are at their fallbacks when Flaggr does not answer, or has no such flag", async () => {
-    expect(await browserFlagsOn(["one", "politician-interests"], member)).toEqual(["politician-interests"]);
-    answers();
-    expect(await browserFlagsOn(["one", "politician-interests"], member)).toEqual(["politician-interests"]);
+  it("are all off when Flaggr does not answer", async () => {
+    expect(await browserFlagsOn(["one", "politician-interests"], member)).toEqual([]);
   });
 
   it("are answered for whoever asks, and never stored", async () => {
@@ -80,9 +78,9 @@ describe("the flags a browser may ask for", () => {
       expect(response.headers.get("cache-control")).toBe("private, no-store");
       return response.json() as Promise<unknown>;
     };
-    expect(await asked()).toEqual({ on: ["politician-interests"] });
-    answers({ key: "politician-interests", enabled: false, defaultValue: false });
     expect(await asked()).toEqual({ on: [] });
+    answers({ key: "politician-interests", enabled: true, defaultValue: false, targeting: [{ value: true }] });
+    expect(await asked()).toEqual({ on: ["politician-interests"] });
   });
 });
 
@@ -95,7 +93,6 @@ describe("flagReport", () => {
     expect(await find("shorted-web-deephost-primary")).toEqual({ value: true, reason: "targeting" });
     expect(await find("web-ui-uplift")).toEqual({ value: false, reason: "disabled" });
     expect(await find("shorts-api-vke-primary")).toEqual({ value: false, reason: "missing" });
-    expect(await find("stock-verdict")).toEqual({ value: true, reason: "missing" });
   });
 
   it("leaves a flag that another service asks about unanswered", async () => {
