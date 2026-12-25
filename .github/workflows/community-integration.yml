@@ -49,9 +49,11 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: "26.13.1"
-      - uses: actions/setup-java@v4
+      # Amazon's build of the same Java 21. Adoptium's download service (temurin) went
+      # offline on 25 Dec 2026 and failed this job before it had tested anything.
+      - uses: actions/setup-java@v5
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "21"
       - name: Install web dependencies
         run: npm ci --legacy-peer-deps
