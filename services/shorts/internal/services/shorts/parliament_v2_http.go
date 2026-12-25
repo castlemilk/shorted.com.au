@@ -16,7 +16,7 @@ const (
 	// ministry, shadow ministry, and committee appointments for a politician.
 	PoliticianAppointmentsPath = "/api/v1/politician-appointments"
 
-	// CommonwealthGrantsPath serves GrantConnect (CC-BY 4.0) Commonwealth grant
+	// CommonwealthGrantsPath serves GrantConnect (CC BY 3.0 AU) Commonwealth grant
 	// awards matched strictly by exact ABN or verified manual mapping.
 	CommonwealthGrantsPath = "/api/v1/commonwealth-grants"
 
@@ -27,7 +27,7 @@ const (
 	parliamentV2CacheControl = "public, max-age=3600, stale-while-revalidate=7200"
 
 	politicianAppointmentsSourceNote = "Australian Parliamentary Handbook OData API (handbookapi.aph.gov.au, CC BY-NC-ND 4.0 — verbatim appointment facts only)."
-	commonwealthGrantsSourceNote     = "GrantConnect (Department of Finance, CC-BY 4.0). Matched to ASX tickers strictly by exact ABN or verified manual review; null values denote unreported figures."
+	commonwealthGrantsSourceNote     = "GrantConnect (Department of Finance, CC BY 3.0 AU). Matched to ASX tickers strictly by exact ABN or verified manual review; null values denote unreported figures."
 	politicianGiftsSourceNote        = "Registers of Members' and Senators' Interests, Parliament of Australia (Items 11 & 12 — verbatim declarations; the registers record what is declared, never monetary value)."
 )
 

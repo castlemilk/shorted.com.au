@@ -1,17 +1,9 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import Link from "next/link";
 
-import { withTimeout } from "~/app/chart/[code]/image/chart-data";
 import { discordActivityEnabled } from "~/@/lib/discord/config";
-import { discordData } from "~/@/lib/discord/data";
-import { resolveSettings } from "~/@/lib/discord/settings";
-import {
-  SETTINGS_COOKIE,
-  readSettingsGrant,
-} from "~/@/lib/discord/settings-link";
-import { firestoreSettingsStore } from "~/@/lib/discord/settings-store";
 import { eyebrow, lede, pageTitle } from "~/@/lib/typography";
+import { loadGrantedSettings } from "./granted-settings";
 import { DiscordSettingsForm } from "./settings-form";
 
 /**
@@ -31,9 +23,6 @@ export const metadata: Metadata = {
   title: "Discord settings",
   robots: { index: false, follow: false },
 };
-
-/** How long the page waits for the default stock's name before going without. */
-const NAME_TIMEOUT_MS = 2500;
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -79,20 +68,9 @@ export default async function DiscordSettingsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const params = await searchParams;
-  const jar = await cookies();
-  const grant = readSettingsGrant(jar.get(SETTINGS_COOKIE)?.value);
-  if (!grant) return <LinkNeeded expired={params.link === "expired"} />;
-
-  // Fresh: this page edits what is stored, so it never shows a minute-old copy.
-  const stored = await firestoreSettingsStore.get(grant.scope, { fresh: true });
-  const settings = resolveSettings(stored);
-  const summary = settings.code
-    ? await withTimeout(
-        discordData.stockSummary(settings.code),
-        NAME_TIMEOUT_MS,
-        null,
-      )
-    : null;
+  const loaded = await loadGrantedSettings();
+  if (!loaded) return <LinkNeeded expired={params.link === "expired"} />;
+  const { grant, stored, settings, summary } = loaded;
   const guild = grant.scope.kind === "guild";
 
   return (

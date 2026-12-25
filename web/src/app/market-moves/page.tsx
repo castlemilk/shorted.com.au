@@ -1,4 +1,5 @@
 import { type Metadata } from "next";
+import Link from "next/link";
 import { Activity } from "lucide-react";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
@@ -86,6 +87,26 @@ export default async function MarketMovesPage() {
             move may be revised as the day goes on, and is marked when it has
             been. It is not financial advice.
           </p>
+          <nav
+            aria-label="Related ASX short interest surfaces"
+            className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground"
+          >
+            <Link href="/pulse" className="underline underline-offset-4 hover:text-foreground">
+              Weekly short-interest big movers
+            </Link>
+            <Link href="/top" className="underline underline-offset-4 hover:text-foreground">
+              Top 100 most shorted ASX stocks
+            </Link>
+            <Link href="/battlegrounds" className="underline underline-offset-4 hover:text-foreground">
+              Short squeeze radar
+            </Link>
+            <Link href="/scans" className="underline underline-offset-4 hover:text-foreground">
+              Rising &amp; falling short scans
+            </Link>
+            <Link href="/statistics" className="underline underline-offset-4 hover:text-foreground">
+              Market-wide short statistics
+            </Link>
+          </nav>
         </section>
 
         {moves === undefined ? (

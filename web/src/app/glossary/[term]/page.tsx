@@ -19,8 +19,9 @@ import {
   getCategoryForTerm,
   getRelatedTerms,
   getAllTermSlugs,
+  isIndexableGlossaryTerm,
 } from "~/@/data/glossary-terms";
-import { JsonLd } from "~/@/components/seo/json-ld";
+import { TermStructuredData } from "../structured-data";
 
 interface PageProps {
   params: Promise<{ term: string }>;
@@ -57,6 +58,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title,
     description,
+    ...(!isIndexableGlossaryTerm(term)
+      ? { robots: { index: false, follow: true } }
+      : {}),
     keywords: [
       `${term.term.toLowerCase()} definition`,
       `${term.term.toLowerCase()} meaning`,
@@ -86,27 +90,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export const revalidate = false; // Static — glossary terms don't change
-
-function TermStructuredData({ term }: { term: { term: string; definition: string; slug: string } }) {
-  const structuredData = {
-    "@context": "https://schema.org",
-    "@type": "DefinedTerm",
-    name: term.term,
-    // Concise by design: the long-form `details` text belongs in the page
-    // body, not in the schema description.
-    description: term.definition,
-    inDefinedTermSet: {
-      "@type": "DefinedTermSet",
-      "@id": `${siteConfig.url}/glossary`,
-      name: "Short Selling Glossary",
-    },
-    url: `${siteConfig.url}/glossary/${term.slug}`,
-  };
-
-  return (
-    <JsonLd data={structuredData} />
-  );
-}
 
 export default async function GlossaryTermPage({ params }: PageProps) {
   const { term: slug } = await params;

@@ -1,0 +1,39 @@
+{
+  "about": "What a Flaggr flag answers. Every copy of evaluate.ts is run through these: the site's by evaluate.test.ts, the Cloudflare Workers' by services/edge-worker/flags.test.mjs.",
+  "visitors": {
+    "nobody": {},
+    "ben": { "userId": "u-ben", "email": "ben@example.com" },
+    "Ben": { "userId": "u-ben", "email": "Ben@Example.com" },
+    "ann": { "userId": "u-ann", "email": "ann@example.com" }
+  },
+  "cases": [
+    { "name": "no such flag", "flag": null, "on": [], "reason": "missing" },
+    { "name": "left at its default", "flag": {}, "on": [], "reason": "default" },
+    { "name": "switched off, whatever its rules say", "flag": { "enabled": false, "targeting": [{ "conditions": [], "value": true }] }, "on": [], "reason": "disabled" },
+    { "name": "switched off with a default of on", "flag": { "enabled": false, "defaultValue": true }, "on": ["nobody", "ben", "Ben", "ann"], "reason": "disabled" },
+    { "name": "a rule on one email, in any letter case", "flag": { "targeting": [{ "conditions": [{ "property": "email", "operator": "equals", "value": "BEN@example.com" }], "value": true }] }, "on": ["ben", "Ben"] },
+    { "name": "a rule on a list of emails", "flag": { "targeting": [{ "conditions": [{ "property": "email", "operator": "in", "value": ["ben@example.com", "zoe@example.com"] }], "value": true }] }, "on": ["ben", "Ben"] },
+    { "name": "a rule on an email's ending", "flag": { "targeting": [{ "conditions": [{ "property": "email", "operator": "ends_with", "value": "@example.com" }], "value": true }] }, "on": ["ben", "Ben", "ann"] },
+    { "name": "a rule on the user id", "flag": { "targeting": [{ "conditions": [{ "property": "userId", "operator": "equals", "value": "u-ann" }], "value": true }] }, "on": ["ann"] },
+    { "name": "a rule on targetingKey that names a person by email", "flag": { "targeting": [{ "conditions": [{ "property": "targetingKey", "operator": "equals", "value": "ben@example.com" }], "value": true }] }, "on": ["ben", "Ben"] },
+    { "name": "a condition written with `attribute`, which Flaggr does not send", "flag": { "targeting": [{ "conditions": [{ "attribute": "email", "operator": "equals", "value": "ben@example.com" }], "value": true }] }, "on": [] },
+    { "name": "an override by email", "flag": { "overrides": [{ "identifiers": ["ben@example.com"], "value": true }] }, "on": ["ben", "Ben"] },
+    { "name": "an override by user id", "flag": { "overrides": [{ "identifiers": ["u-ann"], "value": true }] }, "on": ["ann"] },
+    { "name": "the override with the higher priority", "flag": { "overrides": [{ "identifiers": ["u-ben"], "value": true, "priority": 1 }, { "identifiers": ["u-ben"], "value": false, "priority": 5 }] }, "on": [] },
+    { "name": "an override that takes one person out of a flag that is on", "flag": { "defaultValue": true, "overrides": [{ "identifiers": ["u-ann"], "value": false }] }, "on": ["nobody", "ben", "Ben"] },
+    { "name": "everyone, by a rule with no conditions", "flag": { "targeting": [{ "conditions": [], "value": true }] }, "on": ["nobody", "ben", "Ben", "ann"], "reason": "targeting" },
+    { "name": "everyone, by Flaggr's match-all condition", "flag": { "targeting": [{ "conditions": [{ "property": "targetingKey", "operator": "not_equals", "value": "__flaggr_rollout_match_all__" }], "value": true }] }, "on": ["nobody", "ben", "Ben", "ann"], "reason": "targeting" },
+    { "name": "both conditions, unless told either", "flag": { "targeting": [{ "conditions": [{ "property": "email", "operator": "ends_with", "value": "@example.com" }, { "property": "userId", "operator": "equals", "value": "u-ann" }], "value": true }] }, "on": ["ann"] },
+    { "name": "either condition", "flag": { "targeting": [{ "conditionOperator": "or", "conditions": [{ "property": "email", "operator": "starts_with", "value": "ben" }, { "property": "userId", "operator": "equals", "value": "u-ann" }], "value": true }] }, "on": ["ben", "Ben", "ann"] },
+    { "name": "groups, either of which will do", "flag": { "targeting": [{ "groups": [{ "conditions": [{ "property": "userId", "operator": "equals", "value": "u-ann" }] }, { "conditions": [] }], "value": true }] }, "on": ["ann"] },
+    { "name": "the first rule that matches", "flag": { "targeting": [{ "conditions": [{ "property": "userId", "operator": "equals", "value": "u-ann" }], "value": false }, { "conditions": [], "value": true }] }, "on": ["nobody", "ben", "Ben"] },
+    { "name": "a share of none", "flag": { "targeting": [{ "conditions": [], "rolloutPercentage": 0, "value": true }] }, "on": [] },
+    { "name": "a share of all but one in a hundred, which nobody signed out is in", "flag": { "targeting": [{ "conditions": [], "rolloutPercentage": 99, "value": true }] }, "on": ["ben", "Ben", "ann"] },
+    { "name": "a share of all", "flag": { "targeting": [{ "conditions": [], "rolloutPercentage": 100, "value": true }] }, "on": ["nobody", "ben", "Ben", "ann"] },
+    { "name": "a rule that serves the flag's own default", "flag": { "defaultValue": true, "targeting": [{ "conditions": [], "value": null }] }, "on": ["nobody", "ben", "Ben", "ann"], "reason": "targeting" },
+    { "name": "a rule with a regex, which is skipped", "flag": { "targeting": [{ "conditions": [{ "property": "email", "operator": "regex", "value": ".*" }], "value": true }] }, "on": [] },
+    { "name": "a rule with a schedule, which is skipped", "flag": { "targeting": [{ "conditions": [], "schedule": { "startDate": "2026-01-01" }, "value": true }] }, "on": [] },
+    { "name": "entries that are not rules", "flag": { "overrides": [null, { "identifiers": null, "value": true }], "targeting": [null, { "conditions": [null], "value": true }] }, "on": [] },
+    { "name": "a flag of another type", "flag": { "defaultValue": "beta", "targeting": [{ "conditions": [], "value": "beta" }] }, "on": [] }
+  ]
+}

@@ -142,7 +142,12 @@ test("declined publication returns the original request and suppresses repeat fi
     const h = harness(t, r => r.url.endsWith("/nsw") ?
       new Response(options.html ?? body("housing-state-v1"), { status: options.status ?? 200,
         headers: { ...publicHeaders, ...options.headers } }) : new Response("original view"));
-    for (const sal of ["a", "b"]) assert.equal(await (await h.run(page("/housing/nsw?sal=" + sal))).text(), "original view");
+    for (const sal of ["a", "b"]) {
+      const res = await h.run(page("/housing/nsw?sal=" + sal));
+      assert.equal(await res.text(), "original view");
+      assert.equal(res.headers.get("cloudflare-cdn-cache-control"), "no-store");
+      assert.equal(res.headers.get("cdn-cache-control"), "no-store");
+    }
     assert.equal(h.calls.length, 3);
     assert.equal(h.objects.get(base + "/housing/nsw").status, 204);
     assert.deepEqual(h.events, ["unpublished", "unpublished"]);
@@ -429,10 +434,12 @@ test("routes targeted signed-in user (ben.ebsworth@gmail.com) on / to DeepHost w
     headers: { cookie: `__Secure-next-auth.session-token=enc; shorted_flaggr_target=${benCookie}` },
   }));
   assert.equal(await benRes.text(), "<html>DeepHost Home for Ben</html>");
+  assert.equal(benRes.headers.get("x-shorted-web-origin"), "deephost");
   assert.ok(seen.includes("https://deephost.test/"));
 
   // Anonymous visitor stays on Vercel.
   const anonRes = await h.run(page("/"));
   assert.equal(anonRes.headers.get("x-shorted-document-cache"), "MISS");
+  assert.equal(anonRes.headers.get("x-shorted-web-origin"), "vercel");
   assert.ok(seen.includes("https://shorted.com.au/"));
 });

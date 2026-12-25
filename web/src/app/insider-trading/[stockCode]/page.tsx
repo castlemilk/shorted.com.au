@@ -10,28 +10,21 @@ import {
   BreadcrumbStructuredData,
 } from "~/@/components/seo/breadcrumbs";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
-import {
-  DirectorTradesExplorer,
-  type DirectorExplorerRow,
-} from "~/@/components/ownership/director-trades-explorer";
+import { DirectorTradesExplorer } from "~/@/components/ownership/director-trades-explorer";
 import {
   INTEREST_MEASURE_DEFINITIONS,
   SHORT_DISCLOSURE_BOUNDARY_NOTE,
-  normalizeDirectorTrades,
-  type RawDirectorTrade,
 } from "~/@/lib/ownership/director-holder-events";
-import {
-  ASX_CODE,
-  directorHref,
-  isNamedDirectorTrade,
-} from "~/@/lib/ownership/traders";
-import { getDirectorTrades } from "~/app/actions/getDirectorTrades";
-import { getStockOrNotFound } from "~/app/actions/getStock";
-import { NotFoundError } from "~/app/actions/withRetry";
 import { isStockIndexable } from "~/@/lib/seo/stock-indexability";
-import { type GetDirectorTradesResponse } from "~/gen/shorts/v1alpha1/stock_pb";
-import { type Stock } from "~/gen/stocks/v1alpha1/stocks_pb";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import {
+  INSIDER_CODE_PATTERN,
+  hasReviewedFilings,
+  insiderJsonLd,
+  insiderRows,
+  readInsiderStock,
+  readTrades,
+} from "./trades-data";
 
 // On-demand ISR: nothing renders at build, and each code generates on its
 // first request and is cached for the hour. Without generateStaticParams the
@@ -48,61 +41,11 @@ interface PageProps {
   params: Promise<{ stockCode: string }>;
 }
 
-/**
- * The codes GetStock and GetDirectorTrades accept (validateStockCode in
- * services/shorts: three or four alphanumerics). Any other is a 404 before a
- * read: the API answers it InvalidArgument, which the reads below would take
- * for a failed read, failing the render on every request.
- */
-const INSIDER_CODE_PATTERN = /^[A-Z0-9]{3,4}$/;
-
 const NOINDEX = {
   index: false,
   follow: true,
   googleBot: { index: false, follow: true },
 } as const;
-
-/**
- * The stock the page names, split by cause (loadStockOrFail's rule).
- * GetStock is backed by short-position history. A confirmed missing stock
- * can still have reviewed filings. A transient stock read throws to preserve
- * the last good cached page.
- */
-async function readInsiderStock(code: string): Promise<Stock | undefined> {
-  let stock: Stock | undefined;
-  try {
-    stock = await getStockOrNotFound(code);
-  } catch (err) {
-    if (err instanceof NotFoundError) return undefined;
-    throw err;
-  }
-  if (!stock) {
-    throw new Error(
-      `stock data transiently unavailable for ${code}; failing the ISR render instead of caching a degraded page`,
-    );
-  }
-  return stock;
-}
-
-/**
- * The page's trades. GetDirectorTrades never answers NotFound (a code with no
- * trades is an empty list), so undefined is always a failed read, and it
- * THROWS: cached, it would read "No director trades recorded" with zero
- * totals for the hour.
- */
-async function readTrades(code: string): Promise<GetDirectorTradesResponse> {
-  const response = await getDirectorTrades(code, 100);
-  if (!response) {
-    throw new Error(
-      `director trades transiently unavailable for ${code}; failing the ISR render instead of caching an empty list`,
-    );
-  }
-  return response;
-}
-
-function hasReviewedFilings(response: GetDirectorTradesResponse): boolean {
-  return response.trades.some((trade) => trade.filingId && trade.formPage > 0);
-}
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { stockCode } = await params;
@@ -174,49 +117,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-interface ApiTrade {
-  id: string;
-  stockCode: string;
-  directorName: string;
-  tradeType: string;
-  sharesTraded?: bigint | number;
-  pricePerShare?: number;
-  totalValue?: number;
-  tradeDate: string;
-  announcementUrl?: string;
-  securityClass?: string;
-  changeDescription?: string;
-  filingId?: string;
-  formPage?: number;
-}
-
-/** A trade date as the API sends it (trade_date is a DATE): YYYY-MM-DD. */
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-const toNumber = (v: bigint | number | undefined): number => {
-  if (v === undefined) return 0;
-  if (typeof v === "bigint") return Number(v);
-  return v;
-};
-
-function serializeTrade(t: ApiTrade): RawDirectorTrade {
-  return {
-    id: t.id,
-    stockCode: t.stockCode,
-    directorName: t.directorName,
-    tradeType: t.tradeType,
-    sharesTraded: toNumber(t.sharesTraded),
-    pricePerShare: t.pricePerShare,
-    totalValue: t.totalValue,
-    tradeDate: t.tradeDate,
-    announcementUrl: t.announcementUrl,
-    securityClass: t.securityClass,
-    changeDescription: t.changeDescription,
-    filingId: t.filingId,
-    formPage: t.formPage,
-  };
-}
-
 export default async function StockInsiderTradingPage({ params }: PageProps) {
   const { stockCode: raw } = await params;
   const code = raw.toUpperCase();
@@ -225,20 +125,7 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
   const [response, stock] = await Promise.all([readTrades(code), readInsiderStock(code)]);
   if (!stock && !hasReviewedFilings(response)) notFound();
 
-  const trades: ApiTrade[] = response.trades as unknown as ApiTrade[];
-  const normalizedEvents: DirectorExplorerRow[] = normalizeDirectorTrades(
-    trades.map(serializeTrade),
-  ).map((event) => ({
-    ...event,
-    actorHref:
-      ASX_CODE.test(event.stockCode) &&
-      isNamedDirectorTrade({
-        directorName: event.actorName,
-        ...(event.units !== null ? { sharesTraded: event.units } : {}),
-      })
-        ? directorHref(event.stockCode, event.actorName)
-        : null,
-  }));
+  const normalizedEvents = insiderRows(response);
   const companyName = stock?.name?.length ? stock.name : code;
   const companyLabel = companyName === code ? code : `${companyName} (${code})`;
 
@@ -247,65 +134,7 @@ export default async function StockInsiderTradingPage({ params }: PageProps) {
     { label: code, href: `/insider-trading/${code}` },
   ];
 
-  // The Article's dates are its trades' own: the oldest and newest trade
-  // shown. They used to be `new Date()`, which under ISR told Google every
-  // regeneration was a new article. A page with no dated trade states neither.
-  const tradeDates = trades
-    .map((t) => t.tradeDate)
-    .filter((d) => ISO_DATE.test(d))
-    .sort();
-  const firstTrade = tradeDates[0];
-  const lastTrade = tradeDates[tradeDates.length - 1];
-
-  const article = {
-    "@context": "https://schema.org",
-    "@type": "Article",
-    headline: `${companyLabel} Director Trades & Insider Activity`,
-    description: `Recent director trades for ${companyName} on the ASX.`,
-    url: `${siteConfig.url}/insider-trading/${code}`,
-    ...(firstTrade && lastTrade ? { datePublished: firstTrade, dateModified: lastTrade } : {}),
-    author: {
-      "@type": "Organization",
-      name: "Shorted",
-      url: siteConfig.url,
-    },
-    publisher: {
-      "@type": "Organization",
-      name: "Shorted",
-      url: siteConfig.url,
-      logo: {
-        "@type": "ImageObject",
-        url: siteConfig.logo.url,
-        width: siteConfig.logo.width,
-        height: siteConfig.logo.height,
-      },
-    },
-    about: {
-      "@type": "Corporation",
-      name: companyName,
-      tickerSymbol: code,
-      identifier: `ASX:${code}`,
-    },
-  };
-
-  const itemList = {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    name: `${code} Director Trades`,
-    numberOfItems: trades.length,
-    itemListElement: trades.slice(0, 30).map((t, i) => ({
-      "@type": "ListItem",
-      position: i + 1,
-      item: {
-        "@type": "TradeAction",
-        agent: { "@type": "Person", name: t.directorName },
-        actionStatus: "https://schema.org/CompletedActionStatus",
-        startTime: t.tradeDate,
-        price: t.pricePerShare,
-        priceCurrency: "AUD",
-      },
-    })),
-  };
+  const { article, itemList } = insiderJsonLd({ code, companyName, companyLabel, response });
 
   return (
     <DashboardLayout>

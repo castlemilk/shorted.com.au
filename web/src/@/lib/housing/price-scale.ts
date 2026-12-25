@@ -1,5 +1,8 @@
 import { scaleSequentialSqrt } from "d3-scale";
 import { interpolateOranges } from "d3-scale-chromatic";
+import type { ColorRamp } from "./map-ramp";
+
+const AMBER: ColorRamp = (t) => interpolateOranges(0.18 + 0.74 * t);
 
 /**
  * One sequential ramp for "median house price", used at EVERY drill level
@@ -9,8 +12,8 @@ import { interpolateOranges } from "d3-scale-chromatic";
  * extremes so the cheapest AND dearest stay legible on light and dark cards.
  * sqrt because suburb prices are long-tailed (a few very expensive outliers).
  */
-export function makePriceScale(max: number) {
-  return scaleSequentialSqrt((t: number) => interpolateOranges(0.18 + 0.74 * t))
+export function makePriceScale(max: number, ramp: ColorRamp = AMBER) {
+  return scaleSequentialSqrt(ramp)
     .domain([0, Math.max(1, max)]);
 }
 

@@ -93,6 +93,7 @@ const AI_PARAMETERISED_VIEWS = [
 ].flatMap(parameterisedViews);
 
 const AI_CRAWLERS = [
+  "OAI-SearchBot",
   "GPTBot",
   "ChatGPT-User",
   "Google-Extended",

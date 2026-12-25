@@ -8,13 +8,11 @@ import { pageTitle, sectionTitle, eyebrow } from "~/@/lib/typography";
 import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
 import { StockLogo } from "~/@/components/reports/stock-logo";
-import {
-  getReportsList,
-  type ReportListEntry,
-} from "~/app/actions/reports/getReportData";
+import { type ReportListEntry } from "~/app/actions/reports/getReportData";
 import { weeklyReportPath } from "~/@/lib/reports/weekly-slug";
-import { WEEKLY_ARCHIVE_LIMIT } from "~/@/components/reports/week-navigation";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { formatReportDate, stripCitationMarkers } from "../reports-index";
+import { formatWeekTitle, loadWeeklyArchive } from "./weekly-archive";
 
 /**
  * /reports/weekly — the weekly series archive.
@@ -85,38 +83,6 @@ const breadcrumbs = [
   { name: "Reports", url: `${siteConfig.url}/reports` },
   { name: "Weekly Reports", url: `${siteConfig.url}/reports/weekly` },
 ];
-
-function parseWeekSlug(slug: string): { year: number; week: number } | null {
-  const match = slug.match(/^(\d{4})-W(\d{2})$/);
-  if (!match?.[1] || !match[2]) return null;
-  return { year: parseInt(match[1], 10), week: parseInt(match[2], 10) };
-}
-
-function formatWeekTitle(slug: string): string {
-  const parsed = parseWeekSlug(slug);
-  if (!parsed) return slug;
-  return `Week ${parsed.week}, ${parsed.year}`;
-}
-
-function formatReportDate(dateStr: string): string | null {
-  if (!dateStr) return null;
-  const date = new Date(dateStr + "T00:00:00");
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString("en-AU", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
-
-// Citation markers ([ref-N]/[report-N]) from the grounding pipeline must not
-// leak into archive copy.
-function stripCitationMarkers(text: string): string {
-  return text
-    .replace(/\[(?:ref|report)-\d+\]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 function LogoCluster({ report, max = 4 }: { report: ReportListEntry; max?: number }) {
   const codes = report.topCodes.slice(0, max);
@@ -191,60 +157,12 @@ function WeekRow({ report }: { report: ReportListEntry }) {
 }
 
 export default async function WeeklyReportsIndexPage() {
-  // Same limit as the report page's neighbour fetch, so both share one
-  // cached ListReports result. The backend caps at 100 (≈ two years of
-  // weeks); anything older stays reachable by direct URL.
-  const reports = await getReportsList("weekly", WEEKLY_ARCHIVE_LIMIT);
+  const { reports, years, byYear, collectionSchema } = await loadWeeklyArchive();
 
   const breadcrumbItems = [
     { label: "Reports", href: "/reports" },
     { label: "Weekly", href: "/reports/weekly" },
   ];
-
-  // Group by year so the archive stays navigable as it grows.
-  const byYear = new Map<number, ReportListEntry[]>();
-  for (const report of reports) {
-    const parsed = parseWeekSlug(report.slug);
-    if (!parsed) continue;
-    const bucket = byYear.get(parsed.year);
-    if (bucket) bucket.push(report);
-    else byYear.set(parsed.year, [report]);
-  }
-  const years = [...byYear.keys()].sort((a, b) => b - a);
-  for (const year of years) {
-    byYear
-      .get(year)!
-      .sort(
-        (a, b) =>
-          (parseWeekSlug(b.slug)?.week ?? 0) - (parseWeekSlug(a.slug)?.week ?? 0),
-      );
-  }
-
-  const collectionSchema = {
-    "@context": "https://schema.org",
-    "@type": "CollectionPage",
-    name: "Weekly ASX Short Selling Reports",
-    description:
-      "Archive of weekly reports on the 10 most shorted ASX stocks, from official ASIC short position data.",
-    url: `${siteConfig.url}/reports/weekly`,
-    isPartOf: {
-      "@type": "WebSite",
-      name: siteConfig.name,
-      url: siteConfig.url,
-    },
-    mainEntity: {
-      "@type": "ItemList",
-      numberOfItems: reports.length,
-      itemListElement: reports.slice(0, 100).map((report, i) => ({
-        "@type": "ListItem",
-        position: i + 1,
-        url: `${siteConfig.url}${weeklyReportPath(report.slug)}`,
-        name:
-          report.headline ||
-          `The 10 Most Shorted ASX Stocks — ${formatWeekTitle(report.slug)}`,
-      })),
-    },
-  };
 
   return (
     <DashboardLayout>

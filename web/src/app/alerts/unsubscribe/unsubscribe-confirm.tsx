@@ -1,22 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 
-import {
-  pauseAlertByToken,
-  type PauseAlertByTokenResult,
-} from "~/app/actions/alert-unsubscribe";
-import { buildMonitorSummary } from "~/app/alerts/alert-model";
-
-type ViewState =
-  | { kind: "idle" }
-  | { kind: "loading" }
-  | { kind: "paused"; summary: string }
-  | { kind: "already-paused"; summary: string }
-  | { kind: "invalid" }
-  | { kind: "gone" }
-  | { kind: "error" };
+import { usePauseAlert } from "./use-pause-alert";
 
 const SUPPORT_EMAIL = "support@shorted.com.au";
 
@@ -26,44 +12,7 @@ const SUPPORT_EMAIL = "support@shorted.com.au";
  * or an invalid link. Rendering never calls it.
  */
 export function AlertUnsubscribeConfirm({ token }: { token: string }) {
-  const [state, setState] = useState<ViewState>(
-    token ? { kind: "idle" } : { kind: "invalid" },
-  );
-
-  async function handlePause() {
-    setState({ kind: "loading" });
-    let result: PauseAlertByTokenResult;
-    try {
-      result = await pauseAlertByToken(token);
-    } catch {
-      setState({ kind: "error" });
-      return;
-    }
-
-    if (!result.ok) {
-      setState(
-        result.reason === "invalid"
-          ? { kind: "invalid" }
-          : result.reason === "gone"
-            ? { kind: "gone" }
-            : { kind: "error" },
-      );
-      return;
-    }
-
-    const summary = buildMonitorSummary({
-      target: result.monitor.target,
-      scope: result.monitor.scope,
-      condition: result.monitor.condition,
-      threshold: result.monitor.threshold,
-      cadence: result.monitor.cadence,
-    });
-    setState(
-      result.alreadyPaused
-        ? { kind: "already-paused", summary }
-        : { kind: "paused", summary },
-    );
-  }
+  const { state, handlePause } = usePauseAlert(token);
 
   switch (state.kind) {
     case "invalid":

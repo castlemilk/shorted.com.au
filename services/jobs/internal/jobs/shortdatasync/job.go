@@ -530,9 +530,12 @@ func finishRun(ctx context.Context, cfg config, store *pgStore, client *http.Cli
 	}
 
 	// Event-driven ISR bust, only when data actually changed. Best-effort by
-	// construction: nothing here can fail the run.
+	// construction: nothing here can fail the run. Immediately follow with a
+	// warm-cache pass so invalidated shorts hubs re-prime before crawlers hit
+	// cold renders after the 11:35 AEDT ASIC update.
 	if recordCount > 0 {
 		pingRevalidation(changes, platform.PingRevalidateOK)
+		platform.PingWarmCache("short-data-sync", "shorts")
 	} else {
 		log.Printf("No new shorts records; skipping cache revalidation.")
 	}

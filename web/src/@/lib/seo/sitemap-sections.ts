@@ -63,7 +63,7 @@ import {
 import { HousingService } from "~/gen/shorts/v1alpha1/housing_pb";
 import { MarketService } from "~/gen/shorts/v1alpha1/market_pb";
 import { NewsService } from "~/gen/shorts/v1alpha1/news_pb";
-import { getAllTermSlugs } from "~/@/data/glossary-terms";
+import { getIndexableTermSlugs } from "~/@/data/glossary-terms";
 import { getHousingStateSlugs } from "~/app/actions/getHousingSitemap";
 import {
   buildApiUrl,
@@ -507,10 +507,11 @@ export async function buildCoreSitemap(): Promise<SitemapEntry[]> {
     })),
   ];
 
-  // Glossary: static content, no lastmod.
+  // Glossary: static content, no lastmod. Only substantive multi-paragraph
+  // terms belong in the sitemap; thin one-sentence stubs are noindexed.
   const glossaryRoutes: SitemapEntry[] = [
     { url: `${baseUrl}/glossary` },
-    ...getAllTermSlugs().map((slug) => ({ url: `${baseUrl}/glossary/${slug}` })),
+    ...getIndexableTermSlugs().map((slug) => ({ url: `${baseUrl}/glossary/${slug}` })),
   ];
 
   const letters = "abcdefghijklmnopqrstuvwxyz".split("");

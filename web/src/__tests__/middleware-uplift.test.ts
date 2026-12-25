@@ -10,15 +10,15 @@ import path from "node:path";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
-import { readBooleanFlag } from "~/@/lib/uplift/flaggr";
+import { isFlagOn } from "~/@/lib/flags/read";
 import { UPLIFT_REWRITE_HEADER } from "~/@/lib/uplift/keys";
 import { UPLIFT_ROUTES, hasUpliftPage, upliftPathFor } from "~/@/lib/uplift/routes";
 import { config, middleware } from "../middleware";
 
 jest.mock("next-auth/jwt", () => ({ getToken: jest.fn() }));
-jest.mock("~/@/lib/uplift/flaggr", () => ({ readBooleanFlag: jest.fn() }));
+jest.mock("~/@/lib/flags/read", () => ({ isFlagOn: jest.fn() }));
 
-const readFlag = jest.mocked(readBooleanFlag);
+const readFlag = jest.mocked(isFlagOn);
 const token = jest.mocked(getToken);
 const SESSION = "__Secure-next-auth.session-token=abc";
 const visit = (path: string, cookie?: string) => {
@@ -33,7 +33,7 @@ const visit = (path: string, cookie?: string) => {
 /** An address for a route: each `[param]` filled in with one of its kind. */
 const SAMPLE: Record<string, string> = { stockCode: "BHP" };
 const addressOf = (route: string) =>
-  route.replace(/\[(\w+)\]/g, (_, name: string) => SAMPLE[name] ?? "sample");
+  route.replace("/[[...node]]", "").replace(/\[(\w+)\]/g, (_, name: string) => SAMPLE[name] ?? "sample");
 const ADDRESSES = UPLIFT_ROUTES.map(({ route }) => addressOf(route));
 /** Pages that send a signed-out visitor to sign in, before the look is decided. */
 const SIGNED_IN = /^\/(dashboards|portfolio|admin|developer|chat|billing)(\/|$)/;
@@ -65,7 +65,7 @@ describe("with the flag off", () => {
 
   it("does not ask about the flag on a page with no uplift version", async () => {
     await visit("/admin", SESSION);
-    await visit("/insider-trading/BHP");
+    await visit("/embed/chart");
     expect(readFlag).not.toHaveBeenCalled();
   });
 

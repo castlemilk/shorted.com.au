@@ -415,6 +415,21 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          # All that a check reads. The rest is 0.94 GB of images, model weights
+          # and old CSVs, on Macs whose disks fill up. Pinned by ci-overhead-guards.test.mjs.
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/analysis/data/*
+            /analysis/data/asx_company_metadata_basic.csv
+            !/bin/
+            !/output/
+            !/services/data/
+            !/services/docker-credential-gcr
+            !/services/enrichment-processor/mobile_sam.pt
+            !/services/enrichment-processor/models/
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v4
@@ -2189,6 +2204,29 @@ jobs:
           DEEPHOST_CP: ${{ vars.DEEPHOST_CP || 'http://deephost-controlplane.deephost.svc.cluster.local:8080' }}
           DEEPHOST_API_TOKEN: ${{ secrets.DEEPHOST_API_TOKEN }}
           SHORTED_RELEASE_SHA: ${{ github.sha }}
+          # Keep DeepHost runtime secrets in lockstep with deploy-vercel-prod via
+          # DeepHost's write-only SetAppEnvVar RPC before DeployImage runs.
+          NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
+          NEXTAUTH_URL: https://shorted.com.au
+          ADMIN_EMAILS: ben.ebsworth@gmail.com
+          FLAGGR_API_KEY: ${{ secrets.FLAGGR_API_KEY }}
+          FLAGGR_SERVICE_ID: ${{ secrets.FLAGGR_SERVICE_ID }}
+          SHORTED_SSR_BYPASS_SECRET: ${{ secrets.CLOUDFLARE_SSR_BYPASS_SECRET }}
+          AUTH_GOOGLE_ID: ${{ secrets.AUTH_GOOGLE_ID }}
+          AUTH_GOOGLE_SECRET: ${{ secrets.AUTH_GOOGLE_SECRET }}
+          AUTH_FIREBASE_PROJECT_ID: ${{ secrets.AUTH_FIREBASE_PROJECT_ID_PROD }}
+          AUTH_FIREBASE_CLIENT_EMAIL: ${{ secrets.AUTH_FIREBASE_CLIENT_EMAIL_PROD }}
+          INTERNAL_SERVICE_SECRET: ${{ secrets.INTERNAL_SERVICE_SECRET }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          STRIPE_PRO_PRICE_ID: ${{ secrets.STRIPE_PRO_PRICE_ID }}
+          STRIPE_API_ACCESS_PRICE_ID: ${{ secrets.STRIPE_API_ACCESS_PRICE_ID }}
+          SHORTS_SERVICE_ENDPOINT: https://api.shorted.com.au
+          MARKET_DATA_API_URL: https://api.shorted.com.au
+          NEXT_PUBLIC_SHORTS_SERVICE_ENDPOINT: https://api.shorted.com.au
+          NEXT_PUBLIC_SHORTS_API_URL: https://api.shorted.com.au
+          NEXT_PUBLIC_MARKET_DATA_API_URL: https://api.shorted.com.au
         run: |
           set -euo pipefail
           export DEEPHOST_IMAGE="registry.apps.deephost.benebsworth.com/gamma-systems-pty-ltd/shorted-web:${GITHUB_SHA:0:9}"
@@ -2207,6 +2245,21 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          # All that a check reads. The rest is 0.94 GB of images, model weights
+          # and old CSVs, on Macs whose disks fill up. Pinned by ci-overhead-guards.test.mjs.
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/analysis/data/*
+            /analysis/data/asx_company_metadata_basic.csv
+            !/bin/
+            !/output/
+            !/services/data/
+            !/services/docker-credential-gcr
+            !/services/enrichment-processor/mobile_sam.pt
+            !/services/enrichment-processor/models/
 
       # The shared runner tool cache can hold an incomplete Go (on 2026-12-05
       # this job failed with "open .../hostedtoolcache/go/1.27.4/arm64/src/
@@ -2279,6 +2332,20 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
         with:
+          # All that a check reads. The rest is 0.94 GB of images, model weights
+          # and old CSVs, on Macs whose disks fill up. Pinned by ci-overhead-guards.test.mjs.
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/analysis/data/*
+            /analysis/data/asx_company_metadata_basic.csv
+            !/bin/
+            !/output/
+            !/services/data/
+            !/services/docker-credential-gcr
+            !/services/enrichment-processor/mobile_sam.pt
+            !/services/enrichment-processor/models/
           ref: ${{ needs.determine-environment.outputs.commit-sha }}
 
       # Release tests must not consume an incomplete, shared Go tool cache.

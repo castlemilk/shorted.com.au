@@ -67,8 +67,11 @@ describe("static page warming", () => {
       ["/market", "page"],
       ["/uplift/market", "page"],
       ["/price-drops", "page"],
+      ["/uplift/price-drops", "page"],
       ["/housing", "page"],
+      ["/uplift/housing", "page"],
       ["/housing/[state]/council", "page"],
+      ["/uplift/housing/[state]/council", "page"],
     ]);
     expect(fetchMock).not.toHaveBeenCalled();
     const body = await response.json();
@@ -96,7 +99,10 @@ describe("static page warming", () => {
     ));
     const response = await GET(request());
     expect(response.status).toBe(202);
-    expect(invalidate.mock.calls).toEqual([["/housing/[state]/council", "page"]]);
+    expect(invalidate.mock.calls).toEqual([
+      ["/housing/[state]/council", "page"],
+      ["/uplift/housing/[state]/council", "page"],
+    ]);
     expect((await response.json()).results["/housing/nsw/council"].action).toBe("repair-pending");
   });
 
@@ -170,5 +176,17 @@ describe("static page warming", () => {
       redirect: "error", signal: expect.anything(),
       headers: expect.objectContaining({ "x-vercel-protection-bypass": "existing-test-bypass" }),
     }));
+  });
+
+  it("warms the ASIC shorts hub set when mode=shorts is requested", async () => {
+    const response = await GET(request("?mode=shorts"));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.mode).toBe("shorts");
+    expect(body.success).toBe(true);
+    expect(Object.keys(body.results)).toEqual(
+      expect.arrayContaining(["/", "/top", "/battlegrounds", "/statistics", "/pulse", "/screener"]),
+    );
+    expect(invalidate).not.toHaveBeenCalled();
   });
 });

@@ -194,6 +194,7 @@ var clusterOnlyJobs = []string{
 	"shorted-strategies-backtest",
 	"shorted-key-metrics",
 	"influence-register-appointments",
+	"influence-register-discover",
 	"influence-grantconnect-grants",
 }
 

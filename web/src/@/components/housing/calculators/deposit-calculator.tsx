@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { SegmentedToggle } from "@/components/features/housing/charts/chart-ui";
-import { monthsToDeposit, splitMonths } from "@/lib/housing/mortgage-math";
+import { monthsToDeposit } from "@/lib/housing/mortgage-math";
 import { calculateStampDuty, type StampDutyState } from "@/lib/housing/stamp-duty";
+import { depositReading } from "./calc-text";
 import { CalcCard, CalcDisclaimer, CalcStat, LabeledSlider, fmtAUD, fmtAUDShort } from "./calc-ui";
 
 const DEPOSIT_PCTS = ["5", "10", "15", "20"] as const;
@@ -45,21 +46,7 @@ export function DepositCalculator({
     [target, currentSavings, monthlySaving, savingsRate],
   );
 
-  let when: string;
-  let sub: string;
-  if (months === null) {
-    when = "Never";
-    sub = "at this saving rate the target is out of reach";
-  } else if (months === 0) {
-    when = "Now";
-    sub = "your savings already cover the target";
-  } else {
-    const { years, months: rem } = splitMonths(months);
-    when = years > 0 ? `${years} yr${rem ? ` ${rem} mo` : ""}` : `${rem} mo`;
-    const d = new Date();
-    d.setMonth(d.getMonth() + months);
-    sub = `around ${d.toLocaleDateString("en-AU", { month: "long", year: "numeric" })}`;
-  }
+  const { when, sub } = depositReading(months);
 
   return (
     <CalcCard

@@ -17,6 +17,7 @@ import { chartCardUrl } from "~/@/lib/discord/messages";
 import { installLinks } from "~/@/lib/discord/setup";
 import { eyebrow, lede, pageTitle, sectionTitle } from "~/@/lib/typography";
 import { cn } from "~/@/lib/utils";
+import { usage } from "./usage";
 
 const URL = `${siteConfig.url}/docs/discord`;
 const TITLE = "Shorted for Discord: ASX short interest charts in your server";
@@ -50,16 +51,6 @@ export const metadata: Metadata = {
     images: [EXAMPLE],
   },
 };
-
-type Option = { name: string; required?: boolean };
-
-/** `/chart <code> [view] [period]`, from the registered command itself. */
-function usage(name: string, options: unknown): string {
-  const args = ((options ?? []) as Option[]).map((o) =>
-    o.required ? `<${o.name}>` : `[${o.name}]`,
-  );
-  return [`/${name}`, ...args].join(" ");
-}
 
 /**
  * The public onboarding page for the Discord app: how to add it, what each

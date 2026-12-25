@@ -166,6 +166,7 @@ describe("OwnershipPage", () => {
     expect(screen.queryByRole("heading", { name: "Market map" })).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
     expect(container.querySelector("nav[aria-label='Records']")).toBeNull();
+    expect(container.querySelector('[data-isr-shell="empty"]')).not.toBeNull();
     expect(bailOnEmptyRender).toHaveBeenCalledTimes(1);
   });
 
@@ -177,6 +178,7 @@ describe("OwnershipPage", () => {
     // The plate and the band both print the dates; the plate comes first.
     expect(screen.getAllByText(/Notices read to/)[0]).toHaveTextContent("Notices read to 2026-10-16");
     expect(screen.queryByText(/Ownership data is not available yet/)).toBeNull();
+    expect(container.querySelector('[data-isr-shell="empty"]')).toBeNull();
     expect(bailOnEmptyRender).not.toHaveBeenCalled();
   });
 });

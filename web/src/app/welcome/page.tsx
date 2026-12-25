@@ -16,6 +16,7 @@ import { Button } from "~/@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/@/components/ui/card";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { eyebrow, lede, pageTitle } from "~/@/lib/typography";
+import { STARTER_TICKERS } from "./starter-tickers";
 
 export const metadata: Metadata = {
   title: "Welcome to Shorted",
@@ -24,17 +25,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
   alternates: { canonical: `${siteConfig.url}/welcome` },
 };
-
-const STARTER_TICKERS = [
-  { code: "BHP", label: "BHP Group" },
-  { code: "PLS", label: "Pilbara Minerals" },
-  { code: "BOE", label: "Boss Energy" },
-  { code: "ZIP", label: "Zip Co" },
-  { code: "LTR", label: "Liontown Resources" },
-  { code: "CBA", label: "Commonwealth Bank" },
-  { code: "WBT", label: "Weebit Nano" },
-  { code: "DRO", label: "DroneShield" },
-];
 
 export default function WelcomePage() {
   return (

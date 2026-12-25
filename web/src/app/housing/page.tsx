@@ -13,16 +13,19 @@ import { HousingZoomMap } from "@/components/housing/housing-zoom-map-loader";
 import { SuburbPriceDropsPanel } from "@/components/housing/suburb-price-drops-panel-loader";
 import { WhenVisible } from "@/components/housing/when-visible";
 import { GCCSA_TO_STATE } from "@/lib/housing/states";
-import type { StateStat } from "@/lib/housing/map-lod";
 import { LLMMeta } from "@/components/seo/llm-meta";
 import { cn } from "@/lib/utils";
 import { HousingIcon, type HousingIconName } from "@/components/housing/housing-icon";
 import { JsonLd } from "~/@/components/seo/json-ld";
-
-const URL = "https://shorted.com.au/housing";
-const TITLE = "Australian House Prices Tracker";
-const DESCRIPTION =
-  "Live Australian house-price, affordability, mortgage-rate, housing-credit and household balance-sheet data sourced from the ABS and RBA.";
+import {
+  DESCRIPTION,
+  HOUSING_JSON_LD,
+  TITLE,
+  URL,
+  fmtAUD,
+  housingHub,
+  yoyDelta,
+} from "./hub";
 
 export const revalidate = 21600;
 
@@ -40,22 +43,6 @@ export const metadata: Metadata = {
   openGraph: { type: "website", url: URL, title: TITLE, description: DESCRIPTION, siteName: "Shorted", locale: "en_AU" },
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, creator: "@shorted___" },
 };
-
-function fmtAUD(v: number): string {
-  if (v >= 1_000_000) return `$${(v / 1_000_000).toFixed(2)}M`;
-  if (v >= 1_000) return `$${Math.round(v / 1000)}k`;
-  return `$${Math.round(v)}`;
-}
-
-function yoyDelta(pct: number): { delta: string; tone: "up" | "down" } {
-  return { delta: `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}% yr`, tone: pct >= 0 ? "up" : "down" };
-}
-
-function quarterLabel(seconds?: bigint): string {
-  if (!seconds) return "";
-  const d = new Date(Number(seconds) * 1000);
-  return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${d.getUTCFullYear()}`;
-}
 
 function BigStat({ label, value, delta, tone, sub, icon }: { label: string; value: string; delta?: string; tone?: "up" | "down"; sub?: string; icon?: HousingIconName }) {
   return (
@@ -95,14 +82,7 @@ export default async function HousingPage() {
   // route cache for the whole revalidate window.
   if (metrics.length === 0) await bailOnEmptyRender();
 
-  const national = metrics.find((m) => m.regionCode === "AUS" && m.measure === "mean_price");
-  const dti = metrics.find((m) => m.regionCode === "AUS" && m.measure === "debt_to_income");
-  const index = metrics.find(
-    (m) => m.regionCode === "AUS" && m.measure === "price_index_derived",
-  );
-  const capitals = metrics
-    .filter((m) => m.regionType === "gccsa" && m.measure === "median_price" && m.dwellingType === "established_house")
-    .sort((a, b) => b.value - a.value);
+  const { national, dti, index, capitals, asOf, stateStats } = housingHub(overview);
 
   // Warm the 493KB national boundary file while the page hydrates, instead of
   // waiting for the (dynamic, ssr:false) map chunk to download + mount before
@@ -112,15 +92,6 @@ export default async function HousingPage() {
     // use-topojson.ts's `fetch()` (cors mode, credentials same-origin) — a bare
     // as:"fetch" preload mismatches and double-downloads the 493KB file.
     preload("/geo/states.topojson", { as: "fetch", crossOrigin: "anonymous" });
-  }
-
-  const asOf = quarterLabel(overview?.asOf?.seconds);
-
-  // Map GCCSA medians + change onto their state for the national choropleth hover.
-  const stateStats = new Map<string, StateStat>();
-  for (const m of capitals) {
-    const st = GCCSA_TO_STATE[m.regionCode];
-    if (st) stateStats.set(st, { median: m.value, yoyPct: m.yoyPct, qoqPct: m.qoqPct, capital: m.regionName });
   }
 
   const capitalTiles: HousingTile[] = capitals.map((m) => {
@@ -136,22 +107,6 @@ export default async function HousingPage() {
     };
   });
 
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Dataset",
-    name: "Australian House Prices",
-    description: DESCRIPTION,
-    creator: { "@type": "Organization", name: "Shorted", url: "https://shorted.com.au" },
-    isAccessibleForFree: true,
-    license: "https://creativecommons.org/licenses/by/4.0/",
-    spatialCoverage: "Australia",
-    temporalCoverage: "1977/..",
-    sourceOrganization: [
-      { "@type": "GovernmentOrganization", name: "Australian Bureau of Statistics", url: "https://abs.gov.au" },
-      { "@type": "Organization", name: "Reserve Bank of Australia", url: "https://rba.gov.au" },
-    ],
-  };
-
   return (
     <DashboardLayout>
       {(metrics.length === 0) && <span hidden data-isr-shell="empty" />}
@@ -163,7 +118,7 @@ export default async function HousingPage() {
         dataFrequency="monthly and quarterly"
         keywords={["Australian house prices", "ABS residential property", "household debt to income"]}
       />
-      <JsonLd data={jsonLd} />
+      <JsonLd data={HOUSING_JSON_LD} />
 
       <div className="mx-auto max-w-6xl space-y-10 px-4 py-8" data-public-document={metrics.length > 0 ? "housing-hub-v1" : undefined}>
         <header>
