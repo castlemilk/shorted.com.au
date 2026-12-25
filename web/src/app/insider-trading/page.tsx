@@ -10,8 +10,8 @@ import {
   BreadcrumbStructuredData,
 } from "~/@/components/seo/breadcrumbs";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
-import { getTopShortsData } from "~/app/actions/getTopShorts";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { insiderHubJsonLd, insiderHubStocks } from "./hub-data";
 
 export const metadata: Metadata = {
   // No brand: the root layout's `%s | Shorted` template appends it.
@@ -56,52 +56,14 @@ export const metadata: Metadata = {
 export const revalidate = 21600;
 
 export default async function InsiderTradingHubPage() {
-  // Seed the hub with the most-shorted stocks — those are the highest-
-  // traffic surfaces and most likely to have actionable insider activity.
-  let stocks: Array<{ productCode: string; name: string }> = [];
-  try {
-    const response = await getTopShortsData("max", 60, 0);
-    if (response) {
-      stocks = response.timeSeries
-        .map((ts) => ({
-          productCode: ts.productCode ?? "",
-          name: ts.name ?? "",
-        }))
-        .filter((s) => /^[A-Z0-9]{1,4}$/.test(s.productCode));
-    }
-  } catch {
-    stocks = [];
-  }
+  const stocks = await insiderHubStocks();
 
   const breadcrumbItems = [{ label: "Insider Trading", href: "/insider-trading" }];
-
-  const collectionSchema = {
-    "@context": "https://schema.org",
-    "@type": "CollectionPage",
-    name: "ASX Insider Trading & Director Trades",
-    description:
-      "Index of ASX-listed stocks with director trades and insider activity tracking.",
-    url: `${siteConfig.url}/insider-trading`,
-    isPartOf: {
-      "@type": "WebSite",
-      name: "Shorted",
-      url: siteConfig.url,
-    },
-    mainEntity: {
-      "@type": "ItemList",
-      itemListElement: stocks.slice(0, 30).map((s, i) => ({
-        "@type": "ListItem",
-        position: i + 1,
-        url: `${siteConfig.url}/insider-trading/${s.productCode}`,
-        name: `${s.name || s.productCode} Insider Trading`,
-      })),
-    },
-  };
 
   return (
     <DashboardLayout>
       <BreadcrumbStructuredData items={breadcrumbItems} />
-      <JsonLd data={collectionSchema} />
+      <JsonLd data={insiderHubJsonLd(stocks)} />
       <LLMMeta
         title="ASX Insider Trading & Director Trades Hub"
         description="Index of ASX stocks with director trades sourced from Appendix 3Y filings, including buy/sell/exercise activity."

@@ -14,7 +14,7 @@ import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-dat
 import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { glossaryTerms } from "~/@/data/glossary-terms";
 import { createSlug } from "~/@/lib/industry-slug";
-import { JsonLd } from "~/@/components/seo/json-ld";
+import { GlossaryStructuredData } from "./structured-data";
 
 export const metadata: Metadata = {
   title: "Short Selling Glossary | Key Terms & Definitions",
@@ -59,33 +59,6 @@ const breadcrumbs = [
   { name: "Home", url: siteConfig.url },
   { name: "Glossary", url: `${siteConfig.url}/glossary` },
 ];
-
-
-// DefinedTermSet structured data
-function GlossaryStructuredData() {
-  const terms = glossaryTerms.flatMap((category) =>
-    category.terms.map((t) => ({
-      "@type": "DefinedTerm",
-      name: t.term,
-      description: t.definition,
-      inDefinedTermSet: `${siteConfig.url}/glossary`,
-    }))
-  );
-
-  const structuredData = {
-    "@context": "https://schema.org",
-    "@type": "DefinedTermSet",
-    "@id": `${siteConfig.url}/glossary`,
-    name: "Short Selling Glossary",
-    description:
-      "Comprehensive glossary of short selling terms and definitions for ASX investors",
-    hasDefinedTerm: terms,
-  };
-
-  return (
-    <JsonLd data={structuredData} />
-  );
-}
 
 export default function GlossaryPage() {
   return (

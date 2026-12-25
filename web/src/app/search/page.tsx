@@ -2,16 +2,13 @@ import { type Metadata } from "next";
 import { pageTitle } from "~/@/lib/typography";
 import Link from "next/link";
 import { Search as SearchIcon, TrendingDown, TrendingUp } from "lucide-react";
-import { createConnectTransport } from "@connectrpc/connect-web";
-import { createClient } from "@connectrpc/connect";
-import { SearchService } from "~/gen/shorts/v1alpha1/search_pb";
 import { siteConfig } from "~/@/config/site";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import {
   Breadcrumbs,
   BreadcrumbStructuredData,
 } from "~/@/components/seo/breadcrumbs";
-import { SHORTS_API_URL, serverFetchWithUserAgent } from "~/app/actions/config";
+import { searchStocks } from "./search-stocks";
 
 export const revalidate = 3600;
 
@@ -43,35 +40,6 @@ export async function generateMetadata({
     // Search-results pages are noindex by convention (Google's own guidance).
     robots: { index: false, follow: true },
   };
-}
-
-interface SearchResultStock {
-  productCode: string;
-  name: string;
-  percentageShorted?: number;
-}
-
-async function searchStocks(query: string): Promise<SearchResultStock[]> {
-  if (!query) return [];
-  try {
-    const transport = createConnectTransport({
-      fetch: serverFetchWithUserAgent,
-      baseUrl: SHORTS_API_URL,
-    });
-    const client = createClient(SearchService, transport);
-    const resp = await client.searchStocks({
-      query,
-      limit: 30,
-      includeDetails: false,
-    });
-    return resp.stocks.map((s) => ({
-      productCode: s.productCode,
-      name: s.name,
-      percentageShorted: s.percentageShorted,
-    }));
-  } catch {
-    return [];
-  }
 }
 
 export default async function SearchPage({ searchParams }: PageProps) {

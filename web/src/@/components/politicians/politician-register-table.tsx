@@ -30,12 +30,17 @@
  */
 
 import Link from "next/link";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useId } from "react";
 
+import type { PoliticianHit } from "@/lib/politics/politician-search";
 import {
-  searchPoliticians,
-  type PoliticianHit,
-} from "@/lib/politics/politician-search";
+  CHAMBER_OPTIONS,
+  ITEM_OPTIONS,
+  SORTABLE,
+  rangeLabel,
+  seatOf,
+  useRegisterTable,
+} from "@/lib/politics/use-register-table";
 
 import { SparkTrend } from "@/components/politicians/explorer/spark-trend";
 import { PoliticsIcon } from "@/components/politicians/politics-icon";
@@ -43,7 +48,6 @@ import type { PoliticsIconName } from "@/components/politicians/politics-icons.g
 import { PoliticianAvatar } from "@/components/politicians/politician-avatar";
 import { PartyMark } from "@/components/politicians/party-mark";
 import { partyLabel } from "@/lib/politics/party-palette";
-import { REGISTER_ITEMS } from "@/lib/politics/register-items";
 import { SENATE_REGISTER_GAP_CORPUS } from "@/lib/politics/register-coverage";
 import {
   POLITICS_FILTER_BUTTON_CLASS,
@@ -148,34 +152,6 @@ export interface PoliticianRegisterTableProps {
   partyOptions?: string[];
 }
 
-const CHAMBER_OPTIONS: { value: string; label: string }[] = [
-  { value: "", label: "Both chambers" },
-  { value: "house", label: "House" },
-  { value: "senate", label: "Senate" },
-];
-
-const ITEM_OPTIONS: { value: number; label: string }[] = [
-  { value: 0, label: "Any register category" },
-  ...Object.entries(REGISTER_ITEMS).map(([itemNo, item]) => ({
-    value: Number(itemNo),
-    label: `${itemNo}. ${item.label}`,
-  })),
-];
-
-/**
- * The sortable columns, and the label each one carries.
- *
- * "Gifts & travel" is deliberately absent: the backend has no sort for it, and a
- * header that looks sortable and silently is not is worse than a plain one.
- */
-const SORTABLE: Partial<Record<PoliticianTableSort, string>> = {
-  name: "Member",
-  declared_items: "Declared entries",
-  companies: "Companies",
-  properties: "Real-estate entries",
-  recent_changes: "Changes (90d)",
-};
-
 /**
  * Column iconography — the same sprite ids the register categories carry
  * everywhere else, so a reader who learned the glyphs on a profile reads this
@@ -269,248 +245,33 @@ function SortHeader({
   );
 }
 
-function seatOf(row: PoliticianTableRow): string {
-  if (row.chamber === "senate") {
-    return row.stateCode ? `Senator for ${row.stateCode}` : "Senator";
-  }
-  if (row.division) {
-    return row.stateCode ? `${row.division} · ${row.stateCode}` : row.division;
-  }
-  return row.stateCode;
-}
-
-function rangeLabel(offset: number, shown: number, total: number): string {
-  if (shown === 0) return "0 members";
-  const first = offset + 1;
-  const last = offset + shown;
-  return `${first}–${last} of ${total.toLocaleString()}`;
-}
-
 export function PoliticianRegisterTable({
   initialPage,
   loadPage,
   stateOptions = [],
   partyOptions = [],
 }: PoliticianRegisterTableProps) {
-  const [page, setPage] = useState<PoliticianTablePage>(initialPage);
-  // The ACCUMULATED roll: page after page appends here, so scrolling reads as
-  // one continuous list rather than 25-row screens with a pager between them.
-  const [rows, setRows] = useState<PoliticianTableRow[]>(initialPage.rows);
-  const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
-  // Every request carries a sequence number and only the newest one may write
-  // state: two fast filter changes otherwise race, and the SLOWER one wins,
-  // leaving the table showing rows that match neither control.
-  const sequence = useRef(0);
   const controlsId = useId();
-
-  const query = page.query;
-
-  const run = useCallback(
-    (next: PoliticianTableQuery) => {
-      const ticket = (sequence.current += 1);
-      setStatus("loading");
-      loadPage(next)
-        .then((result) => {
-          if (sequence.current !== ticket) return;
-          setPage(result);
-          // Offset 0 is a fresh view (a filter or sort change); anything else
-          // is the next stretch of the same view and appends.
-          setRows((previous) =>
-            result.query.offset === 0
-              ? result.rows
-              : [...previous, ...result.rows],
-          );
-          setStatus("idle");
-        })
-        .catch(() => {
-          if (sequence.current !== ticket) return;
-          setStatus("error");
-        });
-    },
-    [loadPage],
-  );
-
-  // Any filter change resets to the first page: keeping the offset would land a
-  // reader deep in a list most of which no longer exists.
-  const setFilter = useCallback(
-    (patch: Partial<PoliticianTableQuery>) =>
-      run({ ...query, ...patch, offset: 0 }),
-    [query, run],
-  );
-
-  const toggleSort = useCallback(
-    (sort: PoliticianTableSort) => run({ ...query, sort, offset: 0 }),
-    [query, run],
-  );
-
-  const filtersActive =
-    !!query.chamber || !!query.stateCode || !!query.partyAb || query.itemNo > 0;
-  const hasNext = rows.length < page.total;
-  /*
-   * APPENDS FETCH 100 ROWS, NOT THE INITIAL 25. The 25 is a server-HTML
-   * payload decision (portraits and sparklines prerendered into the ISR page);
-   * an action append carries no such cost, and at 25 the roll advanced one
-   * screenful per round-trip — a reader scrolling the window sat through a
-   * visible stall every ~7 rows and read "Showing 1–50" as the table's end.
-   * 100 is half the handler's own clamp (max 200), so the server accepts it
-   * as-is. Avatars are `loading="lazy"` (politician-avatar.tsx), so a bigger
-   * append does not fetch a bigger portrait burst — only what scrolls into
-   * view.
-   */
-  const APPEND_PAGE_SIZE = 100;
-  const loadMore = useCallback(() => {
-    run({ ...query, limit: APPEND_PAGE_SIZE, offset: rows.length });
-  }, [query, rows.length, run]);
-
-  /*
-   * THE SEARCH AND THE ROLL ARE ONE SURFACE.
-   *
-   * Typing a name, a company or a suburb swaps the window's body from the
-   * server-paged roll to Algolia hits; clearing it swaps back, with the roll
-   * exactly where it was. The chamber/state/party filters apply to BOTH — they
-   * become Algolia facet filters while searching, so the two views never
-   * disagree about what "filtered to Senate" means. (The register-category
-   * filter has no search facet and applies to the roll only; its select says
-   * so while a search is active.)
-   */
-  const [search, setSearch] = useState("");
-  const [hits, setHits] = useState<PoliticianHit[] | null>(null);
-  const [searchStatus, setSearchStatus] = useState<
-    "idle" | "loading" | "error"
-  >("idle");
-  const searching = search.trim().length >= 2;
-  const searchInputRef = useRef<HTMLInputElement>(null);
-
-  // `/` focuses the command bar, the way every search-first tool does. Only
-  // when the reader is not already typing somewhere: a `/` inside a text field
-  // is a character, not a command.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey)
-        return;
-      const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      event.preventDefault();
-      searchInputRef.current?.focus();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
-
-  useEffect(() => {
-    if (!searching) {
-      setHits(null);
-      setSearchStatus("idle");
-      return;
-    }
-    let cancelled = false;
-    setSearchStatus("loading");
-    const facetFilters: string[][] = [];
-    if (query.chamber) facetFilters.push([`chamber:${query.chamber}`]);
-    if (query.stateCode) facetFilters.push([`state_code:${query.stateCode}`]);
-    if (query.partyAb) facetFilters.push([`party_ab:${query.partyAb}`]);
-    const timer = setTimeout(() => {
-      searchPoliticians(search.trim(), {
-        hitsPerPage: 30,
-        facetFilters,
-        facets: [],
-      })
-        .then((result) => {
-          if (cancelled) return;
-          setHits(result.hits);
-          setSearchStatus("idle");
-        })
-        .catch(() => {
-          if (cancelled) return;
-          setSearchStatus("error");
-        });
-    }, 250);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [search, searching, query.chamber, query.stateCode, query.partyAb]);
-
-  /*
-   * INFINITE SCROLL, WITH A BUTTON UNDERNEATH IT.
-   *
-   * The sentinel auto-loads the next stretch as it scrolls into the window's
-   * view. The "Show more" button stays rendered below it because the observer
-   * is an enhancement, not the mechanism: keyboard readers, jsdom, and any
-   * browser where IntersectionObserver misfires still have a working control,
-   * and the button doubles as the visible "there is more" signal.
-   */
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
-  const loadMoreRef = useRef(loadMore);
-  loadMoreRef.current = loadMore;
-  // The observer stops feeding past this many rows and the button takes over.
-  // The ceiling exists because an UNCAPPED sentinel once chained 28
-  // back-to-back action calls (and a Wikimedia 429 storm from 700 eager
-  // portraits). Both halves of that incident have since shrunk: appends are
-  // 100 rows (the full 491-member roll is at most 5 chained calls, not 28)
-  // and avatars are `loading="lazy"`, so off-screen rows fetch no portraits.
-  // 600 therefore covers the whole roll — a reader who scrolls the window
-  // flows through every member without hitting a button — while still
-  // backstopping a future corpus that outgrows it.
-  const AUTO_LOAD_CEILING = 600;
-  const canAutoLoad =
-    hasNext &&
-    status === "idle" &&
-    !searching &&
-    page.ok !== false &&
-    rows.length < AUTO_LOAD_CEILING;
-  useEffect(() => {
-    if (!canAutoLoad || typeof IntersectionObserver === "undefined") return;
-    const sentinel = sentinelRef.current;
-    if (!sentinel) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting))
-          loadMoreRef.current();
-      },
-      // ~one window-height of lead: enough that the next append is in flight
-      // before the reader reaches the loaded rows' end (240px started the
-      // fetch ~4 rows out, inside the stall), but NOT enough to reach the
-      // sentinel on a freshly-landed page — 1000px pre-fired on load and the
-      // range line greeted readers with "Showing 1–125" before they had
-      // touched anything. With 25 initial rows (~1,425px of content) the
-      // sentinel sits ~800px below the fold, so 600px only fires once the
-      // reader actually scrolls.
-      { root: scrollRef.current, rootMargin: "600px" },
-    );
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [canAutoLoad]);
-
-  /*
-   * THE TWO EMPTY TABLES, WHICH MEAN OPPOSITE THINGS.
-   *
-   * An OUTAGE is either a thrown action or a page the server marked `ok: false`
-   * — the request did not answer, whatever the row count says. It used to be
-   * only the thrown case, so a failed fetch that resolved to `{rows: [], total:
-   * 0}` fell through to the empty-state copy below and, with a filter set, read
-   * as "No members match these filters": an absence claim about every member
-   * that filter covers, published on our own downtime.
-   *
-   * An UNFILTERED empty table is an outage too, by arithmetic: parliament is
-   * never empty, so zero rows with no filter set can only be us.
-   *
-   * Everything left over — zero rows, filters set, a response that answered —
-   * is the one case where "no members match" is an honest sentence.
-   */
-  const outage =
-    status === "error" ||
-    page.ok === false ||
-    (rows.length === 0 && !filtersActive);
+  const {
+    query,
+    page,
+    rows,
+    status,
+    setFilter,
+    toggleSort,
+    filtersActive,
+    hasNext,
+    loadMore,
+    search,
+    setSearch,
+    hits,
+    searchStatus,
+    searching,
+    searchInputRef,
+    scrollRef,
+    sentinelRef,
+    outage,
+  } = useRegisterTable({ initialPage, loadPage });
 
   return (
     <div className="space-y-2.5 rounded-2xl border bg-card p-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_rgba(0,0,0,0.04)] sm:p-3 min-[1460px]:flex min-[1460px]:min-h-0 min-[1460px]:flex-1 min-[1460px]:flex-col">

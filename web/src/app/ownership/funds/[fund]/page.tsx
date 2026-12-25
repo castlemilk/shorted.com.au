@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cache } from "react";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
 import { FundChangesTable } from "~/@/components/ownership/funds/fund-changes-table";
@@ -30,6 +29,7 @@ import {
   resolveChangeSelection,
   resolveFundSelection,
 } from "~/app/actions/ownershipFunds";
+import { readFund } from "~/@/lib/ownership/read-fund";
 
 // On-demand ISR: a fund page is rendered on first visit and cached for an hour. The
 // empty generateStaticParams keeps the segment static (the institution page's rule).
@@ -43,14 +43,6 @@ export function generateStaticParams(): Array<{ fund: string }> {
 interface PageProps {
   params: Promise<{ fund: string }>;
 }
-
-/**
- * The fund's portfolio, read once per render. A fund the record does not hold is
- * `missing` (the page's 404); an outage is an empty page, never a 404, so a transient
- * failure is not cached as a missing fund. React's cache shares the read between
- * generateMetadata and the page.
- */
-const readFund = cache((fundKey: string) => loadFundPortfolio({ fundKey }));
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const key = fundKeyFromSegment((await params).fund);

@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { Suspense } from "react";
 import { WorkspaceSubNav } from "~/@/components/workspace/workspace-sub-nav";
 import { OWNERSHIP_GROUP, OWNERSHIP_TABS, activeOwnershipTab, tabHref } from "./nav";
@@ -36,7 +37,7 @@ interface NavPlace {
 }
 
 function OwnershipNavBar({ place }: { place: NavPlace | null }) {
-  const pathname = usePathname() ?? "";
+  const pathname = usePublicPathname() ?? "";
   const tabs = OWNERSHIP_TABS.map((tab) => ({ ...tab, href: place === null ? tab.href : tabHref(tab, place) }));
   return <WorkspaceSubNav group={OWNERSHIP_GROUP} tabs={tabs} activeTab={activeOwnershipTab(pathname)} />;
 }

@@ -132,6 +132,21 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+        with:
+          # All that a check reads. The rest is 0.94 GB of images, model weights
+          # and old CSVs, on Macs whose disks fill up. Pinned by ci-overhead-guards.test.mjs.
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/analysis/data/*
+            /analysis/data/asx_company_metadata_basic.csv
+            !/bin/
+            !/output/
+            !/services/data/
+            !/services/docker-credential-gcr
+            !/services/enrichment-processor/mobile_sam.pt
+            !/services/enrichment-processor/models/
 
       # v6.5.0, not v6: see the lint job above.
       - uses: actions/setup-go@v6.5.0
@@ -229,6 +244,21 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@v5
+        with:
+          # All that a check reads. The rest is 0.94 GB of images, model weights
+          # and old CSVs, on Macs whose disks fill up. Pinned by ci-overhead-guards.test.mjs.
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/analysis/data/*
+            /analysis/data/asx_company_metadata_basic.csv
+            !/bin/
+            !/output/
+            !/services/data/
+            !/services/docker-credential-gcr
+            !/services/enrichment-processor/mobile_sam.pt
+            !/services/enrichment-processor/models/
       - uses: actions/setup-go@v6.5.0
         with:
           go-version: ${{ env.GO_VERSION }}
@@ -264,6 +294,21 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@v5
+        with:
+          # All that a check reads. The rest is 0.94 GB of images, model weights
+          # and old CSVs, on Macs whose disks fill up. Pinned by ci-overhead-guards.test.mjs.
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/analysis/data/*
+            /analysis/data/asx_company_metadata_basic.csv
+            !/bin/
+            !/output/
+            !/services/data/
+            !/services/docker-credential-gcr
+            !/services/enrichment-processor/mobile_sam.pt
+            !/services/enrichment-processor/models/
       - uses: actions/setup-go@v6.5.0
         with:
           go-version: ${{ env.GO_VERSION }}
@@ -303,6 +348,21 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@v5
+        with:
+          # All that a check reads. The rest is 0.94 GB of images, model weights
+          # and old CSVs, on Macs whose disks fill up. Pinned by ci-overhead-guards.test.mjs.
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/analysis/data/*
+            /analysis/data/asx_company_metadata_basic.csv
+            !/bin/
+            !/output/
+            !/services/data/
+            !/services/docker-credential-gcr
+            !/services/enrichment-processor/mobile_sam.pt
+            !/services/enrichment-processor/models/
       # A cold arm64 setup-go run downloaded Go, but the action's executable
       # lookup returned an empty path and it tried to run " version" (#1011).
       # Install a verified official archive and check its executable directly.

@@ -816,6 +816,453 @@
     },
     "/uplift": {
       "firstLoadKB": 169
+    },
+    "/uplift/about": {
+      "firstLoadKB": 142
+    },
+    "/uplift/alerts": {
+      "firstLoadKB": 166
+    },
+    "/uplift/alerts/unsubscribe": {
+      "firstLoadKB": 127
+    },
+    "/uplift/authors": {
+      "firstLoadKB": 119
+    },
+    "/uplift/authors/[slug]": {
+      "firstLoadKB": 119
+    },
+    "/uplift/battlegrounds": {
+      "firstLoadKB": 199
+    },
+    "/uplift/blog": {
+      "firstLoadKB": 124
+    },
+    "/uplift/blog/[slug]": {
+      "firstLoadKB": 136
+    },
+    "/uplift/blog/category/[category]": {
+      "firstLoadKB": 124
+    },
+    "/uplift/calculators": {
+      "firstLoadKB": 178
+    },
+    "/uplift/calculators/dislocation-matrix": {
+      "firstLoadKB": 178
+    },
+    "/uplift/calculators/portfolio-stress-test": {
+      "firstLoadKB": 177
+    },
+    "/uplift/calculators/reverse-dcf": {
+      "firstLoadKB": 180
+    },
+    "/uplift/calculators/short-squeeze": {
+      "firstLoadKB": 177
+    },
+    "/uplift/capital-raisings": {
+      "firstLoadKB": 125
+    },
+    "/uplift/cash-runway": {
+      "firstLoadKB": 128
+    },
+    "/uplift/chart/[code]": {
+      "firstLoadKB": 128
+    },
+    "/uplift/chat": {
+      "firstLoadKB": 118
+    },
+    "/uplift/compare": {
+      "firstLoadKB": 126
+    },
+    "/uplift/compare/[pair]": {
+      "firstLoadKB": 120
+    },
+    "/uplift/contact": {
+      "firstLoadKB": 117
+    },
+    "/uplift/dashboards": {
+      "firstLoadKB": 215
+    },
+    "/uplift/data": {
+      "firstLoadKB": 120
+    },
+    "/uplift/developer": {
+      "firstLoadKB": 130
+    },
+    "/uplift/directory": {
+      "firstLoadKB": 126
+    },
+    "/uplift/directory/[letter]": {
+      "firstLoadKB": 126
+    },
+    "/uplift/disclaimer": {
+      "firstLoadKB": 119
+    },
+    "/uplift/discord/settings": {
+      "firstLoadKB": 146
+    },
+    "/uplift/docs/api": {
+      "firstLoadKB": 146
+    },
+    "/uplift/docs/api/[endpoint]": {
+      "firstLoadKB": 144
+    },
+    "/uplift/docs/api/clients/[language]": {
+      "firstLoadKB": 123
+    },
+    "/uplift/docs/data-licence": {
+      "firstLoadKB": 128
+    },
+    "/uplift/docs/discord": {
+      "firstLoadKB": 128
+    },
+    "/uplift/docs/embeds": {
+      "firstLoadKB": 127
+    },
+    "/uplift/docs/llm-context": {
+      "firstLoadKB": 127
+    },
+    "/uplift/docs/mcp": {
+      "firstLoadKB": 127
+    },
+    "/uplift/economy": {
+      "firstLoadKB": 119
+    },
+    "/uplift/economy/[state]": {
+      "firstLoadKB": 122
+    },
+    "/uplift/economy/[state]/[topic]": {
+      "firstLoadKB": 121
+    },
+    "/uplift/faq": {
+      "firstLoadKB": 135
+    },
+    "/uplift/features": {
+      "firstLoadKB": 146
+    },
+    "/uplift/features/the-widow-maker": {
+      "firstLoadKB": 118
+    },
+    "/uplift/glossary": {
+      "firstLoadKB": 118
+    },
+    "/uplift/glossary/[term]": {
+      "firstLoadKB": 120
+    },
+    "/uplift/housing": {
+      "firstLoadKB": 119
+    },
+    "/uplift/housing/[state]": {
+      "firstLoadKB": 157
+    },
+    "/uplift/housing/[state]/[suburb]": {
+      "firstLoadKB": 156
+    },
+    "/uplift/housing/[state]/council": {
+      "firstLoadKB": 139
+    },
+    "/uplift/housing/[state]/council/[slug]": {
+      "firstLoadKB": 121
+    },
+    "/uplift/housing/calculators": {
+      "firstLoadKB": 122
+    },
+    "/uplift/housing/capitals": {
+      "firstLoadKB": 120
+    },
+    "/uplift/housing/capitals/[slug]": {
+      "firstLoadKB": 121
+    },
+    "/uplift/housing/property/[addressKey]": {
+      "firstLoadKB": 155
+    },
+    "/uplift/housing/rankings": {
+      "firstLoadKB": 120
+    },
+    "/uplift/housing/rankings/[slug]": {
+      "firstLoadKB": 120
+    },
+    "/uplift/industry": {
+      "firstLoadKB": 124
+    },
+    "/uplift/industry-intelligence": {
+      "firstLoadKB": 161
+    },
+    "/uplift/industry/[slug]": {
+      "firstLoadKB": 125
+    },
+    "/uplift/insider-trading": {
+      "firstLoadKB": 120
+    },
+    "/uplift/insider-trading/[stockCode]": {
+      "firstLoadKB": 137
+    },
+    "/uplift/learn": {
+      "firstLoadKB": 124
+    },
+    "/uplift/learn/[slug]": {
+      "firstLoadKB": 120
+    },
+    "/uplift/market": {
+      "firstLoadKB": 120
+    },
+    "/uplift/market-moves": {
+      "firstLoadKB": 120
+    },
+    "/uplift/market/[date]": {
+      "firstLoadKB": 120
+    },
+    "/uplift/methodology": {
+      "firstLoadKB": 119
+    },
+    "/uplift/metrics": {
+      "firstLoadKB": 133
+    },
+    "/uplift/news": {
+      "firstLoadKB": 126
+    },
+    "/uplift/news/[slug]": {
+      "firstLoadKB": 174
+    },
+    "/uplift/oauth/authorize": {
+      "firstLoadKB": 147
+    },
+    "/uplift/ownership": {
+      "firstLoadKB": 219
+    },
+    "/uplift/ownership/[slug]": {
+      "firstLoadKB": 176
+    },
+    "/uplift/ownership/activity": {
+      "firstLoadKB": 183
+    },
+    "/uplift/ownership/changes": {
+      "firstLoadKB": 177
+    },
+    "/uplift/ownership/connections": {
+      "firstLoadKB": 171
+    },
+    "/uplift/ownership/connections/explore/[[...node]]": {
+      "firstLoadKB": 130
+    },
+    "/uplift/ownership/funds": {
+      "firstLoadKB": 167
+    },
+    "/uplift/ownership/funds/[fund]": {
+      "firstLoadKB": 174
+    },
+    "/uplift/ownership/holders": {
+      "firstLoadKB": 169
+    },
+    "/uplift/ownership/map": {
+      "firstLoadKB": 181
+    },
+    "/uplift/ownership/notices": {
+      "firstLoadKB": 144
+    },
+    "/uplift/ownership/stocks": {
+      "firstLoadKB": 141
+    },
+    "/uplift/ownership/stocks/[code]": {
+      "firstLoadKB": 144
+    },
+    "/uplift/ownership/traders": {
+      "firstLoadKB": 138
+    },
+    "/uplift/ownership/traders/[slug]": {
+      "firstLoadKB": 153
+    },
+    "/uplift/ownership/traders/asx/[code]": {
+      "firstLoadKB": 130
+    },
+    "/uplift/ownership/traders/asx/[code]/holders": {
+      "firstLoadKB": 143
+    },
+    "/uplift/ownership/traders/australia": {
+      "firstLoadKB": 158
+    },
+    "/uplift/ownership/traders/australia/[slug]": {
+      "firstLoadKB": 152
+    },
+    "/uplift/politicians": {
+      "firstLoadKB": 154
+    },
+    "/uplift/politicians/[slug]": {
+      "firstLoadKB": 157
+    },
+    "/uplift/politicians/changes": {
+      "firstLoadKB": 137
+    },
+    "/uplift/politicians/compare": {
+      "firstLoadKB": 119
+    },
+    "/uplift/politicians/donations": {
+      "firstLoadKB": 133
+    },
+    "/uplift/politicians/gifts": {
+      "firstLoadKB": 138
+    },
+    "/uplift/politicians/short-interest": {
+      "firstLoadKB": 123
+    },
+    "/uplift/portfolio": {
+      "firstLoadKB": 140
+    },
+    "/uplift/press": {
+      "firstLoadKB": 132
+    },
+    "/uplift/price-drops": {
+      "firstLoadKB": 136
+    },
+    "/uplift/pricing": {
+      "firstLoadKB": 156
+    },
+    "/uplift/privacy": {
+      "firstLoadKB": 125
+    },
+    "/uplift/pulse": {
+      "firstLoadKB": 130
+    },
+    "/uplift/pulse/digest": {
+      "firstLoadKB": 127
+    },
+    "/uplift/pulse/divergence": {
+      "firstLoadKB": 149
+    },
+    "/uplift/reports": {
+      "firstLoadKB": 137
+    },
+    "/uplift/reports/monthly/[slug]": {
+      "firstLoadKB": 132
+    },
+    "/uplift/reports/weekly": {
+      "firstLoadKB": 126
+    },
+    "/uplift/reports/weekly/[slug]": {
+      "firstLoadKB": 132
+    },
+    "/uplift/reports/yearly/[slug]": {
+      "firstLoadKB": 132
+    },
+    "/uplift/roadmap": {
+      "firstLoadKB": 129
+    },
+    "/uplift/scans": {
+      "firstLoadKB": 120
+    },
+    "/uplift/scans/[slug]": {
+      "firstLoadKB": 120
+    },
+    "/uplift/screener": {
+      "firstLoadKB": 248
+    },
+    "/uplift/search": {
+      "firstLoadKB": 120
+    },
+    "/uplift/seasonality": {
+      "firstLoadKB": 119
+    },
+    "/uplift/short-flow": {
+      "firstLoadKB": 128
+    },
+    "/uplift/shorts": {
+      "firstLoadKB": 131
+    },
+    "/uplift/shorts/[stockCode]": {
+      "firstLoadKB": 195
+    },
+    "/uplift/shorts/[stockCode]/community": {
+      "firstLoadKB": 135
+    },
+    "/uplift/shorts/[stockCode]/community/[threadId]": {
+      "firstLoadKB": 132
+    },
+    "/uplift/shorts/[stockCode]/company": {
+      "firstLoadKB": 153
+    },
+    "/uplift/shorts/[stockCode]/financials": {
+      "firstLoadKB": 139
+    },
+    "/uplift/shorts/[stockCode]/news": {
+      "firstLoadKB": 125
+    },
+    "/uplift/shorts/[stockCode]/short-interest": {
+      "firstLoadKB": 127
+    },
+    "/uplift/shorts/[stockCode]/strategy": {
+      "firstLoadKB": 119
+    },
+    "/uplift/signin": {
+      "firstLoadKB": 171
+    },
+    "/uplift/signup": {
+      "firstLoadKB": 169
+    },
+    "/uplift/squeeze-radar": {
+      "firstLoadKB": 125
+    },
+    "/uplift/statistics": {
+      "firstLoadKB": 136
+    },
+    "/uplift/stocks": {
+      "firstLoadKB": 215
+    },
+    "/uplift/strategies": {
+      "firstLoadKB": 151
+    },
+    "/uplift/strategies/[strategy]": {
+      "firstLoadKB": 143
+    },
+    "/uplift/strategies/[strategy]/backtest": {
+      "firstLoadKB": 129
+    },
+    "/uplift/strategies/[strategy]/rules": {
+      "firstLoadKB": 116
+    },
+    "/uplift/strategies/[strategy]/signals": {
+      "firstLoadKB": 148
+    },
+    "/uplift/strategies/[strategy]/trades": {
+      "firstLoadKB": 126
+    },
+    "/uplift/strategies/changelog": {
+      "firstLoadKB": 120
+    },
+    "/uplift/strategies/compare": {
+      "firstLoadKB": 139
+    },
+    "/uplift/strategies/my": {
+      "firstLoadKB": 132
+    },
+    "/uplift/strategies/short-backtest": {
+      "firstLoadKB": 159
+    },
+    "/uplift/subscribe/success": {
+      "firstLoadKB": 118
+    },
+    "/uplift/technology": {
+      "firstLoadKB": 133
+    },
+    "/uplift/templates": {
+      "firstLoadKB": 155
+    },
+    "/uplift/terms": {
+      "firstLoadKB": 125
+    },
+    "/uplift/themes": {
+      "firstLoadKB": 120
+    },
+    "/uplift/themes/[slug]": {
+      "firstLoadKB": 121
+    },
+    "/uplift/top": {
+      "firstLoadKB": 193
+    },
+    "/uplift/unsubscribe": {
+      "firstLoadKB": 124
+    },
+    "/uplift/welcome": {
+      "firstLoadKB": 119
     }
   }
 }

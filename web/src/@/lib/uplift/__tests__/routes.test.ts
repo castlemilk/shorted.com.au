@@ -7,7 +7,7 @@
 import { existsSync, readdirSync } from "fs";
 import path from "path";
 import { config } from "~/middleware";
-import { UPLIFT_ROUTES, hasUpliftPage, isUpliftPath, upliftPathFor } from "../routes";
+import { NEW_PAGES, UPLIFT_ROUTES, hasUpliftPage, isUpliftPath, upliftPathFor } from "../routes";
 
 jest.mock("next-auth/jwt", () => ({ getToken: jest.fn() }));
 
@@ -29,10 +29,11 @@ describe("uplift routes", () => {
     );
   });
 
-  it("has a current page behind every uplift page, for the flag to fall back to", () => {
-    for (const { route } of UPLIFT_ROUTES) {
-      expect(existsSync(path.join(APP_DIR, route, "page.tsx"))).toBe(true);
-    }
+  it("has a current page behind every uplift page, for the flag to fall back to, but for the new ones", () => {
+    const missing = UPLIFT_ROUTES.map(({ route }) => route).filter(
+      (route) => !existsSync(path.join(APP_DIR, route, "page.tsx")),
+    );
+    expect(missing.sort()).toEqual([...NEW_PAGES].sort());
   });
 
   it("runs the middleware on every uplift page and on the internal tree", () => {

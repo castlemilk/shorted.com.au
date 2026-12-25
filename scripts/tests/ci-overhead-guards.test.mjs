@@ -76,3 +76,33 @@ test("repo-hygiene runs edge-worker and DeepHost release unit tests", () => {
   assert.match(step.run, /scripts\/tests\/smoke-deephost-web\.test\.mjs/);
   assert.match(step.run, /scripts\/tests\/deephost-deploy-web\.test\.mjs/);
 });
+
+test("test and plan jobs leave the files no check reads out of their checkout", () => {
+  // On 2026-12-24 a release stopped at "No space left on device" straight after checking out
+  // the whole 1.25 GB tree. 0.94 GB of it is images, model weights and old CSVs.
+  const tree = [
+    "/*",
+    "!/analysis/data/*",
+    "/analysis/data/asx_company_metadata_basic.csv", // stock_matcher_test.go
+    "!/bin/",
+    "!/output/",
+    "!/services/data/",
+    "!/services/docker-credential-gcr",
+    "!/services/enrichment-processor/mobile_sam.pt",
+    "!/services/enrichment-processor/models/",
+  ];
+  for (const [file, names] of Object.entries({
+    "community-integration.yml": ["community-integration"],
+    "go-quality.yml": ["unit-tests", "extended-race", "extended-collector-db", "extended-integration"],
+    "storybook-tests.yml": ["visual"],
+    "terraform-deploy.yml": ["terraform-plan", "housing-contract-tests", "run-tests"],
+  })) {
+    const { jobs } = readWorkflow(file);
+    for (const name of names) {
+      const options = jobs[name].steps.find(({ uses }) => uses?.startsWith("actions/checkout@")).with;
+      assert.equal(options.filter, "blob:none", `${file} ${name} still downloads the files it leaves out`);
+      assert.equal(options["sparse-checkout-cone-mode"], false, `${file} ${name}: cone mode cannot leave a path out`);
+      assert.deepEqual(options["sparse-checkout"].trim().split("\n"), tree, `${file} ${name}`);
+    }
+  }
+});

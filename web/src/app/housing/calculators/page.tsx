@@ -2,19 +2,13 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
-import { bailOnEmptyRender } from "~/app/actions/config";
-import { getHousingOverview } from "~/app/actions/getHousing";
 import { LLMMeta } from "@/components/seo/llm-meta";
 import { HousingIcon } from "@/components/housing/housing-icon";
 import { QueryPrefilledCalculators, QueryPrefillNote } from "./calculator-prefill";
 import { CalculatorSet, PrefillNote } from "./calculator-set";
+import { CALCULATORS_JSON_LD, DESCRIPTION, TITLE, URL, loadLiveDefault } from "./load-calculators";
 import { resolvePrefill } from "./prefill";
 import { JsonLd } from "~/@/components/seo/json-ld";
-
-const URL = "https://shorted.com.au/housing/calculators";
-const TITLE = "Home Loan & Deposit Calculators — Australian House Prices";
-const DESCRIPTION =
-  "Free Australian mortgage, deposit, stamp-duty and rent-vs-buy calculators — simulate repayments with extra payments and an offset, see rate-shock scenarios, work out years to a deposit, estimate transfer duty in every state, and project whether buying or renting leaves you better off.";
 
 export const revalidate = 86400;
 
@@ -35,17 +29,7 @@ export const metadata: Metadata = {
 };
 
 export default async function HousingCalculatorsPage() {
-  // Live default: the national mean dwelling price from the ABS-fed tracker.
-  const overview = await getHousingOverview("");
-  const national = overview?.metrics?.find(
-    (m) => m.regionCode === "AUS" && m.measure === "mean_price",
-  );
-  const liveDefault = national?.value
-    ? Math.round(national.value / 10_000) * 10_000
-    : 1_000_000;
-  // The hard-coded $1m default is this page's data-empty render: a minute in
-  // the route cache, not the hour.
-  if (!national?.value) await bailOnEmptyRender();
+  const { liveDefault, live } = await loadLiveDefault();
 
   // The page is ISR, so it never reads the query: a suburb's ?price=&state=
   // is applied in the browser by the two Query* islands below. Each sits under
@@ -53,18 +37,6 @@ export default async function HousingCalculatorsPage() {
   // what the static HTML (and so a crawler) gets: the same markup the
   // canonical URL always served.
   const unprefilled = resolvePrefill(null, liveDefault);
-
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "WebApplication",
-    name: TITLE,
-    description: DESCRIPTION,
-    url: URL,
-    applicationCategory: "FinanceApplication",
-    operatingSystem: "Web",
-    isAccessibleForFree: true,
-    offers: { "@type": "Offer", price: "0", priceCurrency: "AUD" },
-  };
 
   return (
     <DashboardLayout>
@@ -76,11 +48,11 @@ export default async function HousingCalculatorsPage() {
         dataFrequency="quarterly"
         keywords={["mortgage calculator", "stamp duty", "home deposit", "Australia"]}
       />
-      <JsonLd data={jsonLd} />
+      <JsonLd data={CALCULATORS_JSON_LD} />
 
       <div
         className="mx-auto max-w-6xl space-y-8 px-4 py-8"
-        data-public-document={national?.value ? "housing-calculators-v1" : undefined}
+        data-public-document={live ? "housing-calculators-v1" : undefined}
       >
         <header>
           <h1 className="flex items-center gap-3 font-serif text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">

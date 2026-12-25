@@ -319,7 +319,7 @@ describe("POST /api/revalidate", () => {
         request("http://localhost/api/revalidate?path=/housing", "test-revalidation-secret", "{not json"),
       );
       expect(tagsCalled()).toEqual([]);
-      expect(pathsCalled()).toEqual([["/housing"]]);
+      expect(pathsCalled()).toEqual([["/housing"], ["/uplift/housing", "page"]]);
       expect((await res.json()).shorts).toBeNull();
     });
   });

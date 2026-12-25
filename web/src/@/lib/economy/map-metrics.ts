@@ -23,6 +23,7 @@
  */
 import { scaleSequential, scaleDiverging } from "d3-scale";
 import { interpolateOranges, interpolateRdBu } from "d3-scale-chromatic";
+import type { ColorRamp } from "@/lib/housing/map-ramp";
 import type { GetEconomicSeriesResponse } from "~/gen/shorts/v1alpha1/economy_pb";
 import { STE_CODE_TO_STATE, STATE_TO_STE_CODE } from "@/lib/housing/states";
 import {
@@ -696,8 +697,9 @@ export function rankOf(
 export function continuousScale(
   min: number,
   max: number,
+  ramp: ColorRamp = interpolateOranges,
 ): (v: number) => string {
-  const s = scaleSequential(interpolateOranges).domain([
+  const s = scaleSequential(ramp).domain([
     min,
     max === min ? min + 1 : max,
   ]);

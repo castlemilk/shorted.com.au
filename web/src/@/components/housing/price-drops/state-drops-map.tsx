@@ -7,6 +7,7 @@ import { interpolateYlOrRd } from "d3-scale-chromatic";
 
 import type { StatePriceDropSummary } from "~/gen/shorts/v1alpha1/housing_pb";
 import { stateCoverage } from "@/lib/housing/drops-freshness";
+import { useMapRamp } from "@/lib/housing/use-map-ramp";
 import {
   STATE_NAMES,
   STATE_TO_STE_CODE,
@@ -38,6 +39,7 @@ const formatShare = (value: number) => `${value.toFixed(1)}%`;
 export function StateDropsMap({ states }: StateDropsMapProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const ramp = useMapRamp();
   const {
     data: topology,
     isLoading,
@@ -81,11 +83,11 @@ export function StateDropsMap({ states }: StateDropsMapProps) {
 
   const colorScale = useMemo(
     () =>
-      scaleSequential((t: number) => interpolateYlOrRd(0.15 + 0.8 * t)).domain([
+      scaleSequential(ramp ?? ((t: number) => interpolateYlOrRd(0.15 + 0.8 * t))).domain([
         0,
         maxSharePct,
       ]),
-    [maxSharePct],
+    [maxSharePct, ramp],
   );
 
   if (isError) {

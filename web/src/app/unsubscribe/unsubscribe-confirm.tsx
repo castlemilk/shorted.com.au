@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useUnsubscribe } from "./use-unsubscribe";
 
 interface UnsubscribeConfirmProps {
   token: string;
 }
 
 export default function UnsubscribeConfirm({ token }: UnsubscribeConfirmProps) {
-  const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
+  const { state, handleUnsubscribe } = useUnsubscribe(token);
 
   if (!token) {
     return (
@@ -52,23 +52,6 @@ export default function UnsubscribeConfirm({ token }: UnsubscribeConfirmProps) {
         </p>
       </>
     );
-  }
-
-  async function handleUnsubscribe() {
-    setState("loading");
-    try {
-      const res = await fetch(
-        `/api/unsubscribe?t=${encodeURIComponent(token)}`,
-        { method: "POST" },
-      );
-      if (res.ok) {
-        setState("done");
-      } else {
-        setState("error");
-      }
-    } catch {
-      setState("error");
-    }
   }
 
   return (

@@ -17,16 +17,16 @@ import { PooledFundMark } from "./pooled-fund-mark";
 // register both draw it, so the rows print as the institution page prints them
 // (rows.ts), and a holding reads the same wherever it appears.
 
-const SOURCE_LABEL: Readonly<Record<string, string>> = {
+export const SOURCE_LABEL: Readonly<Record<string, string>> = {
   etf: "Index fund file",
   super_phd: "Super option",
 };
 
-const CAPTION =
+export const CAPTION =
   "Index fund figures are the funds' own holdings files; Vanguard's are the pooled fund behind each ETF, not the ETF alone (marked P). Super fund figures are one investment option's disclosure, never the whole fund. Each row carries its file's date.";
 
-const EMPTY_LEAD = "No index fund file or super option disclosure tracked holds";
-const EMPTY_BODY = "Only funds that publish a holdings file are tracked, and most do not;";
+export const EMPTY_LEAD = "No index fund file or super option disclosure tracked holds";
+export const EMPTY_BODY = "Only funds that publish a holdings file are tracked, and most do not;";
 
 export interface StockFundTableProps {
   rows: readonly FundHolding[];

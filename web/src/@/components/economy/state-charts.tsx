@@ -10,69 +10,10 @@ import { TopExports } from "./top-exports";
 import { StateCorrelations } from "./state-correlations";
 import { StateCrimeCard } from "./state-crime-card";
 import { EconomyIcon, type EconomyIconName } from "./economy-icon";
-import { hasDiesel, hasLabour } from "./availability";
+import { stateChartList, type StateChart } from "./state-chart-list";
 import { WhenVisible } from "@/components/housing/when-visible";
-import {
-  STATE_NAMES,
-  type EconomySeriesDisplayFormat,
-  type StateSlug,
-} from "@/lib/economy/map-metrics";
+import { STATE_NAMES, type StateSlug } from "@/lib/economy/map-metrics";
 import { STATE_FINANCE_LINKS } from "@/lib/economy/state-finance-links";
-
-type StateChartDefinition =
-  | {
-      kind: "single";
-      title: string;
-      icon: EconomyIconName;
-      seriesKeyTemplate: string;
-      ariaLabel: string;
-      format: EconomySeriesDisplayFormat;
-    }
-  | {
-      kind: "comparison";
-      title: string;
-      icon: EconomyIconName;
-      primaryKeyTemplate: string;
-      secondaryKeyTemplate: string;
-      primaryLabel: string;
-      secondaryLabel: string;
-      ariaLabel: string;
-      format: EconomySeriesDisplayFormat;
-      sharedScale?: boolean;
-    };
-
-/** Serializable registry for the round-2 state chart additions. */
-const STATE_CHART_REGISTRY: StateChartDefinition[] = [
-  {
-    kind: "single",
-    title: "Household spending",
-    icon: "sfd",
-    seriesKeyTemplate: "spending.household.total.{state}.seasadj",
-    ariaLabel: "household spending",
-    format: "aud",
-  },
-  {
-    kind: "comparison",
-    title: "New housing lending commitments",
-    icon: "cash-rate",
-    primaryKeyTemplate:
-      "lending.new_commitments.owner_occupier.{state}.seasadj",
-    secondaryKeyTemplate: "lending.new_commitments.investor.{state}.seasadj",
-    primaryLabel: "Owner-occupier",
-    secondaryLabel: "Investor",
-    ariaLabel: "new housing lending commitments",
-    format: "aud",
-    sharedScale: true,
-  },
-  {
-    kind: "single",
-    title: "Construction work done",
-    icon: "company-footprint",
-    seriesKeyTemplate: "construction.work_done.total.{state}.seasadj",
-    ariaLabel: "construction work done",
-    format: "aud",
-  },
-];
 
 /** Chart header with a warm-duotone economy icon beside the title. */
 function ChartHeader({
@@ -90,6 +31,36 @@ function ChartHeader({
   );
 }
 
+/** One chart under its header: a line, or two on one scale. */
+function Chart({ chart, height }: { chart: StateChart; height: number }) {
+  const { title, icon, series, ariaLabel, format } = chart;
+  const [primary, secondary] = series;
+  return (
+    <>
+      <ChartHeader icon={icon}>{title}</ChartHeader>
+      {secondary ? (
+        <EconomyComparisonChart
+          primaryKey={primary!.key}
+          secondaryKey={secondary.key}
+          primaryLabel={primary!.label}
+          secondaryLabel={secondary.label}
+          ariaLabel={ariaLabel}
+          format={format}
+          height={height}
+          sharedScale
+        />
+      ) : (
+        <EconomySeriesChart
+          seriesKey={primary!.key}
+          ariaLabel={ariaLabel}
+          format={format}
+          height={height}
+        />
+      )}
+    </>
+  );
+}
+
 /**
  * The client chart grid for a state page — the charts, "State finances",
  * short-interest correlations, "Operating here" and "Top export commodities"
@@ -100,112 +71,13 @@ function ChartHeader({
  */
 export function StateCharts({ state }: { state: StateSlug }) {
   const name = STATE_NAMES[state];
+  const { economy, finances, breakdown } = stateChartList(state);
   return (
     <div aria-label={`${name} charts`} className="space-y-8">
       <section className="grid gap-4 lg:grid-cols-2">
-        {hasLabour(state) && (
-          <div>
-            <ChartHeader icon="unemployment">Unemployment rate</ChartHeader>
-            <EconomySeriesChart
-              seriesKey={`labour.unemployment_rate.total.${state}.seasadj`}
-              ariaLabel={`${name} unemployment rate`}
-              format="percent"
-              height={220}
-            />
-          </div>
-        )}
-        <div>
-          <ChartHeader icon="sfd">State final demand</ChartHeader>
-          <EconomySeriesChart
-            seriesKey={`gdp.state_final_demand_chain_volume.total.${state}.seasadj`}
-            ariaLabel={`${name} state final demand`}
-            format="aud"
-            height={220}
-          />
-        </div>
-        <div>
-          <ChartHeader icon="exports">Goods exports</ChartHeader>
-          <EconomySeriesChart
-            seriesKey={`trade.export_value.total.${state}`}
-            ariaLabel={`${name} goods exports`}
-            format="aud"
-            height={220}
-          />
-        </div>
-        <div>
-          <ChartHeader icon="imports">Goods imports</ChartHeader>
-          <EconomySeriesChart
-            seriesKey={`trade.import_value.total.${state}`}
-            ariaLabel={`${name} goods imports`}
-            format="aud"
-            height={220}
-          />
-        </div>
-        {hasDiesel(state) && (
-          <div>
-            <ChartHeader icon="diesel">Diesel sales</ChartHeader>
-            <EconomySeriesChart
-              seriesKey={`petroleum.sales.diesel_oil_total.${state}`}
-              ariaLabel={`${name} diesel sales`}
-              format="megalitres"
-              height={220}
-            />
-          </div>
-        )}
-        <div>
-          <ChartHeader icon="trade-balance">Retail turnover</ChartHeader>
-          <EconomySeriesChart
-            seriesKey={`retail.turnover.total.${state}.seasadj`}
-            ariaLabel={`${name} retail turnover`}
-            format="aud"
-            height={220}
-          />
-        </div>
-        <div>
-          <ChartHeader icon="company-footprint">Dwelling approvals</ChartHeader>
-          <EconomySeriesChart
-            seriesKey={`approvals.dwelling_units.total.${state}`}
-            ariaLabel={`${name} dwelling approvals`}
-            format="number"
-            height={220}
-          />
-        </div>
-        <div>
-          <ChartHeader icon="participation">
-            Estimated resident population
-          </ChartHeader>
-          <EconomySeriesChart
-            seriesKey={`population.erp.total.${state}`}
-            ariaLabel={`${name} estimated resident population`}
-            format="number"
-            height={220}
-          />
-        </div>
-        {STATE_CHART_REGISTRY.map((chart) => (
+        {economy.map((chart) => (
           <div key={chart.title}>
-            <ChartHeader icon={chart.icon}>{chart.title}</ChartHeader>
-            {chart.kind === "single" ? (
-              <EconomySeriesChart
-                seriesKey={chart.seriesKeyTemplate.replace("{state}", state)}
-                ariaLabel={`${name} ${chart.ariaLabel}`}
-                format={chart.format}
-                height={220}
-              />
-            ) : (
-              <EconomyComparisonChart
-                primaryKey={chart.primaryKeyTemplate.replace("{state}", state)}
-                secondaryKey={chart.secondaryKeyTemplate.replace(
-                  "{state}",
-                  state,
-                )}
-                primaryLabel={chart.primaryLabel}
-                secondaryLabel={chart.secondaryLabel}
-                ariaLabel={`${name} ${chart.ariaLabel}`}
-                format={chart.format}
-                height={220}
-                sharedScale={chart.sharedScale}
-              />
-            )}
+            <Chart chart={chart} height={220} />
           </div>
         ))}
       </section>
@@ -223,77 +95,25 @@ export function StateCharts({ state }: { state: StateSlug }) {
           State finances
         </h3>
         <div className="grid gap-4 lg:grid-cols-2">
-          <div>
-            <ChartHeader icon="state-finances">Total revenue</ChartHeader>
-            <EconomySeriesChart
-              seriesKey={`govfin.revenue.total.${state}`}
-              ariaLabel={`${name} government total revenue`}
-              format="aud"
-              height={220}
-            />
-          </div>
-          <div>
-            <ChartHeader icon="state-finances">Total expenses</ChartHeader>
-            <EconomySeriesChart
-              seriesKey={`govfin.expenses.total.${state}`}
-              ariaLabel={`${name} government total expenses`}
-              format="aud"
-              height={220}
-            />
-          </div>
-          <div className="lg:col-span-2">
-            <ChartHeader icon="state-finances">
-              Net operating balance
-            </ChartHeader>
-            <EconomySeriesChart
-              seriesKey={`govfin.net_operating_balance.total.${state}`}
-              ariaLabel={`${name} government net operating balance`}
-              format="aud_signed"
-              height={220}
-            />
-          </div>
+          {finances.map((chart, index) => (
+            <div
+              key={chart.title}
+              className={index === 2 ? "lg:col-span-2" : undefined}
+            >
+              <Chart chart={chart} height={220} />
+            </div>
+          ))}
         </div>
         <div className="mt-5 border-t border-border pt-4">
           <h4 className="mb-3 font-mono text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
             Finances breakdown
           </h4>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="min-w-0">
-              <ChartHeader icon="state-finances">Taxation revenue</ChartHeader>
-              <EconomySeriesChart
-                seriesKey={`govfin.revenue.taxation.${state}`}
-                ariaLabel={`${name} government taxation revenue`}
-                format="aud"
-                height={160}
-              />
-            </div>
-            <div className="min-w-0">
-              <ChartHeader icon="state-finances">Current grants</ChartHeader>
-              <EconomySeriesChart
-                seriesKey={`govfin.revenue.grants.${state}`}
-                ariaLabel={`${name} government grants revenue`}
-                format="aud"
-                height={160}
-              />
-            </div>
-            <div className="min-w-0">
-              <ChartHeader icon="state-finances">Employee expenses</ChartHeader>
-              <EconomySeriesChart
-                seriesKey={`govfin.expenses.employees.${state}`}
-                ariaLabel={`${name} government employee expenses`}
-                format="aud"
-                height={160}
-              />
-            </div>
-            <div className="min-w-0">
-              <ChartHeader icon="state-finances">Interest expenses</ChartHeader>
-              <EconomySeriesChart
-                seriesKey={`govfin.expenses.interest.${state}`}
-                ariaLabel={`${name} government interest expenses`}
-                format="aud"
-                height={160}
-              />
-            </div>
+            {breakdown.map((chart) => (
+              <div key={chart.title} className="min-w-0">
+                <Chart chart={chart} height={160} />
+              </div>
+            ))}
           </div>
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
