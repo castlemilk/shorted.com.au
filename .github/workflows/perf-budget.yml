@@ -1,49 +1,22 @@
 name: Perf Budget
 
-# Checks gzipped first-load JS per route against the committed baseline.
-# The build and bundle budget remain blocking; Lighthouse is run locally when
-# needed rather than starting browsers and a production server in every PR.
-# This job uses public API configuration and requires no deployment secrets.
-# Refresh an intentional baseline change with:
-#   cd web && npm run build && npm run bundle:baseline
+# This branch only, never to merge: photographs /admin/flags. See scripts/flags-look/look.mjs.
 
 on:
-  pull_request:
-    paths:
-      - "web/**"
-      - "!web/Dockerfile"
-      - "!web/.dockerignore"
-      - "!web/**/*.md"
-      - "!web/e2e/**"
-      - "!web/tests/**"
-      - "docs/perf/**"
-      - ".github/workflows/perf-budget.yml"
-      - "scripts/vercel-release.mjs"
-      - "scripts/verify-web-release-artifact.mjs"
-  workflow_dispatch:
-
-concurrency:
-  group: perf-budget-${{ github.ref }}
-  cancel-in-progress: true
+  push:
+    branches: [look/flags-admin]
 
 env:
   SKIP_ENV_VALIDATION: "1"
-  NEXT_TELEMETRY_DISABLED: "1"
-  # Build-time public API base (client rewrites target the edge). No secret.
-  NEXT_PUBLIC_API_URL: "https://api.shorted.com.au"
 
 jobs:
   perf-budget:
     name: Bundle budget
     runs-on: [self-hosted, cuttlefish, linux]
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: web
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
         with:
-          # Partial clone uses the checkout action; avoids the native mirror path.
           filter: blob:none
           sparse-checkout: |
             web
@@ -52,59 +25,21 @@ jobs:
             api
             proto
             scripts
-
       - uses: actions/setup-node@v5
         with:
           node-version: "26.13.1"
-
       - name: Install dependencies
+        working-directory: web
         run: npm ci --legacy-peer-deps
-
-      - name: Cache Next.js build artifacts
-        uses: actions/cache@v5
-        with:
-          path: web/.next/cache
-          key: nextjs-perf-budget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}-${{ hashFiles('web/next.config.mjs') }}-${{ github.sha }}
-          restore-keys: |
-            nextjs-perf-budget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}-${{ hashFiles('web/next.config.mjs') }}-
-            nextjs-perf-budget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}-
-
-      - name: Production build
-        id: production-build
-        run: |
-          set -euo pipefail
-          SHORTED_RELEASE_SHA="$(git rev-parse HEAD)"
-          export SHORTED_RELEASE_SHA
-          echo "release-sha=$SHORTED_RELEASE_SHA" >> "$GITHUB_OUTPUT"
-          mkdir -p perf-results
-          npx next build 2>&1 | tee perf-results/build.log
-
-      - name: Verify compiled release identity and unchanged source
-        env:
-          RELEASE_SOURCE_SHA: ${{ steps.production-build.outputs.release-sha }}
-        run: |
-          node ../scripts/verify-web-release-artifact.mjs .next "$RELEASE_SOURCE_SHA"
-          git diff --exit-code
-
-      # Bundle budget (blocking)
-      - name: Bundle budget vs baseline
-        run: node scripts/bundle-budget.mjs --build-log perf-results/build.log --compare ../docs/perf/bundle-baseline.json
-
-      # ISR gate (blocking): every stock route and every ownership route must be
-      # on-demand ISR.
-      - name: Stock and ownership routes are ISR
-        run: node scripts/route-kinds.mjs
-
-      # Chart-code gate (blocking): no stock tab loads the chart with its page
-      # (the Overview's first-load chunks are every tab's), and each chart route
-      # loads it through its client loader.
-      - name: Chart code loads through the client loaders
-        run: node scripts/stock-chart-chunks.mjs
-
-      - name: Upload bundle report
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: node scripts/playwright.mjs install --with-deps chromium
+      - name: Photograph the flags page
+        run: node scripts/flags-look/look.mjs
+      - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: bundle-reports
-          path: web/perf-results/bundle-*.json
-          retention-days: 14
+          name: flags-look
+          path: scripts/flags-look/out/
+          retention-days: 7
