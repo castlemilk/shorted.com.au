@@ -1,6 +1,6 @@
 name: Perf Budget
 
-# This branch only, never to merge: photographs /admin/flags. See scripts/flags-look/look.mjs.
+# This branch only, never to merge: photographs /admin/flags and its menu entry, and prints console errors. See scripts/flags-look/look.mjs.
 
 on:
   push:
