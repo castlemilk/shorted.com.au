@@ -1,3 +1,4 @@
+import { requireAdmin } from "~/server/admin";
 import { getSyncStatus, type SyncRun } from "~/app/actions/getSyncStatus";
 import { getJobsOverview, type JobsOverview as JobsOverviewData } from "~/app/actions/getJobsOverview";
 import { getHousingCrawl } from "~/app/actions/getHousingCrawl";
@@ -239,6 +240,7 @@ function EnvironmentBadge({ environment, hostname }: { environment: string; host
 }
 
 export default async function AdminDashboard({ searchParams }: AdminPageProps) {
+  await requireAdmin();
   const params = await searchParams;
   // Market-data sync_status detail: default to "all" because the active writer
   // (market-data-sync) leaves environment/hostname NULL, so the production
