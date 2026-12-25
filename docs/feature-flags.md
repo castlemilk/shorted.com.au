@@ -1,0 +1,86 @@
+# Feature flags
+
+A flag puts a change in front of a few people first, and takes it back in seconds. Flags live in
+[Flaggr](https://flaggr.dev), service "Shorted Web". This repository holds the list of them and the
+code that reads them.
+
+- **The list**: `web/src/@/lib/flags/registry.ts`. Every flag any part of the repository reads.
+- **See it**: `node scripts/flags.mjs` prints each flag, what it does, where it is read, and
+  which are due to go. `node scripts/flags.mjs check` fails when the list and the code disagree;
+  the Repository Hygiene check runs it.
+
+The registry says what a flag is. Only Flaggr says whether it is on.
+
+## Add a flag to the site
+
+1. Add it to `registry.ts`. A `release` flag needs a day to look at it again and what to delete
+   when it goes. An `operational` flag is a switch we mean to keep.
+2. Read it:
+
+   ```ts
+   import { isFlagOn } from "~/@/lib/flags/read";
+   import { visitorFrom } from "~/@/lib/flags/visitor";
+
+   if (await isFlagOn("my-flag", visitorFrom(session?.user))) { … }
+   ```
+
+   A key that is not in the registry, or is not for the site, does not compile.
+3. Test both answers: `jest.mock("~/@/lib/flags/read", () => ({ isFlagOn: jest.fn() }))`.
+4. In Flaggr, create the flag as a boolean with default `false` and not enabled, in `production`.
+
+**A page cached for everyone (ISR) must not call `isFlagOn`.** Knowing who is signed in makes it
+render on every request, and one visitor's answer could be stored for the next. Choose in the
+middleware instead, before anything renders, and keep the response out of the shared caches:
+`@/lib/uplift/middleware.ts` does both, and [web-ui-uplift.md](web-ui-uplift.md) says how.
+
+## Turn it on
+
+| For | In Flaggr |
+| --- | --- |
+| Ben first | Enable the flag, default still `false`, and add an override with his email, value `true`. A rule `email` `equals` works too. |
+| A share of members | A rule with no conditions, value `true`, and a percentage: 10, 25, 50, 100. |
+| Everyone | A rule with no conditions, value `true`. |
+
+A change reaches every visitor within 30 seconds. If Flaggr stops answering, the last answer holds
+for up to 30 seconds and then every flag reads as its fallback, which for the site is off.
+
+A signed-out visitor has no id, so a share of members never includes one.
+
+## What a rule can say
+
+`web/src/@/lib/flags/evaluate.ts` answers a flag from Flaggr's rules, in Flaggr's order: disabled,
+overrides, rules from the top, default. The properties a rule on the site can use are `email`,
+`userId` and `targetingKey` (which takes either). The operators are `equals`, `not_equals`, `in`,
+`not_in`, `contains`, `starts_with` and `ends_with`. Emails match in any letter case.
+
+A rule that uses anything else (a schedule, a cohort, a regex, a date, a number) is skipped, and so
+are weighted variants. `__tests__/cases.json` beside it holds the behaviour, case by case.
+
+## "It is on, and I do not see it"
+
+In order of how often it is the reason:
+
+1. **You are not signed in**, or not with the email in the rule.
+2. **The setting is missing.** The server that drew the page needs `FLAGGR_API_KEY` and
+   `FLAGGR_SERVICE_ID`: for Vercel, in the project's production environment variables, and a
+   release after adding them; for a DeepHost container, in that app's own. The server log says
+   `[flags] FLAGGR_API_KEY or FLAGGR_SERVICE_ID is not set` once for each running instance.
+3. **Another build drew the page.** `shorted-web-deephost-primary` can send one member to DeepHost
+   while everyone else is on Vercel. Open `/api/version` in the same browser: the commit has to be
+   one that contains the change.
+4. **The flag is in another service or environment.** The log says
+   `[flags] Flaggr has no flag <key> in this service and environment`.
+5. **The rule is one that is skipped**, above.
+
+## Retire a flag
+
+When a release flag has been on for everyone and nobody wants the old side back:
+
+1. Delete the old side and the check, as the flag's `retire` line says.
+2. Take it out of `registry.ts`, in the same pull request. The check fails until both are done.
+3. After the release, delete it in Flaggr. Not before: the running release still asks.
+
+## Flags outside the site
+
+The Cloudflare Workers, the chat service and the newsroom job read their own flags, each in one
+file listed in `READERS` in `scripts/flags.mjs`. Add their flags to the registry with their surface.

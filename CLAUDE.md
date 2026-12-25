@@ -862,6 +862,9 @@ reached. See `docs/FIREBASE_AUTH_VALIDATION.md`.
 
 ### Feature flags & Flaggr rollouts
 
+Full guide: **`docs/feature-flags.md`**.
+
+- **One list, one reader**: every flag is in `web/src/@/lib/flags/registry.ts`, whatever reads it. The site reads one with `isFlagOn` (`@/lib/flags/read.ts`), never in an ISR page. `node scripts/flags.mjs` lists them, and `check` fails when the list and the code disagree.
 - **Safe, explicit defaults on creation**: Every new Flaggr feature flag MUST be created with an explicit type (`boolean` for on/off gates), `enabled: false`, and `defaultValue: false` (or the safest conservative off/legacy value). Never create a flag enabled globally or leave `defaultValue` unset/null.
 - **Target `ben.ebsworth@gmail.com` first**: Before exposing any flagged change to general users, configure an explicit user/email override or targeting rule for `ben.ebsworth@gmail.com` while keeping `defaultValue: false`. Verify the targeted flow end-to-end (including dual-origin asset/chunk parity and smoke checks) and get confirmation from Ben before widening traffic.
 - **Gradual percentage rollouts**: Ramp general traffic incrementally via percentage rollout rules (e.g., `10%` → `25%` → `50%` → `100%`), monitoring Flaggr RUM/error telemetry and backend metrics at each stage — never jump straight from `0%` to `100%`.

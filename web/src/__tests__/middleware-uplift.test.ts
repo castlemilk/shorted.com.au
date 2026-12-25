@@ -10,15 +10,15 @@ import path from "node:path";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
-import { readBooleanFlag } from "~/@/lib/uplift/flaggr";
+import { isFlagOn } from "~/@/lib/flags/read";
 import { UPLIFT_REWRITE_HEADER } from "~/@/lib/uplift/keys";
 import { UPLIFT_ROUTES, hasUpliftPage, upliftPathFor } from "~/@/lib/uplift/routes";
 import { config, middleware } from "../middleware";
 
 jest.mock("next-auth/jwt", () => ({ getToken: jest.fn() }));
-jest.mock("~/@/lib/uplift/flaggr", () => ({ readBooleanFlag: jest.fn() }));
+jest.mock("~/@/lib/flags/read", () => ({ isFlagOn: jest.fn() }));
 
-const readFlag = jest.mocked(readBooleanFlag);
+const readFlag = jest.mocked(isFlagOn);
 const token = jest.mocked(getToken);
 const SESSION = "__Secure-next-auth.session-token=abc";
 const visit = (path: string, cookie?: string) => {
