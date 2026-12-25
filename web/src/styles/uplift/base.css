@@ -2599,13 +2599,12 @@ a.sh-fig--link:hover {
 .sh-root pre.font-mono code {
   font-family: var(--sh-mono);
 }
-/* The API page's two small painted pictures become plain tiles in the uplift's colour. */
+/* The API page's two small painted pictures become plain tiles in the uplift's colour. They
+   are drawn from 16px to 64px, so the margin is in the drawing. */
 .sh-root img:is([src*="api-access-small"], [src*="premium-icon-small"]) {
-  /* Not a share: that would be a share of the card, and the tile is 40px. */
-  padding: 9px;
-  border-radius: 10px;
+  border-radius: 25%;
   background: var(--coral-soft);
-  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FF4D2E' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='15' r='4'/%3E%3Cpath d='m11 12 8-8M16 7l3 3'/%3E%3C/svg%3E");
+  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -6 36 36' fill='none' stroke='%23FF4D2E' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='15' r='4'/%3E%3Cpath d='m11 12 8-8M16 7l3 3'/%3E%3C/svg%3E");
 }
 /* The header's search box is the box's width, at rest and in use. */
 .sh-header-search input {
