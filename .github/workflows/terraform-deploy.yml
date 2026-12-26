@@ -2119,7 +2119,7 @@ jobs:
         run: |
           if [ -z "${DEEPHOST_API_TOKEN}" ] || [ -z "${DEEPHOST_REGISTRY_PASSWORD}" ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "ℹ️ Skipping DeepHost web deploy: set DEEPHOST_API_TOKEN and DEEPHOST_REGISTRY_PASSWORD secrets to enable automated dual-deploy."
+            echo "::warning::DeepHost was not released: DEEPHOST_API_TOKEN and DEEPHOST_REGISTRY_PASSWORD are not both set in Cuttlefish (docs/operations/deephost-release.md)."
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
@@ -2156,6 +2156,13 @@ jobs:
           else
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # Before the build, which takes minutes: the job runs on a Mac outside DeepHost's cluster.
+      - name: Check that DeepHost's control plane answers from here
+        if: steps.creds.outputs.configured == 'true' && steps.web-check.outputs.deploy == 'true'
+        env:
+          DEEPHOST_CP: ${{ secrets.DEEPHOST_CP || vars.DEEPHOST_CP || 'http://deephost-controlplane.deephost.svc.cluster.local:8080' }}
+        run: node scripts/deephost-deploy-web.mjs check
 
       - name: Build and push shorted-web linux/amd64 image to DeepHost registry
         if: steps.creds.outputs.configured == 'true' && steps.web-check.outputs.deploy == 'true'
@@ -2201,7 +2208,7 @@ jobs:
       - name: Deploy release to DeepHost and verify /api/version
         if: steps.creds.outputs.configured == 'true' && steps.web-check.outputs.deploy == 'true'
         env:
-          DEEPHOST_CP: ${{ vars.DEEPHOST_CP || 'http://deephost-controlplane.deephost.svc.cluster.local:8080' }}
+          DEEPHOST_CP: ${{ secrets.DEEPHOST_CP || vars.DEEPHOST_CP || 'http://deephost-controlplane.deephost.svc.cluster.local:8080' }}
           DEEPHOST_API_TOKEN: ${{ secrets.DEEPHOST_API_TOKEN }}
           SHORTED_RELEASE_SHA: ${{ github.sha }}
           # Keep DeepHost runtime secrets in lockstep with deploy-vercel-prod via
@@ -2222,6 +2229,16 @@ jobs:
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           STRIPE_PRO_PRICE_ID: ${{ secrets.STRIPE_PRO_PRICE_ID }}
           STRIPE_API_ACCESS_PRICE_ID: ${{ secrets.STRIPE_API_ACCESS_PRICE_ID }}
+          STRIPE_PREMIUM_ANNUAL_PRICE_ID: ${{ secrets.STRIPE_PREMIUM_ANNUAL_PRICE_ID }}
+          STRIPE_API_ACCESS_ANNUAL_PRICE_ID: ${{ secrets.STRIPE_API_ACCESS_ANNUAL_PRICE_ID }}
+          REVALIDATION_SECRET: ${{ secrets.REVALIDATION_SECRET }}
+          # Not in Cuttlefish on 2026-12-26. One that is empty is not sent, and the log names it.
+          CHAT_SERVICE_INTERNAL_URL: ${{ secrets.CHAT_SERVICE_INTERNAL_URL }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          EMAIL_IMG_SECRET: ${{ secrets.EMAIL_IMG_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM: ${{ secrets.RESEND_FROM }}
+          RESEND_TO: ${{ secrets.RESEND_TO }}
           SHORTS_SERVICE_ENDPOINT: https://api.shorted.com.au
           MARKET_DATA_API_URL: https://api.shorted.com.au
           NEXT_PUBLIC_SHORTS_SERVICE_ENDPOINT: https://api.shorted.com.au
@@ -2231,7 +2248,20 @@ jobs:
           set -euo pipefail
           export DEEPHOST_IMAGE="registry.apps.deephost.benebsworth.com/gamma-systems-pty-ltd/shorted-web:${GITHUB_SHA:0:9}"
           node scripts/deephost-deploy-web.mjs
-          node scripts/smoke-deephost-web.mjs
+
+      # After the deploy, because DeepHost has no step between a new version and the people the
+      # flag sends to it. A failure turns the job red; it does not take the version back.
+      - name: Check DeepHost's pages, styling and flags, there and through shorted.com.au
+        if: steps.creds.outputs.configured == 'true' && steps.web-check.outputs.deploy == 'true'
+        env:
+          CHECK_FLAGGR: "true"
+          CANARY_EDGE_ORIGIN: https://shorted.com.au
+          CANARY_EMAIL: ben.ebsworth@gmail.com
+          FLAGGR_API_KEY: ${{ secrets.FLAGGR_API_KEY }}
+          CLOUDFLARE_TESTING_BYPASS_SECRET: ${{ secrets.CLOUDFLARE_TESTING_BYPASS_SECRET }}
+          # Who else is on DeepHost is Flaggr's to say, so a release has no view on it.
+          EXPECT_ANONYMOUS_ORIGIN: ""
+        run: node scripts/smoke-deephost-web.mjs
 
   # The contract and golden gate. It runs on PRs AND on pushes to main, and
   # terraform-apply lists it in `needs`, so a red contract stops the deploy.

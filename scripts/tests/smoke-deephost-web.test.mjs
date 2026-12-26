@@ -148,3 +148,71 @@ test("mintSignedFlaggrTargetCookie round-trips with edge verifyFlaggrTargetCooki
   assert.equal(result.ok, true, JSON.stringify(result.failures));
   assert.equal(result.summary.canaryCheckOk, true);
 });
+
+/** A site on two builds: `edge` answers a page and a file with whatever the test says. */
+function twoBuilds({ flaggr = ["answered"], canaryOrigin = "deephost", canaryCss = 200, seen = [] } = {}) {
+  const page = `<html><head><link href="/_next/static/css/dh1.css"/></head><body>ok</body></html>`;
+  const css = () => new Response("body{}", { status: 200, headers: { "content-type": "text/css" } });
+  const answers = [...flaggr];
+  return async (url, init) => {
+    const { origin, pathname } = new URL(url);
+    const headers = new Headers(init?.headers);
+    seen.push({ origin, pathname, bypass: headers.get("x-shorted-testing-bypass") });
+    const signedIn = (headers.get("cookie") ?? "").includes("shorted_flaggr_target=v1.");
+    const label = { "x-shorted-web-origin": signedIn ? canaryOrigin : "vercel" };
+    if (pathname === "/api/flags") {
+      const state = answers.length > 1 ? answers.shift() : answers[0];
+      return state === undefined ? new Response("{}") : new Response(JSON.stringify({ on: [], flaggr: state }));
+    }
+    if (pathname === "/api/version") return new Response(JSON.stringify({ gitCommit: "abc1234" }), { headers: label });
+    if (pathname.endsWith("opengraph-image")) {
+      return new Response(new Uint8Array(6000), { headers: { "content-type": "image/jpeg" } });
+    }
+    if (pathname === "/_next/image") return new Response(new Uint8Array(500), { headers: { "content-type": "image/webp" } });
+    if (pathname.endsWith(".css")) {
+      return origin === "https://edge.test" && signedIn && canaryCss !== 200 ? new Response("", { status: canaryCss }) : css();
+    }
+    return new Response(page, { headers: label });
+  };
+}
+
+const smoke = (site, options = {}) =>
+  runDeepHostSmoke({
+    deephostOrigin: "https://dh.test",
+    vercelOrigin: "https://vc.test",
+    routes: ["/"],
+    sleepImpl: async () => {},
+    fetchImpl: twoBuilds(site),
+    ...options,
+  });
+const asBen = { canaryEdgeOrigin: "https://edge.test", canaryEmail: "ben@example.com", flaggrApiKey: "k", expectAnonymousOrigin: "" };
+
+test("a build that cannot read Flaggr fails, and one that needed a second try passes", async () => {
+  for (const flaggr of [["no answer"], ["not set up"], [undefined]]) {
+    const result = await smoke({ flaggr }, { checkFlaggr: true });
+    assert.equal(result.ok, false, String(flaggr));
+    assert.match(result.failures[0], /cannot read its feature flags/);
+  }
+  assert.deepEqual((await smoke({ flaggr: ["no answer", "answered"] }, { checkFlaggr: true })).failures, []);
+});
+
+test("a page whose styling is missing for the person the flag sends to DeepHost fails", async () => {
+  assert.deepEqual((await smoke({}, asBen)).failures, []);
+  const result = await smoke({ canaryCss: 404 }, asBen);
+  assert.equal(result.summary.canaryCheckOk, false);
+  assert.ok(result.failures.some((f) => f.includes("Canary asset /_next/static/css/dh1.css") && f.includes("404")));
+});
+
+test("the flag being off is no fault, and DeepHost failing over is", async () => {
+  const off = await smoke({ canaryOrigin: "vercel" }, asBen);
+  assert.deepEqual(off.failures, []);
+  assert.equal(off.summary.canaryCheckOk, null);
+  assert.equal((await smoke({ canaryOrigin: "vercel-fallback" }, asBen)).ok, false);
+});
+
+test("the bypass secret goes to the public address and nowhere else", async () => {
+  const seen = [];
+  await smoke({ seen }, { ...asBen, checkFlaggr: true, edgeBypassSecret: "s3cret" });
+  assert.ok(seen.some((call) => call.origin === "https://edge.test"));
+  for (const call of seen) assert.equal(call.bypass, call.origin === "https://edge.test" ? "s3cret" : null, call.pathname);
+});

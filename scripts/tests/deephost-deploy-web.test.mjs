@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  assertControlPlaneReachable,
+  assertControlPlaneUrl,
   collectRuntimeEnv,
   deployDeepHostWeb,
+  keysNotSent,
   syncDeepHostEnvVars,
 } from "../deephost-deploy-web.mjs";
 
@@ -159,4 +162,63 @@ test("syncDeepHostEnvVars fails fast without leaking secret value or token", asy
       return true;
     },
   );
+});
+
+test("the control plane address must be https, or on a private network", () => {
+  for (const ok of [
+    "https://cp.example.com",
+    "http://deephost-controlplane.deephost.svc.cluster.local:8080",
+    "http://localhost:8080",
+    "http://10.42.0.1:8080",
+    "http://100.101.7.8:8080",
+    "http://omega.tail1234.ts.net:8080",
+  ]) {
+    assert.doesNotThrow(() => assertControlPlaneUrl(ok), ok);
+  }
+  for (const refused of ["http://cp.example.com", "http://cluster.local.example.com", "http://notlocalhost", "ftp://localhost", "cp"]) {
+    assert.throws(() => assertControlPlaneUrl(refused), /DEEPHOST_CP/, refused);
+  }
+});
+
+test("no secret is sent to a control plane address that is refused", async () => {
+  let calls = 0;
+  await assert.rejects(
+    deployDeepHostWeb({
+      controlPlaneUrl: "http://cp.example.com",
+      apiToken: "dh_secret_token",
+      image: "registry/shorted-web:abc",
+      runtimeEnv: { STRIPE_SECRET_KEY: "sk" },
+      fetchImpl: async () => {
+        calls += 1;
+        return new Response("{}");
+      },
+    }),
+    /https/,
+  );
+  assert.equal(calls, 0);
+});
+
+test("the check before the build takes any answer, sends no credential, and says what to set", async () => {
+  await assertControlPlaneReachable("https://cp.example.com", {
+    fetchImpl: async (_url, init) => {
+      assert.equal(init.headers, undefined);
+      return new Response("no", { status: 401 });
+    },
+  });
+  await assert.rejects(
+    assertControlPlaneReachable("http://deephost-controlplane.deephost.svc.cluster.local:8080", {
+      fetchImpl: async () => {
+        throw new TypeError("fetch failed");
+      },
+    }),
+    /does not answer from this machine\. Set DEEPHOST_CP in Cuttlefish/,
+  );
+});
+
+test("a setting this job does not have is named, never sent empty", () => {
+  const sent = collectRuntimeEnv({ REDIS_URL: "", CHAT_SERVICE_INTERNAL_URL: "https://chat", NEXTAUTH_SECRET: "x" });
+  assert.deepEqual(sent, { CHAT_SERVICE_INTERNAL_URL: "https://chat", NEXTAUTH_SECRET: "x" });
+  const missing = keysNotSent(sent);
+  assert.ok(missing.includes("REDIS_URL"));
+  assert.ok(!missing.includes("CHAT_SERVICE_INTERNAL_URL"));
 });

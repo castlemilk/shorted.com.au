@@ -38,7 +38,52 @@ export const DEEPHOST_RUNTIME_ENV_KEYS = [
   "STRIPE_WEBHOOK_SECRET",
   "STRIPE_PRO_PRICE_ID",
   "STRIPE_API_ACCESS_PRICE_ID",
+  "STRIPE_PREMIUM_ANNUAL_PRICE_ID",
+  "STRIPE_API_ACCESS_ANNUAL_PRICE_ID",
+  "CHAT_SERVICE_INTERNAL_URL",
+  "REDIS_URL",
+  "EMAIL_IMG_SECRET",
+  "RESEND_API_KEY",
+  "RESEND_FROM",
+  "RESEND_TO",
 ];
+
+const CONTROL_PLANE_IN_CLUSTER = "http://deephost-controlplane.deephost.svc.cluster.local:8080";
+
+/**
+ * Refuses an address that would carry the API token and the runtime secrets in the clear.
+ * Plain http is for a name that only answers inside a private network.
+ */
+export function assertControlPlaneUrl(value) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("DEEPHOST_CP is not a web address");
+  }
+  const isPrivate =
+    /(^localhost|\.cluster\.local|\.internal|\.local|\.ts\.net)$/.test(url.hostname) ||
+    /^(127|10|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && isPrivate)) {
+    throw new Error("DEEPHOST_CP must be https unless it is on a private network: it receives secrets");
+  }
+}
+
+/**
+ * Finds out before the build whether this machine can reach the control plane at all. Any answer
+ * will do, a refusal included. No credential is sent.
+ */
+export async function assertControlPlaneReachable(controlPlaneUrl, { fetchImpl = fetch, timeoutMs = 10_000 } = {}) {
+  assertControlPlaneUrl(controlPlaneUrl);
+  try {
+    const res = await fetchImpl(controlPlaneUrl, { redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+    await res.body?.cancel?.();
+  } catch {
+    throw new Error(
+      `DeepHost's control plane at ${new URL(controlPlaneUrl).host} does not answer from this machine. Set DEEPHOST_CP in Cuttlefish to an address that does (docs/operations/deephost-release.md).`,
+    );
+  }
+}
 
 /**
  * Collects non-empty runtime env vars from `env` for the allowlisted keys.
@@ -124,6 +169,8 @@ export async function deployDeepHostWeb({
   if (!controlPlaneUrl) throw new Error("DEEPHOST_CP is required");
   if (!apiToken) throw new Error("DEEPHOST_API_TOKEN is required");
   if (!image) throw new Error("DEEPHOST_IMAGE is required");
+
+  assertControlPlaneUrl(controlPlaneUrl);
 
   const { synced: syncedEnvKeys } = await syncDeepHostEnvVars({
     controlPlaneUrl,
@@ -214,11 +261,26 @@ export async function deployDeepHostWeb({
   );
 }
 
+/** Names only: DeepHost keeps whatever value it already has for these, which may be none. */
+export function keysNotSent(runtimeEnv, keys = DEEPHOST_RUNTIME_ENV_KEYS) {
+  return keys.filter((key) => !(key in runtimeEnv));
+}
+
 const isMain = import.meta.url === `file://${process.argv[1]}`;
-if (isMain) {
+if (isMain && process.argv[2] === "check") {
+  assertControlPlaneReachable(process.env.DEEPHOST_CP || CONTROL_PLANE_IN_CLUSTER).then(
+    () => console.log("DeepHost's control plane answers."),
+    (err) => {
+      console.error(`::error::${err.message}`);
+      process.exit(1);
+    },
+  );
+} else if (isMain) {
   const runtimeEnv = collectRuntimeEnv(process.env);
+  const notSent = keysNotSent(runtimeEnv);
+  if (notSent.length) console.log(`Not set in this job, so DeepHost keeps what it has: ${notSent.join(", ")}`);
   deployDeepHostWeb({
-    controlPlaneUrl: process.env.DEEPHOST_CP || "http://deephost-controlplane.deephost.svc.cluster.local:8080",
+    controlPlaneUrl: process.env.DEEPHOST_CP || CONTROL_PLANE_IN_CLUSTER,
     apiToken: process.env.DEEPHOST_API_TOKEN || "",
     tenant: process.env.DEEPHOST_ORG || "gamma-systems-pty-ltd",
     appName: process.env.DEEPHOST_APP || "shorted-web",

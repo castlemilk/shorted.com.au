@@ -1003,3 +1003,19 @@ test("deploy-deephost-prod syncs critical auth, Flaggr, and SSR secrets matching
   assert.equal(deployStep.env.NEXTAUTH_URL, "https://shorted.com.au");
   assert.equal(deployStep.env.ADMIN_EMAILS, "ben.ebsworth@gmail.com");
 });
+
+test("deploy-deephost-prod checks the control plane before it builds, and the site after it deploys", () => {
+  const names = workflow.jobs["deploy-deephost-prod"].steps.map(({ name }) => name);
+  const at = (part) => names.findIndex((name) => name.includes(part));
+  const order = [at("control plane answers"), at("Build and push"), at("Deploy release to DeepHost"), at("pages, styling and flags")];
+  assert.ok(order.every((index) => index >= 0), names.join(", "));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+
+  const steps = workflow.jobs["deploy-deephost-prod"].steps;
+  assert.equal(steps[order[0]].env.DEEPHOST_CP, steps[order[2]].env.DEEPHOST_CP);
+  assert.match(steps[order[0]].env.DEEPHOST_CP, /secrets\.DEEPHOST_CP/);
+  const check = steps[order[3]].env;
+  assert.equal(check.CHECK_FLAGGR, "true");
+  assert.equal(check.CANARY_EDGE_ORIGIN, "https://shorted.com.au");
+  assert.equal(check.EXPECT_ANONYMOUS_ORIGIN, "", "moving more visitors to DeepHost must not turn a release red");
+});

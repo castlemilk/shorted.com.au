@@ -3,8 +3,9 @@
  * Dual-origin smoke test for shorted-web on DeepHost + Vercel hot standby.
  *
  * Designed specifically to catch mixed-origin CSS/JS chunk 404s, broken HTML,
- * commit drift, broken OG JPEG rendering (sharp), and broken /_next/image
- * before enabling or ramping the Flaggr `shorted-web-deephost-primary` flag.
+ * commit drift, broken OG JPEG rendering (sharp), broken /_next/image, and a
+ * build that cannot read its Flaggr flags, before enabling or ramping the
+ * Flaggr `shorted-web-deephost-primary` flag.
  *
  * Usage:
  *   node scripts/smoke-deephost-web.mjs
@@ -41,6 +42,23 @@ export function extractStaticAssets(html) {
   return [...new Set(matches)];
 }
 
+/**
+ * What the DeepHost build says about Flaggr: "answered", "no answer", "not set up", or "not
+ * reported". A flag that is off is not a fault, so none is looked at. "no answer" is asked again,
+ * because the site itself waits 15 s after a failed read.
+ */
+async function readFlaggrState(origin, { fetchImpl, sleepImpl, attempts }) {
+  let state = "not reported";
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    if (attempt > 1) await sleepImpl(10_000);
+    const res = await fetchImpl(`${origin}/api/flags`, { headers: { "Cache-Control": "no-cache" } });
+    const body = res.ok ? await res.json().catch(() => ({})) : {};
+    state = typeof body.flaggr === "string" ? body.flaggr : "not reported";
+    if (state !== "no answer") break;
+  }
+  return state;
+}
+
 export async function runDeepHostSmoke({
   deephostOrigin = "https://gamma-systems-pty-ltd-shorted-web.apps.deephost.benebsworth.com",
   vercelOrigin = "https://shorted-com-au.vercel.app",
@@ -49,10 +67,14 @@ export async function runDeepHostSmoke({
   canaryEmail = "",
   canaryUserId = "",
   flaggrApiKey = "",
+  checkFlaggr = false,
+  flaggrAttempts = 10,
+  edgeBypassSecret = "",
   expectAnonymousOrigin = "vercel",
   routes = ["/", "/shorts/BHP", "/housing", "/ownership", "/news", "/blog"],
   checkCommitParity = false,
   fetchImpl = fetch,
+  sleepImpl = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }) {
   const dh = deephostOrigin.replace(/\/+$/, "");
   const vc = vercelOrigin ? vercelOrigin.replace(/\/+$/, "") : "";
@@ -65,6 +87,8 @@ export async function runDeepHostSmoke({
     deephostAssetsChecked: 0,
     crossOriginAssetsChecked: 0,
     canaryCheckOk: null,
+    canaryAssetsChecked: 0,
+    flaggr: null,
     ogImageOk: false,
     nextImageOk: false,
   };
@@ -87,6 +111,17 @@ export async function runDeepHostSmoke({
       if (checkCommitParity && summary.deephostCommit && summary.vercelCommit && summary.deephostCommit !== summary.vercelCommit) {
         failures.push(`Commit drift: DeepHost=${summary.deephostCommit} vs Vercel=${summary.vercelCommit}`);
       }
+    }
+  }
+
+  // 1b. Can this build read Flaggr? Without it the redesign, the politicians pages and the stock
+  // verdict are all off, and only the server log says why.
+  if (checkFlaggr) {
+    summary.flaggr = await readFlaggrState(dh, { fetchImpl, sleepImpl, attempts: flaggrAttempts });
+    if (summary.flaggr !== "answered") {
+      failures.push(
+        `DeepHost cannot read its feature flags (Flaggr: ${summary.flaggr}). Check that Flaggr is up, and FLAGGR_API_KEY and FLAGGR_SERVICE_ID in Cuttlefish`,
+      );
     }
   }
 
@@ -130,7 +165,9 @@ export async function runDeepHostSmoke({
   const signedCanaryCookie = edge && canaryEmail && flaggrApiKey
     ? mintSignedFlaggrTargetCookie(canaryEmail, canaryUserId, flaggrApiKey)
     : "";
-  const canaryReqHeaders = {};
+  // For the public address only: Cloudflare may challenge a caller that is not a browser.
+  const edgeHeaders = edgeBypassSecret ? { "X-Shorted-Testing-Bypass": edgeBypassSecret } : {};
+  const canaryReqHeaders = { ...edgeHeaders };
   if (canaryHeader) canaryReqHeaders["X-Shorted-Canary-Target"] = canaryHeader;
   if (signedCanaryCookie) canaryReqHeaders.Cookie = `shorted_flaggr_target=${signedCanaryCookie}`;
 
@@ -150,7 +187,7 @@ export async function runDeepHostSmoke({
     // Also verify DeepHost-hashed chunks resolve through the public edge (anonymous path -> symmetric fallback)
     for (const asset of [...dhAssetSet].slice(0, 8)) {
       summary.crossOriginAssetsChecked += 1;
-      const res = await fetchImpl(`${edge}${asset}`);
+      const res = await fetchImpl(`${edge}${asset}`, { headers: edgeHeaders });
       const body = await res.arrayBuffer();
       if (res.status !== 200 || body.byteLength === 0) {
         failures.push(`Reverse cross-origin asset ${asset} via ${edge} returned ${res.status} (${body.byteLength}B)`);
@@ -162,7 +199,7 @@ export async function runDeepHostSmoke({
   if (signedCanaryCookie) {
     let canaryOk = true;
     // Probe /api/version (uncached) so anonymous/forged requests always hit web-origin-router rather than edge KV.
-    const anonRes = await fetchImpl(`${edge}/api/version`, { redirect: "manual" });
+    const anonRes = await fetchImpl(`${edge}/api/version`, { redirect: "manual", headers: edgeHeaders });
     const anonOrigin = anonRes.headers.get("x-shorted-web-origin") || "";
     if (expectAnonymousOrigin && anonOrigin !== expectAnonymousOrigin) {
       canaryOk = false;
@@ -172,7 +209,7 @@ export async function runDeepHostSmoke({
 
     const spoofRes = await fetchImpl(`${edge}/api/version`, {
       redirect: "manual",
-      headers: { Cookie: "shorted_flaggr_target=v1.ZmFrZQ.invalid_sig" },
+      headers: { ...edgeHeaders, Cookie: "shorted_flaggr_target=v1.ZmFrZQ.invalid_sig" },
     });
     const spoofOrigin = spoofRes.headers.get("x-shorted-web-origin") || "";
     if (expectAnonymousOrigin && spoofOrigin !== expectAnonymousOrigin) {
@@ -181,19 +218,41 @@ export async function runDeepHostSmoke({
     }
     spoofRes.body?.cancel?.().catch(() => {});
 
+    const canaryAssets = new Set();
     for (const canaryPath of ["/api/version", "/", "/ownership"]) {
       const cRes = await fetchImpl(`${edge}${canaryPath}`, {
         redirect: "manual",
-        headers: { Cookie: `shorted_flaggr_target=${signedCanaryCookie}` },
+        headers: { ...edgeHeaders, Cookie: `shorted_flaggr_target=${signedCanaryCookie}` },
       });
       const cOrigin = cRes.headers.get("x-shorted-web-origin") || "";
       const cBody = await cRes.text();
+      if (canaryPath === "/api/version" && cRes.status === 200 && cOrigin === "vercel") {
+        // Plain "vercel" is the flag's own answer; a DeepHost that failed says "vercel-fallback".
+        canaryOk = null;
+        break;
+      }
+      for (const asset of extractStaticAssets(cBody)) canaryAssets.add(asset);
       if (cRes.status !== 200 || (cOrigin !== "deephost" && cOrigin !== "deephost-edge-hit")) {
         canaryOk = false;
         failures.push(`Canary signed GET ${edge}${canaryPath} expected DeepHost 200, got status=${cRes.status} origin=${cOrigin}`);
       } else if (canaryPath !== "/api/version" && EMPTY_SHELL_RE.test(cBody)) {
         canaryOk = false;
         failures.push(`Canary signed GET ${edge}${canaryPath} rendered an empty ISR shell`);
+      }
+    }
+    // The style and script files of those pages, asked for as the same person. On 2026-12-24 the
+    // pages came from one build and their files were looked for in the other, so the site had no
+    // styling while every page answered 200.
+    for (const asset of canaryAssets) {
+      summary.canaryAssetsChecked += 1;
+      const res = await fetchImpl(`${edge}${asset}`, {
+        headers: { ...edgeHeaders, Cookie: `shorted_flaggr_target=${signedCanaryCookie}` },
+      });
+      const body = await res.arrayBuffer();
+      const ct = (res.headers.get("content-type") || "").toLowerCase();
+      if (res.status !== 200 || body.byteLength === 0 || !ct.includes(asset.endsWith(".css") ? "text/css" : "javascript")) {
+        canaryOk = false;
+        failures.push(`Canary asset ${asset} via ${edge}: status=${res.status} bytes=${body.byteLength} ct=${ct}`);
       }
     }
     summary.canaryCheckOk = canaryOk;
@@ -233,6 +292,8 @@ if (isMain) {
     canaryEmail: process.env.CANARY_EMAIL || "",
     canaryUserId: process.env.CANARY_USER_ID || "",
     flaggrApiKey: process.env.FLAGGR_API_KEY || "",
+    checkFlaggr: process.env.CHECK_FLAGGR === "true",
+    edgeBypassSecret: process.env.CLOUDFLARE_TESTING_BYPASS_SECRET || "",
     expectAnonymousOrigin: process.env.EXPECT_ANONYMOUS_ORIGIN ?? "vercel",
     checkCommitParity: process.env.CHECK_COMMIT_PARITY === "true",
   })
