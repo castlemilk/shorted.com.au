@@ -2155,6 +2155,15 @@ jobs:
         if: steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true'
         run: node scripts/deephost-deploy-web.mjs check
 
+      # Also before the build: a new setting restarts the version that is running, and DeepHost
+      # refuses a deploy while the app is still changing. These two are all this job can write.
+      - name: Give DeepHost its Flaggr settings, if it cannot read the flags
+        if: steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true'
+        env:
+          FLAGGR_API_KEY: ${{ secrets.FLAGGR_API_KEY }}
+          FLAGGR_SERVICE_ID: ${{ secrets.FLAGGR_SERVICE_ID }}
+        run: node scripts/deephost-deploy-web.mjs flaggr
+
       - name: Build shorted-web linux/amd64 image
         if: steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true'
         env:
@@ -2196,7 +2205,7 @@ jobs:
         if: steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true'
         run: DEEPHOST_IMAGE="$DEEPHOST_TAG" node scripts/deephost-deploy-web.mjs push
 
-      # The site's settings stay on DeepHost. This job cannot read or change them.
+      # The site's settings stay on DeepHost. This step sends none.
       - name: Deploy release to DeepHost and verify /api/version
         if: steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true'
         env:
