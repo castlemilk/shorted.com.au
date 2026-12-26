@@ -6,7 +6,9 @@
     <title>Shorted</title>
     <style>
       :root {
-        color-scheme: light dark;
+        /* Claude's theme, not the reader's machine: where the two disagree the browser
+           paints an opaque box behind the rounded card. */
+        color-scheme: light;
         --raised: #fff;
         --sunken: #ece9e3;
         --line: #dad6cf;
@@ -28,6 +30,7 @@
           Menlo, Consolas, monospace;
       }
       :root[data-theme="dark"] {
+        color-scheme: dark;
         --raised: #18181b;
         --sunken: #08080a;
         --line: #2a2a2e;

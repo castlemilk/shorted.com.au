@@ -6,7 +6,9 @@
     <title>Shorted overview</title>
     <style>
       :root {
-        color-scheme: light dark;
+        /* Claude's theme, not the reader's machine: where the two disagree the browser
+           paints an opaque box behind the rounded card. */
+        color-scheme: light;
         --bg: #f5f3ef;
         --fg: #0e0e10;
         --muted: #5c5953;
@@ -25,6 +27,7 @@
         font-family: Inter, var(--font-sans, system-ui), system-ui, sans-serif;
       }
       :root[data-theme="dark"] {
+        color-scheme: dark;
         --bg: #0e0e10;
         --fg: #f5f3ef;
         --muted: #a3a09a;
@@ -212,6 +215,9 @@
         padding: 16px 20px;
         border-bottom: 1px solid var(--line-subtle);
       }
+      [data-mode="market"] .logo {
+        margin-left: auto;
+      }
       [data-mode="market"] h1 {
         margin: 0;
         font-size: 17px;
@@ -363,6 +369,14 @@
         }
         [data-mode="market"] .industry {
           display: none;
+        }
+        /* The buttons take a line of their own, so the title and the name keep theirs. */
+        [data-mode="market"] header {
+          flex-wrap: wrap;
+          gap: 12px;
+        }
+        [data-mode="market"] header .actions {
+          flex-basis: 100%;
         }
         .summary {
           gap: 20px;
