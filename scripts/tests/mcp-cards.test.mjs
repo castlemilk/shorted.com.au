@@ -238,12 +238,13 @@ test("a strategy counts only the stocks that triggered", async () => {
     as_of: "2026-12-15",
     picks: [
       pick("NXT", "triggered", 85, { short_pct: 14.02, pivot: 11.17 }),
-      pick("BMN", "triggered", 84),
+      pick("BMN", "triggered", 84, { close: 3.1, pivot: 3.4 }),
       pick("SRL", "setup", 68),
     ],
   });
   assert.match(page.text(), /2 stocks in this answer triggered on 15 Dec 2026/);
   assert.match(page.text(), /NXT14\.02% shortover \$11\.17 ?85/);
+  assert.match(page.text(), /BMN.*under \$3\.40/);
   assert.doesNotMatch(page.text(), /SRL/);
   page.result({ strategy, picks: [pick("SRL", "setup", 68)] });
   assert.match(page.text(), /None triggered\. The closest, by rank:.*SRL/);

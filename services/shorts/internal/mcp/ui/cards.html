@@ -824,7 +824,12 @@
               who,
               node(
                 "span",
-                finite(r.pivot) ? "over $" + r.pivot.toFixed(2) : "",
+                // Only some strategies wait for the price to pass its pivot.
+                finite(r.pivot)
+                  ? (finite(r.close) && r.close < r.pivot
+                      ? "under $"
+                      : "over $") + r.pivot.toFixed(2)
+                  : "",
                 "level num muted",
               ),
               score,

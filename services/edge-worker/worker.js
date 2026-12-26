@@ -2129,6 +2129,8 @@ const SWITCH_FLAGS = [
     paths: /^\/api\/v1\/politician-gifts$|^\/shorts\.v1alpha1\.\w+\/(?:ComparePoliticians|GetParliamentOverview|GetPolitician|GetPoliticianAnalytics|GetPoliticianExplorerProfile|GetRegisterActivity|GetRegisterExplorer|ListDistinctiveHoldings|ListPoliticianStocks|ListPoliticianSummaries|ListPoliticians|ListRegisterChanges|ListShortInterestOverlap|ListStatePoliticianHoldings|ListStockPoliticians|ListSuburbPoliticians)$/,
   },
   { flagKey: "stock-verdict", paths: /^\/shorts\.v1alpha1\.\w+\/GetStockVerdict$/ },
+  // Every MCP request is told of every switch. This one covers nothing else.
+  { flagKey: "mcp-cards", paths: /^\/mcp(?:\/|$)/ },
 ];
 
 const SWITCH_FRESH_MS = 15_000;

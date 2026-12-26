@@ -11,7 +11,7 @@ const ORIGIN = "https://shorts.test";
 const ENV = { SHORTS_API_ORIGIN: ORIGIN, FLAGGR_API_KEY: "k", FLAGGR_SERVICE_ID: "s", EDGE_ANALYTICS_SAMPLE_RATE: "0" };
 const REGISTER = "/shorts.v1alpha1.PoliticiansService/ListStockPoliticians";
 const VERDICT = "/shorts.v1alpha1.StockService/GetStockVerdict";
-const SWITCHES = ["politician-interests", "stock-verdict"];
+const SWITCHES = ["politician-interests", "stock-verdict", "mcp-cards"];
 
 // As docs/feature-flags.md says to make one: on through a rule for everyone, off by its toggle.
 const flag = (key, enabled) => ({ key, enabled, defaultValue: false, targeting: [{ conditions: [], value: true }] });
@@ -94,7 +94,7 @@ for (const [name, answer, env] of [
     withWorld(async ({ flaggr, origin, ask }) => {
       flaggr.answer = answer;
       for (const path of [REGISTER, VERDICT, "/mcp"]) await ask(path, {}, env);
-      assert.deepEqual(origin.map(({ off }) => off), ["politician-interests", "stock-verdict", "politician-interests,stock-verdict"]);
+      assert.deepEqual(origin.map(({ off }) => off), ["politician-interests", "stock-verdict", "politician-interests,stock-verdict,mcp-cards"]);
     }));
 }
 
@@ -145,7 +145,7 @@ test("MCP is told of every switch, and other reads of none", () =>
     await ask("/api/v1/politician-appointments");
     await ask("/shorts.v1alpha1.StockService/GetStock");
     await ask("/shorts.v1alpha1.PoliticiansService/GetDonationsOverview");
-    assert.deepEqual(origin.map(({ off }) => off), ["politician-interests,stock-verdict", "politician-interests", null, null, null]);
+    assert.deepEqual(origin.map(({ off }) => off), ["politician-interests,stock-verdict,mcp-cards", "politician-interests", null, null, null]);
   }));
 
 test("a caller cannot switch anything off", () =>
