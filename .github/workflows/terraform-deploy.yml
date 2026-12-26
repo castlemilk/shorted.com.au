@@ -2370,6 +2370,16 @@ jobs:
           cd services/jobs
           GOWORK=off GOPRIVATE='github.com/skunkworq/*' go test ./...
 
+      - name: Install archive protobuf tools
+        env:
+          GOBIN: ${{ runner.temp }}/archive-proto-bin
+          GOWORK: off
+        run: |
+          mkdir -p "$GOBIN"
+          go install github.com/bufbuild/buf/cmd/buf@v1.64.0
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+          echo "$GOBIN" >> "$GITHUB_PATH"
+
       # The services module's -short suite: MCP OAuth and admin scopes, rate
       # limiting, workload auth, ingest auth. unit-tests in go-quality.yml runs
       # the same command on PRs; this step is what gates the deploy. About 110s,

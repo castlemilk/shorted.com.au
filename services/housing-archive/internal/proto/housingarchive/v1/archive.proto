@@ -1,0 +1,288 @@
+syntax = "proto3";
+
+package housingarchive.v1;
+
+option go_package = "github.com/castlemilk/shorted.com.au/services/housing-archive/internal/proto/housingarchive/v1;housingarchivev1";
+
+// Source identifies the two explicitly supported listing portals.
+enum Source {
+  SOURCE_UNSPECIFIED = 0;
+  SOURCE_REA = 1;
+  SOURCE_DOMAIN = 2;
+}
+
+// BodyKind records which bytes were observed. Only HTTP_ENTITY is a complete
+// raw-detail capture; SERIALIZED_DOM and METADATA_ONLY are diagnostic records.
+enum BodyKind {
+  BODY_KIND_UNSPECIFIED = 0;
+  BODY_KIND_HTTP_ENTITY = 1;
+  BODY_KIND_SERIALIZED_DOM = 2;
+  BODY_KIND_METADATA_ONLY = 3;
+  BODY_KIND_UNKNOWN = 4;
+}
+
+// FetchOutcome is a closed classification suitable for private status output.
+// Error classes retain the narrower failure distinction on FetchObservation.
+enum FetchOutcome {
+  FETCH_OUTCOME_UNSPECIFIED = 0;
+  FETCH_OUTCOME_SUCCESS = 1;
+  FETCH_OUTCOME_DELISTED = 2;
+  FETCH_OUTCOME_BLOCKED = 3;
+  FETCH_OUTCOME_TIMEOUT = 4;
+  FETCH_OUTCOME_BODY_EMPTY = 5;
+  FETCH_OUTCOME_BODY_UNAVAILABLE = 6;
+  FETCH_OUTCOME_BODY_AMBIGUOUS = 7;
+  FETCH_OUTCOME_BODY_TOO_LARGE = 8;
+  FETCH_OUTCOME_TOO_MANY_REDIRECTS = 9;
+  FETCH_OUTCOME_IDENTITY_MISMATCH = 10;
+  FETCH_OUTCOME_IDENTITY_AMBIGUOUS = 11;
+  FETCH_OUTCOME_MEDIA_DISCOVERY_UNCERTAIN = 12;
+  FETCH_OUTCOME_HOST_REFUSED = 13;
+  FETCH_OUTCOME_DNS_REFUSED = 14;
+  FETCH_OUTCOME_HTTP_STATUS = 15;
+  FETCH_OUTCOME_FAILED = 16;
+}
+
+// DownloadOutcome preserves terminal policy skips and asset-not-found results
+// instead of erasing their discovered media relationships.
+enum DownloadOutcome {
+  DOWNLOAD_OUTCOME_UNSPECIFIED = 0;
+  DOWNLOAD_OUTCOME_PENDING = 1;
+  DOWNLOAD_OUTCOME_DOWNLOADED = 2;
+  DOWNLOAD_OUTCOME_REUSED = 3;
+  DOWNLOAD_OUTCOME_POLICY_SKIP = 4;
+  DOWNLOAD_OUTCOME_ASSET_NOT_FOUND = 5;
+  DOWNLOAD_OUTCOME_BLOCKED = 6;
+  DOWNLOAD_OUTCOME_TIMEOUT = 7;
+  DOWNLOAD_OUTCOME_HOST_REFUSED = 8;
+  DOWNLOAD_OUTCOME_DNS_REFUSED = 9;
+  DOWNLOAD_OUTCOME_HTTP_STATUS = 10;
+  DOWNLOAD_OUTCOME_MIME_MISMATCH = 11;
+  DOWNLOAD_OUTCOME_MALFORMED_MEDIA = 12;
+  DOWNLOAD_OUTCOME_OVERSIZE = 13;
+  DOWNLOAD_OUTCOME_CAP_EXCEEDED = 14;
+  DOWNLOAD_OUTCOME_FAILED = 15;
+}
+
+enum MediaKind {
+  MEDIA_KIND_UNSPECIFIED = 0;
+  MEDIA_KIND_PHOTO = 1;
+  MEDIA_KIND_FLOORPLAN = 2;
+  MEDIA_KIND_DOCUMENT = 3;
+  MEDIA_KIND_VIDEO = 4;
+  MEDIA_KIND_VIRTUAL_TOUR = 5;
+}
+
+enum Codec {
+  CODEC_UNSPECIFIED = 0;
+  CODEC_NONE = 1;
+  CODEC_ZSTD = 2;
+}
+
+enum MediaDiscovery {
+  MEDIA_DISCOVERY_UNSPECIFIED = 0;
+  MEDIA_DISCOVERY_COMPLETE = 1;
+  MEDIA_DISCOVERY_UNCERTAIN = 2;
+}
+
+enum AskingPriceKind {
+  ASKING_PRICE_KIND_UNSPECIFIED = 0;
+  ASKING_PRICE_KIND_FIXED = 1;
+  ASKING_PRICE_KIND_RANGE = 2;
+  ASKING_PRICE_KIND_OFFERS_OVER = 3;
+  ASKING_PRICE_KIND_UNDER = 4;
+  ASKING_PRICE_KIND_AUCTION = 5;
+  ASKING_PRICE_KIND_POA = 6;
+  ASKING_PRICE_KIND_UNKNOWN = 7;
+}
+
+// ArchiveTarget is durable membership state. URLs and address identity are
+// private records and must never cross a log, metric, or public API boundary.
+message ArchiveTarget {
+  string target_id = 1;
+  Source source = 2;
+  string listing_id = 3;
+  optional int64 listing_pk = 4;
+  string address_key = 5;
+  string requested_url = 6;
+  string canonical_url = 7;
+  bool active = 8;
+  string licence_warning = 9;
+  string identity_warning = 10;
+  bool expect_photos = 11;
+  bool expect_floorplan = 12;
+  // Target-local exact CDN hosts, normalized as a sorted unique set. This is a
+  // restriction within Exploration.allowed_media_hosts, not a replacement for it.
+  repeated string media_hosts = 13;
+}
+
+// FetchObservation is an immutable attempt record. All hashes apply to decoded
+// HTTP entity bytes, never to a transferred content encoding or serialized DOM.
+message FetchObservation {
+  string observation_id = 1;
+  string run_id = 2;
+  string target_id = 3;
+  string request_correlation_id = 4;
+  string requested_url = 5;
+  string final_url = 6;
+  int64 started_at_unix_ms = 7;
+  int64 finished_at_unix_ms = 8;
+  optional int32 http_status = 9;
+  FetchOutcome outcome = 10;
+  BodyKind body_kind = 11;
+  string content_encoding = 12;
+  bool cdp_base64_encoded = 13;
+  bool cdp_from_cache = 14;
+  string decoded_sha256 = 15;
+  string error_class = 16;
+}
+
+// RecognizedMetadata is the allowlisted metadata extracted from an exactly
+// matched embedded listing object. Optional numerics preserve absent versus 0.
+message RecognizedMetadata {
+  string display_address = 1;
+  string suburb = 2;
+  string state = 3;
+  string postcode = 4;
+  string property_type = 5;
+  optional uint32 bedrooms = 6;
+  optional uint32 bathrooms = 7;
+  optional uint32 car_spaces = 8;
+  optional double land_size_sqm = 9;
+  optional double building_size_sqm = 10;
+  optional double latitude = 11;
+  optional double longitude = 12;
+}
+
+message ListingSnapshot {
+  string snapshot_id = 1;
+  Source source = 2;
+  string listing_id = 3;
+  optional int64 listing_pk = 4;
+  string parser_version = 5;
+  string detail_observation_id = 6;
+  RecognizedMetadata recognized_metadata = 7;
+  string raw_body_artifact_sha256 = 8;
+  string metadata_artifact_sha256 = 9;
+  MediaDiscovery media_discovery = 10;
+  int64 observed_at_unix_ms = 11;
+}
+
+message AskingPriceObservation {
+  string snapshot_id = 1;
+  int64 observed_at_unix_ms = 2;
+  optional int64 source_vintage_unix_ms = 3;
+  string display = 4;
+  string range = 5;
+  AskingPriceKind kind = 6;
+  string currency = 7;
+  optional uint64 low = 8;
+  optional uint64 high = 9;
+  optional uint64 single = 10;
+}
+
+message Artifact {
+  string sha256 = 1;
+  string media_type = 2;
+  int64 original_size_bytes = 3;
+  int64 compressed_size_bytes = 4;
+  Codec codec = 5;
+  string relative_path = 6;
+}
+
+// MediaLink retains each discovered relationship even when duplicate bytes
+// share one Artifact or policy prevents downloading the referenced bytes.
+message MediaLink {
+  string detail_observation_id = 1;
+  string target_id = 2;
+  string media_key = 3;
+  MediaKind kind = 4;
+  uint32 ordinal = 5;
+  string original_url = 6;
+  string caption = 7;
+  string variant = 8;
+  optional uint32 width = 9;
+  optional uint32 height = 10;
+  string artifact_sha256 = 11;
+  DownloadOutcome download_outcome = 12;
+}
+
+// PropertyRelation is written only for actually known address/profile identity.
+// No property.com.au PID may be inferred from an address.
+message PropertyRelation {
+  string snapshot_id = 1;
+  Source source = 2;
+  string listing_id = 3;
+  string address_key = 4;
+  string profile_url = 5;
+  bool ambiguous = 6;
+  bool exact = 7;
+  bool building = 8;
+}
+
+// ArchiveCaps mirrors the fixed command limits. Millisecond durations are
+// integers so this internal schema has no well-known-type dependencies.
+message ArchiveCaps {
+  int64 detail_bytes = 1;
+  uint32 max_redirects = 2;
+  int64 navigation_timeout_ms = 3;
+  int64 invocation_timeout_ms = 4;
+  int64 media_bytes = 5;
+  uint32 max_discovered_entries = 6;
+  int64 exploration_bytes = 7;
+}
+
+// TargetSmokeEvidence is target-local. In particular, a target with
+// floorplan_expected=false can pass without a discovered floorplan.
+message TargetSmokeEvidence {
+  string target_id = 1;
+  string smoke_run_id = 2;
+  uint32 smoke_sequence = 3;
+  bool exact_identity = 4;
+  bool non_empty_body = 5;
+  bool non_empty_metadata = 6;
+  MediaDiscovery media_discovery = 7;
+  bool photos_expected = 8;
+  bool photos_satisfied = 9;
+  bool floorplan_expected = 10;
+  bool floorplan_satisfied = 11;
+  bool required_assets_terminal = 12;
+  bool smoke_passed = 13;
+}
+
+message TargetRunOutcome {
+  string target_id = 1;
+  string run_id = 2;
+  FetchOutcome outcome = 3;
+  map<string, uint64> outcome_counts = 4;
+  TargetSmokeEvidence smoke_evidence = 5;
+}
+
+// Exploration has exactly two members: one REA and one Domain target. The
+// runtime enforces membership and cap invariants when seeding and resuming.
+message Exploration {
+  string exploration_id = 1;
+  repeated ArchiveTarget targets = 2;
+  repeated string allowed_media_hosts = 3;
+  ArchiveCaps caps = 4;
+  repeated TargetSmokeEvidence smoke_evidence = 5;
+  uint64 completion_revision = 6;
+  int64 created_at_unix_ms = 7;
+}
+
+// RunManifest binds final completion to the second successful target run.
+// contributing_run_ids contains exactly two IDs in acquisition order: the first
+// successful target run followed by the second successful target run (run_id).
+message RunManifest {
+  string run_id = 1;
+  string exploration_id = 2;
+  repeated string contributing_run_ids = 3;
+  repeated ArchiveTarget targets = 4;
+  ArchiveCaps caps = 5;
+  repeated TargetRunOutcome target_outcomes = 6;
+  map<string, uint64> outcome_counts = 7;
+  uint64 object_count = 8;
+  int64 original_bytes = 9;
+  int64 compressed_bytes = 10;
+  uint64 completion_revision = 11;
+}

@@ -1,0 +1,69 @@
+{
+  "fixtureProvenance": "synthetic",
+  "source": "rea",
+  "id": "101001",
+  "listingPk": 9101001,
+  "description": "Synthetic REA derivative; not captured portal content.",
+  "propertyType": "House",
+  "address": {
+    "display": {
+      "fullAddress": "Synthetic Street, Nowhere ZZ 0000"
+    },
+    "suburb": "Nowhere",
+    "state": "ZZ",
+    "postcode": "0000"
+  },
+  "bedrooms": 3,
+  "bathrooms": 2,
+  "carSpaces": 1,
+  "propertySizes": {
+    "land": {
+      "value": 0,
+      "displayValue": "0 m²"
+    },
+    "building": {
+      "displayValue": "180 m²"
+    }
+  },
+  "geoLocation": {
+    "latitude": -33.125,
+    "longitude": 151.25
+  },
+  "price": {
+    "display": "$1,250,000",
+    "currency": "AUD",
+    "updatedAt": "2026-11-30T10:11:12Z"
+  },
+  "propertyRelation": {
+    "addressKey": "synthetic-address-rea",
+    "profileUrl": "https://profiles.invalid/rea/example",
+    "exact": true,
+    "building": false,
+    "ambiguous": false
+  },
+  "relatedListings": [
+    {
+      "source": "rea",
+      "id": "909999",
+      "description": "A deliberately richer related listing must never win.",
+      "propertyType": "Penthouse",
+      "address": {
+        "displayAddress": "Synthetic Related Road, Elsewhere ZZ 0000",
+        "suburb": "Elsewhere",
+        "state": "ZZ",
+        "postcode": "0000"
+      },
+      "bedrooms": 99,
+      "bathrooms": 88,
+      "carSpaces": 77,
+      "landSizeSqm": 99999,
+      "buildingSizeSqm": 88888,
+      "latitude": -30,
+      "longitude": 150,
+      "price": {
+        "display": "$99,000,000",
+        "currency": "AUD"
+      }
+    }
+  ]
+}
