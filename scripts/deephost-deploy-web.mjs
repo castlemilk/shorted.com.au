@@ -7,17 +7,21 @@
  * gives back a five-minute token for one purpose: pushing that app's image, or deploying it.
  *
  *   check   finds out before the build whether DeepHost accepts this job
+ *   flaggr  gives the site there $FLAGGR_API_KEY and $FLAGGR_SERVICE_ID, unless Flaggr already answers it
  *   push    pushes $DEEPHOST_IMAGE and writes `image=<repository>@sha256:…` to $GITHUB_OUTPUT
  *   deploy  deploys $DEEPHOST_IMAGE (a digest) and waits until the site serves $SHORTED_RELEASE_SHA
  *
- * DeepHost keeps the app's domains and settings: this identity cannot read or change them.
+ * DeepHost keeps the app's domains and settings. This identity can write those two and no others,
+ * and can read none.
  */
 import { spawn } from "node:child_process";
 import { appendFile } from "node:fs/promises";
 
 export const DEEPHOST_CONSOLE = "https://console.deephost.benebsworth.com";
 export const DEEPHOST_REPOSITORY = "registry.apps.deephost.benebsworth.com/gamma-systems-pty-ltd/shorted-web";
-const VERIFY_URL = "https://gamma-systems-pty-ltd-shorted-web.apps.deephost.benebsworth.com/api/version";
+const SITE = "https://gamma-systems-pty-ltd-shorted-web.apps.deephost.benebsworth.com";
+const VERIFY_URL = `${SITE}/api/version`;
+const FLAGGR_SETTINGS = ["FLAGGR_API_KEY", "FLAGGR_SERVICE_ID"];
 const ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 const TIMEOUT_MS = 30_000;
 
@@ -37,7 +41,7 @@ async function identityToken({ env, audience, fetchImpl }) {
   return value;
 }
 
-/** A five-minute DeepHost token for one purpose: "registry:push" or "image:deploy". */
+/** A five-minute DeepHost token for one purpose: "registry:push", "app:settings" or "image:deploy". */
 export async function deephostToken(scope, { env = process.env, consoleUrl = DEEPHOST_CONSOLE, fetchImpl = fetch } = {}) {
   const assertion = await identityToken({ env, audience: consoleUrl, fetchImpl });
   const res = await fetchImpl(`${consoleUrl}/oauth/publisher/token`, {
@@ -103,6 +107,42 @@ export async function pushImage(image, { attempts = 4, getToken = () => deephost
   }
 }
 
+/**
+ * Gives DeepHost the two settings the site needs to read its flags. A write restarts the version
+ * that is running, so a site that Flaggr answers is left alone. Values never reach a log or an error.
+ */
+export async function setFlaggrSettings({
+  env = process.env,
+  consoleUrl = DEEPHOST_CONSOLE,
+  siteUrl = SITE,
+  fetchImpl = fetch,
+  getToken = () => deephostToken("app:settings", { env, consoleUrl, fetchImpl }),
+} = {}) {
+  const missing = FLAGGR_SETTINGS.filter((name) => !env[name]?.trim());
+  if (missing.length > 0) throw new Error(`${missing.join(" and ")} must be in Cuttlefish for DeepHost to read the feature flags`);
+
+  const live = await fetchImpl(`${siteUrl}/api/flags`, { headers: { "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(TIMEOUT_MS) })
+    .then((res) => (res.ok ? res.json() : {}))
+    .catch(() => ({}));
+  if (live.flaggr === "answered") return [];
+
+  const token = await getToken();
+  for (const name of FLAGGR_SETTINGS) {
+    const res = await fetchImpl(`${consoleUrl}/api/app/environment`, {
+      method: "PUT",
+      redirect: "error",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ name, value: env[name].trim() }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      const { error } = await res.json().catch(() => ({}));
+      throw new Error(`DeepHost did not take ${name} (${res.status}): ${error ?? "no reason given"}`);
+    }
+  }
+  return FLAGGR_SETTINGS;
+}
+
 export async function deployDeepHostWeb({
   image,
   expectedCommit = "",
@@ -164,6 +204,10 @@ const commands = {
     await deephostToken("registry:push");
     console.log("DeepHost accepts this job.");
   },
+  async flaggr() {
+    const written = await setFlaggrSettings();
+    console.log(written.length > 0 ? `Gave DeepHost ${written.join(" and ")}.` : "DeepHost can read Flaggr already, so its settings stay as they are.");
+  },
   async push() {
     const image = await pushImage(process.env.DEEPHOST_IMAGE);
     if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `image=${image}\n`);
@@ -181,7 +225,7 @@ const commands = {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const command = commands[process.argv[2]];
   if (!command) {
-    console.error("Usage: deephost-deploy-web.mjs check|push|deploy");
+    console.error("Usage: deephost-deploy-web.mjs check|flaggr|push|deploy");
     process.exit(2);
   }
   command().catch((err) => {
