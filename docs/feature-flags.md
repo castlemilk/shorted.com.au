@@ -75,6 +75,10 @@ reads it**, or that release takes the feature down. Turn Enabled off and the fea
   comes back within about 15 seconds of Flaggr. A request that finds no answer it can trust waits for
   one, two seconds at most. No empty answer is stored at the edge or in the site's own cache, and the
   404 is in no shared cache. The politicians' sitemap can leave them out for an hour or so after.
+- **A release stops when the new version cannot read Flaggr.** Before a new version replaces the
+  running one, `scripts/vercel-release.mjs` asks its `/api/flags` whether Flaggr answered, for up to
+  90 seconds. Visitors keep the running version if not, so releases wait while Flaggr is down: re-run
+  the release once it is back. A flag that is off never stops one.
 - **It is one switch for everyone.** The edge and the pages ask as nobody, because what they answer
   is shared, so a rule for one email or for a share of members does not count.
 - **How it works.** The edge worker reads the flag and names what is off in a request header,

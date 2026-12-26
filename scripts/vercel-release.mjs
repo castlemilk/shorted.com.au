@@ -512,6 +512,31 @@ export async function verifyRuntime(
   }
 }
 
+// Asks the uploaded version, before promotion, whether it can read Flaggr. Some
+// features show only while it can (docs/feature-flags.md), so a version that
+// cannot would take them from visitors. On 2026-12-26 Vercel held a
+// FLAGGR_SERVICE_ID that Flaggr does not know, and only the server log said so.
+// It asks whether Flaggr answered, never whether a flag is on: switching one off
+// must not stop a release. "no answer" is asked again, because the site itself
+// waits 15 s after a failed read. A missing setting will not mend itself.
+export async function verifyFlaggr(
+  deploymentOrigin,
+  { fetcher = fetch, wait = delay, windowMs = defaultWindowMs, now = Date.now } = {},
+) {
+  const deadline = now() + windowMs;
+  const url = new URL("/api/flags", deploymentOrigin);
+  for (;;) {
+    url.searchParams.set("probe", String(now()));
+    const { flaggr } = await jsonRead(url, { "Cache-Control": "no-cache" }, fetcher);
+    if (flaggr === "answered") return;
+    if (flaggr !== "no answer" || now() + 10_000 > deadline)
+      throw new Error(
+        `The new version cannot read its feature flags (Flaggr: ${flaggr ?? "not reported"}), so it was not promoted and visitors keep the current one. Check that Flaggr is up, and FLAGGR_API_KEY and FLAGGR_SERVICE_ID in Vercel's production settings, then re-run this release.`,
+      );
+    await wait(10_000);
+  }
+}
+
 async function checkPromotion({ gate }) {
   currentSource();
   const token = process.env.VERCEL_TOKEN;
@@ -676,8 +701,11 @@ async function main() {
       vercelAuth(process.env.VERCEL_TOKEN),
     );
     assertDeployment(deployment, record, link, process.env.GITHUB_SHA);
+    await verifyFlaggr(record.url, {
+      windowMs: runtimeWindowMs(process.env.RUNTIME_VERIFY_WINDOW_MS),
+    });
     console.log(
-      `Verified READY production deployment for ${process.env.GITHUB_SHA}.`,
+      `Verified READY production deployment for ${process.env.GITHUB_SHA}, which reads its feature flags.`,
     );
     return;
   }

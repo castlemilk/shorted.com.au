@@ -78,9 +78,14 @@ describe("the flags a browser may ask for", () => {
       expect(response.headers.get("cache-control")).toBe("private, no-store");
       return response.json() as Promise<unknown>;
     };
-    expect(await asked()).toEqual({ on: [] });
+    expect(await asked()).toEqual({ on: [], flaggr: "no answer" });
     answers({ key: "politician-interests", enabled: true, defaultValue: false, targeting: [{ value: true }] });
-    expect(await asked()).toEqual({ on: ["politician-interests"] });
+    expect(await asked()).toEqual({ on: ["politician-interests"], flaggr: "answered" });
+    answers();
+    expect(await asked()).toEqual({ on: [], flaggr: "answered" });
+    jest.mocked(flaggrIsConfigured).mockReturnValue(false);
+    jest.mocked(flagSnapshot).mockResolvedValue(null);
+    expect(await asked()).toEqual({ on: [], flaggr: "not set up" });
   });
 });
 
