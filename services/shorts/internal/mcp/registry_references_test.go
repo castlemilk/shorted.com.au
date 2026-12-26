@@ -192,6 +192,10 @@ func TestToolsListPreambleStaysWithinBudget(t *testing.T) {
 	// PR-06b's anonymous clause kept in get_strategy_picks' description, take the list
 	// to 101,813 bytes (587 under the ceiling). The briefing's status schema adds
 	// "unknown" from that headroom.
+	//
+	// Cards (24 Dec 2026): naming ui://shorted/cards-v1.html on four tools costs 60 bytes
+	// each. It is paid for by leaving out the default visibility and the descriptions of
+	// code and name on get_stock, get_stock_history and list_top_shorts, whose names say it.
 	const budget = 100 * 1024
 
 	ctx := context.Background()

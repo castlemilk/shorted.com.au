@@ -24,6 +24,7 @@ const Header = "X-Shorted-Off"
 const (
 	PoliticianInterests = "politician-interests"
 	StockVerdict        = "stock-verdict"
+	MCPCards            = "mcp-cards"
 )
 
 type offKey struct{}

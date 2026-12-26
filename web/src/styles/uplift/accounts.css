@@ -771,6 +771,12 @@
 }
 
 /* Discord settings: the form is the current one, and its chosen option glows amber there. */
+/* The save bar sticks to the bottom until 1024px: the floating chat button sits above it. */
+@media (max-width: 1023px) {
+  body:has(.sh-discord) button.fixed.bottom-6.right-6.rounded-full {
+    bottom: 92px;
+  }
+}
 .sh-discord .shadow-amber-glow {
   box-shadow: none;
 }

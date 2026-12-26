@@ -27,8 +27,8 @@ type ListTopShortsInput struct {
 // TopShortEntry is one row of the ranking.
 type TopShortEntry struct {
 	Rank           int     `json:"rank" jsonschema:"Position in the ranking, 1 = most shorted."`
-	Code           string  `json:"code" jsonschema:"ASX ticker code."`
-	Name           string  `json:"name,omitempty" jsonschema:"Company or product name."`
+	Code           string  `json:"code"`
+	Name           string  `json:"name,omitempty"`
 	Industry       string  `json:"industry,omitempty" jsonschema:"Industry classification, where known."`
 	PercentShorted float64 `json:"percent_shorted" jsonschema:"Latest reported short positions as a percentage of total product in issue, 0-100."`
 }

@@ -11,6 +11,7 @@ const root = join(import.meta.dirname, "../..");
 // Left out on purpose, with why. Each still runs by hand.
 const BY_HAND = {
   "scripts/tests/mcp-app.test.mjs": "needs web's packages and a browser",
+  "scripts/tests/mcp-cards.test.mjs": "needs web's packages",
   "web/scripts/crawl-trader-accounts.test.mjs": "needs web's packages",
   "web/scripts/geo/geo-index.test.mjs": "needs web's packages",
   "web/scripts/geo/lga-adjacency.test.mjs": "needs web's packages",

@@ -306,6 +306,25 @@
 .sh-pl-map {
   padding: 12px;
 }
+/* On a phone the council map's key is as tall as the state: it goes under the map, not on it. */
+@media (max-width: 640px) {
+  .sh-pl-map [data-testid="council-index-map-frame"] {
+    height: 500px;
+  }
+  .sh-pl-map [data-testid="council-index-map-frame"] > .relative.h-full {
+    height: 300px;
+    min-height: 0;
+  }
+  /* The measuring box clips by an inline style. */
+  .sh-pl-map [data-testid="council-index-map-frame"] > .relative.h-full > div > div {
+    overflow: visible !important;
+  }
+  .sh-pl-map [data-testid="council-index-map-frame"] .absolute.bottom-2.left-2 {
+    top: calc(100% + 8px);
+    bottom: auto;
+    left: 0;
+  }
+}
 .sh-table th[scope="row"] a:hover {
   color: var(--coral-ink);
 }
