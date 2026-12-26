@@ -94,6 +94,7 @@ test("smoke test rejects DeepHost routes rendering empty ISR shells", async () =
     deephostOrigin: "https://dh.test",
     vercelOrigin: "",
     routes: ["/ownership"],
+    sleepImpl: async () => {},
     fetchImpl: async (url) => {
       if (url.endsWith("/api/version")) return new Response(JSON.stringify({ gitCommit: "abc1234" }), { status: 200 });
       if (url === "https://dh.test/ownership") return new Response(emptyOwnershipHtml, { status: 200 });
@@ -105,6 +106,19 @@ test("smoke test rejects DeepHost routes rendering empty ISR shells", async () =
   });
   assert.equal(result.ok, false);
   assert.ok(result.failures.some((f) => f.includes("/ownership") && f.includes("empty ISR shell")));
+});
+
+test("a page that is empty on its first visit only is no fault", async () => {
+  const site = twoBuilds();
+  let visits = 0;
+  const result = await smoke({}, {
+    fetchImpl: async (url, init) => {
+      if (url !== "https://dh.test/" || (visits += 1) > 1) return site(url, init);
+      return new Response('<html><span hidden data-isr-shell="empty"></span></html>');
+    },
+  });
+  assert.deepEqual(result.failures, []);
+  assert.equal(visits, 2);
 });
 
 test("mintSignedFlaggrTargetCookie round-trips with edge verifyFlaggrTargetCookie and passes HMAC canary smoke", async () => {
@@ -157,7 +171,7 @@ function twoBuilds({ flaggr = ["answered"], canaryOrigin = "deephost", canaryCss
   return async (url, init) => {
     const { origin, pathname } = new URL(url);
     const headers = new Headers(init?.headers);
-    seen.push({ origin, pathname, bypass: headers.get("x-shorted-testing-bypass") });
+    seen.push({ origin, pathname, bypass: headers.get("x-shorted-testing-bypass"), agent: headers.get("user-agent") });
     const signedIn = (headers.get("cookie") ?? "").includes("shorted_flaggr_target=v1.");
     const label = { "x-shorted-web-origin": signedIn ? canaryOrigin : "vercel" };
     if (pathname === "/api/flags") {
@@ -215,4 +229,6 @@ test("the bypass secret goes to the public address and nowhere else", async () =
   await smoke({ seen }, { ...asBen, checkFlaggr: true, edgeBypassSecret: "s3cret" });
   assert.ok(seen.some((call) => call.origin === "https://edge.test"));
   for (const call of seen) assert.equal(call.bypass, call.origin === "https://edge.test" ? "s3cret" : null, call.pathname);
+  // Cloudflare's rule needs the name beside the secret: without it, every page answers 403.
+  for (const call of seen) assert.equal(!!call.agent?.includes("Shorted-E2E"), call.origin === "https://edge.test", call.pathname);
 });
