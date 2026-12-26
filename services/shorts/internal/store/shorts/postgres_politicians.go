@@ -144,6 +144,13 @@ type RegisterChangeRow struct {
 // join, because the Register listing does not carry it: a member's division maps
 // to suburb_demographics.federal_division, which house-price-collector's
 // -mode electorates populates with federal_party.
+//
+// That join describes ONE election (the 2025 result, which seated the 48th
+// Parliament), so it applies only when the member's latest term is in the
+// 48th. A former member's old seat may have changed hands since, and showing
+// them its current holder's party named the wrong party for a real person;
+// their party stays blank unless their own term carries one (as the influence
+// job's party seed deliberately leaves it, aph_party.go).
 const politicianSelect = `
 	SELECT p.slug, p.display_name, p.surname, p.given_names, p.honorific,
 	       COALESCE(t.chamber, ''), COALESCE(t.division, ''), COALESCE(t.state_code, ''),
@@ -161,7 +168,7 @@ const politicianSelect = `
 	       COALESCE(p.photo_author, ''), COALESCE(p.photo_source_url, '')
 	FROM politicians p
 	LEFT JOIN LATERAL (
-	    SELECT chamber, division, state_code, party, party_ab
+	    SELECT parliament, chamber, division, state_code, party, party_ab
 	    FROM politician_terms
 	    WHERE politician_id = p.id
 	    ORDER BY parliament DESC
@@ -171,6 +178,7 @@ const politicianSelect = `
 	    SELECT federal_party, federal_party_ab
 	    FROM suburb_demographics
 	    WHERE t.division IS NOT NULL
+	      AND t.parliament >= 48 -- the 2025 result describes the 48th Parliament only
 	      AND upper(btrim(federal_division)) = upper(btrim(t.division))
 	      AND federal_party IS NOT NULL
 	    LIMIT 1
@@ -297,7 +305,7 @@ func (s *postgresStore) ListPoliticians(chamber, stateCode, partyAb, query strin
 		SELECT count(*)
 		FROM politicians p
 		LEFT JOIN LATERAL (
-		    SELECT chamber, division, state_code, party, party_ab
+		    SELECT parliament, chamber, division, state_code, party, party_ab
 		    FROM politician_terms
 		    WHERE politician_id = p.id
 		    ORDER BY parliament DESC
@@ -307,6 +315,7 @@ func (s *postgresStore) ListPoliticians(chamber, stateCode, partyAb, query strin
 		    SELECT federal_party, federal_party_ab
 		    FROM suburb_demographics
 		    WHERE t.division IS NOT NULL
+		      AND t.parliament >= 48 -- the 2025 result describes the 48th Parliament only
 		      AND upper(btrim(federal_division)) = upper(btrim(t.division))
 		      AND federal_party IS NOT NULL
 		    LIMIT 1

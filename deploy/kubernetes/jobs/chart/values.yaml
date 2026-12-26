@@ -91,7 +91,6 @@ enabled:
   - shorts-data-sync
   - shorts-data-sync-poll
   - shorts-data-sync-poll-late
-  - asx-discovery
   - influence-collector-monthly
   - shorted-strategies-daily
   - shorted-strategies-backtest
@@ -794,6 +793,10 @@ jobs:
 
   # modules/market-discovery-sync — weekly ASX listing discovery (Chromium).
   # Cloud Run set no timeout (provider default); 1800s is generous headroom.
+  # Back on Cloud Run since 2026-12-26 (not in `enabled`). Its first cluster run,
+  # 20 Dec, hit the 5700s Job deadline with no finished pod, which is what a pod
+  # that is never scheduled looks like: 1 CPU and 2Gi is the largest request in
+  # this chart. Prove it fits with a manual run before enabling it again.
   asx-discovery:
     # The Cloud Run job whose executions report to this monitor while
     # the CronJob is not live (reporter -cloudrun-config).

@@ -312,7 +312,7 @@ func politicianSummarySelectWith(changesJoin string) string {
 	LEFT JOIN mv_register_politician_rollup r ON r.politician_id = p.id
 	` + changesJoin + `
 	LEFT JOIN LATERAL (
-	    SELECT chamber, division, state_code, party, party_ab
+	    SELECT parliament, chamber, division, state_code, party, party_ab
 	    FROM politician_terms
 	    WHERE politician_id = p.id
 	    ORDER BY parliament DESC
@@ -322,6 +322,7 @@ func politicianSummarySelectWith(changesJoin string) string {
 	    SELECT federal_party, federal_party_ab
 	    FROM suburb_demographics
 	    WHERE t.division IS NOT NULL
+	      AND t.parliament >= 48 -- the 2025 result describes the 48th Parliament only
 	      AND upper(btrim(federal_division)) = upper(btrim(t.division))
 	      AND federal_party IS NOT NULL
 	    LIMIT 1
