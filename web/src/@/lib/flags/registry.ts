@@ -92,6 +92,16 @@ export const FLAGS = {
     added: "2026-12-25",
     fallback: false,
   },
+  "mcp-cards": {
+    kind: "release",
+    surfaces: ["edge"],
+    purpose: "Draws shorted's answers in Claude, and other apps that show MCP cards, as cards in the new design.",
+    added: "2026-12-26",
+    fallback: false,
+    reviewBy: "2027-03-31",
+    retire:
+      "cards_switch.go and ui/overview_before.html in services/shorts/internal/mcp, MCPCards in switches.go, and its line in SWITCH_FLAGS.",
+  },
   "chat-model": {
     kind: "operational",
     surfaces: ["chat"],

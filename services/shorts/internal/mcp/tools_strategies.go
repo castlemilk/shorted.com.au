@@ -334,7 +334,9 @@ func getStrategyPicksTool() Tool {
 		Domain:      "discovery",
 	}
 	tool.register = func(server *sdk.Server, src DataSource) {
-		sdk.AddTool(server, tool.spec(), getStrategyPicksHandler(src))
+		spec := tool.spec()
+		spec.Meta = cardMeta()
+		sdk.AddTool(server, spec, getStrategyPicksHandler(src))
 	}
 	return tool
 }

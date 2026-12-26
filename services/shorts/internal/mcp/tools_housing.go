@@ -223,7 +223,9 @@ func getHousingOverviewTool() Tool {
 		Domain:      "housing",
 	}
 	tool.register = func(server *sdk.Server, src DataSource) {
-		sdk.AddTool(server, tool.spec(), getHousingOverviewHandler(src))
+		spec := tool.spec()
+		spec.Meta = cardMeta()
+		sdk.AddTool(server, spec, getHousingOverviewHandler(src))
 	}
 	return tool
 }

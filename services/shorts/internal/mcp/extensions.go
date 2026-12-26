@@ -18,16 +18,30 @@ import (
 
 const publicAppURI = "ui://shorted/market-v1.html"
 const adminAppURI = "ui://shorted/admin-jobs-v1.html"
+
+// cardsAppURI is one document that draws a card for whichever tool called it.
+const cardsAppURI = "ui://shorted/cards-v1.html"
 const appMIMEType = "text/html;profile=mcp-app"
 
 //go:embed ui/overview.html
 var overviewHTML string
 
+//go:embed ui/cards.html
+var cardsHTML string
+
+// Neither meta below names a visibility: model and app are the default, and
+// every session pays for the bytes (TestToolsListPreambleStaysWithinBudget).
 func entrypointMeta(uri string) sdk.Meta {
 	return sdk.Meta{
-		"ui":        map[string]any{"resourceUri": uri, "visibility": []string{"app", "model"}},
+		"ui":        map[string]any{"resourceUri": uri},
 		"openai/ui": map[string]any{"entrypoints": []map[string]string{{"type": "global"}, {"type": "thread"}}},
 	}
+}
+
+// cardMeta draws a tool's result as a card. Unlike entrypointMeta it does not
+// list the tool in the host's own menus: a card needs a result to show.
+func cardMeta() sdk.Meta {
+	return sdk.Meta{"ui": map[string]any{"resourceUri": cardsAppURI}}
 }
 func mentionMeta() sdk.Meta {
 	return sdk.Meta{"openai/extensions": map[string]any{"mentions/search": map[string]any{}}, "ui": map[string]any{"visibility": []string{"app"}}}
@@ -48,6 +62,16 @@ func appResource(admin bool) Resource {
 		uri, name, title, mode = adminAppURI, "async-jobs", "Async jobs", "admin"
 	}
 	return Resource{URI: uri, Name: name, Title: title, Description: title + " interactive MCP app.", MIMEType: appMIMEType, Text: strings.ReplaceAll(overviewHTML, "__SHORTED_MODE__", mode), Meta: appResourceMeta()}
+}
+
+// cardsResource never asks the host for anything but the call it was made for,
+// plus the one chart a reader can open from get_stock, so it has no fullscreen
+// mode and no network access.
+func cardsResource() Resource {
+	return Resource{URI: cardsAppURI, Name: "cards", Title: "Shorted cards", Description: "Draws the result of a stock, housing or strategy tool as a card.", MIMEType: appMIMEType, Text: cardsHTML, Meta: sdk.Meta{
+		"ui":        map[string]any{"prefersBorder": false, "csp": map[string]any{"connectDomains": []string{}, "resourceDomains": []string{}, "frameDomains": []string{}}},
+		"openai/ui": map[string]any{"preferredDisplayMode": "inline", "availableDisplayModes": []string{"inline"}},
+	}}
 }
 
 type MentionInput struct {

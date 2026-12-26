@@ -65,6 +65,7 @@ release. **They show only while Flaggr says so**: off with no such flag, and off
 | --- | --- |
 | `politician-interests` | What politicians declare in the registers of interests: the `/politicians` pages (404) and their menu link, and every answer about it from the API, the public one and MCP included |
 | `stock-verdict` | The bear or bull card under a stock's short interest, and that answer from the API |
+| `mcp-cards` | The cards that Claude, and other apps that show them, draw shorted's answers as. The answers themselves stay, and the most shorted list goes back to its old look |
 
 Create one so that its Enabled toggle is the switch: a boolean with default `false`, **one rule with
 no conditions and the value `true`**, and enabled, in `production`. **Do it before the release that

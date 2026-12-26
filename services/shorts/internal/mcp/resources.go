@@ -78,6 +78,7 @@ func (r Resource) spec() *sdk.Resource {
 func Resources() []Resource {
 	return []Resource{
 		appResource(false),
+		cardsResource(),
 		{
 			URI:   readingGuideURI,
 			Name:  "reading-the-data",
