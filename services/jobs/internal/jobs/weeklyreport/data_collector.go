@@ -258,6 +258,17 @@ type stockRow struct {
 	ShortShares float64 // REPORTED_SHORT_POSITIONS (number of shares short)
 }
 
+// weekHasData reports whether the ISO week slug has any short data yet.
+func (c *DataCollector) weekHasData(ctx context.Context, weekSlug string) bool {
+	year, week, err := parseWeekSlug(weekSlug)
+	if err != nil {
+		return false
+	}
+	start, end := isoWeekDateRange(year, week)
+	_, err = c.findLatestTradingDay(ctx, start, end)
+	return err == nil
+}
+
 func (c *DataCollector) findLatestTradingDay(ctx context.Context, startDate, endDate string) (string, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()

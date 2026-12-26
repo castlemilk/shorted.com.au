@@ -145,6 +145,13 @@ func Run(ctx context.Context, args []string) error {
 	}
 	defer db.Close()
 
+	if kind == reportWeekly && cfg.week == "" {
+		collector := NewDataCollector(db)
+		slug = pickWeeklySlug(ctx, slug, previousWeekSlug(time.Now()),
+			func(ctx context.Context, slug string) bool { return collector.weekHasData(ctx, slug) },
+			func(ctx context.Context, slug string) bool { return weeklyReportExists(ctx, db, slug) })
+	}
+
 	return generate(ctx, db, cfg, kind, slug)
 }
 
@@ -189,6 +196,48 @@ func resolveTarget(cfg config, now time.Time) (reportKind, string) {
 		year, week := now.ISOWeek()
 		return reportWeekly, fmt.Sprintf("%d-W%02d", year, week)
 	}
+}
+
+// previousWeekSlug is the ISO week before the one now falls in.
+func previousWeekSlug(now time.Time) string {
+	year, week := now.AddDate(0, 0, -7).ISOWeek()
+	return fmt.Sprintf("%d-W%02d", year, week)
+}
+
+// pickWeeklySlug decides which week an automatic weekly run reports on.
+//
+// ASIC publishes short positions four business days after the trading day,
+// so a Friday run normally has the Monday of its own week. In a holiday week
+// (Christmas, New Year, Easter) even Monday is not out yet, and the run used
+// to fail with "no trading data". When the current week has no data, the run
+// reports the previous week instead, but only if that week has data and has
+// no report yet; otherwise it keeps the current week and fails as before, so
+// a real data outage still shows.
+func pickWeeklySlug(ctx context.Context, current, previous string,
+	hasData func(context.Context, string) bool,
+	reportExists func(context.Context, string) bool) string {
+	if hasData(ctx, current) {
+		return current
+	}
+	if hasData(ctx, previous) && !reportExists(ctx, previous) {
+		log.Printf("No short data for %s yet (ASIC publishes four business days late); reporting %s, which has data and no report", current, previous)
+		return previous
+	}
+	return current
+}
+
+// weeklyReportExists reports whether a report is already stored for slug.
+// A failed lookup counts as existing, so the run never writes over a report
+// it could not see.
+func weeklyReportExists(ctx context.Context, db *pgxpool.Pool, slug string) bool {
+	queryCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	var exists bool
+	if err := db.QueryRow(queryCtx, `SELECT EXISTS (SELECT 1 FROM weekly_reports WHERE week_slug = $1)`, slug).Scan(&exists); err != nil {
+		log.Printf("WARNING: could not check for a stored %s report: %v", slug, err)
+		return true
+	}
+	return exists
 }
 
 // generate runs the four report steps: collect → narrate → quality-gate →
