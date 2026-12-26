@@ -328,6 +328,29 @@ ASX_HEADERS = {
 DEFAULT_MAX_PAGES = 8
 
 
+# A connect that fails before the server answers (the cluster's DNS briefly
+# not resolving the pooler's host name, a dropped TCP handshake) is retried a
+# few times with backoff. On 26 Dec 2026 the director trade extractor lost its
+# whole daily run to one "Temporary failure in name resolution", and its job
+# has no retries, because a retried attempt would redo paid model calls.
+DB_CONNECT_ATTEMPTS = 4
+DB_CONNECT_BACKOFF_SECONDS = (5, 15, 30)
+
+
+def _connect_with_retry(db_url: str, sleep=time.sleep):
+    """psycopg2.connect, retried on OperationalError up to DB_CONNECT_ATTEMPTS times."""
+    for attempt in range(1, DB_CONNECT_ATTEMPTS + 1):
+        try:
+            return psycopg2.connect(db_url)
+        except psycopg2.OperationalError as e:
+            if attempt == DB_CONNECT_ATTEMPTS:
+                raise
+            wait = DB_CONNECT_BACKOFF_SECONDS[min(attempt, len(DB_CONNECT_BACKOFF_SECONDS)) - 1]
+            log.warning("database connect failed (attempt %d of %d): %s; retrying in %ds",
+                        attempt, DB_CONNECT_ATTEMPTS, str(e).strip().splitlines()[0], wait)
+            sleep(wait)
+
+
 def get_db_connection(autocommit: bool = False):
     """Connect to PostgreSQL.
 
@@ -340,7 +363,7 @@ def get_db_connection(autocommit: bool = False):
     if not db_url:
         log.error("DATABASE_URL environment variable required")
         sys.exit(1)
-    conn = psycopg2.connect(db_url)
+    conn = _connect_with_retry(db_url)
     if autocommit:
         conn.autocommit = True
     return conn
