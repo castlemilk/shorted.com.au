@@ -43,6 +43,13 @@ Signing in, dashboards, portfolios and Discord settings need `AUTH_FIREBASE_PRIV
 (`NEXT_PUBLIC_GA_*`, `NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_*`) are baked in at build time and this
 build does not get them, so visits that DeepHost serves are not counted.
 
+## Pages that refresh themselves
+
+The build gets no answer from the API, so it draws these pages without data. The image leaves those
+copies out (`scripts/drop-refreshing-pages.mjs`), and each running copy of the site draws a page in full
+for its first visitor, who waits a little longer for it. The strategy pages keep theirs, because Next
+answers 404 without it: the first visit to one can still show no data.
+
 ## What it checks
 
 1. **Before the build**: DeepHost accepts the job, and takes the Flaggr settings if it needs them.
