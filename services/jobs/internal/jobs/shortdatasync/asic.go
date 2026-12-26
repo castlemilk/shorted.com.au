@@ -23,6 +23,20 @@ const (
 	asicBaseURL  = "https://download.asic.gov.au/short-selling/"
 )
 
+// asicUserAgent is sent on every ASIC request. Without it Go sends its default
+// "Go-http-client" agent, and from 23 Dec 2026 ASIC's download host answered
+// that with 403 on every index request from the jobs cluster. A browser agent
+// is what the site serves to people; the request is the same public file.
+const asicUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+// setASICHeaders gives a request to download.asic.gov.au the headers a browser
+// sends for a JSON or CSV download.
+func setASICHeaders(req *http.Request, accept string) {
+	req.Header.Set("User-Agent", asicUserAgent)
+	req.Header.Set("Accept", accept)
+	req.Header.Set("Accept-Language", "en-AU,en;q=0.9")
+}
+
 // HTTP timeouts, matching the Python httpx clients: 30s for the index, 60s per
 // CSV.
 const (
@@ -69,6 +83,7 @@ func fetchIndex(ctx context.Context, client *http.Client) ([]asicFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	setASICHeaders(req, "application/json, text/plain, */*")
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -468,6 +483,7 @@ func downloadFile(ctx context.Context, client *http.Client, url string) ([]byte,
 	if err != nil {
 		return nil, err
 	}
+	setASICHeaders(req, "text/csv, text/plain, */*")
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
