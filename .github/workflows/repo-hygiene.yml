@@ -268,7 +268,7 @@ jobs:
           web/scripts/geo/nbn-classify.test.mjs
 
       - name: Edge worker and DeepHost release contracts
-        run: node --test services/edge-worker/*.test.mjs scripts/tests/smoke-deephost-web.test.mjs scripts/tests/deephost-deploy-web.test.mjs
+        run: node --test services/edge-worker/*.test.mjs scripts/tests/smoke-deephost-web.test.mjs scripts/tests/deephost-deploy-web.test.mjs scripts/tests/drop-refreshing-pages.test.mjs
 
       - name: Set up Python for image publication contracts
         uses: actions/setup-python@v6

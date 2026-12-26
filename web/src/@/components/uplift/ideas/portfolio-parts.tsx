@@ -28,6 +28,8 @@ export function PortfolioFigures({
   loading: boolean;
 }) {
   const missing = loading ? "" : "Market data unavailable";
+  // With no price at all the totals are unknown, not nil.
+  const totals = priced > 0 ? data : null;
   const none = loading ? <Pending /> : "–";
   const best: Figure = data?.topPerformer
     ? {
@@ -47,20 +49,20 @@ export function PortfolioFigures({
       items={[
         {
           label: "Value",
-          value: data ? money(data.totalValue) : none,
-          sub: data ? `Cost ${money(data.totalCost)}` : missing,
+          value: totals ? money(totals.totalValue) : none,
+          sub: totals ? `Cost ${money(totals.totalCost)}` : missing,
         },
         {
           label: "Gain",
-          value: data ? signedMoney(data.totalGainLoss) : none,
-          sub: data ? <Delta value={data.totalGainLossPercent} unit="%" of="price" /> : missing,
+          value: totals ? signedMoney(totals.totalGainLoss) : none,
+          sub: totals ? <Delta value={totals.totalGainLossPercent} unit="%" of="price" /> : missing,
         },
         best,
         {
           label: "Holdings",
           value: String(holdings.length),
           sub:
-            data && priced < holdings.length
+            totals && priced < holdings.length
               ? `${priced} with a price, counted above`
               : holdings.length === 1
                 ? "Stock"

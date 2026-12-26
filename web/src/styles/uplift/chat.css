@@ -9,6 +9,10 @@
   padding-top: 20px;
   padding-bottom: 24px;
 }
+/* The floating way into the chat covers this page's own Send button, and leads here. */
+body:has(.sh-chatpage) button.fixed.bottom-6.right-6.rounded-full {
+  display: none;
+}
 .sh-chatpage-head {
   display: flex;
   flex-direction: column;

@@ -71,6 +71,10 @@ COPY web ./web
 
 RUN cd web && npx next build
 
+# The build gets no answer from the API, so the pages that refresh themselves are drawn without
+# data. Leave them out: each is then drawn in full for its first visitor.
+RUN node scripts/drop-refreshing-pages.mjs web/.next/standalone/web/.next
+
 # When cross-building (e.g. Apple Silicon -> linux/amd64), swap host sharp native
 # binaries in standalone output for the target architecture so /_next/image and
 # compactSocialJpeg run natively on linux/amd64 without QEMU build emulation.

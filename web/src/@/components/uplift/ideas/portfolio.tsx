@@ -25,7 +25,23 @@ const Head = ({ actions }: { actions?: ReactNode }) => (
 
 /** The signed-in visitor's portfolio. The middleware lets nobody else in. */
 export function Portfolio() {
-  const { holdings, waiting } = usePortfolioHoldings();
+  const { holdings, waiting, failed } = usePortfolioHoldings();
+  // Never "empty" for someone whose holdings could not be read.
+  if (!waiting && failed) {
+    return (
+      <>
+        <Head />
+        <section className="sh-empty" role="alert">
+          <IconTile name="portfolio" size="lg" tone="coral" />
+          <h2>Your portfolio did not load</h2>
+          <p>Nothing in it has changed. Try again in a moment.</p>
+          <Button variant="primary" onClick={() => window.location.reload()}>
+            Try again
+          </Button>
+        </section>
+      </>
+    );
+  }
   if (!waiting) return <Holdings initial={holdings} />;
   return (
     <>
