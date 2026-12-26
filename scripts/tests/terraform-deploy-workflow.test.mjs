@@ -1001,19 +1001,21 @@ test("deploy-deephost-prod needs no DeepHost credential, only the job's own iden
   assert.equal(workflow.permissions["id-token"], "write");
 });
 
-test("deploy-deephost-prod sends DeepHost no site settings", () => {
+test("deploy-deephost-prod sends DeepHost its two Flaggr settings, before the build, and no others", () => {
   const deployStep = step("deploy-deephost-prod", "Deploy release to DeepHost and verify /api/version");
   assert.deepEqual(Object.keys(deployStep.env).sort(), ["DEEPHOST_IMAGE", "SHORTED_RELEASE_SHA"]);
+  const settings = workflow.jobs["deploy-deephost-prod"].steps.find(({ name }) => name.includes("Flaggr settings"));
+  assert.deepEqual(settings.env, { FLAGGR_API_KEY: "${{ secrets.FLAGGR_API_KEY }}", FLAGGR_SERVICE_ID: "${{ secrets.FLAGGR_SERVICE_ID }}" });
 });
 
 test("deploy-deephost-prod asks DeepHost before it builds, and checks the site after it deploys", () => {
   const steps = workflow.jobs["deploy-deephost-prod"].steps;
   const at = (part) => steps.findIndex(({ name }) => name.includes(part));
-  const order = [at("accepts this job"), at("Build shorted-web"), at("Push the image"), at("Deploy release to DeepHost"), at("pages, styling and flags")];
+  const order = [at("accepts this job"), at("Flaggr settings"), at("Build shorted-web"), at("Push the image"), at("Deploy release to DeepHost"), at("pages, styling and flags")];
   assert.ok(order.every((index) => index >= 0), steps.map(({ name }) => name).join(", "));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
 
-  const check = steps[order[4]].env;
+  const check = steps[order[5]].env;
   assert.equal(check.CHECK_FLAGGR, "true");
   assert.equal(check.CANARY_EDGE_ORIGIN, "https://shorted.com.au");
   assert.equal(check.EXPECT_ANONYMOUS_ORIGIN, "", "moving more visitors to DeepHost must not turn a release red");
