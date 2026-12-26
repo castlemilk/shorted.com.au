@@ -37,6 +37,41 @@ func NewASXScraper(downloadDir string) *ASXScraper {
 	}
 }
 
+// playwrightStartTimeout bounds the driver check and start-up. In the
+// shorted-jobs-browser image the driver and Chromium are baked in, so this
+// takes seconds; anywhere else it may download them. Before this limit a stuck
+// download held a run until its 30-minute deadline, three times over.
+const playwrightStartTimeout = 5 * time.Minute
+
+// startPlaywright installs the driver and Chromium if they are missing, then
+// starts Playwright, and gives up after timeout. On a timeout the goroutine is
+// left behind; the job exits on the error, which ends it.
+func startPlaywright(timeout time.Duration) (*playwright.Playwright, error) {
+	type result struct {
+		pw  *playwright.Playwright
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		// Chromium only: the default also downloads Firefox and WebKit (~150 MiB)
+		// that this scraper never launches.
+		if err := playwright.Install(&playwright.RunOptions{Browsers: []string{"chromium"}}); err != nil {
+			log.Printf("Warning: failed to install Playwright driver: %v (continuing anyway)", err)
+		}
+		pw, err := playwright.Run()
+		done <- result{pw, err}
+	}()
+	select {
+	case r := <-done:
+		if r.err != nil {
+			return nil, fmt.Errorf("failed to start Playwright: %w", r.err)
+		}
+		return r.pw, nil
+	case <-time.After(timeout):
+		return nil, fmt.Errorf("playwright did not start within %s (driver or browser download stuck?)", timeout)
+	}
+}
+
 // DownloadCSV downloads the ASX company directory CSV file
 func (s *ASXScraper) DownloadCSV(ctx context.Context) (string, error) {
 	// Create download directory if it doesn't exist
@@ -49,17 +84,9 @@ func (s *ASXScraper) DownloadCSV(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("failed to get absolute path: %w", err)
 	}
 
-	// Install the Playwright driver if not already installed. Restrict to Chromium:
-	// the default (no options) downloads Chromium + Firefox + WebKit, but this scraper
-	// only ever launches Chromium — so Firefox/WebKit were pure waste (~150 MiB) each run.
-	if err := playwright.Install(&playwright.RunOptions{Browsers: []string{"chromium"}}); err != nil {
-		log.Printf("Warning: failed to install Playwright driver: %v (continuing anyway)", err)
-	}
-
-	// Initialize Playwright
-	pw, err := playwright.Run()
+	pw, err := startPlaywright(playwrightStartTimeout)
 	if err != nil {
-		return "", fmt.Errorf("failed to start Playwright: %w", err)
+		return "", err
 	}
 	defer func() { _ = pw.Stop() }()
 
