@@ -97,6 +97,7 @@ http.createServer((q, r) => {
     if (path === "/chat.v1.ChatService/SendMessage") return void stream(r);
     const set = members(path, ask, q.headers) ?? places(method, ask);
     if (set) return r.end(JSON.stringify(set));
+    if (method === "GetMultipleStockPrices") return r.end(JSON.stringify({ prices: Object.fromEntries((ask.stockCodes ?? []).map((c) => { const now = pricePoint(c, 0), was = pricePoint(c, 1).close; return [c, { ...now, change: r2(now.close - was), changePercent: r2((now.close / was - 1) * 100) }]; })) }));
     if (!m) return r.end("{}");
     // An unknown stock is unknown, as on the real API.
     if (code.startsWith("ZZ")) { r.statusCode = 404; return r.end('{"code":"not_found","message":"no such stock"}'); }

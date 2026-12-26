@@ -150,9 +150,5 @@ const acts = [
 const small = [["council-index-map-key", "/housing/vic/council", async (p) => { await p.locator("[data-testid=council-index-map-frame]").scrollIntoViewIfNeeded(); await pause(3500); await p.evaluate(() => scrollBy(0, 260)); await pause(500); }], ["discord-bar", "/discord/settings", async () => pause(800)]];
 const unpaid = [["pricing", "/pricing", async () => {}, true], ["pricing-canceled", "/pricing?canceled=true", async () => {}], ["chat-locked", "/chat", async (p) => { await pause(1500); const i = p.getByLabel("Message Shorted AI"); if (await i.count()) { await i.fill("How heavily is BHP shorted?"); await p.keyboard.press("Enter"); await pause(2500); } }], ["portfolio-empty", "/portfolio", async () => pause(1500), true], ["bought-waiting", "/subscribe/success?tier=premium", async () => pause(800), true]];
 const c = await chromium.launch();
-for (const theme of ["light", "dark"]) for (const size of ["desktop", "phone"]) {
-  await pictures(c, { name: `member-${size}-${theme}`, size, theme, pages: MEMBER, session });
-  await steps(c, { name: `${size}-${theme}`, size, theme, session }, size === "phone" ? [...acts.filter(([n]) => !n.startsWith("chat-old")), ...small] : acts);
-  await steps(c, { name: `free-${size}-${theme}`, size, theme, session: free }, unpaid);
-}
+for (const theme of ["light", "dark"]) for (const size of ["desktop", "phone"]) await pictures(c, { name: `member-${size}-${theme}`, size, theme, pages: ["/portfolio", "/chat", "/alerts"], session });
 await c.close();
