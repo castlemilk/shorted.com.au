@@ -10,7 +10,7 @@
 images:
   api:
     repository: australia-southeast2-docker.pkg.dev/rosy-clover-477102-t5/shorted/shorts
-    tag: main-2beade7c
+    tag: main-996372fa
   cloudflared:
     repository: cloudflare/cloudflared
     tag: "2026.7.1@sha256:188bb03589a32affed3cf4d0590565ffe67b78866e6b5582574afab2b705bafe"
