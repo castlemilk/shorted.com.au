@@ -1,0 +1,157 @@
+// Photographs every page of the redesign in real browsers and writes down what is wrong with
+// each: a horizontal overflow, a script error, a failed request, a broken picture.
+import { createRequire } from "node:module";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createHmac } from "node:crypto";
+const here = dirname(fileURLToPath(import.meta.url));
+const need = createRequire(join(here, "../../web/package.json"));
+const { chromium, firefox } = need("playwright");
+const { encode } = await import(join(here, "../../web/node_modules/next-auth/jwt.js"));
+
+const OUT = process.argv[2], SITE = "http://localhost:3020";
+const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
+const rows = [], notes = []; let mode = "";
+const file = (path) => (path === "/" ? "home" : path.slice(1).replace(/[^\w-]+/g, "_"));
+
+async function open(browser, { size, theme, session, video }) {
+  const context = await browser.newContext({
+    viewport: SIZES[size], colorScheme: theme, deviceScaleFactor: 1, bypassCSP: false,
+    ...(size === "phone" && { isMobile: true, hasTouch: true }),
+  });
+  // Chromium drops a cookie sent as an extra header; on localhost it takes a secure one.
+  if (session) await context.addCookies([{ name: cookieName, value: session.slice(cookieName.length + 1), url: "https://localhost", httpOnly: true, secure: true, sameSite: "Lax" }, { name: "shorted_discord_settings", value: discord(), url: SITE }]);
+  await context.addInitScript((t) => { try { localStorage.setItem("theme", t); } catch {} }, theme);
+  // Only this machine. No analytics, no sign-in service, nothing leaves the container.
+  await context.route((url) => url.hostname !== "localhost", (route) => route.abort());
+  return context;
+}
+
+function watch(page) {
+  const seen = { errors: [], failed: [] };
+  page.on("pageerror", (e) => seen.errors.push(String(e.message).slice(0, 220)));
+  page.on("console", (m) => { if (m.type() === "error" && !/net::ERR_FAILED|Failed to load resource/.test(m.text())) seen.errors.push(m.text().slice(0, 220)); });
+  page.on("response", (r) => { if (r.status() >= 400 && r.url().startsWith(SITE)) seen.failed.push(`${r.status()} ${r.url().slice(SITE.length, SITE.length + 90)}`); });
+  return seen;
+}
+
+/** Scroll through, so lazy pictures and charts below the fold are there. */
+async function settle(page) {
+  await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
+  await page.evaluate(async () => {
+    const step = innerHeight * 0.8;
+    for (let y = 0; y < document.documentElement.scrollHeight && y < 30000; y += step) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); }
+    scrollTo(0, 0);
+    await new Promise((r) => setTimeout(r, 250));
+  });
+}
+
+const measure = (page) => page.evaluate((screen) => {
+  const innerWidth = screen;
+  const wide = document.documentElement.scrollWidth - innerWidth;
+  const label = (e) => `${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className).split(" ").slice(0, 2).join(".")}`;
+  const past = wide > 0 ? [...document.querySelectorAll("body *")].filter((e) => { const b = e.getBoundingClientRect(); return b.width && b.right > innerWidth + 1; }).slice(0, 6).map(label) : [];
+  // Text cut by its own box without an ellipsis, and text painted on text's own colour.
+  const cut = [...document.querySelectorAll("h1,h2,h3,p,button,a,td,th,dt,dd,label")].filter((e) => {
+    const s = getComputedStyle(e);
+    return e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 2 && s.overflowX === "hidden" && s.textOverflow !== "ellipsis" && !e.closest(".sh-visually-hidden,.sr-only") && s.clip === "auto";
+  }).slice(0, 5).map((e) => `${label(e)} "${e.textContent.trim().slice(0, 40)}"`);
+  const small = innerWidth < 500 ? [...document.querySelectorAll("main button, main a.sh-btn, main select, main input")].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.height < 24 || b.width < 24) && !e.closest(".sh-visually-hidden,.sr-only"); }).slice(0, 5).map((e) => `${label(e)} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`) : [];
+  const broken = [...document.images].filter((i) => i.complete && i.src.startsWith(location.origin) && !i.naturalWidth && i.getClientRects().length).map((i) => i.src.slice(location.origin.length)).slice(0, 5);
+  return { uplift: !!document.querySelector(".sh-root"), h1: document.querySelector("h1")?.textContent.trim().slice(0, 70) ?? "", height: document.documentElement.scrollHeight, wide, past, cut, small, broken };
+}, page.viewportSize().width);
+
+async function pictures(browser, look) {
+  const { size, theme, pages, name, session } = look;
+  const dir = join(OUT, name); mkdirSync(dir, { recursive: true });
+  const context = await open(browser, look);
+  const queue = [...pages];
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    for (let path; (path = queue.shift()); ) {
+      const page = await context.newPage(); const seen = watch(page);
+      const row = { look: name, path };
+      try {
+        const answer = await page.goto(SITE + path, { waitUntil: "load", timeout: 60000 });
+        await settle(page);
+        Object.assign(row, { status: answer?.status(), at: page.url().slice(SITE.length) }, await measure(page));
+        await page.screenshot({ path: join(dir, `${file(path)}.jpg`), type: "jpeg", quality: 62, ...(row.height < 16000 ? { fullPage: true } : { fullPage: true, clip: { x: 0, y: 0, width: SIZES[size].width, height: 16000 } }) });
+      } catch (e) { row.broke = String(e.message).slice(0, 200); }
+      row.errors = [...new Set(seen.errors)].slice(0, 6); row.failed = [...new Set(seen.failed)].slice(0, 6);
+      rows.push(row); await page.close();
+    }
+  }));
+  await context.close();
+  writeFileSync(join(OUT, "pages.json"), JSON.stringify(rows, null, 1));
+  console.log(`${name}: ${pages.length} pages`);
+}
+
+/** One named step on a live page; a step that fails is a finding, not the end of the run. */
+async function steps(browser, look, list) {
+  mode = look.name;
+  const dir = join(OUT, "acts"); mkdirSync(dir, { recursive: true });
+  const context = await open(browser, look);
+  for (const [name, path, act, full] of list) {
+    const page = await context.newPage(); const seen = watch(page); const id = `${look.name}-${name}`;
+    let found; try {
+      await page.goto(SITE + path, { waitUntil: "load", timeout: 60000 });
+      await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
+      found = await act(page);
+      await page.screenshot({ path: join(dir, `${id}.jpg`), type: "jpeg", quality: 78, fullPage: !!full });
+    } catch (e) { found = "FAILED " + String(e.message).slice(0, 260); await page.screenshot({ path: join(dir, `${id}-failed.jpg`), type: "jpeg", quality: 60 }).catch(() => {}); }
+    notes.push({ id, path, found: found ?? "ok", errors: [...new Set(seen.errors)].slice(0, 4) });
+    console.log(id, JSON.stringify(found ?? "ok"));
+    await page.close();
+  }
+  await context.close();
+  writeFileSync(join(OUT, `acts.json`), JSON.stringify(notes, null, 1));
+}
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const chartHover = async (page) => {
+  const chart = page.locator('[role="application"]').first();
+  await chart.scrollIntoViewIfNeeded(); const b = await chart.boundingBox();
+  await page.mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.3); await pause(300);
+};
+const press = (page, name) => page.getByRole("button", { name, exact: true }).first().click();
+
+
+// The link the bot would hand out, signed with this run's own throwaway secret.
+function discord(kind = "user") {
+  const key = createHmac("sha256", process.env.NEXTAUTH_SECRET).update("shorted:discord-settings:v1").digest();
+  const body = Buffer.from(JSON.stringify({ s: kind, i: "200000000000000001", b: "200000000000000001", e: Math.floor(Date.now() / 1000) + 1500 })).toString("base64url");
+  return `v1.${body}.${createHmac("sha256", key).update(`v1.${body}`).digest("base64url")}`;
+}
+const cookieName = "__Secure-next-auth.session-token";
+const member = async (id, name) => `${cookieName}=${await encode({ secret: process.env.NEXTAUTH_SECRET, salt: cookieName, maxAge: 7200, token: { id, sub: id, name, email: `${id}@example.test`, emailVerified: true, isAdmin: false } })}`;
+const session = await member("sample-member", "Sam Sample"), free = await member("sample-free", "Fran Free");
+const ask = (scope) => "/oauth/authorize?" + new URLSearchParams({ response_type: "code", client_id: "https://claude.ai/oauth/mcp-oauth-client-metadata", redirect_uri: "https://claude.ai/api/mcp/auth_callback", code_challenge: "x".repeat(43), code_challenge_method: "S256", resource: "https://api.shorted.com.au/mcp", scope, state: "s" });
+const READS = "shorts:read housing:read economy:read politics:read";
+const MEMBER = ["/portfolio", "/chat", "/pricing", "/developer", "/alerts", "/dashboards", "/welcome", "/discord/settings", "/shorts/BHP/community", "/subscribe/success?tier=premium&interval=year", ask(READS), "/housing/vic", "/housing/vic/council", "/housing/vic/council/wyndham"];
+const map = (selector) => async (p) => {
+  await p.locator(selector).scrollIntoViewIfNeeded(); await p.locator(`${selector} svg path`).nth(50).waitFor({ state: "attached", timeout: 30000 }); await pause(1500);
+  return p.evaluate((s) => { const fills = {}; for (const e of document.querySelectorAll(`${s} svg path`)) { const f = getComputedStyle(e).fill; fills[f] = (fills[f] ?? 0) + 1; } return { paths: document.querySelectorAll(`${s} svg path`).length, fills: Object.entries(fills).sort((a, b) => b[1] - a[1]).slice(0, 8) }; }, selector);
+};
+const openChat = async (p) => { const at = p.getByText("BHP short interest and what directors did").first(); if (!(await at.isVisible().catch(() => false))) await p.getByRole("button", { name: /history|conversations|chats/i }).first().click(); await at.click(); await p.getByText("The cash rate and inflation").waitFor({ timeout: 15000 }); await pause(1500); };
+const acts = [
+  ["council-index-map", "/housing/vic/council", map("#council-map")], ["council-index-map-full", "/housing/vic/council", map("#council-map"), true],
+  ["council-map", "/housing/vic/council/wyndham", map("#council-area")], ["council-map-full", "/housing/vic/council/wyndham", map("#council-area"), true],
+  ["portfolio-add", "/portfolio", async (p) => { await p.getByRole("button", { name: "Add stock" }).first().click(); await pause(900); }],
+  ["chat-old", "/chat", openChat],
+  ["chat-old-top", "/chat", async (p) => { await openChat(p); await p.getByText("How heavily is BHP shorted").last().scrollIntoViewIfNeeded(); await pause(800); }],
+  ["chat-old-middle", "/chat", async (p) => { await openChat(p); await p.getByText("BHP sits below its peers").scrollIntoViewIfNeeded(); await pause(800); }],
+  ["chat-streaming", "/chat", async (p) => { await p.getByLabel("Message Shorted AI").fill("How heavily is BHP shorted?"); await p.keyboard.press("Enter"); await p.getByText("reported short position").waitFor({ timeout: 15000 }); }],
+  ["chat-answered", "/chat", async (p) => { await p.getByLabel("Message Shorted AI").fill("How heavily is BHP shorted?"); await p.keyboard.press("Enter"); await p.getByText("low for a company").waitFor({ timeout: 25000 }); await pause(2500); }],
+  ["chat-typing", "/chat", async (p) => { await p.getByLabel("Message Shorted AI").fill("Which lithium stocks are most shorted, and how has that moved since June? Please leave out anything under one per cent, and tell me which reported dates you used."); await pause(300); }],
+  ["connect-write", ask(READS + " alerts:write"), async () => {}, true],
+  ["connect-cancel", ask(READS), async (p) => { await p.route("https://claude.ai/**", (r) => r.abort()); await p.getByRole("button", { name: /cancel|deny|not now/i }).first().click(); await pause(1500); }],
+  ["discord-change", "/discord/settings", async (p) => { const b = p.getByRole("button", { name: /save/i }).first(); const r = p.getByRole("radio").nth(2); if (await r.count()) await r.click(); await pause(300); if (await b.isEnabled()) await b.click(); await pause(1500); return b.textContent(); }, true],
+  ["developer-key", "/developer", async (p) => { await p.getByRole("button", { name: /generate|create/i }).first().click(); await pause(1500); }, true],
+];
+const unpaid = [["pricing", "/pricing", async () => {}, true], ["pricing-canceled", "/pricing?canceled=true", async () => {}], ["chat-locked", "/chat", async (p) => { await pause(1500); const i = p.getByLabel("Message Shorted AI"); if (await i.count()) { await i.fill("How heavily is BHP shorted?"); await p.keyboard.press("Enter"); await pause(2500); } }], ["portfolio-empty", "/portfolio", async () => pause(1500), true], ["bought-waiting", "/subscribe/success?tier=premium", async () => pause(800), true]];
+const c = await chromium.launch();
+for (const theme of ["light", "dark"]) for (const size of ["desktop", "phone"]) {
+  await pictures(c, { name: `member-${size}-${theme}`, size, theme, pages: MEMBER, session });
+  await steps(c, { name: `${size}-${theme}`, size, theme, session }, acts);
+  await steps(c, { name: `free-${size}-${theme}`, size, theme, session: free }, unpaid);
+}
+await c.close();
