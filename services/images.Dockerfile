@@ -121,6 +121,21 @@ FROM playwright-base AS shorted-jobs-browser
 RUN PLAYWRIGHT_BROWSERS_PATH=/ms-playwright npx --yes playwright@1.61.1 install chromium \
     && { PLAYWRIGHT_BROWSERS_PATH=/ms-playwright npx --yes playwright@1.61.1 install-deps chromium || true; } \
     && rm -rf /root/.npm /root/.cache
+# The playwright-go driver, baked in. Without it every run downloaded the
+# driver (playwright-core from npm and Node.js from nodejs.org) at start-up,
+# with no time limit: on the omega cluster the 20 Dec run hung there until all
+# three 30-minute attempts ran out. The layout is the one playwright-go
+# expects (<dir>/package/cli.js) with the image's own Node.js. 1.61.1 must
+# match playwrightCliVersion in github.com/mxschmitt/playwright-go
+# (services/jobs/go.mod); bump the three 1.61.1s here together with it.
+RUN mkdir -p /opt/playwright-go && cd /tmp \
+    && npm pack --silent playwright-core@1.61.1 \
+    && tar -xzf playwright-core-1.61.1.tgz -C /opt/playwright-go \
+    && rm -f playwright-core-1.61.1.tgz && rm -rf /root/.npm \
+    && chmod -R a+rwX /opt/playwright-go \
+    && node /opt/playwright-go/package/cli.js --version | grep -q '1.61.1'
+ENV PLAYWRIGHT_DRIVER_PATH=/opt/playwright-go \
+    PLAYWRIGHT_NODEJS_PATH=/usr/local/bin/node
 # --link: the binary is a layer of its own that does not depend on the layers
 # under it, so BuildKit does not have to download the 342 MB Chromium layer
 # from the registry cache to add it. Without it, every deploy that changed any
