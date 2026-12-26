@@ -5,8 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getHousePriceSeriesClient } from "~/app/actions/client/getHousingClient";
 import { HousingMultiLineChart } from "./housing-multi-line-chart";
 import {
-  toSeriesPoints,
-  transformSeries,
+  comparableSeries,
   type HousingSeriesFormat,
   type HousingSeriesTransform,
 } from "./series-data";
@@ -59,46 +58,10 @@ export function HousingComparisonChart({
     staleTime: 60 * 60 * 1000,
   });
 
-  const series = useMemo(() => {
-    const availableSeries = (data ?? []).flatMap((response, index) => {
-        const definition = definitions[index];
-        if (!response || !definition) return [];
-
-        const points = transformSeries(
-          toSeriesPoints(response.points),
-          transform,
-        ).filter(
-          (point) =>
-            Number.isFinite(point.date.getTime()) && Number.isFinite(point.value),
-        );
-
-        return points.length >= 2
-          ? [{ label: definition.label, points }]
-          : [];
-      });
-
-    if (align !== "intersection" || availableSeries.length < 2) {
-      return availableSeries;
-    }
-
-    const starts = availableSeries.map(({ points }) =>
-      Math.min(...points.map(({ date }) => date.getTime())),
-    );
-    const ends = availableSeries.map(({ points }) =>
-      Math.max(...points.map(({ date }) => date.getTime())),
-    );
-    const sharedStart = Math.max(...starts);
-    const sharedEnd = Math.min(...ends);
-    if (sharedStart > sharedEnd) return [];
-
-    return availableSeries.flatMap(({ label, points }) => {
-      const alignedPoints = points.filter(({ date }) => {
-        const timestamp = date.getTime();
-        return timestamp >= sharedStart && timestamp <= sharedEnd;
-      });
-      return alignedPoints.length >= 2 ? [{ label, points: alignedPoints }] : [];
-    });
-  }, [align, data, definitions, transform]);
+  const series = useMemo(
+    () => comparableSeries(data ?? [], definitions, transform, align),
+    [align, data, definitions, transform],
+  );
 
   if (isLoading) {
     return (

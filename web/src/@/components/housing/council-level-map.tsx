@@ -11,6 +11,7 @@ import {
   COUNCIL_METRIC_BY_KEY, councilMetricPeriods, councilMetricScale, type CouncilMetricInput, type CouncilMetricKey,
 } from "@/lib/housing/council-metrics";
 import { councilHref } from "@/lib/housing/council";
+import { useMapRamp } from "@/lib/housing/use-map-ramp";
 import { dropsFreshness, type TimestampLike } from "@/lib/housing/drops-freshness";
 import { cn } from "@/lib/utils";
 
@@ -48,6 +49,7 @@ export function CouncilLevelMap({
   dropsStamps?: { asOf?: TimestampLike; dataThrough?: TimestampLike };
 }) {
   const router = useRouter();
+  const ramp = useMapRamp();
   const metric = COUNCIL_METRIC_BY_KEY[metricKey];
   const [hover, setHover] = useState<{ code: string; x: number; y: number } | null>(null);
 
@@ -63,8 +65,8 @@ export function CouncilLevelMap({
       names.set(c.lgaCode, c.displayName);
       if (v != null) present.push(v);
     }
-    return { valueById: values, nameById: names, ...councilMetricScale(metric, present) };
-  }, [councils, metric]);
+    return { valueById: values, nameById: names, ...councilMetricScale(metric, present, ramp) };
+  }, [councils, metric, ramp]);
   // Frame on every council shape, so switching metric never moves the view.
   const fitValueById = useMemo(() => {
     const m = new Map<string, number | null>();

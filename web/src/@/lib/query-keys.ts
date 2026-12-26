@@ -51,6 +51,9 @@ export const queryKeys = {
       ["shorts", "correlation", codes.sort().join(","), period] as const,
   },
 
+  // The visitor's feature flags. "account" so that signing out forgets them (auth-session.ts).
+  flags: (userId: string | undefined) => ["account", "flags", userId ?? "signed-out"] as const,
+
   // Dashboard queries
   dashboard: {
     all: ["dashboard"] as const,

@@ -1,11 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { readBooleanFlag, type FlagIdentity } from "./flaggr";
+import type { FlagVisitor } from "~/@/lib/flags/evaluate";
+import { isFlagOn } from "~/@/lib/flags/read";
 import { UPLIFT_FLAG_KEY, UPLIFT_REWRITE_HEADER } from "./keys";
 import { hasUpliftPage, isUpliftPath, upliftPathFor } from "./routes";
 
 interface UpliftOptions {
   /** Who is signed in. Called only when the request carries a session cookie. */
-  identify: () => Promise<FlagIdentity>;
+  identify: () => Promise<FlagVisitor>;
   hasSession: boolean;
   defer?: (work: Promise<unknown>) => void;
 }
@@ -53,8 +54,8 @@ async function chosenLook(
 
   // The flag alone decides. There is no address, cookie or header that shows the uplift
   // without it: to see it early, target your own account in Flaggr.
-  const identity = hasSession ? await identify() : {};
-  if (!(await readBooleanFlag(UPLIFT_FLAG_KEY, identity, defer))) return null;
+  const visitor = hasSession ? await identify() : {};
+  if (!(await isFlagOn(UPLIFT_FLAG_KEY, visitor, defer))) return null;
 
   const url = request.nextUrl.clone();
   url.pathname = upliftPathFor(pathname);
@@ -72,6 +73,6 @@ async function chosenLook(
  * would not take it back. All three refuse a response that carries this header. Vercel does
  * not read it, so the page is still served from its own ISR cache.
  */
-function keepOutOfSharedCaches(response: NextResponse): void {
+export function keepOutOfSharedCaches(response: NextResponse): void {
   response.headers.set("Cloudflare-CDN-Cache-Control", "no-store");
 }

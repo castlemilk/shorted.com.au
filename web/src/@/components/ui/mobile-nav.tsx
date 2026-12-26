@@ -15,9 +15,10 @@ import type { NavItemWithGroup } from "./site-header";
 
 interface MobileNavProps {
   items?: NavItemWithGroup[];
+  onOpen?: () => void;
 }
 
-export function MobileNav({ items }: MobileNavProps) {
+export function MobileNav({ items, onOpen }: MobileNavProps) {
   const [open, setOpen] = React.useState(false);
   const pathname = usePathname();
   const router = useRouter();
@@ -39,7 +40,13 @@ export function MobileNav({ items }: MobileNavProps) {
   };
 
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) onOpen?.();
+      }}
+    >
       <SheetTrigger asChild>
         {/* The header has to survive a 320px viewport (see main-nav), so the
             trigger keeps its 24px drawn width and grows only the tap target

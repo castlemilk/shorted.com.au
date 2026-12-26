@@ -56,10 +56,14 @@ test("the service is inert: its org and rig allowlist default to empty", () => {
   assert.equal(envValue("HOUSING_INGEST_ORG"), undefined, "the org is passed through a variable, not literal");
 });
 
-test("prod leaves the inert ingest variables unset, so no rig is admitted by a deploy", () => {
+// Set at the crawl cutover: BrandBrain's org, and each rig by name. A pattern or an
+// empty entry here could admit a rig nobody chose.
+test("prod admits BrandBrain's org and only rigs named one by one", () => {
   const wiring = block(prodMain, 'module "housing_ingest"');
-  assert.doesNotMatch(wiring, /ingest_org\s*=/, "prod must not set ingest_org at this stage");
-  assert.doesNotMatch(wiring, /ingest_allow_subjects\s*=/, "prod must not set ingest_allow_subjects at this stage");
+  assert.match(wiring, /ingest_org\s*=\s*"brandbrain"/);
+  const subjects = wiring.match(/ingest_allow_subjects\s*=\s*"([^"]*)"/)?.[1].split(",").map((s) => s.trim()) ?? [];
+  assert.ok(subjects.length > 0, "prod names at least one rig");
+  for (const subject of subjects) assert.match(subject, /^rig:[A-Za-z0-9][A-Za-z0-9._-]*$/);
 });
 
 test("the service runs the ingest mode, enabled, on its own pool", () => {

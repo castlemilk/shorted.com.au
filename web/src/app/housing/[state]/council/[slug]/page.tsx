@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, permanentRedirect } from "next/navigation";
 
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
@@ -11,16 +10,14 @@ import {
   Representation, Rollups, Section, SourcesLine,
 } from "~/@/components/housing/council/council-sections";
 import {
-  SITE, councilChartGroups, councilIndexPath, councilJsonLd, councilKeyFacts, councilPath,
-  fmtInt, fmtMonth, kindNote,
+  SITE, councilIndexPath, councilJsonLd, councilPath, fmtInt, fmtMonth,
 } from "~/@/lib/housing/council-page";
-import { ALL_STATES, STATE_NAMES, slugToState, stateSlug } from "~/@/lib/housing/states";
+import { ALL_STATES, STATE_NAMES, stateSlug } from "~/@/lib/housing/states";
 import { cn } from "~/@/lib/utils";
 import { eyebrow, pageTitle } from "~/@/lib/typography";
-import { bailOnEmptyRender } from "~/app/actions/config";
-import { getCouncilProfile, listCouncils } from "~/app/actions/getHousing";
-import { NotFoundError } from "~/app/actions/withRetry";
+import { listCouncils } from "~/app/actions/getHousing";
 import { councilPageTitle } from "../council-titles";
+import { load, loadCouncil } from "./load-council";
 import { JsonLd } from "~/@/components/seo/json-ld";
 
 // Official ABS/LGA council data updates monthly/quarterly; 7d ISR avoids
@@ -46,18 +43,6 @@ export async function generateStaticParams(): Promise<Array<{ state: string; slu
   return perState.flat();
 }
 
-async function load(state: string, slug: string) {
-  const code = slugToState(state);
-  if (!code) return { code: undefined, profile: undefined };
-  try {
-    const res = await getCouncilProfile(code, slug);
-    return { code, profile: res?.profile };
-  } catch (error) {
-    if (error instanceof NotFoundError) return { code, profile: undefined, missing: true };
-    throw error;
-  }
-}
-
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { state, slug } = await params;
   const { code, profile } = await load(state, slug);
@@ -81,12 +66,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function CouncilPage({ params }: PageProps) {
-  const { state, slug } = await params;
-  const { code, profile, missing } = await load(state, slug);
-  if (!code || missing) notFound();
-  if (!profile?.summary || !profile.council) {
-    // A transient API failure: cache the shell for a minute only, so ISR retries soon.
-    await bailOnEmptyRender();
+  const loaded = await loadCouncil(await params);
+  if (!loaded) {
     return (
       <DashboardLayout>
         <div className="mx-auto max-w-6xl px-4 py-10 text-sm text-muted-foreground">
@@ -95,24 +76,9 @@ export default async function CouncilPage({ params }: PageProps) {
       </DashboardLayout>
     );
   }
-
-  const s = profile.summary;
-  const c = profile.council;
-  // The API resolves /council/Sydney to sydney; serve one URL per council.
-  if (s.slug && s.slug !== slug) permanentRedirect(councilPath(code, s.slug));
-  // Repeated fields default to [] on the wire; guard anyway so a partial cached
-  // entry degrades to missing sections rather than a crash.
-  const suburbs = profile.suburbs ?? [];
-  // A council with members whose member-suburb block failed to load is a
-  // partial render: serve it, but do not let ISR pin it for a day.
-  if (s.memberSuburbCount > 0 && suburbs.length === 0) await bailOnEmptyRender();
-  const neighbours = profile.neighbours ?? [];
-  const stateName = STATE_NAMES[code]!;
-  const pageUrl = `${SITE}${councilPath(code, s.slug)}`;
-  const note = kindNote(code, s.kind, s.displayName);
-  const charts = councilChartGroups(profile.series ?? []);
-  const facts = councilKeyFacts(s);
-  const dominant = suburbs.filter((x) => x.dominant).length;
+  const {
+    code, profile, summary: s, council: c, suburbs, neighbours, stateName, pageUrl, note, charts, facts, dominant,
+  } = loaded;
 
   const crumbs = [
     { label: "Housing", href: "/housing" },

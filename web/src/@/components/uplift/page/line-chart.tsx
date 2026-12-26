@@ -85,6 +85,11 @@ export function LineChart({
         ({ t, text }) => ({ text, px: left + ((t - time(0)) / (time(last) - time(0) || 1)) * inner }),
       )
     : labels.flatMap((text, index) => (index % every === 0 ? [{ text, px: x(index) }] : []));
+  // The last label is drawn back from the edge, so the one before it may have no room left.
+  const end = below.at(-1);
+  const prior = below.at(-2);
+  if (end && prior && end.px > left + inner - 24 && end.px - prior.px < (end.text.length + prior.text.length / 2) * 6.8 + 10)
+    below.splice(-2, 1);
 
   const read = at ?? last;
   const move = (clientX: number, box: DOMRect) =>
@@ -161,9 +166,9 @@ export function LineChart({
                   />
                   <text
                     className="sh-chart-reflabel"
-                    x={left + inner - 4}
+                    x={left + 4}
                     y={y(mark.value) - 6}
-                    textAnchor="end"
+                    textAnchor="start"
                   >
                     {mark.label}
                   </text>

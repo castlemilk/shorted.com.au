@@ -1,0 +1,823 @@
+/*
+ * The uplift's docs, chat, scans and the smaller market pages. Imported by those pages.
+ */
+
+/* A current component used as it is: kept-page.css without that sheet's page height. */
+.sh-t2-kept.sh-keptpage {
+  min-height: 0;
+  padding-bottom: 0;
+}
+.sh-t2-wait {
+  min-height: 320px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-raised);
+}
+
+/* Docs: the menu, then the page */
+.sh-page.sh-docs {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 32px 56px;
+  align-items: start;
+}
+.sh-docs-main {
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+  min-width: 0;
+}
+.sh-docs [id] {
+  scroll-margin-top: 104px;
+}
+.sh-docs .sh-phead-hero {
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 340px);
+}
+.sh-docnav {
+  position: sticky;
+  top: 88px;
+  max-height: calc(100vh - 104px);
+  padding-bottom: 36px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  mask-image: linear-gradient(#000 calc(100% - 36px), transparent);
+  font: 400 14px/20px var(--sh-text);
+}
+.sh-docnav-toggle {
+  display: none;
+}
+.sh-docnav nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 8px;
+}
+.sh-docnav :is(ul, .sh-endpoints) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-docnav a,
+.sh-docnav summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--ink-muted);
+}
+.sh-docnav a > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sh-docnav :is(a, summary):hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.sh-docnav a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.sh-docnav h2 {
+  margin: 16px 0 2px;
+  padding: 0 10px;
+  font: 500 12px/18px var(--sh-text);
+  letter-spacing: 0;
+  color: var(--ink-muted);
+}
+.sh-docnav summary {
+  cursor: pointer;
+  list-style: none;
+}
+.sh-docnav summary::-webkit-details-marker {
+  display: none;
+}
+.sh-docnav summary .sh-num {
+  margin-left: auto;
+  font-size: 12px;
+}
+.sh-docnav details[open] > summary {
+  color: var(--ink);
+}
+.sh-docnav details[open] > summary .sh-icon {
+  transform: rotate(180deg);
+}
+.sh-docnav details ul {
+  margin: 2px 0 8px 10px;
+  border-left: 1px solid var(--line);
+  padding-left: 6px;
+}
+.sh-docnav details a {
+  font-size: 13px;
+}
+.sh-docnav-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  margin-bottom: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  color: var(--ink-muted);
+  font: 400 14px var(--sh-text);
+  cursor: pointer;
+}
+.sh-docnav-search:hover {
+  border-color: var(--line-strong);
+}
+.sh-docnav-search kbd {
+  margin-left: auto;
+  font: 500 11px var(--sh-mono);
+}
+.sh-docnav :is(button, summary):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.sh-method {
+  flex: none;
+  font: 600 11px/16px var(--sh-mono);
+  color: var(--ink-muted);
+}
+
+/* Reading text in the docs */
+.sh-doctext {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 760px;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--ink-muted);
+}
+.sh-doctext :is(p, ul, ol) {
+  margin: 0;
+}
+.sh-doctext :is(ul, ol) {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 20px;
+}
+.sh-doctext ul:not(.sh-agents) {
+  list-style: disc;
+}
+.sh-doctext ol {
+  list-style: decimal;
+}
+.sh-doctext li::marker {
+  color: var(--line-strong);
+}
+.sh-doctext strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.sh-doctext h3:not(:first-child) {
+  margin-top: 12px;
+}
+.sh-docs :is(.sh-doctext, .sh-section-sub, .sh-phead-lead, .sh-docs-figure, .sh-params) code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-sunken);
+  font: 500 0.88em var(--sh-mono);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.sh-code {
+  position: relative;
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+.sh-code figcaption {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line-subtle);
+  font: 500 13px/20px var(--sh-text);
+  color: var(--ink-muted);
+}
+.sh-code pre {
+  margin: 0;
+  padding: 16px 52px 16px 16px;
+  overflow-x: auto;
+  font: 400 13px/21px var(--sh-mono);
+  color: var(--ink);
+  tab-size: 4;
+}
+.sh-code pre:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+.sh-docs .sh-code pre code {
+  padding: 0;
+  background: none;
+  font: inherit;
+  overflow-wrap: normal;
+}
+.sh-code-copy {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+}
+.sh-docs-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 32px 40px;
+  align-items: start;
+}
+/* On a phone the last column's text sits under the name. */
+.sh-docs-how {
+  display: none;
+}
+.sh-endpoints {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-endpoints li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sh-docs .sh-disc-body {
+  max-width: none;
+}
+.sh-endpoint {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: -24px 0 -8px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-sunken);
+  overflow-wrap: anywhere;
+}
+.sh-endpoint code {
+  min-width: 0;
+  font: 500 14px/22px var(--sh-mono);
+}
+.sh-endpoint .sh-method {
+  color: var(--coral-ink);
+}
+.sh-params {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-raised);
+}
+.sh-params > li {
+  padding: 16px 20px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink-muted);
+}
+.sh-params > li + li {
+  border-top: 1px solid var(--line-subtle);
+}
+.sh-params-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.sh-response {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sh-response h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+.sh-schema {
+  max-height: 560px;
+  overflow: auto;
+}
+.sh-docs .sh-schema .text-primary,
+.sh-docs .sh-params .text-primary {
+  color: var(--ink);
+}
+.sh-codepanel {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.sh-codepanel > div {
+  max-height: 560px;
+  border: 0;
+  background: var(--surface-raised);
+}
+/* The copy button shows for the keyboard and a finger too. */
+.sh-codepanel .opacity-0:focus-within {
+  opacity: 1;
+}
+@media (hover: none) {
+  .sh-codepanel .opacity-0 {
+    opacity: 1;
+  }
+}
+.sh-codepanel [role="tablist"].bg-transparent {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.sh-agents {
+  flex-flow: row wrap;
+  gap: 8px;
+  list-style: none;
+}
+.sh-doctext .sh-agents {
+  flex-direction: row;
+  padding: 0;
+}
+.sh-agents li {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font: 400 12px/18px var(--sh-mono);
+}
+.sh-docs-figure {
+  margin: 0;
+}
+.sh-docs-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.sh-docs-figure figcaption {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.sh-commands th code {
+  font: 500 13px/20px var(--sh-mono);
+  overflow-wrap: anywhere;
+}
+.sh-commands td {
+  color: var(--ink-muted);
+}
+.sh-terms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 24px 32px;
+  margin: 0;
+}
+.sh-terms dt {
+  font: 600 16px/22px var(--sh-display);
+}
+.sh-terms dd {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 1040px) {
+  .sh-docs-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  .sh-page.sh-docs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .sh-docs .sh-phead-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sh-docs-main {
+    gap: 40px;
+  }
+  .sh-docnav {
+    position: static;
+    max-height: none;
+  }
+  .sh-docnav-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface-raised);
+    color: var(--ink);
+    font: 500 14px var(--sh-text);
+    cursor: pointer;
+  }
+  .sh-docnav-toggle .sh-icon:last-child {
+    margin-left: auto;
+  }
+  .sh-docnav nav {
+    display: none;
+    padding: 12px 0 0;
+  }
+  .sh-docnav nav.is-open {
+    display: flex;
+  }
+  .sh-docnav a,
+  .sh-docnav summary {
+    min-height: 40px;
+  }
+}
+@media (max-width: 760px) {
+  /* Code runs the full width of a phone, so the copy button gets a line of its own. */
+  .sh-code:not(:has(figcaption)) pre {
+    padding-top: 46px;
+    padding-right: 16px;
+  }
+  .sh-docs-how {
+    display: block;
+    min-width: 200px;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--ink-muted);
+  }
+}
+
+/* Scans, statistics, stocks and the reference pages */
+.sh-t2-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-t2-tiles > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-raised);
+  transition: border-color var(--dur-base) var(--ease-out);
+}
+.sh-t2-tiles > li:hover {
+  border-color: var(--line-strong);
+}
+.sh-t2-tiles :is(h2, h3) {
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+}
+.sh-t2-tiles :is(h2, h3) a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.sh-t2-tiles :is(h2, h3) a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+}
+.sh-t2-tiles p {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink-muted);
+}
+.sh-t2-tile-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-subtle);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.sh-t2-tile-foot b {
+  color: var(--ink);
+}
+.sh-t2-tile-codes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.sh-t2-tile-codes > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sh-t2-tile-codes b {
+  font: 600 12px/18px var(--sh-mono);
+}
+.sh-t2-bars {
+  --hb-label: minmax(0, 1fr);
+}
+.sh-t2-bars .sh-hbar {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 64px;
+}
+:is(.sh-t2-anchor, .sh-section h2[id]) {
+  scroll-margin-top: 104px;
+}
+.sh-phead-lead strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.sh-prose strong {
+  color: var(--ink);
+}
+.sh-t2-titled {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.sh-t2-list {
+  margin: 0;
+  padding-left: 20px;
+  list-style: disc;
+}
+.sh-stockfind {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px 190px;
+  gap: 12px;
+  align-items: center;
+}
+.sh-stockfind .sh-input {
+  width: 100%;
+  height: 56px;
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+.sh-stockfind input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+.sh-stockfind-wait {
+  height: 96px;
+}
+.sh-stockfind-popular h2 {
+  font: 500 13px/20px var(--sh-text);
+  letter-spacing: 0;
+  color: var(--ink-muted);
+}
+.sh-stockfind-popular ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 12px 24px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-stockfind-tags {
+  display: block;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-muted);
+}
+@media (max-width: 760px) {
+  .sh-stockfind {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .sh-stockfind > :first-child {
+    grid-column: 1 / -1;
+  }
+  .sh-stockfind .sh-input {
+    height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-t2-tiles > li {
+    transition: none;
+  }
+}
+
+/* Battlegrounds */
+.sh-t2-score {
+  display: inline-block;
+  min-width: 46px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  text-align: center;
+}
+.sh-t2-score.is-raised {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--warn-ink);
+}
+.sh-t2-score.is-high {
+  border-color: transparent;
+  background: var(--loss-soft);
+  color: var(--loss);
+}
+.sh-t2-weights td.is-wide {
+  max-width: 560px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+/* Templates */
+.sh-t2-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+.sh-t2-picks .sh-preset {
+  scroll-margin-top: 104px;
+}
+.sh-preset-text .sh-t2-pick-meta {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.sh-t2-tiles .sh-t2-tile-foot .sh-actions {
+  gap: 8px;
+}
+
+/* Market moves: a day, then its moves */
+.sh-moves-day {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 16px 40px;
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+}
+.sh-moves-day > h2 {
+  position: sticky;
+  top: 96px;
+  align-self: start;
+  font: 600 16px/24px var(--sh-display);
+  letter-spacing: -0.01em;
+}
+.sh-moves .sh-kept article {
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-raised);
+}
+.sh-moves .sh-kept article h3:not(.sr-only) {
+  margin-top: 8px;
+  font-size: 19px;
+  line-height: 26px;
+}
+.sh-moves .sh-kept article a.text-primary {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.sh-moves .sh-kept article a.text-primary:hover {
+  text-decoration-color: var(--coral);
+}
+.sh-moves .sh-kept article ul[aria-label="Tags"] li {
+  border-color: var(--line);
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+/* Strategy versions, and the two islands beside them */
+.sh-version {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  scroll-margin-top: 136px;
+}
+.sh-version header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.sh-version h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.sh-version header .sh-mono {
+  overflow-wrap: anywhere;
+}
+.sh-version h4 {
+  margin: 0;
+  font: 600 14px/20px var(--sh-text);
+}
+.sh-version ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 760px;
+  margin: 8px 0 0;
+  padding-left: 20px;
+  list-style: disc;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink-muted);
+}
+.sh-t2-island :is(section, fieldset, ul).rounded-lg.border {
+  border-color: var(--line);
+  border-radius: 16px;
+  background: var(--surface-raised);
+}
+.sh-t2-island fieldset {
+  padding: 20px 24px;
+}
+/* A legend sits on its box's border unless it floats. */
+.sh-t2-island fieldset > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 0;
+}
+.sh-t2-island fieldset > legend + * {
+  clear: both;
+}
+.sh-t2-island input[type="checkbox"] {
+  accent-color: var(--coral);
+}
+.sh-t2-island :is(p, td, th, li).font-mono,
+.sh-t2-island .font-mono.text-\[10px\] {
+  font-size: 12px;
+  line-height: 18px;
+}
+.sh-t2-island table {
+  font-size: 14px;
+}
+
+/* Industry workspace */
+.sh-industrydesk [data-testid="industry-sidenav"] button {
+  border-radius: 10px;
+}
+.sh-industrydesk [data-testid="industry-sidenav"] button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.sh-industrydesk [data-testid="industry-sidenav"] button[aria-pressed="true"] .text-primary {
+  color: var(--ink);
+}
+.sh-industrydesk [role="tab"] {
+  text-transform: none;
+  letter-spacing: 0;
+  font: 500 14px/20px var(--sh-text);
+}
+.sh-industrydesk [role="tab"][data-state="active"] {
+  border-color: var(--coral);
+  border-radius: 0;
+  background: none;
+}
+.sh-industrydesk dl.rounded-md {
+  border-radius: 16px;
+}
+.sh-industrydesk dd.text-primary {
+  color: var(--ink);
+}
+.sh-industrydesk .sh-phead-actions .bg-primary {
+  color: var(--on-coral);
+}
+
+@media (max-width: 900px) {
+  .sh-moves-day {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sh-moves-day > h2 {
+    position: static;
+  }
+}
+
+/* The two docs pages only the uplift has. */
+.sh-asks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-asks li {
+  padding: 12px 16px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 12px;
+  background: var(--surface-card);
+}
+.sh-embed-sample {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line-subtle);
+  border-radius: 12px;
+}

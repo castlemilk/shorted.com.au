@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StockVerdict } from "../stock-verdict";
 import { getStockVerdictClient } from "~/app/actions/client/getStockVerdictClient";
@@ -11,40 +11,28 @@ function renderVerdict() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <StockVerdict stockCode="LOT" />
     </QueryClientProvider>,
   );
+  return { ...view, client: queryClient };
 }
 
 describe("StockVerdict", () => {
-  const originalFlag = process.env.NEXT_PUBLIC_STOCK_VERDICT_ENABLED;
+  afterEach(() => jest.clearAllMocks());
 
-  afterEach(() => {
-    jest.clearAllMocks();
-    if (originalFlag === undefined) {
-      delete process.env.NEXT_PUBLIC_STOCK_VERDICT_ENABLED;
-    } else {
-      process.env.NEXT_PUBLIC_STOCK_VERDICT_ENABLED = originalFlag;
-    }
-  });
-
-  it("is enabled by default (flag unset) and calls the verdict RPC", () => {
-    delete process.env.NEXT_PUBLIC_STOCK_VERDICT_ENABLED;
-    (getStockVerdictClient as jest.Mock).mockResolvedValue(null);
-
+  it("asks for the stock's verdict", () => {
+    jest.mocked(getStockVerdictClient).mockResolvedValue(null as never);
     renderVerdict();
-
     expect(getStockVerdictClient).toHaveBeenCalledWith("LOT");
   });
 
-  it("does not call the verdict RPC when the kill switch is set", () => {
-    process.env.NEXT_PUBLIC_STOCK_VERDICT_ENABLED = "0";
-
-    const { container } = renderVerdict();
-
+  it("draws nothing, and asks once, when the API has it switched off (NotFound)", async () => {
+    jest.mocked(getStockVerdictClient).mockRejectedValue(new Error("[not_found] the stock verdict is switched off"));
+    const { container, client } = renderVerdict();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(getStockVerdictClient).toHaveBeenCalledTimes(1);
     expect(container).toBeEmptyDOMElement();
-    expect(getStockVerdictClient).not.toHaveBeenCalled();
   });
 });

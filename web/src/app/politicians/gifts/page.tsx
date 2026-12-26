@@ -12,22 +12,17 @@ import { loadPoliticianGifts } from "~/app/actions/politicianGifts";
 import { listPoliticians } from "~/app/actions/getPoliticians";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { partyLabel } from "@/lib/politics/party-palette";
-import { REPORT_ERROR_EMAIL } from "@/lib/report-error";
+import {
+  DESCRIPTION,
+  GIFTS_JSON_LD,
+  GIFTS_URL as URL,
+  REGISTER_LICENCE,
+  REGISTER_SOURCE_URL,
+  REPORT_ERROR_HREF,
+  TITLE,
+  parseIsoDate,
+} from "@/lib/politics/gifts-page";
 import { pageTitle, eyebrow, lede } from "@/lib/typography";
-
-const URL = "https://shorted.com.au/politicians/gifts";
-const TITLE =
-  "Parliamentary Gifts & Sponsored Travel Registry — Register of Interests";
-const DESCRIPTION =
-  "Browse and search gifts (Item 11) and sponsored travel or hospitality (Item 12) declared by Australian federal parliamentarians in the Registers of Members' and Senators' Interests.";
-
-const REGISTER_SOURCE_URL =
-  "https://www.aph.gov.au/Senators_and_Members/Members/Register";
-const REGISTER_LICENCE =
-  "Parliamentary material; © Commonwealth of Australia";
-const REPORT_ERROR_HREF = `mailto:${REPORT_ERROR_EMAIL}?subject=${encodeURIComponent(
-  "Register of Interests data — gifts and sponsored travel registry",
-)}`;
 
 export const revalidate = 21600;
 
@@ -54,12 +49,6 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", creator: "@shorted___" },
 };
 
-function parseIsoDate(iso: string): Date | undefined {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return undefined;
-  const date = new Date(`${iso}T00:00:00Z`);
-  return Number.isNaN(date.getTime()) ? undefined : date;
-}
-
 export default async function PoliticianGiftsPage() {
   const [initialData, roll] = await Promise.all([
     loadPoliticianGifts({ currentOnly: true, limit: 50, offset: 0 }),
@@ -78,41 +67,9 @@ export default async function PoliticianGiftsPage() {
 
   const asAt = parseIsoDate(initialData.summary.asAt);
 
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Dataset",
-    name: TITLE,
-    description: DESCRIPTION,
-    url: URL,
-    isAccessibleForFree: true,
-    creator: {
-      "@type": "Organization",
-      name: "Shorted",
-      url: "https://shorted.com.au",
-    },
-    spatialCoverage: "Australia",
-    sourceOrganization: [
-      {
-        "@type": "GovernmentOrganization",
-        name: "Parliament of Australia",
-        url: "https://www.aph.gov.au",
-      },
-    ],
-    variableMeasured: [
-      {
-        "@type": "PropertyValue",
-        name: "Declared gift entries (Register Item 11)",
-      },
-      {
-        "@type": "PropertyValue",
-        name: "Declared sponsored travel and hospitality entries (Register Item 12)",
-      },
-    ],
-  };
-
   return (
     <>
-      <JsonLd data={jsonLd} />
+      <JsonLd data={GIFTS_JSON_LD} />
       <LLMMeta
         title={TITLE}
         description={DESCRIPTION}

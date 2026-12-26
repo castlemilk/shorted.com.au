@@ -113,11 +113,11 @@ export const RECEIPT_TYPE_LABEL: Record<ReceiptTypeKey, string> = {
  * receipt, which is exactly what the editorial rules forbid.
  */
 export const RECEIPT_TYPE_COLOR: Record<ReceiptTypeKey, string> = {
-  donation: "#d9a13a",
-  otherReceipt: "#b58a4a",
-  subscription: "#8f7a5c",
-  publicFunding: "#6f7d86",
-  unspecified: "#9a958c",
+  donation: "var(--receipt-donation, #d9a13a)",
+  otherReceipt: "var(--receipt-other, #b58a4a)",
+  subscription: "var(--receipt-subscription, #8f7a5c)",
+  publicFunding: "var(--receipt-public, #6f7d86)",
+  unspecified: "var(--receipt-unspecified, #9a958c)",
 };
 
 /** One payer's or party's split, as it crosses the RSC boundary. */

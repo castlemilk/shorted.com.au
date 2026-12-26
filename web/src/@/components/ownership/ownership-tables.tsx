@@ -15,6 +15,7 @@ import type { FileHoldingRow, HoldingRow, NoticeRow } from "~/@/lib/ownership/ro
 import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { ExternalLinkGlyph } from "./external-link-glyph";
 import { ModelReadMark } from "./notice-mark";
+import { showNoticesLabel } from "./notices-label";
 
 // The ownership tables that run long: an index manager's ninety-odd stakes, a
 // hundred holdings-file rows, a hundred notices. Each is an island so its rows
@@ -36,11 +37,7 @@ function useShown<T>(rows: readonly T[], limit: number | undefined) {
   };
 }
 
-/**
- * The notices' control. GetInstitution serves a holder's newest 100 notices,
- * so a holder with more on record (State Street has 1,117) is told how many
- * it shows instead of "all".
- */
+/** The notices' control. */
 function ShowAll({
   served,
   onRecord,
@@ -54,10 +51,7 @@ function ShowAll({
   controls: string;
   onToggle: () => void;
 }) {
-  const label =
-    onRecord !== undefined && onRecord > served
-      ? `Show the latest ${served} of ${onRecord.toLocaleString("en-AU")} notices`
-      : `Show all ${served} notices`;
+  const label = showNoticesLabel(served, onRecord);
   return (
     <button
       type="button"

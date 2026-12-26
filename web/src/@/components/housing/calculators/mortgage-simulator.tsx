@@ -1,24 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { amortise, splitMonths } from "@/lib/housing/mortgage-math";
+import { amortise } from "@/lib/housing/mortgage-math";
 import { BalanceChart } from "./balance-chart";
+import { fmtDuration, payoffDate } from "./calc-text";
 import { CalcCard, CalcDisclaimer, CalcStat, LabeledSlider, fmtAUD, fmtAUDShort } from "./calc-ui";
 
 const RATE_SHOCKS = [1, 2, 3] as const;
-
-function fmtDuration(months: number): string {
-  const { years, months: rem } = splitMonths(months);
-  if (years === 0) return `${rem} mo`;
-  if (rem === 0) return `${years} yr`;
-  return `${years} yr ${rem} mo`;
-}
-
-function payoffDate(months: number): string {
-  const d = new Date();
-  d.setMonth(d.getMonth() + months);
-  return d.toLocaleDateString("en-AU", { month: "short", year: "numeric" });
-}
 
 /**
  * Interactive mortgage / repayment simulator. Pure client-side maths

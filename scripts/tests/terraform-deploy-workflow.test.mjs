@@ -994,12 +994,27 @@ for (const [jobName, stepName] of SYNC_STEPS) {
   });
 }
 
-test("deploy-deephost-prod syncs critical auth, Flaggr, and SSR secrets matching deploy-vercel-prod", () => {
+test("deploy-deephost-prod needs no DeepHost credential, only the job's own identity", () => {
+  const job = workflow.jobs["deploy-deephost-prod"];
+  assert.doesNotMatch(JSON.stringify(job), /(secrets|vars)\.DEEPHOST_/);
+  assert.equal(job.permissions, undefined, "a permissions block here would replace the workflow's id-token: write");
+  assert.equal(workflow.permissions["id-token"], "write");
+});
+
+test("deploy-deephost-prod sends DeepHost no site settings", () => {
   const deployStep = step("deploy-deephost-prod", "Deploy release to DeepHost and verify /api/version");
-  assert.equal(deployStep.env.NEXTAUTH_SECRET, "${{ secrets.NEXTAUTH_SECRET }}");
-  assert.equal(deployStep.env.FLAGGR_API_KEY, "${{ secrets.FLAGGR_API_KEY }}");
-  assert.equal(deployStep.env.FLAGGR_SERVICE_ID, "${{ secrets.FLAGGR_SERVICE_ID }}");
-  assert.equal(deployStep.env.SHORTED_SSR_BYPASS_SECRET, "${{ secrets.CLOUDFLARE_SSR_BYPASS_SECRET }}");
-  assert.equal(deployStep.env.NEXTAUTH_URL, "https://shorted.com.au");
-  assert.equal(deployStep.env.ADMIN_EMAILS, "ben.ebsworth@gmail.com");
+  assert.deepEqual(Object.keys(deployStep.env).sort(), ["DEEPHOST_IMAGE", "SHORTED_RELEASE_SHA"]);
+});
+
+test("deploy-deephost-prod asks DeepHost before it builds, and checks the site after it deploys", () => {
+  const steps = workflow.jobs["deploy-deephost-prod"].steps;
+  const at = (part) => steps.findIndex(({ name }) => name.includes(part));
+  const order = [at("accepts this job"), at("Build shorted-web"), at("Push the image"), at("Deploy release to DeepHost"), at("pages, styling and flags")];
+  assert.ok(order.every((index) => index >= 0), steps.map(({ name }) => name).join(", "));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+
+  const check = steps[order[4]].env;
+  assert.equal(check.CHECK_FLAGGR, "true");
+  assert.equal(check.CANARY_EDGE_ORIGIN, "https://shorted.com.au");
+  assert.equal(check.EXPECT_ANONYMOUS_ORIGIN, "", "moving more visitors to DeepHost must not turn a release red");
 });

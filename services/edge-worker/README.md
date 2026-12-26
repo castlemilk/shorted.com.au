@@ -8,11 +8,13 @@ requests on that route retain their original frontend handling.
 | File | Purpose |
 |---|---|
 | `worker.js` | Main worker — routing, caching, edge reads, **burst + sustained rate limiting on both surfaces** |
+| `shared/deephost-choice.js` | Whether DeepHost or Vercel serves a request. Not deployed: `node scripts/flags.mjs sync` writes it into the Workers that ask ([flag guide](../../docs/feature-flags.md)) |
 | `prewarm.js` | Cron worker that populates KV after the daily ASIC sync |
 | `wrangler.toml` | Local dev / dry-run config (**not** the production deploy path) |
 | `prewarm-wrangler.toml` | Same, for the prewarm worker |
 | `analytics.test.mjs` | Edge analytics event tests |
 | `cache-identity.test.mjs` | Which requests each cache tier may store, and that the keys agree with `prewarm.js` |
+| `flags.test.mjs` | Every Worker answers a flag as the site does, and a page and its files go to one place |
 | `ratelimit.test.mjs` | Edge rate limiting tests |
 
 ```bash

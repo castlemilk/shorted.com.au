@@ -13,6 +13,7 @@ import { ParentSize } from "@/components/charts/parent-size";
 import { useQuery } from "@tanstack/react-query";
 import { listStateSuburbsClient } from "~/app/actions/client/getHousingClient";
 import { makePriceScale, fmtPriceShort } from "@/lib/housing/price-scale";
+import { useMapRamp } from "@/lib/housing/use-map-ramp";
 import {
   STE_CODE_TO_STATE, STATE_NAMES, stateSlug, suburbHref,
 } from "@/lib/housing/states";
@@ -69,6 +70,7 @@ function ZoomInner({
   statesTopo: Topology; stateStats: Map<string, StateStat>; width: number; height: number;
 }) {
   const router = useRouter();
+  const ramp = useMapRamp();
   const svgRef = useRef<SVGSVGElement>(null);
   const gRef = useRef<SVGGElement>(null);
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
@@ -155,8 +157,8 @@ function ZoomInner({
     });
     const max = vals.length ? Math.max(...vals) : 1;
     const min = vals.length ? Math.min(...vals) : 0;
-    return { bounded, priceById, nameById, byCode, scale: makePriceScale(max), min, max };
-  }, [focusedState, suburbTopo, suburbResp, path]);
+    return { bounded, priceById, nameById, byCode, scale: makePriceScale(max, ramp), min, max };
+  }, [focusedState, suburbTopo, suburbResp, path, ramp]);
 
   // Viewport-culled subset actually rendered (the efficiency win).
   const visibleSuburbs = useMemo(() => {
@@ -169,8 +171,8 @@ function ZoomInner({
   const stateScale = useMemo(() => {
     const vals = [...stateStats.values()].map((s) => s.median).filter((v) => v > 0);
     const max = vals.length ? Math.max(...vals) : 1;
-    return makePriceScale(max);
-  }, [stateStats]);
+    return makePriceScale(max, ramp);
+  }, [stateStats, ramp]);
 
   // Transform that frames a feature into the viewport.
   function frameOf(f: Feature<Geometry>, padding: number) {

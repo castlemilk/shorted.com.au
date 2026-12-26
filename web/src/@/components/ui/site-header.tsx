@@ -1,10 +1,10 @@
 "use client";
 
-import { type FC, useRef } from "react";
+import { type FC, useCallback, useRef, useState } from "react";
 import { MainNav } from "./main-nav";
 import { ModeToggle } from "./mode-toggle";
+import { useFlag } from "~/@/hooks/use-flag";
 import { useFocusClearance } from "~/@/hooks/use-focus-clearance";
-import { politicianInterestsEnabled } from "~/@/lib/politician-interests";
 import { type NavItem } from "~/@/types/nav";
 
 export interface NavItemWithGroup extends NavItem {
@@ -51,7 +51,11 @@ const items: NavItemWithGroup[] = [
 ];
 
 const SiteHeader: FC = () => {
-  const navItems = politicianInterestsEnabled()
+  // Asked when a menu is opened, and not before: the link is in the menus only, and a page
+  // view should not cost a request. While the flag is off, its pages answer 404 (middleware.ts).
+  const [menuOpened, setMenuOpened] = useState(false);
+  const onMenuOpen = useCallback(() => setMenuOpened(true), []);
+  const navItems = useFlag("politician-interests", { until: true, ask: menuOpened })
     ? items
     : items.filter((i) => i.href !== "/politicians");
 
@@ -66,7 +70,7 @@ const SiteHeader: FC = () => {
       className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/80 backdrop-blur-xl saturate-150 supports-[backdrop-filter]:bg-background/60"
     >
       <div className="flex h-16 w-full items-center px-[min(0.75rem,12px)] [container:site-bar/inline-size] sm:px-4 md:px-6">
-        <MainNav items={navItems} modeToggle={<ModeToggle />} />
+        <MainNav items={navItems} onMenuOpen={onMenuOpen} modeToggle={<ModeToggle />} />
       </div>
     </header>
   );

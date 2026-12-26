@@ -102,5 +102,5 @@ func TestServeWrapsEveryRouteInBuildHeader(t *testing.T) {
 	serve := readRepoFile(t, "serve.go")
 	assert.Contains(t, serve, "h2c.NewHandler(rootHandler(mux),")
 	build := readRepoFile(t, "build_header.go")
-	assert.Contains(t, build, "return withBuildHeader(shortedotel.HTTPMiddleware(mux))")
+	assert.Contains(t, build, "return withBuildHeader(shortedotel.HTTPMiddleware(switches.Middleware(mux)))")
 }

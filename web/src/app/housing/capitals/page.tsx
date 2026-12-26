@@ -5,21 +5,12 @@ import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { formatHousingMoney } from "~/@/components/housing/housing-ranking-table";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
 import { siteConfig } from "~/@/config/site";
-import { CAPITALS } from "~/@/lib/housing/capitals";
 import { cn } from "~/@/lib/utils";
 import { eyebrow, pageTitle } from "~/@/lib/typography";
-import { bailOnEmptyRender } from "~/app/actions/config";
-import {
-  getCapitalPrices,
-  type CapitalPriceSeriesSnapshot,
-} from "~/app/actions/getCapitalPrices";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { canonical, description, loadCapitals } from "./capital-prices";
 
 export const revalidate = 21600;
-
-const canonical = `${siteConfig.url}/housing/capitals`;
-const description =
-  "Compare median house prices by Australian capital city, ranked from official quarterly ABS established-house transfers with house-versus-unit spreads.";
 
 export const metadata: Metadata = {
   title: "Median House Price by Capital City Australia",
@@ -51,50 +42,8 @@ export const metadata: Metadata = {
   },
 };
 
-function latestPoint(series: CapitalPriceSeriesSnapshot | null) {
-  return series?.points.at(-1) ?? null;
-}
-
 export default async function CapitalCitiesPage() {
-  const snapshots = await Promise.all(
-    CAPITALS.map(async (capital) => ({
-      capital,
-      snapshot: await getCapitalPrices(
-        capital.regionCode,
-        capital.restOfStateCode,
-      ),
-    })),
-  );
-
-  const ranked = snapshots
-    .map(({ capital, snapshot }) => ({
-      capital,
-      house: latestPoint(snapshot?.house ?? null),
-      unit: latestPoint(snapshot?.unit ?? null),
-    }))
-    .sort((a, b) => (b.house?.value ?? -1) - (a.house?.value ?? -1));
-  const hasHousePrices = ranked.some(({ house }) => house !== null);
-  if (!hasHousePrices) await bailOnEmptyRender();
-
-  const itemListSchema = {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    name: "Australian capital city median house prices",
-    description,
-    numberOfItems: ranked.filter(({ house }) => house !== null).length,
-    itemListElement: ranked.flatMap(({ capital, house }, index) =>
-      house
-        ? [
-            {
-              "@type": "ListItem",
-              position: index + 1,
-              name: capital.name,
-              url: `${canonical}/${capital.slug}`,
-            },
-          ]
-        : [],
-    ),
-  };
+  const { ranked, hasHousePrices, itemListSchema } = await loadCapitals();
 
   return (
     <DashboardLayout>

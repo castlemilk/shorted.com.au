@@ -168,7 +168,7 @@ func (s *ShortsServer) GetRegisterActivity(
 	ctx context.Context,
 	req *connect.Request[shortsv1alpha1.GetRegisterActivityRequest],
 ) (*connect.Response[shortsv1alpha1.GetRegisterActivityResponse], error) {
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.GetRegisterActivityResponse{}), nil
 	}
 
@@ -242,7 +242,7 @@ func (s *ShortsServer) ListDistinctiveHoldings(
 	if slug == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("slug is required"))
 	}
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.ListDistinctiveHoldingsResponse{}), nil
 	}
 

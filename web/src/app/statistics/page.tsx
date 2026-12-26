@@ -16,6 +16,7 @@ import {
   getShortStatistics,
   type ShortStatistics,
 } from "~/app/actions/getShortStatistics";
+import { formatAudLong, formatAudShort } from "./format";
 
 export const metadata: Metadata = {
   title: "ASX Short Selling Statistics — Total Dollars Shorted",
@@ -68,19 +69,6 @@ const breadcrumbs = [
   { name: "Home", url: siteConfig.url },
   { name: "Short Selling Statistics", url: `${siteConfig.url}/statistics` },
 ];
-
-// "$28.4 billion" for the citable sentence; "$28.4B" for tiles/tables.
-function formatAudLong(value: number): string {
-  if (value >= 1e9) return `$${(value / 1e9).toFixed(1)} billion`;
-  if (value >= 1e6) return `$${(value / 1e6).toFixed(0)} million`;
-  return `$${Math.round(value).toLocaleString("en-AU")}`;
-}
-
-function formatAudShort(value: number): string {
-  if (value >= 1e9) return `$${(value / 1e9).toFixed(1)}B`;
-  if (value >= 1e6) return `$${(value / 1e6).toFixed(0)}M`;
-  return `$${Math.round(value).toLocaleString("en-AU")}`;
-}
 
 function formatAsOf(iso: string): string {
   if (!iso) return "";

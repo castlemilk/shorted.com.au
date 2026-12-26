@@ -1,7 +1,6 @@
 import Link from "next/link";
 
-import { lookupAccountVerification } from "~/server/account-verification";
-import { auth } from "~/server/auth";
+import { unverifiedEmail } from "./unverified-email";
 
 /**
  * A server-rendered notice for a new Premium subscriber whose address is not verified.
@@ -10,17 +9,13 @@ import { auth } from "~/server/auth";
  * account that signs in another way, or an account that cannot be read.
  */
 export async function VerifyEmailNotice() {
-  const session = await auth();
-  const uid = session?.user?.id;
-  if (!uid) return null;
-
-  const account = await lookupAccountVerification(uid);
-  if (!account || account.verified || !account.hasPassword) return null;
+  const email = await unverifiedEmail();
+  if (email === null) return null;
 
   return (
     <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm leading-6">
       <p>
-        Verify <span className="font-medium">{account.email}</span> to receive
+        Verify <span className="font-medium">{email}</span> to receive
         alert emails. Until it is verified, alerts are recorded but not emailed.
       </p>
       <Link

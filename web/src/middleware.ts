@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import type { NextFetchEvent, NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { STOCK_CODE_PATTERN } from "./app/shorts/[stockCode]/stock-page-shared";
-import { upliftResponse } from "./@/lib/uplift/middleware";
+import { isFlagOn } from "./@/lib/flags/read";
+import { visitorFrom } from "./@/lib/flags/visitor";
+import { keepOutOfSharedCaches, upliftResponse } from "./@/lib/uplift/middleware";
 
 // ---------------------------------------------------------------------------
 // Browser rate limiting no longer lives here.
@@ -295,20 +297,32 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
     }
   }
 
+  const defer = event ? (work: Promise<unknown>) => event.waitUntil(work) : undefined;
+
+  // The register of interests has a switch, for a takedown. The API obeys it at once; the pages
+  // are already drawn, so they are taken away here. Asked as nobody: it is one switch for everyone.
+  // Off is also the answer when Flaggr is down, so give a slow one two seconds before a 404.
+  if (isRegisterPage(pathname) && !(await isFlagOn("politician-interests", {}, defer, 2_000))) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/_not-a-page";
+    const response = NextResponse.rewrite(url);
+    keepOutOfSharedCaches(response);
+    return response;
+  }
+
   // Last, so an uplift page keeps every rule above: which look a page is served in
   // (@/lib/uplift). Returns null, and changes nothing, for a visitor without the flag.
   const uplift = await upliftResponse(request, {
     hasSession: hasSessionCookie(request),
-    identify: async () => {
-      const token = await readSessionToken(request).catch(() => null);
-      return {
-        userId: token?.id ?? token?.sub ?? undefined,
-        email: token?.email ?? undefined,
-      };
-    },
-    defer: event ? (work) => event.waitUntil(work) : undefined,
+    identify: async () => visitorFrom(await readSessionToken(request).catch(() => null)),
+    defer,
   });
   return uplift ?? NextResponse.next();
+}
+
+/** The politicians' pages, but for donations: those are the electoral commission's, with a switch of their own. */
+function isRegisterPage(pathname: string): boolean {
+  return /^\/politicians(?:\/(?!donations$)|$)/.test(pathname);
 }
 
 function sessionCookieName() {
@@ -382,6 +396,106 @@ export const config = {
     "/themes",
     "/themes/:slug",
     "/top",
+    "/about",
+    "/alerts/unsubscribe",
+    "/authors",
+    "/authors/:slug",
+    "/blog",
+    "/blog/:slug",
+    "/blog/category/:category",
+    "/capital-raisings",
+    "/cash-runway",
+    "/chart/:code",
+    "/chat",
+    "/contact",
+    "/data",
+    "/developer",
+    "/directory",
+    "/directory/:letter",
+    "/disclaimer",
+    "/discord/settings",
+    "/docs/api",
+    "/docs/api/:endpoint",
+    "/docs/api/clients/:language",
+    "/docs/data-licence",
+    "/docs/discord",
+    "/docs/embeds",
+    "/docs/llm-context",
+    "/docs/mcp",
+    "/economy",
+    "/economy/:state",
+    "/economy/:state/:topic",
+    "/faq",
+    "/features",
+    "/features/the-widow-maker",
+    "/glossary",
+    "/glossary/:term",
+    "/housing",
+    "/housing/:state",
+    "/housing/:state/:suburb",
+    "/housing/:state/council",
+    "/housing/:state/council/:slug",
+    "/housing/calculators",
+    "/housing/capitals",
+    "/housing/capitals/:slug",
+    "/housing/property/:addressKey",
+    "/housing/rankings",
+    "/housing/rankings/:slug",
+    "/insider-trading",
+    "/insider-trading/:stockCode",
+    "/learn",
+    "/learn/:slug",
+    "/methodology",
+    "/metrics",
+    "/news",
+    "/news/:slug",
+    "/oauth/authorize",
+    "/ownership",
+    "/ownership/:slug",
+    "/ownership/activity",
+    "/ownership/changes",
+    "/ownership/connections",
+    "/ownership/connections/explore/:node*",
+    "/ownership/funds",
+    "/ownership/funds/:fund",
+    "/ownership/holders",
+    "/ownership/map",
+    "/ownership/notices",
+    "/ownership/stocks",
+    "/ownership/stocks/:code",
+    "/ownership/traders",
+    "/ownership/traders/:slug",
+    "/ownership/traders/asx/:code",
+    "/ownership/traders/asx/:code/holders",
+    "/ownership/traders/australia",
+    "/ownership/traders/australia/:slug",
+    "/politicians",
+    "/politicians/:slug",
+    "/politicians/changes",
+    "/politicians/compare",
+    "/politicians/donations",
+    "/politicians/gifts",
+    "/politicians/short-interest",
+    "/press",
+    "/price-drops",
+    "/pricing",
+    "/privacy",
+    "/reports",
+    "/reports/monthly/:slug",
+    "/reports/weekly",
+    "/reports/weekly/:slug",
+    "/reports/yearly/:slug",
+    "/roadmap",
+    "/search",
+    "/short-flow",
+    "/signin",
+    "/signup",
+    "/squeeze-radar",
+    "/subscribe/success",
+    "/technology",
+    "/terms",
+    "/unsubscribe",
+    "/welcome",
     "/uplift",
     "/uplift/:path*",
     /*

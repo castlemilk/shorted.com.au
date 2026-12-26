@@ -1,6 +1,6 @@
 // Flaggr-gated Cloudflare Edge Origin Router for shorted.com.au
 //
-// Evaluates Flaggr flag `shorted-web-deephost-primary` locally (<0.1ms) from
+// Evaluates Flaggr flag `shorted-web-deephost-primary` locally (shared/deephost-choice.js) from
 // a cached `/api/sdk/v1/flags` snapshot (L1 isolate + L2 Cloudflare PoP Cache
 // API, 30s SWR) and routes matched requests to DeepHost on Omega VKE while
 // keeping Vercel as the default origin and automatic failover target:
@@ -17,11 +17,7 @@
 //          circuit breaker after 3 consecutive failures, and reports the error
 //          to Flaggr asynchronously.
 
-export const WEB_DEEPHOST_DEFAULT_FLAG_KEY = "shorted-web-deephost-primary";
 export const WEB_DEEPHOST_FLAGGR_DEFAULT_URL = "https://flaggr.dev";
-export const WEB_DEEPHOST_FLAGGR_TTL_MS = 10_000;
-export const WEB_DEEPHOST_FLAGGR_MAX_STALE_MS = 30_000;
-export const WEB_DEEPHOST_FLAGGR_TIMEOUT_MS = 1_000;
 export const WEB_DEEPHOST_READ_TIMEOUT_MS = 8_000;
 export const WEB_DEEPHOST_MUTATION_TIMEOUT_MS = 20_000;
 export const WEB_DEEPHOST_BREAKER_THRESHOLD = 3;
@@ -31,52 +27,8 @@ const EVAL_FLUSH_THRESHOLD = 100;
 
 const SAFE_RETRY_METHODS = new Set(["GET", "HEAD"]);
 const INFRA_FAILOVER_STATUSES = new Set([502, 503, 504, 521, 522, 523, 524, 530]);
-const SESSION_COOKIE_RE = /(?:^|;\s*)(?:__(?:Secure|Host)-)?(?:next-auth|authjs)\.session-token(?:\.\d+)?=([^;]+)/i;
-const CANARY_COOKIE_RE = /(?:^|;\s*)shorted_web_canary=([^;]+)/i;
-const FLAGGR_TARGET_COOKIE_RE = /(?:^|;\s*)shorted_flaggr_target=([^;]+)/;
 const NEXT_STATIC_PREFIX = "/_next/static/";
 
-function fromBase64Url(str) {
-  const b64 = str.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
-  const bin = atob(padded);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
-
-export async function verifyFlaggrTargetCookie(cookieHeader, secret, nowSec = Math.floor(Date.now() / 1000)) {
-  if (!cookieHeader || !secret || typeof crypto === "undefined" || !crypto.subtle) return null;
-  const m = FLAGGR_TARGET_COOKIE_RE.exec(cookieHeader);
-  if (!m) return null;
-  const parts = m[1].trim().split(".");
-  if (parts.length !== 3 || parts[0] !== "v1") return null;
-  try {
-    const enc = new TextEncoder();
-    const key = await crypto.subtle.importKey(
-      "raw",
-      enc.encode(secret),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["verify"],
-    );
-    const sigBytes = fromBase64Url(parts[2]);
-    const ok = await crypto.subtle.verify("HMAC", key, sigBytes, enc.encode(`${parts[0]}.${parts[1]}`));
-    if (!ok) return null;
-    const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(parts[1])));
-    if (!payload || typeof payload !== "object") return null;
-    if (typeof payload.exp !== "number" || payload.exp < nowSec) return null;
-    const email = typeof payload.e === "string" ? payload.e.trim().toLowerCase() : "";
-    const userId = typeof payload.u === "string" ? payload.u.trim() : "";
-    if (!email && !userId) return null;
-    return { email, userId };
-  } catch {
-    return null;
-  }
-}
-
-const snapshotCache = new Map();
-const snapshotRefreshUntil = new Map();
 const localEvalCounts = new Map();
 let localEvalLastFlush = 0;
 
@@ -86,8 +38,7 @@ const circuitBreaker = {
 };
 
 export function resetWebOriginRouterState() {
-  snapshotCache.clear();
-  snapshotRefreshUntil.clear();
+  resetDeepHostChoice();
   localEvalCounts.clear();
   localEvalLastFlush = 0;
   circuitBreaker.failures = 0;
@@ -106,151 +57,6 @@ function safeWaitUntil(ctx, work) {
   }
 }
 
-function fnv1a32(input) {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash;
-}
-
-function rolloutBucket(seed) {
-  return fnv1a32(seed) % 100;
-}
-
-function decodeJwtPayloadUnverified(token) {
-  try {
-    const parts = String(token || "").split(".");
-    if (parts.length !== 3) return null;
-    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
-    const json = atob(padded);
-    const parsed = JSON.parse(json);
-    return parsed && typeof parsed === "object" ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-export function extractWebEvalContext(request) {
-  const headers = request?.headers;
-  const cookie = headers?.get("cookie") || "";
-  const canaryHeader = headers?.get("x-shorted-canary-target")?.trim() || "";
-  const canaryCookieMatch = CANARY_COOKIE_RE.exec(cookie);
-  const canaryTarget = canaryHeader || (canaryCookieMatch ? decodeURIComponent(canaryCookieMatch[1]).trim() : "");
-
-  let userId = "";
-  let email = "";
-  const auth = headers?.get("authorization") || "";
-  if (/^Bearer\s+/i.test(auth)) {
-    const claims = decodeJwtPayloadUnverified(auth.replace(/^Bearer\s+/i, "").trim());
-    if (claims) {
-      if (typeof claims.sub === "string") userId = claims.sub;
-      if (typeof claims.user_id === "string" && !userId) userId = claims.user_id;
-      if (typeof claims.email === "string") email = claims.email;
-    }
-  }
-
-  const sessionMatch = SESSION_COOKIE_RE.exec(cookie);
-  const sessionHash = sessionMatch ? `sess:${fnv1a32(sessionMatch[1]).toString(16)}` : "";
-  const clientIp = headers?.get("cf-connecting-ip")?.trim() || "";
-  const ipHash = clientIp ? `ip:${fnv1a32(clientIp).toString(16)}` : "";
-
-  const targetingKey = canaryTarget || userId || email || sessionHash || ipHash || "anonymous";
-  const url = request?.url ? new URL(request.url) : null;
-
-  return {
-    targetingKey,
-    userId,
-    email,
-    canaryTarget,
-    path: url ? url.pathname : "/",
-    country: headers?.get("cf-ipcountry")?.trim() || "",
-  };
-}
-
-function matchTargetingCondition(cond, evalCtx) {
-  if (!cond || typeof cond !== "object") return false;
-  const attr = String(cond.attribute || "");
-  const actual = evalCtx[attr];
-  if (actual === undefined || actual === null || actual === "") return false;
-  const isEmail = attr === "email";
-  const actualStr = isEmail ? String(actual).toLowerCase() : String(actual);
-  const normTarget = (v) => (isEmail ? String(v).toLowerCase() : String(v));
-  const op = String(cond.operator || "equals").toLowerCase();
-  const target = cond.value;
-
-  switch (op) {
-    case "equals":
-    case "eq":
-      return actualStr === normTarget(target);
-    case "not_equals":
-    case "neq":
-      return actualStr !== normTarget(target);
-    case "in":
-      return Array.isArray(target) && target.map(normTarget).includes(actualStr);
-    case "not_in":
-      return Array.isArray(target) && !target.map(normTarget).includes(actualStr);
-    case "contains":
-      return actualStr.includes(normTarget(target));
-    case "starts_with":
-      return actualStr.startsWith(normTarget(target));
-    case "ends_with":
-      return actualStr.endsWith(normTarget(target));
-    default:
-      return false;
-  }
-}
-
-export function evaluateFlaggrBooleanLocally(flag, evalCtx, fallback = false) {
-  if (!flag || typeof flag !== "object") return fallback;
-  const defaultVal = typeof flag.defaultValue === "boolean" ? flag.defaultValue : fallback;
-  if (flag.enabled === false) return defaultVal;
-
-  const ids = new Set();
-  for (const v of [evalCtx.targetingKey, evalCtx.userId, evalCtx.email, evalCtx.canaryTarget]) {
-    if (typeof v === "string" && v.length > 0) {
-      ids.add(v);
-      ids.add(v.toLowerCase());
-    }
-  }
-
-  if (Array.isArray(flag.overrides) && flag.overrides.length > 0 && ids.size > 0) {
-    const sorted = flag.overrides
-      .slice()
-      .sort((a, b) => (Number(b && b.priority) || 0) - (Number(a && a.priority) || 0));
-    for (const ov of sorted) {
-      if (!ov || !Array.isArray(ov.identifiers)) continue;
-      if (ov.identifiers.some((id) => ids.has(String(id)) || ids.has(String(id).toLowerCase()))) {
-        if (typeof ov.value === "boolean") return ov.value;
-      }
-    }
-  }
-
-  if (Array.isArray(flag.targeting)) {
-    for (const rule of flag.targeting) {
-      if (!rule || typeof rule !== "object") continue;
-      const conds = Array.isArray(rule.conditions) ? rule.conditions : [];
-      const op = rule.conditionOperator === "or" ? "or" : "and";
-      const matched = conds.length === 0
-        ? true
-        : op === "or"
-          ? conds.some((c) => matchTargetingCondition(c, evalCtx))
-          : conds.every((c) => matchTargetingCondition(c, evalCtx));
-      if (!matched) continue;
-      if (typeof rule.rolloutPercentage === "number" && rule.rolloutPercentage < 100) {
-        if (rule.rolloutPercentage <= 0) continue;
-        const bucket = rolloutBucket(`${flag.key}:${evalCtx.targetingKey || ""}`);
-        if (bucket >= rule.rolloutPercentage) continue;
-      }
-      if (typeof rule.value === "boolean") return rule.value;
-    }
-  }
-
-  return defaultVal;
-}
-
 function isFlaggrConfigured(env) {
   return Boolean(
     env &&
@@ -259,113 +65,6 @@ function isFlaggrConfigured(env) {
       typeof env.FLAGGR_SERVICE_ID === "string" &&
       env.FLAGGR_SERVICE_ID.trim().length > 0,
   );
-}
-
-async function fetchFlaggrSnapshot(env, apiUrl, serviceId, environment, ttlMs, now, ctx) {
-  const snapKey = `${apiUrl}|${serviceId}|${environment}`;
-  const l1 = snapshotCache.get(snapKey);
-  if (l1 && (now - l1.fetchedAt) < ttlMs) return l1;
-
-  const popCache = typeof caches !== "undefined" && caches?.default ? caches.default : null;
-  const popCacheUrl = `https://flaggr-web-snapshot.internal/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`;
-  let cachedEntry = l1 || null;
-
-  if (!cachedEntry && popCache) {
-    try {
-      const popResp = await popCache.match(popCacheUrl);
-      if (popResp) {
-        const parsed = await popResp.json();
-        if (parsed && parsed.flags && typeof parsed.fetchedAt === "number") {
-          cachedEntry = parsed;
-          snapshotCache.set(snapKey, parsed);
-          if ((now - parsed.fetchedAt) < ttlMs) return parsed;
-        }
-      }
-    } catch {
-      // Cache API unavailable; continue to network fetch.
-    }
-  }
-
-  const timeoutMs = Number(env.WEB_DEEPHOST_FLAGGR_TIMEOUT_MS) > 0
-    ? Number(env.WEB_DEEPHOST_FLAGGR_TIMEOUT_MS)
-    : WEB_DEEPHOST_FLAGGR_TIMEOUT_MS;
-  const refreshLockMs = Math.max(timeoutMs + 1_000, 5_000);
-
-  const runRefresh = async () => {
-    const headers = {
-      Authorization: `Bearer ${env.FLAGGR_API_KEY.trim()}`,
-      Accept: "application/json",
-    };
-    if (cachedEntry?.etag) headers["If-None-Match"] = cachedEntry.etag;
-    const url = `${apiUrl}/api/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`;
-    try {
-      const resp = await fetch(url, {
-        method: "GET",
-        headers,
-        signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-          ? AbortSignal.timeout(timeoutMs)
-          : undefined,
-      });
-      if (resp.status === 304 && cachedEntry) {
-        resp.body?.cancel?.().catch(() => {});
-        const refreshed = { ...cachedEntry, fetchedAt: Date.now() };
-        snapshotCache.set(snapKey, refreshed);
-        return refreshed;
-      }
-      if (!resp.ok) {
-        resp.body?.cancel?.().catch(() => {});
-        return null;
-      }
-      const data = await resp.json();
-      if (!data || !Array.isArray(data.flags)) return null;
-      const byKey = {};
-      for (const f of data.flags) {
-        if (f && typeof f.key === "string") byKey[f.key] = f;
-      }
-      const entry = {
-        flags: byKey,
-        etag: resp.headers?.get?.("etag") ?? null,
-        fetchedAt: Date.now(),
-      };
-      snapshotCache.set(snapKey, entry);
-      if (popCache) {
-        try {
-          await popCache.put(
-            popCacheUrl,
-            new Response(JSON.stringify(entry), {
-              headers: {
-                "Content-Type": "application/json",
-                "Cache-Control": `public, max-age=${Math.max(30, Math.round(WEB_DEEPHOST_FLAGGR_MAX_STALE_MS / 1000))}`,
-              },
-            }),
-          );
-        } catch {
-          // Non-fatal PoP cache write.
-        }
-      }
-      return entry;
-    } catch {
-      return null;
-    } finally {
-      snapshotRefreshUntil.delete(snapKey);
-    }
-  };
-
-  if (cachedEntry && (now - cachedEntry.fetchedAt) < WEB_DEEPHOST_FLAGGR_MAX_STALE_MS && ctx?.waitUntil) {
-    const lockUntil = snapshotRefreshUntil.get(snapKey) || 0;
-    if (lockUntil <= now) {
-      snapshotRefreshUntil.set(snapKey, now + refreshLockMs);
-      safeWaitUntil(ctx, () => runRefresh());
-    }
-    return cachedEntry;
-  }
-
-  const loaded = await runRefresh();
-  if (loaded) return loaded;
-  if (cachedEntry && (Date.now() - cachedEntry.fetchedAt) < WEB_DEEPHOST_FLAGGR_MAX_STALE_MS) {
-    return cachedEntry;
-  }
-  return null;
 }
 
 function recordLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, value, now, ctx) {
@@ -436,42 +135,14 @@ function reportDeepHostFailureToFlaggr(env, flagKey, path, reason, ctx) {
   );
 }
 
+export { extractWebEvalContext, verifyFlaggrTargetCookie };
+
+/** Whether DeepHost serves this request, counted for Flaggr. shared/deephost-choice.js decides. */
 export async function resolveDeepHostPrimaryEnabled(env, request, now = Date.now(), ctx = null) {
-  const origin = typeof env?.DEEPHOST_WEB_ORIGIN === "string" ? env.DEEPHOST_WEB_ORIGIN.trim() : "";
-  if (!origin) return { enabled: false, flagKey: WEB_DEEPHOST_DEFAULT_FLAG_KEY };
-
-  const flagKey = (env.WEB_DEEPHOST_FLAGGR_KEY || WEB_DEEPHOST_DEFAULT_FLAG_KEY).trim();
-  if (!isFlaggrConfigured(env)) {
-    return { enabled: String(env.WEB_DEEPHOST_PRIMARY_ENABLED || "").toLowerCase() === "true", flagKey };
+  const { enabled, flagKey, service } = await deepHostChoice(env, request, ctx, now);
+  if (service) {
+    recordLocalEvaluation(env, service.apiUrl, service.serviceId, service.environment, flagKey, enabled, now, ctx);
   }
-
-  const apiUrl = (env.FLAGGR_API_URL || WEB_DEEPHOST_FLAGGR_DEFAULT_URL).replace(/\/+$/, "");
-  const serviceId = env.FLAGGR_SERVICE_ID.trim();
-  const environment = (env.FLAGGR_ENVIRONMENT || "production").trim();
-  const ttlMs = Number(env.WEB_DEEPHOST_FLAGGR_TTL_MS) > 0
-    ? Number(env.WEB_DEEPHOST_FLAGGR_TTL_MS)
-    : WEB_DEEPHOST_FLAGGR_TTL_MS;
-
-  const snap = await fetchFlaggrSnapshot(env, apiUrl, serviceId, environment, ttlMs, now, ctx);
-  if (!snap || !snap.flags[flagKey]) {
-    return { enabled: false, flagKey };
-  }
-
-  const evalCtx = extractWebEvalContext(request);
-  const verified = await verifyFlaggrTargetCookie(
-    request?.headers?.get("cookie") || "",
-    env.FLAGGR_API_KEY.trim(),
-    Math.floor(now / 1000),
-  );
-  if (verified) {
-    if (verified.email && !evalCtx.email) evalCtx.email = verified.email;
-    if (verified.userId && !evalCtx.userId) evalCtx.userId = verified.userId;
-    if (!evalCtx.canaryTarget) {
-      evalCtx.targetingKey = verified.email || verified.userId || evalCtx.targetingKey;
-    }
-  }
-  const enabled = evaluateFlaggrBooleanLocally(snap.flags[flagKey], evalCtx, false);
-  recordLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, enabled, now, ctx);
   return { enabled, flagKey };
 }
 
@@ -870,3 +541,330 @@ export default {
     }
   },
 };
+
+// >>> shared flag code: written by `node scripts/flags.mjs sync`. Do not edit it here.
+// From web/src/@/lib/flags/evaluate.ts
+const FLAG_OPERATORS = [
+  "equals",
+  "not_equals",
+  "in",
+  "not_in",
+  "contains",
+  "starts_with",
+  "ends_with",
+];
+
+/** Flaggr's hash: `h * 31 + code point`, in 32 bits. */
+function flagHash(input) {
+  let hash = 0;
+  for (const char of input) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) | 0;
+  return Math.abs(hash);
+}
+
+/** An email reads the same in any letter case. Anything else is compared as written. */
+function foldEmail(value) {
+  return value.includes("@") ? value.toLowerCase() : value;
+}
+
+function flagVisitorNames(visitor) {
+  return [visitor.targetingKey, visitor.userId, visitor.email]
+    .filter((name) => !!name)
+    .map(foldEmail);
+}
+
+function flagConditionMet(condition, visitor) {
+  const property = condition.property ?? "";
+  const fold = property === "email" ? (text) => text.toLowerCase() : foldEmail;
+  const expected = fold(String(condition.value));
+  const list = Array.isArray(condition.value) ? condition.value.map((v) => fold(String(v))) : [];
+  const found = Object.prototype.hasOwnProperty.call(visitor, property)
+    ? visitor[property]
+    : undefined;
+  const actual = found ? fold(found) : undefined;
+  const names = property === "targetingKey" ? flagVisitorNames(visitor) : actual ? [actual] : [];
+  switch (condition.operator) {
+    case "equals":
+      return names.includes(expected);
+    case "not_equals":
+      return !names.includes(expected);
+    case "in":
+      return names.some((name) => list.includes(name));
+    case "not_in":
+      return (
+        names.length > 0 &&
+        Array.isArray(condition.value) &&
+        !names.some((name) => list.includes(name))
+      );
+    case "contains":
+      return typeof condition.value === "string" && !!actual?.includes(expected);
+    case "starts_with":
+      return typeof condition.value === "string" && !!actual?.startsWith(expected);
+    case "ends_with":
+      return typeof condition.value === "string" && !!actual?.endsWith(expected);
+    default:
+      return false;
+  }
+}
+
+function flagRuleMatches(rule, visitor) {
+  const groups = Array.isArray(rule.groups) ? rule.groups : [];
+  const conditions = Array.isArray(rule.conditions) ? rule.conditions : [];
+  const all = [...conditions, ...groups.flatMap((group) => group?.conditions ?? [])];
+  if (rule.schedule || all.some((one) => !FLAG_OPERATORS.includes(one?.operator ?? ""))) {
+    return false;
+  }
+  const met = (condition) =>
+    condition !== null && flagConditionMet(condition, visitor);
+  if (groups.length > 0) {
+    const groupMet = (group) => {
+      const inner = group?.conditions ?? [];
+      return inner.length > 0 && inner.every(met);
+    };
+    return rule.groupOperator === "and" ? groups.every(groupMet) : groups.some(groupMet);
+  }
+  // A rule with no conditions is Flaggr's way of saying "everyone".
+  if (conditions.length === 0) return true;
+  return rule.conditionOperator === "or" ? conditions.some(met) : conditions.every(met);
+}
+
+/**
+ * The flag's answer for this visitor. `fallback` is what an unknown flag, or one with no
+ * boolean default, answers: leave it `false` unless the safe side of the flag is on.
+ */
+function evaluateFlag(
+  flag,
+  visitor = {},
+  fallback = false,
+) {
+  if (!flag || typeof flag !== "object") return { value: fallback, reason: "missing" };
+  const byDefault = typeof flag.defaultValue === "boolean" ? flag.defaultValue : fallback;
+  if (flag.enabled !== true) return { value: byDefault, reason: "disabled" };
+
+  const names = flagVisitorNames(visitor);
+  const overrides = (Array.isArray(flag.overrides) ? flag.overrides : [])
+    .filter((override) => !!override)
+    .sort((a, b) => (Number(b.priority) || 0) - (Number(a.priority) || 0));
+  for (const { identifiers, value } of overrides) {
+    if (!Array.isArray(identifiers)) continue;
+    if (identifiers.some((id) => names.includes(foldEmail(String(id))))) {
+      return { value: value === true, reason: "override" };
+    }
+  }
+
+  const targetingKey = visitor.targetingKey ?? visitor.userId ?? visitor.email;
+  for (const rule of Array.isArray(flag.targeting) ? flag.targeting : []) {
+    if (!rule || typeof rule !== "object" || !flagRuleMatches(rule, visitor)) continue;
+    const share = rule.rolloutPercentage;
+    if (typeof share === "number" && share < 100) {
+      // Without a key there is no share to be in.
+      if (!targetingKey) continue;
+      if (flagHash(`${flag.key}:rollout:${targetingKey}`) % 100 >= share) continue;
+    }
+    return { value: rule.value == null ? byDefault : rule.value === true, reason: "targeting" };
+  }
+  return { value: byDefault, reason: "default" };
+}
+
+// From services/edge-worker/shared/deephost-choice.js
+const DEEPHOST_FLAG_KEY = "shorted-web-deephost-primary";
+const DEEPHOST_FLAG_FRESH_MS = 10_000;
+// AGENTS.md caps this at 30 s, so that turning the flag off reaches everyone that soon.
+const DEEPHOST_FLAG_MAX_STALE_MS = 30_000;
+const DEEPHOST_FLAG_TIMEOUT_MS = 1_000;
+const TARGET_COOKIE_RE = /(?:^|;\s*)shorted_flaggr_target=([^;]+)/;
+const WEB_CANARY_COOKIE_RE = /(?:^|;\s*)shorted_web_canary=([^;]+)/i;
+const WEB_SESSION_COOKIE_RE =
+  /(?:^|;\s*)(?:__(?:Secure|Host)-)?(?:next-auth|authjs)\.session-token(?:\.\d+)?=([^;]+)/i;
+
+const deepHostSnapshots = new Map();
+const deepHostRefreshUntil = new Map();
+
+function resetDeepHostChoice() {
+  deepHostSnapshots.clear();
+  deepHostRefreshUntil.clear();
+}
+
+function base64UrlBytes(text) {
+  const binary = atob(text.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text.length / 4) * 4, "="));
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+/** Who the signed cookie from auth-session.js says is signed in, or null when it cannot be trusted. */
+async function verifyFlaggrTargetCookie(cookieHeader, secret, nowSec = Math.floor(Date.now() / 1000)) {
+  const [version, payload, signature, ...rest] =
+    TARGET_COOKIE_RE.exec(cookieHeader || "")?.[1].trim().split(".") ?? [];
+  if (!secret || version !== "v1" || !payload || !signature || rest.length > 0) return null;
+  try {
+    const encoder = new TextEncoder();
+    const algorithm = { name: "HMAC", hash: "SHA-256" };
+    const key = await crypto.subtle.importKey("raw", encoder.encode(secret), algorithm, false, ["verify"]);
+    const signed = encoder.encode(`${version}.${payload}`);
+    if (!(await crypto.subtle.verify("HMAC", key, base64UrlBytes(signature), signed))) return null;
+    const claims = JSON.parse(new TextDecoder().decode(base64UrlBytes(payload)));
+    if (typeof claims?.exp !== "number" || claims.exp < nowSec) return null;
+    const email = typeof claims.e === "string" ? claims.e.trim().toLowerCase() : "";
+    const userId = typeof claims.u === "string" ? claims.u.trim() : "";
+    return email || userId ? { email, userId } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** For choosing an origin only, never for access: the signature is not checked. */
+function unverifiedClaims(authorization) {
+  if (!/^Bearer\s+/i.test(authorization)) return {};
+  try {
+    const parts = authorization.replace(/^Bearer\s+/i, "").trim().split(".");
+    const claims = parts.length === 3 ? JSON.parse(new TextDecoder().decode(base64UrlBytes(parts[1]))) : null;
+    return claims && typeof claims === "object" ? claims : {};
+  } catch {
+    return {};
+  }
+}
+
+function shortHash(input) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16);
+}
+
+function decodedCookie(match) {
+  try {
+    return match ? decodeURIComponent(match[1]).trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Who a request is from, as far as the edge can tell. The targeting key falls back to the
+ * session, then the address, so that a share of visitors takes in signed-out ones and gives
+ * each the same answer for a page and for its files.
+ */
+function extractWebEvalContext(request, verified = null) {
+  const header = (name) => request.headers.get(name)?.trim() || "";
+  const cookie = header("cookie");
+  const canaryTarget = header("x-shorted-canary-target") || decodedCookie(WEB_CANARY_COOKIE_RE.exec(cookie));
+  const claims = unverifiedClaims(header("authorization"));
+  const text = (value) => (typeof value === "string" ? value : "");
+  const userId = text(claims.sub) || text(claims.user_id) || verified?.userId || "";
+  const email = text(claims.email) || verified?.email || "";
+  const session = WEB_SESSION_COOKIE_RE.exec(cookie)?.[1];
+  const address = header("cf-connecting-ip");
+  const targetingKey =
+    canaryTarget || verified?.email || verified?.userId || userId || email ||
+    (session && `sess:${shortHash(session)}`) || (address && `ip:${shortHash(address)}`) || undefined;
+  return { targetingKey, userId, email, canaryTarget, path: new URL(request.url).pathname, country: header("cf-ipcountry") };
+}
+
+async function deepHostFlags(env, service, now, ctx) {
+  const query = `serviceId=${encodeURIComponent(service.serviceId)}&environment=${encodeURIComponent(service.environment)}`;
+  const snapshotKey = `${service.apiUrl}|${query}`;
+  const freshMs = Number(env.WEB_DEEPHOST_FLAGGR_TTL_MS) || DEEPHOST_FLAG_FRESH_MS;
+  const timeoutMs = Number(env.WEB_DEEPHOST_FLAGGR_TIMEOUT_MS) || DEEPHOST_FLAG_TIMEOUT_MS;
+  const age = (snapshot) => (snapshot ? now - snapshot.fetchedAt : Infinity);
+
+  let held = deepHostSnapshots.get(snapshotKey);
+  if (age(held) < freshMs) return held.flags;
+
+  // The three Workers share this copy in each Cloudflare location.
+  const shared = globalThis.caches?.default;
+  const sharedUrl = `https://flaggr-web-snapshot.internal/sdk/v1/flags?${query}`;
+  if (!held && shared) {
+    try {
+      const stored = await (await shared.match(sharedUrl))?.json();
+      if (stored?.flags && typeof stored.fetchedAt === "number") {
+        held = stored;
+        deepHostSnapshots.set(snapshotKey, held);
+        if (age(held) < freshMs) return held.flags;
+      }
+    } catch {
+      // No shared copy: ask Flaggr.
+    }
+  }
+
+  const refresh = async () => {
+    try {
+      const response = await fetch(`${service.apiUrl}/api/sdk/v1/flags?${query}`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${service.apiKey}`,
+          Accept: "application/json",
+          ...(held?.etag ? { "If-None-Match": held.etag } : {}),
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      let flags = held?.flags;
+      if (response.ok) {
+        const body = await response.json();
+        if (!Array.isArray(body?.flags)) return null;
+        flags = Object.fromEntries(body.flags.filter((flag) => typeof flag?.key === "string").map((flag) => [flag.key, flag]));
+      } else {
+        response.body?.cancel?.().catch(() => {});
+        if (response.status !== 304 || !flags) return null;
+      }
+      const fresh = { flags, etag: response.headers.get("etag") ?? held?.etag ?? null, fetchedAt: Date.now() };
+      deepHostSnapshots.set(snapshotKey, fresh);
+      try {
+        await shared?.put(sharedUrl, new Response(JSON.stringify(fresh), {
+          headers: { "content-type": "application/json", "cache-control": `public, max-age=${DEEPHOST_FLAG_MAX_STALE_MS / 1000}` },
+        }));
+      } catch {
+        // This location's other Workers will ask Flaggr themselves.
+      }
+      return fresh;
+    } catch {
+      return null;
+    } finally {
+      deepHostRefreshUntil.delete(snapshotKey);
+    }
+  };
+
+  if (age(held) < DEEPHOST_FLAG_MAX_STALE_MS && typeof ctx?.waitUntil === "function") {
+    if ((deepHostRefreshUntil.get(snapshotKey) ?? 0) <= now) {
+      deepHostRefreshUntil.set(snapshotKey, now + Math.max(timeoutMs + 1_000, 5_000));
+      try {
+        ctx.waitUntil(refresh());
+      } catch {
+        // The held answer still stands.
+      }
+    }
+    return held.flags;
+  }
+  const fresh = await refresh();
+  return fresh?.flags ?? (age(held) < DEEPHOST_FLAG_MAX_STALE_MS ? held.flags : null);
+}
+
+/**
+ * `origin` is DeepHost's address when this Worker has one, and `enabled` whether to use it.
+ * Pass `null` as the request for a copy that every visitor will share: it must not depend on
+ * who happened to ask first. `service` is set when the answer came from Flaggr.
+ */
+async function deepHostChoice(env, request, ctx, now = Date.now()) {
+  const setting = (name, otherwise = "") => (typeof env?.[name] === "string" && env[name].trim()) || otherwise;
+  const origin = setting("DEEPHOST_WEB_ORIGIN").replace(/\/+$/, "");
+  const flagKey = setting("WEB_DEEPHOST_FLAGGR_KEY", DEEPHOST_FLAG_KEY);
+  if (!origin) return { origin, flagKey, enabled: false };
+
+  const service = {
+    apiKey: setting("FLAGGR_API_KEY"),
+    serviceId: setting("FLAGGR_SERVICE_ID"),
+    environment: setting("FLAGGR_ENVIRONMENT", "production"),
+    apiUrl: setting("FLAGGR_API_URL", "https://flaggr.dev").replace(/\/+$/, ""),
+  };
+  if (!service.apiKey || !service.serviceId) {
+    return { origin, flagKey, enabled: setting("WEB_DEEPHOST_PRIMARY_ENABLED").toLowerCase() === "true" };
+  }
+  const flag = (await deepHostFlags(env, service, now, ctx))?.[flagKey];
+  if (!flag) return { origin, flagKey, enabled: false };
+  let visitor = {};
+  if (request) {
+    const cookie = request.headers.get("cookie");
+    visitor = extractWebEvalContext(request, await verifyFlaggrTargetCookie(cookie, service.apiKey, Math.floor(now / 1000)));
+  }
+  return { origin, flagKey, enabled: evaluateFlag(flag, visitor).value, service };
+}
+// <<< shared flag code

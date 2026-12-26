@@ -57,6 +57,12 @@ const PRINTS_NO_RAW_FIELD: Record<string, string> = {
     "PairSide.industry, set from industryLabel(...) in app/compare/[pair]/pair-view.ts",
   [path.join("app", "compare", "page.tsx")]:
     "FeaturedPair.industry, set from industryLabel(...) in app/compare/featured-pairs.ts",
+  [path.join("app", "economy", "[state]", "[topic]", "page.tsx")]:
+    "EditorialCompany.industry, set from industryLabel(...) in load-topic.ts beside it",
+  [path.join("app", "politicians", "page.tsx")]:
+    "an industry trend's name, kept only where industryLabel(...) has one in lib/politics/hub-data.ts",
+  [path.join("app", "uplift", "(pages)", "economy", "[state]", "[topic]", "page.tsx")]:
+    "EditorialCompany.industry, set from industryLabel(...) in app/economy/[state]/[topic]/load-topic.ts",
 };
 
 function sourceFiles(dir: string): string[] {

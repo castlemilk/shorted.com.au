@@ -432,9 +432,12 @@ const worker = {
       url.search = "";
       request = new Request(url, request);
     }
-    if (request.headers.has("x-shorted-browser-proof")) {
+    // Neither is a caller's to send. SWITCHED_OFF_HEADER would let one caller empty an answer
+    // that is then stored for everyone.
+    for (const ours of ["x-shorted-browser-proof", SWITCHED_OFF_HEADER]) {
+      if (!request.headers.has(ours)) continue;
       request = new Request(request);
-      request.headers.delete("x-shorted-browser-proof");
+      request.headers.delete(ours);
     }
     const path = url.pathname;
     const hostname = url.hostname;
@@ -557,6 +560,16 @@ const worker = {
     }
 
     // --- 1. BYPASS: never cache these ---
+
+    // Features switched off in Flaggr. The API leaves them out when it is told. Every stored
+    // copy is passed by, in both directions: it was made while the feature was on, and an
+    // empty answer must not outlast the switch.
+    const off = await switchedOff(path, env, ctx, started);
+    if (off.length > 0) {
+      request = new Request(request);
+      request.headers.set(SWITCHED_OFF_HEADER, off.join(","));
+      return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env, ctx), "shorts", 0, started);
+    }
 
     // Health checks -> Shorts API
     if (path === "/health" || path === "/healthz") {
@@ -1830,6 +1843,7 @@ export function resetShortsVkeFlagCache() {
   shortsVkeErrorReportCooldown.clear();
   shortsVkeLocalEvalCounts.clear();
   shortsVkeLocalEvalLastFlush = 0;
+  switchesFailedAt = -Infinity;
 }
 
 export function getShortsPrimaryBreakerState(now = Date.now()) {
@@ -1938,98 +1952,9 @@ export function extractShortsVkeFlaggrContext(request) {
   return ctx;
 }
 
-/**
- * Deterministic 0..99 bucket hash (FNV-1a 32-bit) for local percentage rollouts.
- */
-function rolloutBucket(seed) {
-  let h = 0x811c9dc5;
-  const s = String(seed || "");
-  for (let i = 0; i < s.length; i += 1) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0) % 100;
-}
-
-function matchTargetingCondition(cond, evalCtx) {
-  if (!cond || typeof cond.property !== "string") return false;
-  const actual = evalCtx[cond.property];
-  if (actual === undefined || actual === null) return false;
-  const actualStr = String(actual);
-  const target = cond.value;
-  switch (cond.operator) {
-    case "equals":
-      return actualStr === String(target);
-    case "not_equals":
-      return actualStr !== String(target);
-    case "in":
-      return Array.isArray(target) && target.some((v) => String(v) === actualStr);
-    case "not_in":
-      return Array.isArray(target) && !target.some((v) => String(v) === actualStr);
-    case "contains":
-      return actualStr.includes(String(target));
-    case "starts_with":
-      return actualStr.startsWith(String(target));
-    case "ends_with":
-      return actualStr.endsWith(String(target));
-    default:
-      return false;
-  }
-}
-
-/**
- * Evaluate a boolean Flaggr snapshot entry locally in <0.1ms (zero network RTT):
- *   1. Disabled flag -> defaultValue (or false)
- *   2. Per-user overrides (highest priority first) matching targetingKey/userId/email/canaryTarget
- *   3. Targeting rules (conditions + optional rolloutPercentage)
- *   4. Default value
- */
-export function evaluateFlaggrBooleanLocally(flag, evalCtx, fallback = false) {
-  if (!flag || typeof flag !== "object") return fallback;
-  const defaultVal = typeof flag.defaultValue === "boolean" ? flag.defaultValue : fallback;
-  if (flag.enabled === false) return defaultVal;
-
-  const ids = new Set(
-    [evalCtx.targetingKey, evalCtx.userId, evalCtx.email, evalCtx.canaryTarget]
-      .filter((v) => typeof v === "string" && v.length > 0)
-  );
-
-  if (Array.isArray(flag.overrides) && flag.overrides.length > 0 && ids.size > 0) {
-    const sorted = flag.overrides
-      .slice()
-      .sort((a, b) => (Number(b && b.priority) || 0) - (Number(a && a.priority) || 0));
-    for (const ov of sorted) {
-      if (!ov || !Array.isArray(ov.identifiers)) continue;
-      if (ov.identifiers.some((id) => ids.has(String(id)))) {
-        if (typeof ov.value === "boolean") return ov.value;
-      }
-    }
-  }
-
-  if (Array.isArray(flag.targeting)) {
-    for (const rule of flag.targeting) {
-      if (!rule || typeof rule !== "object") continue;
-      const conds = Array.isArray(rule.conditions) ? rule.conditions : [];
-      const op = rule.conditionOperator === "or" ? "or" : "and";
-      const matched = conds.length === 0
-        ? true
-        : op === "or"
-          ? conds.some((c) => matchTargetingCondition(c, evalCtx))
-          : conds.every((c) => matchTargetingCondition(c, evalCtx));
-      if (!matched) continue;
-      if (typeof rule.rolloutPercentage === "number" && rule.rolloutPercentage < 100) {
-        if (rule.rolloutPercentage <= 0) continue;
-        const bucket = rolloutBucket(`${flag.key}:${evalCtx.targetingKey || ""}`);
-        if (bucket >= rule.rolloutPercentage) continue;
-      }
-      if (typeof rule.value === "boolean") return rule.value;
-    }
-  }
-
-  return defaultVal;
-}
-
-async function fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlMs, now, ctx) {
+async function fetchFlaggrEdgeSnapshot(
+  env, apiUrl, serviceId, environment, ttlMs, now, ctx, maxStaleMs = SHORTS_VKE_FLAGGR_MAX_STALE_MS,
+) {
   const snapKey = `${apiUrl}|${serviceId}|${environment}`;
   const unsupportedAt = shortsVkeSnapshotUnsupported.get(snapKey);
   if (unsupportedAt && (now - unsupportedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS) {
@@ -2045,12 +1970,14 @@ async function fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlM
   const popCache = typeof caches !== "undefined" && caches && caches.default ? caches.default : null;
   const popCacheUrl = `https://flaggr-snapshot.internal/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`;
   let cachedEntry = l1 || null;
-  if (!cachedEntry && popCache) {
+  const tooOld = cachedEntry && (now - cachedEntry.fetchedAt) >= maxStaleMs;
+  if ((!cachedEntry || tooOld) && popCache) {
     try {
       const popResp = await popCache.match(popCacheUrl);
       if (popResp) {
         const parsed = await popResp.json();
-        if (parsed && parsed.flags && typeof parsed.fetchedAt === "number") {
+        if (parsed && parsed.flags && typeof parsed.fetchedAt === "number" &&
+            parsed.fetchedAt > (cachedEntry ? cachedEntry.fetchedAt : -Infinity)) {
           cachedEntry = parsed;
           shortsVkeSnapshotCache.set(snapKey, parsed);
           if ((now - parsed.fetchedAt) < ttlMs) {
@@ -2161,7 +2088,7 @@ async function fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlM
 
   if (
     cachedEntry &&
-    (now - cachedEntry.fetchedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS &&
+    (now - cachedEntry.fetchedAt) < maxStaleMs &&
     ctx &&
     typeof ctx.waitUntil === "function"
   ) {
@@ -2178,10 +2105,62 @@ async function fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlM
 
   const loaded = await runSnapshotRefresh();
   if (loaded) return loaded;
-  if (cachedEntry && (Date.now() - cachedEntry.fetchedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS) {
+  if (cachedEntry && (Date.now() - cachedEntry.fetchedAt) < maxStaleMs) {
     return cachedEntry;
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Switches: features a Flaggr flag can take down without a release
+// ---------------------------------------------------------------------------
+
+/** Tells the API what is off (services/shorts/internal/switches). Never taken from a caller. */
+export const SWITCHED_OFF_HEADER = "x-shorted-off";
+
+/**
+ * The flags, and the requests each one is asked about. A feature is on only while Flaggr says
+ * so: off with no such flag, and off once Flaggr has been out of reach for SWITCH_MAX_STALE_MS.
+ * switches.test.mjs holds the first list to the handlers in Go that obey the switch.
+ */
+const SWITCH_FLAGS = [
+  {
+    flagKey: "politician-interests",
+    paths: /^\/api\/v1\/politician-gifts$|^\/shorts\.v1alpha1\.\w+\/(?:ComparePoliticians|GetParliamentOverview|GetPolitician|GetPoliticianAnalytics|GetPoliticianExplorerProfile|GetRegisterActivity|GetRegisterExplorer|ListDistinctiveHoldings|ListPoliticianStocks|ListPoliticianSummaries|ListPoliticians|ListRegisterChanges|ListShortInterestOverlap|ListStatePoliticianHoldings|ListStockPoliticians|ListSuburbPoliticians)$/,
+  },
+  { flagKey: "stock-verdict", paths: /^\/shorts\.v1alpha1\.\w+\/GetStockVerdict$/ },
+];
+
+const SWITCH_FRESH_MS = 15_000;
+/** How long the last answer stands. AGENTS.md: a flag turned off reaches everyone within 30 s. */
+const SWITCH_MAX_STALE_MS = 30_000;
+/** After Flaggr failed to answer, nobody waits on it again for this long. */
+const SWITCH_RETRY_AFTER_MS = 15_000;
+let switchesFailedAt = -Infinity;
+
+/** The switches that are off for this path. Asked as nobody, since the answers are shared. */
+async function switchedOff(path, env, ctx, now) {
+  const asked = SWITCH_FLAGS.filter(({ paths }) => isMcpPath(path) || paths.test(path));
+  if (asked.length === 0) return [];
+  const everything = asked.map(({ flagKey }) => flagKey);
+  if (!isShortsVkeFlaggrConfigured(env) || now - switchesFailedAt < SWITCH_RETRY_AFTER_MS) return everything;
+  const read = () => fetchFlaggrEdgeSnapshot(
+    env,
+    String(env.FLAGGR_API_URL || SHORTS_VKE_FLAGGR_DEFAULT_URL).trim().replace(/\/+$/, ""),
+    env.FLAGGR_SERVICE_ID.trim(),
+    String(env.FLAGGR_ENVIRONMENT || "production").trim(),
+    SWITCH_FRESH_MS,
+    now,
+    ctx,
+    SWITCH_MAX_STALE_MS,
+  );
+  // One failed read is not Flaggr being down, so ask twice before taking a feature away.
+  const snapshot = (await read()) ?? (await read());
+  if (!snapshot) {
+    switchesFailedAt = now;
+    return everything;
+  }
+  return everything.filter((key) => !evaluateFlag(snapshot.flags[key]).value);
 }
 
 /**
@@ -2293,7 +2272,7 @@ export async function resolveShortsVkePrimaryEnabled(env, request = null, now = 
   const snapshot = await fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlMs, now, ctx);
   if (snapshot && snapshot.flags && Object.prototype.hasOwnProperty.call(snapshot.flags, flagKey)) {
     const t0 = typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : 0;
-    const result = evaluateFlaggrBooleanLocally(snapshot.flags[flagKey], evalCtx, staticDefault);
+    const result = evaluateFlag(snapshot.flags[flagKey], evalCtx, staticDefault).value;
     const durMs = t0 > 0 ? Math.max(0.01, performance.now() - t0) : 0.05;
     recordShortsVkeLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, result, durMs, now, ctx);
     return result;
@@ -2510,7 +2489,7 @@ function stampCachedFlagHeaders(resp, env, request = null, stored = null) {
     const environment = String(env.FLAGGR_ENVIRONMENT || "production").trim();
     const snap = shortsVkeSnapshotCache.get(`${apiUrl}|${serviceId}|${environment}`);
     if (snap && snap.flags && Object.prototype.hasOwnProperty.call(snap.flags, flagKey)) {
-      enabled = evaluateFlaggrBooleanLocally(snap.flags[flagKey], extractShortsVkeFlaggrContext(request), enabled);
+      enabled = evaluateFlag(snap.flags[flagKey], extractShortsVkeFlaggrContext(request), enabled).value;
     }
   }
   resp.headers.set("X-Flaggr-Flags", `${flagKey}=${enabled ? "true" : "false"}`);
@@ -4932,3 +4911,127 @@ async function readCacheBody(request) {
   const bytes = await request.clone().arrayBuffer();
   return { bytes, hash: await sha256Hex(bytes) };
 }
+
+// >>> shared flag code: written by `node scripts/flags.mjs sync`. Do not edit it here.
+// From web/src/@/lib/flags/evaluate.ts
+const FLAG_OPERATORS = [
+  "equals",
+  "not_equals",
+  "in",
+  "not_in",
+  "contains",
+  "starts_with",
+  "ends_with",
+];
+
+/** Flaggr's hash: `h * 31 + code point`, in 32 bits. */
+function flagHash(input) {
+  let hash = 0;
+  for (const char of input) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) | 0;
+  return Math.abs(hash);
+}
+
+/** An email reads the same in any letter case. Anything else is compared as written. */
+function foldEmail(value) {
+  return value.includes("@") ? value.toLowerCase() : value;
+}
+
+function flagVisitorNames(visitor) {
+  return [visitor.targetingKey, visitor.userId, visitor.email]
+    .filter((name) => !!name)
+    .map(foldEmail);
+}
+
+function flagConditionMet(condition, visitor) {
+  const property = condition.property ?? "";
+  const fold = property === "email" ? (text) => text.toLowerCase() : foldEmail;
+  const expected = fold(String(condition.value));
+  const list = Array.isArray(condition.value) ? condition.value.map((v) => fold(String(v))) : [];
+  const found = Object.prototype.hasOwnProperty.call(visitor, property)
+    ? visitor[property]
+    : undefined;
+  const actual = found ? fold(found) : undefined;
+  const names = property === "targetingKey" ? flagVisitorNames(visitor) : actual ? [actual] : [];
+  switch (condition.operator) {
+    case "equals":
+      return names.includes(expected);
+    case "not_equals":
+      return !names.includes(expected);
+    case "in":
+      return names.some((name) => list.includes(name));
+    case "not_in":
+      return (
+        names.length > 0 &&
+        Array.isArray(condition.value) &&
+        !names.some((name) => list.includes(name))
+      );
+    case "contains":
+      return typeof condition.value === "string" && !!actual?.includes(expected);
+    case "starts_with":
+      return typeof condition.value === "string" && !!actual?.startsWith(expected);
+    case "ends_with":
+      return typeof condition.value === "string" && !!actual?.endsWith(expected);
+    default:
+      return false;
+  }
+}
+
+function flagRuleMatches(rule, visitor) {
+  const groups = Array.isArray(rule.groups) ? rule.groups : [];
+  const conditions = Array.isArray(rule.conditions) ? rule.conditions : [];
+  const all = [...conditions, ...groups.flatMap((group) => group?.conditions ?? [])];
+  if (rule.schedule || all.some((one) => !FLAG_OPERATORS.includes(one?.operator ?? ""))) {
+    return false;
+  }
+  const met = (condition) =>
+    condition !== null && flagConditionMet(condition, visitor);
+  if (groups.length > 0) {
+    const groupMet = (group) => {
+      const inner = group?.conditions ?? [];
+      return inner.length > 0 && inner.every(met);
+    };
+    return rule.groupOperator === "and" ? groups.every(groupMet) : groups.some(groupMet);
+  }
+  // A rule with no conditions is Flaggr's way of saying "everyone".
+  if (conditions.length === 0) return true;
+  return rule.conditionOperator === "or" ? conditions.some(met) : conditions.every(met);
+}
+
+/**
+ * The flag's answer for this visitor. `fallback` is what an unknown flag, or one with no
+ * boolean default, answers: leave it `false` unless the safe side of the flag is on.
+ */
+function evaluateFlag(
+  flag,
+  visitor = {},
+  fallback = false,
+) {
+  if (!flag || typeof flag !== "object") return { value: fallback, reason: "missing" };
+  const byDefault = typeof flag.defaultValue === "boolean" ? flag.defaultValue : fallback;
+  if (flag.enabled !== true) return { value: byDefault, reason: "disabled" };
+
+  const names = flagVisitorNames(visitor);
+  const overrides = (Array.isArray(flag.overrides) ? flag.overrides : [])
+    .filter((override) => !!override)
+    .sort((a, b) => (Number(b.priority) || 0) - (Number(a.priority) || 0));
+  for (const { identifiers, value } of overrides) {
+    if (!Array.isArray(identifiers)) continue;
+    if (identifiers.some((id) => names.includes(foldEmail(String(id))))) {
+      return { value: value === true, reason: "override" };
+    }
+  }
+
+  const targetingKey = visitor.targetingKey ?? visitor.userId ?? visitor.email;
+  for (const rule of Array.isArray(flag.targeting) ? flag.targeting : []) {
+    if (!rule || typeof rule !== "object" || !flagRuleMatches(rule, visitor)) continue;
+    const share = rule.rolloutPercentage;
+    if (typeof share === "number" && share < 100) {
+      // Without a key there is no share to be in.
+      if (!targetingKey) continue;
+      if (flagHash(`${flag.key}:rollout:${targetingKey}`) % 100 >= share) continue;
+    }
+    return { value: rule.value == null ? byDefault : rule.value === true, reason: "targeting" };
+  }
+  return { value: byDefault, reason: "default" };
+}
+// <<< shared flag code

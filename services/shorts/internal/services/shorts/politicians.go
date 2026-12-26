@@ -28,6 +28,7 @@ import (
 	"connectrpc.com/connect"
 	shortsv1alpha1 "github.com/castlemilk/shorted.com.au/services/gen/proto/go/shorts/v1alpha1"
 	shortsstore "github.com/castlemilk/shorted.com.au/services/shorts/internal/store/shorts"
+	"github.com/castlemilk/shorted.com.au/services/shorts/internal/switches"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -42,10 +43,14 @@ const shortInterestDisclosure = "Short interest is a market-wide ASIC figure for
 	"The registers record what is held, never quantity or value, so this says nothing about " +
 	"any member's holding, its size, or any gain or loss."
 
-// registerEnabled is the kill switch. Enabled by DEFAULT — no opt-in env is
-// needed to ship. Set POLITICIAN_INTERESTS_ENABLED to a falsey value only to take
-// the surface down (e.g. a takedown request or a data dispute).
-func registerEnabled() bool {
+// registerEnabled is the kill switch, for a takedown request or a data dispute. The Flaggr
+// flag politician-interests turns it off with no release, and so does Flaggr being down
+// (docs/feature-flags.md). POLITICIAN_INTERESTS_ENABLED=false on the service does the same
+// whatever Flaggr says, and also for a caller that comes past the edge worker.
+func registerEnabled(ctx context.Context) bool {
+	if switches.Off(ctx, switches.PoliticianInterests) {
+		return false
+	}
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("POLITICIAN_INTERESTS_ENABLED"))) {
 	case "false", "0", "off", "no":
 		return false
@@ -221,7 +226,7 @@ func (s *ShortsServer) GetParliamentOverview(
 	ctx context.Context,
 	req *connect.Request[shortsv1alpha1.GetParliamentOverviewRequest],
 ) (*connect.Response[shortsv1alpha1.GetParliamentOverviewResponse], error) {
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.GetParliamentOverviewResponse{}), nil
 	}
 
@@ -254,7 +259,7 @@ func (s *ShortsServer) ListPoliticians(
 	ctx context.Context,
 	req *connect.Request[shortsv1alpha1.ListPoliticiansRequest],
 ) (*connect.Response[shortsv1alpha1.ListPoliticiansResponse], error) {
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.ListPoliticiansResponse{}), nil
 	}
 
@@ -294,7 +299,7 @@ func (s *ShortsServer) GetPolitician(
 	if slug == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("slug is required"))
 	}
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.GetPoliticianResponse{}), nil
 	}
 
@@ -342,7 +347,7 @@ func (s *ShortsServer) ListStockPoliticians(
 	if code == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("stock_code is required"))
 	}
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.ListStockPoliticiansResponse{}), nil
 	}
 
@@ -384,7 +389,7 @@ func (s *ShortsServer) ListPoliticianStocks(
 	ctx context.Context,
 	req *connect.Request[shortsv1alpha1.ListPoliticianStocksRequest],
 ) (*connect.Response[shortsv1alpha1.ListPoliticianStocksResponse], error) {
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.ListPoliticianStocksResponse{}), nil
 	}
 
@@ -419,7 +424,7 @@ func (s *ShortsServer) ListSuburbPoliticians(
 	if salCode == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("sal_code is required"))
 	}
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.ListSuburbPoliticiansResponse{}), nil
 	}
 
@@ -468,7 +473,7 @@ func (s *ShortsServer) ListStatePoliticianHoldings(
 	if !shortsstore.IsValidStateSlug(strings.ToLower(state)) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("unknown state %q", req.Msg.StateCode))
 	}
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.ListStatePoliticianHoldingsResponse{}), nil
 	}
 
@@ -501,7 +506,7 @@ func (s *ShortsServer) ListRegisterChanges(
 	ctx context.Context,
 	req *connect.Request[shortsv1alpha1.ListRegisterChangesRequest],
 ) (*connect.Response[shortsv1alpha1.ListRegisterChangesResponse], error) {
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.ListRegisterChangesResponse{}), nil
 	}
 
@@ -579,7 +584,7 @@ func (s *ShortsServer) ListShortInterestOverlap(
 	ctx context.Context,
 	req *connect.Request[shortsv1alpha1.ListShortInterestOverlapRequest],
 ) (*connect.Response[shortsv1alpha1.ListShortInterestOverlapResponse], error) {
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.ListShortInterestOverlapResponse{}), nil
 	}
 
@@ -633,7 +638,7 @@ func (s *ShortsServer) GetPoliticianAnalytics(
 	ctx context.Context,
 	req *connect.Request[shortsv1alpha1.GetPoliticianAnalyticsRequest],
 ) (*connect.Response[shortsv1alpha1.GetPoliticianAnalyticsResponse], error) {
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.GetPoliticianAnalyticsResponse{}), nil
 	}
 

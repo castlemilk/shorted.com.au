@@ -6,6 +6,10 @@
   font: 400 12px/18px var(--sh-text);
   color: var(--ink-muted);
 }
+/* Under a name that has a logo before it. */
+.sh-mk-under--in {
+  padding-left: 40px;
+}
 .sh-mk-under .sh-num {
   font-size: 12px;
 }
@@ -450,14 +454,14 @@ a.sh-mk-tile:hover {
 }
 
 /* Shorts against price. */
-.sh-mk-scatter--tall {
-  display: none;
-}
 .sh-mk-scatter {
   display: block;
   width: 100%;
   height: auto;
   overflow: visible;
+}
+.sh-mk-scatter--tall {
+  display: none;
 }
 .sh-mk-dot circle {
   fill: color-mix(in srgb, var(--chart-8) 45%, transparent);

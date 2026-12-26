@@ -126,33 +126,23 @@ function ContributionBar({ contribution }: { contribution: number }) {
   );
 }
 
-function isStockVerdictEnabled() {
-  // Default ON: the composite verdict is the page's main synthesis widget and
-  // degrades to null when the RPC has no data. The env var is a kill switch
-  // (set NEXT_PUBLIC_STOCK_VERDICT_ENABLED=0 to disable) — previously this
-  // required opt-in ("1") but the flag was never set in any environment, so
-  // the gauge was dark everywhere.
-  return process.env.NEXT_PUBLIC_STOCK_VERDICT_ENABLED !== "0";
-}
-
+/**
+ * Shown while the Flaggr flag `stock-verdict` is on. Off, or with Flaggr down, the API answers
+ * NotFound and the card draws nothing, as for a stock without a verdict.
+ */
 export function StockVerdict({ stockCode }: StockVerdictProps) {
-  const enabled = isStockVerdictEnabled();
-
   const { data, isLoading, isError } = useQuery({
     queryKey: ["stock-verdict", stockCode],
     queryFn: () => getStockVerdictClient(stockCode),
     staleTime: 5 * 60 * 1000,
     retry: false,
-    enabled,
   });
-
-  if (!enabled) return null;
 
   // Below the fold + frequently absent: render nothing while loading rather
   // than flashing a skeleton card that may unmount to null.
   if (isLoading) return null;
 
-  // NotFound (stock not in screener data) or any other failure: render nothing
+  // NotFound (stock not in screener data, or the flag is off) or any other failure: render nothing
   if (isError || !data) return null;
 
   const label = data.label;

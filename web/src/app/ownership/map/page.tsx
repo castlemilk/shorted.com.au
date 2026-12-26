@@ -13,6 +13,7 @@ import {
   loadStockPanel,
   type OwnershipMapPage,
 } from "~/app/actions/ownershipDesk";
+import { FUND_METHOD, NOTICE_METHOD_AFTER, NOTICE_METHOD_BEFORE } from "./map-copy";
 import { MethodDisclosure } from "~/@/components/ownership/workspace/method-disclosure";
 
 const URL = "https://shorted.com.au/ownership/map";
@@ -29,14 +30,6 @@ export const metadata: Metadata = {
   alternates: { canonical: URL },
   openGraph: { type: "website", url: URL, title: TITLE, description: DESCRIPTION, siteName: "Shorted", locale: "en_AU" },
 };
-
-/** The desk's method, as the insights page stated it: the self-comparison, and the notice change. */
-const FUND_METHOD =
-  "A fund's position at a date is its newest file on or before that date. A change compares each index fund with its own earlier file: its file at the window's start (or its first file inside the window) against its newest file at the end, so a fund whose first file falls inside the window is never read as new money. Shares are compared, and each fund's change is valued at its own later file's price (its start file's when the position has left it), so a price move is not a position move. A fund whose file states a value but no shares, on either side of its pair, is left out of the change and counts only in the value held. A window that holds one file per fund states levels only: every change is n/a.";
-/** The notice method, before and after the link to Activity's heatmap (spec 14.10). */
-const NOTICE_METHOD_BEFORE =
-  "A notice's change is its present less its previous voting power, where it states both; a ceased notice counts its previous figure as a fall. On the map's net change lens a stock's figure is its net change across the window's notices, in percentage points: a direction and a size, not a share of anything. A notice is dated by the day ASX released it. Disclosed stakes are the register as the newest notices read state it, each interest counted once, times the company's market cap: what the notices disclose, not a share of the company. No past register is rebuilt from notices: a withheld notice would make it a guess. The same changes, by sector and week, are in the ";
-const NOTICE_METHOD_AFTER = ".";
 
 export default async function OwnershipMapPage() {
   const map = await loadOwnershipMap({});

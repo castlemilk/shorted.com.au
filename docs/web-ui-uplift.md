@@ -19,6 +19,9 @@ list is never affected, and the visitor sees the current one.
 
 ## Turning it on
 
+[feature-flags.md](feature-flags.md) covers flags in general, and what to check when one is on and
+does not show.
+
 Nobody but the owner of the accounts can do this; no key is in this repository.
 
 1. **Flaggr**, service "Shorted Web": create a boolean flag `web-ui-uplift`, default `false`,
@@ -96,4 +99,4 @@ new version folder (`@/components/uplift/assets.ts`).
 
 Once the flag has been on for everyone and nobody wants it back: move each `app/uplift/<path>`
 over `app/<path>`, make the uplift layout the root one, and delete `@/lib/uplift`, the middleware
-call and the flag.
+call, and the flag as [feature-flags.md](feature-flags.md) says.

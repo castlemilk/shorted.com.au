@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	shortsv1alpha1 "github.com/castlemilk/shorted.com.au/services/gen/proto/go/shorts/v1alpha1"
 	shortsstore "github.com/castlemilk/shorted.com.au/services/shorts/internal/store/shorts"
+	"github.com/castlemilk/shorted.com.au/services/shorts/internal/switches"
 )
 
 const verdictMaxCodeLength = 10
@@ -37,6 +38,11 @@ func (s *ShortsServer) GetStockVerdict(ctx context.Context, req *connect.Request
 		if (r < 'A' || r > 'Z') && (r < '0' || r > '9') {
 			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("product_code must be alphanumeric"))
 		}
+	}
+
+	// The Flaggr flag stock-verdict. The card on the stock page draws nothing for NotFound.
+	if switches.Off(ctx, switches.StockVerdict) {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("the stock verdict is switched off"))
 	}
 
 	s.logger.Debugf("stock verdict: product_code=%s", productCode)

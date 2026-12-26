@@ -25,6 +25,9 @@ The gateway's full runbook (routes, cache TTLs, bypass rules, bindings, troubles
 
 ## Feature flags & Flaggr rollouts
 
+[The flag guide](docs/feature-flags.md) says how to add, target, debug and retire one.
+
+- **One list, one reader**: Add every flag to `web/src/@/lib/flags/registry.ts` and read it with `isFlagOn`. Never fetch Flaggr or write out its rules again. `node scripts/flags.mjs` lists the flags; `check` fails when the list and the code disagree.
 - **Safe, explicit defaults on creation**: Every new Flaggr feature flag MUST be created with an explicit type (`boolean` for on/off gates), `enabled: false`, and `defaultValue: false` (or the safest conservative legacy/off value). Never create a flag enabled globally or with an unset/null `defaultValue`.
 - **Target `ben.ebsworth@gmail.com` first**: Before exposing any flagged change to general traffic, add an explicit user/email override or targeting rule for `ben.ebsworth@gmail.com` while keeping `defaultValue: false`. Verify the targeted flow end-to-end (including asset/chunk parity and smoke tests) and confirm with Ben before widening traffic.
 - **Gradual percentage rollouts**: After `ben.ebsworth@gmail.com` canary verification passes, ramp via percentage rollout rules (`10%` → `25%` → `50%` → `100%`) while monitoring Flaggr RUM/error telemetry and backend metrics at each stage — never jump straight from `0%` to `100%`.

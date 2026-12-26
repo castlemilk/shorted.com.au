@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { listSuburbPriceDropsClient } from "~/app/actions/client/getHousingClient";
+import { cleanName } from "@/lib/housing/crawl-names";
 import { suburbHref } from "@/lib/housing/states";
 import { fmtPriceShort } from "@/lib/housing/price-scale";
 import { dropsFreshness } from "@/lib/housing/drops-freshness";
@@ -139,9 +140,4 @@ export function SuburbPriceDropsPanel({ stateCode = "", title = "Suburb prices &
       )}
     </section>
   );
-}
-
-/** "Bondi, NSW 2026" -> "bondi"; a bare "Bondi" -> "bondi". */
-function cleanName(salName: string): string {
-  return salName.replace(/,.*$/, "").trim().toLowerCase();
 }

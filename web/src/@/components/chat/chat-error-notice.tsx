@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { Button, buttonVariants } from "~/@/components/ui/button";
 import { chatErrorCopy, type ChatErrorInfo } from "~/@/lib/chat-errors";
 import { cn } from "~/@/lib/utils";
@@ -24,7 +24,7 @@ interface ChatErrorNoticeProps {
  * fields in `chatErrorCopy`.
  */
 export function ChatErrorNotice({ error, onRetry, onNewChat }: ChatErrorNoticeProps) {
-  const pathname = usePathname() ?? "/chat";
+  const pathname = usePublicPathname() ?? "/chat";
   const copy = chatErrorCopy(error);
 
   return (

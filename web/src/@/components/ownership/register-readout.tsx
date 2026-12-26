@@ -14,7 +14,7 @@ const LABEL = "font-mono text-[10px] uppercase leading-3 text-muted-foreground";
 const FIGURE = "font-mono text-2xl font-bold leading-none tabular-nums";
 const META = "mt-1 font-mono text-[11px] leading-4 tabular-nums text-muted-foreground";
 
-const BAR_CAPTION =
+export const BAR_CAPTION =
   "What the notices disclose, each interest counted once; not a share of the company.";
 
 export interface RegisterReadoutProps {

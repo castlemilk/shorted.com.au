@@ -40,6 +40,8 @@ const audCompact = new Intl.NumberFormat(LOCALE, {
   style: "currency",
   currency: "AUD",
   notation: "compact",
+  // Without a minimum, Node 22 and browsers of its age print "$950.0".
+  minimumFractionDigits: 0,
   maximumFractionDigits: 1,
 });
 // en-AU writes July in full, and September as "Sept", so every chat date names its month
