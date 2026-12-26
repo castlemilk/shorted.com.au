@@ -77,6 +77,21 @@ export const FLAGS = {
     added: "2026-12-17",
     fallback: "SHORTS_VKE_PRIMARY_ENABLED on the Worker",
   },
+  "politician-interests": {
+    kind: "operational",
+    surfaces: ["edge", "web"],
+    purpose: "Shows what politicians declare in the registers of interests, on the site and in the API.",
+    added: "2026-12-25",
+    fallback: false,
+    inBrowser: true,
+  },
+  "stock-verdict": {
+    kind: "operational",
+    surfaces: ["edge"],
+    purpose: "Answers the stock verdict, the bear or bull card under a stock's short interest.",
+    added: "2026-12-25",
+    fallback: false,
+  },
   "chat-model": {
     kind: "operational",
     surfaces: ["chat"],
@@ -109,7 +124,7 @@ export const FLAGS = {
 
 export type FlagKey = keyof typeof FLAGS;
 
-/** The flags a component in the browser may ask for. None yet. */
+/** The flags a component in the browser may ask for. */
 export type BrowserFlagKey = {
   [Key in FlagKey]: (typeof FLAGS)[Key] extends { inBrowser: true } ? Key : never;
 }[FlagKey];

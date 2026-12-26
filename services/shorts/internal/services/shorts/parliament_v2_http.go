@@ -194,6 +194,13 @@ func (s *ShortsServer) politicianGiftsHandlerWithStore(store ParliamentV2Store) 
 			http.Error(w, "politician gifts store unavailable", http.StatusServiceUnavailable)
 			return
 		}
+		// These are register entries, so the register's switch takes them down too. Not an empty
+		// list: that would say nobody declared a gift, and the site would store it.
+		if !registerEnabled(r.Context()) {
+			w.Header().Set("Cache-Control", "no-store")
+			http.Error(w, "the registers of interests are switched off", http.StatusNotFound)
+			return
+		}
 
 		q := r.URL.Query()
 		filter := shortsstore.PoliticianGiftFilter{

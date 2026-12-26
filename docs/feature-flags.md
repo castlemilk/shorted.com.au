@@ -56,6 +56,46 @@ for up to 30 seconds and then every flag reads as its fallback, which for the si
 
 A signed-out visitor has no id, so a share of members never includes one.
 
+## A switch that takes a feature down
+
+Some features are for everyone, and have a flag only so that they can be taken down without a
+release. **They show only while Flaggr says so**: off with no such flag, and off when Flaggr is down.
+
+| Flag | Off, it takes away |
+| --- | --- |
+| `politician-interests` | What politicians declare in the registers of interests: the `/politicians` pages (404) and their menu link, and every answer about it from the API, the public one and MCP included |
+| `stock-verdict` | The bear or bull card under a stock's short interest, and that answer from the API |
+
+Create one so that its Enabled toggle is the switch: a boolean with default `false`, **one rule with
+no conditions and the value `true`**, and enabled, in `production`. **Do it before the release that
+reads it**, or that release takes the feature down. Turn Enabled off and the feature is gone within
+30 seconds; turn it on and it is back.
+
+- **When Flaggr is down**, the last answer stands for up to 30 seconds. Then the feature is off, and it
+  comes back within about 15 seconds of Flaggr. A request that finds no answer it can trust waits for
+  one, two seconds at most. No empty answer is stored at the edge or in the site's own cache, and the
+  404 is in no shared cache. The politicians' sitemap can leave them out for an hour or so after.
+- **A release stops when the new version cannot read Flaggr.** Before a new version replaces the
+  running one, `scripts/vercel-release.mjs` asks its `/api/flags` whether Flaggr answered, for up to
+  90 seconds. Visitors keep the running version if not, so releases wait while Flaggr is down: re-run
+  the release once it is back. A flag that is off never stops one.
+- **It is one switch for everyone.** The edge and the pages ask as nobody, because what they answer
+  is shared, so a rule for one email or for a share of members does not count.
+- **How it works.** The edge worker reads the flag and names what is off in a request header,
+  `X-Shorted-Off`, which it never takes from a caller. The API leaves that out
+  (`services/shorts/internal/switches`), and no stored copy is used or made meanwhile. The API has no
+  Flaggr settings of its own, so a caller that comes past the edge worker is not covered. A local
+  run of the site without Flaggr's settings has no `/politicians` pages.
+- **What stays a while.** Cloudflare can hold `/politicians/gifts` and `/politicians/compare` for up
+  to six hours, and an investor's page keeps the gifts it lists until it is next drawn. The menu link
+  goes when a menu is opened.
+- **For a takedown that must hold whatever Flaggr says**, set `POLITICIAN_INTERESTS_ENABLED=false` on
+  the shorts API as well. Donations have a switch of their own, `AEC_DONATIONS_ENABLED`, and their
+  page stays.
+
+To add one: add it with the requests it covers to `SWITCH_FLAGS` in `worker.js` and to `switches.go`,
+and ask `switches.Off` in its handlers before their cache.
+
 ## What a rule can say
 
 `web/src/@/lib/flags/evaluate.ts` answers a flag from Flaggr's rules, in Flaggr's order: disabled,

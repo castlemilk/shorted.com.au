@@ -16,16 +16,23 @@ async function flagsOn(): Promise<string[]> {
  * It is `false` first and until the answer comes, so draw today's version for `false` and keep
  * the change below the fold or in place: a visitor with the flag sees it swap in.
  *
- * All the flags on a page share one request, and a page that uses none makes none.
+ * `until` is for a feature that is on for everyone and has a flag only to take it down: it is
+ * drawn until the site says it is off, which it also does when Flaggr is down.
+ *
+ * All the flags on a page share one request, and a page that uses none makes none. With `ask`
+ * false nothing is asked yet: use it for what is hidden until someone opens it.
  */
-export function useFlag(key: BrowserFlagKey): boolean {
+export function useFlag(
+  key: BrowserFlagKey,
+  { until = false, ask = true }: { until?: boolean; ask?: boolean } = {},
+): boolean {
   const { data: session, status } = useSession();
   const { data } = useQuery({
     queryKey: queryKeys.flags(session?.user?.id),
     queryFn: flagsOn,
-    enabled: status !== "loading",
+    enabled: ask && status !== "loading",
     staleTime: 30_000,
     retry: false,
   });
-  return data?.includes(key) ?? false;
+  return data?.includes(key) ?? until;
 }

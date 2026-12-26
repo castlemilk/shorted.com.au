@@ -32,6 +32,7 @@ import {
   runtimeUrl,
   webReleaseDecision,
   runtimeWindowMs,
+  verifyFlaggr,
   verifyRuntime,
   waitForAlias,
 } from "../vercel-release.mjs";
@@ -450,6 +451,57 @@ test("verify-deployment refuses a READY deployment built from another commit", (
   assert.equal(result.status, 1, result.stdout);
   assert.match(result.stderr, /Release SHA must exactly match/);
   assert.ok(requests(dir)[0].url.startsWith("https://api.vercel.com/v13/deployments/dpl_fixture?teamId=team_fixture"));
+});
+
+test("verify-deployment passes only a version that reads Flaggr, whatever its flags say", (t) => {
+  const run = (flags, status) => {
+    const [dir, sha] = checkout(t);
+    mkdirSync(join(dir, ".vercel"));
+    writeFileSync(join(dir, ".vercel/project.json"), JSON.stringify(goodLink));
+    const body = {
+      id: "dpl_fixture", url: "shorted-fixture.vercel.app", name: goodLink.projectName,
+      projectId: goodLink.projectId, ownerId: goodLink.orgId, target: "production", readyState: "READY",
+      meta: { shortedCommitSha: sha },
+    };
+    const fetchFile = routedFetch(dir, [
+      { match: "/v13/deployments/dpl_fixture", ...json(body) },
+      { match: "shorted-fixture.vercel.app/api/flags", ...json(flags, status) },
+    ]);
+    const result = runCli(dir, "verify-deployment", runnerEnv(dir, {
+      GITHUB_SHA: sha, DEPLOYMENT_ID: "dpl_fixture", DEPLOYMENT_URL: "https://shorted-fixture.vercel.app", RUNTIME_VERIFY_WINDOW_MS: "0",
+    }), [fetchFile]);
+    const asked = requests(dir).find((r) => r.url.includes("/api/flags"));
+    assert.ok(asked && !JSON.stringify(asked.headers).includes("fixture"), "the site is asked without the Vercel token");
+    return result;
+  };
+  for (const on of [["politician-interests"], []]) {
+    const passed = run({ on, flaggr: "answered" });
+    assert.equal(passed.status, 0, passed.stderr);
+  }
+  for (const flags of [{ on: [], flaggr: "no answer" }, { on: [], flaggr: "not set up" }, { on: [] }]) {
+    const stopped = run(flags);
+    assert.equal(stopped.status, 1, stopped.stdout);
+    assert.match(stopped.stderr, /cannot read its feature flags/);
+  }
+  assert.equal(run({ error: "down" }, 500).status, 1, "a version that cannot answer is not promoted");
+});
+
+test("the Flaggr check asks again while there is no answer, and not when a setting is missing", async () => {
+  const check = async (states, windowMs = 90_000) => {
+    let clock = 0, asked = 0;
+    const fetcher = async () => Response.json({ on: [], flaggr: states[Math.min(asked++, states.length - 1)] });
+    const outcome = await verifyFlaggr("https://shorted-fixture.vercel.app", {
+      fetcher, wait: async (ms) => { clock += ms; }, now: () => clock, windowMs,
+    }).then(() => "passed", (error) => error.message);
+    return { asked, outcome };
+  };
+  assert.deepEqual(await check(["no answer", "no answer", "answered"]), { asked: 3, outcome: "passed" });
+  const down = await check(["no answer"], 30_000);
+  assert.equal(down.asked, 4);
+  assert.match(down.outcome, /Flaggr: no answer/);
+  const unset = await check(["not set up"]);
+  assert.equal(unset.asked, 1);
+  assert.match(unset.outcome, /Flaggr: not set up/);
 });
 
 test("a failed non-challenge pull fails preflight even when the CLI left a valid link", (t) => {

@@ -73,6 +73,6 @@ async function chosenLook(
  * would not take it back. All three refuse a response that carries this header. Vercel does
  * not read it, so the page is still served from its own ISR cache.
  */
-function keepOutOfSharedCaches(response: NextResponse): void {
+export function keepOutOfSharedCaches(response: NextResponse): void {
   response.headers.set("Cloudflare-CDN-Cache-Control", "no-store");
 }

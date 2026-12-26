@@ -1,18 +1,44 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 
 // The nav's own behaviour is not under test here: two links stand in for it, so
 // Tab across the header has something to land on.
 jest.mock("../main-nav", () => ({
-  MainNav: () => (
-    <nav aria-label="Main">
+  MainNav: ({ items, onMenuOpen }: { items: { href: string }[]; onMenuOpen: () => void }) => (
+    <nav aria-label="Main" data-links={items.map(({ href }) => href).join(" ")} onDoubleClick={onMenuOpen}>
       <a href="/top">most shorted</a>
       <a href="/screener">screener</a>
     </nav>
   ),
 }));
 jest.mock("../mode-toggle", () => ({ ModeToggle: () => null }));
+jest.mock("~/@/hooks/use-flag", () => ({ useFlag: jest.fn() }));
 
+import { useFlag } from "~/@/hooks/use-flag";
 import SiteHeader from "../site-header";
+
+const flag = useFlag as unknown as jest.Mock;
+beforeEach(() => flag.mockReset().mockReturnValue(true));
+
+describe("the politicians link", () => {
+  const nav = () => screen.getByRole("navigation", { name: "Main" });
+
+  it("is in the menu, and the switch is asked about once a menu is opened", () => {
+    render(<SiteHeader />);
+    expect(nav().dataset.links).toContain("/politicians");
+    expect(flag).toHaveBeenLastCalledWith("politician-interests", { until: true, ask: false });
+    fireEvent.doubleClick(nav());
+    expect(flag).toHaveBeenLastCalledWith("politician-interests", { until: true, ask: true });
+  });
+
+  it("goes when it is switched off, and nothing else does", () => {
+    const { unmount } = render(<SiteHeader />);
+    const all = nav().dataset.links!.split(" ");
+    unmount();
+    flag.mockReturnValue(false);
+    render(<SiteHeader />);
+    expect(nav().dataset.links!.split(" ")).toEqual(all.filter((href) => href !== "/politicians"));
+  });
+});
 
 // A control that takes keyboard focus under the site header is scrolled clear
 // of it (WCAG 2.2 SC 2.4.11, Focus Not Obscured), as one under the stock page's

@@ -236,7 +236,7 @@ func (s *ShortsServer) GetRegisterExplorer(
 	ctx context.Context,
 	req *connect.Request[shortsv1alpha1.GetRegisterExplorerRequest],
 ) (*connect.Response[shortsv1alpha1.GetRegisterExplorerResponse], error) {
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.GetRegisterExplorerResponse{}), nil
 	}
 	cached, err := s.cache.GetOrSet(s.cache.GetRegisterExplorerKey(), func() (any, error) {
@@ -293,7 +293,7 @@ func (s *ShortsServer) ListPoliticianSummaries(
 	ctx context.Context,
 	req *connect.Request[shortsv1alpha1.ListPoliticianSummariesRequest],
 ) (*connect.Response[shortsv1alpha1.ListPoliticianSummariesResponse], error) {
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.ListPoliticianSummariesResponse{}), nil
 	}
 	m := req.Msg
@@ -352,7 +352,7 @@ func (s *ShortsServer) GetPoliticianExplorerProfile(
 	if slug == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("slug is required"))
 	}
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.GetPoliticianExplorerProfileResponse{}), nil
 	}
 	topIndustries := clampLimit(req.Msg.TopIndustries, 5, 20)
@@ -398,7 +398,7 @@ func (s *ShortsServer) ComparePoliticians(
 		return nil, connect.NewError(connect.CodeInvalidArgument,
 			fmt.Errorf("slug_a and slug_b must be different politicians"))
 	}
-	if !registerEnabled() {
+	if !registerEnabled(ctx) {
 		return connect.NewResponse(&shortsv1alpha1.ComparePoliticiansResponse{}), nil
 	}
 	cached, err := s.cache.GetOrSet(s.cache.ComparePoliticiansKey(slugA, slugB), func() (any, error) {

@@ -139,6 +139,19 @@ describe("MainNav active grammar", () => {
     expect(classesOf(reportsRow!)).not.toContain("bg-secondary");
   });
 
+  it.each([["More", moreTrigger], ["the phone menu", () => screen.getByRole("button", { name: "Toggle Menu" })]])(
+    "says when %s is opened, and not when it is closed",
+    async (_name, trigger) => {
+      const onMenuOpen = jest.fn();
+      render(<MainNav items={items} onMenuOpen={onMenuOpen} />);
+      expect(onMenuOpen).not.toHaveBeenCalled();
+      await userEvent.click(trigger());
+      expect(onMenuOpen).toHaveBeenCalledTimes(1);
+      await userEvent.keyboard("{Escape}");
+      expect(onMenuOpen).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("does not light More for a secondary item with an empty href", () => {
     mockPathname = "/top";
     render(

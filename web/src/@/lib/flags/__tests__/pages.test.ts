@@ -68,15 +68,24 @@ describe("the flags a browser may ask for", () => {
   });
 
   it("are all off when Flaggr does not answer", async () => {
-    expect(await browserFlagsOn(["one"], member)).toEqual([]);
+    expect(await browserFlagsOn(["one", "politician-interests"], member)).toEqual([]);
   });
 
-  it("cost nothing while there are none, and are never stored", async () => {
-    const response = await GET();
-    expect(await response.json()).toEqual({ on: [] });
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(auth).not.toHaveBeenCalled();
-    expect(flagSnapshot).not.toHaveBeenCalled();
+  it("are answered for whoever asks, and never stored", async () => {
+    signedInAs(null);
+    const asked = async () => {
+      const response = await GET();
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      return response.json() as Promise<unknown>;
+    };
+    expect(await asked()).toEqual({ on: [], flaggr: "no answer" });
+    answers({ key: "politician-interests", enabled: true, defaultValue: false, targeting: [{ value: true }] });
+    expect(await asked()).toEqual({ on: ["politician-interests"], flaggr: "answered" });
+    answers();
+    expect(await asked()).toEqual({ on: [], flaggr: "answered" });
+    jest.mocked(flaggrIsConfigured).mockReturnValue(false);
+    jest.mocked(flagSnapshot).mockResolvedValue(null);
+    expect(await asked()).toEqual({ on: [], flaggr: "not set up" });
   });
 });
 

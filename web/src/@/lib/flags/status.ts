@@ -9,10 +9,22 @@ export interface FlagStatus {
   answer: FlagAnswer | null;
 }
 
+/** Whether this server can ask Flaggr, and got an answer it trusts. */
+export type FlaggrState = "answered" | "no answer" | "not set up";
+
 export interface FlagReport {
-  /** Whether this server can ask Flaggr, and got an answer it trusts. */
-  flaggr: "answered" | "no answer" | "not set up";
+  flaggr: FlaggrState;
   flags: FlagStatus[];
+}
+
+/** The release asks this of a new version before visitors get it (scripts/vercel-release.mjs). */
+export async function flaggrState(): Promise<FlaggrState> {
+  return stateOf(await flagSnapshot());
+}
+
+function stateOf(snapshot: Awaited<ReturnType<typeof flagSnapshot>>): FlaggrState {
+  if (!flaggrIsConfigured()) return "not set up";
+  return snapshot ? "answered" : "no answer";
 }
 
 /** Every registered flag, with the answer and the reason for one visitor. For the admin view. */
@@ -24,6 +36,5 @@ export async function flagReport(visitor: FlagVisitor): Promise<FlagReport> {
     const answer = ours && snapshot ? evaluateFlag(snapshot.get(key), visitor) : null;
     return { key, flag, answer };
   });
-  const flaggr = !flaggrIsConfigured() ? "not set up" : snapshot ? "answered" : "no answer";
-  return { flaggr, flags };
+  return { flaggr: stateOf(snapshot), flags };
 }

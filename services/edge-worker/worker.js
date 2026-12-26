@@ -432,9 +432,12 @@ const worker = {
       url.search = "";
       request = new Request(url, request);
     }
-    if (request.headers.has("x-shorted-browser-proof")) {
+    // Neither is a caller's to send. SWITCHED_OFF_HEADER would let one caller empty an answer
+    // that is then stored for everyone.
+    for (const ours of ["x-shorted-browser-proof", SWITCHED_OFF_HEADER]) {
+      if (!request.headers.has(ours)) continue;
       request = new Request(request);
-      request.headers.delete("x-shorted-browser-proof");
+      request.headers.delete(ours);
     }
     const path = url.pathname;
     const hostname = url.hostname;
@@ -557,6 +560,16 @@ const worker = {
     }
 
     // --- 1. BYPASS: never cache these ---
+
+    // Features switched off in Flaggr. The API leaves them out when it is told. Every stored
+    // copy is passed by, in both directions: it was made while the feature was on, and an
+    // empty answer must not outlast the switch.
+    const off = await switchedOff(path, env, ctx, started);
+    if (off.length > 0) {
+      request = new Request(request);
+      request.headers.set(SWITCHED_OFF_HEADER, off.join(","));
+      return withEdgeAnalytics(request, env, proxyWithHeaders(request, shortsApiOrigin, "BYPASS", env, ctx), "shorts", 0, started);
+    }
 
     // Health checks -> Shorts API
     if (path === "/health" || path === "/healthz") {
@@ -1830,6 +1843,7 @@ export function resetShortsVkeFlagCache() {
   shortsVkeErrorReportCooldown.clear();
   shortsVkeLocalEvalCounts.clear();
   shortsVkeLocalEvalLastFlush = 0;
+  switchesFailedAt = -Infinity;
 }
 
 export function getShortsPrimaryBreakerState(now = Date.now()) {
@@ -1938,7 +1952,9 @@ export function extractShortsVkeFlaggrContext(request) {
   return ctx;
 }
 
-async function fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlMs, now, ctx) {
+async function fetchFlaggrEdgeSnapshot(
+  env, apiUrl, serviceId, environment, ttlMs, now, ctx, maxStaleMs = SHORTS_VKE_FLAGGR_MAX_STALE_MS,
+) {
   const snapKey = `${apiUrl}|${serviceId}|${environment}`;
   const unsupportedAt = shortsVkeSnapshotUnsupported.get(snapKey);
   if (unsupportedAt && (now - unsupportedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS) {
@@ -1954,12 +1970,14 @@ async function fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlM
   const popCache = typeof caches !== "undefined" && caches && caches.default ? caches.default : null;
   const popCacheUrl = `https://flaggr-snapshot.internal/sdk/v1/flags?serviceId=${encodeURIComponent(serviceId)}&environment=${encodeURIComponent(environment)}`;
   let cachedEntry = l1 || null;
-  if (!cachedEntry && popCache) {
+  const tooOld = cachedEntry && (now - cachedEntry.fetchedAt) >= maxStaleMs;
+  if ((!cachedEntry || tooOld) && popCache) {
     try {
       const popResp = await popCache.match(popCacheUrl);
       if (popResp) {
         const parsed = await popResp.json();
-        if (parsed && parsed.flags && typeof parsed.fetchedAt === "number") {
+        if (parsed && parsed.flags && typeof parsed.fetchedAt === "number" &&
+            parsed.fetchedAt > (cachedEntry ? cachedEntry.fetchedAt : -Infinity)) {
           cachedEntry = parsed;
           shortsVkeSnapshotCache.set(snapKey, parsed);
           if ((now - parsed.fetchedAt) < ttlMs) {
@@ -2070,7 +2088,7 @@ async function fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlM
 
   if (
     cachedEntry &&
-    (now - cachedEntry.fetchedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS &&
+    (now - cachedEntry.fetchedAt) < maxStaleMs &&
     ctx &&
     typeof ctx.waitUntil === "function"
   ) {
@@ -2087,10 +2105,62 @@ async function fetchFlaggrEdgeSnapshot(env, apiUrl, serviceId, environment, ttlM
 
   const loaded = await runSnapshotRefresh();
   if (loaded) return loaded;
-  if (cachedEntry && (Date.now() - cachedEntry.fetchedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS) {
+  if (cachedEntry && (Date.now() - cachedEntry.fetchedAt) < maxStaleMs) {
     return cachedEntry;
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Switches: features a Flaggr flag can take down without a release
+// ---------------------------------------------------------------------------
+
+/** Tells the API what is off (services/shorts/internal/switches). Never taken from a caller. */
+export const SWITCHED_OFF_HEADER = "x-shorted-off";
+
+/**
+ * The flags, and the requests each one is asked about. A feature is on only while Flaggr says
+ * so: off with no such flag, and off once Flaggr has been out of reach for SWITCH_MAX_STALE_MS.
+ * switches.test.mjs holds the first list to the handlers in Go that obey the switch.
+ */
+const SWITCH_FLAGS = [
+  {
+    flagKey: "politician-interests",
+    paths: /^\/api\/v1\/politician-gifts$|^\/shorts\.v1alpha1\.\w+\/(?:ComparePoliticians|GetParliamentOverview|GetPolitician|GetPoliticianAnalytics|GetPoliticianExplorerProfile|GetRegisterActivity|GetRegisterExplorer|ListDistinctiveHoldings|ListPoliticianStocks|ListPoliticianSummaries|ListPoliticians|ListRegisterChanges|ListShortInterestOverlap|ListStatePoliticianHoldings|ListStockPoliticians|ListSuburbPoliticians)$/,
+  },
+  { flagKey: "stock-verdict", paths: /^\/shorts\.v1alpha1\.\w+\/GetStockVerdict$/ },
+];
+
+const SWITCH_FRESH_MS = 15_000;
+/** How long the last answer stands. AGENTS.md: a flag turned off reaches everyone within 30 s. */
+const SWITCH_MAX_STALE_MS = 30_000;
+/** After Flaggr failed to answer, nobody waits on it again for this long. */
+const SWITCH_RETRY_AFTER_MS = 15_000;
+let switchesFailedAt = -Infinity;
+
+/** The switches that are off for this path. Asked as nobody, since the answers are shared. */
+async function switchedOff(path, env, ctx, now) {
+  const asked = SWITCH_FLAGS.filter(({ paths }) => isMcpPath(path) || paths.test(path));
+  if (asked.length === 0) return [];
+  const everything = asked.map(({ flagKey }) => flagKey);
+  if (!isShortsVkeFlaggrConfigured(env) || now - switchesFailedAt < SWITCH_RETRY_AFTER_MS) return everything;
+  const read = () => fetchFlaggrEdgeSnapshot(
+    env,
+    String(env.FLAGGR_API_URL || SHORTS_VKE_FLAGGR_DEFAULT_URL).trim().replace(/\/+$/, ""),
+    env.FLAGGR_SERVICE_ID.trim(),
+    String(env.FLAGGR_ENVIRONMENT || "production").trim(),
+    SWITCH_FRESH_MS,
+    now,
+    ctx,
+    SWITCH_MAX_STALE_MS,
+  );
+  // One failed read is not Flaggr being down, so ask twice before taking a feature away.
+  const snapshot = (await read()) ?? (await read());
+  if (!snapshot) {
+    switchesFailedAt = now;
+    return everything;
+  }
+  return everything.filter((key) => !evaluateFlag(snapshot.flags[key]).value);
 }
 
 /**
