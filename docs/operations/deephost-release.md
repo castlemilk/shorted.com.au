@@ -10,8 +10,9 @@ There is no credential to set. Cuttlefish signs a five-minute identity token for
 it signs the job in to Google Cloud. It says which Cuttlefish project, repository, branch, workflow file and
 job it is. DeepHost's console compares it with the entry for `shorted-web` in
 `internal/console/publishers.json` (castlemilk/deephost), and gives back a five-minute token that can push
-this app's image, and another that can deploy it. Neither can touch another app, or this app's domains and
-settings.
+this app's image, another that can deploy it, and a third that can write the settings the entry lists:
+`FLAGGR_API_KEY` and `FLAGGR_SERVICE_ID`. None can touch another app, this app's domains, or its other
+settings, and none can read a setting.
 
 Cuttlefish vouches only for a push to main, or a re-run of one. A pull request, another branch, or the
 workflow started by hand cannot release to DeepHost: started by hand, the job skips with a warning.
@@ -21,10 +22,12 @@ project), or the console that has the entry is not live.
 
 ## Settings the site itself reads
 
-They live on DeepHost, on the app. A release keeps them as they are and cannot change them, so a setting that
+They live on DeepHost, on the app. The release writes two of them, `FLAGGR_API_KEY` and `FLAGGR_SERVICE_ID`,
+from Cuttlefish, and only when the live site says that Flaggr does not answer it (`/api/flags`), because a
+write restarts that version. It keeps the rest as they are and cannot change them, so another setting that
 changes on Vercel has to be changed on DeepHost too, on the app's page in its console. Do both for
-`NEXTAUTH_SECRET`, `FLAGGR_API_KEY`, `SHORTED_SSR_BYPASS_SECRET` and the Stripe settings: two values that differ
-sign people out, or turn flags off, on one side only.
+`NEXTAUTH_SECRET`, `SHORTED_SSR_BYPASS_SECRET` and the Stripe settings: two values that differ sign people
+out on one side only.
 
 On 2026-12-26 these were on Vercel and probably not on DeepHost:
 
@@ -42,7 +45,7 @@ build does not get them, so visits that DeepHost serves are not counted.
 
 ## What it checks
 
-1. **Before the build**: DeepHost accepts the job.
+1. **Before the build**: DeepHost accepts the job, and takes the Flaggr settings if it needs them.
 2. **After the deploy** (`scripts/smoke-deephost-web.mjs`): DeepHost's pages and their files; whether the
    new version can read Flaggr; and the same pages and files through shorted.com.au as the person the flag
    sends to DeepHost. That last one is the fault of 2026-12-24, when the site lost its styling.

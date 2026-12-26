@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEEPHOST_CONSOLE, DEEPHOST_REPOSITORY, deephostToken, deployDeepHostWeb, pushImage } from "../deephost-deploy-web.mjs";
+import { DEEPHOST_CONSOLE, DEEPHOST_REPOSITORY, deephostToken, deployDeepHostWeb, pushImage, setFlaggrSettings } from "../deephost-deploy-web.mjs";
 
 const DIGEST = `sha256:${"a1".repeat(32)}`;
 const JOB = {
@@ -84,6 +84,46 @@ test("a push that keeps failing gives up and signs out", async () => {
     /docker push failed/,
   );
   assert.deepEqual(ran, ["login", "push", "login", "push", "logout"]);
+});
+
+/** DeepHost, with a site whose /api/flags says `flaggr`, and a console that answers a write with `status`. */
+function settingsHost({ flaggr, status = 204 }) {
+  const writes = [];
+  const fetchImpl = async (url, init) => {
+    if (url.endsWith("/api/flags")) return flaggr === undefined ? new Response("not found", { status: 404 }) : json({ on: [], flaggr });
+    assert.equal(url, `${DEEPHOST_CONSOLE}/api/app/environment`);
+    assert.equal(init.method, "PUT");
+    assert.equal(init.headers.Authorization, "Bearer dhpub_settings");
+    writes.push(JSON.parse(init.body));
+    return status === 204 ? new Response(null, { status }) : json({ error: "kept in a Secret that an operator manages" }, { status });
+  };
+  return { writes, fetchImpl, getToken: async () => "dhpub_settings", env: { FLAGGR_API_KEY: "flg_secret\n", FLAGGR_SERVICE_ID: "service-1" } };
+}
+
+test("a site that cannot read Flaggr gets both settings, and nothing else", async () => {
+  for (const flaggr of ["not set up", "no answer", undefined]) {
+    const host = settingsHost({ flaggr });
+    await setFlaggrSettings(host);
+    assert.deepEqual(host.writes, [
+      { name: "FLAGGR_API_KEY", value: "flg_secret" },
+      { name: "FLAGGR_SERVICE_ID", value: "service-1" },
+    ]);
+  }
+});
+
+test("a site that Flaggr answers is not restarted", async () => {
+  const host = settingsHost({ flaggr: "answered" });
+  assert.deepEqual(await setFlaggrSettings({ ...host, getToken: () => assert.fail("no token") }), []);
+  assert.deepEqual(host.writes, []);
+});
+
+test("a setting that is missing or refused stops the release, and no value is repeated", async () => {
+  await assert.rejects(setFlaggrSettings({ ...settingsHost({ flaggr: "not set up" }), env: { FLAGGR_API_KEY: "flg_secret", FLAGGR_SERVICE_ID: " " } }), /^Error: FLAGGR_SERVICE_ID must be in Cuttlefish/);
+  await assert.rejects(setFlaggrSettings(settingsHost({ flaggr: "not set up", status: 409 })), (err) => {
+    assert.match(err.message, /FLAGGR_API_KEY \(409\): kept in a Secret/);
+    assert.doesNotMatch(err.message, /flg_secret|dhpub_/);
+    return true;
+  });
 });
 
 test("only this app's repository is pushed or deployed, and only a digest is deployed", async () => {

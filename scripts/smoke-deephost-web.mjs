@@ -69,6 +69,7 @@ export async function runDeepHostSmoke({
   flaggrApiKey = "",
   checkFlaggr = false,
   flaggrAttempts = 10,
+  shellAttempts = 10,
   edgeBypassSecret = "",
   expectAnonymousOrigin = "vercel",
   routes = ["/", "/shorts/BHP", "/housing", "/ownership", "/news", "/blog"],
@@ -134,7 +135,13 @@ export async function runDeepHostSmoke({
       failures.push(`DeepHost GET ${route} returned ${res.status}`);
       continue;
     }
-    const html = await res.text();
+    let html = await res.text();
+    // The build cannot reach the data, so the first visit to a page can get its empty copy. That
+    // visit also starts the real one, which is the page a visitor must get soon after.
+    for (let attempt = 1; attempt < shellAttempts && EMPTY_SHELL_RE.test(html); attempt += 1) {
+      await sleepImpl(3000);
+      html = await (await fetchImpl(`${dh}${route}`, { redirect: "manual" })).text();
+    }
     if (!html.includes("</html>")) {
       failures.push(`DeepHost GET ${route} returned truncated HTML`);
       continue;
@@ -166,7 +173,10 @@ export async function runDeepHostSmoke({
     ? mintSignedFlaggrTargetCookie(canaryEmail, canaryUserId, flaggrApiKey)
     : "";
   // For the public address only: Cloudflare may challenge a caller that is not a browser.
-  const edgeHeaders = edgeBypassSecret ? { "X-Shorted-Testing-Bypass": edgeBypassSecret } : {};
+  // Its rule wants this name and the secret together (terraform/modules/cloudflare-edge/main.tf).
+  const edgeHeaders = edgeBypassSecret
+    ? { "User-Agent": "Mozilla/5.0 Shorted-E2E/1.0", "X-Shorted-Testing-Bypass": edgeBypassSecret }
+    : {};
   const canaryReqHeaders = { ...edgeHeaders };
   if (canaryHeader) canaryReqHeaders["X-Shorted-Canary-Target"] = canaryHeader;
   if (signedCanaryCookie) canaryReqHeaders.Cookie = `shorted_flaggr_target=${signedCanaryCookie}`;
