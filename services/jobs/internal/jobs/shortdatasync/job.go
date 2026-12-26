@@ -482,6 +482,13 @@ func runSync(ctx context.Context, cfg config, store *pgStore, client *http.Clien
 	}
 
 	recordCount, err := syncShorts(ctx, cfg, store, client, now, nil, changes)
+	var noIndex *indexUnavailableError
+	if errors.As(err, &noIndex) {
+		// Nothing was synced, but the tail still runs so the health report,
+		// the MV refresh and the sync_status row happen as before.
+		finishRun(ctx, cfg, store, client, rec, 0, changes)
+		return fmt.Errorf("could not read the ASIC file list, so no short data was synced: %w", noIndex.err)
+	}
 	if err != nil {
 		return fail(err)
 	}
@@ -499,6 +506,51 @@ func runSync(ctx context.Context, cfg config, store *pgStore, client *http.Clien
 	}
 
 	finishRun(ctx, cfg, store, client, rec, recordCount, changes)
+	return checkFreshness(ctx, store, now)
+}
+
+// indexUnavailableError is a sync that could not read the ASIC index. The
+// daily run fails on it; a poll and a shadow run treat it as "no files".
+type indexUnavailableError struct{ err error }
+
+func (e *indexUnavailableError) Error() string { return "asic index unavailable: " + e.err.Error() }
+func (e *indexUnavailableError) Unwrap() error { return e.err }
+
+// maxWeekdaysBehind is how far the newest ingested date may trail today, in
+// weekdays, before the daily run fails. ASIC publishes four business days
+// after the trading day, so a healthy table trails by four; public holidays
+// (Christmas and New Year together skip three) can add a few more.
+const maxWeekdaysBehind = 8
+
+// weekdaysBetween counts the Monday-to-Friday days after from, up to and
+// including to. It is 0 when to is not after from.
+func weekdaysBetween(from, to time.Time) int {
+	n := 0
+	for d := truncateDay(from).AddDate(0, 0, 1); !d.After(truncateDay(to)); d = d.AddDate(0, 0, 1) {
+		if wd := d.Weekday(); wd != time.Saturday && wd != time.Sunday {
+			n++
+		}
+	}
+	return n
+}
+
+// checkFreshness fails the daily run when the newest short data is older than
+// ASIC's publishing lag can explain, whatever the cause. It is the backstop
+// for a sync that "succeeds" without writing anything.
+func checkFreshness(ctx context.Context, store *pgStore, now time.Time) error {
+	last, haveData, err := store.LastShortsDate(ctx)
+	if err != nil || !haveData {
+		return nil
+	}
+	return staleError(last, now)
+}
+
+// staleError is checkFreshness's decision as a pure function.
+func staleError(last, now time.Time) error {
+	if behind := weekdaysBetween(last, now); behind > maxWeekdaysBehind {
+		return fmt.Errorf("short data is stale: the newest date is %s, %d weekdays ago (at most %d is expected)",
+			last.Format("2006-01-02"), behind, maxWeekdaysBehind)
+	}
 	return nil
 }
 
@@ -644,7 +696,11 @@ func runShadow(ctx context.Context, cfg config, store *pgStore, client *http.Cli
 		sum.stockFilter = codeSet(cfg.stocks)
 	}
 	if _, err := syncShorts(ctx, cfg, store, client, now, &sum, nil); err != nil {
-		return sum, err
+		var noIndex *indexUnavailableError
+		if !errors.As(err, &noIndex) {
+			return sum, err
+		}
+		// A shadow run reports what it saw; no index is "no files" here.
 	}
 	if len(cfg.stocks) > 0 {
 		// The one extra read a validation run performs: the CURRENT rows for the
@@ -754,10 +810,12 @@ func syncShorts(ctx context.Context, cfg config, store *pgStore, client *http.Cl
 
 	index, err := fetchIndex(ctx, client)
 	if err != nil {
-		// The Python logged and carried on with an empty list; a run with no
-		// index simply reports 0 records rather than failing the job.
+		// The run still finishes its tail (health report, MV refresh,
+		// sync_status), but runSync fails the job afterwards: a run that could
+		// not read the index has not synced anything, and reporting it as a
+		// success hid ten days of missing data in Dec 2026.
 		log.Printf("❌ Failed to fetch ASIC file list: %v", err)
-		return 0, nil
+		return 0, &indexUnavailableError{err: err}
 	}
 	files := selectFiles(index, cutoff)
 	log.Printf("📊 Found %d shorts data files to process", len(files))
