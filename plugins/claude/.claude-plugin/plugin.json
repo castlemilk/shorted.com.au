@@ -1,0 +1,24 @@
+{
+  "name": "shorted",
+  "version": "0.1.0",
+  "description": "Explore ASX short positions, stock history and fundamentals, Australian housing and economic series, and politicians' interest registers with Shorted's read-only data.",
+  "displayName": "Shorted",
+  "author": {
+    "name": "Shorted",
+    "url": "https://shorted.com.au"
+  },
+  "homepage": "https://shorted.com.au/docs/mcp.md",
+  "repository": "https://github.com/castlemilk/shorted.com.au",
+  "license": "MIT",
+  "privacyPolicyUrl": "https://shorted.com.au/privacy",
+  "keywords": [
+    "asx",
+    "short-selling",
+    "australia",
+    "finance",
+    "housing",
+    "economics",
+    "mcp"
+  ],
+  "mcpServers": "./.mcp.json"
+}
