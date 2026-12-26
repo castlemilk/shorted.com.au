@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom";
 import { render, screen } from "@testing-library/react";
 import { Portfolio } from "../ideas/portfolio";
+import { PortfolioFigures } from "../ideas/portfolio-parts";
 
 const mockRead = jest.fn();
 const mockSession = { user: { id: "u1" } };
@@ -29,4 +30,14 @@ describe("the portfolio before there is anything in it", () => {
     expect(await screen.findByText("Your portfolio is empty")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+});
+
+test("totals with no price behind them are unknown, not $0", () => {
+  const nil = { totalValue: 0, totalCost: 0, totalGainLoss: 0, totalGainLossPercent: 0 };
+  const holdings = [{ symbol: "BHP", shares: 10, averagePrice: 40 }];
+  const data = { holdings, ...nil, topPerformer: null, worstPerformer: null };
+  render(<PortfolioFigures holdings={holdings} data={data} priced={0} loading={false} />);
+  expect(screen.getAllByText("–")).toHaveLength(2);
+  expect(screen.getAllByText("Market data unavailable")).toHaveLength(2);
+  expect(screen.queryByText("$0")).not.toBeInTheDocument();
 });
