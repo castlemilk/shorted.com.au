@@ -68,6 +68,7 @@ export function usePortfolioHoldings() {
   const { data: session, status } = useSession();
   const [holdings, setHoldings] = useState<PortfolioHolding[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     // Note: This route is protected by middleware, so if we reach here, user is authenticated
@@ -78,8 +79,11 @@ export function usePortfolioHoldings() {
       try {
         const portfolioData = await getPortfolioData();
         setHoldings(portfolioData?.holdings ?? []);
+        // Null is a read that failed, after its retries. An empty portfolio is an empty list.
+        setFailed(portfolioData === null);
       } catch (error) {
         console.error("Error fetching portfolio data:", error);
+        setFailed(true);
       } finally {
         setLoading(false);
       }
@@ -88,7 +92,7 @@ export function usePortfolioHoldings() {
     void fetchData();
   }, [session, status]);
 
-  return { holdings, waiting: status === "loading" || loading };
+  return { holdings, waiting: status === "loading" || loading, failed };
 }
 
 /**
