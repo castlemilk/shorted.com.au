@@ -1,24 +1,105 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  assertControlPlaneReachable,
-  assertControlPlaneUrl,
-  collectRuntimeEnv,
-  deployDeepHostWeb,
-  keysNotSent,
-  syncDeepHostEnvVars,
-} from "../deephost-deploy-web.mjs";
+import { DEEPHOST_CONSOLE, DEEPHOST_REPOSITORY, deephostToken, deployDeepHostWeb, pushImage } from "../deephost-deploy-web.mjs";
 
-test("submits DeployImage preserving App env/domains and polls until release & commit match", async () => {
-  const calls = [];
-  let verifyCount = 0;
+const DIGEST = `sha256:${"a1".repeat(32)}`;
+const JOB = {
+  ACTIONS_ID_TOKEN_REQUEST_URL: "https://ci.example/_apis/oidc/token?api-version=2.0",
+  ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request-token",
+};
+const json = (body, init) => new Response(JSON.stringify(body), init);
+
+test("the job's identity is exchanged for a token with one purpose", async () => {
+  const token = await deephostToken("registry:push", {
+    env: JOB,
+    fetchImpl: async (url, init) => {
+      if (url.startsWith("https://ci.example/")) {
+        assert.equal(url, `${JOB.ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${encodeURIComponent(DEEPHOST_CONSOLE)}`);
+        assert.equal(init.headers.Authorization, "Bearer request-token");
+        return json({ value: "signed-identity" });
+      }
+      assert.equal(url, `${DEEPHOST_CONSOLE}/oauth/publisher/token`);
+      assert.equal(init.headers.Authorization, undefined);
+      assert.deepEqual(Object.fromEntries(new URLSearchParams(init.body)), {
+        grant_type: "client_credentials",
+        scope: "registry:push",
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        client_assertion: "signed-identity",
+      });
+      return json({ access_token: "dhpub_x" });
+    },
+  });
+  assert.equal(token, "dhpub_x");
+});
+
+test("a job with no identity stops before it asks DeepHost anything", async () => {
+  await assert.rejects(deephostToken("registry:push", { env: {}, fetchImpl: () => assert.fail("no request") }), /id-token: write/);
+});
+
+test("a refusal says where to list the job, and leaks neither token", async () => {
+  for (const status of [401, 503]) {
+    await assert.rejects(
+      deephostToken("image:deploy", {
+        env: JOB,
+        fetchImpl: async (url) => (url.startsWith("https://ci.example/") ? json({ value: "signed-identity" }) : json({ error: "invalid_client" }, { status })),
+      }),
+      (err) => {
+        assert.match(err.message, /publishers\.json/);
+        assert.doesNotMatch(err.message, /signed-identity|request-token/);
+        return true;
+      },
+    );
+  }
+});
+
+test("a push that outlives its token starts again with a new one, and signs out", async () => {
+  const ran = [];
+  let tokens = 0;
+  const image = await pushImage(`${DEEPHOST_REPOSITORY}:abc123456`, {
+    getToken: async () => `dhpub_${(tokens += 1)}`,
+    runImpl: async (command, args, { input } = {}) => {
+      ran.push(`${args[0]}${input ? `:${input}` : ""}`);
+      assert.ok(!args.some((arg) => arg.includes("dhpub_")), "a token must not be an argument");
+      if (args[0] !== "push") return "";
+      if (tokens === 1) throw new Error("docker push failed (1)");
+      return `abc123456: digest: ${DIGEST} size: 3456\n`;
+    },
+  });
+  assert.equal(image, `${DEEPHOST_REPOSITORY}@${DIGEST}`);
+  assert.deepEqual(ran, ["login:dhpub_1", "push", "login:dhpub_2", "push", "logout"]);
+});
+
+test("a push that keeps failing gives up and signs out", async () => {
+  const ran = [];
+  await assert.rejects(
+    pushImage(`${DEEPHOST_REPOSITORY}:abc`, {
+      attempts: 2,
+      getToken: async () => "dhpub_x",
+      runImpl: async (_command, args) => {
+        ran.push(args[0]);
+        if (args[0] === "push") throw new Error("docker push failed (1)");
+        return "";
+      },
+    }),
+    /docker push failed/,
+  );
+  assert.deepEqual(ran, ["login", "push", "login", "push", "logout"]);
+});
+
+test("only this app's repository is pushed or deployed, and only a digest is deployed", async () => {
+  await assert.rejects(pushImage("registry.example/other:tag", { getToken: () => assert.fail("no token") }), /must be a tag/);
+  for (const image of [undefined, `${DEEPHOST_REPOSITORY}:abc`, `registry.example/other@${DIGEST}`]) {
+    await assert.rejects(deployDeepHostWeb({ image, getToken: () => assert.fail("no token") }), /must be a digest/);
+  }
+});
+
+test("deploys the digest, sends no settings, and waits for the release and commit", async () => {
+  let checks = 0;
   let clock = 0;
-
   const result = await deployDeepHostWeb({
-    controlPlaneUrl: "http://deephost-controlplane.deephost.svc.cluster.local:8080/",
-    apiToken: "dh_secret_token",
-    image: "registry.apps.deephost.benebsworth.com/gamma-systems-pty-ltd/shorted-web:abc123456",
+    image: `${DEEPHOST_REPOSITORY}@${DIGEST}`,
     expectedCommit: "abc1234567890def",
+    getToken: async () => "dhpub_deploy",
     pollIntervalMs: 100,
     timeoutMs: 5000,
     nowImpl: () => clock,
@@ -26,199 +107,46 @@ test("submits DeployImage preserving App env/domains and polls until release & c
       clock += ms;
     },
     fetchImpl: async (url, init) => {
-      calls.push({ url, init });
-      if (url.endsWith("/deephost.v1.ControlPlaneService/DeployImage")) {
-        assert.equal(init.headers.Authorization, "Bearer dh_secret_token");
-        const body = JSON.parse(init.body);
-        assert.deepEqual(body, {
-          tenant: "gamma-systems-pty-ltd",
-          name: "shorted-web",
-          image: "registry.apps.deephost.benebsworth.com/gamma-systems-pty-ltd/shorted-web:abc123456",
-          containerPort: 8080,
-          healthPath: "/api/version",
-          environment: "production",
+      if (url === `${DEEPHOST_CONSOLE}/api/deploy/image`) {
+        assert.equal(init.headers.Authorization, "Bearer dhpub_deploy");
+        // Anything more would change the app's domains or settings, or be refused.
+        assert.deepEqual(JSON.parse(init.body), {
+          image: `${DEEPHOST_REPOSITORY}@${DIGEST}`,
+          container_port: 8080,
+          health_path: "/api/version",
         });
-        assert.equal("domains" in body, false, "must omit domains to preserve App hostnames");
-        assert.equal("envSecrets" in body, false, "must omit envSecrets to preserve K8s secret refs");
-        return new Response(
-          JSON.stringify({
-            releaseId: "rel-image-new123",
-            image: "registry.apps.deephost.benebsworth.com/gamma-systems-pty-ltd/shorted-web@sha256:deadbeef",
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
+        return json({ release_id: "rel-new" }, { status: 202 });
       }
-      verifyCount += 1;
-      if (verifyCount === 1) {
-        return new Response(JSON.stringify({ gitCommit: "old9999" }), {
-          status: 200,
-          headers: { "content-type": "application/json", "x-dh-release": "rel-image-old" },
-        });
-      }
-      return new Response(JSON.stringify({ gitCommit: "abc1234" }), {
-        status: 200,
-        headers: { "content-type": "application/json", "x-dh-release": "rel-image-new123" },
-      });
+      checks += 1;
+      return checks === 1
+        ? json({ gitCommit: "old9999" }, { headers: { "x-dh-release": "rel-old" } })
+        : json({ gitCommit: "abc1234" }, { headers: { "x-dh-release": "rel-new" } });
     },
   });
-
-  assert.equal(result.releaseId, "rel-image-new123");
-  assert.equal(result.verified, true);
+  assert.equal(result.releaseId, "rel-new");
   assert.equal(result.liveCommit, "abc1234");
-  assert.equal(verifyCount, 2);
+  assert.equal(checks, 2);
 });
 
-test("fails fast without leaking token when DeployImage returns HTTP 401", async () => {
+test("a refused image, a missing release and a version that never arrives all fail", async () => {
+  const deploy = (response, extra = {}) =>
+    deployDeepHostWeb({ image: `${DEEPHOST_REPOSITORY}@${DIGEST}`, getToken: async () => "dhpub_secret", fetchImpl: response, ...extra });
   await assert.rejects(
-    () =>
-      deployDeepHostWeb({
-        controlPlaneUrl: "http://deephost-controlplane.deephost.svc.cluster.local:8080",
-        apiToken: "super_secret_token_xyz",
-        image: "registry.apps.deephost.benebsworth.com/gamma-systems-pty-ltd/shorted-web:abc123456",
-        fetchImpl: async () => new Response("unauthorized", { status: 401 }),
-      }),
-    (err) => {
-      assert.match(err.message, /401/);
-      assert.doesNotMatch(err.message, /super_secret_token_xyz/);
-      return true;
-    },
+    deploy(async () => json({ error: "configure this app" }, { status: 403 })),
+    (err) => /403.*configure this app/.test(err.message) && !err.message.includes("dhpub_secret"),
   );
-});
-
-test("collectRuntimeEnv picks only non-empty allowlisted keys", () => {
-  const picked = collectRuntimeEnv({
-    NEXTAUTH_SECRET: "auth-secret-1",
-    FLAGGR_API_KEY: "flg_live_123",
-    FLAGGR_SERVICE_ID: "service-1792895635757",
-    SHORTED_SSR_BYPASS_SECRET: "   ",
-    REVALIDATION_SECRET: "",
-    UNRELATED_KEY: "ignored",
-  });
-  assert.deepEqual(picked, {
-    NEXTAUTH_SECRET: "auth-secret-1",
-    FLAGGR_API_KEY: "flg_live_123",
-    FLAGGR_SERVICE_ID: "service-1792895635757",
-  });
-});
-
-test("syncs non-empty runtimeEnv via SetAppEnvVar before DeployImage", async () => {
-  const sequence = [];
-  const result = await deployDeepHostWeb({
-    controlPlaneUrl: "http://deephost-controlplane.deephost.svc.cluster.local:8080",
-    apiToken: "dh_secret_token",
-    image: "registry.apps.deephost.benebsworth.com/gamma-systems-pty-ltd/shorted-web:abc123456",
-    verifyUrl: "",
-    runtimeEnv: {
-      NEXTAUTH_SECRET: "nextauth-val",
-      FLAGGR_API_KEY: "flaggr-val",
-      FLAGGR_SERVICE_ID: "service-1792895635757",
-      EMPTY_IGNORED: "",
-    },
-    fetchImpl: async (url, init) => {
-      const rpc = url.split("/").pop();
-      const body = JSON.parse(init.body);
-      sequence.push({ rpc, body });
-      if (rpc === "SetAppEnvVar") {
-        assert.equal(init.headers.Authorization, "Bearer dh_secret_token");
-        assert.equal(body.tenant, "gamma-systems-pty-ltd");
-        assert.equal(body.app, "shorted-web");
-        assert.equal(body.environment, "production");
-        return new Response(JSON.stringify({ variable: { name: body.name } }), { status: 200 });
-      }
-      return new Response(JSON.stringify({ releaseId: "rel-image-synced" }), { status: 200 });
-    },
-  });
-
-  assert.deepEqual(
-    sequence.map((s) => (s.rpc === "SetAppEnvVar" ? `SetAppEnvVar:${s.body.name}` : s.rpc)),
-    [
-      "SetAppEnvVar:NEXTAUTH_SECRET",
-      "SetAppEnvVar:FLAGGR_API_KEY",
-      "SetAppEnvVar:FLAGGR_SERVICE_ID",
-      "DeployImage",
-    ],
-  );
-  assert.deepEqual(result.syncedEnvKeys, [
-    "NEXTAUTH_SECRET",
-    "FLAGGR_API_KEY",
-    "FLAGGR_SERVICE_ID",
-  ]);
-});
-
-test("syncDeepHostEnvVars fails fast without leaking secret value or token", async () => {
+  await assert.rejects(deploy(async () => new Response("<html>")), /named no release/);
+  let clock = 0;
   await assert.rejects(
-    () =>
-      syncDeepHostEnvVars({
-        controlPlaneUrl: "http://deephost-controlplane.deephost.svc.cluster.local:8080",
-        apiToken: "dh_tok_never_leak",
-        envVars: { FLAGGR_API_KEY: "flg_secret_never_leak" },
-        fetchImpl: async () => new Response("forbidden", { status: 403 }),
-      }),
-    (err) => {
-      assert.match(err.message, /FLAGGR_API_KEY/);
-      assert.match(err.message, /403/);
-      assert.doesNotMatch(err.message, /dh_tok_never_leak/);
-      assert.doesNotMatch(err.message, /flg_secret_never_leak/);
-      return true;
-    },
-  );
-});
-
-test("the control plane address must be https, or on a private network", () => {
-  for (const ok of [
-    "https://cp.example.com",
-    "http://deephost-controlplane.deephost.svc.cluster.local:8080",
-    "http://localhost:8080",
-    "http://10.42.0.1:8080",
-    "http://100.101.7.8:8080",
-    "http://omega.tail1234.ts.net:8080",
-  ]) {
-    assert.doesNotThrow(() => assertControlPlaneUrl(ok), ok);
-  }
-  for (const refused of ["http://cp.example.com", "http://cluster.local.example.com", "http://notlocalhost", "ftp://localhost", "cp"]) {
-    assert.throws(() => assertControlPlaneUrl(refused), /DEEPHOST_CP/, refused);
-  }
-});
-
-test("no secret is sent to a control plane address that is refused", async () => {
-  let calls = 0;
-  await assert.rejects(
-    deployDeepHostWeb({
-      controlPlaneUrl: "http://cp.example.com",
-      apiToken: "dh_secret_token",
-      image: "registry/shorted-web:abc",
-      runtimeEnv: { STRIPE_SECRET_KEY: "sk" },
-      fetchImpl: async () => {
-        calls += 1;
-        return new Response("{}");
+    deploy(async (url) => (url.endsWith("/api/deploy/image") ? json({ release_id: "rel-new" }) : json({ gitCommit: "old9999" })), {
+      expectedCommit: "abc1234567890def",
+      timeoutMs: 1000,
+      pollIntervalMs: 500,
+      nowImpl: () => clock,
+      sleepImpl: async (ms) => {
+        clock += ms;
       },
     }),
-    /https/,
+    /Timed out.*commit=old9999/,
   );
-  assert.equal(calls, 0);
-});
-
-test("the check before the build takes any answer, sends no credential, and says what to set", async () => {
-  await assertControlPlaneReachable("https://cp.example.com", {
-    fetchImpl: async (_url, init) => {
-      assert.equal(init.headers, undefined);
-      return new Response("no", { status: 401 });
-    },
-  });
-  await assert.rejects(
-    assertControlPlaneReachable("http://deephost-controlplane.deephost.svc.cluster.local:8080", {
-      fetchImpl: async () => {
-        throw new TypeError("fetch failed");
-      },
-    }),
-    /does not answer from this machine\. Set DEEPHOST_CP in Cuttlefish/,
-  );
-});
-
-test("a setting this job does not have is named, never sent empty", () => {
-  const sent = collectRuntimeEnv({ REDIS_URL: "", CHAT_SERVICE_INTERNAL_URL: "https://chat", NEXTAUTH_SECRET: "x" });
-  assert.deepEqual(sent, { CHAT_SERVICE_INTERNAL_URL: "https://chat", NEXTAUTH_SECRET: "x" });
-  const missing = keysNotSent(sent);
-  assert.ok(missing.includes("REDIS_URL"));
-  assert.ok(!missing.includes("CHAT_SERVICE_INTERNAL_URL"));
 });

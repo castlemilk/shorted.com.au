@@ -2111,40 +2111,33 @@ jobs:
       github.event.inputs.plan_only != 'true'
     environment: prod
     steps:
-      - name: Check DeepHost deploy credentials
-        id: creds
-        env:
-          DEEPHOST_API_TOKEN: ${{ secrets.DEEPHOST_API_TOKEN }}
-          DEEPHOST_REGISTRY_PASSWORD: ${{ secrets.DEEPHOST_REGISTRY_PASSWORD }}
+      # DeepHost knows this job by the identity Cuttlefish signs for it, so there is no
+      # credential to set. Cuttlefish vouches only for a push, or a re-run of one.
+      - name: See whether this run can release to DeepHost
+        id: identity
         run: |
-          if [ -z "${DEEPHOST_API_TOKEN}" ] || [ -z "${DEEPHOST_REGISTRY_PASSWORD}" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::DeepHost was not released: DEEPHOST_API_TOKEN and DEEPHOST_REGISTRY_PASSWORD are not both set in Cuttlefish (docs/operations/deephost-release.md)."
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
           else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::DeepHost was not released: it takes releases from a push to main, not from '$GITHUB_EVENT_NAME' (docs/operations/deephost-release.md)."
           fi
 
       - name: Checkout code
-        if: steps.creds.outputs.configured == 'true'
+        if: steps.identity.outputs.release == 'true'
         uses: actions/checkout@v5
 
       - name: Setup Node.js
-        if: steps.creds.outputs.configured == 'true'
+        if: steps.identity.outputs.release == 'true'
         uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Decide whether web inputs changed
         id: web-check
-        if: steps.creds.outputs.configured == 'true'
-        env:
-          RELEASE_EVENT: ${{ github.event_name }}
+        if: steps.identity.outputs.release == 'true'
         run: |
           set -euo pipefail
-          if [ "$RELEASE_EVENT" = "workflow_dispatch" ] || [ "$RELEASE_EVENT" = "release" ]; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           LIVE_SHA="$(curl -sf --max-time 10 https://gamma-systems-pty-ltd-shorted-web.apps.deephost.benebsworth.com/api/version | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(d.gitCommitFull || "");' 2>/dev/null || true)"
           if [ -z "$LIVE_SHA" ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
@@ -2157,18 +2150,14 @@ jobs:
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # Before the build, which takes minutes: the job runs on a Mac outside DeepHost's cluster.
-      - name: Check that DeepHost's control plane answers from here
-        if: steps.creds.outputs.configured == 'true' && steps.web-check.outputs.deploy == 'true'
-        env:
-          DEEPHOST_CP: ${{ secrets.DEEPHOST_CP || vars.DEEPHOST_CP || 'http://deephost-controlplane.deephost.svc.cluster.local:8080' }}
+      # Before the build, which takes minutes.
+      - name: Check that DeepHost accepts this job
+        if: steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true'
         run: node scripts/deephost-deploy-web.mjs check
 
-      - name: Build and push shorted-web linux/amd64 image to DeepHost registry
-        if: steps.creds.outputs.configured == 'true' && steps.web-check.outputs.deploy == 'true'
+      - name: Build shorted-web linux/amd64 image
+        if: steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true'
         env:
-          DEEPHOST_REGISTRY_USER: ${{ secrets.DEEPHOST_REGISTRY_USER || 'gamma-systems-pty-ltd' }}
-          DEEPHOST_REGISTRY_PASSWORD: ${{ secrets.DEEPHOST_REGISTRY_PASSWORD }}
           SHORTED_RELEASE_SHA: ${{ github.sha }}
           NEXT_PUBLIC_ALGOLIA_APP_ID: ${{ secrets.ALGOLIA_APP_ID }}
           NEXT_PUBLIC_ALGOLIA_SEARCH_KEY: ${{ secrets.ALGOLIA_SEARCH_KEY }}
@@ -2182,12 +2171,10 @@ jobs:
           set -euo pipefail
           SHORT_SHA="${GITHUB_SHA:0:9}"
           IMAGE_REPO="registry.apps.deephost.benebsworth.com/gamma-systems-pty-ltd/shorted-web"
-          printf '%s' "$DEEPHOST_REGISTRY_PASSWORD" | docker login registry.apps.deephost.benebsworth.com -u "$DEEPHOST_REGISTRY_USER" --password-stdin
           docker build \
             --platform linux/amd64 \
             -f web/Dockerfile \
             -t "${IMAGE_REPO}:${SHORT_SHA}" \
-            -t "${IMAGE_REPO}:latest" \
             --build-arg "SHORTED_RELEASE_SHA=${SHORTED_RELEASE_SHA}" \
             --build-arg "NEXT_PUBLIC_API_URL=https://api.shorted.com.au" \
             --build-arg "NEXT_PUBLIC_SITE_URL=https://shorted.com.au" \
@@ -2202,57 +2189,25 @@ jobs:
             --build-arg "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=${NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID}" \
             --build-arg "NEXT_PUBLIC_FIREBASE_APP_ID=${NEXT_PUBLIC_FIREBASE_APP_ID}" \
             .
-          docker push "${IMAGE_REPO}:${SHORT_SHA}"
-          docker push "${IMAGE_REPO}:latest"
+          echo "DEEPHOST_TAG=${IMAGE_REPO}:${SHORT_SHA}" >> "$GITHUB_ENV"
 
+      - name: Push the image to DeepHost's registry
+        id: push
+        if: steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true'
+        run: DEEPHOST_IMAGE="$DEEPHOST_TAG" node scripts/deephost-deploy-web.mjs push
+
+      # The site's settings stay on DeepHost. This job cannot read or change them.
       - name: Deploy release to DeepHost and verify /api/version
-        if: steps.creds.outputs.configured == 'true' && steps.web-check.outputs.deploy == 'true'
+        if: steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true'
         env:
-          DEEPHOST_CP: ${{ secrets.DEEPHOST_CP || vars.DEEPHOST_CP || 'http://deephost-controlplane.deephost.svc.cluster.local:8080' }}
-          DEEPHOST_API_TOKEN: ${{ secrets.DEEPHOST_API_TOKEN }}
+          DEEPHOST_IMAGE: ${{ steps.push.outputs.image }}
           SHORTED_RELEASE_SHA: ${{ github.sha }}
-          # Keep DeepHost runtime secrets in lockstep with deploy-vercel-prod via
-          # DeepHost's write-only SetAppEnvVar RPC before DeployImage runs.
-          NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
-          NEXTAUTH_URL: https://shorted.com.au
-          ADMIN_EMAILS: ben.ebsworth@gmail.com
-          FLAGGR_API_KEY: ${{ secrets.FLAGGR_API_KEY }}
-          FLAGGR_SERVICE_ID: ${{ secrets.FLAGGR_SERVICE_ID }}
-          SHORTED_SSR_BYPASS_SECRET: ${{ secrets.CLOUDFLARE_SSR_BYPASS_SECRET }}
-          AUTH_GOOGLE_ID: ${{ secrets.AUTH_GOOGLE_ID }}
-          AUTH_GOOGLE_SECRET: ${{ secrets.AUTH_GOOGLE_SECRET }}
-          AUTH_FIREBASE_PROJECT_ID: ${{ secrets.AUTH_FIREBASE_PROJECT_ID_PROD }}
-          AUTH_FIREBASE_CLIENT_EMAIL: ${{ secrets.AUTH_FIREBASE_CLIENT_EMAIL_PROD }}
-          INTERNAL_SERVICE_SECRET: ${{ secrets.INTERNAL_SERVICE_SECRET }}
-          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
-          STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
-          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
-          STRIPE_PRO_PRICE_ID: ${{ secrets.STRIPE_PRO_PRICE_ID }}
-          STRIPE_API_ACCESS_PRICE_ID: ${{ secrets.STRIPE_API_ACCESS_PRICE_ID }}
-          STRIPE_PREMIUM_ANNUAL_PRICE_ID: ${{ secrets.STRIPE_PREMIUM_ANNUAL_PRICE_ID }}
-          STRIPE_API_ACCESS_ANNUAL_PRICE_ID: ${{ secrets.STRIPE_API_ACCESS_ANNUAL_PRICE_ID }}
-          REVALIDATION_SECRET: ${{ secrets.REVALIDATION_SECRET }}
-          # Not in Cuttlefish on 2026-12-26. One that is empty is not sent, and the log names it.
-          CHAT_SERVICE_INTERNAL_URL: ${{ secrets.CHAT_SERVICE_INTERNAL_URL }}
-          REDIS_URL: ${{ secrets.REDIS_URL }}
-          EMAIL_IMG_SECRET: ${{ secrets.EMAIL_IMG_SECRET }}
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          RESEND_FROM: ${{ secrets.RESEND_FROM }}
-          RESEND_TO: ${{ secrets.RESEND_TO }}
-          SHORTS_SERVICE_ENDPOINT: https://api.shorted.com.au
-          MARKET_DATA_API_URL: https://api.shorted.com.au
-          NEXT_PUBLIC_SHORTS_SERVICE_ENDPOINT: https://api.shorted.com.au
-          NEXT_PUBLIC_SHORTS_API_URL: https://api.shorted.com.au
-          NEXT_PUBLIC_MARKET_DATA_API_URL: https://api.shorted.com.au
-        run: |
-          set -euo pipefail
-          export DEEPHOST_IMAGE="registry.apps.deephost.benebsworth.com/gamma-systems-pty-ltd/shorted-web:${GITHUB_SHA:0:9}"
-          node scripts/deephost-deploy-web.mjs
+        run: node scripts/deephost-deploy-web.mjs deploy
 
       # After the deploy, because DeepHost has no step between a new version and the people the
       # flag sends to it. A failure turns the job red; it does not take the version back.
       - name: Check DeepHost's pages, styling and flags, there and through shorted.com.au
-        if: steps.creds.outputs.configured == 'true' && steps.web-check.outputs.deploy == 'true'
+        if: steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true'
         env:
           CHECK_FLAGGR: "true"
           CANARY_EDGE_ORIGIN: https://shorted.com.au
