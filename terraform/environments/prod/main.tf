@@ -378,7 +378,6 @@ locals {
     "shorts-data-sync",
     "shorts-data-sync-poll",
     "shorts-data-sync-poll-late",
-    "asx-discovery",
     "influence-collector-monthly",
   ]
 }
