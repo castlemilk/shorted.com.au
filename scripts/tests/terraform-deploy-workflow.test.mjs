@@ -1020,3 +1020,34 @@ test("deploy-deephost-prod asks DeepHost before it builds, and checks the site a
   assert.equal(check.CANARY_EDGE_ORIGIN, "https://shorted.com.au");
   assert.equal(check.EXPECT_ANONYMOUS_ORIGIN, "", "moving more visitors to DeepHost must not turn a release red");
 });
+
+test("deploy-deephost-prod builds again only when the rig was slow to list the finished image", () => {
+  const { run } = step("deploy-deephost-prod", "Build shorted-web linux/amd64 image");
+  const buildWith = (failures, message) => {
+    const directory = mkdtempSync(join(tmpdir(), "shorted-deephost-build-"));
+    try {
+      const count = join(directory, "count");
+      const githubEnv = join(directory, "env");
+      writeFileSync(count, "");
+      writeFileSync(githubEnv, "");
+      const docker = `docker() { echo x >> "$COUNT"; [ "$(wc -l < "$COUNT")" -gt "$FAILURES" ] && return 0; echo "$MESSAGE" >&2; return 1; }`;
+      const result = spawnSync("bash", ["--norc", "-e", "-c", `${docker}\n${run}`], {
+        encoding: "utf8",
+        env: {
+          PATH: process.env.PATH, TMPDIR: directory, COUNT: count, FAILURES: String(failures), MESSAGE: message,
+          BUILD_RETRY_SECONDS: "0", GITHUB_SHA: "a".repeat(40), GITHUB_ENV: githubEnv, SHORTED_RELEASE_SHA: "a".repeat(40),
+          ...Object.fromEntries(Object.keys(step("deploy-deephost-prod", "Build shorted-web linux/amd64 image").env)
+            .filter((name) => name !== "SHORTED_RELEASE_SHA").map((name) => [name, "test"])),
+        },
+      });
+      return { status: result.status, builds: readFileSync(count, "utf8").split("\n").length - 1, tagged: readFileSync(githubEnv, "utf8").includes("DEEPHOST_TAG=") };
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  };
+  const slow = "ERROR: failed to build: failed to solve: Unavailable: published image is not yet visible in the runtime image index";
+  assert.deepEqual(buildWith(0, slow), { status: 0, builds: 1, tagged: true });
+  assert.deepEqual(buildWith(1, slow), { status: 0, builds: 2, tagged: true });
+  assert.deepEqual(buildWith(9, slow), { status: 1, builds: 3, tagged: false });
+  assert.deepEqual(buildWith(9, "ERROR: npx next build failed"), { status: 1, builds: 1, tagged: false });
+});
