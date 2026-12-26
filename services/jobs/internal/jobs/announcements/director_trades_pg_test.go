@@ -58,4 +58,13 @@ func TestStoreDirectorTradesAgainstPostgres(t *testing.T) {
 	if stored, err := storeDirectorTrades(ctx, pool, again[:3], true); err != nil || stored != 0 {
 		t.Fatalf("steady state: stored=%d err=%v, want 0", stored, err)
 	}
+
+	// The 3Y extractor rewrites a notice's row from its PDF. The next crawl
+	// still hands over the headline's version, and must not store it again.
+	if _, err := pool.Exec(ctx, `UPDATE director_trades SET director_name = 'Jane Smith', trade_date = '2024-12-30', shares_traded = 500 WHERE announcement_url = 'https://asx/1.pdf'`); err != nil {
+		t.Fatal(err)
+	}
+	if stored, err := storeDirectorTrades(ctx, pool, again[:3], true); err != nil || stored != 0 {
+		t.Fatalf("after extraction: stored=%d err=%v, want 0", stored, err)
+	}
 }
