@@ -39,8 +39,10 @@ const CARDS = [
   ["housing", "cards.html", housing], ["strategy", "cards.html", strategy], ["strategy-none", "cards.html", { ...strategy, picks: strategy.picks.slice(0, 3).map((p) => ({ ...p, status: "setup" })) }],
   ["error-yours", "cards.html", wrong("no ASX stock found with code ZZZ — check the ticker")], ["error-ours", "cards.html", wrong("could not look up BHP: dial tcp 10.0.0.3:5432: refused")],
   ["cancelled", "cards.html", "cancelled"], ["reading", "cards.html", null],
-  ["market", "overview.html", market], ["market-all", "overview.html", market, press(/^Show all/)], ["market-stock", "overview.html", market, async (f) => { await f.locator("#rows tr").first().locator("button, a, td").first().click(); }],
-  ["market-full", "overview.html", market, async (f) => { await f.getByRole("button", { name: /full/i }).first().click(); }], ["jobs", "overview.html", jobs, null, "admin"],
+  ["market", "overview.html", market], ["market-all", "overview.html", market, press(/^Show all/)], ["market-stock", "overview.html", market, async (f) => { await f.locator("#rows .name").first().click(); }],
+  ["market-full", "overview.html", market, async (f) => { await f.getByRole("button", { name: "Expand" }).first().click(); }], ["jobs", "overview.html", jobs, null, "admin"],
+  // A host that says nothing of its own theme to the browser.
+  ["plain-host-strategy", "cards.html", strategy], ["plain-host-market", "overview.html", market],
 ];
 const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:">`;
 const browser = await chromium.launch(), notes = [];
@@ -48,9 +50,9 @@ for (const theme of ["light", "dark"]) for (const [size, width, column] of [["de
   const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, colorScheme: theme === "light" ? "dark" : "light" }); // the reader's machine disagrees with Claude on purpose
   await context.route((u) => /^https?:/.test(u.protocol), (r) => r.abort());
   for (const [name, file, result, act, mode] of CARDS) {
-    const page = await context.newPage(), errors = [];
+    const page = await context.newPage(), errors = [], plain = name.startsWith("plain");
     page.on("pageerror", (e) => errors.push(e.message.slice(0, 200))); page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 200)));
-    await page.setContent(`<style>body{margin:0;background:${theme === "dark" ? "#262624" : "#faf9f5"};color:${theme === "dark" ? "#eee" : "#222"};font:16px/1.5 system-ui}main{width:${column}px;margin:24px auto}iframe{width:100%;height:120px;border:0;display:block;margin:14px 0;color-scheme:normal}</style><main><p>Here is what Shorted has on that.</p><div id=at></div><p>Tell me if you want the detail behind it.</p></main>`);
+    await page.setContent(`<style>:root{color-scheme:${plain ? "normal" : theme}}body{margin:0;background:${theme === "dark" ? "#262624" : "#faf9f5"};color:${theme === "dark" ? "#eee" : "#222"};font:16px/1.5 system-ui}main{width:${column}px;margin:24px auto}iframe{width:100%;height:120px;border:0;display:block;margin:14px 0}</style><main><p>Here is what Shorted has on that.</p><div id=at></div><p>Tell me if you want the detail behind it.</p></main>`);
     await page.evaluate(({ html, theme, column, result, wtc, stock }) => {
       window.calls = []; const f = document.createElement("iframe"); f.sandbox = "allow-scripts";
       addEventListener("message", (e) => {

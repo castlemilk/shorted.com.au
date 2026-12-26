@@ -1,7 +1,8 @@
 // Stands in for firebase-admin-db.ts on this branch only: made-up documents, held in memory.
 import type { Firestore } from "firebase-admin/firestore";
 type Doc = Record<string, unknown>;
-const ago = (hours: number) => new Date(Date.now() - hours * 36e5);
+// As Firestore hands a time back: with its toDate().
+const ago = (hours: number) => { const at = new Date(Date.now() - hours * 36e5); return Object.assign(at, { toDate: () => new Date(at) }); };
 const hold = (symbol: string, shares: number, averagePrice: number) => ({ symbol, shares, averagePrice });
 const thread = (id: string, type: string, title: string, body: string, hours: number, n: number): [string, Doc] => [
   `stock_communities/BHP/threads/${id}`,

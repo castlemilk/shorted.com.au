@@ -13,7 +13,7 @@ const { encode } = await import(join(here, "../../web/node_modules/next-auth/jwt
 const OUT = process.argv[2], SITE = "http://localhost:3020";
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
 const rows = [], notes = []; let mode = "";
-const file = (path) => (path === "/" ? "home" : path.slice(1).replace(/[^\w-]+/g, "_"));
+const file = (path) => (path === "/" ? "home" : path.slice(1).replace(/[^\w-]+/g, "_").slice(0, 60));
 
 async function open(browser, { size, theme, session, video }) {
   const context = await browser.newContext({
@@ -133,8 +133,8 @@ const map = (selector) => async (p) => {
 };
 const openChat = async (p) => { const at = p.getByText("BHP short interest and what directors did").first(); if (!(await at.isVisible().catch(() => false))) await p.getByRole("button", { name: /history|conversations|chats/i }).first().click(); await at.click(); await p.getByText("The cash rate and inflation").waitFor({ timeout: 15000 }); await pause(1500); };
 const acts = [
-  ["council-index-map", "/housing/vic/council", map("#council-map")], ["council-index-map-full", "/housing/vic/council", map("#council-map"), true],
-  ["council-map", "/housing/vic/council/wyndham", map("#council-area")], ["council-map-full", "/housing/vic/council/wyndham", map("#council-area"), true],
+  ["council-index-map", "/housing/vic/council", map("[data-testid=council-index-map-frame]")], ["council-index-map-full", "/housing/vic/council", map("[data-testid=council-index-map-frame]"), true],
+  ["council-map", "/housing/vic/council/wyndham", map(".sh-pl-map")], ["council-map-full", "/housing/vic/council/wyndham", map(".sh-pl-map"), true],
   ["portfolio-add", "/portfolio", async (p) => { await p.getByRole("button", { name: "Add stock" }).first().click(); await pause(900); }],
   ["chat-old", "/chat", openChat],
   ["chat-old-top", "/chat", async (p) => { await openChat(p); await p.getByText("How heavily is BHP shorted").last().scrollIntoViewIfNeeded(); await pause(800); }],
@@ -144,14 +144,15 @@ const acts = [
   ["chat-typing", "/chat", async (p) => { await p.getByLabel("Message Shorted AI").fill("Which lithium stocks are most shorted, and how has that moved since June? Please leave out anything under one per cent, and tell me which reported dates you used."); await pause(300); }],
   ["connect-write", ask(READS + " alerts:write"), async () => {}, true],
   ["connect-cancel", ask(READS), async (p) => { await p.route("https://claude.ai/**", (r) => r.abort()); await p.getByRole("button", { name: /cancel|deny|not now/i }).first().click(); await pause(1500); }],
-  ["discord-change", "/discord/settings", async (p) => { const b = p.getByRole("button", { name: /save/i }).first(); const r = p.getByRole("radio").nth(2); if (await r.count()) await r.click(); await pause(300); if (await b.isEnabled()) await b.click(); await pause(1500); return b.textContent(); }, true],
+  ["discord-change", "/discord/settings", async (p) => { const b = p.getByRole("button", { name: /save/i }).first(); await p.getByText("Combined", { exact: true }).first().click(); await pause(300); await b.click({ timeout: 5000 }); await pause(1500); return b.textContent(); }, true],
   ["developer-key", "/developer", async (p) => { await p.getByRole("button", { name: /generate|create/i }).first().click(); await pause(1500); }, true],
 ];
+const small = [["council-index-map-key", "/housing/vic/council", async (p) => { await p.locator("[data-testid=council-index-map-frame]").scrollIntoViewIfNeeded(); await pause(3500); await p.evaluate(() => scrollBy(0, 260)); await pause(500); }], ["discord-bar", "/discord/settings", async () => pause(800)]];
 const unpaid = [["pricing", "/pricing", async () => {}, true], ["pricing-canceled", "/pricing?canceled=true", async () => {}], ["chat-locked", "/chat", async (p) => { await pause(1500); const i = p.getByLabel("Message Shorted AI"); if (await i.count()) { await i.fill("How heavily is BHP shorted?"); await p.keyboard.press("Enter"); await pause(2500); } }], ["portfolio-empty", "/portfolio", async () => pause(1500), true], ["bought-waiting", "/subscribe/success?tier=premium", async () => pause(800), true]];
 const c = await chromium.launch();
 for (const theme of ["light", "dark"]) for (const size of ["desktop", "phone"]) {
   await pictures(c, { name: `member-${size}-${theme}`, size, theme, pages: MEMBER, session });
-  await steps(c, { name: `${size}-${theme}`, size, theme, session }, acts);
+  await steps(c, { name: `${size}-${theme}`, size, theme, session }, size === "phone" ? [...acts.filter(([n]) => !n.startsWith("chat-old")), ...small] : acts);
   await steps(c, { name: `free-${size}-${theme}`, size, theme, session: free }, unpaid);
 }
 await c.close();
