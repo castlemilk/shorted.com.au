@@ -232,3 +232,23 @@ test("the bypass secret goes to the public address and nowhere else", async () =
   // Cloudflare's rule needs the name beside the secret: without it, every page answers 403.
   for (const call of seen) assert.equal(!!call.agent?.includes("Shorted-E2E"), call.origin === "https://edge.test", call.pathname);
 });
+
+test("through the public address too, a page empty once is no fault and one that stays empty is", async () => {
+  const site = twoBuilds();
+  const emptyFor = async (visits) => {
+    let left = visits;
+    return smoke({}, {
+      ...asBen,
+      fetchImpl: async (url, init) => {
+        if (url !== "https://edge.test/ownership" || (left -= 1) < 0) return site(url, init);
+        return new Response('<html><span hidden data-isr-shell="empty"></span></html>', {
+          headers: { "x-shorted-web-origin": "deephost" },
+        });
+      },
+    });
+  };
+  assert.deepEqual((await emptyFor(1)).failures, []);
+  assert.deepEqual((await emptyFor(Infinity)).failures, [
+    "Canary signed GET https://edge.test/ownership rendered an empty ISR shell",
+  ]);
+});

@@ -136,8 +136,8 @@ export async function runDeepHostSmoke({
       continue;
     }
     let html = await res.text();
-    // The build cannot reach the data, so the first visit to a page can get its empty copy. That
-    // visit also starts the real one, which is the page a visitor must get soon after.
+    // A page can be empty for a moment, when a read of its data fails. A visit starts a new one,
+    // which is the page a visitor must get soon after.
     for (let attempt = 1; attempt < shellAttempts && EMPTY_SHELL_RE.test(html); attempt += 1) {
       await sleepImpl(3000);
       html = await (await fetchImpl(`${dh}${route}`, { redirect: "manual" })).text();
@@ -230,12 +230,19 @@ export async function runDeepHostSmoke({
 
     const canaryAssets = new Set();
     for (const canaryPath of ["/api/version", "/", "/ownership"]) {
-      const cRes = await fetchImpl(`${edge}${canaryPath}`, {
+      const visit = () => fetchImpl(`${edge}${canaryPath}`, {
         redirect: "manual",
         headers: { ...edgeHeaders, Cookie: `shorted_flaggr_target=${signedCanaryCookie}` },
       });
+      let cRes = await visit();
+      let cBody = await cRes.text();
+      // DeepHost runs more than one copy of the site, and this may be the first visit to another.
+      for (let attempt = 1; attempt < shellAttempts && EMPTY_SHELL_RE.test(cBody); attempt += 1) {
+        await sleepImpl(3000);
+        cRes = await visit();
+        cBody = await cRes.text();
+      }
       const cOrigin = cRes.headers.get("x-shorted-web-origin") || "";
-      const cBody = await cRes.text();
       if (canaryPath === "/api/version" && cRes.status === 200 && cOrigin === "vercel") {
         // Plain "vercel" is the flag's own answer; a DeepHost that failed says "vercel-fallback".
         canaryOk = null;
