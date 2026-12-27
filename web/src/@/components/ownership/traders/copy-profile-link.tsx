@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import { Check, Share2 } from "lucide-react";
+import { useCopied } from "~/@/hooks/use-copied";
 
 interface CopyProfileLinkProps {
   path: string;
@@ -9,7 +9,7 @@ interface CopyProfileLinkProps {
 }
 
 export function CopyProfileLink({ path, name }: CopyProfileLinkProps) {
-  const [copied, setCopied] = useState(false);
+  const { copy, copied, failed } = useCopied();
 
   const handleCopy = async () => {
     const origin =
@@ -17,13 +17,7 @@ export function CopyProfileLink({ path, name }: CopyProfileLinkProps) {
         ? window.location.origin
         : "https://shorted.com.au";
     const url = `${origin}${path}?utm_source=investor_profile&utm_medium=share`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Ignore restricted clipboard contexts
-    }
+    await copy(url);
   };
 
   return (
@@ -41,7 +35,7 @@ export function CopyProfileLink({ path, name }: CopyProfileLinkProps) {
       ) : (
         <>
           <Share2 className="size-3.5" aria-hidden="true" />
-          Share
+          {failed ? "Copy failed" : "Share"}
         </>
       )}
     </button>

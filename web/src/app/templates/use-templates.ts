@@ -10,6 +10,7 @@ import {
   type ImportedDashboardPayload,
 } from "~/@/lib/dashboard-portability";
 import { normalizeDashboardVariables } from "~/@/lib/dashboard-variables";
+import { useCopied } from "~/@/hooks/use-copied";
 
 /** Counts a clone of a published desk. A failure is not the visitor's concern. */
 export function countClone(deskId: string) {
@@ -42,7 +43,7 @@ export function useTemplates(templates: readonly DashboardTemplate[]) {
     useState<ImportedDashboardPayload | null>(null);
   const [sharedToken, setSharedToken] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
-  const [copiedShareLink, setCopiedShareLink] = useState(false);
+  const share = useCopied();
   const [communityDesks, setCommunityDesks] = useState<
     PublishedCommunityDashboard[]
   >([]);
@@ -178,11 +179,7 @@ export function useTemplates(templates: readonly DashboardTemplate[]) {
     });
     if (!token) return;
     const url = `${window.location.origin}/templates?share=${encodeURIComponent(token)}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopiedShareLink(true);
-      window.setTimeout(() => setCopiedShareLink(false), 2000);
-    } catch {
+    if (!(await share.copy(url))) {
       window.history.replaceState({}, "", `/templates?share=${encodeURIComponent(token)}`);
     }
   };
@@ -194,7 +191,8 @@ export function useTemplates(templates: readonly DashboardTemplate[]) {
     sharedDashboard,
     categoryFilter,
     setCategoryFilter,
-    copiedShareLink,
+    copiedShareLink: share.copied !== null,
+    shareLabel: share.copied ? "Link copied" : share.failed ? "Copy the address bar" : "Share desk",
     communityDesks,
     upvotedIds,
     handleUpvoteCommunityDesk,

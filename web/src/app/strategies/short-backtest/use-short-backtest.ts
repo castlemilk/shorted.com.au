@@ -11,10 +11,14 @@ import {
   type ShortRuleKind,
   type ShortSeriesPoint,
 } from "~/@/lib/shorts/short-backtest-engine";
+import { useCopied } from "~/@/hooks/use-copied";
 import { useFeatureGate } from "~/@/hooks/use-feature-gate";
 
 export const QUICK_TICKERS = ["PLS", "BOE", "MIN", "ZIP", "BHP", "WES", "FMG", "LYC"] as const;
 const CODE_RE = /^[A-Z0-9]{1,6}$/;
+/** Trading days to wait after a sale before the rule may buy again. */
+export const WAIT_OPTIONS = [15, 30, 60] as const;
+const WAIT = 30;
 
 export const RULE_OPTIONS: ReadonlyArray<{
   id: ShortRuleKind;
@@ -74,7 +78,7 @@ export function downsampleCurve(
 
 /**
  * The backtester's settings, series and result, with its usage limits. Both looks draw from
- * this. `?code=`, `?rule=`, `?threshold=`, `?hold=`, `?lag=` and `?bps=` set its start.
+ * this. `?code=`, `?rule=`, `?threshold=`, `?hold=`, `?wait=`, `?lag=` and `?bps=` set its start.
  */
 export function useShortBacktest() {
   const searchParams = useSearchParams();
@@ -106,25 +110,24 @@ export function useShortBacktest() {
   const [tickerInput, setTickerInput] = useState(initialCode);
   const [activeCode, setActiveCode] = useState(initialCode);
   const [rule, setRule] = useState<ShortRuleKind>(initialRule);
-  const [threshold, setThreshold] = useState(() =>
-    parseNumParam(
-      "threshold",
-      RULE_OPTIONS.find((r) => r.id === initialRule)?.defaultThreshold ?? 8.0,
-      0.5,
-      30,
-    ),
-  );
+  const [threshold, setThreshold] = useState(() => {
+    // Each rule has its own range, and the slider and the words show no other level.
+    const of = RULE_OPTIONS.find((r) => r.id === initialRule) ?? RULE_OPTIONS[0]!;
+    return parseNumParam("threshold", of.defaultThreshold, of.min, of.max);
+  });
   const [holdSessions, setHoldSessions] = useState(() =>
     parseNumParam("hold", 60, 15, 120),
   );
-  const [cooldownSessions, setCooldownSessions] = useState(30);
+  const [cooldownSessions, setCooldownSessions] = useState<number>(
+    () => WAIT_OPTIONS.find((days) => String(days) === searchParams?.get("wait")) ?? WAIT,
+  );
   const [lagSessions, setLagSessions] = useState(() =>
     parseNumParam("lag", 4, 0, 10),
   );
   const [roundTripBps, setRoundTripBps] = useState(() =>
     parseNumParam("bps", 20, 0, 200),
   );
-  const [shareCopied, setShareCopied] = useState(false);
+  const share = useCopied();
 
   const [shorts, setShorts] = useState<ShortSeriesPoint[]>([]);
   const [prices, setPrices] = useState<PriceSeriesPoint[]>([]);
@@ -239,18 +242,15 @@ export function useShortBacktest() {
       rule,
       threshold: threshold.toFixed(1),
       hold: String(holdSessions),
+      wait: String(cooldownSessions),
       lag: String(lagSessions),
       bps: String(roundTripBps),
       utm_source: "backtest_share",
       utm_medium: "share",
     });
     const shareUrl = `${window.location.origin}/strategies/short-backtest?${params.toString()}`;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setShareCopied(true);
-      window.setTimeout(() => setShareCopied(false), 2000);
-    } catch {
-      // Fallback: update address bar so user can copy directly
+    if (!(await share.copy(shareUrl))) {
+      // The address bar then holds the link, to be copied from there.
       window.history.replaceState(null, "", `/strategies/short-backtest?${params.toString()}`);
     }
   };
@@ -278,7 +278,9 @@ export function useShortBacktest() {
     error,
     result,
     exportCsv,
-    shareCopied,
+    shareLabel: (rest: string) =>
+      share.copied ? "Link copied" : share.failed ? "Copy the address bar" : rest,
+    shareCopied: share.copied !== null,
     copyShareLink,
     tickerGate,
     exportGate,

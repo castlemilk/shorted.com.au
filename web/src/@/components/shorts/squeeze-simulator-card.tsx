@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Check, ExternalLink, Flame, RotateCcw, Share2 } from "lucide-react";
+import { useCopied } from "~/@/hooks/use-copied";
 import {
   Card,
   CardContent,
@@ -68,7 +69,7 @@ export function ShortSqueezeSimulatorCard({
   const [participationRatePct, setParticipationRatePct] = useState(20);
   const [volumeMultiplier, setVolumeMultiplier] = useState(1.0);
   const [forcedCoverPct, setForcedCoverPct] = useState(50);
-  const [copiedScenario, setCopiedScenario] = useState(false);
+  const { copy, copied: copiedScenario, failed: copyFailed } = useCopied();
   const [customAdv, setCustomAdv] = useState<number>(
     averageDailyVolume20d > 0 ? Math.round(averageDailyVolume20d) : 500_000,
   );
@@ -76,13 +77,7 @@ export function ShortSqueezeSimulatorCard({
   const handleShareScenario = async () => {
     if (typeof window === "undefined") return;
     const url = `${window.location.origin}/calculators?tab=squeeze&code=${encodeURIComponent(stockCode)}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopiedScenario(true);
-      window.setTimeout(() => setCopiedScenario(false), 2000);
-    } catch {
-      // Clipboard may be unavailable in restricted contexts
-    }
+    await copy(url);
   };
 
   const effectiveAdv = averageDailyVolume20d > 0 ? averageDailyVolume20d : customAdv;
@@ -156,7 +151,7 @@ export function ShortSqueezeSimulatorCard({
               ) : (
                 <Share2 className="h-3.5 w-3.5" aria-hidden />
               )}
-              {copiedScenario ? "Copied" : "Share"}
+              {copiedScenario ? "Copied" : copyFailed ? "Copy failed" : "Share"}
             </button>
             {!hideCalculatorLink && (
               <Button asChild variant="outline" size="sm" className="h-8 text-xs">

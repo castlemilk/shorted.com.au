@@ -9,6 +9,7 @@ import {
   type EmbedTarget,
 } from "~/@/lib/embed/snippet";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
+import { useCopied } from "~/@/hooks/use-copied";
 import type { ChartPeriod, ChartViewId } from "~/@/components/charts/chart-views";
 
 type WidgetKind = "chart" | "top-shorts" | "basket" | "treemap" | "pulse";
@@ -39,7 +40,7 @@ export function PressEmbedBuilder() {
   const [tickerInput, setTickerInput] = useState("LYC");
   const [view, setView] = useState<ChartViewId>("combined");
   const [period, setPeriod] = useState<ChartPeriod>("1y");
-  const [copiedKey, setCopiedKey] = useState<"html" | "image" | "share" | null>(null);
+  const { copy, copied: copiedKey, failed } = useCopied<"html" | "image" | "share">();
 
   const ticker = useMemo(() => sanitizeTicker(tickerInput), [tickerInput]);
 
@@ -67,16 +68,6 @@ export function PressEmbedBuilder() {
     () => (kind === "chart" ? chartShareUrl(ticker, view, period) : snippet.deepLink),
     [kind, ticker, view, period, snippet.deepLink],
   );
-
-  async function copy(key: "html" | "image" | "share", value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey(null), 2000);
-    } catch {
-      // Ignore restricted clipboard environments
-    }
-  }
 
   return (
     <div className="mt-4 rounded-lg border border-border/60 bg-card p-4 space-y-4">
@@ -176,7 +167,7 @@ export function PressEmbedBuilder() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => void copy("html", snippet.html)}
+              onClick={() => void copy(snippet.html, "html")}
               className="inline-flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-medium text-foreground hover:bg-primary/20 transition-colors"
             >
               {copiedKey === "html" ? (
@@ -184,12 +175,12 @@ export function PressEmbedBuilder() {
               ) : (
                 <Code2 className="h-3.5 w-3.5" aria-hidden />
               )}
-              {copiedKey === "html" ? "Copied HTML" : "Copy embed HTML"}
+              {copiedKey === "html" ? "Copied HTML" : failed === "html" ? "Copy failed" : "Copy embed HTML"}
             </button>
             {pngUrl && (
               <button
                 type="button"
-                onClick={() => void copy("image", pngUrl)}
+                onClick={() => void copy(pngUrl, "image")}
                 className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent transition-colors"
               >
                 {copiedKey === "image" ? (
@@ -197,7 +188,7 @@ export function PressEmbedBuilder() {
                 ) : (
                   <ImageIcon className="h-3.5 w-3.5" aria-hidden />
                 )}
-                {copiedKey === "image" ? "Copied PNG URL" : "Copy 1200×630 PNG URL"}
+                {copiedKey === "image" ? "Copied PNG URL" : failed === "image" ? "Copy failed" : "Copy 1200×630 PNG URL"}
               </button>
             )}
             <a
@@ -219,7 +210,7 @@ export function PressEmbedBuilder() {
             <span className="truncate font-mono text-muted-foreground">{pngUrl}</span>
             <button
               type="button"
-              onClick={() => void copy("share", shareUrl)}
+              onClick={() => void copy(shareUrl, "share")}
               className="inline-flex shrink-0 items-center gap-1 text-xs underline underline-offset-4 hover:text-foreground"
             >
               {copiedKey === "share" ? (
@@ -227,7 +218,7 @@ export function PressEmbedBuilder() {
               ) : (
                 <Copy className="h-3 w-3" aria-hidden />
               )}
-              {copiedKey === "share" ? "Copied share link" : "Copy share link"}
+              {copiedKey === "share" ? "Copied share link" : failed === "share" ? "Copy failed" : "Copy share link"}
             </button>
           </div>
         )}
