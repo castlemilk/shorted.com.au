@@ -1,8 +1,9 @@
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
 
 /** scripts/local/ports.mjs has the same addresses. */
-export const SITE = "http://localhost:3130";
-const GATEWAY = "http://localhost:9130";
+const shift = Number(process.env.SHORTED_LOCAL_SHIFT ?? 0);
+export const SITE = `http://localhost:${3130 + shift}`;
+const GATEWAY = `http://localhost:${9130 + shift}`;
 
 export { expect };
 
@@ -60,7 +61,7 @@ export const test = base.extend<{ as: "member" | "free" | "visitor"; faults: Fau
         // The API says "there is none" with a 404 too: a company with no tax record, for one.
         const none = response.status() === 404 && /^\/shorts\.v1alpha1\./.test(pathname) && response.headers()["content-type"]?.startsWith("application/json");
         if (hostname === "localhost" && response.status() >= 400 && !none) {
-          list.push(`${response.status()} ${port === "9130" ? "API " : ""}${response.url().replace(SITE, "").replace(GATEWAY, "").slice(0, 160)}`);
+          list.push(`${response.status()} ${port === String(9130 + shift) ? "API " : ""}${response.url().replace(SITE, "").replace(GATEWAY, "").slice(0, 160)}`);
         }
       });
       await use({ list, allow: (...more) => void allowed.push(...more) });

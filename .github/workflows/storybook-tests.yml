@@ -88,6 +88,13 @@ jobs:
         working-directory: web
         run: node scripts/playwright.mjs install --with-deps chromium
 
+      # Jobs that run at once share one Docker, so each pull request has ports and names of its own.
+      - name: Choose the ports
+        if: steps.touched.outputs.run == 'true'
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: echo "SHORTED_LOCAL_SHIFT=$((PR % 90 * 10))" >> "$GITHUB_ENV"
+
       - name: Start the local copy
         if: steps.touched.outputs.run == 'true'
         env:
