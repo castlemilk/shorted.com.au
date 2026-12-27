@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { act, render as draw, screen } from "@testing-library/react";
 import { ChartShareView } from "~/app/chart/[code]/chart-share-view";
 import FeaturesPage from "~/app/features/page";
 import { Welcome } from "../accounts/welcome";
@@ -20,6 +20,8 @@ jest.mock("~/app/features/features-showcase-client", () => ({ FeaturesShowcaseCl
 
 const chart = <ChartShareView code="BHP" view="short" period="1y" company="BHP Group" />;
 const uplift = (page: React.ReactNode) => <UpliftLookProvider>{page}</UpliftLookProvider>;
+/** Drawn once a member's plan is known: that code comes in a file of its own. */
+const render = (page: React.ReactElement) => act(async () => draw(page));
 const link = (name: string | RegExp) => screen.queryByRole("link", { name });
 
 function visit(as: "guest" | "free" | "premium") {
@@ -27,40 +29,40 @@ function visit(as: "guest" | "free" | "premium") {
   mockPremium = as === "premium";
 }
 
-test("a visitor is offered an account and Premium", () => {
+test("a visitor is offered an account and Premium", async () => {
   visit("guest");
-  const { unmount } = render(uplift(<FeaturesPage />));
+  const { unmount } = await render(uplift(<FeaturesPage />));
   expect(link("Start Free Account")).toBeInTheDocument();
   expect(link("Create Free Account")).toBeInTheDocument();
   expect(link("Upgrade to Premium")).toBeInTheDocument();
   unmount();
-  render(uplift(<Welcome />)).unmount();
-  render(uplift(chart));
+  (await render(uplift(<Welcome />))).unmount();
+  await render(uplift(chart));
   expect(link("Sign up free")).toBeInTheDocument();
 });
 
-test("a free member is offered Premium and not the account they have", () => {
+test("a free member is offered Premium and not the account they have", async () => {
   visit("free");
-  const { unmount } = render(uplift(<FeaturesPage />));
+  const { unmount } = await render(uplift(<FeaturesPage />));
   expect(link(/Free Account/)).toBeNull();
   expect(link("Open your dashboards")).toHaveAttribute("href", "/dashboards");
   expect(link("Upgrade to Premium")).toBeInTheDocument();
   unmount();
-  render(uplift(<Welcome />));
+  await render(uplift(<Welcome />));
   expect(link("View Premium")).toBeInTheDocument();
 });
 
-test("a Premium member is offered neither", () => {
+test("a Premium member is offered neither", async () => {
   visit("premium");
-  const { unmount } = render(uplift(<FeaturesPage />));
+  const { unmount } = await render(uplift(<FeaturesPage />));
   expect(link(/Free Account|Upgrade to Premium|^Premium ·/)).toBeNull();
   unmount();
-  const welcome = render(uplift(<Welcome />));
+  const welcome = await render(uplift(<Welcome />));
   expect(screen.queryByText(/Upgrade to Premium/)).toBeNull();
   expect(link("View Premium")).toBeNull();
   expect(link("Set up an alert")).toHaveAttribute("href", "/alerts");
   welcome.unmount();
-  render(uplift(chart));
+  await render(uplift(chart));
   expect(link("Sign up free")).toBeNull();
 });
 
@@ -72,12 +74,12 @@ test("the home page makes its offer in one that a Premium member does not see", 
   expect(home.replace(offer!, "")).not.toContain('href="/pricing"');
 });
 
-test("today's look keeps its links", () => {
+test("today's look keeps its links", async () => {
   visit("premium");
-  const { unmount } = render(<FeaturesPage />);
+  const { unmount } = await render(<FeaturesPage />);
   expect(link("Start Free Account")).toBeInTheDocument();
   expect(link("Upgrade to Premium")).toBeInTheDocument();
   unmount();
-  render(chart);
+  await render(chart);
   expect(link("Sign up free")).toBeInTheDocument();
 });
