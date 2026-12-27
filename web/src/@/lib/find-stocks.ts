@@ -1,8 +1,11 @@
 import type { Stock } from "~/gen/stocks/v1alpha1/stocks_pb";
-import { searchStocksClient } from "~/app/actions/searchStocks";
 
-/** The stocks that match, or a rejection when the search failed. */
+/**
+ * The stocks that match, or a rejection when the search failed. The search service
+ * loads with the first search: it adds 36 kB to a page that has a search box.
+ */
 export async function findStocks(text: string, limit: number): Promise<Stock[]> {
+  const { searchStocksClient } = await import("~/app/actions/searchStocks");
   const answer = await searchStocksClient(text, limit);
   // It answers with nothing when it fails, which must not read as "no such stock".
   if (!answer) throw new Error("The stock search did not answer");
