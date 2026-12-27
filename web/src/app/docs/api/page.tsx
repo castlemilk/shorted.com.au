@@ -11,6 +11,8 @@ import { WebApiSchema } from '~/@/components/seo/web-api-schema';
 import { planPricePerMonth } from "~/@/config/pricing";
 import { API_RATE_LIMITS, formatCount } from "~/@/config/plan-limits";
 import { siteConfig } from '~/@/config/site';
+import { docParts, inlineParts } from '~/@/lib/uplift/docs';
+import { cn } from '~/@/lib/utils';
 import { apiDocsMetadata } from './docs-metadata';
 
 // Without this the page served the homepage's title and description.
@@ -20,6 +22,37 @@ export const metadata: Metadata = apiDocsMetadata({
     'Reference for the Shorted public API: ASIC short positions for every ASX stock, house prices, ABS and RBA economic series and the register of interests.',
   canonical: `${siteConfig.url}/docs/api`,
 });
+
+/** The spec's own introduction: its paragraphs, its `code` and its sample, not the raw text. */
+function ApiIntro({ description }: { description?: string }) {
+  const parts = docParts(description);
+  if (parts.length === 0) {
+    return <p className="text-xl text-muted-foreground">Reference documentation for the Shorted API.</p>;
+  }
+  return (
+    <div className="space-y-4 text-muted-foreground">
+      {parts.map((part, index) =>
+        part.kind === 'code' ? (
+          <pre key={index} className="overflow-x-auto rounded-lg border border-border bg-muted p-4 text-xs text-foreground">
+            <code>{part.text}</code>
+          </pre>
+        ) : (
+          <p key={index} className={cn('break-words', index === 0 ? 'text-xl' : 'text-sm leading-relaxed')}>
+            {inlineParts(part.text).map((piece, at) =>
+              piece.kind === 'code' ? (
+                <code key={at} className="rounded bg-muted px-1 py-0.5 text-[0.9em] text-foreground">{piece.text}</code>
+              ) : piece.kind === 'link' ? (
+                <a key={at} href={piece.text} className="text-primary underline [overflow-wrap:anywhere]">{piece.text}</a>
+              ) : (
+                piece.text
+              ),
+            )}
+          </p>
+        ),
+      )}
+    </div>
+  );
+}
 
 export default async function ApiDocsIndex() {
   const spec = await parseOpenAPISpec();
@@ -32,9 +65,7 @@ export default async function ApiDocsIndex() {
         <h1 className="text-4xl font-extrabold tracking-tight lg:text-5xl">
           {spec.info.title}
         </h1>
-        <p className="text-xl text-muted-foreground">
-          {spec.info.description ?? 'Reference documentation for the Shorted API.'}
-        </p>
+        <ApiIntro description={spec.info.description} />
       </div>
 
       <div className="grid gap-6 sm:grid-cols-2">
@@ -88,7 +119,7 @@ export default async function ApiDocsIndex() {
           </p>
         </div>
 
-        <div className="grid gap-8 md:grid-cols-[1fr_300px]">
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-[minmax(0,1fr)_300px]">
           <div className="space-y-6">
             <div className="space-y-4">
               <h3 className="text-xl font-semibold flex items-center gap-2">
@@ -229,30 +260,42 @@ export default async function ApiDocsIndex() {
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li className="flex items-start gap-2">
                 <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-muted-foreground flex-shrink-0" />
-                Automated access requires a valid API token.
+                <span className="min-w-0 break-words">
+                  Automated access requires a valid API token.
+                </span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-muted-foreground flex-shrink-0" />
-                Scraping without authentication is prohibited.
+                <span className="min-w-0 break-words">
+                  Scraping without authentication is prohibited.
+                </span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-muted-foreground flex-shrink-0" />
-                Requests without valid <code className="text-xs bg-muted px-1 py-0.5 rounded">User-Agent</code> headers may be blocked.
+                <span className="min-w-0 break-words">
+                  Requests without valid <code className="text-xs bg-muted px-1 py-0.5 rounded">User-Agent</code> headers may be blocked.
+                </span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-muted-foreground flex-shrink-0" />
-                Browser-tier rate limits only apply to requests originating from shorted.com.au.
+                <span className="min-w-0 break-words">
+                  Browser-tier rate limits only apply to requests originating from shorted.com.au.
+                </span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-muted-foreground flex-shrink-0" />
-                Abuse results in IP-level blocking.
+                <span className="min-w-0 break-words">
+                  Abuse results in IP-level blocking.
+                </span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-muted-foreground flex-shrink-0" />
-                For bulk data access, contact{' '}
-                <a href="mailto:support@shorted.com.au" className="text-primary hover:underline">
-                  support@shorted.com.au
-                </a>.
+                <span className="min-w-0 break-words">
+                  For bulk data access, contact{' '}
+                  <a href="mailto:support@shorted.com.au" className="text-primary hover:underline">
+                    support@shorted.com.au
+                  </a>.
+                </span>
               </li>
             </ul>
           </CardContent>
@@ -323,10 +366,10 @@ export default async function ApiDocsIndex() {
 
       <div className="space-y-6">
         <h2 className="text-3xl font-bold tracking-tight border-b pb-2">API Resources</h2>
-        <div className="grid gap-4">
+        <div className="grid grid-cols-1 gap-4">
           {spec.groups.map((group, i) => (
             <div key={i} className="space-y-3">
-              <h3 className="text-lg font-semibold text-muted-foreground">{group.title}</h3>
+              <h3 className="break-words text-lg font-semibold text-muted-foreground">{group.title}</h3>
               <div className="grid gap-2 sm:grid-cols-2">
                 {group.endpoints.slice(0, 4).map((endpoint, j) => (
                   <Link 

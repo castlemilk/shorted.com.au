@@ -58,7 +58,7 @@ export function TopShortsClient({
 
     try {
       const data = await getTopShortsDataClient(newPeriod, LOAD_CHUNK_SIZE, 0);
-      const movers = calculateMovers(data?.timeSeries ?? [], newPeriod);
+      const movers = calculateMovers(data?.timeSeries ?? []);
       setMoversData(movers);
     } catch (error) {
       console.error("Error fetching top shorts data:", error);
@@ -189,7 +189,7 @@ export function TopShortsClient({
           <div>
             <h2 className="text-3xl font-bold">Top Shorts</h2>
             <p className="text-muted-foreground mt-2">
-              Biggest movers in short positions across different time periods
+              The {LOAD_CHUNK_SIZE} most shorted stocks, and which of them moved most
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -220,17 +220,17 @@ export function TopShortsClient({
           onValueChange={(v) => setSortBy(v as typeof sortBy)}
           className="w-full"
         >
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="latest" className="flex items-center gap-2">
-              <Target className="h-4 w-4" />
+          <TabsList className="grid h-auto w-full grid-cols-3">
+            <TabsTrigger value="latest" className="flex items-center gap-2 whitespace-normal px-2">
+              <Target className="hidden h-4 w-4 sm:block" />
               Current Positions
             </TabsTrigger>
-            <TabsTrigger value="change" className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4" />
+            <TabsTrigger value="change" className="flex items-center gap-2 whitespace-normal px-2">
+              <TrendingUp className="hidden h-4 w-4 sm:block" />
               Biggest Movers
             </TabsTrigger>
-            <TabsTrigger value="volatility" className="flex items-center gap-2">
-              <ChartColumn className="h-4 w-4" />
+            <TabsTrigger value="volatility" className="flex items-center gap-2 whitespace-normal px-2">
+              <ChartColumn className="hidden h-4 w-4 sm:block" />
               Most Volatile
             </TabsTrigger>
           </TabsList>
@@ -238,17 +238,17 @@ export function TopShortsClient({
           <TabsContent value="latest" className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-xl font-semibold">
-                Current Top Short Positions
+                Most shorted now
               </h2>
               <Badge variant="outline">{PERIOD_LABELS[selectedPeriod]}</Badge>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {moversData.biggestGainers.slice(0, 9).map((stock, index) => (
+              {moversData.mostShorted.map((stock, index) => (
                 <div key={stock.productCode} className="relative">
                   <div className="absolute -top-2 -left-2 bg-primary text-primary-foreground rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold">
                     {index + 1}
                   </div>
-                  <StockCard stock={stock} type="gainer" />
+                  <StockCard stock={stock} type={stock.change < 0 ? "loser" : "gainer"} />
                 </div>
               ))}
             </div>

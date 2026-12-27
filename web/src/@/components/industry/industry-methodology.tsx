@@ -20,7 +20,7 @@ export function IndustryMethodology({
   asAt,
 }: {
   channels: EvidenceChannel[];
-  asAt: string;
+  asAt: string | null;
 }) {
   const seen = new Set<string>();
   const sources: { channelLabel: string; source: IndustryEvidenceSourceInput }[] =
@@ -63,7 +63,7 @@ export function IndustryMethodology({
           </dt>
           <dd className="mt-1 text-xs leading-5 text-muted-foreground">
             Australian Securities and Investments Commission · Daily, T+4
-            reporting delay · Crowding metrics as at {asAt}
+            reporting delay{asAt && ` · Crowding metrics as at ${asAt}`}
           </dd>
         </div>
         {sources.map(({ channelLabel, source }) => (

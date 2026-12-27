@@ -365,7 +365,7 @@ function Comparison({ comparison, survivorship }: { comparison: CompareStrategie
         <h2 id="compare-table" className="text-base font-semibold">
           Window figures
         </h2>
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full border-collapse text-xs">
             <caption className="sr-only">Each strategy&apos;s return, drawdown, trades and Sharpe over the common window</caption>
             <thead>

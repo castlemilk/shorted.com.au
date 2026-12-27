@@ -48,7 +48,7 @@ export function HousingRankingTable({
 }) {
   const showAffordability = metric === "affordability";
   return (
-    <div className="overflow-x-auto rounded-lg border border-border/60">
+    <div className="relative overflow-x-auto rounded-lg border border-border/60">
       <table className="w-full text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>

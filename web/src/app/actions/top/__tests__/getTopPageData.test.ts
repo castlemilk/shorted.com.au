@@ -32,10 +32,10 @@ function populatedSeries() {
   return Array.from({ length: 100 }, (_, index) => ({
     productCode: `T${String(index).padStart(2, "0")}`,
     name: `Company ${index}`,
-    latestShortPosition: 5 + index / 10,
+    latestShortPosition: 5 + index / 10 + (Math.sin(89 / 5) * (index + 1) * (index % 2 ? 1 : -1)) / 100,
     points: Array.from({ length: 90 }, (_, point) => ({
       timestamp: { seconds: BigInt(today - (89 - point) * 86400), nanos: 0 },
-      shortPosition: 5 + index / 10 + Math.sin(point / 5) * (index + 1) / 100,
+      shortPosition: 5 + index / 10 + (Math.sin(point / 5) * (index + 1) * (index % 2 ? 1 : -1)) / 100,
     })),
   }));
 }
@@ -138,7 +138,7 @@ describe("getTopPageData", () => {
     const result = await getTopPageData("3m", 100);
 
     expect(result.timeSeries.map((stock) => stock.productCode)).toEqual(["LOT"]);
-    expect(result.movers.biggestLosers.map((stock) => stock.productCode)).toEqual(["LOT"]);
+    expect(result.movers.biggestLosers).toEqual([]);
     expect(mockDeleteCached).toHaveBeenCalledWith("cache:top:3m:100");
     expect(mockGetTopShortsData).toHaveBeenCalledWith("3m", 100, 0);
   });
@@ -182,7 +182,7 @@ describe("getTopPageData", () => {
     expect(result.timeSeries.map((stock) => stock.productCode)).toEqual(["LOT"]);
     expect(result.stockListItems.map((stock) => stock.productCode)).toEqual(["LOT"]);
     expect(result.movers.biggestGainers.map((stock) => stock.productCode)).toEqual(["LOT"]);
-    expect(result.movers.biggestLosers.map((stock) => stock.productCode)).toEqual(["LOT"]);
+    expect(result.movers.biggestLosers).toEqual([]);
     expect(result.movers.mostVolatile.map((stock) => stock.productCode)).toEqual(["LOT"]);
   });
 
@@ -191,7 +191,7 @@ describe("getTopPageData", () => {
     mockGetTopShortsData.mockResolvedValueOnce({ timeSeries: raw, offset: 0 });
 
     const result = await getTopPageData("3m", 100);
-    const fullMovers = calculateMovers(raw as unknown as TimeSeriesData[], "3m");
+    const fullMovers = calculateMovers(raw as unknown as TimeSeriesData[]);
     for (const key of ["biggestGainers", "biggestLosers", "mostVolatile"] as const) {
       expect(result.movers[key]).toEqual(fullMovers[key].slice(0, 5).map(({ points: _points, ...summary }) => summary));
       for (const summary of result.movers[key]) {
@@ -223,7 +223,7 @@ describe("getTopPageData", () => {
     const built = await getTopPageData("3m", 100);
     const legacy = {
       ...built,
-      movers: calculateMovers(raw as unknown as TimeSeriesData[], "3m"),
+      movers: calculateMovers(raw as unknown as TimeSeriesData[]),
     };
     mockGetCached.mockResolvedValueOnce(legacy);
     mockGetTopShortsData.mockClear();
@@ -241,5 +241,11 @@ describe("getTopPageData", () => {
     // Normalization must not mutate the shared cached object.
     expect(legacy.movers.biggestGainers).toHaveLength(10);
     expect(legacy.movers.biggestGainers[0]?.points).toHaveLength(90);
+  });
+
+  // An empty list used to answer with the present moment, and pages printed it as the report's date.
+  it("gives no date when the list is empty", async () => {
+    mockGetTopShortsData.mockResolvedValue({ timeSeries: [], offset: 0 });
+    expect((await getTopPageData("3m", 100)).lastUpdated).toBeUndefined();
   });
 });

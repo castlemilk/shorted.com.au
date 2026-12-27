@@ -26,6 +26,7 @@ import { computeShortRegimeDistribution } from "~/@/lib/shorts/regime-distributi
 import { getDailyShortSeries } from "~/app/actions/getDailyShortSeries";
 import { loadStockOrFail } from "../stock-page-data";
 import { STOCK_CODE_PATTERN } from "../stock-page-shared";
+import { lastClose } from "~/@/lib/stocks/last-close";
 
 // On-demand ISR: the empty generateStaticParams is what makes the segment
 // statically optimisable; without it revalidate is inert (see the overview).
@@ -114,7 +115,7 @@ export default async function ShortInterestPage({ params }: PageProps) {
                 stockCode={code}
                 reportedShortPositions={stock.reportedShortPositions}
                 averageDailyVolume20d={stock.averageDailyVolume20d ?? 0}
-                sharePriceAud={stock.finalClose ?? 0}
+                sharePriceAud={lastClose(stock) ?? 0}
                 shortInterestPct={stock.percentageShorted}
                 liquidityBand={stock.liquidityBand || undefined}
               />

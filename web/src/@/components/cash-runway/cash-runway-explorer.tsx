@@ -621,7 +621,7 @@ export function CashRunwayExplorer({ rows }: CashRunwayExplorerProps) {
           </button>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border/80">
+        <div className="relative overflow-x-auto rounded-lg border border-border/80">
           <table className="w-full text-sm">
             <caption className="sr-only">
               Latest ASX Appendix 4C and Appendix 5B quarterly cash runway reports

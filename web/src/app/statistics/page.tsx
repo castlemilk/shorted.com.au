@@ -105,7 +105,7 @@ function DollarTable({
   caption: string;
 }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-border/60">
+    <div className="relative overflow-x-auto rounded-lg border border-border/60">
       <table className="w-full text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -331,7 +331,7 @@ export default async function StatisticsPage() {
               <h2 id="sector-totals" className={cn(sectionTitle, "mb-3")}>
                 Short interest by sector
               </h2>
-              <div className="overflow-x-auto rounded-lg border border-border/60">
+              <div className="relative overflow-x-auto rounded-lg border border-border/60">
                 <table className="w-full text-sm">
                   <caption className="sr-only">
                     Dollar value of short positions by industry

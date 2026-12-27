@@ -10,46 +10,9 @@ import { getSectorImagePath, getSectorImageAlt } from "~/@/lib/sector-images";
 
 interface IndustryBreakdownProps {
   data: TopRow[];
+  /** The industry of each stock, as the site has it. A stock without one counts under "Other". */
+  industryByCode: Readonly<Record<string, string>>;
 }
-
-// Industry mapping based on stock codes (simplified - in production, this would come from API)
-const stockIndustryMap: Record<string, string> = {
-  // Mining / Resources
-  BHP: "Mining", RIO: "Mining", FMG: "Mining", MIN: "Mining", PLS: "Mining",
-  LYC: "Mining", IGO: "Mining", S32: "Mining", SFR: "Mining", AWC: "Mining",
-  OZL: "Mining", NCM: "Mining", NST: "Mining", EVN: "Mining", NHC: "Mining",
-  WHC: "Mining", BOE: "Mining", PDN: "Mining", DYL: "Mining", BMN: "Mining",
-  LOT: "Mining", ERA: "Mining", AGE: "Mining",
-  // Banks
-  CBA: "Banks", WBC: "Banks", NAB: "Banks", ANZ: "Banks", MQG: "Banks",
-  BEN: "Banks", BOQ: "Banks",
-  // Healthcare
-  CSL: "Healthcare", COH: "Healthcare", RMD: "Healthcare", SHL: "Healthcare",
-  RHC: "Healthcare", PME: "Healthcare", NAN: "Healthcare", MSB: "Healthcare",
-  IMU: "Healthcare",
-  // Retail
-  WES: "Retail", WOW: "Retail", JBH: "Retail", HVN: "Retail", SUL: "Retail",
-  PMV: "Retail", LOV: "Retail", BBN: "Retail", KGN: "Retail", TPW: "Retail",
-  // Technology
-  WTC: "Technology", XRO: "Technology", REA: "Technology", CAR: "Technology",
-  SEK: "Technology", APX: "Technology", TNE: "Technology", NXT: "Technology",
-  MP1: "Technology",
-  // Property / REITs
-  GMG: "Property", SCG: "Property", VCX: "Property", MGR: "Property",
-  GPT: "Property", SGP: "Property", CHC: "Property", LLC: "Property", ABP: "Property",
-  // Energy
-  WDS: "Energy", STO: "Energy", ORG: "Energy", AGL: "Energy", APA: "Energy",
-  // Telecom
-  TLS: "Telecom", TPG: "Telecom",
-  // Insurance
-  QBE: "Insurance", IAG: "Insurance", SUN: "Insurance",
-  // Industrials
-  BXB: "Industrials", TCL: "Industrials", SYD: "Industrials", QAN: "Industrials",
-  ALQ: "Industrials",
-  // Food & Beverage
-  TWE: "Food & Bev", A2M: "Food & Bev", BGA: "Food & Bev", GNC: "Food & Bev",
-  ING: "Food & Bev",
-};
 
 // Warm-system series voices only: amber (primary), rust (accent), avocado
 // (secondary), muted for the residual bucket. Tokens, so both rooms are correct.
@@ -58,22 +21,9 @@ const RUST = { bg: "bg-accent/25", border: "border-accent/70", text: "text-accen
 const AVOCADO = { bg: "bg-secondary/25", border: "border-secondary/70", text: "text-secondary" };
 const NEUTRAL = { bg: "bg-muted", border: "border-border", text: "text-muted-foreground" };
 
-const industryColors: Record<string, { bg: string; border: string; text: string }> = {
-  Mining: AMBER,
-  Banks: RUST,
-  Healthcare: AVOCADO,
-  Retail: AMBER,
-  Technology: RUST,
-  Property: AVOCADO,
-  Energy: AMBER,
-  Telecom: RUST,
-  Insurance: AVOCADO,
-  Industrials: AMBER,
-  "Food & Bev": RUST,
-  Other: NEUTRAL,
-};
+const COLOURS = [AMBER, RUST, AVOCADO];
 
-export function IndustryBreakdown({ data }: IndustryBreakdownProps) {
+export function IndustryBreakdown({ data, industryByCode }: IndustryBreakdownProps) {
   const [expandedIndustry, setExpandedIndustry] = useState<string | null>(null);
 
   const industryData = useMemo(() => {
@@ -88,7 +38,7 @@ export function IndustryBreakdown({ data }: IndustryBreakdownProps) {
     > = {};
 
     data.forEach((stock) => {
-      const industry = stockIndustryMap[stock.productCode ?? ""] ?? "Other";
+      const industry = industryByCode[stock.productCode] ?? "Other";
       if (!grouped[industry]) {
         grouped[industry] = { count: 0, avgShort: 0, maxShort: 0, stocks: [] };
       }
@@ -111,15 +61,14 @@ export function IndustryBreakdown({ data }: IndustryBreakdownProps) {
     });
 
     // Convert to array and sort by count
-    const defaultColors = NEUTRAL;
     return Object.entries(grouped)
-      .map(([industry, stats]) => ({
-        industry,
-        ...stats,
-        colors: industryColors[industry] ?? defaultColors,
-      }))
-      .sort((a, b) => b.count - a.count);
-  }, [data]);
+      .map(([industry, stats]) => ({ industry, ...stats }))
+      .sort((a, b) => b.count - a.count)
+      .map((group, index) => ({
+        ...group,
+        colors: group.industry === "Other" ? NEUTRAL : COLOURS[index % COLOURS.length]!,
+      }));
+  }, [data, industryByCode]);
 
   const totalStocks = data.length;
 
@@ -167,7 +116,7 @@ export function IndustryBreakdown({ data }: IndustryBreakdownProps) {
                       />
                       <span className="font-medium">{industry}</span>
                       <span className="text-xs text-muted-foreground">
-                        {count} stocks
+                        {count} {count === 1 ? "stock" : "stocks"}
                       </span>
                     </div>
                     <div className="flex items-center gap-4">

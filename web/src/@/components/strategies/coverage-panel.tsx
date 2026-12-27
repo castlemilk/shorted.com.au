@@ -98,7 +98,7 @@ export function CoveragePanel({ years, months, survivorship, dataQuality, dataNo
             role="region"
             aria-label="Coverage by year"
             // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A scroll region needs focus for arrow-key scrolling.
-            tabIndex={0} className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            tabIndex={0} className="relative overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
             <table className="w-full min-w-[560px] border-collapse text-xs">
                 <caption className="sr-only">Coverage by year under this strategy's measure, and the exits behind it</caption>
                 <thead>

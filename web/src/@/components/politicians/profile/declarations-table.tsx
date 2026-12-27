@@ -416,7 +416,7 @@ export function DeclarationsTable({
             className={
               windowed
                 ? "max-h-[34rem] overflow-y-auto overscroll-contain rounded-lg border"
-                : "overflow-x-auto"
+                : "relative overflow-x-auto"
             }
           >
             <table className="w-full text-sm">
