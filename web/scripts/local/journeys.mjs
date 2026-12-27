@@ -58,6 +58,22 @@ const JOURNEYS = {
   portfolio: { as: "member", steps: [["open", async (page) => { await go("/portfolio")(page); await wait(2_000); return rows(page); }], ...add("BHP", 10, 40), ["remove one", async (page) => { await button(page, /^Remove ZIP/i).click({ timeout: 5_000 }); await wait(2_000); return rows(page); }], ["still so after a reload", async (page) => { await page.reload(); await wait(3_000); return rows(page); }]] },
   "first portfolio": { as: "free", steps: [["open, empty", go("/portfolio")], ...add("WTC", 25, 98.4), ["still so after a reload", async (page) => { await page.reload(); await wait(3_000); return rows(page); }]] },
   favourites: { as: "member", steps: [["a stock", go("/shorts/CBA")], ["favourite it", press(/^(favourite|add.*favourite)/i)], ["it is on the front page", async (page) => { await go("/")(page); await page.getByText("CBA").filter({ visible: true }).first().scrollIntoViewIfNeeded().catch(() => undefined); return (await page.locator("main").innerText()).includes("CBA"); }], ["back on the stock", go("/shorts/CBA")], ["let it go", press(/favourite/i)]] },
+  // A slow connection: what a member sees at once, and what is kept when they leave straight after.
+  "favourite, then leave": { as: "member", steps: [
+    ...[["by a link on the page", "CBA", (page) => page.locator("header a, main a").filter({ hasText: /reports|stocks/i }).filter({ visible: true }).first().click()],
+      ["by another address", "ANZ", (page) => page.goto("/about", { waitUntil: "commit" })],
+      ["by closing the tab", "NAB", (page) => page.close()]].flatMap(([how, code, leave]) => [[`press, and leave ${how}`, async (page) => {
+      const tab = await page.context().newPage();
+      await tab.goto(`/shorts/${code}`, { waitUntil: "load" }); await quiet(tab);
+      const line = await tab.context().newCDPSession(tab);
+      await line.send("Network.enable"); await line.send("Network.emulateNetworkConditions", { offline: false, latency: 1_500, downloadThroughput: 5e4, uploadThroughput: 2e4 });
+      await button(tab, /^favourite/i).click(); await wait(150);
+      const at = { star: await button(tab, /favourite/i).getAttribute("aria-pressed"), says: await tab.locator("[role=status]").allInnerTexts().then((all) => all.filter(Boolean)) };
+      await leave(tab); await wait(6_000);
+      if (!tab.isClosed()) await tab.close();
+      return at;
+    }], [`${code} afterwards`, async (page) => { await go(`/shorts/${code}`)(page); await wait(1_500); return `kept: ${await button(page, /favourite/i).getAttribute("aria-pressed")}`; }]]),
+  ] },
   alerts: { as: "member", steps: [["open", go("/alerts")], ["from a stock", go("/alerts?stock=WTC")], ["save", async (page) => { await button(page, /^(create|save|set)\b.*alert/i).click(); await has(/alert saved/i)(page); }], ["pause", async (page) => { await button(page, /^Pause .*WTC/).click(); await button(page, /^Resume .*WTC/).waitFor(); }], ["ask to delete", async (page) => { await button(page, /^Delete .*WTC/).click(); await button(page, "Delete alert").waitFor(); await wait(300); }], ["delete", press("Delete alert")]] },
   "alerts without a plan": { as: "free", steps: [["open", go("/alerts")], ["try to save", async (page) => { await field(page, "ASX code").fill("BHP"); await button(page, /^(create|save|set|get|upgrade)\b/i).click({ timeout: 4_000 }); await wait(1_500); }]] },
   dashboards: { as: "member", steps: [["open", async (page) => { await go("/dashboards")(page); await wait(3_000); }], ["add a widget", press(/add widget/i)], ["choose the first", async (page) => { await page.getByRole("dialog").getByRole("button").filter({ hasNotText: /close|cancel/i }).nth(1).click({ timeout: 4_000 }); await wait(2_000); }], ["close", async (page) => { await page.keyboard.press("Escape"); await wait(500); }], ["edit", press(/^edit( layout)?$/i)], ["save", press(/^save/i)], ["after a reload", async (page) => { await page.reload(); await wait(3_500); }]] },
