@@ -181,7 +181,9 @@ jobs:
 
       - name: Open every page
         if: steps.touched.outputs.run == 'true'
-        run: node web/scripts/local/stack.mjs check
+        run: |
+          node --test web/scripts/local/local.test.mjs
+          node web/scripts/local/stack.mjs check
 
       - name: Press the controls, on a computer and a phone
         if: steps.touched.outputs.run == 'true' && !cancelled()
