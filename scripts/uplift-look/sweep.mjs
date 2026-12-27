@@ -9,7 +9,7 @@ const words = (html) => html.replace(/<(script|style|svg|head)\b[\s\S]*?<\/\1>/g
 const ODD = [/\bNaN\b/, /\bundefined\b/, /\bnull\b/, /Invalid Date/, /Infinity/, /\[object/, /1970|1 Jan 0001|0001-01/, /as of (?:[.,]|$)/m, /\(\)/, /\bof 0\b/];
 await Promise.all(servers.map(async (s) => {
   const [mode, port] = s.split(":"); const dir = join(out, mode); mkdirSync(dir, { recursive: true });
-  for (let i = 0; i < 60; i++) { if (await fetch(`http://localhost:${port}/about`).then((r) => r.ok, () => false)) break; await new Promise((r) => setTimeout(r, 1000)); }
+  for (let i = 0; i < 60; i++) { if (await fetch(`http://localhost:${port}/about`).then((r) => r.text(), () => "").then((t) => t.includes("sh-root"))) break; await new Promise((r) => setTimeout(r, 1000)); }
   const queue = [...PAGES], rows = [];
   await Promise.all(Array.from({ length: mode === "slow" ? 16 : 4 }, async () => {
     for (let path; (path = queue.shift()); ) {

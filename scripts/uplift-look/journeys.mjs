@@ -11,7 +11,7 @@ const PAGES = readFileSync(new URL("./pages.txt", import.meta.url), "utf8").trim
 const dir = join(OUT, "journeys"); mkdirSync(dir, { recursive: true });
 const rows = []; const note = (journey, more) => { rows.push({ journey, ...more }); writeFileSync(join(OUT, "journeys.json"), JSON.stringify(rows, null, 1)); };
 const shot = (page, name) => page.screenshot({ path: join(dir, `${name}.jpg`), type: "jpeg", quality: 60 }).catch(() => {});
-await Promise.all(Object.keys(AT).map(async (m) => { for (let i = 0; i < 240; i++) { if (await fetch(`${site(m)}/about`).then((r) => r.ok, () => false)) return; await pause(1000); } throw new Error(`${m} did not start`); }));
+await Promise.all(Object.keys(AT).map(async (m) => { for (let i = 0; i < 240; i++) { if (await fetch(`${site(m)}/about`).then((r) => r.text(), () => "").then((t) => t.includes("sh-root"))) return; await pause(1000); } throw new Error(`${m} did not start`); }));
 const browser = await chromium.launch();
 const only = (process.env.PART ?? "").split(" ").filter(Boolean);
 async function part(name, run) {
