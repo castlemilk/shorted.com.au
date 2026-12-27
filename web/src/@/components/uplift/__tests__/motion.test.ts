@@ -57,8 +57,11 @@ describe("how the redesign moves", () => {
 describe("hover-needs-a-pointer", () => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const plugin = require("../../../../../postcss/hover-needs-a-pointer.cjs") as PluginCreator<void>;
+  // The build runs it with the postcss that Next brings, which is another copy of it.
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const nextPostcss = require(require.resolve("postcss", { paths: [require.resolve("next/package.json")] })) as typeof postcss;
   const built = async (css: string, from: string) =>
-    (await postcss([plugin()]).process(css, { from })).css.replace(/\s+/g, "");
+    (await nextPostcss([plugin()]).process(css, { from })).css.replace(/\s+/g, "");
 
   it("keeps a tapped chip on a phone from looking picked", async () => {
     expect(await built(".sh-a:hover, .sh-a:focus-visible { color: red }", "/x/styles/uplift/a.css")).toBe(
