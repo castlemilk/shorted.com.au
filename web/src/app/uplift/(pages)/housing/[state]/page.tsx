@@ -34,6 +34,9 @@ import { withShareImage } from "~/@/lib/uplift/share-image";
 
 /** `/housing/[state]` in the uplift. The current one is app/housing/[state]/page.tsx. */
 
+/** An old address with a page of its own (app/housing/drops), which this route now answers. */
+const OLD_DROPS = "drops";
+
 type Params = Parameters<typeof current>[0];
 
 export async function generateMetadata(props: Params) {
@@ -43,15 +46,18 @@ export async function generateMetadata(props: Params) {
 }
 
 export const revalidate = 86400;
-/** None at build time: the first visitor of each makes it, so the build does not grow twice. */
+/**
+ * No state at build time: the first visitor of each makes it, so the build does not grow twice.
+ * The old address that is sent on is made here, because a redirect made on a visit carries its
+ * location twice, which some readers take for one address and do not find.
+ */
 export function generateStaticParams(): Array<{ state: string }> {
-  return [];
+  return [{ state: OLD_DROPS }];
 }
 
 export default async function StatePage({ params }: Params) {
   const { state } = await params;
-  // An old address with a page of its own (app/housing/drops), which this route now answers.
-  if (state === "drops") permanentRedirect("/price-drops");
+  if (state === OLD_DROPS) permanentRedirect("/price-drops");
   const code = slugToState(state);
   if (!code) notFound();
   const name = STATE_NAMES[code]!;

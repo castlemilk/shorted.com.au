@@ -45,7 +45,8 @@ describe("uplift routes", () => {
     expect(own.length).toBeGreaterThan(80);
     expect(own.filter((route) => hasUpliftPage(route) && !listed.has(route))).toEqual(SENT_ON);
     const state = readFileSync(path.join(APP_DIR, "uplift/(pages)/housing/[state]/page.tsx"), "utf8");
-    expect(state).toContain('if (state === "drops") permanentRedirect("/price-drops")');
+    expect(state).toContain('OLD_DROPS = "drops"');
+    expect(state).toContain('if (state === OLD_DROPS) permanentRedirect("/price-drops")');
   });
 
   it("runs the middleware on every uplift page and on the internal tree", () => {
