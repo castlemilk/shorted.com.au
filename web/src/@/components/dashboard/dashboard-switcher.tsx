@@ -196,6 +196,7 @@ export function DashboardSwitcher({
                     variant="ghost"
                     size="icon"
                     className="h-6 w-6"
+                    aria-label={`Rename ${dashboard.name}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       openRename(dashboard);
@@ -207,6 +208,7 @@ export function DashboardSwitcher({
                     variant="ghost"
                     size="icon"
                     className="h-6 w-6"
+                    aria-label={`Duplicate ${dashboard.name}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       openDuplicate(dashboard);
@@ -219,6 +221,7 @@ export function DashboardSwitcher({
                       variant="ghost"
                       size="icon"
                       className="h-6 w-6"
+                      aria-label={`Make default: ${dashboard.name}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         onSetDefault(dashboard.id);
@@ -232,6 +235,7 @@ export function DashboardSwitcher({
                       variant="ghost"
                       size="icon"
                       className="h-6 w-6 text-destructive hover:text-destructive"
+                      aria-label={`Delete ${dashboard.name}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         openDelete(dashboard);

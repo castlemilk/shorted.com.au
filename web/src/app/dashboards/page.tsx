@@ -39,8 +39,11 @@ export default function Dashboards() {
     currentDashboardId,
     currentDashboard,
     ready,
+    loadFailed,
+    tryAgain,
     isEditMode,
     setIsEditMode,
+    cancelEdit,
     editingWidget,
     configDialogOpen,
     widgetPickerOpen,
@@ -73,6 +76,22 @@ export default function Dashboards() {
     handleImportDashboard,
     handleVariablesChange,
   } = useDashboards();
+
+  if (loadFailed) {
+    return (
+      <DashboardLayout fullWidth>
+        <div role="alert" className="flex flex-col items-center gap-3 py-24 text-center">
+          <h1 className="text-lg font-semibold">Your dashboards did not load</h1>
+          <p className="text-sm text-muted-foreground">
+            Nothing has changed in them. Try again in a moment.
+          </p>
+          <Button variant="outline" onClick={tryAgain}>
+            Try again
+          </Button>
+        </div>
+      </DashboardLayout>
+    );
+  }
 
   // Loading state - show skeleton until dashboards are fully loaded and initialized
   if (!ready) {
@@ -159,6 +178,7 @@ export default function Dashboards() {
                     onClick={undo}
                     disabled={!canUndo}
                     title="Undo (Cmd+Z)"
+                    aria-label="Undo"
                   >
                     <Undo2 className="h-4 w-4" />
                   </Button>
@@ -168,6 +188,7 @@ export default function Dashboards() {
                     onClick={redo}
                     disabled={!canRedo}
                     title="Redo (Cmd+Shift+Z)"
+                    aria-label="Redo"
                   >
                     <Redo2 className="h-4 w-4" />
                   </Button>
@@ -179,7 +200,7 @@ export default function Dashboards() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setIsEditMode(false)}
+                  onClick={cancelEdit}
                 >
                   Cancel
                 </Button>

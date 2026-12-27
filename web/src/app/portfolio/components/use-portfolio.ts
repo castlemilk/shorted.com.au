@@ -1,5 +1,6 @@
 "use client";
 
+import { holdingProblem, typedHolding } from "~/@/lib/holding";
 import { useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useToast } from "~/@/hooks/use-toast";
@@ -268,14 +269,11 @@ export function usePortfolio(initialHoldings: PortfolioHolding[]) {
     if (!newHolding.symbol || !newHolding.shares || !newHolding.averagePrice) {
       return;
     }
+    if (holdingProblem(typedHolding(newHolding))) return; // The form says why.
 
     setSaving(true);
     try {
-      const holding: PortfolioHolding = {
-        symbol: newHolding.symbol.toUpperCase(),
-        shares: parseInt(newHolding.shares),
-        averagePrice: parseFloat(newHolding.averagePrice),
-      };
+      const holding = typedHolding(newHolding);
 
       await portfolioService.addHolding(holding);
 

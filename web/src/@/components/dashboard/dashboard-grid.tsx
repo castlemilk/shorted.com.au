@@ -104,6 +104,8 @@ export function DashboardGrid({
 
   const handleLayoutChange = useCallback(
     (currentLayout: Layout[], allLayouts: Record<string, Layout[]>) => {
+      // The grid also reports its own settling, on load and as the window narrows.
+      if (!isEditMode) return;
       // Only update from the lg (desktop) layout to preserve user's intended layout
       // Smaller breakpoints are auto-calculated from lg
       const lgLayout = allLayouts.lg ?? currentLayout;
@@ -127,7 +129,7 @@ export function DashboardGrid({
 
       onLayoutChange(updatedWidgets);
     },
-    [widgets, onLayoutChange],
+    [isEditMode, widgets, onLayoutChange],
   );
 
   // Quick alignment functions
