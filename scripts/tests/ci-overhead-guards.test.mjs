@@ -94,7 +94,7 @@ test("test and plan jobs leave the files no check reads out of their checkout", 
   for (const [file, names] of Object.entries({
     "community-integration.yml": ["community-integration"],
     "go-quality.yml": ["unit-tests", "extended-race", "extended-collector-db", "extended-integration"],
-    "storybook-tests.yml": ["visual"],
+    "storybook-tests.yml": ["visual", "local-stack"],
     "terraform-deploy.yml": ["terraform-plan", "housing-contract-tests", "run-tests"],
   })) {
     const { jobs } = readWorkflow(file);
