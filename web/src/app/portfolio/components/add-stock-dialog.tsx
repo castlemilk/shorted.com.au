@@ -37,18 +37,14 @@ export function AddStockDialogContent({
         <div>
           <Label htmlFor="symbol">Stock Symbol</Label>
           <StockAutocomplete
+            id="symbol"
             value={newHolding.symbol}
             onChange={(value) =>
               setNewHolding({ ...newHolding, symbol: value })
             }
             onSelect={(stock) => {
               setNewHolding({ ...newHolding, symbol: stock.code });
-              setTimeout(() => {
-                const sharesInput = document.getElementById(
-                  "shares",
-                ) as HTMLInputElement;
-                sharesInput?.focus();
-              }, 100);
+              setTimeout(() => document.getElementById("shares")?.focus(), 100);
             }}
             placeholder="Search for a stock (e.g. CBA)"
           />
