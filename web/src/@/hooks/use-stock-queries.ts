@@ -196,7 +196,9 @@ export function useTopShorts(period: string, limit: number) {
     queryKey: queryKeys.shorts.top(period, limit),
     queryFn: async () => {
       const result = await fetchTopShortsClient(period, limit, 0);
-      return result?.timeSeries ?? [];
+      // It answers with nothing when it fails. A list of no shorts would read as the market's own.
+      if (!result) throw new Error("The top shorts did not load");
+      return result.timeSeries;
     },
     staleTime: DAILY_STALE, // daily (ASIC T+4)
   });

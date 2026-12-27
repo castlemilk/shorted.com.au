@@ -108,6 +108,12 @@ test.each([
   expect(mockAnswers[call]!.mock.calls.length).toBeGreaterThan(before);
 });
 
+test("the top list is no empty list when its call answers with nothing, as it does when it fails", async () => {
+  mockAnswers.fetchTopShortsClient!.mockResolvedValue(undefined);
+  await show(TopShortsWidget, WidgetType.TOP_SHORTS);
+  expect(screen.getByRole("alert")).toHaveTextContent("The short positions did not load.");
+});
+
 test("a pair of stocks without a correlation is no zero", async () => {
   mockAnswers.getCorrelationMatrix!.mockResolvedValue({ CBA: { CBA: 1, BHP: 0.42 }, BHP: { BHP: 1 } });
   const { container } = await show(CorrelationMatrixWidget, WidgetType.CORRELATION_MATRIX, { stocks: ["CBA", "BHP"] });
