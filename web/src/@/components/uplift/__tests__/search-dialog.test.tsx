@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom";
+import { Suspense, use, useState, type ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SearchButton } from "../search/search-button";
@@ -47,9 +48,10 @@ beforeEach(() => {
   };
 });
 
-const show = () => {
+const show = (page?: ReactNode) => {
   render(
     <>
+      {page}
       <SearchButton />
       <SearchDialog />
     </>,
@@ -69,6 +71,30 @@ describe("the redesign's search", () => {
     await userEvent.click(options[0]!);
     expect(push).toHaveBeenCalledWith("/shorts/BHP");
     await waitFor(() => expect(screen.queryByRole("combobox")).not.toBeInTheDocument());
+  });
+
+  // Ben's report: the pick was taken, but nothing on the screen said so until the page came.
+  test("while a slow page loads, the stock picked shows that it is opening", async () => {
+    // Held back for as long as the test wants, as a page on a slow connection is.
+    const coming = new Promise<void>(() => {});
+    let setPage: (page: Promise<void> | null) => void = () => {};
+    const Page = ({ page }: { page: Promise<void> | null }) => <p>{page ? (use(page), "") : "a page"}</p>;
+    const Router = () => {
+      const [page, set] = useState<Promise<void> | null>(null);
+      setPage = set;
+      return <Page page={page} />;
+    };
+    push.mockImplementation(() => setPage(coming));
+    const box = show(
+      <Suspense>
+        <Router />
+      </Suspense>,
+    );
+    await userEvent.type(box, "bhp");
+    await userEvent.click((await screen.findAllByRole("option", { name: /BHP/ }))[0]!);
+    const list = () => document.querySelector(".sh-find-list");
+    expect(list()).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("dialog")).toHaveTextContent(/Opening/);
   });
 
   test("Enter opens the first match, and the arrows choose another", async () => {
