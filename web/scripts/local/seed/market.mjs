@@ -116,7 +116,7 @@ export async function seedMarket(db, today) {
         "completed", dayBefore(today, 20),
         JSON.stringify({
           market_cap: value, pe_ratio: eps ? round(price / eps, 2) : null, eps: eps ? round(eps, 3) : null,
-          dividend_yield: chance(code, "pays") > 0.4 ? round(0.01 + chance(code, "yield") * 0.06, 4) : 0,
+          dividend_yield: chance(code, "pays") > 0.4 ? round(1 + chance(code, "yield") * 6, 2) : 0, // a percent
           beta: round(0.5 + chance(code, "beta") * 1.3, 2),
           avg_volume: Math.round((value / price) * 0.004),
           "52_week_high": round(price * 1.31, 2), "52_week_low": round(price * 0.72, 2),

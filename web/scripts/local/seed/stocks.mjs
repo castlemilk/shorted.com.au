@@ -13,6 +13,9 @@ export async function seedStocks(db, today, { ranked }) {
   await db.rows("asx_announcements", ["stock_code", "announcement_date", "headline", "is_price_sensitive", "announcement_type", "pdf_url", "source"],
     each(({ code }) => ["Quarterly activities report", "Change of director's interest notice", "Becoming a substantial holder", "Investor presentation", "Half year results", "Proposed issue of securities"]
       .map((headline, i) => [code, back(4 + i * 17 + Math.floor(chance(code, headline) * 9)), headline, i % 3 === 0, pick(["report", "notice"], code, i), url("asx", code, i), "asx"])));
+  const RAISINGS = ["Completion of $40m institutional placement", "Share purchase plan offer booklet", "Accelerated entitlement offer opens", "Trading halt for a capital raising"];
+  await db.rows("asx_announcements", ["stock_code", "announcement_date", "headline", "is_price_sensitive", "announcement_type", "pdf_url", "source"],
+    each(({ code }) => chance(code, "raises") > 0.7 ? [[code, back(2 + Math.floor(chance(code, "raised") * 80)), pick(RAISINGS, code, "raising"), true, "raising", url("asx", code, "raising"), "asx"]] : []));
 
   await db.rows("news_articles", ["stock_code", "source", "headline", "url", "published_at", "sentiment", "relevance_score", "is_price_sensitive", "summary", "image_url"],
     each(({ code, name, heavy }) => Array.from({ length: heavy ? 8 : 3 }, (_, i) => [
@@ -22,6 +25,8 @@ export async function seedStocks(db, today, { ranked }) {
       "A sample story for the local copy of shorted. It describes no real event.", null,
     ])));
 
+  // The squeeze radar reads a column that no migration adds: production has it, a new database does not.
+  await db.query("alter table director_trades add column if not exists direction text");
   await db.rows("director_trades", ["stock_code", "director_name", "trade_type", "shares_traded", "price_per_share", "total_value", "trade_date", "announcement_url"],
     each(({ code, price }) => Array.from({ length: Math.floor(chance(code, "trades") * 7) }, (_, i) => {
       const shares = Math.round((2 + chance(code, "size", i) * 90) * 1000);
@@ -46,7 +51,7 @@ export async function seedStocks(db, today, { ranked }) {
         const profit = revenue * (profitable ? 0.05 + chance(code, "margin") * 0.18 : -0.06 - chance(code, "margin") * 0.3) * (0.85 + chance(code, "profit", i) * 0.3);
         const assets = value * 0.8;
         return [code, "annual", `${fiscalYear - i}-06-30`, fiscalYear - i, "AUD", revenue, profit, profit / issued, profit / issued, profit * 1.35, profit * 0.7, issued, "yahoo", back(9),
-          revenue * 0.42, profit * 1.5, profit * 1.9, profit * 1.5, revenue * 0.01, profit * 1.4, Math.max(0, profit * 0.4), revenue * 0.06, assets, assets * 0.45, assets * 0.55, assets * 0.08, assets * 0.2, assets * 0.12, assets * 0.25, assets * 0.16].map((n) => (typeof n === "number" ? round(n, 4) : n));
+          revenue * 0.42, profit * 1.5, profit * 1.9, profit * 1.5, revenue * 0.01, profit * 1.4, Math.max(0, profit * 0.4), revenue * 0.06, assets, assets * 0.45, assets * 0.55, assets * 0.08, assets * 0.2, assets * 0.12, assets * 0.25, assets * 0.16].map((n) => (typeof n === "number" ? round(n, Math.abs(n) < 1_000 ? 4 : 0) : n)); // money with cents reads as converted from another currency
       });
     }));
 
@@ -99,6 +104,9 @@ async function seedReports(db, today, ranked) {
   const weeks = dates.map(({ day }) => day).filter((_, i) => i % 5 === 0);
   const { rows } = await db.query(
     `select "DATE"::date::text as day, "PRODUCT_CODE" as code, "PERCENT_OF_TOTAL_PRODUCT_IN_ISSUE_REPORTED_AS_SHORT_POSITIONS" as pct from shorts where "DATE"::date = any($1::date[])`, [weeks]);
+  const { rows: volumes } = await db.query(
+    `select s."PRODUCT_CODE" as code, s."REPORTED_SHORT_POSITIONS" / v.average as days from shorts s join lateral (select avg(volume) as average from (select volume from stock_prices where stock_code = s."PRODUCT_CODE" and volume > 0 order by date desc limit 20) p) v on v.average > 0 where s."DATE"::date = $1`, [weeks[0]]);
+  const cover = new Map(volumes.map(({ code, days }) => [code, Number(days)]));
   const at = new Map(weeks.map((day) => [day, new Map()]));
   for (const { day, code, pct } of rows) at.get(day).set(code, pct);
   const mean = (list) => list.reduce((sum, n) => sum + n, 0) / list.length;
@@ -110,7 +118,7 @@ async function seedReports(db, today, ranked) {
     const was = at.get(before);
     const topTen = new Set([...was].sort(([, a], [, b]) => b - a).slice(0, 10).map(([code]) => code));
     const history = (code) => weeks.slice(week, week + 13).reverse().flatMap((on) => at.get(on).get(code) ?? []);
-    const base = (code) => ({ code, name: stock.get(code).name, industry: stock.get(code).industry, days_to_cover: round(1 + chance(code, "cover") * 14, 1), history: history(code) });
+    const base = (code) => ({ code, name: stock.get(code).name, industry: stock.get(code).industry, days_to_cover: cover.has(code) ? round(cover.get(code), 1) : null, history: history(code) });
     const change = ([code, pct]) => pct - was.get(code);
     const mover = ([code, pct]) => ({ ...base(code), current_pct: pct, previous_pct: was.get(code), change: pct - was.get(code), z_score: 1.8, streak_weeks: 2, significance: 0.8 });
     const moved = [...now].sort((a, b) => change(b) - change(a));
@@ -120,14 +128,16 @@ async function seedReports(db, today, ranked) {
       isoWeek(day), day, before, `${stock.get(topCode).name} leads as short sellers hold their ground`,
       `${topCode} is the most shorted stock on the ASX, at ${topPct.toFixed(2)}% of its shares. This report is a sample.`,
       JSON.stringify({ opening_hook: "A quiet week for short sellers. This text is a sample.", top_analysis: `${topCode} stays on top.`, movers_analysis: `${moved[0][0]} rose the most.`, industry_analysis: "Miners carry the largest positions.", outlook: "The next report is due in four trading days." }),
-      JSON.stringify(now.slice(0, 20).map(([code, pct], i) => ({ ...base(code), rank: i + 1, short_pct: pct, wow_change: pct - was.get(code), is_new_entrant: i < 10 && !topTen.has(code) }))),
+      JSON.stringify(now.slice(0, 10).map(([code, pct], i) => ({ ...base(code), rank: i + 1, short_pct: pct, wow_change: pct - was.get(code), is_new_entrant: i < 10 && !topTen.has(code) }))),
       JSON.stringify(moved.slice(0, 10).map(mover)), JSON.stringify(moved.slice(-10).reverse().map(mover)),
       JSON.stringify([...groups].map(([industry, list]) => ({ industry, avg_short_pct: mean(list.map(([, pct]) => pct)), wow_change: mean(list.map(change)), stock_count: list.length, top_stock_code: list[0][0], top_stock_pct: list[0][1] })).sort((a, b) => b.avg_short_pct - a.avg_short_pct)),
       JSON.stringify({ total_stocks_shorted: now.length, avg_short_pct: mean(now.map(([, pct]) => pct)), max_short_pct: topPct, max_short_code: topCode, wow_avg_change: mean(now.map(change)), median_short_pct: now[now.length >> 1][1], stocks_above_10pct: now.filter(([, pct]) => pct >= 10).length, stocks_above_5pct: now.filter(([, pct]) => pct >= 5).length, riser_count: now.filter((r) => change(r) > 0.01).length, faller_count: now.filter((r) => change(r) < -0.01).length }),
       JSON.stringify([{ question: "What is short interest?", answer: "The share of a company's stock that has been sold short." }]), 0.9, "sample", `${day}T06:00:00Z`,
     ]];
   });
-  await db.rows("weekly_reports", ["week_slug", "report_date", "previous_date", "headline", "summary", "narrative", "top_shorted", "risers", "fallers", "industry_breakdown", "market_stats", "faqs", "quality_score", "llm_model", "published_at"], reports, "ON CONFLICT DO NOTHING");
+  const year = today.getUTCFullYear() - 1;
+  const lastYear = reports.slice(0, 1).map(([, , , , , ...rest]) => [String(year), `${year}-12-31`, `${year - 1}-12-31`, `${year} in short selling: a sample`, "A sample of the year in review.", ...rest]);
+  await db.rows("weekly_reports", ["week_slug", "report_date", "previous_date", "headline", "summary", "narrative", "top_shorted", "risers", "fallers", "industry_breakdown", "market_stats", "faqs", "quality_score", "llm_model", "published_at"], [...reports, ...lastYear], "ON CONFLICT DO NOTHING");
   await db.rows("editorial_takes", ["slug", "headline", "stock_code", "body_md", "sentiment", "source_name", "word_count", "model", "published_at", "tier", "body_format", "standfirst", "byline"],
     ranked.slice(0, 9).map(({ company: { code, name } }, i) => [`sample-take-on-${code.toLowerCase()}`, `What the shorts see in ${name}`, code, `## The position\n\nShort sellers hold a large position in ${name}. This article is a sample.\n\n## What to watch\n\nThe next ASIC report.`, "neutral", "Sample Wire", 40, "sample", dayBefore(today, i * 3 + 1), "take", "markdown", "A sample article for the local copy of shorted.", "Shorted"]));
 }
