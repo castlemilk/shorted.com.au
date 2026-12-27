@@ -2717,7 +2717,7 @@ a.sh-fig--link:hover {
   /* The name keeps room for its words; the table already scrolls when that is too wide.
      A code alone needs none of it. */
   .sh-table-wrap > .sh-table tbody th[scope="row"]:not(:has(.sh-stockcell-text > b:only-child)) {
-    min-width: 136px;
+    min-width: 116px;
   }
   .sh-phone-off {
     display: none;
