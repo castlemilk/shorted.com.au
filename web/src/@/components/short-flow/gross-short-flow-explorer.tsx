@@ -583,7 +583,7 @@ export function GrossShortFlowExplorer({
               minimum T+1 gross short % threshold.
             </p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="w-full text-sm">
                 <caption className="sr-only">
                   ASX T+1 Daily Gross Short Sales compared alongside latest ASIC

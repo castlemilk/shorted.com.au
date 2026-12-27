@@ -233,7 +233,7 @@ export default async function LearnArticlePage({ params }: PageProps) {
         {relatedArticles.length > 0 && (
           <section className="mb-12">
             <h2 className="text-xl font-semibold mb-4">Continue Learning</h2>
-            <div className="grid gap-4">
+            <div className="grid grid-cols-1 gap-4">
               {relatedArticles.map((related) =>
                 related ? (
                   <Link key={related.slug} href={`/learn/${related.slug}`} className="group">

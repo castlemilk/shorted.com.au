@@ -1322,7 +1322,7 @@ export function RegisterActivityExplorer({
             {page.newlyDeclaredCompanies.length ? (
               <ul className="space-y-1">
                 {page.newlyDeclaredCompanies.map((company) => (
-                  <li key={company.stockCode} className="flex items-baseline justify-between gap-2">
+                  <li key={company.stockCode} className="flex flex-col gap-0.5">
                     <span className="min-w-0">
                       <Link href={`/shorts/${company.stockCode}`} className="text-sm hover:underline">
                         <span className="font-medium">{company.stockCode}</span>
@@ -1370,7 +1370,7 @@ export function RegisterActivityExplorer({
                   return (
                     <li
                       key={company.stockCode}
-                      className="flex items-baseline justify-between gap-2"
+                      className="flex flex-col gap-0.5"
                     >
                       <Link
                         href={`/shorts/${company.stockCode}`}

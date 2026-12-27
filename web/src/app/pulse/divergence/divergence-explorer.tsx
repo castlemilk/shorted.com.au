@@ -182,7 +182,7 @@ export function DivergenceExplorer({ summary }: { summary: DivergenceSummary }) 
           </p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-border/60 bg-card">
+        <div className="relative overflow-x-auto rounded-md border border-border/60 bg-card">
           <table className="w-full min-w-[780px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-border/60 font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">

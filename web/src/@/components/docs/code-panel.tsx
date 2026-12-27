@@ -44,7 +44,7 @@ export function CodePanel({ endpoint, baseUrl: baseUrlProp }: CodePanelProps) {
     <div className="flex flex-col h-full bg-muted/30 border-l border-border">
       <Tabs defaultValue="cURL" className="flex flex-col h-full">
         <div className="flex items-center justify-between px-4 py-2 border-b border-border">
-          <TabsList className="bg-transparent border-0 h-auto p-0 gap-4">
+          <TabsList className="h-auto flex-wrap justify-start gap-x-4 gap-y-0 border-0 bg-transparent p-0">
             {samples.map((sample) => (
               <TabsTrigger
                 key={sample.label}

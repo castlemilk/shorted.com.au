@@ -146,7 +146,7 @@ export default async function InsiderTradingHubPage() {
           Unable to load stock list right now — please try again shortly.
         </p>
       ) : (
-        <ul className="mt-6 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+        <ul className="mt-6 grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
           {stocks.map((s) => (
             <li key={s.productCode}>
               <Link

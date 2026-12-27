@@ -140,7 +140,7 @@ export function ShortSqueezeSimulatorCard({
               short sellers to unwind under realistic daily volume participation.
             </CardDescription>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {riskMeta && (
               <Badge variant="outline" className={cn("font-medium", riskMeta.className)}>
                 {riskMeta.label}

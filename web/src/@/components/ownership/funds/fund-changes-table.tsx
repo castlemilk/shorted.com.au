@@ -253,7 +253,7 @@ export function FundChangesTableView({
       ) : shown.length === 0 ? (
         <p className="text-muted-foreground">No holdings match this filter for these files.</p>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-border">
+        <div className="relative overflow-x-auto rounded-md border border-border">
           <table className="w-full min-w-[40rem] border-collapse font-mono text-sm">
             <caption className="sr-only">
               Weight in {fund} at {from} and {to}, by company

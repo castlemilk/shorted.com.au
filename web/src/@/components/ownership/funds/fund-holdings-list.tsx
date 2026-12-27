@@ -33,7 +33,7 @@ export function sortedHoldings(holdings: readonly PortfolioHolding[]): Portfolio
 export function FundHoldingsList({ holdings, hrefFor, selectedCode = null }: FundHoldingsListProps) {
   const rows = sortedHoldings(holdings);
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
+    <div className="relative overflow-x-auto rounded-md border border-border">
       <table className="w-full min-w-[44rem] border-collapse font-mono text-sm">
         <caption className="sr-only">Holdings in this file, largest weight first</caption>
         <thead>

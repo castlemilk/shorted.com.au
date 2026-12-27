@@ -293,7 +293,7 @@ function RulesBody({
             This version names no rules.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[520px] border-collapse text-sm">
               <caption className="sr-only">
                 Each rule of {strategyName}, its role, its weight and the
