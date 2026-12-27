@@ -188,6 +188,12 @@ const WALKS = {
     ["forgot password", async (page) => { await seen(page.getByRole("button", { name: /forgot/i }).or(page.getByRole("link", { name: /forgot/i }))).click(); await wait(1_000); }],
   ]],
   // A change is saved five seconds after it is made. What of one who leaves before that, or looks at another?
+  "one widget renamed, and nothing else": ["member", [
+    ["open", (page) => page.goto("/dashboards")],
+    ["rename it", async (page) => { await button(page, /^widget options/i).click(); await page.getByRole("menuitem", { name: /configure/i }).click(); await wait(900); const dialog = page.getByRole("dialog"); await dialog.getByRole("textbox").first().fill("Renamed by the walk"); await dialog.getByRole("button", { name: /save/i }).click(); await wait(800); }],
+    ["twelve seconds on", async () => { await wait(12_000); }],
+    ["come back", async (page) => { await page.goto("/dashboards"); await wait(1_500); }],
+  ]],
   "a dashboard left too soon": ["member", [
     ["open", (page) => page.goto("/dashboards")],
     ["add a widget", async (page) => { await button(page, /add (your first )?widget/i).click(); await wait(900); await page.getByRole("dialog").getByRole("button", { name: /^add$/i }).first().click(); await wait(900); }],
@@ -237,6 +243,8 @@ async function walks(browser, screen) {
       line.wrong = await page.evaluate(wrong).catch(() => []);
       line.words = await page.evaluate(() => [...document.querySelectorAll("[role=alert], [role=status], [aria-live], :invalid")].map((n) => (n.validationMessage ? `${n.id || n.name}: ${n.validationMessage}` : n.textContent.trim())).filter(Boolean).join(" / ").slice(0, 300)).catch(() => undefined);
       line.widgets = await page.locator("[data-widget-id]").count().catch(() => undefined);
+      line.names = await page.locator("[data-widget-id]").evaluateAll((all) => all.map((one) => one.innerText.split("\n")[0])).catch(() => undefined);
+      line.saves = await page.locator(".sh-dash-bar").first().innerText({ timeout: 500 }).catch(() => undefined);
       line.rows = await page.evaluate(() => [...document.querySelectorAll("main tbody tr")].slice(0, 6).map((r) => r.innerText.replace(/\s+/g, " ").slice(0, 160))).catch(() => undefined);
       line.picture = `${slug(name)}-${String(i + 1).padStart(2, "0")}-${slug(step)}.jpg`;
       await page.screenshot({ path: path.join(dir, line.picture), type: "jpeg", quality: 60 }).catch(() => { line.picture = undefined; });
