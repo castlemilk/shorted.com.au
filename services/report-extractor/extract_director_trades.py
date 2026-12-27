@@ -239,6 +239,16 @@ def attempts_table_exists(conn) -> bool:
     return exists
 
 
+# A notice already read in full (named, with a value) for a stock has nothing left
+# to recover, even when a leftover row of the same notice is still blank. On
+# 2026-12-27 about 15,500 of the 25,300 notices waiting for this job were these.
+ALREADY_READ = (
+    " AND NOT EXISTS (SELECT 1 FROM director_trades r "
+    "WHERE r.announcement_url = {t}.announcement_url AND r.stock_code = {t}.stock_code "
+    "AND r.director_name <> 'Unknown Director' AND r.total_value IS NOT NULL)"
+)
+
+
 def select_urls(conn, priority: str, limit: int, retry_after_days: int = 0,
                 retry_no_extract_between: Optional[tuple[str, str]] = None) -> list[dict]:
     cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
@@ -267,7 +277,7 @@ def select_urls(conn, priority: str, limit: int, retry_after_days: int = 0,
             JOIN mv_top_shorts t ON t.product_code = dt.stock_code
             WHERE dt.announcement_url ~ '^https?://'
               AND (dt.director_name = 'Unknown Director' OR dt.total_value IS NULL)
-        """
+        """ + ALREADY_READ.format(t="dt")
         if skip:
             base += skip.format(col="dt.announcement_url")
             params.append(retry_after_days)
@@ -280,7 +290,7 @@ def select_urls(conn, priority: str, limit: int, retry_after_days: int = 0,
             FROM director_trades
             WHERE announcement_url ~ '^https?://'
               AND (director_name = 'Unknown Director' OR total_value IS NULL)
-        """
+        """ + ALREADY_READ.format(t="director_trades")
         if priority == "unknown":
             base += " AND director_name = 'Unknown Director'"
         if skip:
@@ -323,15 +333,37 @@ def update_trade(url: str, d: dict, dry_run: bool):
                  url[-40:], d["director_name"], d["trade_type"],
                  d["shares_traded"], d["total_value"], d["confidence"])
         return
+    # One notice can hold several rows for a stock: the headline crawl used to put
+    # its placeholder back after this job had rewritten the first one. Writing the
+    # same values to all of them breaks uq_director_trades_natural, so the write
+    # failed, nothing was recorded and the notice was read again every night.
+    # Write one row per stock: the one already holding these values if there is
+    # one, else a named row before a placeholder, else the oldest.
     sql = """
-        UPDATE director_trades
-        SET director_name = %s,
-            trade_type = %s,
-            shares_traded = %s,
-            total_value = %s,
-            price_per_share = %s,
-            trade_date = COALESCE(%s::date, trade_date)
-        WHERE announcement_url = %s
+        WITH v AS (
+            SELECT %s::text AS director_name, %s::text AS trade_type,
+                   %s::bigint AS shares_traded, %s::numeric AS total_value,
+                   %s::numeric AS price_per_share, %s::date AS trade_date
+        ), pick AS (
+            SELECT DISTINCT ON (t.stock_code) t.id
+            FROM director_trades t, v
+            WHERE t.announcement_url = %s
+            ORDER BY t.stock_code,
+                     (t.director_name = v.director_name AND t.trade_type = v.trade_type
+                      AND t.shares_traded = v.shares_traded
+                      AND t.trade_date = COALESCE(v.trade_date, t.trade_date)) DESC,
+                     (t.director_name <> 'Unknown Director') DESC,
+                     t.created_at, t.id
+        )
+        UPDATE director_trades d
+        SET director_name = v.director_name,
+            trade_type = v.trade_type,
+            shares_traded = v.shares_traded,
+            total_value = v.total_value,
+            price_per_share = v.price_per_share,
+            trade_date = COALESCE(v.trade_date, d.trade_date)
+        FROM pick, v
+        WHERE d.id = pick.id
     """
     conn = _conn()
     try:

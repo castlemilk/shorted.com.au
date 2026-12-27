@@ -16,7 +16,7 @@ interface LinkifiedNarrativeProps {
   className?: string;
 }
 
-const CODE_PATTERN = /\b([A-Z]{2,4})\b/g;
+const CODE_PATTERN = /\b([A-Z0-9]{2,4})\b/g;
 // Match both [ref-N] (news/data citations) and [report-N] (financial
 // report citations). Both render as small superscript pills, but the
 // pill text reflects which type ("12" for news, "R2" for reports) so

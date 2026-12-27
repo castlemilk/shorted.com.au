@@ -47,7 +47,7 @@ interface TakeBodyProps {
 // syntax, so before handing the body to the markdown parser we escape
 // them to a sentinel ({{ref-N}}) that survives parsing untouched, then
 // turn the sentinel back into a citation pill while rendering inline text.
-const CODE_PATTERN = /\b([A-Z]{2,4})\b/g;
+const CODE_PATTERN = /\b([A-Z0-9]{2,4})\b/g;
 const SENTINEL_SPLIT = /(«cite:(?:ref|report)-\d+»)/g;
 const SENTINEL_MATCH = /^«cite:(ref|report)-(\d+)»$/;
 
