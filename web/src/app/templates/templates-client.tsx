@@ -63,6 +63,7 @@ export function TemplatesClient({
     activeName,
     activeDescription,
     activeWidgets,
+    handleTryWidgetSettings,
     cloneHref,
     handleCopyDeskShareLink,
   } = useTemplates(templates);
@@ -210,7 +211,7 @@ export function TemplatesClient({
         isEditMode={false}
         onLayoutChange={() => undefined}
         onRemoveWidget={() => undefined}
-        onEditWidget={() => undefined}
+        onUpdateWidgetSettings={handleTryWidgetSettings}
       />
 
       {/* Community Published Desks */}

@@ -34,6 +34,7 @@ export function Templates({ templates }: { templates: readonly DashboardTemplate
     activeName,
     activeDescription,
     activeWidgets,
+    handleTryWidgetSettings,
     cloneHref,
     handleCopyDeskShareLink,
   } = useTemplates(templates);
@@ -121,7 +122,7 @@ export function Templates({ templates }: { templates: readonly DashboardTemplate
             isEditMode={false}
             onLayoutChange={() => undefined}
             onRemoveWidget={() => undefined}
-            onEditWidget={() => undefined}
+            onUpdateWidgetSettings={handleTryWidgetSettings}
           />
         </div>
       </section>

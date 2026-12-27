@@ -172,10 +172,7 @@ export function DashboardSwitcher({
               <DropdownMenuItem
                 key={dashboard.id}
                 className="flex items-center justify-between p-2 cursor-pointer"
-                onSelect={(e) => {
-                  e.preventDefault();
-                  onSelect(dashboard.id);
-                }}
+                onSelect={() => onSelect(dashboard.id)}
               >
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   {dashboard.id === currentDashboardId && (

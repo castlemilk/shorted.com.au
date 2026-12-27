@@ -76,29 +76,31 @@ export function WidgetWrapper({
                 )}
               </Button>
             )}
-            {/* Not modal, as in dashboard-switcher.tsx: it opens a dialog. */}
-            <DropdownMenu modal={false} open={dropdownOpen} onOpenChange={setDropdownOpen}>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6"
-                  aria-label={`Widget options for ${config.title}`}
-                >
-                  <Settings className="h-3 w-3" aria-hidden />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem 
-                  onClick={() => {
-                    setDropdownOpen(false);
-                    onEdit?.();
-                  }}
-                >
-                  Configure Widget
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {onEdit && (
+              // Not modal, as in dashboard-switcher.tsx: it opens a dialog.
+              <DropdownMenu modal={false} open={dropdownOpen} onOpenChange={setDropdownOpen}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6"
+                    aria-label={`Widget options for ${config.title}`}
+                  >
+                    <Settings className="h-3 w-3" aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem 
+                    onClick={() => {
+                      setDropdownOpen(false);
+                      onEdit();
+                    }}
+                  >
+                    Configure Widget
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             {isEditMode && onRemove && (
               <Button
                 variant="ghost"

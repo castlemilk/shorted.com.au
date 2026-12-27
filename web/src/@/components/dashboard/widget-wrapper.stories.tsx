@@ -189,8 +189,8 @@ export const ConfiguredFromTheMenu: Story = {
     const page = within(document.body);
     await userEvent.click(within(canvasElement).getByRole("button", { name: /Widget options/ }));
     await userEvent.click(await page.findByRole("menuitem", { name: "Configure Widget" }));
-    await page.findByRole("dialog");
-    await userEvent.keyboard("{Escape}");
+    const dialog = within(await page.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(getComputedStyle(document.body).pointerEvents).not.toBe("none"));
   },

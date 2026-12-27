@@ -39,7 +39,8 @@ interface DashboardGridProps {
   isEditMode: boolean;
   onLayoutChange: (widgets: WidgetConfig[]) => void;
   onRemoveWidget: (widgetId: string) => void;
-  onEditWidget: (widgetId: string) => void;
+  /** Left out where a tile cannot be configured, as in a preview. */
+  onEditWidget?: (widgetId: string) => void;
   onUpdateWidgetSettings?: (
     widgetId: string,
     settings: Record<string, unknown>,
@@ -400,7 +401,7 @@ export function DashboardGrid({
                 isEditMode={isEditMode}
                 isSelected={selectedWidgetId === widget.id}
                 onRemove={() => onRemoveWidget(widget.id)}
-                onEdit={() => onEditWidget(widget.id)}
+                onEdit={onEditWidget && (() => onEditWidget(widget.id))}
                 onUpdateSettings={
                   onUpdateWidgetSettings
                     ? (settings) => onUpdateWidgetSettings(widget.id, settings)
@@ -468,7 +469,7 @@ interface WidgetRendererProps {
   isEditMode: boolean;
   isSelected: boolean;
   onRemove: () => void;
-  onEdit: () => void;
+  onEdit?: () => void;
   onUpdateSettings?: (settings: Record<string, unknown>) => void;
 }
 

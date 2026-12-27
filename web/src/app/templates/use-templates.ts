@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { type DashboardTemplate } from "~/@/lib/dashboard-templates";
 import { type PublishedCommunityDashboard } from "~/@/lib/community-dashboards";
-import { type DashboardVariables } from "~/@/types/dashboard";
+import { type DashboardVariables, type WidgetConfig } from "~/@/types/dashboard";
 import {
   decodeShareableDashboard,
   encodeShareableDashboard,
@@ -41,6 +41,8 @@ export function useTemplates(templates: readonly DashboardTemplate[]) {
   const [sharedDashboard, setSharedDashboard] =
     useState<ImportedDashboardPayload | null>(null);
   const [sharedToken, setSharedToken] = useState<string | null>(null);
+  // The preview's tiles as they were changed, and the desk they belong to.
+  const [tried, setTried] = useState<{ on: WidgetConfig[]; widgets: WidgetConfig[] } | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
   const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [communityDesks, setCommunityDesks] = useState<
@@ -151,6 +153,7 @@ export function useTemplates(templates: readonly DashboardTemplate[]) {
   const handleSelectTemplate = (tpl: DashboardTemplate) => {
     setSharedDashboard(null);
     setSharedToken(null);
+    setTried(null);
     setSelectedId(tpl.id);
     setVariables(tpl.defaultVariables ?? { ticker: "", sector: "", period: "" });
     if (typeof window !== "undefined" && Boolean(window.location.search)) {
@@ -163,7 +166,21 @@ export function useTemplates(templates: readonly DashboardTemplate[]) {
     sharedDashboard?.description && sharedDashboard.description.length > 0
       ? sharedDashboard.description
       : selected.description;
-  const activeWidgets = sharedDashboard?.widgets ?? selected.widgets;
+  // What is chosen in a tile of the preview holds until another desk is picked.
+  const deskWidgets = sharedDashboard?.widgets ?? selected.widgets;
+  const activeWidgets = tried?.on === deskWidgets ? tried.widgets : deskWidgets;
+  const handleTryWidgetSettings = useCallback(
+    (widgetId: string, settings: Record<string, unknown>) =>
+      setTried((now) => ({
+        on: deskWidgets,
+        widgets: (now?.on === deskWidgets ? now.widgets : deskWidgets).map((widget) =>
+          widget.id === widgetId
+            ? { ...widget, settings: { ...widget.settings, ...settings } }
+            : widget,
+        ),
+      })),
+    [deskWidgets],
+  );
   const cloneHref = sharedToken
     ? `/dashboards?share=${encodeURIComponent(sharedToken)}`
     : `/dashboards?template=${encodeURIComponent(selected.id)}`;
@@ -205,6 +222,7 @@ export function useTemplates(templates: readonly DashboardTemplate[]) {
     activeName,
     activeDescription,
     activeWidgets,
+    handleTryWidgetSettings,
     cloneHref,
     handleCopyDeskShareLink,
   };

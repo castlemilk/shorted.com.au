@@ -39,7 +39,10 @@ test("a tile leaves the whole screen on Escape, and when the dashboard is edited
   expect(full()).toBeNull();
 });
 
-test("its menu offers no refresh, which did nothing", () => {
-  render(<WidgetWrapper config={config}><p>figures</p></WidgetWrapper>);
+test("its menu is there where the tile can be configured, and offers no refresh, which did nothing", () => {
+  const { rerender } = render(<WidgetWrapper config={config}><p>figures</p></WidgetWrapper>);
+  expect(screen.queryByRole("button", { name: /Widget options/ })).toBeNull();
+  rerender(<WidgetWrapper config={config} onEdit={jest.fn()}><p>figures</p></WidgetWrapper>);
+  expect(screen.getByText("Configure Widget")).toBeInTheDocument();
   expect(screen.queryByText(/^Refresh/)).toBeNull();
 });

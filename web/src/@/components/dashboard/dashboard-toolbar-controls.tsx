@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
 import { Activity, Palette, RefreshCw } from "lucide-react";
 import {
   DASHBOARD_CHART_LOOKS,
@@ -21,19 +22,7 @@ import { cn } from "~/@/lib/utils";
 
 export function DashboardToolbarControls() {
   const { lookId, activeLook, setLookId } = useDashboardChartLook();
-  const [cacheSummary, setCacheSummary] = useState<DashboardCacheSummary>(() =>
-    getDashboardCacheSummary(),
-  );
-  const [cacheOpen, setCacheOpen] = useState(false);
-
-  useEffect(() => {
-    const refresh = () => setCacheSummary(getDashboardCacheSummary());
-    refresh();
-    const timer = window.setInterval(refresh, 4000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const hitPct = Math.round(cacheSummary.hitRate * 100);
+  const { data: session } = useSession();
 
   return (
     <>
@@ -104,89 +93,110 @@ export function DashboardToolbarControls() {
         </PopoverContent>
       </Popover>
 
-      {/* Client-side SWR & coalescing cache telemetry */}
-      <Popover
-        open={cacheOpen}
-        onOpenChange={(open) => {
-          setCacheOpen(open);
-          if (open) setCacheSummary(getDashboardCacheSummary());
-        }}
-      >
-        <PopoverTrigger asChild>
+      {/* How the site keeps its answers is for those who run it. */}
+      {session?.user?.isAdmin && <CacheTelemetry />}
+    </>
+  );
+}
+
+/** Client-side SWR & coalescing cache telemetry. */
+function CacheTelemetry() {
+  const [cacheSummary, setCacheSummary] = useState<DashboardCacheSummary>(() =>
+    getDashboardCacheSummary(),
+  );
+  const [cacheOpen, setCacheOpen] = useState(false);
+
+  useEffect(() => {
+    const refresh = () => setCacheSummary(getDashboardCacheSummary());
+    refresh();
+    const timer = window.setInterval(refresh, 4000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const hitPct = Math.round(cacheSummary.hitRate * 100);
+
+  return (
+    <Popover
+      open={cacheOpen}
+      onOpenChange={(open) => {
+        setCacheOpen(open);
+        if (open) setCacheSummary(getDashboardCacheSummary());
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 px-2 text-xs font-mono tabular-nums text-muted-foreground hover:text-foreground gap-1.5"
+          title="Client-side chart series cache telemetry"
+        >
+          <Activity className="h-3 w-3 text-emerald-500" aria-hidden />
+          {cacheSummary.totalLookups > 0
+            ? `Cache ${hitPct}%`
+            : `Cache · ${cacheSummary.entries}`}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72 p-3 text-xs">
+        <div className="flex items-center justify-between mb-2">
+          <div>
+            <div className="font-semibold text-foreground">
+              Dashboard Series Cache
+            </div>
+            <div className="text-[11px] text-muted-foreground">
+              SWR + in-flight request coalescing
+            </div>
+          </div>
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             size="sm"
-            className="h-7 px-2 text-xs font-mono tabular-nums text-muted-foreground hover:text-foreground gap-1.5"
-            title="Client-side chart series cache telemetry"
+            className="h-7 px-2 text-[11px]"
+            onClick={() => {
+              clearAllDashboardCaches();
+              setCacheSummary(getDashboardCacheSummary());
+            }}
           >
-            <Activity className="h-3 w-3 text-emerald-500" aria-hidden />
-            {cacheSummary.totalLookups > 0
-              ? `Cache ${hitPct}%`
-              : `Cache · ${cacheSummary.entries}`}
+            <RefreshCw className="h-3 w-3 mr-1" />
+            Clear
           </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-72 p-3 text-xs">
-          <div className="flex items-center justify-between mb-2">
-            <div>
-              <div className="font-semibold text-foreground">
-                Dashboard Series Cache
-              </div>
-              <div className="text-[11px] text-muted-foreground">
-                SWR + in-flight request coalescing
-              </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5 rounded-md border bg-muted/30 p-2 mb-2.5 font-mono tabular-nums text-center">
+          <div>
+            <div className="text-[10px] text-muted-foreground">Hit Rate</div>
+            <div className="font-semibold text-foreground">
+              {cacheSummary.totalLookups > 0 ? `${hitPct}%` : "—"}
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 px-2 text-[11px]"
-              onClick={() => {
-                clearAllDashboardCaches();
-                setCacheSummary(getDashboardCacheSummary());
-              }}
+          </div>
+          <div>
+            <div className="text-[10px] text-muted-foreground">Saved RPCs</div>
+            <div className="font-semibold text-emerald-600 dark:text-emerald-400">
+              {cacheSummary.totalSaved}
+            </div>
+          </div>
+          <div>
+            <div className="text-[10px] text-muted-foreground">Entries</div>
+            <div className="font-semibold text-foreground">
+              {cacheSummary.entries}
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-1 font-mono text-[11px] tabular-nums">
+          {cacheSummary.buckets.map((bucket) => (
+            <div
+              key={bucket.label}
+              className="flex items-center justify-between text-muted-foreground"
             >
-              <RefreshCw className="h-3 w-3 mr-1" />
-              Clear
-            </Button>
-          </div>
-
-          <div className="grid grid-cols-3 gap-1.5 rounded-md border bg-muted/30 p-2 mb-2.5 font-mono tabular-nums text-center">
-            <div>
-              <div className="text-[10px] text-muted-foreground">Hit Rate</div>
-              <div className="font-semibold text-foreground">
-                {cacheSummary.totalLookups > 0 ? `${hitPct}%` : "—"}
-              </div>
+              <span>{bucket.label}</span>
+              <span>
+                {bucket.entries} cached · {bucket.saved} saved
+              </span>
             </div>
-            <div>
-              <div className="text-[10px] text-muted-foreground">Saved RPCs</div>
-              <div className="font-semibold text-emerald-600 dark:text-emerald-400">
-                {cacheSummary.totalSaved}
-              </div>
-            </div>
-            <div>
-              <div className="text-[10px] text-muted-foreground">Entries</div>
-              <div className="font-semibold text-foreground">
-                {cacheSummary.entries}
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-1 font-mono text-[11px] tabular-nums">
-            {cacheSummary.buckets.map((bucket) => (
-              <div
-                key={bucket.label}
-                className="flex items-center justify-between text-muted-foreground"
-              >
-                <span>{bucket.label}</span>
-                <span>
-                  {bucket.entries} cached · {bucket.saved} saved
-                </span>
-              </div>
-            ))}
-          </div>
-        </PopoverContent>
-      </Popover>
-    </>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

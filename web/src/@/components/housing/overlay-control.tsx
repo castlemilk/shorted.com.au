@@ -126,7 +126,7 @@ export function OverlayControl({
           })}
         </ul>
         <p className="mt-3 text-[10px] text-muted-foreground">
-          Hover a suburb for its share of each active layer. Overlays are drawn on top of the colour ramp and never change it.
+          Point at a suburb for its share of each active layer. Overlays are drawn on top of the colour ramp and never change it.
         </p>
       </PopoverContent>
     </Popover>
