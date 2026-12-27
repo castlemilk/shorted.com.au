@@ -31,10 +31,10 @@ const symbols = [
 const fetchMock = jest.mocked(serverFetchWithUserAgent);
 const rateLimitMock = jest.mocked(rateLimit);
 
-function request() {
+function request(stockCodes = symbols) {
   const req = new NextRequest("http://localhost/api/market-data/multiple-quotes", {
     method: "POST",
-    body: JSON.stringify({ stockCodes: symbols }),
+    body: JSON.stringify({ stockCodes }),
   });
   // The shared test Request polyfill predates cancellation support.
   Object.defineProperty(req, "signal", { value: new AbortController().signal });
@@ -61,6 +61,14 @@ describe("batch quote proxy deadline", () => {
   afterEach(() => {
     jest.restoreAllMocks();
     jest.useRealTimers();
+  });
+
+  it("prices the whole portfolio when one holding's code has a digit", async () => {
+    const quote = (stockCode: string) => ({ stockCode, date: "2026-10-02T00:00:00Z", close: 5 });
+    fetchMock.mockResolvedValue(NextResponse.json({ prices: { BHP: quote("BHP"), S32: quote("S32") } }));
+    const response = await POST(request(["BHP", "S32"]));
+    expect(response.status).toBe(200);
+    expect(Object.keys(((await response.json()) as { prices: object }).prices)).toEqual(["BHP", "S32"]);
   });
 
   it("allows a valid 35-second response and forwards all 24 symbols in one request", async () => {
