@@ -27,6 +27,7 @@ import { RadarRowGate, visibleRadarRowLimit } from "~/@/components/funnel/radar-
 import { useFeatureGate } from "~/@/hooks/use-feature-gate";
 import type { GateStage } from "~/@/lib/funnel/usage-meter";
 import type { GrossShortSaleItem } from "~/server/gross-short-sales";
+import { GROSS_SHORT_FEED_LIVE } from "@/lib/gross-short-feed";
 
 export interface GrossShortFlowExplorerProps {
   rows: readonly GrossShortSaleItem[];
@@ -737,11 +738,15 @@ export function GrossShortFlowExplorer({
             Weekly Portfolio Digest →
           </Link>
           <Link
-            href="/alerts?condition=gross-short-spike&threshold=1"
+            href={
+              GROSS_SHORT_FEED_LIVE
+                ? "/alerts?condition=gross-short-spike&threshold=1"
+                : "/alerts?condition=short-interest-rises&threshold=1"
+            }
             prefetch={false}
             className="inline-flex h-11 items-center justify-center rounded-md border border-primary/40 bg-primary/10 px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-primary/20 sm:h-9"
           >
-            Set T+1 Short Alert →
+            {GROSS_SHORT_FEED_LIVE ? "Set T+1 Short Alert" : "Set Short Interest Alert"} →
           </Link>
         </div>
       </section>
