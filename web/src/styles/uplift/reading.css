@@ -456,7 +456,6 @@ a.sh-rd-author:hover b {
   flex-direction: column;
   gap: 10px;
   height: 100%;
-  transition: border-color var(--dur-fast) var(--ease-out);
 }
 .sh-rd-card:hover {
   border-color: var(--line-strong);
@@ -1153,7 +1152,7 @@ tr:first-child .sh-rd-bar > span {
   height: 22px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--ink) 8%, transparent);
-  animation: sh-rd-wait 1.6s ease-in-out infinite;
+  animation: sh-wait 1.6s ease-in-out infinite;
 }
 .sh-rd-wait > .is-title {
   width: min(100%, 480px);
@@ -1164,15 +1163,7 @@ tr:first-child .sh-rd-bar > span {
   height: 360px;
   border-radius: 16px;
 }
-@keyframes sh-rd-wait {
-  50% {
-    opacity: 0.55;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .sh-rd-card {
-    transition: none;
-  }
   .sh-rd-wait > i {
     animation: none;
   }

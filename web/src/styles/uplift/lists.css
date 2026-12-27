@@ -215,7 +215,7 @@ a.sh-tm-group-label:hover {
   height: var(--sh-slist-row);
   text-decoration: none;
   color: var(--ink);
-  transition: background 0.12s var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 a.sh-slist-row:hover {
   background: var(--highlight);

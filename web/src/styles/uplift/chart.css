@@ -19,10 +19,6 @@
 .sh-scp-plot:has([role="application"]) {
   min-height: 0;
 }
-.sh-root [role="application"]:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
 .sh-scp-wait {
   display: block;
   width: 100%;
@@ -90,9 +86,6 @@
   font: 500 13px var(--sh-text);
   cursor: pointer;
   white-space: nowrap;
-  transition:
-    color 0.12s,
-    background-color 0.12s;
 }
 .sh-seg-opt:hover {
   color: var(--ink);
@@ -206,10 +199,6 @@
 }
 .sh-drawrow-hint {
   color: var(--ink);
-}
-:is(.sh-seg-opt, .sh-tbtn, .sh-ctb-btn, .sh-readout-reset, .sh-sc-chip-x):focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 /* A finger needs 40px. The rows scroll sideways instead of stacking four deep. */
 @media (max-width: 639px) {
