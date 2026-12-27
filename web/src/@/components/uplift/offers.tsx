@@ -1,8 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { useSession } from "next-auth/react";
-import { useSubscription } from "~/@/hooks/use-subscription";
 import { useUpliftLook } from "./look";
 
 /**
@@ -10,7 +9,7 @@ import { useUpliftLook } from "./look";
  * takes the offer away once it knows the visitor, from the same answers the header reads. Outside
  * the uplift both draw the offer as it is, so a page the two looks share can use them.
  */
-interface Offer {
+export interface Offer {
   children: ReactNode;
   /** What to show in its place. */
   instead?: ReactNode;
@@ -30,6 +29,14 @@ function ForGuests({ children, instead = null }: Offer) {
   return useSession().data?.user ? instead : children;
 }
 
-function ForFree({ children, instead = null }: Offer) {
-  return useSubscription().isPremium ? instead : children;
+/** Only a member can hold Premium, so only a member's browser fetches the code that asks. */
+const ForFreeMembers = lazy(() => import("./offer-for-free-members"));
+
+function ForFree(offer: Offer) {
+  if (!useSession().data?.user) return offer.children;
+  return (
+    <Suspense fallback={offer.children}>
+      <ForFreeMembers {...offer} />
+    </Suspense>
+  );
 }
