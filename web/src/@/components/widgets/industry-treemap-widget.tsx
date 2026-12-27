@@ -9,6 +9,7 @@ import {
 } from "~/gen/stocks/v1alpha1/stocks_pb";
 import { ViewMode } from "~/gen/shorts/v1alpha1/market_pb";
 import { fetchIndustryTreeMapClient } from "~/@/lib/client-api";
+import { industryTree, type TreemapNode } from "~/app/treemap/treemap-tree";
 import { Treemap, hierarchy, stratify, treemapSquarify } from "@visx/hierarchy";
 import { Group } from "@visx/group";
 import { ParentSize } from "@/components/charts/parent-size";
@@ -17,13 +18,6 @@ import { useRouter } from "next/navigation";
 import { TreemapTooltip } from "./treemap-tooltip";
 import { getSectorImagePath } from "~/@/lib/sector-images";
 import { leafLabelFontSize } from "~/app/treemap/treemap-labels";
-
-interface TreeMapDatum {
-  id: string;
-  parent?: string;
-  size?: number;
-  industry?: string;
-}
 
 interface TooltipState {
   productCode: string;
@@ -90,20 +84,8 @@ export function IndustryTreemapWidget({ config }: WidgetProps) {
   }
 
   // Build tree data based on whether sector grouping is enabled
-  const treeData: TreeMapDatum[] = showSectorGrouping
-    ? [
-        { id: "root", parent: undefined },
-        ...treeMapData.industries.map((industry) => ({
-          id: industry,
-          parent: "root",
-        })),
-        ...treeMapData.stocks.map((stock: TreemapShortPosition) => ({
-          id: stock.productCode,
-          parent: stock.industry,
-          size: stock.shortPosition,
-          industry: stock.industry,
-        })),
-      ]
+  const treeData: TreemapNode[] = showSectorGrouping
+    ? industryTree(treeMapData.industries, treeMapData.stocks)
     : [
         { id: "root", parent: undefined },
         ...treeMapData.stocks.map((stock: TreemapShortPosition) => ({
@@ -114,7 +96,7 @@ export function IndustryTreemapWidget({ config }: WidgetProps) {
         })),
       ];
 
-  const industryTreeMap = stratify<TreeMapDatum>()
+  const industryTreeMap = stratify<TreemapNode>()
     .id((d) => d.id)
     .parentId((d) => d.parent)(treeData)
     .sum((d) => d.size ?? 0);

@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import { ChevronRight, House } from "lucide-react";
 import { Fragment } from "react";
