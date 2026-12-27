@@ -78,7 +78,6 @@ enabled:
   - shorted-news-digest
   - shorted-economy
   - shorted-alerts
-  - shorted-ownership
   - shorted-price-sync
   - shorted-announcements
   - shorted-picks
@@ -552,6 +551,12 @@ jobs:
       PICKS_FUNDAMENTALS_BUDGET_MIN: "170"
       STRATEGY_PARITY_SHADOW: "on"
 
+  # Back on Cloud Run since 2026-12-27 (not in `enabled`). The 26 Dec run hit the
+  # 29100s Job deadline without writing a row, and the strategies backtest failed
+  # the same way from the same evening: they are the only two jobs pinned to
+  # core-large, which fits a pool with no room for them. The backtest got
+  # through again on 27 Dec, so the shortage comes and goes. Prove the pool keeps
+  # 896Mi to spare before enabling it here again.
   shorted-ownership:
     # The Cloud Run job whose executions report to this monitor while
     # the CronJob is not live (reporter -cloudrun-config).
