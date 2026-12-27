@@ -1733,6 +1733,11 @@ html:not(.dark) .sh-footer--pic .sh-footer-col a:focus-visible {
   );
   animation: none;
 }
+/* The waiting boxes of kept parts are a trace of grey, which the warm page swallows: a chart that
+   was on its way looked like a chart that never came. */
+.sh-root .animate-pulse[class*="bg-muted/"] {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}
 @keyframes sh-pending {
   0% {
     background-position: 100% 0;
