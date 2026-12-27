@@ -8,6 +8,7 @@ import { Input } from "~/@/components/ui/input";
 import { Textarea } from "~/@/components/ui/textarea";
 import { type PublicCommunityThread } from "~/@/types/community";
 import { type CommunityPromptSeed } from "~/@/lib/community/prompt-seeds";
+import { postFailure } from "./post-failure";
 
 type PositionDisclosure = "undisclosed" | "none" | "long" | "short";
 
@@ -37,6 +38,7 @@ export function CommunityThreadForm({
   const [disclosure, setDisclosure] = useState<PositionDisclosure>("undisclosed");
   const [sourceUrl, setSourceUrl] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [failure, setFailure] = useState("");
 
   function applySeed(seed: CommunityPromptSeed) {
     setType(seed.type);
@@ -48,6 +50,7 @@ export function CommunityThreadForm({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsSubmitting(true);
+    setFailure("");
 
     const trimmedBody = body.trim();
     const finalBody =
@@ -76,7 +79,8 @@ export function CommunityThreadForm({
       });
 
       if (!response.ok) {
-        throw new Error("Failed to create thread");
+        setFailure(postFailure(response.status));
+        return;
       }
 
       const data = (await response.json()) as { thread: PublicCommunityThread };
@@ -88,6 +92,8 @@ export function CommunityThreadForm({
       setSourceUrl("");
       setIsOpen(false);
       startTransition(() => router.refresh());
+    } catch {
+      setFailure(postFailure());
     } finally {
       setIsSubmitting(false);
     }
@@ -212,6 +218,11 @@ export function CommunityThreadForm({
         data reflects a T+4 trading-day lag.
       </p>
 
+      {failure && (
+        <p role="alert" className="text-sm text-destructive">
+          {failure}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Posting..." : "Post thread"}

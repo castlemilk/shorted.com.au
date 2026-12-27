@@ -7,6 +7,8 @@ import {
   ItemListStructuredData,
   BreadcrumbListSchema,
 } from "~/@/components/seo/enhanced-structured-data";
+import { industryLabel } from "~/@/lib/industry-placeholder";
+import { getTopShortsSummary } from "../actions/getTopShorts";
 import { getTopPageData } from "../actions/top/getTopPageData";
 import { toTopRows } from "../actions/top/top-rows";
 import { type TimePeriod } from "~/@/lib/shorts-calculations";
@@ -135,7 +137,16 @@ const breadcrumbs = [
 ];
 
 async function TopPageData() {
-  const pageData = await getTopPageData(DEFAULT_PERIOD, INITIAL_LOAD);
+  const [pageData, summary] = await Promise.all([
+    getTopPageData(DEFAULT_PERIOD, INITIAL_LOAD),
+    getTopShortsSummary(DEFAULT_PERIOD, INITIAL_LOAD).catch(() => undefined),
+  ]);
+  const industryByCode = Object.fromEntries(
+    (summary?.timeSeries ?? []).flatMap((item) => {
+      const industry = industryLabel(item.industry);
+      return industry ? [[item.productCode, industry]] : [];
+    }),
+  );
   // The data's own date, for the Dataset and the "as of" line, as the title
   // has it. Not pageData.lastUpdated, which is the render time for an empty
   // series; without a dated point both are left out.
@@ -173,6 +184,7 @@ async function TopPageData() {
         initialMoversData={pageData.movers}
         initialPeriod={DEFAULT_PERIOD}
         dataAsOf={dataAsOf}
+        industryByCode={industryByCode}
       />
 
       {/* Crawlable evergreen copy + internal-link mesh. Server-rendered on

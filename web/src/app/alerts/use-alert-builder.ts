@@ -111,7 +111,8 @@ export function useAlertBuilder({
       condition,
       threshold,
       cadence,
-    });
+      // The action answers its own failures; it rejects only when it was never reached.
+    }).catch(() => ({ ok: false as const, error: "That did not save. Check your connection and try again." }));
     setSaving(false);
 
     if (!result.ok) {

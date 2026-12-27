@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "~/@/components/ui/button";
 import { Textarea } from "~/@/components/ui/textarea";
 import { type PublicCommunityComment } from "~/@/types/community";
+import { postFailure } from "./post-failure";
 
 interface CommunityCommentFormProps {
   stockCode: string;
@@ -20,10 +21,12 @@ export function CommunityCommentForm({
   const router = useRouter();
   const [body, setBody] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [failure, setFailure] = useState("");
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsSubmitting(true);
+    setFailure("");
 
     try {
       const response = await fetch(
@@ -38,7 +41,8 @@ export function CommunityCommentForm({
       );
 
       if (!response.ok) {
-        throw new Error("Failed to create comment");
+        setFailure(postFailure(response.status));
+        return;
       }
 
       const data = (await response.json()) as {
@@ -47,6 +51,8 @@ export function CommunityCommentForm({
       onCreated(data.comment);
       setBody("");
       startTransition(() => router.refresh());
+    } catch {
+      setFailure(postFailure());
     } finally {
       setIsSubmitting(false);
     }
@@ -68,6 +74,11 @@ export function CommunityCommentForm({
           rows={3}
         />
       </div>
+      {failure && (
+        <p role="alert" className="text-sm text-destructive">
+          {failure}
+        </p>
+      )}
       <div className="flex justify-end">
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Posting..." : "Post comment"}

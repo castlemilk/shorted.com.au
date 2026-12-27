@@ -70,6 +70,8 @@ export function PrivacyBody() {
           We use Flaggr to measure page performance and diagnose browser
           errors. It receives page URLs and referrers, browser and device
           details, performance timings, and error messages and stack traces.
+          With an error, it also receives the last pages opened and controls
+          clicked in that tab, never page text or anything typed.
           These may include information contained in a URL or error message.
           Flaggr uses a temporary browser-tab identifier and respects the
           browser&apos;s Do Not Track setting.

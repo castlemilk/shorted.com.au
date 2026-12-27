@@ -3,6 +3,7 @@ import Link from "next/link";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { getIndustryData, getIndustryStocks } from "~/app/actions/industry/getIndustryData";
 import { generateMetadata as current } from "~/app/industry/[slug]/page";
+import { withThreeMonthChange } from "~/app/industry/three-month-change";
 import { buildIndustryNarrative } from "~/app/industry/[slug]/industry-narrative";
 import {
   BreadcrumbListSchema,
@@ -15,6 +16,7 @@ import {
   IndustryFigures,
   IndustryMix,
   IndustryTable,
+  hasChanges,
 } from "~/@/components/uplift/markets/industry-stocks";
 import { PageHead } from "~/@/components/uplift/page/page-head";
 import {
@@ -47,7 +49,7 @@ export function generateStaticParams(): Array<{ slug: string }> {
 
 export default async function IndustryPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [{ industry, stocks, reason }, all] = await Promise.all([
+  const [{ industry, stocks: tracked, reason }, all] = await Promise.all([
     getIndustryStocks(slug),
     getIndustryData(),
   ]);
@@ -71,6 +73,8 @@ export default async function IndustryPage({ params }: { params: Promise<{ slug:
     );
   }
 
+  const stocks = await withThreeMonthChange(tracked);
+  if (!hasChanges(stocks)) await bailOnEmptyRender();
   const { name } = industry;
   const lower = name.toLowerCase();
   const narrative = buildIndustryNarrative({ industry, stocks });

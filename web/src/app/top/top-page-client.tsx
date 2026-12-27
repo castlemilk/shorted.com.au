@@ -72,15 +72,20 @@ interface TopPageClientProps {
   initialPeriod: TimePeriod;
   /** Latest ASIC data date (ISO) — rendered as a visible freshness signal. */
   dataAsOf?: string;
+  /** The industry of each stock in the ranking. */
+  industryByCode?: Readonly<Record<string, string>>;
 }
 
 const TOP_PAGE_CLIENT_ASSET_REVISION = "2026-07-05-cf-static-404";
+
+const NO_INDUSTRIES = {};
 
 export function TopPageClient({
   initialData,
   initialMoversData,
   initialPeriod,
   dataAsOf,
+  industryByCode = NO_INDUSTRIES,
 }: TopPageClientProps) {
   const [data, setData] = useState<TopRow[]>(initialData);
   const [moversData, setMoversData] = useState<SerializedMoversData>(initialMoversData);
@@ -271,7 +276,7 @@ export function TopPageClient({
       {/* Industry Breakdown */}
       <section className="border-b border-border/40" aria-label="Industry Breakdown">
         <div className="container mx-auto px-4 py-8">
-          <IndustryBreakdown data={data} />
+          <IndustryBreakdown data={data} industryByCode={industryByCode} />
         </div>
       </section>
 

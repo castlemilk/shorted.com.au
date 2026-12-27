@@ -19,7 +19,7 @@ const LEVELS: { key: StockCrowdingStatus; name: string; says: string }[] = [
 ];
 const LEVEL_NAME = Object.fromEntries(LEVELS.map(({ key, name }) => [key, name]));
 
-/** The feed sends no change today and every one reads zero: a zero is then no figure at all. */
+/** Whether the changes loaded. Every one at zero is no figure at all. */
 export const hasChanges = (stocks: readonly IndustryStock[]) =>
   stocks.some(({ change }) => change !== undefined && change !== 0);
 
@@ -137,7 +137,7 @@ export function IndustryTable({ stocks, shown = 50 }: { stocks: IndustryStock[];
               <td className="is-num">{fixed(stock.shortPercent, 2)}%</td>
               {changes && (
                 <td className="is-num">
-                  <Delta value={stock.change ?? 0} />
+                  {stock.change === undefined ? "n/a" : <Delta value={stock.change} />}
                 </td>
               )}
             </tr>

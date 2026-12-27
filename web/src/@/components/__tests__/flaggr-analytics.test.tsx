@@ -40,8 +40,8 @@ describe("Flaggr browser analytics", () => {
     const { scripts, context } = runBootstrap(hostname);
     expect(scripts).toHaveLength(1);
     const script = scripts[0]!;
-    expect(script.src).toBe("https://cdn.flaggr.dev/a-0.1.18.js");
-    expect(script.integrity).toBe("sha384-55Mo6YBGmMAFEr0xCsJUBCZ3LCXM8NexqZ1sbvhDRXQIAcKWBB3aP246Y02fGsCj");
+    expect(script.src).toBe("https://cdn.flaggr.dev/a-0.1.19.js");
+    expect(script.integrity).toBe("sha384-bYL6La5EeBi89m1Ep9gZljAMvgJyA1UrKxbiQGOKp+YxjhUrVg9wItJN/kOlslod");
     expect(script.crossOrigin).toBe("anonymous");
     expect(script.async).toBe(true);
     expect(script.getAttribute("data-site-id")).toBe("site_869df5560db33f777d73f0f9");
