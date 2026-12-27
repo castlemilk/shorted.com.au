@@ -972,6 +972,35 @@ a.sh-stockcell:hover b {
   height: auto;
 }
 @media (max-width: 760px) {
+  /* The order, then Table or Map beside the search, then the period: three lines and not four. */
+  .sh-topsection {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .sh-topsection > * {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+  .sh-topsection > .sh-tool-bar {
+    display: contents;
+  }
+  .sh-topsection > .sh-tool-bar > * {
+    flex: none;
+  }
+  .sh-topsection > .sh-tool-bar > .sh-tabs {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+  .sh-topsection > .sh-tool-bar > .sh-search {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .sh-topsection > .sh-tool-bar > .sh-tool-bar {
+    flex: 0 0 100%;
+    flex-wrap: nowrap;
+  }
   .sh-toplist-moved {
     display: flex;
     justify-content: flex-end;
