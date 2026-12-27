@@ -31,4 +31,4 @@ node -e '
   if (/class="[^"]*sh-root/.test(page)) return;
   await new Promise((r) => setTimeout(r, 1000));
 } console.log("the redesign is not showing"); process.exit(1); })()'
-[ -n "${SKIP_SHOOT:-}" ] || { node "$here/${LOOK:-search.mjs}" "$out"; }
+[ -n "${SKIP_SHOOT:-}" ] || { node "$here/${LOOK:-controls.mjs}" "$out"; }
