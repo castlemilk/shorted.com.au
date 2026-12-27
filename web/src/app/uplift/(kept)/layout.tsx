@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Slot } from "~/@/components/uplift/slot";
 import "~/styles/uplift/kept.css";
 import "~/styles/uplift/kept-page.css";
 
@@ -10,7 +11,7 @@ import "~/styles/uplift/kept-page.css";
 export default function KeptLayout({ children }: { children: ReactNode }) {
   return (
     <div id="content" className="sh-kept sh-keptpage">
-      {children}
+      <Slot>{children}</Slot>
     </div>
   );
 }
