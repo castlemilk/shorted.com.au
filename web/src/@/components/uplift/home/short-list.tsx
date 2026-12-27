@@ -65,8 +65,9 @@ export function ShortList({
       setState("failed");
     }
   };
-  // The saved copy of the ranking has no history. Read the rows again, for their trends.
-  const bare = initialRows.length > 0 && initialRows.every(({ series }) => series.values.length < 2);
+  // The saved copy of the ranking has no history, and a failed read has no rows at all. Read them
+  // again from the browser, which may do better a moment later.
+  const bare = initialRows.every(({ series }) => series.values.length < 2);
   useEffect(() => {
     if (bare) void load(initialPeriod, 0);
     // Once, for the rows the page came with.
@@ -102,7 +103,9 @@ export function ShortList({
         ? `${rows.length} of ${HOME_RANKED}, loading ${STEP} more`
         : ended
           ? `All ${HOME_RANKED} shown`
-          : `${rows.length} of ${HOME_RANKED}`;
+          : rows.length === 0
+            ? "Loading the ranking"
+            : `${rows.length} of ${HOME_RANKED}`;
 
   return (
     <section className="sh-card sh-slist" aria-labelledby="most-shorted">
@@ -163,9 +166,14 @@ export function ShortList({
           {rows.map((row) => (
             <Row key={row.code} row={row} period={short} />
           ))}
-          {state === "more" &&
+          {(state === "more" || (rows.length === 0 && state !== "failed")) &&
             Array.from({ length: PENDING_ROWS }, (_, i) => <PendingRow key={i} />)}
         </ol>
+        {rows.length === 0 && state === "failed" && (
+          <p className="sh-slist-end" role="alert">
+            <span>The ranking did not load. It is refreshed every day.</span>
+          </p>
+        )}
         {ended && (
           <p className="sh-slist-end">
             <span>That is the top {HOME_RANKED}.</span>
@@ -182,7 +190,7 @@ export function ShortList({
             Try again
           </Button>
         ) : (
-          !ended && (
+          !ended && rows.length > 0 && (
             <Button className="sh-slist-more" onClick={more} disabled={state !== "ready"}>
               Load {STEP} more
             </Button>

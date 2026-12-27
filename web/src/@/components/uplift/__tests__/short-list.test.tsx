@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { toHomeRow } from "~/@/lib/uplift/home-shorts";
 import { ShortList } from "../home/short-list";
 
@@ -23,4 +23,16 @@ test("a list with its history asks for nothing", () => {
   mockLoad.mockClear();
   render(<ShortList initialRows={[row(history)]} />);
   expect(mockLoad).not.toHaveBeenCalled();
+});
+
+test("a list whose ranking did not load asks again, then says so and offers another try", async () => {
+  mockLoad.mockReset().mockRejectedValue(new Error("unavailable"));
+  render(<ShortList initialRows={[]} />);
+  expect(screen.getByRole("status")).toHaveTextContent("Loading the ranking");
+  expect(await screen.findByRole("alert")).toHaveTextContent("The ranking did not load");
+  expect(screen.queryByRole("button", { name: /Load 10 more/ })).not.toBeInTheDocument();
+  mockLoad.mockResolvedValue([row(history)]);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("link", { name: /BHP, BHP, rank 1/ })).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });

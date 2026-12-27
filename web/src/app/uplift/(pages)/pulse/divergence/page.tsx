@@ -5,10 +5,7 @@ import { loadDivergence } from "~/app/pulse/divergence/load-divergence";
 import { metadata as current } from "~/app/pulse/divergence/page";
 import { BattlegroundView } from "~/gen/shorts/v1alpha1/market_pb";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
-import {
-  BreadcrumbListSchema,
-  DatasetStructuredData,
-} from "~/@/components/seo/enhanced-structured-data";
+import { BreadcrumbListSchema, DatasetStructuredData } from "~/@/components/seo/enhanced-structured-data";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { shortDate } from "~/@/components/uplift/format";
 import { DivergenceBoard } from "~/@/components/uplift/markets/divergence-board";
@@ -17,6 +14,7 @@ import { PageHead } from "~/@/components/uplift/page/page-head";
 import { ButtonLink, FigureStrip } from "~/@/components/uplift/primitives";
 import { siteConfig } from "~/@/config/site";
 import { hasStockPage } from "~/@/lib/stock-code";
+import { asicDate } from "~/@/lib/uplift/asic-date";
 import { withShareImage } from "~/@/lib/uplift/share-image";
 
 /** `/pulse/divergence` in the uplift: where large holders disagree with short sellers. */
@@ -39,7 +37,10 @@ export default async function DivergencePage() {
     // The read that loadDivergence makes; one request answers both.
     getBattlegrounds(BattlegroundView.SQUEEZE, 50, 0).catch(() => null),
   ]);
-  const { counts, shortAsOf, noticesAsOf } = summary;
+  const { counts, noticesAsOf } = summary;
+  const shortAsOf = asicDate(summary.shortAsOf);
+  // No match means none only when both sides were read. Otherwise it is a read that failed.
+  const loaded = counts.total > 0 || (Boolean(crowded?.stocks.length) && noticesAsOf !== null);
   const dots = toBattlegroundRows(crowded?.stocks ?? [])
     .filter(
       ({ stockCode, latestPrice, shortPctChange4w, priceChange1m }) =>
@@ -103,29 +104,41 @@ export default async function DivergencePage() {
         }
       />
 
-      <FigureStrip
-        label="Signals in figures"
-        items={[
-          { label: "Matched stocks", value: String(counts.total), sub: "2% short or more, with a filing in 90 days" },
-          {
-            label: "Institutions against shorts",
-            value: String(counts.bullishDivergence),
-            sub: "Accumulating into elevated shorts",
-          },
-          {
-            label: "Shorts covering and holders buying",
-            value: String(counts.squeezeFuel),
-            sub: "Falling shorts, institutions adding",
-          },
-          {
-            label: "Shorts and holders exiting",
-            value: String(counts.bearishAlignment),
-            sub: "Short pressure, holders reducing",
-          },
-        ]}
-      />
+      {loaded ? (
+        <>
+          <FigureStrip
+            label="Signals in figures"
+            items={[
+              {
+                label: "Matched stocks",
+                value: String(counts.total),
+                sub: "2% short or more, with a filing in 90 days",
+              },
+              {
+                label: "Institutions against shorts",
+                value: String(counts.bullishDivergence),
+                sub: "Accumulating into elevated shorts",
+              },
+              {
+                label: "Shorts covering and holders buying",
+                value: String(counts.squeezeFuel),
+                sub: "Falling shorts, institutions adding",
+              },
+              {
+                label: "Shorts and holders exiting",
+                value: String(counts.bearishAlignment),
+                sub: "Short pressure, holders reducing",
+              },
+            ]}
+          />
 
-      <DivergenceBoard summary={summary} />
+          <DivergenceBoard summary={{ ...summary, shortAsOf }} />
+        </>
+      ) : (
+        <p className="sh-dnote" role="status">
+          The signals did not load. Please try again shortly.
+        </p>
+      )}
 
       {dots.length > 2 && (
         <ShortsPriceScatter
