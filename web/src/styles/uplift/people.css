@@ -344,6 +344,10 @@
     padding-right: 24px;
   }
 }
+/* A page with nothing for the rail gives its room to the page. */
+.sh-bench [data-workspace]:not(:has(> :nth-child(2))) {
+  display: block;
+}
 .sh-bench :is(select, input:not([type="range"], [type="checkbox"], [type="radio"])) {
   border-color: var(--line);
   border-radius: 10px;

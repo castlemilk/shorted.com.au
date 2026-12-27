@@ -809,6 +809,21 @@ a.sh-stockcell:hover b {
   }
 }
 
+/* Beside a section's picture there is no room for both on one line: same order as on a phone. */
+.sh-phead-hero .sh-phead-row {
+  display: contents;
+}
+.sh-phead-hero .sh-phead-title {
+  flex: none;
+}
+.sh-phead-hero .sh-phead-actions {
+  order: 1;
+}
+/* A card alone in a pair takes the row. */
+.sh-cols > :only-child {
+  grid-column: 1 / -1;
+}
+
 /* Tables: figures to the right, and a heading that sorts. */
 .sh-table :is(td, th).is-num {
   text-align: right;
