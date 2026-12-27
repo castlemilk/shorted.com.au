@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getBattlegroundsClient } from "~/app/actions/client/getBattlegroundsClient";
 import { getScoreboardClient } from "~/app/actions/client/getScoreboardClient";
@@ -13,6 +13,7 @@ import {
 } from "~/app/battlegrounds/types";
 import { BattlegroundView } from "~/gen/shorts/v1alpha1/market_pb";
 import { industryLabel } from "~/@/lib/industry-placeholder";
+import { useKept } from "../page/use-kept";
 import { fixed, shortDate } from "../format";
 import { StockCell } from "../page/stock-cell";
 import { ViewTabs } from "../page/view-tabs";
@@ -46,7 +47,7 @@ export function Battlegrounds({
   initialRows?: BattlegroundRow[];
   initialTotal?: number;
 }) {
-  const [view, setView] = useState<View>("squeeze");
+  const [view, setView] = useKept<View>("battle view", "squeeze");
   const { data, isLoading, isError } = useQuery({
     queryKey: ["battlegrounds", view, PAGE_LIMIT],
     queryFn: async () => {

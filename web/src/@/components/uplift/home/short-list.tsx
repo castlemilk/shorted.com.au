@@ -10,6 +10,7 @@ import {
   type HomePeriod,
   type HomeRow,
 } from "~/@/lib/uplift/home-shorts";
+import { useKept } from "../page/use-kept";
 import { cx, fixed, signed } from "../format";
 import { Button, Delta, NotComparable, TextLink } from "../primitives";
 import { RangePicker } from "../range-picker";
@@ -32,10 +33,10 @@ export function ShortList({
   initialRows: HomeRow[];
   initialPeriod?: HomePeriod;
 }) {
-  const [rows, setRows] = useState(initialRows);
+  const [rows, setRows] = useKept("list rows", initialRows);
   /** The period the rows on screen are for; `wanted` runs ahead of it while one loads. */
-  const [period, setPeriod] = useState<HomePeriod>(initialPeriod);
-  const [wanted, setWanted] = useState<HomePeriod>(initialPeriod);
+  const [period, setPeriod] = useKept<HomePeriod>("list period", initialPeriod);
+  const [wanted, setWanted] = useState<HomePeriod>(period);
   const [state, setState] = useState<"ready" | "more" | "period" | "failed">("ready");
   const request = useRef(0);
   const box = useRef<HTMLDivElement>(null);
@@ -67,9 +68,9 @@ export function ShortList({
   };
   // The saved copy of the ranking has no history, and a failed read has no rows at all. Read them
   // again from the browser, which may do better a moment later.
-  const bare = initialRows.every(({ series }) => series.values.length < 2);
+  const bare = rows.every(({ series }) => series.values.length < 2);
   useEffect(() => {
-    if (bare) void load(initialPeriod, 0);
+    if (bare) void load(period, 0);
     // Once, for the rows the page came with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

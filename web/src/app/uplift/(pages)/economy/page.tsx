@@ -92,7 +92,7 @@ export default async function EconomyPage() {
       />
 
       {tiles.length === 0 ? (
-        <PageNote>Economic data is loading. Check back shortly.</PageNote>
+        <PageNote>The latest figures did not load. The charts below are read on their own.</PageNote>
       ) : (
         <div className="sh-pl-figs3">
           <FigureStrip

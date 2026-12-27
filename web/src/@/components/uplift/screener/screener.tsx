@@ -29,6 +29,7 @@ import {
   screenerRowsToPlain,
 } from "~/app/screener/screener-data";
 import { EMPTY_FILTERS, type FilterState } from "~/app/screener/screener-filters";
+import { useKept } from "../page/use-kept";
 import { cx } from "../format";
 import type { IconName } from "../icons";
 import { FilterChips, Panel, PresetRow, Tool } from "../page/tool";
@@ -91,16 +92,17 @@ interface Result extends Search {
  */
 export function Screener({ children }: { children: ReactNode }) {
   const params = useSearchParams();
-  const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
-  const [preset, setPreset] = useState<string | null>(null);
-  const [sort, setSort] = useState<Sort<SortKey>>({ key: "short", down: true });
-  const [result, setResult] = useState<Result | null>(null);
+  const [filters, setFilters] = useKept<FilterState>("screener filters", EMPTY_FILTERS);
+  const [preset, setPreset] = useKept<string | null>("screener preset", null);
+  const [sort, setSort] = useKept<Sort<SortKey>>("screener sort", { key: "short", down: true });
+  const [result, setResult] = useKept<Result | null>("screener result", null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState<Search | null>(null);
   /** On a phone only: a wide screen always shows the panel. */
   const [open, setOpen] = useState(false);
   const request = useRef(0);
-  const opened = useRef(false);
+  /** Back from a stock, the search is still on screen: the preset in the address does not run again. */
+  const opened = useRef(result !== null);
   const searchGate = useFeatureGate("screener_search");
   const exportGate = useFeatureGate("screener_export");
 
@@ -127,7 +129,7 @@ export function Screener({ children }: { children: ReactNode }) {
     } finally {
       if (id === request.current) setLoading(false);
     }
-  }, []);
+  }, [setResult, setSort]);
 
   const start = useCallback(
     (chosen: ScreenerPreset) => {
@@ -143,7 +145,7 @@ export function Screener({ children }: { children: ReactNode }) {
         page: 0,
       });
     },
-    [search],
+    [search, setFilters, setPreset],
   );
 
   // A preset in the address runs once, and is not counted.

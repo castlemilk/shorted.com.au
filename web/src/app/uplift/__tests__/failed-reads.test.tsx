@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 
 /**
  * What the pages say when the data service does not answer. Each of these once stated something
@@ -34,6 +34,31 @@ jest.mock("~/app/actions/ownershipHolders", () => ({
   loadHolderConnections: jest.fn(),
   resolveHolderInspector: jest.fn(),
 }));
+jest.mock("~/app/ownership/changes/page", () => ({ metadata: {} }));
+jest.mock("~/app/ownership/changes/changes-data", () => ({
+  NOTICE_FEED_PARAMS: [],
+  changesPage: () =>
+    Promise.resolve({ options: [], defaults: {}, defaultDates: [], comparison: {}, feed: {}, holders: [], failed: true }),
+}));
+jest.mock("~/app/actions/ownershipExplorer", () => ({ loadNoticeFeed: jest.fn() }));
+jest.mock("~/app/actions/ownershipFunds", () => ({}));
+jest.mock("~/@/components/ownership/funds/changes-inspector", () => ({ ChangesInspector: () => null }));
+jest.mock("~/@/components/ownership/funds/fund-changes-table", () => ({ FundChangesTable: () => "the funds" }));
+jest.mock("~/@/components/ownership/notice-feed-explorer", () => ({ NoticeFeedExplorer: () => null }));
+jest.mock("~/@/components/ownership/funds/url-tabs", () => ({
+  UrlTabs: ({ tabs }: { tabs: { panel: unknown }[] }) => tabs[0]!.panel,
+}));
+jest.mock("~/styles/uplift/list-pages.css", () => ({}));
+jest.mock("~/app/screener/page", () => ({ metadata: {} }));
+// What the edge answers when there are no reports: plain JSON, without the empty list.
+jest.mock("~/app/actions/getTopShorts", () => ({ getTopShortsData: () => Promise.resolve({}) }));
+jest.mock("~/@/components/uplift/screener/screener", () => ({
+  Screener: ({ children }: { children: unknown }) => children,
+}));
+jest.mock("~/styles/uplift/places.css", () => ({}));
+jest.mock("~/app/housing/[state]/council/[slug]/page", () => ({ generateMetadata: jest.fn() }));
+jest.mock("~/app/housing/[state]/council/[slug]/load-council", () => ({ loadCouncil: () => Promise.resolve(null) }));
+jest.mock("~/@/components/housing/council/council-client", () => ({ CouncilHubMap: () => null }));
 const mockStocks = jest.fn();
 jest.mock("~/app/directory/directory-data", () => ({ getDirectoryStocks: () => mockStocks() as unknown }));
 const mockNow = () => new Date().toISOString();
@@ -110,4 +135,28 @@ test("the holders page says that the register was not read, not that no holder m
   render(await (await import("../(pages)/ownership/holders/page")).default());
   expect(screen.getByRole("status")).toHaveTextContent("The holders could not be read just now");
   expect(text()).not.toContain("the browser");
+});
+
+test("the changes page says that the funds were not read, not that a fund needs two dates", async () => {
+  render(await (await import("../(pages)/ownership/changes/page")).default());
+  expect(screen.getByRole("status")).toHaveTextContent("The funds could not be read just now");
+  expect(text()).not.toContain("the funds");
+});
+
+test("the screener opens when the answer has no reports in it", async () => {
+  const { default: Page } = await import("../(pages)/screener/page");
+  await act(async () => {
+    render(Page());
+    await Promise.resolve();
+  });
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("ASX short interest screener");
+  expect(text()).not.toContain("highest reported short interest");
+});
+
+test("a council that did not load says so under a heading, with a way back", async () => {
+  const { default: Page } = await import("../(pages)/housing/[state]/council/[slug]/page");
+  render(await Page({ params: Promise.resolve({ state: "vic", slug: "wyndham" }) }));
+  expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+  expect(text()).toContain("This council did not load");
+  expect(screen.getByRole("link", { name: "Councils" })).toHaveAttribute("href", "/housing/vic/council");
 });

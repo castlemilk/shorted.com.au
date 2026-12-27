@@ -791,6 +791,10 @@ a.sh-stockcell:hover b {
   .sh-table :is(th, td) {
     padding-inline: 10px;
   }
+  /* A long heading takes two lines, so that the names beside it have the room. */
+  .sh-table thead th.is-num {
+    white-space: normal;
+  }
   .sh-table :is(th, td):first-child {
     padding-left: 14px;
   }

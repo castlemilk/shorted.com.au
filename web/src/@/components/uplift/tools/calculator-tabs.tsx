@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { readCalculatorParams, type CalculatorTab } from "~/app/calculators/calculator-inputs";
 import { useCalculatorTicker } from "~/app/calculators/use-calculator-ticker";
+import { useKept } from "../page/use-kept";
 import { ViewTabs } from "../page/view-tabs";
 import type { CashRate } from "./dcf-tool";
 import type { DislocationData } from "./dislocation-tool";
@@ -48,8 +49,8 @@ export function CalculatorTabs({
 }) {
   const { tab: first, code, holdings } = readCalculatorParams(useSearchParams(), "squeeze");
   const ticker = useCalculatorTicker(code);
-  const [tab, setTab] = useState<CalculatorTab>(first);
-  const [opened, setOpened] = useState<readonly CalculatorTab[]>([first]);
+  const [tab, setTab] = useKept<CalculatorTab>("calculator", first);
+  const [opened, setOpened] = useState<readonly CalculatorTab[]>([tab]);
   const open = (next: CalculatorTab) => {
     setTab(next);
     setOpened((all) => (all.includes(next) ? all : [...all, next]));
