@@ -5,7 +5,7 @@ import { textOf } from "./check.mjs";
 import { conditions } from "./conditions.mjs";
 import { pages, routes } from "./pages.mjs";
 import { chance, isoDay, tradingDays } from "./seed/random.mjs";
-import { GATEWAY, SITE } from "./ports.mjs";
+import { PORTS, SHIFT } from "./ports.mjs";
 
 test("every page with a part to fill in has an address to open it at", async () => {
   // Links that are read from a page are looked for when it runs.
@@ -17,7 +17,8 @@ test("every page with a part to fill in has an address to open it at", async () 
 
 test("the browser tests ask the same addresses", () => {
   const kit = readFileSync(new URL("../../e2e-local/kit.ts", import.meta.url), "utf8");
-  assert.ok(kit.includes(`SITE = "${SITE}"`) && kit.includes(`GATEWAY = "${GATEWAY}"`));
+  const [site, gateway] = [...kit.matchAll(/(?:SITE|GATEWAY) = `http:\/\/localhost:\$\{(\d+) \+ shift\}`/g)].map((found) => Number(found[1]) + SHIFT);
+  assert.deepEqual([site, gateway], [PORTS.site, PORTS.gateway]);
 });
 
 test("figures are the same on every machine", () => {
