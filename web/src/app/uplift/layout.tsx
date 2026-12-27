@@ -4,6 +4,7 @@ import "~/styles/uplift/base.css";
 import { UpliftFooter } from "~/@/components/uplift/footer";
 import { UpliftHeader } from "~/@/components/uplift/header";
 import { UpliftLookProvider } from "~/@/components/uplift/look";
+import { RouteProgress } from "~/@/components/uplift/route-progress";
 import { serializeJsonLd } from "~/@/lib/seo/json-ld";
 import { UPLIFT_FLAG_KEY } from "~/@/lib/uplift/keys";
 
@@ -37,6 +38,7 @@ export default function UpliftLayout({ children }: { children: ReactNode }) {
       <a href="#content" className="sh-skip">
         Skip to content
       </a>
+      <RouteProgress />
       <UpliftHeader />
       <UpliftLookProvider>{children}</UpliftLookProvider>
       <UpliftFooter copyrightYear={new Date().getFullYear()} />
