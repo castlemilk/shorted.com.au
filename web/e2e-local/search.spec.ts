@@ -2,13 +2,17 @@ import { busy, expect, holdPages, open, test } from "./kit";
 import type { Page } from "@playwright/test";
 
 /** The way in, as a person finds it: whatever is named for searching and can be seen. */
-const wayIn = (page: Page) =>
-  page.locator("header").locator('a[aria-label^="Search"], button[aria-label^="Search"], input[aria-label^="Search"], input[placeholder^="Search"]').filter({ visible: true }).first();
+const wayIn = (page: Page, part = "header") =>
+  page.locator(part).locator('a[aria-label^="Search"], button[aria-label^="Search"], input[aria-label^="Search"], input[placeholder^="Search"]').filter({ visible: true }).first();
 /** The field being typed in: the search's own, once it is open. */
-const field = (page: Page) => page.locator("dialog[open] input, header input").filter({ visible: true }).first();
+const field = (page: Page) => page.locator('dialog[open] input, header input, main input[placeholder^="Search a ticker"]').filter({ visible: true }).first();
 
-async function type(page: Page, text: string) {
-  await wayIn(page).click();
+/** A stock in the answer, by its code. "All results for CSL" is there before it, and is not one. */
+const stock = (page: Page, code: string) =>
+  page.getByRole("option").filter({ has: page.locator("b, .sh-ticker-code").getByText(code, { exact: true }) }).first();
+
+async function type(page: Page, text: string, part?: string) {
+  await wayIn(page, part).click();
   await field(page).fill(text);
 }
 
@@ -25,10 +29,10 @@ test.describe("search", () => {
   // Ben, 27 December 2026: "search doesn't work when selecting an option". It did, but a page
   // that took two seconds gave no sign of it, so it looked as if nothing had happened.
   test("a stock that is chosen shows at once that it is opening, then opens", async ({ page }) => {
-    await open(page, "/about");
+    await open(page, "/");
     const letGo = await holdPages(page, "/shorts/CSL");
-    await type(page, "CSL");
-    const option = page.getByRole("option", { name: /CSL/ }).first();
+    await type(page, "CSL", "main");
+    const option = stock(page, "CSL");
     await expect(option).toBeVisible();
     await option.click();
     await expect(busy(page), "a sign that the page is on its way").toBeVisible({ timeout: 700 });
@@ -41,7 +45,7 @@ test.describe("search", () => {
   test("finds a company by name, and marks what was typed", async ({ page }) => {
     await open(page, "/about");
     await type(page, "pilbara");
-    await expect(page.getByRole("option", { name: /PLS/ }).first()).toBeVisible();
+    await expect(stock(page, "PLS")).toBeVisible();
   });
 
   test("Enter opens the first match, even when it is pressed before the answer", async ({ page }) => {

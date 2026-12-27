@@ -45,7 +45,10 @@ test.describe("the most shorted lists", { tag: "@late" }, () => {
   test("more stocks load, with their charts", async ({ page }) => {
     await open(page, "/");
     const rows = LISTS["/"](page);
-    await page.getByRole("button", { name: /load 10 more/i }).click();
+    const button = page.getByRole("button", { name: /load 10 more/i });
+    // A phone has the button. A wide screen has a box that loads as its end comes near.
+    if (await button.isVisible()) await button.click();
+    else await page.getByRole("region", { name: "Ranked list" }).evaluate((box) => box.scrollTo(0, box.scrollHeight));
     await expect(page.getByText("20 of 100")).toBeVisible();
     await rows.nth(19).scrollIntoViewIfNeeded();
     await expectChart(chartOf(rows.nth(19)), "row 20");

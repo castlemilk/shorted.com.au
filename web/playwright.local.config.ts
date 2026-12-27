@@ -28,7 +28,8 @@ export default defineConfig({
     timezoneId: "Australia/Melbourne",
     locale: "en-AU",
     screenshot: "only-on-failure",
-    trace: "retain-on-failure",
+    // No trace: Playwright 1.52 never finishes writing one on Node 26, and each failure waits for it.
+    trace: "off",
   },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },

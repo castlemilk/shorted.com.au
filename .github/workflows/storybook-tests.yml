@@ -193,7 +193,7 @@ jobs:
         if: always() && steps.touched.outputs.run == 'true'
         run: node web/scripts/local/stack.mjs down || true
 
-      - name: Keep the pictures and traces
+      - name: Keep the pictures of what failed
         if: failure()
         uses: actions/upload-artifact@v6
         with:

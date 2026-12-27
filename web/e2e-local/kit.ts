@@ -39,6 +39,8 @@ interface Faults {
 export const test = base.extend<{ as: "member" | "free" | "visitor"; faults: Faults }>({
   as: ["member", { option: true }],
   context: async ({ context, as }, use) => {
+    // scripts/playwright.mjs loads these files with tsx, which wraps every named function in this.
+    await context.addInitScript("globalThis.__name ??= (value) => value");
     await context.route((url) => url.hostname !== "localhost", (route) => route.abort());
     if (as !== "visitor") {
       const page = await context.newPage();
