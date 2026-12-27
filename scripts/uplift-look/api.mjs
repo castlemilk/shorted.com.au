@@ -1,13 +1,20 @@
 // A stand-in API with made-up figures: every call answers a message whose fields are filled by
 // name. Used only by look.sh, on the rig, over loopback.
 import http from "node:http";
+import { appendFileSync } from "node:fs";
 import { all } from "./gen.mjs";
 import { places } from "./places.mjs";
 import { members, stream } from "./members.mjs";
 const services = {}; for (const m of all) for (const v of Object.values(m)) if (v?.kind === "service") services[v.typeName] = v;
 const CODES = ["BHP", "PLS", "WTC", "DMP", "IEL", "GYG", "LOT", "BOE", "PDN", "LTR", "MIN", "IGO", "FLT", "TWE", "NAN", "PNV", "CTD", "SYR", "LYC", "ILU", "JBH", "BEN", "BOQ", "RIO", "CBA", "NXT", "XRO", "CUV", "KAR", "STX", "SGR", "WEB"];
 const NAMES = ["BHP Group", "Pilbara Minerals", "WiseTech Global", "Domino's Pizza", "IDP Education", "Guzman y Gomez", "Lotus Resources", "Boss Energy", "Paladin Energy", "Liontown Resources", "Mineral Resources", "IGO Limited", "Flight Centre Travel Group", "Treasury Wine Estates", "Nanosonics", "PolyNovo", "Corporate Travel Management", "Syrah Resources", "Lynas Rare Earths", "Iluka Resources", "JB Hi-Fi", "Bendigo and Adelaide Bank", "Bank of Queensland", "Rio Tinto", "Commonwealth Bank of Australia", "NEXTDC", "Xero", "Clinuvel Pharmaceuticals", "Karoon Energy", "Strike Energy", "The Star Entertainment Group", "Web Travel Group"];
-const day = (i) => new Date(Date.UTC(2026, 11, 11) - i * 864e5).toISOString().slice(0, 10);
+// What is wrong today (LOOK_MODE): fail (every call refused), some (every third kind of call
+// refused), empty (answers with nothing in them), partial (fields missing here and there), stale
+// (reports 40 days old), slow (each call takes 3 s), long (long company names).
+const MODE = process.env.LOOK_MODE ?? "", PORT = Number(process.env.LOOK_API_PORT ?? 9092), LAST = Date.UTC(2026, 11, 11) - (MODE === "stale" ? 40 : 0) * 864e5;
+if (MODE === "long") NAMES.forEach((name, i) => { NAMES[i] = `${name} Australasian Resources and Infrastructure Holdings Limited`; });
+const ONE = (process.env.LOOK_CALLS ?? "").split(",");
+const day = (i) => new Date(LAST - i * 864e5).toISOString().slice(0, 10);
 const n = (i, name) => { let h = 2166136261; for (const c of name + "|" + i) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 function text(name, i, parent) {
   const f = name.toLowerCase();
@@ -35,13 +42,13 @@ function scalar(field, i, parent) {
     case 8: return !/redact|truncat|error|withheld|gap|stale|delist/.test(name);
     case 12: return "";
     case 1: case 2: if (inSeries) return r2((/pct|percent|yield|rate|share|change|ratio|short_position$|position_percent/.test(name) ? 2 + n(1, parent + name) * 8 : /price|close|open|high|low/.test(name) ? 5 + n(1, parent + name) * 40 : 2e5 + n(1, parent + name) * 8e5) * walk(parent + name, i)); return Math.round((/pct|percent|yield|rate|share|change|ratio|short_position$|position_percent/.test(name) ? n(i, name) * 14 + (/change/.test(name) ? -6 : 0.5) : /price|close|open|high|low/.test(name) ? n(i, name) * 40 + 2 : n(i, name) * 900000 + 1000) * 100) / 100;
-    case 3: case 4: case 6: case 16: case 18: return String(/time|_at$|ms$/.test(name) ? Date.UTC(2026, 11, 11) - i * 864e5 : Math.round(n(i, name) * 9e7) + 1000);
+    case 3: case 4: case 6: case 16: case 18: return String(/time|_at$|ms$/.test(name) ? LAST - i * 864e5 : Math.round(n(i, name) * 9e7) + 1000);
     default: return /year$/.test(name) ? 2026 - i : Math.round(n(i, name) * 60) + 1;
   }
 }
 const COUNT = 8;
 // Trading days back from the last report, and a slow walk, so a series draws like one.
-const DAYS = []; for (let i = 0; DAYS.length < 1300; i++) { const d = new Date(Date.UTC(2026, 11, 11) - i * 864e5); if (d.getUTCDay() % 6) DAYS.push(d.toISOString().slice(0, 10)); }
+const DAYS = []; for (let i = 0; DAYS.length < 1300; i++) { const d = new Date(LAST - i * 864e5); if (d.getUTCDay() % 6) DAYS.push(d.toISOString().slice(0, 10)); }
 const walks = {};
 function walk(seed, i) {
   const w = (walks[seed] ??= (() => { let v = 1, d = 0; return Array.from({ length: 1300 }, (_, k) => { d = d * 0.8 + (n(k, seed) - 0.5) * 0.022; v = Math.max(0.35, v * (1 + d) + (1 - v) * 0.012); return v; }); })());
@@ -72,6 +79,7 @@ function sample(desc, i, depth, parent = "x") {
   const out = {}; const oneofs = new Set();
   if (depth > 6) return out;
   for (const f of desc.fields) {
+    if (MODE === "partial" && !/code$|^name$|^id$|slug$/.test(f.name) && n(i, desc.typeName + f.name) < 0.35) continue;
     if (f.oneof && !f.proto?.proto3Optional) { if (oneofs.has(f.oneof)) continue; oneofs.add(f.oneof); }
     const one = (k) => f.message ? sample(f.message, k, depth + 1, f.name) : f.enum ? (f.enum.values[Math.min(1 + (k % Math.max(1, f.enum.values.length - 1)), f.enum.values.length - 1)].name) : scalar(f, k, f.name);
     if (f.fieldKind === "list") { const many = f.message ? (/TimeSeriesData$/.test(f.message.typeName) ? CODES.length : /points|series|history|prices/.test(f.name) && depth < 4 ? (/StockPrice$|TimeSeriesPoint$/.test(f.message.typeName) ? span : 90) : depth > 2 ? 3 : COUNT) : 3; const was = inSeries; inSeries ||= many >= 60 && !/TimeSeriesData$/.test(f.message.typeName); let l = Array.from({ length: many }, (_, k) => one(k)); inSeries = was; if (many >= 60 && !/TimeSeriesData$/.test(f.message.typeName)) l = l.reverse(); out[f.jsonName] = l; }
@@ -83,7 +91,8 @@ function sample(desc, i, depth, parent = "x") {
 const cache = {};
 const SPANS = { "1d": 2, "1w": 5, "1m": 22, "3m": 65, "6m": 128, "1y": 250, "2y": 500, "5y": 1250, "10y": 1250, max: 1250 };
 http.createServer((q, r) => {
-  let body = ""; q.on("data", (c) => (body += c)); q.on("end", () => {
+  let body = ""; q.on("data", (c) => (body += c)); q.on("end", async () => {
+    if (MODE === "slow") await new Promise((d) => setTimeout(d, 3000));
     let path = q.url.split("?")[0];
     // The chart's own read: a plain address in front of the same call.
     const plain = /^\/edge\/v1\/stock\/([^/]+)\/data$/.exec(path);
@@ -94,6 +103,11 @@ http.createServer((q, r) => {
     const code = String(ask.stockCode ?? ask.productCode ?? ask.code ?? "").toUpperCase();
     const period = String(ask.period ?? "1y").toLowerCase();
     r.setHeader("content-type", "application/json");
+    if (MODE === "fail" || (MODE === "some" && n(1, path) < 0.34)) { r.statusCode = 503; return r.end('{"code":"unavailable","message":"stand-in outage"}'); }
+    // one: each stock has one call that fails, the n-th of LOOK_CALLS for the n-th stock.
+    if (MODE === "one" && code && method === ONE[CODES.indexOf(code)]) { r.statusCode = 503; return r.end('{"code":"unavailable","message":"stand-in outage"}'); }
+    if (process.env.LOOK_LOG) appendFileSync(process.env.LOOK_LOG, `${method} ${code}\n`);
+    if (MODE === "empty" && !/GetMySubscription|oauth/.test(path)) return r.end("{}");
     if (path === "/chat.v1.ChatService/SendMessage") return void stream(r);
     const set = members(path, ask, q.headers) ?? places(method, ask);
     if (set) return r.end(JSON.stringify(set));
@@ -109,4 +123,4 @@ http.createServer((q, r) => {
       asked = ""; return JSON.stringify(answer);
     })()));
   });
-}).listen(9092, "127.0.0.1");
+}).listen(PORT, "127.0.0.1");
