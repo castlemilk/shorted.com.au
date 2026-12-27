@@ -105,29 +105,10 @@ jobs:
         if: steps.touched.outputs.run == 'true'
         run: node web/scripts/local/stack.mjs check || true
 
-      - name: Record what a person does
+      - name: Press everything
         if: steps.touched.outputs.run == 'true'
         working-directory: web
-        run: node scripts/local/critic.mjs --part acts || true
-
-      - name: Keep the acts
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: critic-acts
-          path: web/test-results/critic/acts/
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Stills, light and dark
-        if: steps.touched.outputs.run == 'true'
-        working-directory: web
-        run: node scripts/local/critic.mjs --part stills || true
-
-      - name: Every kind of control
-        if: steps.touched.outputs.run == 'true'
-        working-directory: web
-        run: node scripts/local/critic.mjs --part states --view desktop-light --view desktop-dark || true
+        run: timeout 80m node scripts/local/press.mjs || true
 
       - name: Stop it
         if: always() && steps.touched.outputs.run == 'true'
@@ -137,10 +118,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: critic-stills
+          name: pressed
           path: |
-            web/test-results/critic/stills/
-            web/test-results/critic/states/
+            web/test-results/press/
             web/.local/logs/
           include-hidden-files: true
           if-no-files-found: ignore
