@@ -153,4 +153,18 @@ await part("members", () => pool([...["/portfolio", "/alerts", "/dashboards", "/
   const page = await visit("phone", m, path, who); await pause(6000); await settle(page); const s = await measure(page);
   note("member", { mode: m, path, member: !!who, at: page.url().replace(site(m), ""), h1: s.h1, wide: s.wide, says: (await words(page)).slice(0, 320), busy: await page.locator("[aria-busy=true]:visible").count(), errors: [...new Set(page.seen.errors)].slice(0, 3) }); await shot(page, `member-${m}-${who ? "in" : "out"}-${KEY(path)}`); await done(page);
 }));
+// 9. A page that React threw away and drew again (#418): what it was given, against what it drew.
+await part("hydrate", () => pool(["good", "long"].flatMap((m) => ["", "/company", "/financials", "/strategy", "/news", "/short-interest", "/community"].flatMap((p) => ["BHP", "PLS", "WTC"].map((c) => [m, `/shorts/${c}${p}`]))).concat([["good", "/top"], ["good", "/housing"], ["good", "/reports"]]).flatMap((v) => [v, v]), 6, async ([m, path]) => {
+  const context = await open(browser, { size: "small", theme: "light" }); const page = await context.newPage(); page.seen = watch(page);
+  await page.addInitScript(() => {
+    const Real = window.Error; const tree = (n) => { const o = []; const walk = (e, d) => { for (const c of e.childNodes) { if (c.nodeType === 1) { if (/^(SCRIPT|STYLE|LINK|TEMPLATE|NEXT-ROUTE-ANNOUNCER)$/.test(c.tagName)) continue; o.push(`${d}${c.tagName}.${(c.getAttribute("class") ?? "").slice(0, 40)}`); walk(c, d + 1); } else if (c.nodeType === 3 && c.data.trim()) o.push(`${d}"${c.data.trim().slice(0, 40)}"`); } }; walk(n, 0); return o; };
+    window.__tree = () => tree(document.body);
+    window.Error = new Proxy(Real, { apply(t, self, a) { if (/418/.test(String(a[0])) && !window.__given) { window.__given = tree(document.body); window.__state = document.readyState; } return Reflect.apply(t, self, a); } });
+  });
+  await page.goto(site(m) + path, { waitUntil: "load", timeout: 90000 }); await page.waitForLoadState("networkidle", { timeout: 12000 }).catch(() => {}); await pause(500);
+  const row = { mode: m, path, errors: [...new Set(page.seen.errors)].slice(0, 2).map((e) => e.slice(0, 200)) };
+  const got = await page.evaluate(() => ({ given: window.__given, state: window.__state, now: window.__tree() }));
+  if (got.given) { let i = 0; while (i < got.given.length && got.given[i] === got.now[i]) i++; Object.assign(row, { state: got.state, sizes: [got.given.length, got.now.length], given: got.given.slice(Math.max(0, i - 4), i + 8), drew: got.now.slice(Math.max(0, i - 4), i + 8) }); }
+  note("hydrate", row); await done(page);
+}));
 await browser.close();

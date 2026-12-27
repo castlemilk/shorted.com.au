@@ -55,7 +55,7 @@ jobs:
         env:
           STEP: shoot
           ROUGH: "1"
-          PART: "slow break retry back keys dialogs touch members"
+          PART: "hydrate touch dialogs"
         run: bash scripts/uplift-look/look.sh
 
       - name: Keep the pictures
