@@ -131,6 +131,22 @@ export function toHomeRow(raw: RawSeries, rank: number, industry = ""): HomeRow 
   };
 }
 
+/**
+ * The rows to draw for a ranking: the full answer it was read from, history and all, or the saved
+ * copy when the two are not the same list. A ranking is also marked as an old report when ASIC has
+ * published nothing for over a week, as at Christmas; its history is still there to draw.
+ */
+export function rowsOfRanking<T extends RawSeries>(
+  saved: readonly RawSeries[],
+  series: readonly T[] | undefined,
+): readonly RawSeries[] {
+  const same = saved.every(({ productCode, latestShortPosition }, index) => {
+    const row = series?.[index];
+    return row?.productCode === productCode && row.latestShortPosition === latestShortPosition;
+  });
+  return series && saved.length > 0 && same ? series : saved;
+}
+
 /** The dates of a packed series, YYYY-MM-DD. */
 export function seriesDates({ start, days }: PackedSeries): string[] {
   const from = Date.parse(start);

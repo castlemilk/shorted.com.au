@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { downloadCSV } from "~/@/lib/csv-export";
 import {
@@ -65,6 +65,13 @@ export function ShortList({
       setState("failed");
     }
   };
+  // The saved copy of the ranking has no history. Read the rows again, for their trends.
+  const bare = initialRows.length > 0 && initialRows.every(({ series }) => series.values.length < 2);
+  useEffect(() => {
+    if (bare) void load(initialPeriod, 0);
+    // Once, for the rows the page came with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const more = () => {
     if (state === "ready" && !ended) void load(period, rows.length);
   };
