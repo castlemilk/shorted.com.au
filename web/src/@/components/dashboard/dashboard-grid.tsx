@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, Suspense, useMemo } from "react";
+import { useCallback, useEffect, useState, Suspense, useMemo } from "react";
 import { Responsive, WidthProvider, type Layout } from "react-grid-layout";
 import {
   type DashboardVariables,
@@ -483,19 +483,26 @@ function WidgetRenderer({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
-  // Load widget component dynamically
-  useState(() => {
+  // Once the tile is on the page, never while it is being drawn: React can draw it and throw the
+  // drawing away, and an answer to that one starts the next. The page then draws without end.
+  useEffect(() => {
+    let onPage = true;
     widgetRegistry
       .getComponent(widget.type)
       .then((comp) => {
+        if (!onPage) return;
         setComponent(() => comp);
         setIsLoading(false);
       })
       .catch((err: Error) => {
+        if (!onPage) return;
         setError(err);
         setIsLoading(false);
       });
-  });
+    return () => {
+      onPage = false;
+    };
+  }, [widget.type]);
 
   if (error) {
     return (
