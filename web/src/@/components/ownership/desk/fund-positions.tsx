@@ -130,8 +130,9 @@ function LiveFundPositions({ initial, loadPositions, loadSeries }: FundPositions
       const ticket = (sequence.current += 1);
       setChosen(range);
       setBusy(true);
-      // The loaders never throw (an outage is ok: false), so the chain has no rejection to handle.
-      void loadPositions(range).then((next) => {
+      // The loaders answer an outage with ok: false, and reject only when they were never reached.
+      const answer = loadPositions(range).catch(() => ({ ok: false as const, error: "" }));
+      void answer.then((next) => {
         if (sequence.current !== ticket) return;
         setBusy(false);
         // A handle that is still moving keeps its place: only a settled pair is put back.
@@ -199,7 +200,8 @@ function LiveFundPositions({ initial, loadPositions, loadSeries }: FundPositions
       setSeries(null);
       setSeriesFailure("");
       setSeriesBusy(true);
-      void loadSeries({ stockCode: code }).then((next) => {
+      const answer = loadSeries({ stockCode: code }).catch(() => ({ ok: false as const, error: "" }));
+      void answer.then((next) => {
         if (seriesSequence.current !== ticket) return;
         setSeriesBusy(false);
         if (next.ok) setSeries(next);

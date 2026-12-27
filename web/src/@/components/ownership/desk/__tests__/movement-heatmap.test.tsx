@@ -6,7 +6,7 @@
  * A week whose notices state no figure is hatched and reads n/a, never zero.
  */
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { scaleLinear } from "@visx/scale";
 
 import type { IndustryWeekRow, OwnershipActivityPage } from "~/app/actions/ownershipDesk";
@@ -724,5 +724,20 @@ describe("the changed sort (backlog C3)", () => {
     const largest = render(<MovementHeatmap initial={MOVERS_PAGE} basePath="/ownership" variant="compact" sort="changed" />);
     expect(titled(largest.container, "Mining").length).toBeGreaterThan(0);
     expect(titled(largest.container, "Mining, +3.00 pp over the window")).toHaveLength(0);
+  });
+});
+
+describe("a holder type that could not be read", () => {
+  const failed = { ...PAGE, ok: false, error: "", rows: [] };
+  it.each([
+    ["the service is down", () => Promise.resolve(failed)],
+    ["the connection drops", () => Promise.reject(new Error("offline"))],
+  ])("leaves the control on the type the grid counts when %s", async (_, loadActivity) => {
+    render(<MovementHeatmap initial={PAGE} basePath="/ownership/activity" variant="full" loadActivity={loadActivity} />);
+    const kind = screen.getByRole("combobox", { name: "Holder type" });
+    const other = within(kind).getAllByRole("option")[1] as HTMLOptionElement;
+    fireEvent.change(kind, { target: { value: other.value } });
+    expect(kind).toHaveValue(other.value);
+    await waitFor(() => expect(kind).toHaveValue(""));
   });
 });
