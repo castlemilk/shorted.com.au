@@ -86,7 +86,7 @@ export default async function TermPage({ params }: { params: Promise<{ term: str
         )}
 
         <Callout kicker="In use" title="See short selling in action">
-          <p>Explore real-time ASIC short position data for ASX stocks.</p>
+          <p>Explore daily ASIC short position data for ASX stocks.</p>
           <p className="sh-actions">
             <ButtonLink href="/top" variant="primary" iconRight="arrow-right">
               View top shorted stocks
