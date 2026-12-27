@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Portfolio } from "../ideas/portfolio";
 import { PortfolioFigures } from "../ideas/portfolio-parts";
 
@@ -29,6 +30,16 @@ describe("the portfolio before there is anything in it", () => {
     render(<Portfolio />);
     expect(await screen.findByText("Your portfolio is empty")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  test("closing the form for a new holding gives the keyboard back to what opened it", async () => {
+    mockRead.mockResolvedValue({ holdings: [] });
+    render(<Portfolio />);
+    const first = await screen.findByRole("button", { name: "Add your first stock" });
+    await userEvent.click(first);
+    await screen.findByRole("dialog", {}, { timeout: 5000 });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(first).toHaveFocus());
   });
 });
 

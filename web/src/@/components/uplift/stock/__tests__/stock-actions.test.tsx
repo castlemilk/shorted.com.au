@@ -47,3 +47,14 @@ test("a member's star fills at once, and empties again when it did not save", as
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("did not save"));
   expect(star()).toHaveAttribute("aria-pressed", "true");
 });
+
+test("closing the share window gives the keyboard back to the share button", async () => {
+  window.matchMedia = jest.fn().mockReturnValue({ matches: false }) as never;
+  show();
+  const share = screen.getByRole("button", { name: "Share GMD" });
+  await userEvent.click(share);
+  await screen.findByRole("dialog", {}, { timeout: 5000 });
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await waitFor(() => expect(share).toHaveFocus());
+});
