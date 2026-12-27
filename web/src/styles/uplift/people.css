@@ -120,7 +120,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  transition: border-color var(--dur-base) var(--ease-out);
 }
 .sh-people-tiles > li:hover {
   border-color: var(--line-strong);

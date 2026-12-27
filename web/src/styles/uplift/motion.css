@@ -1,0 +1,260 @@
+/*
+ * How the redesign moves and answers a hand. Imported after base.css, by the layout.
+ *
+ * One set of timings (`--dur-*`, `--ease-out`, in base.css), one press, one focus ring. A sheet
+ * says what changes under a pointer; how fast, and what a press does, is said here. Colour may
+ * fade for everyone. What moves goes through `--press`, `--press-tile` and `--shift`, which are
+ * nothing for a visitor who asked for less motion. `:hover` answers only a pointer that can
+ * hover: postcss/hover-needs-a-pointer.cjs wraps it.
+ */
+:is(.sh-root, :root:has(.sh-root)) {
+  --press: 0.96;
+  --press-tile: 0.99;
+  --shift: 6px;
+}
+
+/* A press: it gives at once, and comes back at the speed of everything else. */
+body:has(.sh-root)
+  :where(
+    button,
+    [role="button"],
+    a.sh-btn,
+    a.sh-tab,
+    a.sh-nav-link,
+    a.sh-header-cta,
+    a.sh-find-code,
+    a.sh-rd-pill,
+    a.sh-mk-alert,
+    .sh-mk-chips a,
+    .sh-mk-days a,
+    .sh-people-nav a,
+    .sh-rd-letters a,
+    .sh-footer-social a,
+    .sh-keptpage a.inline-flex.rounded-md
+  ) {
+  --give: var(--press);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-base) var(--ease-out),
+    scale var(--dur-base) var(--ease-out);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+/* What is wide gives less: the same share of it would be a lurch. */
+body:has(.sh-root)
+  :where(.sh-btn--full, .sh-preset, .sh-tools-cell, .sh-mon-choice button, button[class~="w-full"]) {
+  --give: var(--press-tile);
+}
+body:has(.sh-root) :where(button, [role="button"], a):active:not(:disabled, [aria-disabled="true"]) {
+  scale: var(--give, none);
+  transition-duration: 60ms;
+}
+
+/* A tile that is one link gives as one piece. */
+:is(
+    .sh-tile-card,
+    .sh-idea,
+    .sh-rd-card,
+    .sh-mk-pair,
+    .sh-people-tiles > li,
+    .sh-pl-tiles > li,
+    .sh-mk-tiles > li,
+    .sh-t2-tiles > li,
+    .sh-card:has(a.lnk)
+  ) {
+  transition:
+    background-color var(--dur-base) var(--ease-out),
+    border-color var(--dur-base) var(--ease-out),
+    scale var(--dur-base) var(--ease-out);
+}
+:is(
+    .sh-tile-card,
+    .sh-idea,
+    .sh-rd-card,
+    .sh-mk-pair,
+    .sh-people-tiles > li,
+    .sh-pl-tiles > li,
+    .sh-mk-tiles > li,
+    .sh-t2-tiles > li
+  ):has(a:active) {
+  border-color: var(--line-strong);
+  scale: var(--press-tile);
+  transition-duration: 60ms;
+}
+
+/* A row darkens: a table's rows cannot move without their neighbours showing it. */
+:is(.sh-table, .sh-keptpage) tbody tr:has(a:active),
+a:is(.sh-slist-row, .sh-menu-item, .sh-find-row, .sh-fig--link):active,
+.sh-docnav a:active {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  transition-duration: 60ms;
+}
+
+/* The keyboard's place, the same on every control. A sheet moves it inside where it would be cut. */
+:where(body:has(.sh-root)) :where(a, button, summary, input, select, textarea, [tabindex]):focus-visible,
+.sh-root a:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* The mark under the picked choice slides to the next one. Without anchors it changes at once. */
+@supports (anchor-scope: all) {
+  .sh-range,
+  .sh-seg:not(.sh-seg--wrap) {
+    position: relative;
+    isolation: isolate;
+    anchor-scope: --sh-mark;
+  }
+  .sh-tabs {
+    position: relative;
+    anchor-scope: --sh-mark;
+  }
+  :is(.sh-range-opt, .sh-seg:not(.sh-seg--wrap) > .sh-seg-opt, .sh-tab).is-active {
+    anchor-name: --sh-mark;
+  }
+  :is(.sh-range-opt, .sh-seg:not(.sh-seg--wrap) > .sh-seg-opt).is-active {
+    background: transparent;
+    box-shadow: none;
+  }
+  .sh-tab.is-active {
+    border-bottom-color: transparent;
+  }
+  :is(.sh-range, .sh-seg:not(.sh-seg--wrap), .sh-tabs)::before {
+    content: "";
+    position: absolute;
+    position-anchor: --sh-mark;
+    left: anchor(left, 0px);
+    width: anchor-size(width, 0px);
+    pointer-events: none;
+    transition:
+      left var(--slide, var(--dur-base)) var(--ease-out),
+      width var(--slide, var(--dur-base)) var(--ease-out);
+  }
+  :is(.sh-range, .sh-seg:not(.sh-seg--wrap))::before {
+    top: anchor(top, 0px);
+    height: anchor-size(height, 0px);
+    z-index: -1;
+    border-radius: 5px;
+    background: var(--surface-raised);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  .sh-seg:not(.sh-seg--wrap)::before {
+    box-shadow: 0 0 0 1px var(--line-strong);
+  }
+  .sh-tabs::before {
+    bottom: anchor(bottom, 0px);
+    height: 2px;
+    background: var(--ink);
+  }
+}
+
+/* What opens over the page comes in from its button and goes out the way it came. */
+.sh-menu {
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    translate var(--dur-base) var(--ease-out),
+    display var(--dur-fast);
+  transition-behavior: allow-discrete;
+}
+.sh-menu[hidden] {
+  opacity: 0;
+  translate: 0 calc(-1 * var(--shift));
+  pointer-events: none;
+  transition-duration: var(--dur-fast);
+}
+@starting-style {
+  .sh-menu:not([hidden]) {
+    opacity: 0;
+    translate: 0 calc(-1 * var(--shift));
+  }
+}
+@media (max-width: 900px) {
+  /* In a phone's menu the panel is part of a list, and the list must not wait for it. */
+  .sh-nav .sh-menu {
+    transition: none;
+  }
+}
+.sh-find::backdrop {
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    overlay var(--dur-fast),
+    display var(--dur-fast);
+  transition-behavior: allow-discrete;
+}
+@starting-style {
+  .sh-find[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* A disclosure opens to its height. The text under it is pushed, not replaced. */
+.sh-root details {
+  interpolate-size: allow-keywords;
+}
+.sh-root details::details-content {
+  block-size: 0;
+  overflow-y: clip;
+  overflow-clip-margin: 4px;
+  transition:
+    block-size var(--slide, var(--dur-base)) var(--ease-out),
+    content-visibility var(--slide, var(--dur-base));
+  transition-behavior: allow-discrete;
+}
+.sh-root details[open]::details-content {
+  block-size: auto;
+}
+.sh-docnav summary .sh-icon {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+/* Said back: a star that was just added, and the word under it. */
+.sh-star.is-new .sh-icon {
+  animation: sh-pop var(--dur-slow) var(--ease-out);
+}
+@keyframes sh-pop {
+  40% {
+    scale: 1.28;
+  }
+}
+.sh-stockacts-note {
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    translate var(--dur-base) var(--ease-out);
+}
+.sh-stockacts-note.is-empty {
+  translate: 0 calc(-1 * var(--shift));
+  transition: none;
+}
+
+/* Waiting: a shape that breathes, a line that reaches, a ring that turns. */
+@keyframes sh-wait {
+  50% {
+    opacity: 0.55;
+  }
+}
+@keyframes sh-wait-line {
+  from {
+    transform: scaleX(0.1);
+  }
+}
+@keyframes sh-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.sh-root, :root:has(.sh-root)) {
+    --press: 1;
+    --press-tile: 1;
+    --shift: 0px;
+    --slide: 0s;
+  }
+  .sh-star.is-new .sh-icon {
+    animation: none;
+  }
+}
