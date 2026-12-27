@@ -42,9 +42,9 @@ await part("pages", () => pool(["fail", "empty", "partial", "long"].flatMap((m) 
 await part("slow", () => pool(["phone", "desktop"].flatMap((size) => [
   ["/", "a[href='/shorts/PLS'].sh-slist-row"], ["/", "[role=radio]:has-text('1Y'), button:has-text('1Y')"], ["/", ".sh-slist button[aria-label='Refresh the list']"],
   ["/top", "main a[href^='/shorts/WTC']"], ["/top", "button:has-text('1Y'), [role=radio]:has-text('1Y')"], ["/top", "[role=tab]:has-text('falls')"],
-  ["/shorts/BHP", "a[href='/shorts/BHP/news']"], ["/shorts/BHP", ".sh-scp button:has-text('5Y'), .sh-scp [role=radio]:has-text('5Y')"], ["/shorts", "[role=tab]:has-text('movers')"],
-  ["/housing", "main a[href='/housing/vic']"], ["/reports", "main a[href^='/reports/']"], ["/blog", "main a[href^='/blog/']"], ["/industry", "main a[href^='/industry/']"], ["/strategies", "main a[href^='/strategies/']"], ["/battlegrounds", "[role=tab]:has-text('Scoreboard')"],
-  ["/ownership", "main a[href^='/ownership/']"], ["/calculators", "[role=tab]:has-text('DCF')"], ["/screener", "main button:has-text('Industry'), main select"],
+  ["/shorts/BHP", "a[href='/shorts/BHP/news']"], ["/shorts/BHP", ".sh-scp button:has-text('2Y'), .sh-scp [role=radio]:has-text('2Y')"], ["/shorts", "[role=tab]:has-text('movers')"],
+  ["/housing", "main a[href='/housing/rankings']"], ["/reports", "main a[href^='/reports/']"], ["/blog", "main a[href^='/blog/']"], ["/industry", "main a[href^='/industry/']"], ["/strategies", "main a[href^='/strategies/']"], ["/battlegrounds", "[role=tab]:has-text('Scoreboard')"],
+  ["/ownership", "main a[href^='/ownership/']"], ["/calculators", "[role=tab]:has-text('DCF')"], ["/screener", "main button:has-text('Squeeze candidates')"],
 ].map(([path, press]) => [size, path, press])), 6, async ([size, path, press]) => {
   const page = await visit(size, "slow", path); await settle(page);
   const e = page.locator(press).filter({ visible: true }).first(); const row = { size, path, press };
@@ -63,12 +63,13 @@ await part("break", async () => {
   for (const [name, size, path, press, who] of [
     ["home period", "phone", "/", "button:has-text('6M'), [role=radio]:has-text('6M')"], ["home more", "phone", "/", ".sh-slist-more"], ["home refresh", "desktop", "/", ".sh-slist button[aria-label='Refresh the list']"],
     ["top period", "phone", "/top", "button:has-text('6M'), [role=radio]:has-text('6M')"], ["shorts period", "phone", "/shorts", "button:has-text('6M'), [role=radio]:has-text('6M')"],
-    ["chart period", "phone", "/shorts/PLS", ".sh-scp button:has-text('5Y'), .sh-scp [role=radio]:has-text('5Y')"], ["news tab", "phone", "/shorts/WTC", "a[href='/shorts/WTC/news']"], ["a page", "phone", "/top", "main a[href^='/shorts/GYG']"],
-    ["divergences", "desktop", "/battlegrounds", "[role=tab]:has-text('Battlegrounds')"], ["scoreboard", "desktop", "/battlegrounds", "[role=tab]:has-text('Scoreboard')"], ["screener", "desktop", "/screener", "main select"],
+    ["chart period", "phone", "/shorts/PLS", ".sh-scp button:has-text('2Y'), .sh-scp [role=radio]:has-text('2Y')"], ["news tab", "phone", "/shorts/WTC", "a[href='/shorts/WTC/news']"], ["a page", "phone", "/top", "main a[href^='/shorts/GYG']"],
+    ["divergences", "desktop", "/battlegrounds", "[role=tab]:has-text('Battlegrounds')"], ["scoreboard", "desktop", "/battlegrounds", "[role=tab]:has-text('Scoreboard')"], ["screener", "desktop", "/screener", "main button:has-text('Squeeze candidates')"],
     ["favourite", "phone", "/shorts/PLS", "button[aria-label*='avourite']", session], ["holder", "desktop", "/ownership/holders", "main ul[aria-label=Holders] button >> nth=2"], ["fund", "desktop", "/ownership/changes", "[role=tab]:has-text('notices'), a:has-text('Substantial notices')"],
   ]) {
     const row = { name, size, path }; await mode("good", "");
-    const page = await visit(size, "good", path, who); await settle(page);
+    let page; try {
+    page = await visit(size, "good", path, who); await settle(page);
     const e = page.locator(press).filter({ visible: true }).first();
     if (!(await e.count())) { note("break", { ...row, missing: true }); await done(page); continue; }
     await e.scrollIntoViewIfNeeded(); await mode("good", "fail");
@@ -81,14 +82,17 @@ await part("break", async () => {
     if (await again.count()) { await again.click(); await pause(700); row.retrying = (await again.innerText().catch(() => "gone")).slice(0, 30); await pause(6000); row.mended = !(await page.getByRole("button", { name: /try again/i }).filter({ visible: true }).count()); row.after = await page.locator("h1").first().innerText().catch(() => ""); await shot(page, `mend-${KEY(name)}`); }
     else { const e2 = page.locator(press).filter({ visible: true }).first(); if (await e2.count()) { await e2.click({ timeout: 3000 }).catch(() => {}); await pause(5000); row.alertsAfter = (await page.locator("[role=alert]:visible").allInnerTexts()).map((s) => s.slice(0, 100)); await shot(page, `mend-${KEY(name)}`); } }
     row.errors = [...new Set(page.seen.errors)].slice(0, 3); note("break", row); await done(page);
+    } catch (error) { note("break", { ...row, broke: String(error.message).split("\n")[0].slice(0, 200) }); if (page) await done(page); }
   }
   await mode("good", "");
 });
 
 // 4. Pages that never loaded: Try again after the service is back.
 await part("retry", async () => {
-  for (const path of ["/shorts/BHP", "/shorts/DMP/strategy", "/reports/monthly/2026-11", "/insider-trading/BHP", "/compare/BHP-vs-RIO", "/market/2026-12-11", "/", "/ownership/stocks/BHP"]) {
-    await mode("fail", "fail"); const page = await visit("phone", "fail", path); await pause(1500); const row = { path, first: await page.locator("h1").first().innerText().catch(() => ""), header: await page.locator("header").count() };
+  for (const [from, link] of [["/top", "main a[href^='/shorts/WTC']"], ["/shorts/BHP", "a[href='/shorts/BHP/strategy']"], ["/reports", "main a[href^='/reports/monthly/']"], ["/insider-trading", "main a[href^='/insider-trading/'] >> nth=0"], ["/market", "main a[href^='/market/20'] >> nth=1"], ["/politicians", "main a[href^='/politicians/'] >> nth=6"], ["/news", "main a[href^='/news/'] >> nth=0"]]) {
+    const path = from; await mode("fail", ""); const page = await visit("phone", "fail", from); await settle(page); const row = { path, link }; const e = page.locator(link).filter({ visible: true }).first();
+    if (!(await e.count())) { note("retry", { ...row, missing: true }); await done(page); continue; }
+    await e.scrollIntoViewIfNeeded(); await mode("fail", "fail"); await e.click(); await page.locator("h1:has-text('did not load')").waitFor({ timeout: 40000 }).catch(() => {}); row.at = page.url().replace(site("fail"), ""); row.first = await page.locator("h1").first().innerText().catch(() => ""); row.header = await page.locator("header").count();
     await shot(page, `retry-${KEY(path)}-1`); await mode("fail", "");
     const b = page.getByRole("button", { name: /try again/i }).first();
     if (await b.count()) { await b.tap(); await pause(150); row.pressed = await b.innerText().catch(() => "gone"); await pause(9000); row.then = await page.locator("h1").first().innerText().catch(() => ""); row.still = await page.getByRole("button", { name: /try again/i }).count(); } else row.none = true;
@@ -99,18 +103,18 @@ await part("retry", async () => {
 
 // 5. Back, forward and reload: is it as they left it?
 await part("back", () => pool([
-  ["phone", "/top", ["button:has-text('1Y'), [role=radio]:has-text('1Y')"], "main a[href^='/shorts/LOT']"], ["phone", "/", [".sh-slist-more", ".sh-slist-more"], "a.sh-slist-row >> nth=24"], ["phone", "/shorts", ["button:has-text('Load'), button:has-text('Show more')"], "main table a[href^='/shorts/'] >> nth=14"],
-  ["desktop", "/", [], "a.sh-slist-row >> nth=6"], ["desktop", "/screener", ["main select >> nth=0"], "main table a >> nth=2"], ["desktop", "/ownership/holders", ["main ul[aria-label=Holders] button >> nth=3"], "main a[href^='/ownership/'] >> nth=0"],
-  ["phone", "/stocks", [], "main a[href^='/shorts/'] >> nth=9"], ["phone", "/calculators", ["[role=tab]:has-text('DCF')"], "main a >> nth=3"], ["phone", "/battlegrounds", ["[role=tab]:has-text('Scoreboard')"], "main table a >> nth=2"], ["phone", "/housing/vic", [], "main a[href^='/housing/vic/'] >> nth=3"],
-  ["desktop", "/insider-trading", [], "main a[href^='/insider-trading/'] >> nth=2"], ["phone", "/shorts/BHP", ["a[href='/shorts/BHP/company']"], "main a[href^='/industry'], main a[href^='/ownership']"],
+  ["phone", "/top", ["button:has-text('1Y'), [role=radio]:has-text('1Y')"], "main a[href^='/shorts/LOT']"], ["phone", "/", [".sh-slist-more", ".sh-slist-more"], "a.sh-slist-row >> nth=14"], ["phone", "/shorts", ["button:has-text('Load'), button:has-text('Show more')"], "main table a[href^='/shorts/'] >> nth=14"],
+  ["desktop", "/", [], "a.sh-slist-row >> nth=6"], ["desktop", "/screener", ["main button:has-text('Squeeze candidates')"], "main table a >> nth=2"], ["phone", "/screener", ["main button:has-text('Squeeze candidates')"], "main table a >> nth=2"], ["desktop", "/ownership/holders", ["main ul button[aria-pressed=false] >> nth=2"], "main a[href^='/ownership/'] >> nth=3"],
+  ["phone", "/stocks", [], "main a[href^='/shorts/'] >> nth=9"], ["phone", "/calculators", ["[role=tab]:has-text('DCF')"], "main a >> nth=3"], ["phone", "/battlegrounds", ["[role=tab]:has-text('Battlegrounds')"], "main table a >> nth=1"], ["phone", "/housing/vic", [], "main a[href^='/housing/vic/'] >> nth=1"],
+  ["desktop", "/insider-trading", [], "main a[href^='/insider-trading/'] >> nth=0"], ["phone", "/shorts/BHP", ["a[href='/shorts/BHP/company']"], "main a[href^='/industry'], main a[href^='/ownership']"],
 ], 5, async ([size, path, before, leave]) => {
   const page = await visit(size, "good", path); await settle(page); const row = { size, path };
   for (const press of before) { const e = page.locator(press).filter({ visible: true }).first(); if (!(await e.count())) { row.missing = press; continue; } if ((await e.evaluate((x) => x.tagName)) === "SELECT") await e.selectOption({ index: 1 }); else await e.click(); await pause(1500); }
   const look = () => page.evaluate(() => ({ y: Math.round(scrollY), rows: document.querySelectorAll("main tbody tr, main li").length, on: [...document.querySelectorAll("main [aria-selected=true],main [aria-checked=true],main [aria-pressed=true]")].map((e) => e.textContent.trim().slice(0, 16)).slice(0, 6), url: location.pathname + location.search }));
   const e = page.locator(leave).filter({ visible: true }).first(); if (!(await e.count())) { note("back", { ...row, noLeave: leave }); return done(page); }
   await e.scrollIntoViewIfNeeded(); await pause(300); row.left = await look(); await e.click(); await page.waitForURL((u) => u.pathname !== path, { timeout: 9000 }).catch(() => { row.stayed = true; }); await pause(1500); row.went = page.url().replace(site("good"), "");
-  await page.goBack(); await pause(2500); row.back = await look(); await shot(page, `back-${size}-${KEY(path)}`); await page.goForward(); await pause(1500); row.forward = page.url().replace(site("good"), "");
-  await page.goBack(); await pause(1000); await page.reload(); await pause(2500); row.reload = await look(); row.errors = [...new Set(page.seen.errors)].slice(0, 3); note("back", row); await done(page);
+  await page.evaluate(() => history.back()); await pause(2500); row.back = await look(); await shot(page, `back-${size}-${KEY(path)}`); await page.evaluate(() => history.forward()); await pause(1500); row.forward = page.url().replace(site("good"), "");
+  await page.evaluate(() => history.back()); await pause(1000); await page.reload(); await pause(2500); row.reload = await look(); row.errors = [...new Set(page.seen.errors)].slice(0, 3); note("back", row); await done(page);
 }));
 
 // 6. The keyboard alone: every stop has a name, can be seen, and is on the screen.
@@ -126,7 +130,7 @@ await part("keys", () => pool(["/", "/shorts/BHP", "/top", "/screener", "/owners
   row.bad = [...new Set(row.bad)].slice(0, 14); note("keys", row); await done(page);
 }));
 await part("dialogs", async () => {
-  for (const [size, name, path, press, who] of [["desktop", "search", "/", "header button:has-text('Search')"], ["phone", "search", "/", "header button[aria-label*='earch']"], ["phone", "menu", "/", "header button[aria-label*='enu']"], ["desktop", "products", "/", "header button:has-text('Products')"], ["phone", "share", "/shorts/BHP", "button[aria-label*='hare']"], ["desktop", "account", "/", "header button[aria-label*='ccount'], header button:has(img)", session]]) {
+  for (const [size, name, path, press, who] of [["desktop", "search", "/", "[aria-label=Search]"], ["phone", "search", "/", "[aria-label=Search]"], ["phone", "menu", "/", "header button[aria-label*='enu']"], ["desktop", "products", "/", "header button:has-text('Products')"], ["phone", "share", "/shorts/BHP", "button[aria-label*='hare']"], ["desktop", "account", "/", "header button[aria-label*='ccount'], header button:has(img)", session]]) {
     const page = await visit(size, "good", path, who); const e = page.locator(press).filter({ visible: true }).first(); const row = { size, name }; if (!(await e.count())) { note("dialog", { ...row, missing: true }); await done(page); continue; }
     await e.focus(); await page.keyboard.press("Enter"); await pause(700); row.opened = await page.locator("[role=dialog]:visible, dialog[open], [role=menu]:visible, [aria-expanded=true]:visible").count(); await shot(page, `dialog-${size}-${name}`);
     const out = new Set(); for (let i = 0; i < 40; i++) { await page.keyboard.press("Tab"); const where = await page.evaluate(() => { const d = document.querySelector("[role=dialog],dialog[open]"); return d ? (d.contains(document.activeElement) ? "in" : document.activeElement?.tagName) : "none"; }); out.add(where); } row.focus = [...out];
@@ -139,7 +143,7 @@ await part("dialogs", async () => {
 await part("touch", async () => {
   for (const path of ["/shorts/BHP", "/", "/housing", "/economy", "/compare/BHP-vs-RIO"]) {
     const page = await visit("phone", "good", path); await settle(page); const row = { path };
-    const chart = page.locator("main svg:not(.sh-icon):not(.lucide), main canvas").filter({ visible: true }); const n = await chart.count(); row.charts = n;
+    const chart = page.locator("main .sh-sc-svg, main [role=application], main figure svg, main canvas").filter({ visible: true }); const n = await chart.count(); row.charts = n;
     for (let i = 0; i < n && i < 12; i++) { const b = await chart.nth(i).boundingBox(); if (!b || b.width < 200 || b.height < 100) continue; await chart.nth(i).scrollIntoViewIfNeeded(); const c = await chart.nth(i).boundingBox(); await page.evaluate(() => { window.__m = 0; new MutationObserver((l) => { window.__m += l.length; }).observe(document.querySelector("main"), { subtree: true, childList: true, attributes: true, characterData: true }); }); await page.touchscreen.tap(c.x + c.width * 0.4, c.y + c.height * 0.5); await pause(400); row.answers = await page.evaluate(() => window.__m); await shot(page, `touch-${KEY(path)}`); break; }
     note("touch", row); await done(page);
   }
