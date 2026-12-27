@@ -568,7 +568,9 @@ async function deepHostFlags(env, service, now, ctx) {
 /**
  * `origin` is DeepHost's address when this Worker has one, and `enabled` whether to use it.
  * Pass `null` as the request for a copy that every visitor will share: it must not depend on
- * who happened to ask first. `service` is set when the answer came from Flaggr.
+ * who happened to ask first. `service` is set when Flaggr's answer decided, and also when Flaggr
+ * was asked and gave none: `failed` is then true, and `enabled` is only the safe side. A flag
+ * that Flaggr does not have is an answer, so it is neither.
  */
 async function deepHostChoice(env, request, ctx, now = Date.now()) {
   const setting = (name, otherwise = "") => (typeof env?.[name] === "string" && env[name].trim()) || otherwise;
@@ -585,7 +587,9 @@ async function deepHostChoice(env, request, ctx, now = Date.now()) {
   if (!service.apiKey || !service.serviceId) {
     return { origin, flagKey, enabled: setting("WEB_DEEPHOST_PRIMARY_ENABLED").toLowerCase() === "true" };
   }
-  const flag = (await deepHostFlags(env, service, now, ctx))?.[flagKey];
+  const flags = await deepHostFlags(env, service, now, ctx);
+  if (!flags) return { origin, flagKey, enabled: false, service, failed: true };
+  const flag = flags[flagKey];
   if (!flag) return { origin, flagKey, enabled: false };
   let visitor = {};
   if (request) {

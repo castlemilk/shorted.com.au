@@ -1800,6 +1800,7 @@ const SHORTS_VKE_FLAGGR_CACHE_MAX = 256;
 const SHORTS_VKE_FLAGGR_ERROR_COOLDOWN_MS = 5_000;
 const SHORTS_VKE_FLAGGR_EVAL_FLUSH_MS = 30_000;
 const SHORTS_VKE_FLAGGR_EVAL_FLUSH_THRESHOLD = 100;
+const SHORTS_VKE_FLAGGR_EVAL_FLUSH_TIMEOUT_MS = 5_000;
 
 const shortsPrimaryBreaker = {
   failures: 0,
@@ -1825,9 +1826,10 @@ const shortsVkeSnapshotRefreshUntil = new Map();
 const shortsVkeSnapshotUnsupported = new Map();
 /** @type {Map<string, number>} */
 const shortsVkeErrorReportCooldown = new Map();
-/** @type {Map<string, { serviceId: string, environment: string, flagKey: string, variant: string, count: number, maxMs: number }>} */
+/** @type {Map<string, { serviceId: string, environment: string, flagKey: string, variant: string, count: number, errors: number, maxMs: number }>} */
 const shortsVkeLocalEvalCounts = new Map();
 let shortsVkeLocalEvalLastFlush = 0;
+let shortsVkeLocalEvalSinceFlush = 0;
 
 export function resetShortsPrimaryBreaker() {
   shortsPrimaryBreaker.failures = 0;
@@ -1843,6 +1845,7 @@ export function resetShortsVkeFlagCache() {
   shortsVkeErrorReportCooldown.clear();
   shortsVkeLocalEvalCounts.clear();
   shortsVkeLocalEvalLastFlush = 0;
+  shortsVkeLocalEvalSinceFlush = 0;
   switchesFailedAt = -Infinity;
 }
 
@@ -2165,6 +2168,18 @@ async function switchedOff(path, env, ctx, now) {
   return everything.filter((key) => !evaluateFlag(snapshot.flags[key]).value);
 }
 
+function countShortsVkeEvaluations(item) {
+  const key = `${item.serviceId}|${item.environment}|${item.flagKey}|${item.variant}`;
+  const existing = shortsVkeLocalEvalCounts.get(key);
+  if (existing) {
+    existing.count += item.count;
+    existing.errors += item.errors;
+    existing.maxMs = Math.max(existing.maxMs, item.maxMs);
+  } else {
+    shortsVkeLocalEvalCounts.set(key, { ...item });
+  }
+}
+
 /**
  * Resolve whether Omega VKE primary routing is active for this request.
  *
@@ -2176,33 +2191,21 @@ async function switchedOff(path, env, ctx, now) {
  * Fallback path: if `/api/sdk/v1/flags` is unavailable, gracefully falls back
  * to `POST /api/flags/evaluate` with per-target SWR caching, then static default.
  */
-function recordShortsVkeLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, value, durationMs, now, ctx) {
+function recordShortsVkeLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, value, failed, durationMs, now, ctx) {
   try {
-    const variant = value ? "true" : "false";
-    const key = `${serviceId}|${environment}|${flagKey}|${variant}`;
-    const existing = shortsVkeLocalEvalCounts.get(key);
-    const ms = Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : 0.05;
-    if (existing) {
-      existing.count += 1;
-      if (ms > existing.maxMs) existing.maxMs = ms;
-    } else {
-      shortsVkeLocalEvalCounts.set(key, {
-        serviceId,
-        environment,
-        flagKey,
-        variant,
-        count: 1,
-        maxMs: ms,
-      });
-    }
+    countShortsVkeEvaluations({
+      serviceId,
+      environment,
+      flagKey,
+      variant: value ? "true" : "false",
+      count: 1,
+      errors: failed ? 1 : 0,
+      maxMs: Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : 0.05,
+    });
+    shortsVkeLocalEvalSinceFlush += 1;
 
     if (shortsVkeLocalEvalLastFlush === 0) {
       shortsVkeLocalEvalLastFlush = now;
-    }
-
-    let bufferedTotal = 0;
-    for (const entry of shortsVkeLocalEvalCounts.values()) {
-      bufferedTotal += entry.count;
     }
 
     const flushMs = Number(env.SHORTS_VKE_FLAGGR_EVAL_FLUSH_MS) > 0
@@ -2212,7 +2215,7 @@ function recordShortsVkeLocalEvaluation(env, apiUrl, serviceId, environment, fla
       ? Number(env.SHORTS_VKE_FLAGGR_EVAL_FLUSH_THRESHOLD)
       : SHORTS_VKE_FLAGGR_EVAL_FLUSH_THRESHOLD;
 
-    if ((now - shortsVkeLocalEvalLastFlush) < flushMs && bufferedTotal < flushThreshold) {
+    if ((now - shortsVkeLocalEvalLastFlush) < flushMs && shortsVkeLocalEvalSinceFlush < flushThreshold) {
       return;
     }
     if (!ctx || typeof ctx.waitUntil !== "function") return;
@@ -2220,12 +2223,14 @@ function recordShortsVkeLocalEvaluation(env, apiUrl, serviceId, environment, fla
     const batch = [...shortsVkeLocalEvalCounts.values()];
     shortsVkeLocalEvalCounts.clear();
     shortsVkeLocalEvalLastFlush = now;
+    shortsVkeLocalEvalSinceFlush = 0;
 
     const summaries = batch.map((item) => ({
       flagKey: item.flagKey,
       variant: item.variant,
       environment: item.environment,
       count: item.count,
+      errors: item.errors,
       latencyP50: 0.05,
       latencyP99: Math.max(0.05, Math.round(item.maxMs * 100) / 100),
     }));
@@ -2241,13 +2246,15 @@ function recordShortsVkeLocalEvaluation(env, apiUrl, serviceId, environment, fla
         environment,
         summaries,
       }),
+      signal: AbortSignal.timeout(SHORTS_VKE_FLAGGR_EVAL_FLUSH_TIMEOUT_MS),
     })
       .then((resp) => {
-        if (resp && resp.body && typeof resp.body.cancel === "function") {
-          return resp.body.cancel().catch(() => {});
+        if (resp.body && typeof resp.body.cancel === "function") {
+          resp.body.cancel().catch(() => {});
         }
-      })
-      .catch(() => {});
+        // Any other refusal would be the same next time.
+        if (resp.status >= 500 || resp.status === 429) batch.forEach(countShortsVkeEvaluations);
+      }, () => batch.forEach(countShortsVkeEvaluations));
 
     safeWaitUntil(ctx, task);
   } catch (_) {
@@ -2276,7 +2283,7 @@ export async function resolveShortsVkePrimaryEnabled(env, request = null, now = 
     const t0 = typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : 0;
     const result = evaluateFlag(snapshot.flags[flagKey], evalCtx, staticDefault).value;
     const durMs = t0 > 0 ? Math.max(0.01, performance.now() - t0) : 0.05;
-    recordShortsVkeLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, result, durMs, now, ctx);
+    recordShortsVkeLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, result, false, durMs, now, ctx);
     return result;
   }
 
@@ -2356,6 +2363,10 @@ export async function resolveShortsVkePrimaryEnabled(env, request = null, now = 
   if (typeof evaluated === "boolean") return evaluated;
   if (cached && (Date.now() - cached.fetchedAt) < SHORTS_VKE_FLAGGR_MAX_STALE_MS) {
     return cached.value;
+  }
+  // With a snapshot, Flaggr answered: it has no such flag. Without one it could not be read at all.
+  if (!snapshot) {
+    recordShortsVkeLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, staticDefault, true, 0.05, now, ctx);
   }
   return staticDefault;
 }

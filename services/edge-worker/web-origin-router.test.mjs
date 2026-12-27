@@ -704,3 +704,120 @@ test("POST /api/revalidate mirrors 2xx invalidations across Vercel and DeepHost,
   assert.equal(calls.filter((c) => c.url.startsWith(DEEPHOST)).length, 0);
   assert.equal(popStore.has("https://shorted-deephost-edge.internal/ownership"), true);
 });
+
+// What a rollout's error limit in Flaggr goes by: the checks that fell back because Flaggr
+// could not be read. An answer of "off", or of "no such flag", is not one of them.
+function flagTraffic(t, flaggr) {
+  resetWebOriginRouterState();
+  const batches = [];
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.includes("/api/sdk/v1/flags")) return flaggr.flags();
+    if (url.includes("/api/sdk/v1/evaluations")) {
+      batches.push(JSON.parse(init.body).summaries.map(({ variant, count, errors }) => ({ variant, count, errors })));
+      return flaggr.evaluations?.() ?? new Response("{}", { status: 202 });
+    }
+    return new Response("<html>vercel</html>", { status: 200 });
+  });
+  const ctx = makeCtx();
+  return {
+    batches,
+    async ask(times, env = baseEnv()) {
+      for (let i = 0; i < times; i++) {
+        const res = await worker.fetch(new Request("https://shorted.com.au/shorts/BHP"), env, ctx);
+        assert.equal(res.headers.get("x-shorted-web-origin"), "vercel");
+      }
+      await ctx.flush();
+    },
+  };
+}
+
+const flagsAnswer = (flags) => new Response(JSON.stringify({ flags }), { status: 200 });
+const OFF = [{ key: "shorted-web-deephost-primary", enabled: false, defaultValue: false }];
+const down = () => new Response("down", { status: 503 });
+
+test("a check that falls back because Flaggr could not be read is counted as failed", async (t) => {
+  const flaggr = { flags: down };
+  const { ask, batches } = flagTraffic(t, flaggr);
+  await ask(3);
+  flaggr.flags = () => flagsAnswer(OFF);
+  await ask(6);
+  t.mock.timers.tick(30_000);
+  await ask(1);
+  assert.deepEqual(batches, [[{ variant: "false", count: 10, errors: 3 }]]);
+});
+
+for (const [why, flags] of [
+  ["throws", () => { throw new TypeError("fetch failed"); }],
+  ["sends something else", () => new Response("<html>", { status: 200 })],
+]) {
+  test(`a check is counted as failed when Flaggr ${why}`, async (t) => {
+    const { ask, batches } = flagTraffic(t, { flags });
+    await ask(1);
+    t.mock.timers.tick(30_000);
+    await ask(1);
+    assert.deepEqual(batches, [[{ variant: "false", count: 2, errors: 2 }]]);
+  });
+}
+
+test("a flag that is off, or that Flaggr does not have, is no failed check", async (t) => {
+  const flaggr = { flags: () => flagsAnswer(OFF) };
+  const { ask, batches } = flagTraffic(t, flaggr);
+  await ask(1);
+  t.mock.timers.tick(30_000);
+  await ask(1);
+  assert.deepEqual(batches, [[{ variant: "false", count: 2, errors: 0 }]]);
+
+  flaggr.flags = () => flagsAnswer([]);
+  t.mock.timers.tick(30_000);
+  await ask(1);
+  t.mock.timers.tick(30_000);
+  await ask(1);
+  assert.equal(batches.length, 1, "a missing flag is not counted at all");
+});
+
+test("the last answer standing in for Flaggr is no failed check, until it is too old", async (t) => {
+  const flaggr = { flags: () => flagsAnswer(OFF) };
+  const { ask, batches } = flagTraffic(t, flaggr);
+  await ask(1);
+  flaggr.flags = down;
+  t.mock.timers.tick(20_000);
+  await ask(1);
+  t.mock.timers.tick(10_000);
+  await ask(1);
+  assert.deepEqual(batches, [[{ variant: "false", count: 3, errors: 1 }]]);
+});
+
+test("nothing is counted where Flaggr is not set up", async (t) => {
+  const { ask, batches } = flagTraffic(t, { flags: down });
+  await ask(1, baseEnv({ FLAGGR_API_KEY: "" }));
+  t.mock.timers.tick(30_000);
+  await ask(1, baseEnv({ FLAGGR_API_KEY: "" }));
+  assert.deepEqual(batches, []);
+});
+
+test("counts that Flaggr could not take are sent once it is back, with no extra requests meanwhile", async (t) => {
+  const flaggr = { flags: down, evaluations: down };
+  const { ask, batches } = flagTraffic(t, flaggr);
+  await ask(100);
+  assert.equal(batches.length, 1);
+  await ask(99);
+  assert.equal(batches.length, 1, "kept counts do not bring the next flush forward");
+  await ask(1);
+  assert.deepEqual(batches[1], [{ variant: "false", count: 200, errors: 200 }]);
+  flaggr.flags = () => flagsAnswer(OFF);
+  flaggr.evaluations = undefined;
+  await ask(100);
+  assert.deepEqual(batches[2], [{ variant: "false", count: 300, errors: 200 }]);
+  await ask(100);
+  assert.deepEqual(batches[3], [{ variant: "false", count: 100, errors: 0 }], "and sent only once");
+});
+
+test("counts that Flaggr refuses are dropped", async (t) => {
+  const flaggr = { flags: () => flagsAnswer(OFF), evaluations: () => new Response("no", { status: 401 }) };
+  const { ask, batches } = flagTraffic(t, flaggr);
+  await ask(100);
+  await ask(100);
+  assert.deepEqual(batches.map(([one]) => one.count), [100, 100]);
+});

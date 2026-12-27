@@ -843,6 +843,66 @@ test("local snapshot evaluations flush batched counts to POST /api/sdk/v1/evalua
   });
 });
 
+// What a rollout's error limit in Flaggr goes by: the checks that fell back because Flaggr could
+// not be read, by snapshot or by asking it. Its own answers, "no such flag" included, are not.
+async function countedByFlaggr(flaggr, run) {
+  const env = vkeEnv({
+    SHORTS_VKE_PRIMARY_ENABLED: "true",
+    FLAGGR_API_KEY: "fgr_sdk_test",
+    FLAGGR_SERVICE_ID: "service-1792895635757",
+    SHORTS_VKE_FLAGGR_EVAL_FLUSH_THRESHOLD: "2",
+    SHORTS_VKE_FLAGGR_TTL_MS: "1",
+  });
+  const tasks = [];
+  const ctx = { waitUntil(p) { tasks.push(p); } };
+  const batches = [];
+  await withMockFetch(async (url, init) => {
+    const s = String(url);
+    if (s.includes("/api/sdk/v1/flags")) return flaggr.flags();
+    if (s.includes("/api/flags/evaluate")) return flaggr.evaluate();
+    if (s.includes("/api/sdk/v1/evaluations")) {
+      batches.push(JSON.parse(init.body).summaries.map(({ variant, count, errors }) => ({ variant, count, errors })));
+      return flaggr.evaluations?.() ?? new Response("{}", { status: 202 });
+    }
+    return new Response("OK", { status: 200, headers: { "X-Shorted-Build": "ok-1" } });
+  }, () => run(async (times) => {
+    for (let i = 0; i < times; i++) {
+      const resp = await worker.fetch(new Request("https://api.shorted.com.au/health"), env, ctx);
+      assert.equal(resp.headers.get("X-Shorted-Origin"), "vke");
+    }
+    await Promise.all(tasks);
+  }, batches));
+  return batches;
+}
+
+const flaggrDown = () => new Response("down", { status: 503 });
+
+test("a check that falls back because Flaggr could not be read is counted as failed", async () => {
+  const batches = await countedByFlaggr({ flags: flaggrDown, evaluate: flaggrDown }, (ask) => ask(2));
+  assert.deepEqual(batches, [[{ variant: "true", count: 2, errors: 2 }]]);
+});
+
+test("a check that Flaggr answers itself, or whose flag it does not have, is no failed check", async () => {
+  // Flaggr counts what it is asked to evaluate, so counting it here would count it twice.
+  const answered = () => new Response(JSON.stringify({ value: true }), { status: 200 });
+  assert.deepEqual(await countedByFlaggr({ flags: flaggrDown, evaluate: answered }, (ask) => ask(4)), []);
+  const noFlags = () => new Response(JSON.stringify({ flags: [] }), { status: 200 });
+  assert.deepEqual(await countedByFlaggr({ flags: noFlags, evaluate: flaggrDown }, (ask) => ask(4)), []);
+});
+
+test("counts that Flaggr could not take are sent once it is back, with no extra requests meanwhile", async () => {
+  const flaggr = { flags: flaggrDown, evaluate: flaggrDown, evaluations: () => { throw new TypeError("fetch failed"); } };
+  await countedByFlaggr(flaggr, async (ask, batches) => {
+    await ask(3);
+    assert.equal(batches.length, 1, "kept counts do not bring the next flush forward");
+    flaggr.evaluations = undefined;
+    await ask(1);
+    assert.deepEqual(batches[1], [{ variant: "true", count: 4, errors: 4 }]);
+    await ask(2);
+    assert.deepEqual(batches[2], [{ variant: "true", count: 2, errors: 2 }], "and sent only once");
+  });
+});
+
 test("responses expose X-Flaggr-Flags and X-Shorted-Origin for browser error correlation without clobbering existing exposed headers", async () => {
   const envVke = vkeEnv({
     SHORTS_VKE_PRIMARY_ENABLED: "true",

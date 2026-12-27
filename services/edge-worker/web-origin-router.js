@@ -24,6 +24,7 @@ export const WEB_DEEPHOST_BREAKER_THRESHOLD = 3;
 export const WEB_DEEPHOST_BREAKER_COOLDOWN_MS = 30_000;
 const EVAL_FLUSH_MS = 30_000;
 const EVAL_FLUSH_THRESHOLD = 100;
+const EVAL_FLUSH_TIMEOUT_MS = 5_000;
 
 const SAFE_RETRY_METHODS = new Set(["GET", "HEAD"]);
 const INFRA_FAILOVER_STATUSES = new Set([502, 503, 504, 521, 522, 523, 524, 530]);
@@ -31,6 +32,7 @@ const NEXT_STATIC_PREFIX = "/_next/static/";
 
 const localEvalCounts = new Map();
 let localEvalLastFlush = 0;
+let localEvalSinceFlush = 0;
 
 const circuitBreaker = {
   failures: 0,
@@ -41,6 +43,7 @@ export function resetWebOriginRouterState() {
   resetDeepHostChoice();
   localEvalCounts.clear();
   localEvalLastFlush = 0;
+  localEvalSinceFlush = 0;
   circuitBreaker.failures = 0;
   circuitBreaker.openUntil = 0;
 }
@@ -67,31 +70,44 @@ function isFlaggrConfigured(env) {
   );
 }
 
-function recordLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, value, now, ctx) {
-  const variant = value ? "true" : "false";
-  const key = `${serviceId}|${environment}|${flagKey}|${variant}`;
+function countLocalEvaluations(item) {
+  const key = `${item.serviceId}|${item.environment}|${item.flagKey}|${item.variant}`;
   const existing = localEvalCounts.get(key);
   if (existing) {
-    existing.count += 1;
+    existing.count += item.count;
+    existing.errors += item.errors;
   } else {
-    localEvalCounts.set(key, { serviceId, environment, flagKey, variant, count: 1 });
+    localEvalCounts.set(key, { ...item });
   }
+}
+
+/**
+ * Counts one answer for Flaggr. `failed` is one that fell back because Flaggr could not be read:
+ * a rollout's error limit goes by those. They come while Flaggr is out of reach, so counts it did
+ * not take are kept for the next flush. Only new ones bring that flush forward, which keeps an
+ * outage from adding requests.
+ */
+function recordLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, value, failed, now, ctx) {
+  countLocalEvaluations({
+    serviceId, environment, flagKey, variant: value ? "true" : "false", count: 1, errors: failed ? 1 : 0,
+  });
+  localEvalSinceFlush += 1;
   if (localEvalLastFlush === 0) localEvalLastFlush = now;
 
-  let buffered = 0;
-  for (const entry of localEvalCounts.values()) buffered += entry.count;
-  if ((now - localEvalLastFlush) < EVAL_FLUSH_MS && buffered < EVAL_FLUSH_THRESHOLD) return;
+  if ((now - localEvalLastFlush) < EVAL_FLUSH_MS && localEvalSinceFlush < EVAL_FLUSH_THRESHOLD) return;
   if (!ctx?.waitUntil) return;
 
   const batch = [...localEvalCounts.values()];
   localEvalCounts.clear();
   localEvalLastFlush = now;
+  localEvalSinceFlush = 0;
 
   const summaries = batch.map((item) => ({
     flagKey: item.flagKey,
     variant: item.variant,
     environment: item.environment,
     count: item.count,
+    errors: item.errors,
     latencyP50: 0.05,
     latencyP99: 0.1,
   }));
@@ -105,7 +121,12 @@ function recordLocalEvaluation(env, apiUrl, serviceId, environment, flagKey, val
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ serviceId, environment, summaries }),
-    }).then((r) => r?.body?.cancel?.().catch(() => {})),
+      signal: AbortSignal.timeout(EVAL_FLUSH_TIMEOUT_MS),
+    }).then((r) => {
+      r?.body?.cancel?.().catch(() => {});
+      // Any other refusal would be the same next time.
+      if (r.status >= 500 || r.status === 429) batch.forEach(countLocalEvaluations);
+    }, () => batch.forEach(countLocalEvaluations)),
   );
 }
 
@@ -139,9 +160,9 @@ export { extractWebEvalContext, verifyFlaggrTargetCookie };
 
 /** Whether DeepHost serves this request, counted for Flaggr. shared/deephost-choice.js decides. */
 export async function resolveDeepHostPrimaryEnabled(env, request, now = Date.now(), ctx = null) {
-  const { enabled, flagKey, service } = await deepHostChoice(env, request, ctx, now);
+  const { enabled, flagKey, service, failed = false } = await deepHostChoice(env, request, ctx, now);
   if (service) {
-    recordLocalEvaluation(env, service.apiUrl, service.serviceId, service.environment, flagKey, enabled, now, ctx);
+    recordLocalEvaluation(env, service.apiUrl, service.serviceId, service.environment, flagKey, enabled, failed, now, ctx);
   }
   return { enabled, flagKey };
 }
@@ -841,7 +862,9 @@ async function deepHostFlags(env, service, now, ctx) {
 /**
  * `origin` is DeepHost's address when this Worker has one, and `enabled` whether to use it.
  * Pass `null` as the request for a copy that every visitor will share: it must not depend on
- * who happened to ask first. `service` is set when the answer came from Flaggr.
+ * who happened to ask first. `service` is set when Flaggr's answer decided, and also when Flaggr
+ * was asked and gave none: `failed` is then true, and `enabled` is only the safe side. A flag
+ * that Flaggr does not have is an answer, so it is neither.
  */
 async function deepHostChoice(env, request, ctx, now = Date.now()) {
   const setting = (name, otherwise = "") => (typeof env?.[name] === "string" && env[name].trim()) || otherwise;
@@ -858,7 +881,9 @@ async function deepHostChoice(env, request, ctx, now = Date.now()) {
   if (!service.apiKey || !service.serviceId) {
     return { origin, flagKey, enabled: setting("WEB_DEEPHOST_PRIMARY_ENABLED").toLowerCase() === "true" };
   }
-  const flag = (await deepHostFlags(env, service, now, ctx))?.[flagKey];
+  const flags = await deepHostFlags(env, service, now, ctx);
+  if (!flags) return { origin, flagKey, enabled: false, service, failed: true };
+  const flag = flags[flagKey];
   if (!flag) return { origin, flagKey, enabled: false };
   let visitor = {};
   if (request) {
