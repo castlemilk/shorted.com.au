@@ -54,7 +54,8 @@ jobs:
       - name: Photograph the redesign
         env:
           STEP: shoot
-          LOOKS: "phone-light"
+          LOOK: "moves.mjs"
+          ONLY: "./some.txt"
           TODAY: "1"
         run: bash scripts/uplift-look/look.sh
 

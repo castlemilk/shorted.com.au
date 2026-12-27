@@ -1,0 +1,14 @@
+/capital-raisings
+/squeeze-radar
+/short-flow
+/battlegrounds
+/cash-runway
+/price-drops
+/pulse/divergence
+/statistics
+/scans/heavily-shorted
+/dashboards
+/alerts
+/pricing
+/ownership/holders
+/ownership/changes

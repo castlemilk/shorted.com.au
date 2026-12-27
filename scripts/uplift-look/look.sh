@@ -37,7 +37,7 @@ node -e '
   if (/class="[^"]*sh-root/.test(page)) return;
   await new Promise((r) => setTimeout(r, 1000));
 } console.log("the redesign is not showing"); process.exit(1); })()'
-[ -n "${SKIP_SHOOT:-}" ] || { node "$here/${LOOK:-pages.mjs}" "$out"; }
+[ -n "${SKIP_SHOOT:-}" ] || { node "$here/${LOOK:-pages.mjs}" "$out" || true; LOOKS="phone-light" node "$here/pages.mjs" "$out"; }
 if [ -n "${TODAY:-}" ]; then
   # The same build with no flag service: what every visitor gets now.
   node_modules/.bin/next start -p 3021 > "$out/server-today.log" 2>&1 & pids+=($!)
