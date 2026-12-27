@@ -41,7 +41,7 @@ import {
 } from "./config";
 import { CACHE_KEYS, POLITICIANS_TTL, getCached, setCached } from "@/lib/kv-cache";
 import { profileIsIndexable } from "@/lib/politics/register-coverage";
-import { withRetryAndNotFound } from "./withRetry";
+import { withRetryAndNotFound, withRetryAndThrowNotFound } from "./withRetry";
 
 // A transport whose fetch tags the request ISR-cacheable.
 //
@@ -177,25 +177,31 @@ export const listPoliticians = cache(
 );
 
 /** One politician's declared interests and history. */
-export const getPolitician = cache(
-  withRetryAndNotFound(async (slug: string): Promise<GetPoliticianResponse | undefined> => {
-    if (!slug) return undefined;
-    if (skipForBuild()) return undefined;
-    const key = CACHE_KEYS.politicianProfile(slug);
-    const hit = readCached<GetPoliticianResponse>(
-      GetPoliticianResponseSchema,
-      await getCached<JsonValue>(key),
-      (v) => !!v.politician,
-    );
-    if (hit) return hit;
+async function readPolitician(slug: string): Promise<GetPoliticianResponse | undefined> {
+  if (!slug) return undefined;
+  if (skipForBuild()) return undefined;
+  const key = CACHE_KEYS.politicianProfile(slug);
+  const hit = readCached<GetPoliticianResponse>(
+    GetPoliticianResponseSchema,
+    await getCached<JsonValue>(key),
+    (v) => !!v.politician,
+  );
+  if (hit) return hit;
 
-    const resp = await createCacheablePoliticiansClient().getPolitician({ slug });
-    if (resp.politician) {
-      writeCached(GetPoliticianResponseSchema, key, resp);
-    }
-    return resp;
-  }),
-);
+  const resp = await createCacheablePoliticiansClient().getPolitician({ slug });
+  if (resp.politician) {
+    writeCached(GetPoliticianResponseSchema, key, resp);
+  }
+  return resp;
+}
+
+export const getPolitician = cache(withRetryAndNotFound(readPolitician));
+
+/**
+ * The same read for a page of one member: an unknown slug throws NotFoundError, and undefined
+ * means only that the read failed, so the page can fail its render instead of keeping a 404.
+ */
+export const getPoliticianOrNotFound = cache(withRetryAndThrowNotFound(readPolitician));
 
 /** Parliamentarians declaring an interest in one company. */
 export const listStockPoliticians = cache(

@@ -13,6 +13,7 @@ import {
   type Positions,
 } from "~/@/lib/uplift/positions";
 import type { TopStock } from "~/@/lib/uplift/top-stocks";
+import { useKept } from "../page/use-kept";
 import { cx, fixed } from "../format";
 import { StockCell } from "../page/stock-cell";
 import { ViewTabs } from "../page/view-tabs";
@@ -24,11 +25,11 @@ const FIRST_PERIOD: HomePeriod = "3m";
 
 /** Every reported position, most shorted first, and what moved most among those shown. */
 export function PositionList({ initial }: { initial: Positions }) {
-  const [view, setView] = useState<PositionView>("all");
-  const [period, setPeriod] = useState<HomePeriod>(FIRST_PERIOD);
+  const [view, setView] = useKept<PositionView>("positions view", "all");
+  const [period, setPeriod] = useKept<HomePeriod>("positions period", FIRST_PERIOD);
   /** Runs ahead of `period` while another one loads. */
-  const [wanted, setWanted] = useState<HomePeriod>(FIRST_PERIOD);
-  const [list, setList] = useState(initial);
+  const [wanted, setWanted] = useState<HomePeriod>(period);
+  const [list, setList] = useKept("positions rows", initial);
   const [state, setState] = useState<"ready" | "more" | "period" | "failed">("ready");
   const request = useRef(0);
   const { stocks, next, ended } = list;

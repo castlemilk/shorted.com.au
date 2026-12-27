@@ -103,7 +103,7 @@ export default async function PriceDropsPage() {
             ? "Price-drop figures are not available at the moment."
             : emptyState === "dated"
               ? `No listing has been seen since ${(freshness.dataToLabel ?? "").replace(/^Data to /, "")}. The rankings require a listing observation within 14 days, so no listings qualify for this view.`
-              : "Price-drop data is loading. Check back shortly."}
+              : "The price drops did not load. Please try again shortly."}
         </PageNote>
       ) : (
         <>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   FILTER_OPTIONS,
   countOf,
@@ -14,6 +14,7 @@ import { FunnelGatePrompt, UsageMeterPill } from "~/@/components/funnel/funnel-g
 import { useFeatureGate } from "~/@/hooks/use-feature-gate";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
 import type { DivergenceRow, DivergenceSummary } from "~/@/lib/signals/divergence";
+import { useKept } from "../page/use-kept";
 import { fixed } from "../format";
 import { SearchBox } from "../page/search-box";
 import { ViewTabs } from "../page/view-tabs";
@@ -23,8 +24,8 @@ import { SecurityCell } from "./security-cell";
 
 /** Short interest set against what large holders and directors filed, one stock a row. */
 export function DivergenceBoard({ summary }: { summary: DivergenceSummary }) {
-  const [filter, setFilter] = useState<FilterKind>("all");
-  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useKept<FilterKind>("signals", "all");
+  const [query, setQuery] = useKept("signals query", "");
   const exporting = useFeatureGate("divergence_export");
   const rows = useMemo(
     () => filterRows(summary.rows, filter, query),

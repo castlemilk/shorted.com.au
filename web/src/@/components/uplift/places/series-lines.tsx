@@ -29,9 +29,10 @@ const Waiting = ({ height, label }: { height: number; label: string }) => (
   />
 );
 
-const Nothing = ({ height, children }: { height: number; children: string }) => (
+/** The reads answer nothing at all when they fail, and an empty series when there is none. */
+const Nothing = ({ height, failed }: { height: number; failed: boolean }) => (
   <p className="sh-pl-none" style={{ minHeight: height }} role="status">
-    {children}
+    {failed ? "This chart did not load. Reload the page to try again." : "No data available"}
   </p>
 );
 
@@ -79,7 +80,7 @@ export function HousingLines({
     [data, series, transform, align],
   );
   if (isLoading) return <Waiting height={height} label={label} />;
-  if (lines.length === 0) return <Nothing height={height}>No data available</Nothing>;
+  if (lines.length === 0) return <Nothing height={height} failed={!data || data.includes(undefined)} />;
   return (
     <TimeChart
       label={label}
@@ -123,7 +124,7 @@ export function EconomyLines({
     [data, series],
   );
   if (isLoading) return <Waiting height={height} label={label} />;
-  if (lines.length === 0) return <Nothing height={height}>No data available</Nothing>;
+  if (lines.length === 0) return <Nothing height={height} failed={!data} />;
   return (
     <TimeChart
       label={label}

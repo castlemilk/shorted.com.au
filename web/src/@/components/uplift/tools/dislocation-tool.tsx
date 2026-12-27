@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   buildDislocationRows,
   QUADRANT_META,
@@ -9,6 +9,7 @@ import {
   type DislocationQuadrant,
   type DislocationRow,
 } from "~/@/lib/valuation/dislocation";
+import { useKept } from "../page/use-kept";
 import { cx, fixed, shortDate } from "../format";
 import type { IconName } from "../icons";
 import { FilterChips, PresetRow } from "../page/tool";
@@ -68,9 +69,9 @@ const VALUE: Record<SortKey, (row: DislocationRow) => number> = {
 };
 
 export function DislocationTool({ stocks, asOf }: DislocationData) {
-  const [corner, setCorner] = useState<Corner | null>(null);
-  const [sector, setSector] = useState<string | null>(null);
-  const [sort, setSort] = useState<Sort<SortKey>>({ key: "gap", down: true });
+  const [corner, setCorner] = useKept<Corner | null>("dislocation group", null);
+  const [sector, setSector] = useKept<string | null>("dislocation sector", null);
+  const [sort, setSort] = useKept<Sort<SortKey>>("dislocation sort", { key: "gap", down: true });
 
   const all = useMemo(() => buildDislocationRows(stocks), [stocks]);
   const sectors = useMemo(() => summarizeSectorDislocations(all).slice(0, SECTORS), [all]);

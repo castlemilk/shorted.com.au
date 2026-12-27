@@ -3,7 +3,8 @@ import { bailOnEmptyRender } from "~/app/actions/config";
 import { getDistinctiveHoldings } from "~/app/actions/getDistinctiveHoldings";
 import { getPoliticianExplorerProfile } from "~/app/actions/getPoliticianExplorerProfile";
 import { getPoliticianFunding } from "~/app/actions/getPoliticianFunding";
-import { getPolitician } from "~/app/actions/getPoliticians";
+import { getPoliticianOrNotFound } from "~/app/actions/getPoliticians";
+import { NotFoundError } from "~/app/actions/withRetry";
 import { generateMetadata as current } from "~/app/politicians/[slug]/page";
 import { CaveatNote, CoverageNote, SourceLine } from "~/@/components/politicians/compliance";
 import { KeyFacts } from "~/@/components/politicians/explorer/key-facts";
@@ -54,14 +55,19 @@ export function generateStaticParams(): Array<{ slug: string }> {
 export default async function PoliticianPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const [data, explorer, distinctive, funding, appointments] = await Promise.all([
-    getPolitician(slug),
+    getPoliticianOrNotFound(slug).catch((error: unknown) => {
+      if (error instanceof NotFoundError) notFound();
+      throw error;
+    }),
     getPoliticianExplorerProfile(slug),
     getDistinctiveHoldings(slug),
     getPoliticianFunding(slug),
     fetchPoliticianAppointments(slug).catch(() => []),
   ]);
-  const p = data?.politician;
-  if (!data || !p) notFound();
+  // A member who is there must not be "not found" for a day because one read failed.
+  if (!data) throw new Error(`The register did not answer for ${slug}`);
+  const p = data.politician;
+  if (!p) notFound();
   // As the current page: a funding read that did not answer must not be kept for a day as "no returns".
   if (funding === undefined) await bailOnEmptyRender();
   if (data.canonicalSlug && data.canonicalSlug !== slug) permanentRedirect(`/politicians/${data.canonicalSlug}`);

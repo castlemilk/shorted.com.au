@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   councilColumns,
   sortCouncils,
   type CouncilIndexRow,
   type SortKey,
 } from "~/@/components/housing/council/council-index-columns";
+import { useKept } from "../page/use-kept";
 import { SearchBox } from "../page/search-box";
 import { SortHeader, type Sort } from "../page/sort-header";
 
@@ -26,8 +27,8 @@ export function CouncilTable({
   medianPeriod?: string;
   fagYear?: string;
 }) {
-  const [sort, setSort] = useState<Sort<SortKey>>({ key: "population", down: true });
-  const [search, setSearch] = useState("");
+  const [sort, setSort] = useKept<Sort<SortKey>>("councils sort", { key: "population", down: true });
+  const [search, setSearch] = useKept("councils query", "");
   const columns = useMemo(
     () => councilColumns({ stateCode, councils, erpYear, medianPeriod, fagYear }),
     [stateCode, councils, erpYear, medianPeriod, fagYear],

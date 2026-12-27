@@ -43,11 +43,19 @@ export function generateStaticParams(): Array<{ state: string; slug: string }> {
 }
 
 export default async function CouncilPage({ params }: Params) {
-  const loaded = await loadCouncil(await params);
+  const { state: place, slug } = await params;
+  const loaded = await loadCouncil({ state: place, slug });
   if (!loaded) {
     return (
       <main id="content" className="sh-page sh-page--flat">
-        <PageNote>This council’s data is loading. Please try again shortly.</PageNote>
+        <PageHead
+          crumbs={[
+            { label: "Housing", href: "/housing" },
+            { label: "Councils", href: `/housing/${place}/council` },
+          ]}
+          title="Council profile"
+        />
+        <PageNote>This council did not load. Please try again shortly.</PageNote>
       </main>
     );
   }

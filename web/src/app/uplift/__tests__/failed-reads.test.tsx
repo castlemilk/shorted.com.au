@@ -55,6 +55,10 @@ jest.mock("~/app/actions/getTopShorts", () => ({ getTopShortsData: () => Promise
 jest.mock("~/@/components/uplift/screener/screener", () => ({
   Screener: ({ children }: { children: unknown }) => children,
 }));
+jest.mock("~/styles/uplift/places.css", () => ({}));
+jest.mock("~/app/housing/[state]/council/[slug]/page", () => ({ generateMetadata: jest.fn() }));
+jest.mock("~/app/housing/[state]/council/[slug]/load-council", () => ({ loadCouncil: () => Promise.resolve(null) }));
+jest.mock("~/@/components/housing/council/council-client", () => ({ CouncilHubMap: () => null }));
 const mockStocks = jest.fn();
 jest.mock("~/app/directory/directory-data", () => ({ getDirectoryStocks: () => mockStocks() as unknown }));
 const mockNow = () => new Date().toISOString();
@@ -147,4 +151,12 @@ test("the screener opens when the answer has no reports in it", async () => {
   });
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("ASX short interest screener");
   expect(text()).not.toContain("highest reported short interest");
+});
+
+test("a council that did not load says so under a heading, with a way back", async () => {
+  const { default: Page } = await import("../(pages)/housing/[state]/council/[slug]/page");
+  render(await Page({ params: Promise.resolve({ state: "vic", slug: "wyndham" }) }));
+  expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+  expect(text()).toContain("This council did not load");
+  expect(screen.getByRole("link", { name: "Councils" })).toHaveAttribute("href", "/housing/vic/council");
 });
