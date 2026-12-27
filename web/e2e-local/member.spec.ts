@@ -31,9 +31,11 @@ test.describe("what a member keeps", { tag: "@alone" }, () => {
     await open(page, "/shorts/WTC");
     const star = page.getByRole("button", { name: /favourite/i }).first();
     await expect(star).toHaveAttribute("aria-pressed", "false");
+    // The star fills before the save has answered, and leaving at once can be faster than the save.
+    const saved = page.waitForResponse((r) => r.request().method() === "POST" && (r.request().postData() ?? "").includes('"WTC",true'));
     await star.click();
     await expect(star).toHaveAttribute("aria-pressed", "true");
-    await page.waitForLoadState("networkidle");
+    await (await saved).finished();
     await open(page, "/shorts/WTC");
     await expect(star).toHaveAttribute("aria-pressed", "true");
   });
