@@ -220,17 +220,17 @@ export function TopShortsClient({
           onValueChange={(v) => setSortBy(v as typeof sortBy)}
           className="w-full"
         >
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="latest" className="flex items-center gap-2">
-              <Target className="h-4 w-4" />
+          <TabsList className="grid h-auto w-full grid-cols-3">
+            <TabsTrigger value="latest" className="flex items-center gap-2 whitespace-normal px-2">
+              <Target className="hidden h-4 w-4 sm:block" />
               Current Positions
             </TabsTrigger>
-            <TabsTrigger value="change" className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4" />
+            <TabsTrigger value="change" className="flex items-center gap-2 whitespace-normal px-2">
+              <TrendingUp className="hidden h-4 w-4 sm:block" />
               Biggest Movers
             </TabsTrigger>
-            <TabsTrigger value="volatility" className="flex items-center gap-2">
-              <ChartColumn className="h-4 w-4" />
+            <TabsTrigger value="volatility" className="flex items-center gap-2 whitespace-normal px-2">
+              <ChartColumn className="hidden h-4 w-4 sm:block" />
               Most Volatile
             </TabsTrigger>
           </TabsList>

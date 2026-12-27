@@ -506,7 +506,7 @@ function OverviewPanel({ story }: { story: IndustryIntelligenceStory }) {
             Get notified when short interest moves across the sector.
           </span>
         </p>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex flex-wrap gap-2 sm:shrink-0">
           <Button asChild className="min-h-10">
             <Link
               href={`/alerts?industry=${story.industry.slug}`}

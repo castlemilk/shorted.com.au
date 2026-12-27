@@ -236,7 +236,7 @@ export function PicksTable({
     <div
       aria-busy={busy || undefined}
       className={cn(
-        "overflow-x-auto rounded-lg border border-border/60 transition-opacity",
+        "relative overflow-x-auto rounded-lg border border-border/60 transition-opacity",
         busy && "opacity-50",
       )}
     >

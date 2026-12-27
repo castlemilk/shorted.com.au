@@ -93,11 +93,11 @@ export async function TrendingThisWeek() {
                   href={`/shorts/${stock.code}`}
                   className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-red-500/10 transition-colors group"
                 >
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 truncate">
                     <span className="font-semibold text-sm group-hover:text-primary transition-colors">
                       {stock.code}
                     </span>
-                    <span className="text-xs text-muted-foreground ml-2 truncate">
+                    <span className="text-xs text-muted-foreground ml-2">
                       {stock.name !== stock.code ? stock.name : ""}
                     </span>
                   </div>
@@ -131,11 +131,11 @@ export async function TrendingThisWeek() {
                   href={`/shorts/${stock.code}`}
                   className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-green-500/10 transition-colors group"
                 >
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 truncate">
                     <span className="font-semibold text-sm group-hover:text-primary transition-colors">
                       {stock.code}
                     </span>
-                    <span className="text-xs text-muted-foreground ml-2 truncate">
+                    <span className="text-xs text-muted-foreground ml-2">
                       {stock.name !== stock.code ? stock.name : ""}
                     </span>
                   </div>

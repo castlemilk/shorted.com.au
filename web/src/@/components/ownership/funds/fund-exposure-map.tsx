@@ -208,7 +208,7 @@ export function FundExposureMapView({
         <p className="text-muted-foreground">No fund matches these filters.</p>
       ) : view === "sectors" ? (
         <div className="space-y-2">
-          <div className="overflow-x-auto rounded-md border border-border">
+          <div className="relative overflow-x-auto rounded-md border border-border">
             <table className="w-full min-w-[44rem] border-collapse font-mono text-sm">
               <caption className="sr-only">Fund weights by sector, percent of each fund</caption>
               <thead>
@@ -335,7 +335,7 @@ export function FundExposureMapView({
           </div>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-border">
+        <div className="relative overflow-x-auto rounded-md border border-border">
           <table className="w-full min-w-[32rem] border-collapse font-mono text-sm">
             <caption className="sr-only">Each fund&apos;s ten largest reported positions</caption>
             <thead>

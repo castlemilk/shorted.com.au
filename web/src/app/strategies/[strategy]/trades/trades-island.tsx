@@ -297,7 +297,7 @@ export function TradesIsland({ runId, exitReasons }: TradesIslandProps) {
           role="region"
           aria-label="Trades of this run"
           // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A scroll region needs focus for arrow-key scrolling.
-          tabIndex={0} className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+          tabIndex={0} className="relative overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
           <table className="w-full min-w-[820px] border-collapse text-xs">
             <caption className="sr-only">
               Trades of this run: {rows.length} of {total}

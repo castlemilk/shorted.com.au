@@ -203,7 +203,7 @@ export default async function MarketDatePage({ params }: PageProps) {
 
           <div className="rounded-lg border border-border/60 overflow-hidden bg-card/50 backdrop-blur-sm">
             {/* Header */}
-            <div className="grid grid-cols-[60px_1fr_100px_48px] md:grid-cols-[60px_1fr_120px_120px_48px] gap-4 px-4 py-3 bg-muted/50 border-b border-border/60 text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            <div className="grid grid-cols-[60px_minmax(0,1fr)_100px_48px] md:grid-cols-[60px_minmax(0,1fr)_120px_180px_48px] gap-4 px-4 py-3 bg-muted/50 border-b border-border/60 text-xs font-medium text-muted-foreground uppercase tracking-wider">
               <div className="text-center">Rank</div>
               <div>Security</div>
               <div className="text-right">Short %</div>
@@ -217,7 +217,7 @@ export default async function MarketDatePage({ params }: PageProps) {
                 <Link
                   key={stock.productCode}
                   href={`/shorts/${stock.productCode}`}
-                  className="grid grid-cols-[60px_1fr_100px_48px] md:grid-cols-[60px_1fr_120px_120px_48px] gap-4 px-4 py-3 items-center hover:bg-muted/50 transition-colors group"
+                  className="grid grid-cols-[60px_minmax(0,1fr)_100px_48px] md:grid-cols-[60px_minmax(0,1fr)_120px_180px_48px] gap-4 px-4 py-3 items-center hover:bg-muted/50 transition-colors group"
                 >
                   {/* Rank */}
                   <div className="text-center">
@@ -255,7 +255,7 @@ export default async function MarketDatePage({ params }: PageProps) {
 
                   {/* Industry */}
                   <div className="text-right hidden md:block">
-                    <span className="text-xs text-muted-foreground truncate">
+                    <span className="text-xs text-muted-foreground">
                       {industryLabel(stock.industry) || "—"}
                     </span>
                   </div>

@@ -32,7 +32,7 @@ export function SensitivityTable({ rows, baseBeatsXjt, recipe }: SensitivityTabl
       aria-label="Sensitivity runs"
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A scroll region needs focus for arrow-key scrolling.
       tabIndex={0}
-      className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      className="relative overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
       <table className="w-full min-w-[480px] border-collapse text-sm">
         <caption className="sr-only">Sensitivity runs: each change, the CAGR it gives and its excess over the benchmark</caption>

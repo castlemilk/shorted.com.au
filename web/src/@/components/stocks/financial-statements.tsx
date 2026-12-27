@@ -131,7 +131,7 @@ function StatementTable({
 
   return (
     <div className="space-y-2">
-      <div className="-mx-1 overflow-x-auto">
+      <div className="relative -mx-1 overflow-x-auto">
         <table className="w-full min-w-[20rem] border-collapse font-mono text-sm tabular-nums">
           <caption className="sr-only">
             {code} {STATEMENT_LABELS[statement.id].toLowerCase()}, newest period

@@ -154,10 +154,10 @@ export function PulseContent({
                         <Link
                           href={`/shorts/${m.productCode}`}
                           prefetch={false}
-                          className="min-w-0 flex-1 pr-2 hover:text-primary transition-colors"
+                          className="min-w-0 flex-1 truncate pr-2 transition-colors hover:text-primary"
                         >
                           <span className="font-mono font-semibold">{m.productCode}</span>
-                          <span className="ml-2 text-xs text-muted-foreground truncate">
+                          <span className="ml-2 text-xs text-muted-foreground">
                             {m.name}
                           </span>
                         </Link>
@@ -207,10 +207,10 @@ export function PulseContent({
                         <Link
                           href={`/shorts/${m.productCode}`}
                           prefetch={false}
-                          className="min-w-0 flex-1 pr-2 hover:text-primary transition-colors"
+                          className="min-w-0 flex-1 truncate pr-2 transition-colors hover:text-primary"
                         >
                           <span className="font-mono font-semibold">{m.productCode}</span>
-                          <span className="ml-2 text-xs text-muted-foreground truncate">
+                          <span className="ml-2 text-xs text-muted-foreground">
                             {m.name}
                           </span>
                         </Link>
@@ -257,10 +257,10 @@ export function PulseContent({
                         <Link
                           href={`/shorts/${m.productCode}`}
                           prefetch={false}
-                          className="min-w-0 flex-1 pr-2 hover:text-primary transition-colors"
+                          className="min-w-0 flex-1 truncate pr-2 transition-colors hover:text-primary"
                         >
                           <span className="font-mono font-semibold">{m.productCode}</span>
-                          <span className="ml-2 text-xs text-muted-foreground truncate">
+                          <span className="ml-2 text-xs text-muted-foreground">
                             {m.name}
                           </span>
                         </Link>
@@ -337,7 +337,7 @@ export function PulseContent({
                               >
                                 {row.code}
                               </Link>
-                              <span className="ml-2 text-muted-foreground truncate">
+                              <span className="ml-2 text-muted-foreground">
                                 {row.name}
                               </span>
                             </td>

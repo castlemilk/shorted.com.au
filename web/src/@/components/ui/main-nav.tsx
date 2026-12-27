@@ -111,7 +111,7 @@ export const MainNav = ({ items, modeToggle, onMenuOpen }: MainNavProps) => {
               <PopoverContent
                 align="start"
                 sideOffset={8}
-                className="w-48 p-1.5 rounded-xl"
+                className="max-h-[var(--radix-popover-content-available-height)] w-48 overflow-y-auto rounded-xl p-1.5"
               >
                 <div className="flex flex-col">
                   {secondaryItems.map((item, index) => {
