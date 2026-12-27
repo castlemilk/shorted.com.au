@@ -500,19 +500,10 @@ a.sh-mk-tile:hover {
   }
 }
 
-/* Industry names are long: they take a third of the row, and their own line on a phone. */
-.sh-mk-bars .sh-hbar {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 64px;
-}
-@media (max-width: 640px) {
+/* Industry names are long: they take a third of the row, and their own line on a phone (page.css). */
+@media (min-width: 641px) {
   .sh-mk-bars .sh-hbar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 6px;
-  }
-  .sh-mk-bars .sh-hbar-track {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    height: 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 64px;
   }
 }
 

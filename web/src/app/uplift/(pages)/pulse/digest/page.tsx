@@ -167,7 +167,7 @@ export default async function PulseDigestPage() {
                 <th scope="col" className="is-num">
                   Short
                 </th>
-                <th scope="col" className="is-num">
+                <th scope="col" className="is-num is-wide">
                   Change
                 </th>
                 <th scope="col" className="is-num">
@@ -182,8 +182,13 @@ export default async function PulseDigestPage() {
                     <SecurityCell code={row.code} name={row.name} tab="short-interest" />
                   </th>
                   <td className="is-num">{row.squeezeScore.toFixed(0)}</td>
-                  <td className="is-num">{fixed(row.shortPct, 2)}%</td>
                   <td className="is-num">
+                    {fixed(row.shortPct, 2)}%
+                    <span className="sh-toplist-moved">
+                      <Delta value={row.shortPctChange4w} decimals={1} />
+                    </span>
+                  </td>
+                  <td className="is-num is-wide">
                     <Delta value={row.shortPctChange4w} decimals={1} />
                   </td>
                   <td className="is-num">{row.daysToCover > 0 ? fixed(row.daysToCover, 1) : "–"}</td>

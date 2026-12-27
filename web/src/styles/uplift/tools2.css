@@ -531,8 +531,11 @@
 .sh-t2-bars {
   --hb-label: minmax(0, 1fr);
 }
-.sh-t2-bars .sh-hbar {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 64px;
+/* On a phone the name has its own line, as every bar's does (page.css). */
+@media (min-width: 641px) {
+  .sh-t2-bars .sh-hbar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 64px;
+  }
 }
 :is(.sh-t2-anchor, .sh-section h2[id]) {
   scroll-margin-top: 104px;
