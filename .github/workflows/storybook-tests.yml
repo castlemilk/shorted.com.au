@@ -3,6 +3,8 @@ name: Storybook Tests
 # Runs the dashboard component harness on every PR that touches the frontend:
 #  - interaction tests (Storybook play functions via the Vitest browser runner)
 #  - visual regression (Playwright screenshots vs committed PNG baselines)
+#  - browser tests that press the controls of the whole site, running locally with made-up data,
+#    for a pull request that touches the redesign (docs/local-stack.md)
 #
 # Debian Bookworm keeps the same FreeType and fontconfig stack as the committed
 # visual baselines. The browser installer uses Node 22 for Playwright 1.52.0,
@@ -113,4 +115,99 @@ jobs:
           path: |
             web/test-results/
             web/playwright-report/
+          retention-days: 7
+
+  # In this file because Cuttlefish runs it already. A new file would wait to be switched on there.
+  local-stack:
+    name: Browser tests on the local copy
+    runs-on: [self-hosted, cuttlefish, linux]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # All that a check reads. The rest is 0.94 GB of images, model weights
+          # and old CSVs, on Macs whose disks fill up. Pinned by ci-overhead-guards.test.mjs.
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/analysis/data/*
+            /analysis/data/asx_company_metadata_basic.csv
+            !/bin/
+            !/output/
+            !/services/data/
+            !/services/docker-credential-gcr
+            !/services/enrichment-processor/mobile_sam.pt
+            !/services/enrichment-processor/models/
+
+      - name: Does it touch the redesign or these tests
+        id: touched
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ci/changed-paths.sh '^web/(e2e-local|scripts/local|src/app/uplift|src/@/components/uplift|src/@/lib/uplift|src/styles/uplift|src/middleware|playwright\.local)|^\.github/workflows/storybook-tests\.yml'
+
+      - uses: actions/setup-node@v5
+        if: steps.touched.outputs.run == 'true'
+        with:
+          node-version: "26.13.1"
+      - uses: actions/setup-go@v6.5.0
+        if: steps.touched.outputs.run == 'true'
+        with:
+          go-version: "1.27.4"
+          # The cache save hangs on these runners (go-quality.yml).
+          cache: false
+      - uses: actions/setup-java@v5
+        if: steps.touched.outputs.run == 'true'
+        with:
+          distribution: corretto
+          java-version: "21"
+
+      - name: Install dependencies
+        if: steps.touched.outputs.run == 'true'
+        working-directory: web
+        run: npm ci --legacy-peer-deps
+
+      - name: Install Playwright Chromium
+        if: steps.touched.outputs.run == 'true'
+        working-directory: web
+        run: node scripts/playwright.mjs install --with-deps chromium
+
+      # Jobs that run at once share one Docker, so each pull request has ports and names of its own.
+      - name: Choose the ports
+        if: steps.touched.outputs.run == 'true'
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: echo "SHORTED_LOCAL_SHIFT=$((PR % 90 * 10))" >> "$GITHUB_ENV"
+
+      - name: Start the local copy
+        if: steps.touched.outputs.run == 'true'
+        env:
+          SHORTED_LEAN_BUILD: "1"
+        run: node web/scripts/local/stack.mjs up || { tail -c 3000 web/.local/logs/*.log; exit 1; }
+
+      - name: Open every page
+        if: steps.touched.outputs.run == 'true'
+        run: |
+          node --test web/scripts/local/local.test.mjs
+          node web/scripts/local/stack.mjs check
+
+      - name: Press the controls, on a computer and a phone
+        if: steps.touched.outputs.run == 'true' && !cancelled()
+        run: node web/scripts/local/stack.mjs test
+
+      - name: Stop it
+        if: always() && steps.touched.outputs.run == 'true'
+        run: node web/scripts/local/stack.mjs down || true
+
+      - name: Keep the pictures of what failed
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: local-stack
+          path: |
+            web/test-results/local/
+            web/.local/logs/
+          include-hidden-files: true
+          if-no-files-found: ignore
           retention-days: 7

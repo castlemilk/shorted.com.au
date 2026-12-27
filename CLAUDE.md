@@ -234,6 +234,7 @@ make test                    # everything (lint + build + unit + integration)
 make test-frontend / test-backend
 make test-integration-local  # requires Docker
 cd web && npm run test:e2e   # Playwright
+node web/scripts/local/stack.mjs up      # all of shorted on made-up data, then `check` and `test`: docs/local-stack.md
 npm run test:e2e:stripe:testmode   # Stripe checkout smoke bench (test mode only)
 ```
 

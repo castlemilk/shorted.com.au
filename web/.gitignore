@@ -64,3 +64,7 @@ perf-results/
 # or CI job, and it was committed once by accident (a `git add -A web` swept it
 # up). Ignored so that cannot happen again.
 val.mjs
+
+# the local stack (scripts/local)
+/.local/
+/test-results/local/
