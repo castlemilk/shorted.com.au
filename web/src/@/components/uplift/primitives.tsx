@@ -304,6 +304,11 @@ export interface Figure {
   href?: string;
 }
 
+/** More than a third of a phone's width holds: a price of a million, or a date. */
+const isLongFigure = (value: ReactNode, unit: ReactNode) =>
+  (typeof value === "string" || typeof value === "number") &&
+  `${value}${typeof unit === "string" ? unit : ""}`.length > 6;
+
 /** Key figures in one card, split by hairlines: four to a row, two by two on a phone. */
 export function FigureStrip({ label, items }: { label: string; items: Figure[] }) {
   const columns = Math.min(items.length, 4);
@@ -311,6 +316,7 @@ export function FigureStrip({ label, items }: { label: string; items: Figure[] }
     <section
       className="sh-figs sh-figs--cols sh-figs--dense"
       data-cols={columns}
+      data-long={items.some(({ value, unit }) => isLongFigure(value, unit)) || undefined}
       style={{ "--figs-cols": columns } as React.CSSProperties}
       aria-label={label}
     >

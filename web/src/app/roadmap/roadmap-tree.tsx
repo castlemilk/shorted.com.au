@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import dynamic from "next/dynamic";
+import { UPLIFT_ASSETS } from "~/@/components/uplift/assets";
+import { useUpliftLook } from "~/@/components/uplift/look";
 import { cn } from "~/@/lib/utils";
 import {
   entitlementMeta,
@@ -87,6 +89,7 @@ function TreeNode({
   const showEntitlementBadge = !isRoot && entitlement !== "free";
   const clipId = `clip-${node.id}`;
   const isDone = node.status === "done";
+  const uplift = useUpliftLook();
 
   const handleMouseEnter = (e: React.MouseEvent) => {
     if (!isRoot) {
@@ -182,7 +185,7 @@ function TreeNode({
             </clipPath>
           </defs>
           <image
-            href="/logo.png"
+            href={uplift ? `${UPLIFT_ASSETS}/brand/mark-192.png` : "/logo.png"}
             x={(node.x ?? 0) - (NODE_RADIUS - 8)}
             y={(node.y ?? 0) - (NODE_RADIUS - 8)}
             width={(NODE_RADIUS - 8) * 2}

@@ -55,3 +55,58 @@ test("a phone's table insets a heading as it insets the figures under it", () =>
   expect(heading).toBeDefined();
   expect(weight(phone!)).toBeGreaterThan(weight(heading!));
 });
+
+/** What the rules for one selector say on a phone, the later over the earlier. */
+function onPhone(file: string, selector: string) {
+  const found: Record<string, string> = {};
+  postcss.parse(readFileSync(`src/styles/uplift/${file}`, "utf8")).walkRules((rule) => {
+    const screens = rule.parent?.type === "atrule" ? (rule.parent as AtRule).params : "";
+    if (rule.selector !== selector || !["", "(max-width: 640px)"].includes(screens)) return;
+    rule.walkDecls((decl) => {
+      found[decl.prop] = decl.value;
+    });
+  });
+  return found;
+}
+
+// The two buttons of a holding stood side by side, 23px past the edge of a 390px phone.
+test("a holding's buttons are under each other and stay in sight", () => {
+  expect(onPhone("ideas.css", ".sh-holdings .sh-rowtools")).toMatchObject({ "flex-direction": "column" });
+  expect(onPhone("ideas.css", ".sh-holdings.sh-table :is(td, th):last-child")).toMatchObject({
+    position: "sticky",
+    right: "0",
+    background: "var(--surface-raised)",
+  });
+});
+
+// A name that may not wrap made its column as wide as the longest company on the page.
+test("a company's name leaves room for its figures on a page kept from the current site", () => {
+  const { "max-width": width } = onPhone("kept-page.css", ".sh-keptpage tbody th > .min-w-0");
+  expect(parseInt(width ?? "999")).toBeLessThan(140);
+  for (const table of ["short-flow/gross-short-flow-explorer", "cash-runway/cash-runway-explorer"]) {
+    const source = readFileSync(`src/@/components/${table}.tsx`, "utf8");
+    expect(source).toMatch(/<th\s+scope="row"[^>]*>\s*<div className="min-w-0">/);
+  }
+});
+
+// Small tiles of a fund's map printed their names over each other.
+test("a tile of a fund's map prints only what fits in it", () => {
+  const sheet = postcss.parse(readFileSync("src/styles/uplift/people.css", "utf8"));
+  const tile = '.sh-bench [role="button"][data-code]';
+  const hidden: { selector: string; when: string }[] = [];
+  let container = "";
+  sheet.walkRules((rule) => {
+    rule.walkDecls((decl) => {
+      if (rule.selector === tile && decl.prop === "container") container = decl.value;
+      if (decl.prop === "display" && decl.value === "none" && rule.selector.startsWith(tile)) {
+        hidden.push({ selector: rule.selector, when: (rule.parent as AtRule).params });
+      }
+    });
+  });
+  expect(container).toBe("fund-tile / size");
+  // "10.2%" is 30px wide and a line 12.5px high, with 4px of air on each side.
+  expect(hidden).toEqual([
+    { selector: `${tile} > span:last-child`, when: "fund-tile (max-width: 37px) or (max-height: 31px)" },
+    { selector: `${tile} > span`, when: "fund-tile (max-width: 27px) or (max-height: 17px)" },
+  ]);
+});

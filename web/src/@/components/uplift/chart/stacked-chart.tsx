@@ -16,6 +16,7 @@ import type {
   OscillatorSpec,
   SeriesIndicator,
 } from "~/@/components/charts/types";
+import { LABEL_CHAR_PX, clearBaseline } from "~/@/components/charts/chart-levels";
 import { cx, fixed, signed } from "../format";
 import { Delta, Icon } from "../primitives";
 import type { Drawing, DrawTool, PaneId } from "./drawings";
@@ -38,6 +39,9 @@ const TOP = 4;
 const LEFT = 8;
 const AXIS = 24;
 const BRUSH = 34;
+/** Between the baselines of two names, and the width of one: the type is a little over LABEL_CHAR_PX. */
+const LABEL_LINE = 13;
+const textWidth = (text: string) => text.length * (LABEL_CHAR_PX + 0.5);
 /** One empty list, so an absent one is the same value on every render. */
 const NONE: readonly never[] = [];
 /** A press that travels less than this is a click. */
@@ -461,7 +465,15 @@ interface PaneArt {
   pane: Pane;
   ticks: { y: number; text: string }[];
   paths: { d: string; className?: string; stroke?: string; fill?: string; dash?: string; width?: number }[];
-  bands: { x: number; y: number; width: number; height: number; color: string; label?: string }[];
+  bands: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    color: string;
+    /** Left out when no line of the band is free of the levels' names. */
+    label?: { text: string; x: number; y: number };
+  }[];
   levels: { y: number; labelY: number; x1: number; x2: number; label: string; color?: string; dash?: string }[];
   trends: { x1: number; y1: number; x2: number; y2: number }[];
   notes: { x: number; y: number; text: string; end: boolean }[];
@@ -688,7 +700,6 @@ function layout({
         width: end - left,
         height: y(band.low) - y(band.high),
         color: band.color,
-        label: band.label,
       });
     }
     for (const level of lines) {
@@ -712,11 +723,32 @@ function layout({
       }
     }
     // Names of lines that sit close together step apart instead of printing over each other.
+    const named = [...drawn.levels].sort((a, b) => a.y - b.y);
     let free = top;
-    for (const level of [...drawn.levels].sort((a, b) => a.y - b.y)) {
+    for (const level of named) {
       level.labelY = Math.max(free, level.y - 5);
-      free = level.labelY + 13;
+      free = level.labelY + LABEL_LINE;
     }
+    // A stack that ran out of the pane goes back up, so that it stays off the pane below.
+    let lowest = base - 2;
+    for (const level of [...named].reverse()) {
+      level.labelY = Math.min(level.labelY, lowest);
+      lowest = level.labelY - LABEL_LINE;
+    }
+    const edge = LEFT + plot;
+    const taken = named.map(({ label, labelY }) => ({
+      left: edge - 6 - textWidth(label),
+      right: edge - 6,
+      y: labelY,
+    }));
+    ranges.forEach((band, i) => {
+      const box = drawn.bands[i]!;
+      if (!band.label) return;
+      const left = Math.min(box.x + 6, edge - 6 - textWidth(band.label));
+      const place = { left, right: left + textWidth(band.label), y: box.y + 14 };
+      const labelY = clearBaseline(place, taken, Math.min(box.y + box.height - 4, base));
+      if (labelY !== null) box.label = { text: band.label, x: left, y: labelY };
+    });
     return drawn;
   });
   return { x, scales, art, dates: timeTicks(from, to, x, compact ? 48 : 62) };
@@ -817,8 +849,8 @@ const Drawn = memo(function Drawn({
                 opacity={0.12}
               />
               {band.label && (
-                <text className="sh-sc-level-label" x={band.x + 6} y={band.y + 14}>
-                  {band.label}
+                <text className="sh-sc-level-label" x={band.label.x} y={band.label.y}>
+                  {band.label.text}
                 </text>
               )}
             </g>
@@ -941,7 +973,7 @@ function Markers({
         <text
           className="sh-sc-event-label"
           x={px + (late ? -6 : 6)}
-          y={bottom - 6}
+          y={TOP + 10}
           textAnchor={late ? "end" : "start"}
         >
           {marker.label}

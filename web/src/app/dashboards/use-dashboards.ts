@@ -8,6 +8,7 @@ import { useBreakpoint } from "~/@/hooks/use-breakpoint";
 import { useToast } from "~/@/hooks/use-toast";
 import { useUndoRedo } from "~/@/hooks/use-undo-redo";
 import { dashboardService } from "~/@/lib/dashboard-service";
+import { freePlace } from "~/@/lib/dashboard-placement";
 import { getDashboardTemplate } from "~/@/lib/dashboard-templates";
 import { normalizeDashboardVariables } from "~/@/lib/dashboard-variables";
 import { widgetRegistry } from "~/@/lib/widget-registry";
@@ -300,6 +301,16 @@ export function useDashboards() {
     void loadDashboards();
   }, [session?.user?.id]);
 
+  // The place for a new widget may be below the window: bring it into view once it is drawn.
+  const addedWidgetIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const id = addedWidgetIdRef.current;
+    const drawn = id && document.querySelector(`[data-widget-id="${id}"]`);
+    if (!drawn) return;
+    addedWidgetIdRef.current = null;
+    drawn.scrollIntoView({ block: "nearest" });
+  }, [widgets]);
+
   // Widget handlers
   const handleAddWidget = useCallback((type: WidgetType) => {
     const definition = widgetRegistry.getDefinition(type);
@@ -307,7 +318,12 @@ export function useDashboards() {
 
     const defaultSettings = getTypedSettings(type, {});
 
-    const newWidget: WidgetConfig = {
+    const size = {
+      ...definition.defaultLayout,
+      w: definition.defaultLayout.w ?? 4,
+      h: definition.defaultLayout.h ?? 4,
+    };
+    const newWidget: Omit<WidgetConfig, "layout"> = {
       id: uuidv4(),
       type,
       title: type
@@ -317,17 +333,14 @@ export function useDashboards() {
       dataSource: {
         endpoint: "/api/widgets/" + type.toLowerCase(),
       },
-      layout: {
-        x: 0,
-        y: 0,
-        w: definition.defaultLayout.w ?? 4,
-        h: definition.defaultLayout.h ?? 4,
-        ...definition.defaultLayout,
-      },
       settings: defaultSettings as unknown as Record<string, unknown>,
     };
 
-    setWidgets((prev) => [...prev, newWidget]);
+    addedWidgetIdRef.current = newWidget.id;
+    setWidgets((prev) => {
+      const place = freePlace(prev.map(({ layout }) => layout), size);
+      return [...prev, { ...newWidget, layout: { ...size, ...place } }];
+    });
     setIsEditMode(true); // Auto-enter edit mode when adding widget
   }, [setWidgets]);
 
