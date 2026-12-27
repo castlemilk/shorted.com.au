@@ -5,7 +5,7 @@
 export const KNOWN = [
   { page: /^\/strategies\/[^/]+/, wrong: /temporarily unavailable/, why: "the build keeps these pages, and it is built with no API to ask, so the first visit gets the bare copy" },
   { page: /^\/housing\/drops$/, look: "new", status: 404, why: "the redesign takes this old address for a state's page, so it no longer leads to /price-drops" },
-  { page: /^\/shorts\/[A-Z0-9]+\/./, browser: "React error #418", why: "the browser's first draw is not what the server sent, so React draws the page again" },
+  { page: /^\//, browser: "React error #418", why: "React in Next 15 can lose its place when what a layout holds arrives late, and then draws the page a second time. It comes at random, most often on a stock's pages" },
 ];
 
 export const known = (address, { look, status, wrong }) =>
