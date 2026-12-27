@@ -447,51 +447,6 @@ export async function getServiceStatus(): Promise<{ marketDataAPI: boolean }> {
 }
 
 /**
- * Search stocks using Connect RPC (backend uses Algolia with PostgreSQL fallback)
- */
-export async function searchStocks(
-  query: string,
-  limit = 50,
-): Promise<{
-  stocks: Array<{
-    productCode: string;
-    name: string;
-    percentageShorted: number;
-    totalProductInIssue: number;
-    reportedShortPositions: number;
-    industry: string;
-    tags: string[];
-    logoUrl: string;
-  }>;
-} | null> {
-  try {
-    // Dynamic import to avoid circular dependencies and work in client context
-    const { searchStocks: searchStocksRPC } = await import(
-      "~/app/actions/searchStocks"
-    );
-    const response = await searchStocksRPC(query, limit);
-    if (!response) return null;
-
-    // Convert protobuf response to plain object format
-    return {
-      stocks: response.stocks.map((stock) => ({
-        productCode: stock.productCode,
-        name: stock.name,
-        percentageShorted: stock.percentageShorted,
-        totalProductInIssue: Number(stock.totalProductInIssue),
-        reportedShortPositions: Number(stock.reportedShortPositions),
-        industry: stock.industry,
-        tags: stock.tags,
-        logoUrl: stock.logoUrl,
-      })),
-    };
-  } catch (error) {
-    console.error(`Error searching stocks for query "${query}":`, error);
-    return null;
-  }
-}
-
-/**
  * Validates if a product code meets the backend API requirements
  * Product codes must be 3-4 alphanumeric characters
  */
@@ -505,157 +460,119 @@ export interface StockSearchFilters {
   tags: string[];
 }
 
+/** How long a search waits for the prices and sizes of its matches. */
+const PRICES_WITHIN_MS = 1500;
+const DETAILS_WITHIN_MS = 3000;
+const DETAILS_AT_ONCE = 4;
+
 /**
  * Search stocks with enriched metadata (industry, logo, current price)
  * Uses Connect RPC SearchStocks which uses Algolia with PostgreSQL fallback
+ *
+ * It rejects when the search failed: an empty list means that nothing matched.
+ * Prices and sizes that do not arrive leave the matches without them.
  */
 export async function searchStocksEnriched(
   query: string,
   filters?: StockSearchFilters,
   limit = 10,
 ): Promise<StockSearchResult[]> {
-  try {
-    // Use Connect RPC SearchStocks (backend handles Algolia with PostgreSQL fallback)
-    const searchResponse = await searchStocks(query, limit * 2);
+  // Dynamic import to avoid circular dependencies and work in client context
+  const { searchStocks } = await import("~/app/actions/searchStocks");
+  const answer = await searchStocks(query, limit * 2);
+  if (!answer) throw new Error("The stock search did not answer");
 
-    if (!searchResponse?.stocks || searchResponse.stocks.length === 0) {
-      return [];
-    }
+  const industry = filters?.industry?.toLowerCase();
+  const tags = filters?.tags ?? [];
+  const size = filters?.marketCap;
+  const matches = answer.stocks.filter(
+    (stock) =>
+      (!industry || stock.industry.toLowerCase() === industry) &&
+      (tags.length === 0 || tags.some((tag) => stock.tags.includes(tag))),
+  );
+  // A size is only known once the details are here, so ask for all of them.
+  const candidates = size ? matches : matches.slice(0, limit);
+  const codes = candidates.map((s) => s.productCode).filter(isValidProductCode);
 
-    let results: StockSearchResult[] = searchResponse.stocks.map((stock) => ({
-      product_code: stock.productCode,
-      name: stock.name,
-      percentage_shorted: stock.percentageShorted,
-      total_product_in_issue: Number(stock.totalProductInIssue),
-      reported_short_positions: Number(stock.reportedShortPositions),
-      industry: stock.industry,
-      tags: stock.tags,
-      logoUrl: stock.logoUrl,
-      companyName: stock.name,
-    }));
+  const [prices, details] = await Promise.all([
+    pricesInTime(codes),
+    detailsInTime(codes),
+  ]);
+  if (size && codes.length > 0 && details.size === 0)
+    throw new Error("The company sizes did not load");
 
-    // Client-side filtering
-    if (filters) {
-      if (filters.industry) {
-        results = results.filter(
-          (s) => s.industry?.toLowerCase() === filters.industry?.toLowerCase(),
-        );
-      }
-
-      if (filters.tags && filters.tags.length > 0) {
-        results = results.filter((s) =>
-          filters.tags?.some((tag) => s.tags?.includes(tag)),
-        );
-      }
-    }
-
-    // Limit results after filtering
-    results = results.slice(0, limit);
-
-    // Get valid product codes for batch price fetch
-    const validCodes = results
-      .filter((s) => isValidProductCode(s.product_code))
-      .map((s) => s.product_code);
-
-    // Batch fetch all prices in ONE request (instead of N individual requests)
-    let pricesMap = new Map<string, StockQuote>();
-    if (validCodes.length > 0) {
-      const controller = new AbortController();
-      let timeout: ReturnType<typeof setTimeout> | undefined;
-      try {
-        pricesMap = await Promise.race([
-          getMultipleStockQuotes(validCodes, controller.signal).catch((error: unknown) => {
-            if (controller.signal.aborted || isAbortError(error)) return new Map<string, StockQuote>();
-            throw error;
-          }),
-          new Promise<Map<string, StockQuote>>((resolve) => {
-            timeout = setTimeout(() => {
-              controller.abort();
-              resolve(new Map());
-            }, 1500);
-          }),
-        ]);
-      } finally {
-        clearTimeout(timeout);
-      }
-    }
-
-    // Fetch stock details with staggered requests to avoid overwhelming the API
-    type FinancialData = {
-      productCode: string;
-      marketCap?: number;
-      peRatio?: number;
-      beta?: number;
-    };
-
-    // Filter to only valid product codes that will pass backend validation
-    const validStocksForDetails = results
-      .slice(0, Math.min(results.length, 10))
-      .filter((stock) => isValidProductCode(stock.product_code));
-
-    // Staggered fetch: request one at a time with small delay between each
-    const fetchStockDetailsStaggered = async (
-      stocks: typeof validStocksForDetails,
-    ): Promise<FinancialData[]> => {
-      const { fetchStockDetailsClient } = await import("@/lib/client-api");
-      const results: FinancialData[] = [];
-
-      for (let i = 0; i < stocks.length; i++) {
-        const stock = stocks[i]!;
-        try {
-          const details = await fetchStockDetailsClient(stock.product_code);
-          results.push({
-            productCode: stock.product_code,
-            marketCap: details?.financialStatements?.info?.marketCap,
-            peRatio: details?.financialStatements?.info?.peRatio,
-            beta: details?.financialStatements?.info?.beta,
-          });
-        } catch {
-          results.push({ productCode: stock.product_code });
-        }
-
-        // Small delay between requests to avoid flooding (except for last one)
-        if (i < stocks.length - 1) {
-          await new Promise((resolve) => setTimeout(resolve, 50));
-        }
-      }
-
-      return results;
-    };
-
-    // Wait for all details with timeout
-    const detailsResults = await Promise.race<FinancialData[]>([
-      fetchStockDetailsStaggered(validStocksForDetails),
-      new Promise<FinancialData[]>((resolve) =>
-        setTimeout(() => resolve([]), 3000),
-      ),
-    ]);
-
-    // Create a map of product code to financial data
-    const financialDataMap = new Map<string, FinancialData>(
-      detailsResults.map((d) => [d.productCode, d]),
-    );
-
-    // Enrich results with prices and financial data
-    const enrichedStocks = results.map((stock) => {
-      const quote = pricesMap.get(stock.product_code.toUpperCase());
-      const financial = financialDataMap.get(stock.product_code);
+  return candidates
+    .map((stock): StockSearchResult => {
+      const quote = prices.get(stock.productCode.toUpperCase());
+      const info = details.get(stock.productCode)?.financialStatements?.info;
       return {
-        ...stock,
+        product_code: stock.productCode,
+        name: stock.name,
+        percentage_shorted: stock.percentageShorted,
+        total_product_in_issue: Number(stock.totalProductInIssue),
+        reported_short_positions: Number(stock.reportedShortPositions),
+        industry: stock.industry,
+        tags: stock.tags,
+        logoUrl: stock.logoUrl,
+        companyName: stock.name,
         currentPrice: quote?.price,
         priceChange: quote?.changePercent,
-        marketCap: financial?.marketCap,
-        peRatio: financial?.peRatio,
-        beta: financial?.beta,
-      } as StockSearchResult;
-    });
+        marketCap: info?.marketCap,
+        peRatio: info?.peRatio,
+        beta: info?.beta,
+      };
+    })
+    .filter(({ marketCap }) => !size || isOfSize(marketCap, size))
+    .slice(0, limit);
+}
 
-    return enrichedStocks;
+/** The sizes of MARKET_CAP_RANGES. A company whose size is not known has none. */
+function isOfSize(marketCap: number | undefined, size: string): boolean {
+  if (!marketCap || marketCap <= 0) return false;
+  if (size === "large") return marketCap > 10e9;
+  if (size === "mid") return marketCap >= 2e9 && marketCap <= 10e9;
+  if (size === "small") return marketCap < 2e9;
+  return true;
+}
+
+/** All prices in one request, or none when they fail or take too long. */
+async function pricesInTime(codes: string[]): Promise<Map<string, StockQuote>> {
+  if (codes.length === 0) return new Map();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PRICES_WITHIN_MS);
+  try {
+    return await getMultipleStockQuotes(codes, controller.signal);
   } catch (error) {
-    console.error(
-      `Error in enriched stock search for query "${query}":`,
-      error,
-    );
-    return [];
+    if (!controller.signal.aborted) console.error("Error fetching prices for a search:", error);
+    return new Map();
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+/** The details that arrive in time, a few requests at once so as not to flood the API. */
+async function detailsInTime(codes: string[]) {
+  const { fetchStockDetailsClient } = await import("@/lib/client-api");
+  const found = new Map<
+    string,
+    NonNullable<Awaited<ReturnType<typeof fetchStockDetailsClient>>>
+  >();
+  const left = codes.slice();
+  let open = true;
+  const work = async () => {
+    for (let code = left.shift(); open && code; code = left.shift()) {
+      const details = await fetchStockDetailsClient(code).catch(() => undefined);
+      if (open && details) found.set(code, details);
+    }
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.all(Array.from({ length: DETAILS_AT_ONCE }, work)),
+    new Promise((resolve) => {
+      timer = setTimeout(resolve, DETAILS_WITHIN_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+  open = false;
+  return found;
 }
