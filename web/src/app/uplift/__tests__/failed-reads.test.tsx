@@ -34,6 +34,20 @@ jest.mock("~/app/actions/ownershipHolders", () => ({
   loadHolderConnections: jest.fn(),
   resolveHolderInspector: jest.fn(),
 }));
+jest.mock("~/app/ownership/changes/page", () => ({ metadata: {} }));
+jest.mock("~/app/ownership/changes/changes-data", () => ({
+  NOTICE_FEED_PARAMS: [],
+  changesPage: () =>
+    Promise.resolve({ options: [], defaults: {}, defaultDates: [], comparison: {}, feed: {}, holders: [], failed: true }),
+}));
+jest.mock("~/app/actions/ownershipExplorer", () => ({ loadNoticeFeed: jest.fn() }));
+jest.mock("~/app/actions/ownershipFunds", () => ({}));
+jest.mock("~/@/components/ownership/funds/changes-inspector", () => ({ ChangesInspector: () => null }));
+jest.mock("~/@/components/ownership/funds/fund-changes-table", () => ({ FundChangesTable: () => "the funds" }));
+jest.mock("~/@/components/ownership/notice-feed-explorer", () => ({ NoticeFeedExplorer: () => null }));
+jest.mock("~/@/components/ownership/funds/url-tabs", () => ({
+  UrlTabs: ({ tabs }: { tabs: { panel: unknown }[] }) => tabs[0]!.panel,
+}));
 const mockStocks = jest.fn();
 jest.mock("~/app/directory/directory-data", () => ({ getDirectoryStocks: () => mockStocks() as unknown }));
 const mockNow = () => new Date().toISOString();
@@ -110,4 +124,10 @@ test("the holders page says that the register was not read, not that no holder m
   render(await (await import("../(pages)/ownership/holders/page")).default());
   expect(screen.getByRole("status")).toHaveTextContent("The holders could not be read just now");
   expect(text()).not.toContain("the browser");
+});
+
+test("the changes page says that the funds were not read, not that a fund needs two dates", async () => {
+  render(await (await import("../(pages)/ownership/changes/page")).default());
+  expect(screen.getByRole("status")).toHaveTextContent("The funds could not be read just now");
+  expect(text()).not.toContain("the funds");
 });
