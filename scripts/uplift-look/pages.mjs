@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, KEY, measure, open, OUT, session, settle, SITE, watch } from "./kit.mjs";
 const PAGES = readFileSync(new URL("./pages.txt", import.meta.url), "utf8").trim().split("\n");
-const MEMBER = ["/", "/portfolio", "/dashboards", "/developer", "/alerts", "/pricing", "/strategies/my", "/discord/settings", "/welcome", "/shorts/BHP", "/top"];
+const MEMBER = ["/", "/portfolio", "/dashboards", "/developer", "/alerts", "/pricing", "/strategies/my", "/discord/settings", "/welcome", "/shorts/BHP", "/top", "/authors", "/authors/ben-ebsworth", "/capital-raisings", "/cash-runway", "/short-flow", "/squeeze-radar", "/press", "/chart/BHP", "/features"];
 const rows = []; const browser = await chromium.launch();
 for (const [size, theme] of [["phone", "light"], ["desktop", "dark"], ["phone", "dark"], ["desktop", "light"]].filter((l) => !process.env.LOOKS || process.env.LOOKS.includes(l.join("-")))) {
   const queue = [...PAGES.map((path) => [path]), ...MEMBER.map((path) => [path, session])];
