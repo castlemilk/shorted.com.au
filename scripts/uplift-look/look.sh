@@ -42,5 +42,5 @@ if [ -n "${TODAY:-}" ]; then
   # The same build with no flag service: what every visitor gets now.
   node_modules/.bin/next start -p 3021 > "$out/server-today.log" 2>&1 & pids+=($!)
   for _ in $(seq 60); do curl -sf -o /dev/null http://localhost:3021/about && break; sleep 1; done
-  LOOK_SITE=http://localhost:3021 LOOK_NAME=today- LOOKS="phone-light" node "$here/pages.mjs" "$out/today"
+  LOOK_SITE=http://localhost:3021 LOOK_NAME=today- LOOKS="phone-light desktop-light" node "$here/pages.mjs" "$out/today"
 fi
