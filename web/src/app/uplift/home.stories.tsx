@@ -3,11 +3,11 @@ import UpliftLayout from "./layout";
 import { SessionProvider } from "next-auth/react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { shortDate } from "~/@/components/uplift/format";
-import { HeroSearch } from "~/@/components/uplift/home/hero-search";
 import { MoversCard } from "~/@/components/uplift/home/movers";
 import { ShortList } from "~/@/components/uplift/home/short-list";
 import { ShortsMap } from "~/@/components/uplift/home/shorts-map";
 import { FigureStrip, Section } from "~/@/components/uplift/primitives";
+import { SearchButton } from "~/@/components/uplift/search/search-button";
 import {
   UPLIFT_HOME_AS_OF,
   upliftHomeRows,
@@ -37,7 +37,7 @@ function Hero() {
           Everything you need to track shorting on the ASX: official ASIC short selling data,
           updated daily with a four trading day (T+4) delay.
         </p>
-        <HeroSearch />
+        <SearchButton large />
         <FigureStrip
           label="Key figures"
           items={[
