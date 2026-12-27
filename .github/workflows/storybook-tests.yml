@@ -36,7 +36,7 @@ jobs:
   local-stack:
     name: Browser tests on the local copy
     runs-on: [self-hosted, cuttlefish, linux]
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
@@ -94,17 +94,12 @@ jobs:
           SHORTED_LEAN_BUILD: "1"
         run: node web/scripts/local/stack.mjs up || { tail -c 3000 web/.local/logs/*.log; exit 1; }
 
-      - name: Draw every page once
-        if: steps.touched.outputs.run == 'true'
-        run: node web/scripts/local/stack.mjs check || true
-
-      - name: Photograph every screen and press its controls
+      - name: Walk what a member does
         if: steps.touched.outputs.run == 'true'
         working-directory: web
         run: |
-          node scripts/local/pictures.mjs --press --view new-member-phone --view new-member-desktop
-          node scripts/local/pictures.mjs --press --view today-visitor-phone --view today-visitor-desktop
-          node scripts/local/pictures.mjs --view new-visitor-phone --view new-visitor-desktop --view today-member-phone --view today-member-desktop
+          node scripts/local/journeys.mjs --view new-phone --view new-desktop
+          node scripts/local/journeys.mjs --view today-phone --view today-desktop
 
       - name: Stop it
         if: always() && steps.touched.outputs.run == 'true'
@@ -114,9 +109,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: every-screen
+          name: member-walks
           path: |
-            web/test-results/pictures/
+            web/test-results/journeys/
             web/.local/logs/
           include-hidden-files: true
           if-no-files-found: ignore
