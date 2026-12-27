@@ -121,3 +121,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Say it is over (a red check is what calls the thread that looks at the pictures)
+        if: always()
+        run: exit 1
