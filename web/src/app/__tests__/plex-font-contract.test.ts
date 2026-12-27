@@ -6,7 +6,7 @@
  *
  * Read from source: importing layout pulls fonts and providers into Jest.
  */
-import { readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import path from "path";
 
 const appDir = path.join(__dirname, "..");
@@ -21,15 +21,23 @@ const stacks = {
 
 describe("IBM Plex Mono as the app face", () => {
   it("is declared by next/font as --font-plex-mono, preloaded, with no generated Arial face", () => {
-    const call = /const fontMono = IBM_Plex_Mono\(\{([\s\S]*?)\}\);/.exec(layout);
+    const call = /const fontMono = localFont\(\{([\s\S]*?)\}\);/.exec(layout);
     expect(call).not.toBeNull();
     const options = call![1];
-    expect(options).toMatch(/subsets:\s*\["latin"\]/);
-    expect(options).toMatch(/weight:\s*\["400",\s*"500",\s*"600",\s*"700"\]/);
+    for (const weight of ["400", "500", "600", "700"]) {
+      const file = `../fonts/ibm-plex-mono/IBMPlexMono-Latin-${weight}.woff2`;
+      expect(options).toContain(`{ path: "${file}", weight: "${weight}" }`);
+      expect(existsSync(path.join(appDir, file))).toBe(true);
+    }
     expect(options).toMatch(/variable:\s*"--font-plex-mono"/);
     expect(options).toMatch(/display:\s*"swap"/);
     expect(options).toMatch(/preload:\s*true/);
     expect(options).toMatch(/adjustFontFallback:\s*false/);
+  });
+
+  // Google Fonts has answered a build with an address next/font cannot read, which stops a release.
+  it("asks Google for no face", () => {
+    for (const file of ["layout.tsx", "uplift/layout.tsx"]) expect(read(path.join(appDir, file))).not.toContain(`from "next/font/google"`);
   });
 
   it("puts that variable on <html>, the element the --font-sans stacks are computed on", () => {
