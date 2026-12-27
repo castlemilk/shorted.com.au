@@ -26,7 +26,9 @@ export async function open(browser, { size, theme, session, sharp = 1 }) {
   if (session && browser.browserType().name() !== "webkit") await context.addCookies([{ name: cookieName, value: session.slice(cookieName.length + 1), url: "https://localhost", httpOnly: true, secure: true, sameSite: "Lax" }, { name: "shorted_discord_settings", value: discord(), url: SITE }]);
   await context.addInitScript((t) => { try { localStorage.setItem("theme", t); } catch {} }, theme);
   // Only this machine. No analytics, no sign-in service, nothing leaves the container.
-  await context.route((url) => url.hostname !== "localhost", (route) => route.abort());
+  // One exception: the companies' own logos, from the site's public picture store.
+  const logo = (url) => url.hostname === "storage.googleapis.com" && url.pathname.startsWith("/shorted-company-logos-prod/");
+  await context.route((url) => url.hostname !== "localhost" && !logo(url), (route) => route.abort());
   return context;
 }
 

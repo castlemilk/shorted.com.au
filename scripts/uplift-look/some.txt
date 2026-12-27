@@ -12,3 +12,8 @@
 /pricing
 /ownership/holders
 /ownership/changes
+/shorts
+/top
+/market
+/themes/lithium
+/pulse/digest
