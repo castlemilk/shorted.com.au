@@ -365,7 +365,6 @@ locals {
     "shorted-news-resolve-googlenews",
     "shorted-news-digest",
     "shorted-economy",
-    "shorted-ownership",
     "shorted-price-sync",
     "shorted-announcements",
     "shorted-picks",
