@@ -187,13 +187,20 @@ const WALKS = {
     ["over to sign in", async (page) => { await seen(page.locator("main").getByRole("link", { name: /^sign in$/i })).click(); await page.waitForURL(/signin/); }],
     ["forgot password", async (page) => { await seen(page.getByRole("button", { name: /forgot/i }).or(page.getByRole("link", { name: /forgot/i }))).click(); await wait(1_000); }],
   ]],
-  "a dashboard": ["member", [
+  // A change is saved five seconds after it is made. What of one who leaves before that, or looks at another?
+  "a dashboard left too soon": ["member", [
     ["open", (page) => page.goto("/dashboards")],
-    ["edit", async (page) => { await button(page, /edit|customi[sz]e/i).click(); await wait(600); }],
-    ["add a widget", async (page) => { await button(page, /add widget|add a widget|^add$/i).click(); await wait(800); }],
-    ["choose the first", async (page) => { await seen(page.getByRole("dialog").getByRole("button").filter({ hasNotText: /close|cancel/i })).click(); await wait(1_500); }],
-    ["close and save", async (page) => { await page.keyboard.press("Escape"); await wait(300); await button(page, /save|done/i).click({ timeout: 2_000 }); await wait(1_500); }],
-    ["reload", (page) => page.reload()],
+    ["add a widget", async (page) => { await button(page, /add (your first )?widget/i).click(); await wait(900); await page.getByRole("dialog").getByRole("button", { name: /^add$/i }).first().click(); await wait(900); }],
+    ["leave by a link at once", async (page) => { await seen(page.locator("a.sh-header-brand")).click(); await page.waitForURL((url) => url.pathname === "/"); await wait(7_000); }],
+    ["come back", async (page) => { await page.goto("/dashboards"); await wait(1_500); }],
+  ]],
+  "two dashboards": ["member", [
+    ["open", (page) => page.goto("/dashboards")],
+    ["a second one", async (page) => { await seen(page.locator(".sh-dash-bar button")).click(); await page.getByRole("menuitem", { name: /new dashboard/i }).click(); await page.getByRole("dialog").getByLabel("Name").fill("Second"); await page.keyboard.press("Enter"); await wait(2_500); }],
+    ["back to the first, a widget added, saved", async (page) => { await seen(page.locator(".sh-dash-bar button")).click(); await page.getByRole("menuitem").first().click(); await page.keyboard.press("Escape"); await wait(1_000); await button(page, /add (your first )?widget/i).click(); await wait(900); await page.getByRole("dialog").getByRole("button", { name: /^add$/i }).first().click(); await wait(600); await button(page, /^done$/i).click(); await wait(3_000); }],
+    ["to the second", async (page) => { await seen(page.locator(".sh-dash-bar button")).click(); await page.getByRole("menuitem", { name: /second/i }).first().click(); await page.keyboard.press("Escape"); await wait(1_200); }],
+    ["and back to the first", async (page) => { await seen(page.locator(".sh-dash-bar button")).click(); await page.getByRole("menuitem").first().click(); await page.keyboard.press("Escape"); await wait(1_500); }],
+    ["reload", async (page) => { await page.reload(); await wait(1_500); }],
   ]],
   "finding a suburb": ["member", [
     ["open", (page) => page.goto("/housing")],
@@ -229,6 +236,8 @@ async function walks(browser, screen) {
       line.at = page.url().replace(SITE, ""); line.heard = [...new Set(heard)].slice(0, 6);
       line.wrong = await page.evaluate(wrong).catch(() => []);
       line.words = await page.evaluate(() => [...document.querySelectorAll("[role=alert], [role=status], [aria-live], :invalid")].map((n) => (n.validationMessage ? `${n.id || n.name}: ${n.validationMessage}` : n.textContent.trim())).filter(Boolean).join(" / ").slice(0, 300)).catch(() => undefined);
+      line.widgets = await page.locator("[data-widget-id]").count().catch(() => undefined);
+      line.rows = await page.evaluate(() => [...document.querySelectorAll("main tbody tr")].slice(0, 6).map((r) => r.innerText.replace(/\s+/g, " ").slice(0, 160))).catch(() => undefined);
       line.picture = `${slug(name)}-${String(i + 1).padStart(2, "0")}-${slug(step)}.jpg`;
       await page.screenshot({ path: path.join(dir, line.picture), type: "jpeg", quality: 60 }).catch(() => { line.picture = undefined; });
       all.push(line);
