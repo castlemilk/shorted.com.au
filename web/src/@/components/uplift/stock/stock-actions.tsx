@@ -28,6 +28,7 @@ export function StockActions({
   const saved = useFavourites().codes?.includes(code) ?? false;
   const [note, setNote] = useState("");
   const [sharing, setSharing] = useState<boolean | null>(null);
+  const shareButton = useRef<HTMLButtonElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -74,6 +75,7 @@ export function StockActions({
         icon="share"
         aria-label={`Share ${code}`}
         title="Share"
+        ref={shareButton}
         onClick={() => void share()}
       />
       <Button
@@ -89,7 +91,15 @@ export function StockActions({
         {note}
       </span>
       {sharing !== null && (
-        <ShareDialog target={{ kind: "chart", code }} open={sharing} onOpenChange={setSharing} />
+        <ShareDialog
+          target={{ kind: "chart", code }}
+          open={sharing}
+          onOpenChange={(open) => {
+            setSharing(open);
+            // The dialog knows no button of its own to give the keyboard back to.
+            if (!open) requestAnimationFrame(() => shareButton.current?.focus());
+          }}
+        />
       )}
     </div>
   );
