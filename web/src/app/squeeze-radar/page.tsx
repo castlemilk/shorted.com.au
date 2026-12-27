@@ -63,8 +63,7 @@ export default async function SqueezeRadarPage() {
             <p className={lede}>
               Heavily shorted ASX stocks ranked by Days-to-Cover (ASIC reported
               short shares divided by 20-trading-day average volume), alongside
-              trailing 90-day Appendix 3Y director buying, T+1 gross short flow,
-              and quarterly cash runway.
+              trailing 90-day Appendix 3Y director buying and quarterly cash runway.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
               <Link href="/short-flow" prefetch={false} className="text-primary hover:underline">
@@ -82,6 +81,7 @@ export default async function SqueezeRadarPage() {
           <SqueezeRadarExplorer
             items={feed.items}
             methodology={feed.methodology}
+            failed={!feed.ok}
           />
         </div>
       </DashboardLayout>

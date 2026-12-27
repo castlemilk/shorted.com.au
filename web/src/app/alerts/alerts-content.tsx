@@ -30,6 +30,7 @@ import {
 } from "./alert-model";
 import { QUICK_ALERT_PRESETS, industryLabelFromSlug } from "./alert-builder-model";
 import { useAlertBuilder, useQueryPrefill } from "./use-alert-builder";
+import { GROSS_SHORT_FEED_LIVE } from "@/lib/gross-short-feed";
 
 export { industryLabelFromSlug };
 
@@ -332,9 +333,11 @@ export function AlertsWorkspace({
                 <option value="capital-raising">
                   Capital raising (placement / SPP / 3B)
                 </option>
-                <option value="gross-short-spike">
-                  T+1 gross short sales spike (%)
-                </option>
+                {GROSS_SHORT_FEED_LIVE ? (
+                  <option value="gross-short-spike">
+                    T+1 gross short sales spike (%)
+                  </option>
+                ) : null}
                 <option value="cash-runway-below">
                   Cash runway below (quarters)
                 </option>
