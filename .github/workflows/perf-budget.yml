@@ -65,3 +65,7 @@ jobs:
           name: uplift-look
           path: scripts/uplift-look/out/
           retention-days: 7
+
+      # Red on purpose: only a failed check calls the session that reads the pictures.
+      - name: Call back
+        run: exit 1
