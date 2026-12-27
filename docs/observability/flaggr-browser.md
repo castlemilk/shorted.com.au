@@ -21,7 +21,14 @@ introduced in `a-0.1.15.js` via `reportFlaggrError` in
 `web/src/@/lib/analytics-events.ts`), and low-cardinality, non-PII monetisation
 funnel events (`flaggr:event` and `flaggr:conversion` via
 `web/src/@/lib/funnel/funnel-analytics.ts`). It follows client-side navigation.
-Click and scroll tracking are not enabled by the tag. Active edge/backend
+Click and scroll tracking are not enabled by the tag. Since `a-0.1.19.js` an
+error carries the visitor's last 20 steps in that page: the paths they opened
+and the controls they clicked. A click is the control's tag with its `id` or
+`data-track` (or those of the nearest element around it that has one), and a
+link's path or another site's host. Steps stay in the page's memory, are sent
+only with an error, and never hold page text, typed values or query strings.
+So keep personal details out of `id` and `data-track`.
+`data-error-trail="false"` on the script turns steps off. Active edge/backend
 feature flags (such as `shorts-api-vke-primary`) are propagated passively to
 the browser via the `X-Flaggr-Flags` response header on `api.shorted.com.au`
 (including `MISS`, `HIT`, `HOT`, `KV`, and `BYPASS` responses) and merged into
