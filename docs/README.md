@@ -47,6 +47,7 @@
 
 | Document                                  | Description                     |
 | ----------------------------------------- | ------------------------------- |
+| [Local copy](local-stack.md) | All of shorted on one machine, with made-up data and browser tests |
 | [Testing Guide](../web/TESTING_GUIDE.md)  | Frontend testing documentation  |
 | [Vercel Setup](../web/VERCEL_SETUP.md)    | Vercel deployment configuration |
 | [LLM SEO](../web/LLM_SEO_OPTIMIZATION.md) | LLM/AI search optimization      |

@@ -1,0 +1,85 @@
+import { expect, open, stack, test } from "./kit";
+import type { Page } from "@playwright/test";
+
+// What a member keeps is one set, shared by the phone and the computer: one test at a time, each
+// from the same start.
+test.describe.configure({ mode: "serial" });
+test.describe("what a member keeps", { tag: "@alone" }, () => {
+  test.beforeEach(async () => { await stack({ reset: true }); });
+  test.afterAll(async () => { await stack({ reset: true }); });
+
+  const actions = (page: Page) => page.locator("main").getByRole("button", { name: /^Share/ }).first().locator("..");
+
+  // Ben, 27 December 2026: "set alert should just be a little icon button, next to share and
+  // favourite". It was a wide button in a row of its own.
+  test("a stock has alert, share and favourite as three small buttons in a row", async ({ page }) => {
+    await open(page, "/shorts/BHP");
+    const boxes = [];
+    for (const name of [/alert/i, /^share/i, /favourite/i]) {
+      const control = actions(page).locator("a, button").and(page.locator("[aria-label]")).filter({ visible: true }).and(page.getByLabel(name)).first();
+      await expect(control).toBeVisible();
+      boxes.push((await control.boundingBox())!);
+    }
+    for (const { width, height } of boxes) {
+      expect(width).toBeLessThanOrEqual(48);
+      expect(height).toBeGreaterThanOrEqual(32);
+    }
+    expect(Math.max(...boxes.map(({ y }) => y)) - Math.min(...boxes.map(({ y }) => y)), "one row").toBeLessThan(6);
+  });
+
+  test("a favourite is kept", async ({ page }) => {
+    await open(page, "/shorts/WTC");
+    const star = page.getByRole("button", { name: /favourite/i }).first();
+    await expect(star).toHaveAttribute("aria-pressed", "false");
+    await star.click();
+    await expect(star).toHaveAttribute("aria-pressed", "true");
+    await page.waitForLoadState("networkidle");
+    await open(page, "/shorts/WTC");
+    await expect(star).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("an alert set from a stock is saved, paused and deleted", async ({ page }) => {
+    await open(page, "/shorts/WTC");
+    await page.locator("main").getByLabel(/alert/i).filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/alerts/);
+    await expect(page.getByLabel("ASX code")).toHaveValue("WTC");
+    await page.getByRole("button", { name: /^(create|save|set)\b.*alert/i }).click();
+    await expect(page.getByText("Stock alert saved")).toBeVisible();
+
+    await page.getByRole("button", { name: /^Pause .*WTC/ }).click();
+    await expect(page.getByRole("button", { name: /^Resume .*WTC/ })).toBeVisible();
+    await page.getByRole("button", { name: /^Delete .*WTC/ }).click();
+    await page.getByRole("button", { name: "Delete alert" }).click();
+    await expect(page.getByRole("button", { name: /^Delete .*WTC/ })).toHaveCount(0);
+  });
+
+  test("the portfolio shows what is held, and lets go of a stock", async ({ page }) => {
+    await open(page, "/portfolio");
+    const row = page.locator("main tbody tr").filter({ hasText: "BHP" }).first();
+    await expect(row).toBeVisible();
+    await expect(row).toContainText(/\$/);
+    await expect(page.locator("main")).not.toContainText(/NaN|undefined|Infinity/);
+    page.on("dialog", (dialog) => void dialog.accept());
+    await page.getByRole("button", { name: "Remove ZIP from the portfolio" }).click();
+    await expect(page.locator("main tbody tr").filter({ hasText: "ZIP" })).toHaveCount(0);
+  });
+});
+
+test.describe("a visitor", () => {
+  test.use({ as: "visitor" });
+  for (const address of ["/portfolio", "/alerts"]) {
+    test(`${address} asks for a sign-in and does not break`, async ({ page }) => {
+      await open(page, address);
+      await expect(page.locator("body")).toContainText(/sign in/i);
+    });
+  }
+});
+
+test.describe("a new member with nothing saved", () => {
+  test.use({ as: "free" });
+  test("the portfolio opens empty, not broken", async ({ page }) => {
+    await open(page, "/portfolio");
+    await expect(page.locator("main")).toContainText(/empty|add/i);
+    await expect(page.locator("main")).not.toContainText(/NaN|undefined|did not load/);
+  });
+});

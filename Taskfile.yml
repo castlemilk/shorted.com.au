@@ -110,6 +110,14 @@ tasks:
       - make dev-stop-services
       - task: dev:up
 
+  local:
+    desc: "Run all of shorted on this machine with made-up data (task local -- up | check | test | down | help)"
+    summary: |
+      The site as it is built for release, the real API, Postgres, Redis, a Firestore
+      emulator, the edge worker and the flags, with a signed-in member. Nothing in it
+      reaches production. Guide: docs/local-stack.md
+    cmds: ["node web/scripts/local/stack.mjs {{.CLI_ARGS | default \"help\"}}"]
+
   dev:web:
     desc: Run only the Next.js frontend on :3020
     dir: web
