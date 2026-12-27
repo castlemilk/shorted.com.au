@@ -26,13 +26,13 @@ export function ThemeStocks({ rows, caption }: { rows: readonly ThemeRow[]; capt
             <th scope="col" className="is-num">
               Short
             </th>
-            <th scope="col" className="is-num">
+            <th scope="col" className="is-num is-wide">
               Change
             </th>
             <th scope="col" className="is-num is-wide">
               Price
             </th>
-            <th scope="col" className="is-num">
+            <th scope="col" className="is-num is-wide">
               Price, 1 month
             </th>
             <th scope="col" className="is-num">
@@ -47,12 +47,17 @@ export function ThemeStocks({ rows, caption }: { rows: readonly ThemeRow[]; capt
                 <StockCell code={row.code} name={row.name} />
               </th>
               <td className="is-wide">{industryLabel(row.industry) || "–"}</td>
-              <td className="is-num">{fixed(row.shortPct, 2)}%</td>
               <td className="is-num">
+                {fixed(row.shortPct, 2)}%
+                <span className="sh-toplist-moved">
+                  <Change value={row.shortPctChange4w} unit=" pp" />
+                </span>
+              </td>
+              <td className="is-num is-wide">
                 <Change value={row.shortPctChange4w} unit=" pp" />
               </td>
               <td className="is-num is-wide">{formatPrice(row.latestPrice)}</td>
-              <td className="is-num">
+              <td className="is-num is-wide">
                 <Change value={row.priceChange1m} unit="%" of="price" />
               </td>
               <td className="is-num">{row.daysToCover > 0 ? fixed(row.daysToCover, 1) : "–"}</td>

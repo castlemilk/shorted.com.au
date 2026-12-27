@@ -344,6 +344,45 @@
     padding-right: 24px;
   }
 }
+/* On a narrow screen the sectors come under the map and its links. */
+@media (max-width: 1023px) {
+  .sh-fund-sectors {
+    margin-top: 40px;
+  }
+}
+/*
+ * A fund's map. A tile prints its code and its weight only where they fit, each measured with
+ * the 4px of air around it; the rest is in the tile's title and in the list of holdings.
+ */
+.sh-bench [role="button"][data-code] {
+  container: fund-tile / size;
+  padding: 0;
+  border: solid var(--surface-raised);
+  border-width: 0 1px 1px 0;
+}
+.sh-bench [role="button"][data-code] > span:nth-last-child(-n + 2) {
+  margin-inline: 4px;
+}
+.sh-bench [role="button"][data-code] > span:last-child {
+  margin-bottom: 4px;
+}
+@container fund-tile (max-width: 37px) or (max-height: 31px) {
+  .sh-bench [role="button"][data-code] > span:last-child {
+    display: none;
+  }
+  .sh-bench [role="button"][data-code] > span:nth-last-child(2) {
+    margin-bottom: 3px;
+  }
+}
+@container fund-tile (max-width: 27px) or (max-height: 17px) {
+  .sh-bench [role="button"][data-code] > span {
+    display: none;
+  }
+}
+/* A page with nothing for the rail gives its room to the page. */
+.sh-bench [data-workspace]:not(:has(> :nth-child(2))) {
+  display: block;
+}
 .sh-bench :is(select, input:not([type="range"], [type="checkbox"], [type="radio"])) {
   border-color: var(--line);
   border-radius: 10px;
@@ -372,6 +411,9 @@
     font: 400 12px/18px var(--sh-text);
     color: var(--ink-muted);
     white-space: normal;
+  }
+  .sh-table .is-num .sh-people-phone {
+    white-space: nowrap;
   }
 }
 

@@ -25,6 +25,8 @@ import {
 interface PremiumGateProps {
   /** Feature name for display */
   feature: string;
+  /** True when the name is a plural, such as "Alerts". */
+  plural?: boolean;
   children: React.ReactNode;
   /** Optional preview content shown behind the blur */
   fallback?: React.ReactNode;
@@ -34,6 +36,7 @@ interface PremiumGateProps {
 
 export function PremiumGate({
   feature,
+  plural = false,
   children,
   fallback,
   variant = "overlay",
@@ -193,7 +196,7 @@ export function PremiumGate({
             Upgrade to Premium
           </p>
           <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-            {feature} is included on the Premium plan at{" "}
+            {feature} {plural ? "are" : "is"} included on the Premium plan at{" "}
             <span className="font-mono font-semibold text-foreground">
               {activeInterval === "year"
                 ? planAnnualPerMonth("premium")

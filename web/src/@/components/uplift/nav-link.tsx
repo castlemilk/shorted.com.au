@@ -2,11 +2,11 @@
 
 import type { ComponentProps, ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { isPlainLeftClick } from "~/@/lib/utils";
 import { Icon } from "./primitives";
 import type { NavLink } from "./navigation";
+import { useGo } from "./route-progress";
 
 /**
  * A header or footer link. For a signed-in page, a signed-out visitor's plain click goes to
@@ -22,7 +22,7 @@ export function SiteLink({
   link: NavLink;
   children?: ReactNode;
 } & Omit<ComponentProps<typeof Link>, "href">) {
-  const router = useRouter();
+  const go = useGo();
   const { data: session } = useSession();
   const locked = !!link.requiresAuth && !session;
   return (
@@ -36,7 +36,7 @@ export function SiteLink({
         onClick?.(event);
         if (locked && isPlainLeftClick(event)) {
           event.preventDefault();
-          router.push(`/signin?callbackUrl=${encodeURIComponent(link.href)}`);
+          go(`/signin?callbackUrl=${encodeURIComponent(link.href)}`);
         }
       }}
     >

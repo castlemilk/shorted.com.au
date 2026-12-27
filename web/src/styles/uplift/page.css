@@ -572,7 +572,7 @@
   color: var(--ink);
 }
 .sh-answer-value > span:not(.sh-pl-good, .sh-pl-bad) {
-  margin-left: 4px;
+  margin-left: 8px;
   font-size: 24px;
   letter-spacing: 0;
   color: var(--ink-muted);
@@ -767,7 +767,12 @@ a.sh-stockcell:hover b {
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: 16px;
-  background: var(--surface-raised);
+  /* A shade on the right while there is more to slide to: a cover that moves with the table hides
+     it at the end, and always where the table fits. */
+  background:
+    linear-gradient(to left, var(--surface-raised) 16px, transparent) right / 40px 100% no-repeat local,
+    linear-gradient(to left, color-mix(in srgb, var(--ink) 14%, transparent), transparent) right / 14px 100% no-repeat,
+    var(--surface-raised);
 }
 .sh-table {
   width: 100%;
@@ -788,14 +793,19 @@ a.sh-stockcell:hover b {
   border-bottom: 0;
 }
 @media (max-width: 640px) {
-  .sh-table :is(th, td) {
-    padding-inline: 10px;
+  /* The class twice: base.css gives a heading more, which put it out of line with its figures. */
+  .sh-table.sh-table :is(th, td) {
+    padding-inline: 8px;
   }
-  .sh-table :is(th, td):first-child {
-    padding-left: 14px;
+  /* A long heading takes two lines, so that the names beside it have the room. */
+  .sh-table thead th.is-num {
+    white-space: normal;
   }
-  .sh-table :is(th, td):last-child {
-    padding-right: 14px;
+  .sh-table.sh-table :is(th, td):first-child {
+    padding-left: 12px;
+  }
+  .sh-table.sh-table :is(th, td):last-child {
+    padding-right: 12px;
   }
   /* The buttons come after the line under the title, not between the two. */
   .sh-phead-row {
@@ -807,6 +817,21 @@ a.sh-stockcell:hover b {
   .sh-phead-actions {
     order: 1;
   }
+}
+
+/* Beside a section's picture there is no room for both on one line: same order as on a phone. */
+.sh-phead-hero .sh-phead-row {
+  display: contents;
+}
+.sh-phead-hero .sh-phead-title {
+  flex: none;
+}
+.sh-phead-hero .sh-phead-actions {
+  order: 1;
+}
+/* A card alone in a pair takes the row. */
+.sh-cols > :only-child {
+  grid-column: 1 / -1;
 }
 
 /* Tables: figures to the right, and a heading that sorts. */
@@ -845,14 +870,29 @@ a.sh-stockcell:hover b {
 @media (max-width: 640px) {
   /* A bar's name on its own line, with room to be read. */
   .sh-hbar {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) var(--hb-val, 56px);
     gap: 6px 14px;
   }
   .sh-hbar-label {
     grid-column: 1 / -1;
   }
+  /* The company takes the room the figures leave and cuts its own name, so the last column is
+     never cut by the edge of the screen. */
+  .sh-table tbody th:has(> .sh-stockcell) {
+    width: 100%;
+    min-width: 128px;
+    max-width: 0;
+  }
+  .sh-table th > .sh-stockcell {
+    width: auto;
+    gap: 10px;
+  }
   .sh-table .sh-stockcell-text span {
-    max-width: 112px;
+    max-width: none;
+  }
+  .sh-phead-lead {
+    font-size: 16px;
+    line-height: 24px;
   }
   .sh-field .sh-range {
     display: flex;
@@ -957,6 +997,35 @@ a.sh-stockcell:hover b {
   height: auto;
 }
 @media (max-width: 760px) {
+  /* The order, then Table or Map beside the search, then the period: three lines and not four. */
+  .sh-topsection {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .sh-topsection > * {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+  .sh-topsection > .sh-tool-bar {
+    display: contents;
+  }
+  .sh-topsection > .sh-tool-bar > * {
+    flex: none;
+  }
+  .sh-topsection > .sh-tool-bar > .sh-tabs {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+  .sh-topsection > .sh-tool-bar > .sh-search {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .sh-topsection > .sh-tool-bar > .sh-tool-bar {
+    flex: 0 0 100%;
+    flex-wrap: nowrap;
+  }
   .sh-toplist-moved {
     display: flex;
     justify-content: flex-end;
@@ -969,15 +1038,32 @@ a.sh-stockcell:hover b {
   }
   .sh-toplist .sh-stockcell {
     width: auto;
-    gap: 10px;
+    gap: 8px;
   }
   .sh-toplist :is(th, td) {
-    padding-inline: 6px;
+    padding-inline: 5px;
   }
-  .sh-toplist .sh-rank {
-    padding-right: 4px;
+  .sh-toplist :is(th, td):first-child {
+    padding-inline: 10px 2px;
+  }
+  .sh-toplist :is(th, td):last-child {
+    padding-right: 10px;
   }
   .sh-toplist .sh-toplist-trend {
-    min-width: 98px;
+    min-width: 88px;
+  }
+}
+
+/* Controls a finger can hit. */
+@media (max-width: 760px) {
+  .sh-range-opt {
+    height: 32px;
+  }
+  .sh-kept summary {
+    padding-block: 10px;
+  }
+  .sh-root .absolute > button.h-7.w-7 {
+    width: 36px;
+    height: 36px;
   }
 }

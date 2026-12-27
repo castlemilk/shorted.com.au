@@ -11,6 +11,7 @@ import {
   type TopStock,
   type TopView,
 } from "~/@/lib/uplift/top-stocks";
+import { useKept } from "../page/use-kept";
 import { cx, fixed } from "../format";
 import { SearchBox } from "../page/search-box";
 import { StockCell } from "../page/stock-cell";
@@ -32,16 +33,16 @@ const SHAPES = [
 
 /** The hundred most shorted stocks: ranked, or by what moved, as a table or a map. */
 export function Ranking({ stocks: initial, asOf }: { stocks: TopStock[]; asOf: string }) {
-  const [view, setView] = useState<TopView>("rank");
-  const [shape, setShape] = useState<"table" | "map">("table");
-  const [query, setQuery] = useState("");
-  const [period, setPeriod] = useState<HomePeriod>("3m");
-  const [byPeriod, setByPeriod] = useState<Partial<Record<HomePeriod, TopStock[]>>>({
+  const [view, setView] = useKept<TopView>("top view", "rank");
+  const [shape, setShape] = useKept<"table" | "map">("top shape", "table");
+  const [query, setQuery] = useKept("top query", "");
+  const [period, setPeriod] = useKept<HomePeriod>("top period", "3m");
+  const [byPeriod, setByPeriod] = useKept<Partial<Record<HomePeriod, TopStock[]>>>("top rows", {
     "3m": initial,
   });
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const wanted = useRef<HomePeriod>("3m");
+  const wanted = useRef<HomePeriod>(period);
   const stocks = byPeriod[period] ?? initial;
   const periodName = HOME_PERIODS.find(({ value }) => value === period)!.name;
 
@@ -82,7 +83,7 @@ export function Ranking({ stocks: initial, asOf }: { stocks: TopStock[]; asOf: s
   }, [stocks, view, query]);
 
   return (
-    <section className="sh-section" aria-label="Rankings">
+    <section className="sh-section sh-topsection" aria-label="Rankings">
       <div className="sh-tool-bar">
         <ViewTabs id="top-view" label="Order" options={TOP_VIEWS} value={view} onChange={setView} />
         <RangePicker label="Show as" options={SHAPES} value={shape} onChange={setShape} />

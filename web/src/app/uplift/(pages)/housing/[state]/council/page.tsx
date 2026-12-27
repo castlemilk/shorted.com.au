@@ -76,7 +76,7 @@ export default async function StateCouncilsPage({
       />
 
       {rows.length === 0 ? (
-        <PageNote>Council data is loading. Please try again shortly.</PageNote>
+        <PageNote>The councils did not load. Please try again shortly.</PageNote>
       ) : (
         <CouncilTable
           stateCode={code}

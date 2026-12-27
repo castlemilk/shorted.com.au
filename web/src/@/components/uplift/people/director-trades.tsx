@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import type { DirectorTradesExplorerProps } from "~/@/components/ownership/director-trades-explorer";
 import {
@@ -14,6 +14,7 @@ import {
   type EventDateWindow,
   type MarketChannel,
 } from "~/@/lib/ownership/director-holder-events";
+import { useKept } from "../page/use-kept";
 import { Button, ButtonLink, FigureStrip } from "../primitives";
 import { SourceIcon } from "./bits";
 
@@ -52,7 +53,7 @@ const actionLabel = (action: DirectorActionType, raw: string) =>
  */
 export function DirectorTrades({ stockCode, events, showAlertCta = true }: DirectorTradesExplorerProps) {
   const code = stockCode.trim().toUpperCase();
-  const [filters, setFilters] = useState<DirectorEventFilters>(DEFAULT_DIRECTOR_EVENT_FILTERS);
+  const [filters, setFilters] = useKept<DirectorEventFilters>("director filters", DEFAULT_DIRECTOR_EVENT_FILTERS);
   const change = (next: Partial<DirectorEventFilters>) => setFilters((now) => ({ ...now, ...next }));
   const hrefs = useMemo(() => new Map(events.map(({ id, actorHref }) => [id, actorHref])), [events]);
   const instruments = useMemo(

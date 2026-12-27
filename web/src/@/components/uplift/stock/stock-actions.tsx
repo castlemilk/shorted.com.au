@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { cx } from "../format";
 import { Button, ButtonLink } from "../primitives";
 import { saveFavourite, useFavourites } from "./favourites";
+import { useGo } from "../route-progress";
 
 const ShareDialog = dynamic(
   () => import("~/@/components/ui/embed-dialog-content").then((m) => m.EmbedDialogContent),
@@ -23,11 +23,12 @@ export function StockActions({
   name: string;
   alertHref: string;
 }) {
-  const router = useRouter();
+  const go = useGo();
   const { status } = useSession();
   const saved = useFavourites().codes?.includes(code) ?? false;
   const [note, setNote] = useState("");
   const [sharing, setSharing] = useState<boolean | null>(null);
+  const shareButton = useRef<HTMLButtonElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -54,7 +55,7 @@ export function StockActions({
 
   const favourite = async () => {
     if (status !== "authenticated") {
-      router.push(`/signin?callbackUrl=${encodeURIComponent(`/shorts/${code}`)}`);
+      go(`/signin?callbackUrl=${encodeURIComponent(`/shorts/${code}`)}`);
       return;
     }
     const on = !saved;
@@ -74,6 +75,7 @@ export function StockActions({
         icon="share"
         aria-label={`Share ${code}`}
         title="Share"
+        ref={shareButton}
         onClick={() => void share()}
       />
       <Button
@@ -89,7 +91,15 @@ export function StockActions({
         {note}
       </span>
       {sharing !== null && (
-        <ShareDialog target={{ kind: "chart", code }} open={sharing} onOpenChange={setSharing} />
+        <ShareDialog
+          target={{ kind: "chart", code }}
+          open={sharing}
+          onOpenChange={(open) => {
+            setSharing(open);
+            // The dialog knows no button of its own to give the keyboard back to.
+            if (!open) requestAnimationFrame(() => shareButton.current?.focus());
+          }}
+        />
       )}
     </div>
   );

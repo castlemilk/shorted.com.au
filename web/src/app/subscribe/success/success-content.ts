@@ -1,5 +1,6 @@
 import { PLANS } from "~/@/config/pricing";
 import { getSubscriptionStatus } from "~/app/actions/subscription";
+import { auth } from "~/server/auth";
 import type { PaidPlanKey, SuccessPlan } from "./success-plan";
 
 /** What the success page reads and says, for both looks. */
@@ -19,7 +20,29 @@ export async function readSubscription() {
   }
 }
 
-export function heading(success: SuccessPlan | null): { title: string; description: string } {
+/**
+ * False only for a visitor known to be signed out. There is then no account to speak of, and
+ * the address, which anyone can open, is no reason to say that something was bought.
+ */
+export async function readSignedIn(): Promise<boolean> {
+  try {
+    return Boolean((await auth())?.user?.id);
+  } catch {
+    return true;
+  }
+}
+
+export function heading(
+  success: SuccessPlan | null,
+  signedIn: boolean,
+): { title: string; description: string } {
+  if (!signedIn) {
+    return {
+      title: "Sign in to see your plan",
+      description:
+        "You are signed out. If you have just paid, sign in with the account you used. Your plan switches on when Stripe confirms the payment.",
+    };
+  }
   if (!success) {
     return {
       title: "Checkout complete",

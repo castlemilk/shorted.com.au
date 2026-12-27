@@ -28,6 +28,7 @@ import {
 } from "~/@/components/uplift/primitives";
 import { StockLogo } from "~/@/components/uplift/stock-logo";
 import { siteConfig } from "~/@/config/site";
+import { asicDate } from "~/@/lib/uplift/asic-date";
 import { withShareImage } from "~/@/lib/uplift/share-image";
 
 /** `/pulse` in the uplift: who is adding to their shorts and who is leaving. */
@@ -45,9 +46,9 @@ const ABOUT =
 
 export default async function PulsePage() {
   const input = await loadPulse();
-  const updated = input.topData?.lastUpdated;
+  const updated = asicDate(input.topData?.lastUpdated) ?? undefined;
   const {
-    asOf,
+    asOf: reported,
     gainers,
     losers,
     volatile,
@@ -56,6 +57,7 @@ export default async function PulsePage() {
     notableMoves,
     hasAnyLiveData,
   } = pulseView(input);
+  const asOf = updated ? reported : null;
 
   return (
     <main id="content" className="sh-page sh-page--flat sh-markets">

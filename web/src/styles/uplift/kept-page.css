@@ -219,3 +219,27 @@
     transition: none;
   }
 }
+
+/* On a phone a long company name does not push the figures beside it out of sight. */
+@media (max-width: 640px) {
+  .sh-keptpage tbody th > .min-w-0 {
+    max-width: 124px;
+  }
+  .sh-keptpage :is(td, th).px-3 {
+    padding-inline: 8px;
+  }
+}
+
+/* On a phone the page starts as close under the header as the redrawn ones. */
+@media (max-width: 760px) {
+  .sh-keptpage main > .container.py-6 {
+    padding-top: 0;
+  }
+  .sh-keptpage main > .container.py-6:not(:has(> .py-8)) {
+    padding-top: 28px;
+  }
+  .sh-keptpage section:first-of-type > .container.py-16:has(h1) {
+    padding-top: 28px;
+    padding-bottom: 40px;
+  }
+}

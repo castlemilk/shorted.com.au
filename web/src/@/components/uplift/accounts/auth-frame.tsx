@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { SectionPicture, type SectionArt } from "../page/section-picture";
+import { Slot } from "~/@/components/uplift/slot";
 
 /** A form on the left and a section's picture on the right, in one card. A phone gets the form. */
 export function AuthFrame({
@@ -17,7 +18,9 @@ export function AuthFrame({
     <main id="content" className="sh-page sh-page--flat">
       <div className="sh-auth">
         <div className="sh-auth-side">
-          <div className="sh-auth-form">{children}</div>
+          <div className="sh-auth-form">
+            <Slot>{children}</Slot>
+          </div>
         </div>
         <aside className="sh-auth-art">
           <SectionPicture art={art} />

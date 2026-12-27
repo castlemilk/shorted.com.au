@@ -13,6 +13,7 @@ import {
   type HomePeriod,
   type HomeStock,
 } from "~/@/lib/uplift/home-shorts";
+import { useKept } from "../page/use-kept";
 import { cx, fixed, signed } from "../format";
 import { ChartCard, SectorIcon } from "../primitives";
 import { RangePicker } from "../range-picker";
@@ -73,13 +74,13 @@ function tone(stock: HomeStock, view: View): string {
  * its colour is the change over a period, or the level.
  */
 export function ShortsMap({ stocks: initial, asOf }: { stocks: HomeStock[]; asOf: string }) {
-  const [view, setView] = useState<View>("change");
-  const [period, setPeriod] = useState<HomePeriod>("3m");
-  const [byPeriod, setByPeriod] = useState<Partial<Record<HomePeriod, HomeStock[]>>>({
+  const [view, setView] = useKept<View>("map view", "change");
+  const [period, setPeriod] = useKept<HomePeriod>("map period", "3m");
+  const [byPeriod, setByPeriod] = useKept<Partial<Record<HomePeriod, HomeStock[]>>>("map rows", {
     "3m": initial,
   });
   const [failed, setFailed] = useState(false);
-  const wanted = useRef<HomePeriod>("3m");
+  const wanted = useRef<HomePeriod>(period);
   const [loading, setLoading] = useState(false);
   const stocks = byPeriod[period] ?? initial;
   const periodName = HOME_PERIODS.find(({ value }) => value === period)!.name;
@@ -338,7 +339,7 @@ function StockTile({
     change !== null &&
     change.length * 6.8 <= roomX &&
     roomY >= codeSize * 1.25 + valueSize * 1.2 + 18;
-  const showLogo = showCode && item.code.length * codeSize * 0.62 + 26 <= roomX && roomY >= 40;
+  const showLogo = showCode && item.code.length * codeSize * 0.78 + 26 <= roomX && roomY >= 40;
 
   const spoken = [
     `${item.code}, ${item.name}`,

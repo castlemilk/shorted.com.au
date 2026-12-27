@@ -19,6 +19,7 @@ import {
 import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { BreakingNewsBanner } from "~/@/components/ui/breaking-news-banner-loader";
 import { shortDate, signed, fixed } from "~/@/components/uplift/format";
+import { PremiumOffer } from "~/@/components/uplift/offers";
 import { MoversCard } from "~/@/components/uplift/home/movers";
 import { RankingsTable } from "~/@/components/uplift/home/rankings-table";
 import { ShortList } from "~/@/components/uplift/home/short-list";
@@ -258,16 +259,18 @@ export default async function UpliftHomePage() {
         <LatestFromBlog />
       </div>
 
-      <Callout kicker="Shorted Premium" title="Get an alert when a short position moves">
-        <p>
-          Premium adds email alerts on any stock, AI chat and exports without a monthly limit.
-        </p>
-        <p className="sh-callout-actions">
-          <ButtonLink href="/pricing" variant="primary" iconRight="arrow-right">
-            See Premium
-          </ButtonLink>
-        </p>
-      </Callout>
+      <PremiumOffer>
+        <Callout kicker="Shorted Premium" title="Get an alert when a short position moves">
+          <p>
+            Premium adds email alerts on any stock, AI chat and exports without a monthly limit.
+          </p>
+          <p className="sh-callout-actions">
+            <ButtonLink href="/pricing" variant="primary" iconRight="arrow-right">
+              See Premium
+            </ButtonLink>
+          </p>
+        </Callout>
+      </PremiumOffer>
 
       <Section id="questions" title="Short selling on the ASX: common questions">
         <FAQStructuredData

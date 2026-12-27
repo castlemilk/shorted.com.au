@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import "~/styles/uplift/reading.css";
+import { bailOnEmptyRender } from "~/app/actions/config";
 import { getDirectoryStocks } from "~/app/directory/directory-data";
 import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
 import { fixed } from "~/@/components/uplift/format";
@@ -21,15 +22,14 @@ export function generateStaticParams(): Array<{ letter: string }> {
   return [];
 }
 
-export default async function DirectoryLetterPage({
-  params,
-}: {
-  params: Promise<{ letter: string }>;
-}) {
+export default async function DirectoryLetterPage({ params }: { params: Promise<{ letter: string }> }) {
   const letter = (await params).letter.toLowerCase();
   if (!LETTERS.includes(letter)) notFound();
   const upper = letter.toUpperCase();
-  const stocks = (await getDirectoryStocks())
+  const all = await getDirectoryStocks();
+  // No company at all is a read that failed, not a letter with none. Do not keep that page.
+  if (all.length === 0) await bailOnEmptyRender();
+  const stocks = all
     .filter(({ code }) => code.startsWith(upper))
     .sort((a, b) => a.code.localeCompare(b.code));
   const at = LETTERS.indexOf(letter);
@@ -49,7 +49,11 @@ export default async function DirectoryLetterPage({
         crumbs={[{ label: "Directory", href: "/directory" }, { label: upper }]}
         kicker="Directory"
         title={`ASX stocks: ${upper}`}
-        lead={`${stocks.length} companies starting with “${upper}”`}
+        lead={
+          all.length > 0
+            ? `${stocks.length} ${stocks.length === 1 ? "company" : "companies"} starting with “${upper}”`
+            : undefined
+        }
       />
       <Letters active={letter} />
 
@@ -82,7 +86,11 @@ export default async function DirectoryLetterPage({
           </table>
         </div>
       ) : (
-        <p>No stocks starting with “{upper}” found with active short positions.</p>
+        <p>
+          {all.length > 0
+            ? `No stocks starting with “${upper}” found with active short positions.`
+            : "The list of companies did not load. Please try again shortly."}
+        </p>
       )}
 
       <nav className="sh-rd-nav" aria-label="Next letters">

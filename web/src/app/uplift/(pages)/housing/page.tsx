@@ -139,7 +139,7 @@ export default async function HousingPage() {
       />
 
       {metrics.length === 0 ? (
-        <PageNote>House-price data is loading. Check back shortly.</PageNote>
+        <PageNote>The house prices did not load. Please try again shortly.</PageNote>
       ) : (
         <>
           {figures.length > 0 && <FigureStrip label="Housing at a glance" items={figures} />}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { chartPointer } from "../page/chart-pointer";
 import { fixed, shortDate } from "../format";
 
 interface Day {
@@ -161,15 +162,17 @@ function Panes({
         viewBox={`0 0 ${width} ${HEIGHT}`}
         role="img"
         aria-labelledby={title}
-        onPointerMove={(event) => {
-          const px = event.clientX - event.currentTarget.getBoundingClientRect().left;
-          let nearest = 0;
-          days.forEach(({ date }, i) => {
-            if (Math.abs(view.x(date) - px) < Math.abs(view.x(days[nearest]!.date) - px)) nearest = i;
-          });
-          setAt(nearest);
-        }}
-        onPointerLeave={() => setAt(null)}
+        {...chartPointer(
+          (clientX, box) => {
+            const px = clientX - box.left;
+            let nearest = 0;
+            days.forEach(({ date }, i) => {
+              if (Math.abs(view.x(date) - px) < Math.abs(view.x(days[nearest]!.date) - px)) nearest = i;
+            });
+            setAt(nearest);
+          },
+          () => setAt(null),
+        )}
       >
         <title id={title}>
           {`${name} (${code}) from ${shortDate(days[0]!.date, true)} to ${shortDate(days.at(-1)!.date, true)}: close from $${fixed(days[0]!.close, decimals)} to $${fixed(days.at(-1)!.close, decimals)}, short interest from ${fixed(reports[0]!.pct, 2)}% to ${fixed(reports.at(-1)!.pct, 2)}%.`}

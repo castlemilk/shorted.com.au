@@ -44,9 +44,9 @@
   line-height: 1.15;
   letter-spacing: -0.02em;
 }
+/* A code is never cut into two lines. */
 .sh-tile-name {
-  min-width: 0;
-  overflow-wrap: break-word;
+  white-space: nowrap;
 }
 .sh-tile--flat {
   background: var(--tm-flat);

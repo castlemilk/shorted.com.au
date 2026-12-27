@@ -4,6 +4,8 @@ import "~/styles/uplift/base.css";
 import { UpliftFooter } from "~/@/components/uplift/footer";
 import { UpliftHeader } from "~/@/components/uplift/header";
 import { UpliftLookProvider } from "~/@/components/uplift/look";
+import { RouteProgress } from "~/@/components/uplift/route-progress";
+import { MEMBER_HINT_SCRIPT } from "~/@/components/uplift/member-hint";
 import { serializeJsonLd } from "~/@/lib/seo/json-ld";
 import { UPLIFT_FLAG_KEY } from "~/@/lib/uplift/keys";
 
@@ -33,10 +35,11 @@ const publishFlag = `window.__FLAGGR_FLAGS__=Object.assign(window.__FLAGGR_FLAGS
 export default function UpliftLayout({ children }: { children: ReactNode }) {
   return (
     <div className={`sh-root ${text.variable} ${display.variable}`}>
-      <script dangerouslySetInnerHTML={{ __html: publishFlag }} />
+      <script dangerouslySetInnerHTML={{ __html: `${publishFlag};${MEMBER_HINT_SCRIPT}` }} />
       <a href="#content" className="sh-skip">
         Skip to content
       </a>
+      <RouteProgress />
       <UpliftHeader />
       <UpliftLookProvider>{children}</UpliftLookProvider>
       <UpliftFooter copyrightYear={new Date().getFullYear()} />

@@ -1,13 +1,13 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { canonicalSlug, parsePair } from "~/app/compare/[pair]/pair-code";
 import { Button } from "../primitives";
+import { useGo } from "../route-progress";
 
 /** Two ASX codes, and the page that compares them. */
 export function PairPicker() {
-  const router = useRouter();
+  const go = useGo();
   const [codes, setCodes] = useState({ first: "", second: "" });
   const [failed, setFailed] = useState(false);
   const field = (name: "first" | "second", label: string, example: string) => (
@@ -39,7 +39,7 @@ export function PairPicker() {
       onSubmit={(event) => {
         event.preventDefault();
         const pair = parsePair(`${codes.first.trim()}-vs-${codes.second.trim()}`);
-        if (pair) router.push(`/compare/${canonicalSlug(...pair)}`);
+        if (pair) go(`/compare/${canonicalSlug(...pair)}`);
         else setFailed(true);
       }}
     >

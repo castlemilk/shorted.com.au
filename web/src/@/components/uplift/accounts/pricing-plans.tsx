@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { usePricing } from "~/app/pricing/use-pricing";
 import {
   PLANS,
@@ -14,6 +14,7 @@ import {
 import { cx } from "../format";
 import { Button, ButtonLink, Icon, TextLink } from "../primitives";
 import { Spinner } from "./auth-parts";
+import { billingProblem } from "./plain-words";
 
 const { free, premium, apiAccess } = PLANS;
 
@@ -45,9 +46,14 @@ export function PricingPlans() {
     signupCallback,
   } = usePricing();
   const { pppOffer } = pricingCtx;
+  // Which of the two buttons the error answers. A checkout can also start itself after sign-up.
+  const [asked, setAsked] = useState<"checkout" | "billing">("checkout");
 
   const manage = (
-    <Button size="sm" variant="ghost" icon="settings" className="sh-btn--full" onClick={handleManageSubscription} disabled={portalLoading}>
+    <Button size="sm" variant="ghost" icon="settings" className="sh-btn--full" onClick={() => {
+      setAsked("billing");
+      void handleManageSubscription();
+    }} disabled={portalLoading}>
       Manage subscription
     </Button>
   );
@@ -191,7 +197,10 @@ export function PricingPlans() {
               variant="primary"
               size="lg"
               className="sh-btn--full sh-btn--mark"
-              onClick={() => void handleUpgrade("pricing")}
+              onClick={() => {
+                setAsked("checkout");
+                void handleUpgrade("pricing");
+              }}
               disabled={checkoutLoading}
             >
               {checkoutLoading && <Spinner />}
@@ -204,7 +213,10 @@ export function PricingPlans() {
           {error && (
             <p className="sh-form-error" role="alert">
               <Icon name="info" size={18} />
-              <span>{error}</span>
+              {/* A refused checkout comes with a sentence written for the customer. */}
+              <span>
+                {alreadySubscribed && asked === "checkout" ? error : billingProblem(error, asked)}
+              </span>
             </p>
           )}
           {error && alreadySubscribed && manage}

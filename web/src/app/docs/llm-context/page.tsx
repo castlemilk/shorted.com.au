@@ -93,8 +93,9 @@ export default async function LLMContextPage() {
             </div>
             <CardTitle>Data Source</CardTitle>
             <CardDescription>
-              All data is sourced from ASIC (Australian Securities and
-              Investments Commission) with T+2 delay.
+              Short position data is sourced from ASIC (Australian Securities
+              and Investments Commission), which publishes it four trading days
+              later (T+4).
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -118,8 +119,9 @@ export default async function LLMContextPage() {
           </h2>
           <div className="prose prose-zinc dark:prose-invert max-w-none">
             <p>
-              <strong>Shorted</strong> is a real-time ASX (Australian Securities
-              Exchange) short position tracking and analysis platform. We
+              <strong>Shorted</strong> is an ASX (Australian Securities Exchange)
+              short position tracking and analysis platform, built on the
+              reports ASIC publishes each trading day. We
               provide institutional-grade data visualization and analytics for
               retail investors, researchers, and financial professionals.
             </p>

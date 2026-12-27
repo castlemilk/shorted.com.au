@@ -24,7 +24,7 @@ import { volumeBarAt } from "./volume-bars";
 import { AXIS_NUM_TICKS, axisMargin } from "./axis-margin";
 import { useChartScales, valueAxisLabels } from "./use-chart-scales";
 import { normalizeToPercentChange } from "./indicators";
-import { LABEL_CHAR_PX, layoutLevels } from "./chart-levels";
+import { LABEL_CHAR_PX, MARKER_BASELINE, layoutLevels } from "./chart-levels";
 import {
   ANNOTATION_FILL,
   EVENT_FILL,
@@ -1401,7 +1401,7 @@ export function StockChartInner({
               />
               <text
                 x={m.labelX}
-                y={10}
+                y={m.labelY ?? MARKER_BASELINE}
                 textAnchor={m.labelAnchor}
                 fontSize={10}
                 fill={m.color}

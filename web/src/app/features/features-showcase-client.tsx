@@ -119,6 +119,15 @@ function correlationTone(v: number): string {
   return "bg-muted/40 text-muted-foreground border-border/60";
 }
 
+/** On every tile: its figures are typed in here, and the pages it links to have the real ones. */
+function ExampleMark({ children = "Example figures" }: { children?: string }) {
+  return (
+    <span className="mt-1 inline-block rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+      {children}
+    </span>
+  );
+}
+
 function treemapTone(shortPct: number): string {
   if (shortPct >= 9) return "bg-amber-500/20 border-amber-500/45 hover:border-amber-400";
   if (shortPct >= 6) return "bg-amber-500/12 border-amber-500/30 hover:border-amber-400/80";
@@ -339,7 +348,6 @@ export function FeaturesShowcaseClient() {
             </span>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/80 px-2.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
             {SHOWCASE_SNAPSHOT_LABEL}
           </span>
         </div>
@@ -374,10 +382,10 @@ export function FeaturesShowcaseClient() {
         <div
           className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/60"
           role="group"
-          aria-label="Paprika chart style presets"
+          aria-label="Chart style"
         >
           <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground mr-1">
-            Paprika Look:
+            Chart style:
           </span>
           {SHOWCASE_LOOKS.map((look) => {
             const active = look.id === activeLook.id;
@@ -416,7 +424,7 @@ export function FeaturesShowcaseClient() {
         </div>
       </div>
 
-      {/* True CSS Masonry Grid of 8 live interactive Paprika-style dashboard cards */}
+      {/* Masonry grid of eight interactive example tiles */}
       <div className="columns-1 md:columns-2 xl:columns-3 gap-5 [column-fill:_balance]">
         {/* CARD 1 (Tall Hero Chart): Dual-Axis Price + Short Interest + Overlay Math + Paprika Missing Hatch */}
         <article className="break-inside-avoid mb-5 rounded-xl border border-primary/30 bg-card p-5 shadow-sm transition-transform duration-200 hover:-translate-y-0.5">
@@ -428,13 +436,14 @@ export function FeaturesShowcaseClient() {
               <h3 className="text-base font-semibold text-foreground mt-0.5">
                 PLS · Price vs ASIC Short Interest
               </h3>
+              <ExampleMark />
             </div>
             <Link
               href="/shorts/PLS"
               prefetch={false}
               className="font-mono text-[11px] text-primary hover:underline whitespace-nowrap shrink-0"
             >
-              Live PLS →
+              PLS today →
             </Link>
           </div>
 
@@ -695,11 +704,12 @@ export function FeaturesShowcaseClient() {
           <div className="flex items-start justify-between gap-2 mb-3">
             <div>
               <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
-                Paprika Waterfall Pattern
+                Waterfall
               </p>
               <h3 className="text-base font-semibold text-foreground mt-0.5">
                 30-Day Sector Short Contribution
               </h3>
+              <ExampleMark />
             </div>
             <span className="font-mono text-xs tabular-nums text-primary whitespace-nowrap shrink-0">
               {wfActive.label}: {wfActive.deltaPp >= 0 ? "+" : ""}
@@ -808,6 +818,7 @@ export function FeaturesShowcaseClient() {
               <h3 className="text-base font-semibold text-foreground mt-0.5">
                 Short-Squeeze Candidates
               </h3>
+              <ExampleMark />
             </div>
             <Link
               href="/calculators/short-squeeze"
@@ -891,11 +902,12 @@ export function FeaturesShowcaseClient() {
           <div className="flex items-start justify-between gap-2 mb-3">
             <div>
               <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
-                Paprika Matrix Pattern
+                Correlation Matrix
               </p>
               <h3 className="text-base font-semibold text-foreground mt-0.5">
                 ASX Short-Interest Correlation
               </h3>
+              <ExampleMark />
             </div>
             <span className="font-mono text-xs tabular-nums text-primary whitespace-nowrap shrink-0">
               {DEMO_CORRELATION_TICKERS[activeCorr.r]} ×{" "}
@@ -955,13 +967,14 @@ export function FeaturesShowcaseClient() {
               <h3 className="text-base font-semibold text-foreground mt-0.5">
                 Smart-Money Divergence Feed
               </h3>
+              <ExampleMark>Example filings</ExampleMark>
             </div>
             <Link
               href="/pulse/divergence"
               prefetch={false}
               className="font-mono text-[11px] text-primary hover:underline whitespace-nowrap shrink-0"
             >
-              Live feed →
+              Latest filings →
             </Link>
           </div>
 
@@ -998,11 +1011,12 @@ export function FeaturesShowcaseClient() {
           <div className="flex items-start justify-between gap-2 mb-3">
             <div>
               <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
-                Industry Heat · Paprika Pie
+                Industry Heat
               </p>
               <h3 className="text-base font-semibold text-foreground mt-0.5">
                 ASX Sector Concentration
               </h3>
+              <ExampleMark />
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <div
@@ -1183,6 +1197,7 @@ export function FeaturesShowcaseClient() {
               <h3 className="text-base font-semibold text-foreground mt-0.5">
                 1-Click Cited Short Briefs
               </h3>
+              <ExampleMark>Example briefs</ExampleMark>
             </div>
             <Link
               href="/chat"
@@ -1247,6 +1262,7 @@ export function FeaturesShowcaseClient() {
               <h3 className="text-base font-semibold text-foreground mt-0.5">
                 Never Miss a Short-Interest Spike
               </h3>
+              <ExampleMark>Example alerts</ExampleMark>
             </div>
             <Link
               href="/alerts"
@@ -1308,7 +1324,7 @@ export function FeaturesShowcaseClient() {
             prefetch={false}
             className="inline-flex h-10 items-center gap-1.5 rounded-md bg-primary px-4 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
           >
-            Open Live Dashboards
+            Open Dashboards
             <ArrowRight className="h-3.5 w-3.5" aria-hidden />
           </Link>
           <Link

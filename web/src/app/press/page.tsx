@@ -1,7 +1,6 @@
 import { ASIC_COPYRIGHT_URL } from "~/@/lib/seo/asic-source";
 import { type Metadata } from "next";
 import Link from "next/link";
-import Image from "next/image";
 
 import { siteConfig } from "~/@/config/site";
 import { cn } from "~/@/lib/utils";
@@ -10,6 +9,7 @@ import { getShortStatistics } from "~/app/actions/getShortStatistics";
 import { BreadcrumbStructuredData } from "~/@/components/seo/breadcrumbs";
 import { EnhancedOrganizationSchema } from "~/@/components/seo/enhanced-structured-data";
 import { CopyButton } from "~/@/components/docs/copy-button";
+import { PressLogos } from "~/@/components/press/press-logos";
 import { PressEmbedBuilderLazy } from "./embed-builder-lazy";
 
 /**
@@ -45,30 +45,6 @@ export const metadata: Metadata = {
     locale: "en_AU",
   },
 };
-
-// One mark, three sizes. These are all the SAME canonical logo (the orange
-// roaring bear the site header renders) — a size ladder, not a family of
-// variants. logo-minimal.png is deliberately absent: it is a different design
-// (bear + flames + down arrow) and listing it here implied a coherent set that
-// does not exist. There is no vector: "logo 1.svg" is a 1MB SVG wrapping a
-// raster, so the page invites an email instead of shipping a fake one.
-const LOGOS: Array<{ label: string; file: string; note: string }> = [
-  {
-    label: "Primary logo",
-    file: "/icon-512.png",
-    note: "512 × 512 PNG — the full mark, best for print and large display",
-  },
-  {
-    label: "Medium",
-    file: "/icon-192.png",
-    note: "192 × 192 PNG — articles, cards, sidebars",
-  },
-  {
-    label: "Icon mark",
-    file: "/assets/logo-mark-48.png",
-    note: "48 × 48 PNG — favicons, avatars, inline credits",
-  },
-];
 
 function formatAudLong(n: number): string {
   if (n >= 1e9) return `$${(n / 1e9).toFixed(1)} billion`;
@@ -270,37 +246,7 @@ export default async function PressPage() {
           it, and leave clear space around it of at least half the mark&apos;s
           height.
         </p>
-        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          {LOGOS.map((logo) => (
-            <div
-              key={logo.file}
-              className="rounded-lg border border-border/60 p-4"
-            >
-              <div className="flex h-24 items-center justify-center rounded bg-muted/40">
-                <Image
-                  src={logo.file}
-                  alt={`Shorted.com.au ${logo.label.toLowerCase()}`}
-                  width={64}
-                  height={64}
-                  className="h-16 w-16 object-contain"
-                />
-              </div>
-              <p className="mt-3 text-sm font-medium text-foreground">
-                {logo.label}
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {logo.note}
-              </p>
-              <a
-                href={logo.file}
-                download
-                className="mt-2 inline-block text-xs underline underline-offset-4 hover:text-foreground"
-              >
-                Download PNG
-              </a>
-            </div>
-          ))}
-        </div>
+        <PressLogos />
         <p className="mt-3 text-xs text-muted-foreground">
           Need a vector or a specific size? Email{" "}
           <a

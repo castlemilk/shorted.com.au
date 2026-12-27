@@ -1,5 +1,9 @@
 import { loadNoticeFeed } from "~/app/actions/ownershipExplorer";
-import { compareFundSnapshots, loadFundPortfolio, resolveChangeSelection } from "~/app/actions/ownershipFunds";
+import {
+  compareFundSnapshots,
+  loadFundPortfolio,
+  resolveChangeSelection,
+} from "~/app/actions/ownershipFunds";
 import { NOTICE_FEED_PARAMS, changesPage } from "~/app/ownership/changes/changes-data";
 import { ChangesInspector } from "~/@/components/ownership/funds/changes-inspector";
 import { FundChangesTable } from "~/@/components/ownership/funds/fund-changes-table";
@@ -43,21 +47,34 @@ export default async function ChangesPage() {
             {
               id: "funds",
               label: CHANGES_TAB_LABELS.funds,
-              panel: (
-                <FundChangesTable
-                  funds={options}
-                  defaults={defaults}
-                  defaultDates={defaultDates}
-                  initial={comparison}
-                  loadPortfolio={loadFundPortfolio}
-                  compare={compareFundSnapshots}
-                />
-              ),
+              panel:
+                options.length === 0 ? (
+                  <p className="sh-dnote" role="status">
+                    The funds could not be read just now. Nothing here is missing from the register: this is
+                    our end.
+                  </p>
+                ) : (
+                  <FundChangesTable
+                    funds={options}
+                    defaults={defaults}
+                    defaultDates={defaultDates}
+                    initial={comparison}
+                    loadPortfolio={loadFundPortfolio}
+                    compare={compareFundSnapshots}
+                  />
+                ),
             },
             {
               id: "notices",
               label: CHANGES_TAB_LABELS.notices,
-              panel: <NoticeFeedExplorer initial={feed} loadPage={loadNoticeFeed} holders={holders} basePath={PATH} />,
+              panel: (
+                <NoticeFeedExplorer
+                  initial={feed}
+                  loadPage={loadNoticeFeed}
+                  holders={holders}
+                  basePath={PATH}
+                />
+              ),
             },
           ]}
         />

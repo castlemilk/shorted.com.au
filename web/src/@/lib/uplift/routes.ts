@@ -25,8 +25,11 @@ export interface UpliftRoute {
 export const UPLIFT_SEGMENT = "uplift";
 export const UPLIFT_PREFIX = `/${UPLIFT_SEGMENT}`;
 
-/** One part of an address in place of `[param]`. Never the share picture beside the page. */
-const PARAM = "(?!opengraph-image|twitter-image)[^/.]+";
+/**
+ * One part of an address in place of `[param]`. Never the share picture beside the page, nor
+ * `/housing/drops`, whose own page sends it on to `/price-drops`.
+ */
+const PARAM = "(?!opengraph-image|twitter-image|drops$)[^/.]+";
 
 /** A page whose addresses are its route with every `[param]` filled in. */
 const page = (route: string): UpliftRoute => ({

@@ -27,6 +27,8 @@
   --coral-ink: #b8321a;
   --coral-soft: #ffe1da;
   --on-coral: #0e0e10;
+  /* Under the pointer. Lighter, not darker: the words on it are black in both themes. */
+  --coral-hover: #ff6a4f;
   --rise: #0e7490;
   --rise-ink: #0a5e75;
   --warn: #8a5a00;
@@ -384,7 +386,7 @@
   font-weight: 600;
 }
 .sh-btn--primary:hover {
-  background: var(--coral-ink);
+  background: var(--coral-hover);
 }
 .sh-btn--secondary {
   background: var(--surface-raised);
@@ -901,7 +903,7 @@ a.sh-ticker:hover {
   transition: background-color 0.15s;
 }
 .sh-header-cta:hover {
-  background: var(--coral-ink);
+  background: var(--coral-hover);
 }
 .sh-header-cta:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -1733,6 +1735,11 @@ html:not(.dark) .sh-footer--pic .sh-footer-col a:focus-visible {
   );
   animation: none;
 }
+/* The waiting boxes of kept parts are a trace of grey, which the warm page swallows: a chart that
+   was on its way looked like a chart that never came. */
+.sh-root .animate-pulse[class*="bg-muted/"] {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}
 @keyframes sh-pending {
   0% {
     background-position: 100% 0;
@@ -2321,6 +2328,13 @@ a.sh-tile:hover {
   .sh-figs--cols[data-cols="6"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* Three long figures do not fit side by side: two, and the last on its own line. */
+  .sh-figs--cols[data-cols="3"][data-long] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sh-figs--cols[data-cols="3"][data-long] > .sh-fig:last-child {
+    grid-column: 1 / -1;
+  }
 }
 .sh-figs--dense .sh-fig {
   padding: 14px 14px 16px;
@@ -2585,7 +2599,7 @@ a.sh-fig--link:hover {
   color: var(--on-coral);
 }
 .sh-root :is(a, button).bg-primary:hover {
-  background-color: var(--coral-ink);
+  background-color: var(--coral-hover);
 }
 /* "Sign in to unlock", which was yellow, with its lock and its bullets. */
 .sh-root :is(a, button).bg-yellow-400.text-yellow-950 {
@@ -2593,7 +2607,7 @@ a.sh-fig--link:hover {
   color: var(--on-coral);
 }
 .sh-root :is(a, button).bg-yellow-400.text-yellow-950:hover {
-  background-color: var(--coral-ink);
+  background-color: var(--coral-hover);
 }
 .sh-root .bg-yellow-100.text-yellow-700 {
   background-color: var(--coral-soft);
@@ -2717,7 +2731,7 @@ a.sh-fig--link:hover {
   /* The name keeps room for its words; the table already scrolls when that is too wide.
      A code alone needs none of it. */
   .sh-table-wrap > .sh-table tbody th[scope="row"]:not(:has(.sh-stockcell-text > b:only-child)) {
-    min-width: 136px;
+    min-width: 116px;
   }
   .sh-phone-off {
     display: none;
@@ -3113,5 +3127,45 @@ a.sh-fig--link:hover {
 @media (max-width: 640px) {
   body:has(.sh-root) button.fixed.bottom-6.right-6.rounded-full {
     display: none;
+  }
+}
+
+/* From the press on a link until its page is there (route-progress.tsx). Not for the first
+   fifth of a second, so that a quick page does not flash. */
+.sh-going {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 70;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--coral) 22%, transparent);
+  animation: sh-going-in 160ms ease-out 200ms backwards;
+}
+.sh-going::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--coral);
+  transform-origin: left;
+  animation: sh-going 12s cubic-bezier(0.08, 0.7, 0.2, 1) 200ms both;
+}
+@keyframes sh-going-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sh-going {
+  from {
+    transform: scaleX(0.04);
+  }
+  to {
+    transform: scaleX(0.94);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-going::after {
+    animation: none;
+    transform: scaleX(0.6);
   }
 }

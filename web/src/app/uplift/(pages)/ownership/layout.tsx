@@ -5,6 +5,7 @@ import "~/@/components/gamma/DataTable.css";
 import "~/styles/uplift/ideas.css";
 import "~/styles/uplift/people.css";
 import { OwnershipNav } from "~/@/components/ownership/workspace/ownership-nav";
+import { Slot } from "~/@/components/uplift/slot";
 
 /**
  * The ownership workspace's bar above its redrawn pages, as app/ownership/layout.tsx, which also
@@ -14,7 +15,7 @@ export default function OwnershipLayout({ children }: { children: ReactNode }) {
   return (
     <div className="sh-space sh-own">
       <OwnershipNav />
-      {children}
+      <Slot>{children}</Slot>
     </div>
   );
 }

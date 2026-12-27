@@ -161,7 +161,7 @@ export default async function CapitalDetailPage({ params }: PageProps) {
                   </h2>
                   <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                     Quarterly median transfer price across {capital.name}. The
-                    collector requests the full ABS history from 2002-Q1.
+                    ABS publishes this series from the March quarter of 2002.
                   </p>
                 </div>
                 <div className="rounded-xl border border-border/60 bg-card/40 p-3 sm:p-5">

@@ -10,6 +10,7 @@ import {
   type HomePeriod,
   type HomeRow,
 } from "~/@/lib/uplift/home-shorts";
+import { useKept } from "../page/use-kept";
 import { cx, fixed, signed } from "../format";
 import { Button, Delta, NotComparable, TextLink } from "../primitives";
 import { RangePicker } from "../range-picker";
@@ -32,10 +33,10 @@ export function ShortList({
   initialRows: HomeRow[];
   initialPeriod?: HomePeriod;
 }) {
-  const [rows, setRows] = useState(initialRows);
+  const [rows, setRows] = useKept("list rows", initialRows);
   /** The period the rows on screen are for; `wanted` runs ahead of it while one loads. */
-  const [period, setPeriod] = useState<HomePeriod>(initialPeriod);
-  const [wanted, setWanted] = useState<HomePeriod>(initialPeriod);
+  const [period, setPeriod] = useKept<HomePeriod>("list period", initialPeriod);
+  const [wanted, setWanted] = useState<HomePeriod>(period);
   const [state, setState] = useState<"ready" | "more" | "period" | "failed">("ready");
   const request = useRef(0);
   const box = useRef<HTMLDivElement>(null);
@@ -65,10 +66,11 @@ export function ShortList({
       setState("failed");
     }
   };
-  // The saved copy of the ranking has no history. Read the rows again, for their trends.
-  const bare = initialRows.length > 0 && initialRows.every(({ series }) => series.values.length < 2);
+  // The saved copy of the ranking has no history, and a failed read has no rows at all. Read them
+  // again from the browser, which may do better a moment later.
+  const bare = rows.every(({ series }) => series.values.length < 2);
   useEffect(() => {
-    if (bare) void load(initialPeriod, 0);
+    if (bare) void load(period, 0);
     // Once, for the rows the page came with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -102,7 +104,9 @@ export function ShortList({
         ? `${rows.length} of ${HOME_RANKED}, loading ${STEP} more`
         : ended
           ? `All ${HOME_RANKED} shown`
-          : `${rows.length} of ${HOME_RANKED}`;
+          : rows.length === 0
+            ? "Loading the ranking"
+            : `${rows.length} of ${HOME_RANKED}`;
 
   return (
     <section className="sh-card sh-slist" aria-labelledby="most-shorted">
@@ -163,9 +167,14 @@ export function ShortList({
           {rows.map((row) => (
             <Row key={row.code} row={row} period={short} />
           ))}
-          {state === "more" &&
+          {(state === "more" || (rows.length === 0 && state !== "failed")) &&
             Array.from({ length: PENDING_ROWS }, (_, i) => <PendingRow key={i} />)}
         </ol>
+        {rows.length === 0 && state === "failed" && (
+          <p className="sh-slist-end" role="alert">
+            <span>The ranking did not load. It is refreshed every day.</span>
+          </p>
+        )}
         {ended && (
           <p className="sh-slist-end">
             <span>That is the top {HOME_RANKED}.</span>
@@ -182,7 +191,7 @@ export function ShortList({
             Try again
           </Button>
         ) : (
-          !ended && (
+          !ended && rows.length > 0 && (
             <Button className="sh-slist-more" onClick={more} disabled={state !== "ready"}>
               Load {STEP} more
             </Button>

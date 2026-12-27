@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import type { PaidPlanKey } from "~/app/subscribe/success/success-plan";
+import { SIGN_IN_FOR_PLAN, type PaidPlanKey } from "~/app/subscribe/success/success-plan";
 import { PLANS } from "~/@/config/pricing";
 import { ButtonLink, Icon, IconTile, TextLink } from "../primitives";
 
 /** What to open first, by plan. The first is the main one. */
-const NEXT: Record<PaidPlanKey | "none", readonly { href: string; label: string }[]> = {
+const NEXT: Record<PaidPlanKey | "none" | "guest", readonly { href: string; label: string }[]> = {
   premium: [
     { href: "/alerts", label: "Set up an alert" },
     { href: "/chat", label: "Open AI chat" },
@@ -12,12 +12,14 @@ const NEXT: Record<PaidPlanKey | "none", readonly { href: string; label: string 
   ],
   apiAccess: [{ href: "/docs/api#authentication", label: "Create your API token" }],
   none: [{ href: "/pricing", label: "See your plan" }],
+  guest: [{ href: SIGN_IN_FOR_PLAN, label: "Sign in" }],
 };
 
 /** The plan that was bought, what it adds and where to start. */
 export function Bought({
   title,
   description,
+  signedIn = true,
   plan,
   confirmed,
   features,
@@ -27,6 +29,7 @@ export function Bought({
 }: {
   title: string;
   description: string;
+  signedIn?: boolean;
   plan: PaidPlanKey | null;
   confirmed: boolean;
   features: readonly string[];
@@ -37,7 +40,7 @@ export function Bought({
 }) {
   const actions = [
     ...(returnHref ? [{ href: returnHref, label: "Continue where you left off" }] : []),
-    ...NEXT[plan ?? "none"],
+    ...NEXT[signedIn ? (plan ?? "none") : "guest"],
     { href: "/", label: "Return to home" },
   ];
   return (

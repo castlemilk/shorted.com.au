@@ -21,6 +21,7 @@ import {
   planPricePerMonth,
 } from "~/@/config/pricing";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { AccountOffer, PremiumOffer } from "~/@/components/uplift/offers";
 import { FeaturesShowcaseClient } from "./features-showcase-client";
 
 export const revalidate = 86400;
@@ -149,26 +150,41 @@ export default function FeaturesPage() {
               divergences, backtest squeeze rules, and get alerted before the market opens.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Link
-                href="/signup"
-                prefetch={false}
-                className="inline-flex h-11 items-center gap-2 rounded-md bg-primary px-5 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+              <AccountOffer
+                instead={
+                  <Link
+                    href="/dashboards"
+                    prefetch={false}
+                    className="inline-flex h-11 items-center gap-2 rounded-md bg-primary px-5 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+                  >
+                    Open your dashboards
+                    <ArrowRight className="h-4 w-4" aria-hidden />
+                  </Link>
+                }
               >
-                Start Free Account
-                <ArrowRight className="h-4 w-4" aria-hidden />
-              </Link>
-              <Link
-                href="/pricing"
-                prefetch={false}
-                className="inline-flex h-11 items-center gap-2 rounded-md border border-border bg-card px-5 font-mono text-xs font-semibold text-foreground hover:bg-muted transition-colors"
-              >
-                Premium · {annualPerMo} (Save {savingsPct}%)
-              </Link>
+                <Link
+                  href="/signup"
+                  prefetch={false}
+                  className="inline-flex h-11 items-center gap-2 rounded-md bg-primary px-5 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+                >
+                  Start Free Account
+                  <ArrowRight className="h-4 w-4" aria-hidden />
+                </Link>
+              </AccountOffer>
+              <PremiumOffer>
+                <Link
+                  href="/pricing"
+                  prefetch={false}
+                  className="inline-flex h-11 items-center gap-2 rounded-md border border-border bg-card px-5 font-mono text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+                >
+                  Premium · {annualPerMo} (Save {savingsPct}%)
+                </Link>
+              </PremiumOffer>
               <a
                 href="#dashboard-showcase"
                 className="inline-flex h-11 items-center px-3 font-mono text-xs text-muted-foreground hover:text-foreground transition-colors"
               >
-                Explore live demo ↓
+                Explore the demo ↓
               </a>
             </div>
           </div>
@@ -223,9 +239,9 @@ export default function FeaturesPage() {
                 One canvas for charts, waterfalls, matrices, filings, and AI briefs.
               </h2>
               <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                Click any overlay math transform below to recompute indicators live in your
-                browser. Every tile runs on a cached ASX demo snapshot for instant rendering
-                and opens directly into live ASIC data.
+                Click any overlay math transform below to recompute the indicators in your
+                browser. The figures in these tiles are examples, not reported positions. Open
+                a stock or a page from its tile to see the latest ASIC data.
               </p>
             </div>
             <Link
@@ -335,13 +351,15 @@ export default function FeaturesPage() {
                   </li>
                 </ul>
               </div>
-              <Link
-                href="/signup"
-                prefetch={false}
-                className="inline-flex h-10 items-center justify-center rounded-md border border-border bg-background px-4 font-mono text-xs font-semibold text-foreground hover:bg-muted transition-colors"
-              >
-                Create Free Account
-              </Link>
+              <AccountOffer>
+                <Link
+                  href="/signup"
+                  prefetch={false}
+                  className="inline-flex h-10 items-center justify-center rounded-md border border-border bg-background px-4 font-mono text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+                >
+                  Create Free Account
+                </Link>
+              </AccountOffer>
             </div>
 
             <div className="rounded-xl border-2 border-primary bg-card p-6 flex flex-col justify-between gap-6 shadow-md">
@@ -375,14 +393,22 @@ export default function FeaturesPage() {
                   </li>
                 </ul>
               </div>
-              <Link
-                href="/pricing"
-                prefetch={false}
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md bg-primary px-4 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+              <PremiumOffer
+                instead={
+                  <p className="text-center text-sm font-semibold text-foreground">
+                    This is included in your plan
+                  </p>
+                }
               >
-                Upgrade to {PLANS.premium.name}
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-              </Link>
+                <Link
+                  href="/pricing"
+                  prefetch={false}
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md bg-primary px-4 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+                >
+                  Upgrade to {PLANS.premium.name}
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                </Link>
+              </PremiumOffer>
             </div>
 
             <div className="rounded-xl border border-border bg-card p-6 flex flex-col justify-between gap-6">
