@@ -350,7 +350,7 @@ export const CACHE_KEYS = {
     `${TOOLTIP_CACHE_PREFIX}${productCode}`,
   // Top page cache keys (SSR + client-side period changes)
   topPageData: (period: string, limit: number) =>
-    `${TOP_PAGE_CACHE_PREFIX}${period}:${limit}`,
+    `${TOP_PAGE_CACHE_PREFIX}v2:${period}:${limit}`,
 } as const;
 
 /**

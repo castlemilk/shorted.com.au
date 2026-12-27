@@ -25,6 +25,9 @@ import {
   getAllIndustrySlugs,
 } from "../../actions/industry/getIndustryData";
 import { cn } from "~/@/lib/utils";
+import { formatChange } from "~/@/lib/shorts-calculations";
+import { bailOnEmptyRender } from "~/app/actions/config";
+import { withThreeMonthChange } from "../three-month-change";
 import { pageTitle, eyebrow } from "~/@/lib/typography";
 import {
   ItemListStructuredData,
@@ -144,12 +147,14 @@ export const revalidate = 21600;
 
 export default async function IndustryPage({ params }: PageProps) {
   const { slug } = await params;
-  const [{ industry, stocks }, allIndustries] = await Promise.all([
+  const [{ industry, stocks: tracked, reason }, allIndustries] = await Promise.all([
     getIndustryStocks(slug),
     getIndustryData(),
   ]);
 
   if (!industry) {
+    // A failed read is not kept for the whole window.
+    if (reason === "unavailable") await bailOnEmptyRender();
     // During build or when API is unavailable, render minimal page for ISR
     return (
       <DashboardLayout>
@@ -170,7 +175,7 @@ export default async function IndustryPage({ params }: PageProps) {
                   Industry Short Positions
                 </h1>
                 <p className="text-muted-foreground mt-1">
-                  Loading industry data...
+                  There are no figures to show for this industry right now.
                 </p>
               </div>
             </div>
@@ -180,6 +185,7 @@ export default async function IndustryPage({ params }: PageProps) {
     );
   }
 
+  const stocks = await withThreeMonthChange(tracked);
   // Find related industries (sorted by avg short %, exclude current)
   const relatedIndustries = allIndustries
     .filter((i) => i.slug !== slug)
@@ -199,14 +205,17 @@ export default async function IndustryPage({ params }: PageProps) {
 
   // Calculate stats
   const highlyShorted = stocks.filter((s) => s.shortPercent > 10).length;
-  const increasing = stocks.filter((s) => (s.change ?? 0) > 0).length;
+  const compared = stocks.filter((s) => s.change !== undefined);
+  // As for a failed read: changes that did not load are asked for again in a minute.
+  if (compared.length === 0) await bailOnEmptyRender();
+  const increasing = compared.filter((s) => s.change! > 0).length;
   // Server-rendered narrative summary. Pure function over data already
   // fetched above; returns null when there is nothing truthful to say.
   const narrative = buildIndustryNarrative({ industry, stocks });
   const industryStory = buildIndustryIntelligenceStory({
     industry,
     stocks,
-    asAt: new Date().toISOString().slice(0, 10),
+    asAt: null,
   });
 
   return (
@@ -318,7 +327,7 @@ export default async function IndustryPage({ params }: PageProps) {
           />
           <StatCard
             label="Short Interest Rising"
-            value={increasing.toString()}
+            value={compared.length > 0 ? increasing.toString() : "n/a"}
             icon={<TrendingUp className="h-4 w-4" />}
             color="orange"
             subtext="vs 3 months ago"
@@ -369,7 +378,7 @@ export default async function IndustryPage({ params }: PageProps) {
             {/* Rows */}
             <div className="divide-y divide-border/40">
               {stocks.slice(0, 50).map((stock, index) => {
-                const change = stock.change ?? 0;
+                const { change } = stock;
                 // The ASIC feed carries securities the stock page cannot serve
                 // (five-character deferred-settlement and hybrid codes such as
                 // SGLLV: GetStock rejects anything outside 3-4 alphanumerics).
@@ -416,18 +425,16 @@ export default async function IndustryPage({ params }: PageProps) {
                       <span
                         className={cn(
                           "inline-flex items-center gap-1 text-sm font-medium tabular-nums",
-                          change > 0 && "text-red-500",
-                          change < 0 && "text-green-500",
-                          change === 0 && "text-foreground/70"
+                          !change && "text-foreground/70",
+                          change && (change > 0 ? "text-red-500" : "text-green-500"),
                         )}
                       >
-                        {change > 0 ? (
+                        {!change ? null : change > 0 ? (
                           <TrendingUp className="h-3 w-3" />
-                        ) : change < 0 ? (
+                        ) : (
                           <TrendingDown className="h-3 w-3" />
-                        ) : null}
-                        {change >= 0 ? "+" : ""}
-                        {change.toFixed(2)}%
+                        )}
+                        {change === undefined ? "n/a" : formatChange(change)}
                       </span>
                     </div>
 

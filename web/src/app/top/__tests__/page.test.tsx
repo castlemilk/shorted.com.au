@@ -11,6 +11,10 @@ jest.mock("~/app/actions/top/getTopPageData", () => ({
   getTopPageData: (...args: unknown[]) => getTopPageData(...args),
   getTopRowsForPeriod: jest.fn(),
 }));
+const getTopShortsSummary = jest.fn();
+jest.mock("~/app/actions/getTopShorts", () => ({
+  getTopShortsSummary: (...args: unknown[]) => getTopShortsSummary(...args),
+}));
 jest.mock("~/@/components/reports/latest-weekly-report-link", () => ({
   LatestWeeklyReportLink: () => null,
 }));
@@ -113,6 +117,12 @@ describe("/top page", () => {
   beforeEach(() => {
     data = cachedTopPageData();
     getTopPageData.mockResolvedValue(data);
+    getTopShortsSummary.mockResolvedValue({
+      timeSeries: data.timeSeries.map(({ productCode }, index) => ({
+        productCode,
+        industry: index % 2 ? "Energy" : "Materials",
+      })),
+    });
   });
 
   // Measured 2026-10-21: the island was handed the cached series, 394 KB of
@@ -189,5 +199,12 @@ describe("/top page", () => {
     }).format(change);
     expect(rows[0]!.textContent).toContain(`${first.latestShortPosition.toFixed(2)}%`);
     expect(rows[0]!.textContent).toContain(`${formatted}%`);
+  });
+
+  // A typed-in list of codes put 61 of the hundred under "Other".
+  it("hands the island each stock's own industry, and manages without when they do not load", async () => {
+    expect(islandProps(await topPageData()).industryByCode).toMatchObject({ C00: "Materials", C01: "Energy" });
+    getTopShortsSummary.mockRejectedValueOnce(new Error("down"));
+    expect(islandProps(await topPageData()).industryByCode).toEqual({});
   });
 });

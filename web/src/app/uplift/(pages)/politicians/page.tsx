@@ -329,7 +329,7 @@ export default async function PoliticiansPage() {
         <Section
           id="by-state"
           title="Members declaring company interests, by state"
-          sub="Where the members whose registers we have read sit, among those declaring a company interest — a count of people, and a function of how many seats a state has as much as anything else. Senators are not in this count: their registers have not been read into this site."
+          sub="Where the members whose registers we have read sit, among those declaring a company interest — a count of people, and a function of how many seats a state has as much as anything else. Senators are not in this count."
         >
           <div className="sh-table-wrap sh-people-bars">
             <table className="sh-table sh-table--compact">

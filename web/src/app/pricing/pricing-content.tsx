@@ -211,7 +211,7 @@ export function PricingContent() {
               </Button>
             ) : (
               <Button variant="outline" className="w-full" disabled>
-                Current Plan
+                {isPremium ? "Included in your plan" : "Current Plan"}
               </Button>
             )}
           </CardContent>
