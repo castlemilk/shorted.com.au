@@ -188,6 +188,18 @@ describe("quote cancellation and retry policy", () => {
     jest.useRealTimers();
   });
 
+  it("prices more stocks than one request may ask for", async () => {
+    const codes = Array.from({ length: 73 }, (_, i) => `Q${String(i).padStart(2, "0")}`);
+    (global.fetch as jest.Mock).mockImplementation((_url: string, init: { body: string }) => {
+      const { stockCodes } = JSON.parse(init.body) as { stockCodes: string[] };
+      if (stockCodes.length > 50) return Promise.resolve({ ok: false, status: 400, headers: new Headers() });
+      const prices = Object.fromEntries(stockCodes.map((code) => [code, { stockCode: code, close: 2 }]));
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ prices }) });
+    });
+    const quotes = await getMultipleStockQuotes(codes);
+    expect([...quotes.keys()].sort()).toEqual([...codes].sort());
+  });
+
   it("avoids fetching an empty symbol set", async () => {
     expect(await getMultipleStockQuotes([])).toEqual(new Map());
     expect(global.fetch).not.toHaveBeenCalled();

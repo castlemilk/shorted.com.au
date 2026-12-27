@@ -5,6 +5,7 @@ import { createSeriesCache, type SeriesCacheStats } from "@paprika/chart-kit/cac
 import { isAbortError, retryWithBackoff, shouldRetryConnectError } from "~/@/lib/retry";
 
 export const QUOTE_REFRESH_INTERVAL_MS = 30 * 60 * 1000;
+const QUOTES_PER_REQUEST = 50;
 
 const symbolQuoteCache = createSeriesCache<StockQuote>({
   ttlMs: 60_000,
@@ -128,6 +129,15 @@ export async function getMultipleStockQuotes(
   if (stockCodes.length === 0) return new Map();
 
   const normalized = stockCodes.map((code) => code.toUpperCase());
+  // The route answers at most this many at once, and refuses a longer list whole.
+  if (normalized.length > QUOTES_PER_REQUEST) {
+    const batches = Array.from(
+      { length: Math.ceil(normalized.length / QUOTES_PER_REQUEST) },
+      (_, i) => normalized.slice(i * QUOTES_PER_REQUEST, (i + 1) * QUOTES_PER_REQUEST),
+    );
+    const answers = await Promise.all(batches.map((codes) => getMultipleStockQuotes(codes, signal)));
+    return new Map(answers.flatMap((quotes) => [...quotes]));
+  }
   const cachedAll = new Map<string, StockQuote>();
   let allCached = true;
   for (const code of normalized) {

@@ -259,6 +259,8 @@ function LiveMovementHeatmap({ initial, basePath, loadActivity, variant, sort: d
   }, [params]);
   const [kind, setKind] = useState(() => (workspace ? selectedKind : ""));
   const kindRef = useRef(kind);
+  /** The kind that the page on screen counts. */
+  const shownKind = useRef("");
   // The window the loader is asked for. A selection (`sel`) or any other link write leaves it
   // unchanged, so only a window move asks again.
   const windowKey = windowParamsKey(params);
@@ -269,9 +271,18 @@ function LiveMovementHeatmap({ initial, basePath, loadActivity, variant, sort: d
   const ask = (nextKind: string) => {
     if (loadActivity === undefined) return;
     const id = ++sequence.current;
-    void loadActivity(nextKind === "" ? {} : { kind: nextKind }).then((answer) => {
-      if (id === sequence.current && answer.ok) setPage(answer);
-    });
+    const settle = (answer: Awaited<ReturnType<typeof loadActivity>> | null) => {
+      if (id !== sequence.current) return;
+      if (answer?.ok) {
+        setPage(answer);
+        shownKind.current = nextKind;
+        return;
+      }
+      // The grid still counts the kind before, so the control says that one again.
+      setKind(shownKind.current);
+      kindRef.current = shownKind.current;
+    };
+    loadActivity(nextKind === "" ? {} : { kind: nextKind }).then(settle, () => settle(null));
   };
   useEffect(() => {
     if (askedWindow.current === windowKey) return;
