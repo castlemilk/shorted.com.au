@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import { useSession } from "next-auth/react";
+import { billingProblem, checkoutProblem } from "~/@/lib/billing-problem";
 import { cn } from "~/@/lib/utils";
 import type { SubscriptionInfo } from "~/app/actions/subscription";
 import { PLANS, planPrice } from "~/@/config/pricing";
@@ -48,17 +49,15 @@ export function SubscriptionGate({
         body: JSON.stringify({ tier: checkoutTier }),
       });
 
-      const data = (await response.json()) as { url?: string; error?: string };
-
-      if (!response.ok) {
-        throw new Error(data.error ?? "Failed to create checkout session");
-      }
-
-      if (data.url) {
+      const data = (await response.json()) as { url?: string; error?: string; message?: string };
+      if (response.ok && data.url) {
         window.location.href = data.url;
+        return;
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(checkoutProblem(response.status, data));
+      setLoading(false);
+    } catch {
+      setError(checkoutProblem(0, {}));
       setLoading(false);
     }
   };
@@ -74,15 +73,14 @@ export function SubscriptionGate({
 
       const data = (await response.json()) as { url?: string; error?: string };
 
-      if (!response.ok) {
-        throw new Error(data.error ?? "Failed to create portal session");
-      }
-
-      if (data.url) {
+      if (response.ok && data.url) {
         window.location.href = data.url;
+        return;
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(billingProblem(data.error ?? "", "billing"));
+      setLoading(false);
+    } catch {
+      setError(billingProblem("", "billing"));
       setLoading(false);
     }
   };

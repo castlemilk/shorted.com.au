@@ -4,19 +4,6 @@
  * those stay in the server's log.
  */
 
-const HELP = "Try again in a moment. If it keeps happening, email support@shorted.com.au.";
-
-/** Why a checkout or the billing page did not open. */
-export function billingProblem(error: string, asked: "checkout" | "billing"): string {
-  if (/signed in/i.test(error)) return "You are signed out. Sign in, then try again.";
-  if (/rate limit exceeded/i.test(error)) return "That was a few tries in a row. Wait a minute, then try again.";
-  if (asked === "checkout") return `The checkout did not open, and nothing was charged. ${HELP}`;
-  if (/no subscription found/i.test(error)) {
-    return "We found no subscription on this account. If you pay under another email address, sign in with that one.";
-  }
-  return `Your billing page did not open. Your plan has not changed. ${HELP}`;
-}
-
 const CONSENT: Record<string, string> = {
   invalid_client:
     "We don’t recognise the application that sent you here. Remove Shorted from it, add it again, then connect.",
