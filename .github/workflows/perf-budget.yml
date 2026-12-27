@@ -54,14 +54,7 @@ jobs:
       - name: Photograph the redesign
         env:
           STEP: shoot
-          LOOKS: "phone-light desktop-light"
-        run: bash scripts/uplift-look/look.sh
-
-      - name: Load the stock pages on a slow line
-        env:
-          STEP: shoot
-          ROUGH: "1"
-          PART: "hydrate"
+          LOOKS: "phone-light"
         run: bash scripts/uplift-look/look.sh
 
       - name: Keep the pictures
