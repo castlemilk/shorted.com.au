@@ -138,8 +138,9 @@ const openMenu =
     await expect(panel).not.toBeVisible();
     await userEvent.click(trigger);
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    // It fades in, and a first frame at no opacity counts as not visible.
-    await waitFor(() => expect(panel).toBeVisible());
+    // It fades in from no opacity, which counts as not visible, and a busy machine can hold
+    // back the frames that a fade needs for longer than the second that waitFor allows.
+    await waitFor(() => expect(panel).toBeVisible(), { timeout: 8000 });
     await settled(canvasElement.ownerDocument);
   };
 export const MenuViewsDark: Story = {

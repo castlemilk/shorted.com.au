@@ -1,3 +1,4 @@
+import { GROSS_SHORT_FEED_LIVE } from "@/lib/gross-short-feed";
 import type { AlertCadence, AlertCondition, AlertScope } from "./alert-model";
 
 /** What the alert builder starts from. Pure, and shared by the current builder and the uplift's. */
@@ -29,13 +30,15 @@ export function parseInitialCondition(
   raw: string | undefined,
   scope: AlertScope,
 ): AlertCondition {
+  // An older link to the alert that cannot fire yet leads to the nearest one that can.
+  if (raw === "gross-short-spike" && !GROSS_SHORT_FEED_LIVE) return "short-interest-rises";
   if (raw && (VALID_ALERT_CONDITIONS as readonly string[]).includes(raw)) {
     return raw as AlertCondition;
   }
   return scope === "industry" ? "new-top-ten-entry" : "short-interest-above";
 }
 
-export const QUICK_ALERT_PRESETS: ReadonlyArray<{
+interface QuickAlertPreset {
   id: string;
   label: string;
   detail: string;
@@ -43,7 +46,9 @@ export const QUICK_ALERT_PRESETS: ReadonlyArray<{
   condition: AlertCondition;
   threshold: string;
   cadence: AlertCadence;
-}> = [
+}
+
+const PRESETS: readonly QuickAlertPreset[] = [
   {
     id: "squeeze-surge",
     label: "Squeeze surge (+1.5 pts)",
@@ -117,6 +122,10 @@ export const QUICK_ALERT_PRESETS: ReadonlyArray<{
     cadence: "Daily",
   },
 ];
+
+export const QUICK_ALERT_PRESETS = PRESETS.filter(
+  ({ condition }) => condition !== "gross-short-spike" || GROSS_SHORT_FEED_LIVE,
+);
 
 export function parseInitialCadence(raw: string | undefined): AlertCadence {
   if (raw && raw.toLowerCase() === "weekly") return "Weekly";

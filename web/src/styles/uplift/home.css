@@ -38,7 +38,7 @@
 
 .is-stale {
   opacity: 0.55;
-  transition: opacity 0.2s var(--ease-out);
+  transition: opacity var(--dur-base) var(--ease-out);
 }
 .sh-map-tools {
   display: flex;
@@ -120,7 +120,6 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  transition: border-color 0.2s var(--ease-out);
 }
 .sh-tile-card:hover {
   border-color: var(--line-strong);
