@@ -1,0 +1,66 @@
+name: Shorted release Go installer
+
+on:
+  pull_request:
+    paths:
+      - scripts/ci/install-release-go.sh
+      - .github/workflows/verify-release-go.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shorted-release-go-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, cuttlefish, linux]
+    timeout-minutes: 8
+    env:
+      GO_VERSION: "1.27.4"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Install the release toolchain with a broken prior GOROOT
+        shell: bash
+        run: |
+          export GOROOT="${RUNNER_TEMP}/nonexistent-release-go"
+          test ! -e "$GOROOT"
+          export GOCACHE="$(mktemp -d "${RUNNER_TEMP}/release-go-preflight.XXXXXX")"
+          bash scripts/ci/install-release-go.sh
+
+      - name: Compile and execute on the native runner
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          GOTOOLCHAIN: local
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          case "$GOROOT" in "${RUNNER_TEMP}"/release-go.*/go) ;; *) exit 1 ;; esac
+          test "$(command -v go)" = "$GOROOT/bin/go"
+          printf 'Native runner: %s; tested SHA: %s\n' "$(uname -m)" "$EXPECTED_HEAD"
+          work="$(mktemp -d "${RUNNER_TEMP}/release-go-smoke.XXXXXX")"
+          export GOCACHE="$work/cache"
+          cat > "$work/main.go" <<'EOF'
+          package main
+
+          import (
+              "crypto/aes"
+              "html"
+              "net/rpc"
+          )
+
+          func main() {
+              if _, err := aes.NewCipher(make([]byte, 16)); err != nil ||
+                  html.EscapeString("<") != "&lt;" || rpc.NewServer() == nil {
+                  panic("standard library verification failed")
+              }
+          }
+          EOF
+          go run "$work/main.go"

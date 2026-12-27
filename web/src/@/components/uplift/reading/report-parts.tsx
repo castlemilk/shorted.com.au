@@ -11,7 +11,8 @@ import type {
 } from "~/app/actions/reports/getReportData";
 import { cx, fixed } from "../format";
 import { StockCell } from "../page/stock-cell";
-import { Delta, FigureStrip, SectorIcon, TextLink, type Figure } from "../primitives";
+import { FigureStrip, type Figure } from "../figure-strip";
+import { Delta, SectorIcon, TextLink } from "../primitives";
 import { Sparkline } from "../sparkline";
 import { StockLogo } from "../stock-logo";
 import { TrendChart } from "./trend-chart";

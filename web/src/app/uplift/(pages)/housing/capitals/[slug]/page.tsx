@@ -7,7 +7,8 @@ import { JsonLd } from "~/@/components/seo/json-ld";
 import { PageHead } from "~/@/components/uplift/page/page-head";
 import { GivenLines } from "~/@/components/uplift/places/lazy";
 import { Change, LinkGroups, Notice, PageNote } from "~/@/components/uplift/places/parts";
-import { ChartCard, FigureStrip, Section, type Figure } from "~/@/components/uplift/primitives";
+import { FigureStrip, type Figure } from "~/@/components/uplift/figure-strip";
+import { ChartCard, Section } from "~/@/components/uplift/primitives";
 import { CAPITALS } from "~/@/lib/housing/capitals";
 import { withShareImage } from "~/@/lib/uplift/share-image";
 

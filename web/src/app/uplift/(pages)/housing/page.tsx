@@ -18,14 +18,8 @@ import {
   SignedBars,
   Sources,
 } from "~/@/components/uplift/places/parts";
-import {
-  ButtonLink,
-  ChartCard,
-  Delta,
-  FigureStrip,
-  Section,
-  type Figure,
-} from "~/@/components/uplift/primitives";
+import { FigureStrip, type Figure } from "~/@/components/uplift/figure-strip";
+import { ButtonLink, ChartCard, Delta, Section } from "~/@/components/uplift/primitives";
 import { GCCSA_TO_STATE, STATE_NAMES, stateSlug } from "~/@/lib/housing/states";
 import { statePrices } from "~/@/lib/uplift/places";
 import { withShareImage } from "~/@/lib/uplift/share-image";

@@ -18,6 +18,8 @@ test-results/
 **/*.spec.tsx
 src/test/
 e2e/
+e2e-local/
+.local/
 __tests__/
 
 # Development

@@ -32,7 +32,8 @@ export const READERS = [
 ];
 const ASKS_FLAGGR = "/api/sdk/v1/flags|/api/flags/evaluate|flaggr-dev/flaggr-go\"";
 const CODE = ["*.ts", "*.tsx", "*.js", "*.mjs", "*.go", "*.tf"];
-const NOT_CODE = [":!*.test.*", ":!*_test.go", ":!**/__tests__/**", ":!scripts/flags.mjs", `:!${REGISTRY}`];
+// web/scripts/local stands in for Flaggr on a local copy of the site. It answers the question, it never asks it.
+const NOT_CODE = [":!web/scripts/local/**", ":!*.test.*", ":!*_test.go", ":!**/__tests__/**", ":!scripts/flags.mjs", `:!${REGISTRY}`];
 
 function filesWith(pattern, ...how) {
   try {

@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import type { TopStockRow } from "~/@/components/reports/top-stocks-table";
 import type { EnhancedWeeklyReportNarrative } from "~/app/actions/reports/getReportData";
 import { PageHead } from "../page/page-head";
-import { Callout, Section, type Figure } from "../primitives";
+import type { Figure } from "../figure-strip";
+import { Callout, Section } from "../primitives";
 import { Questions } from "./article";
 import {
   Industries,
