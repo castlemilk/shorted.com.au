@@ -17,6 +17,7 @@ import { siteConfig } from "~/@/config/site";
 import { formatCompanyName } from "~/@/lib/company-name";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { withShareImage } from "~/@/lib/uplift/share-image";
+import { lastClose } from "~/@/lib/stocks/last-close";
 
 /** `/compare/[pair]` in the uplift: two stocks' charts and figures side by side. */
 
@@ -131,7 +132,7 @@ export default async function PairPage({ params }: { params: Promise<{ pair: str
                 industry: industryA,
                 daysToCover: stockA.daysToCover,
                 marketCap: stockA.marketCap,
-                close: stockA.finalClose,
+                close: lastClose(stockA) ?? undefined,
               },
               {
                 code: hi,
@@ -140,7 +141,7 @@ export default async function PairPage({ params }: { params: Promise<{ pair: str
                 industry: industryB,
                 daysToCover: stockB.daysToCover,
                 marketCap: stockB.marketCap,
-                close: stockB.finalClose,
+                close: lastClose(stockB) ?? undefined,
               },
             ]}
           />

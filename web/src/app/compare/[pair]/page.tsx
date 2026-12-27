@@ -14,6 +14,7 @@ import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { canonicalSlug, parsePair } from "./pair-code";
 import { fmtCap, fmtInt, pairView } from "./pair-view";
+import { lastClose } from "~/@/lib/stocks/last-close";
 
 type PageProps = {
   params: Promise<{ pair: string }>;
@@ -246,7 +247,7 @@ export default async function ComparePage({ params }: PageProps) {
                 industry: industryA,
                 daysToCover: stockA.daysToCover,
                 marketCap: stockA.marketCap,
-                finalClose: stockA.finalClose,
+                finalClose: lastClose(stockA),
               },
               {
                 code: hi,
@@ -256,7 +257,7 @@ export default async function ComparePage({ params }: PageProps) {
                 industry: industryB,
                 daysToCover: stockB.daysToCover,
                 marketCap: stockB.marketCap,
-                finalClose: stockB.finalClose,
+                finalClose: lastClose(stockB),
               },
             ].map((s) => (
               <div
@@ -312,7 +313,7 @@ export default async function ComparePage({ params }: PageProps) {
                     <div>
                       <dt className="text-muted-foreground">Last close</dt>
                       <dd className="font-semibold text-base tabular-nums">
-                        A${s.finalClose.toFixed(2)}
+                        A${s.finalClose.toFixed(s.finalClose < 2 ? 3 : 2)}
                       </dd>
                     </div>
                   ) : null}

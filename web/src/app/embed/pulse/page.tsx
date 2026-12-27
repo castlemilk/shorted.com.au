@@ -40,7 +40,7 @@ export default async function EmbedPulsePage() {
             ASX Short Flow Pulse
           </h1>
           <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-            ASIC T+4 · {digest.asOfDate}
+            ASIC T+4{topData?.lastUpdated && ` · ${digest.asOfDate}`}
           </p>
         </div>
         <div className="flex items-center gap-3 shrink-0">

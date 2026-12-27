@@ -427,7 +427,8 @@ export interface IndustryTopStock {
   detail: string;
   logoUrl: string | null;
   shortPercent: number;
-  change: number;
+  /** Over three months, in percentage points, or null when it is not known. */
+  change: number | null;
   status: StockCrowdingStatus;
   href: string;
 }
@@ -473,7 +474,8 @@ export function buildIndustryIntelligenceStory({
 }: {
   industry: IndustrySummary;
   stocks: IndustryStockInput[];
-  asAt: string;
+  /** The report the figures come from, or null when it is not known. */
+  asAt: string | null;
   evidenceSources?: IndustryEvidenceSourceInput[];
   evidenceRecords?: IndustryEvidenceRecordInput[];
   evidenceTimeBuckets?: IndustryEvidenceTimeBucketInput[];
@@ -498,7 +500,7 @@ export function buildIndustryIntelligenceStory({
           : `${industry.name} short-interest leader`,
         logoUrl: stock.logoUrl ?? null,
         shortPercent: stock.shortPercent,
-        change: stock.change ?? 0,
+        change: stock.change ?? null,
         status: getStockCrowdingStatus(stock.shortPercent),
         href: `/shorts/${code}`,
       };
@@ -512,7 +514,7 @@ export function buildIndustryIntelligenceStory({
       highlyShortedCount: topShortedStocks.filter(
         (stock) => stock.shortPercent > 10,
       ).length,
-      risingCount: topShortedStocks.filter((stock) => stock.change > 0).length,
+      risingCount: topShortedStocks.filter((stock) => (stock.change ?? 0) > 0).length,
       source: {
         name: "ASIC",
         asAt,
@@ -550,7 +552,8 @@ export function buildIndustryIntelligenceStories({
 }: {
   industries: IndustrySummary[];
   stocksByIndustry: Record<string, IndustryStockInput[]>;
-  asAt: string;
+  /** The report the figures come from, or null when it is not known. */
+  asAt: string | null;
   evidenceByIndustry?: Record<
     string,
     {

@@ -35,10 +35,6 @@ type TopShortsStock = NonNullable<
   Awaited<ReturnType<typeof getTopShortsSummary>>
 >["timeSeries"][number];
 
-function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 function industryNameForStock(
   stock: TopShortsStock,
   industryByCode?: Map<string, string>,
@@ -164,7 +160,6 @@ function buildIndustryStocksFromTopShorts(
       code: stock.productCode,
       name: stock.name,
       shortPercent: stock.latestShortPosition,
-      change: 0,
     }));
 }
 
@@ -296,6 +291,17 @@ export async function loadStories() {
         .filter((point) => point.date !== ""),
     ]),
   );
+  // The newest report among the figures. Never today: ASIC publishes four trading days later.
+  const asAt =
+    [...pointsByCode.values()]
+      .flatMap((points) => points.at(-1)?.date ?? [])
+      .sort()
+      .at(-1) ?? null;
+  for (const stocks of Object.values(stocksByIndustry)) {
+    for (const stock of stocks) {
+      stock.change = threeMonthChange(pointsByCode.get(stock.code.toUpperCase()), stock.shortPercent);
+    }
+  }
   const crowdingByIndustry = selectedIndustries.reduce<
     Record<string, IndustryCrowdingSeries | null>
   >((acc, industry) => {
@@ -311,10 +317,23 @@ export async function loadStories() {
   return buildIndustryIntelligenceStories({
     industries: selectedIndustries,
     stocksByIndustry,
-    asAt: todayIsoDate(),
+    asAt,
     evidenceByIndustry,
     crowdingByIndustry,
   });
+}
+
+/** The change since the first report of the three months to the newest, or undefined without one. */
+export function threeMonthChange(
+  points: ReadonlyArray<{ date: string; value: number }> | undefined,
+  latest: number,
+): number | undefined {
+  const newest = points?.at(-1);
+  if (!newest) return undefined;
+  const from = new Date(newest.date);
+  from.setUTCMonth(from.getUTCMonth() - 3);
+  const first = points!.find(({ date }) => date >= from.toISOString().slice(0, 10))!;
+  return first === newest ? undefined : latest - first.value;
 }
 
 /**
