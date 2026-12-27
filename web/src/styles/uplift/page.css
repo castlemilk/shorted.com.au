@@ -851,8 +851,23 @@ a.sh-stockcell:hover b {
   .sh-hbar-label {
     grid-column: 1 / -1;
   }
+  /* The company takes the room the figures leave and cuts its own name, so the last column is
+     never cut by the edge of the screen. */
+  .sh-table tbody th:has(> .sh-stockcell) {
+    width: 100%;
+    min-width: 128px;
+    max-width: 0;
+  }
+  .sh-table th > .sh-stockcell {
+    width: auto;
+    gap: 10px;
+  }
   .sh-table .sh-stockcell-text span {
-    max-width: 112px;
+    max-width: none;
+  }
+  .sh-phead-lead {
+    font-size: 16px;
+    line-height: 24px;
   }
   .sh-field .sh-range {
     display: flex;

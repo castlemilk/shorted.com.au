@@ -63,7 +63,7 @@ export function StockSearch({
           <input
             type="search"
             aria-label="Search ASX stocks"
-            placeholder="Search by ticker, company name, or industry"
+            placeholder="Code, company or industry"
             autoComplete="off"
             spellCheck={false}
             value={searchQuery}
