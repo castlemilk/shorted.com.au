@@ -109,9 +109,9 @@ jobs:
         if: steps.touched.outputs.run == 'true'
         working-directory: web
         run: |
-          node scripts/local/pictures.mjs --press --view new-member-phone --view new-member-desktop
-          node scripts/local/pictures.mjs --press --view today-visitor-phone --view today-visitor-desktop
-          node scripts/local/pictures.mjs --view new-visitor-phone --view new-visitor-desktop --view today-member-phone --view today-member-desktop
+          node scripts/local/pictures.mjs --only /ownership,/ownership/connections,/ownership/example-index,/ownership/holders,/ownership/map,/battlegrounds,/pulse/divergence --press --view new-member-phone --view new-member-desktop
+          node scripts/local/pictures.mjs --only /ownership,/ownership/connections,/ownership/example-index,/ownership/holders,/ownership/map,/battlegrounds,/pulse/divergence --press --view today-visitor-phone --view today-visitor-desktop
+          node scripts/local/pictures.mjs --only /ownership,/ownership/connections,/ownership/example-index,/ownership/holders,/ownership/map,/battlegrounds,/pulse/divergence --view new-visitor-phone --view new-visitor-desktop --view today-member-phone --view today-member-desktop
 
       - name: Stop it
         if: always() && steps.touched.outputs.run == 'true'

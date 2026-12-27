@@ -40,7 +40,7 @@ const read = () => {
     says: [...new Set(text.match(/[^\n]*(did not load|didn.t load|could not|couldn.t|unavailable|something went wrong|no data|no results|not found|failed|try again|loading|error)[^\n]*/gi) ?? [])].slice(0, 8).map((line) => line.trim().slice(0, 140)),
     odd: [...new Set(text.match(/[^\n]*(\bNaN\b|\bundefined\b|\[object Object\]|Invalid Date|\bInfinity\b|\bnull\b)[^\n]*/g) ?? [])].slice(0, 4).map((line) => line.trim().slice(0, 140)),
     pictures: [...document.images].filter((i) => i.complete && !i.naturalWidth && seen(i)).slice(0, 4).map((i) => i.currentSrc.slice(0, 120)),
-    links: [...new Set([...document.querySelectorAll("a[href]")].map((a) => a.href).filter((href) => href.startsWith(location.origin)).map((href) => href.slice(location.origin.length)))],
+    links: [...new Set([...document.querySelectorAll("a[href]")].map((a) => String(a.href?.baseVal ?? a.href)).filter((href) => href.startsWith(location.origin)).map((href) => href.slice(location.origin.length)))],
   };
 };
 
