@@ -45,23 +45,26 @@ type Flight = {
 // subscription; the upstream is canceled only after its last consumer leaves.
 const flights = new Map<string, Flight>();
 
+export const QUOTE_CODES_ERROR =
+  "Provide 1–50 stock codes of 3–6 letters or digits";
+/** The codes the market data service takes (services/market-data/validation.go): S32 and A2M too. */
+const QUOTE_CODE = /^[A-Z0-9]{3,6}$/;
+
+/**
+ * The codes to price. One that cannot be a code is left out, and has no price: refusing the
+ * request for it left every other holding of the portfolio without one.
+ */
 export function normalizeQuoteCodes(body: unknown): string[] {
-  const codes = (body as { stockCodes?: unknown } | null)?.stockCodes;
-  if (
-    !Array.isArray(codes) ||
-    codes.length === 0 ||
-    codes.length > 50 ||
-    codes.some(
-      (code) =>
-        typeof code !== "string" ||
-        !/^[A-Z]{3,4}$/.test(code.trim().toUpperCase()),
-    )
-  ) {
-    throw new TypeError("Provide 1–50 stock codes of 3–4 letters");
-  }
-  return Array.from(
-    new Set(codes.map((code) => (code as string).trim().toUpperCase())),
-  ).sort();
+  const asked = (body as { stockCodes?: unknown } | null)?.stockCodes;
+  const codes =
+    Array.isArray(asked) && asked.length <= 50
+      ? asked
+          .filter((code): code is string => typeof code === "string")
+          .map((code) => code.trim().toUpperCase())
+          .filter((code) => QUOTE_CODE.test(code))
+      : [];
+  if (codes.length === 0) throw new TypeError(QUOTE_CODES_ERROR);
+  return Array.from(new Set(codes)).sort();
 }
 
 function validQuote(value: unknown, code: string): value is Quote {
