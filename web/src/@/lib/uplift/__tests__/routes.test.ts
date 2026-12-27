@@ -11,8 +11,6 @@ import { NEW_PAGES, UPLIFT_ROUTES, hasUpliftPage, isUpliftPath, upliftPathFor } 
 
 jest.mock("next-auth/jwt", () => ({ getToken: jest.fn() }));
 
-/** Old addresses that only redirect, and that a `[param]` page of the uplift matches. */
-const SENT_ON = ["/housing/drops"];
 const APP_DIR = path.resolve(__dirname, "../../../../app");
 
 function pagesUnder(dir: string, route = ""): string[] {
@@ -39,14 +37,12 @@ describe("uplift routes", () => {
   });
 
   // `/housing/drops` was one: the redesign took it for a state and answered "not found".
-  it("takes no address that has a page of its own today, but for those its page sends on", () => {
+  it("takes no address that has a page of its own today", () => {
     const own = pagesUnder(APP_DIR).filter((route) => !route.startsWith("/uplift") && !route.includes("["));
     const listed = new Set(UPLIFT_ROUTES.map(({ route }) => route));
     expect(own.length).toBeGreaterThan(80);
-    expect(own.filter((route) => hasUpliftPage(route) && !listed.has(route))).toEqual(SENT_ON);
-    const state = readFileSync(path.join(APP_DIR, "uplift/(pages)/housing/[state]/page.tsx"), "utf8");
-    expect(state).toContain('OLD_DROPS = "drops"');
-    expect(state).toContain('if (state === OLD_DROPS) permanentRedirect("/price-drops")');
+    expect(own.filter((route) => hasUpliftPage(route) && !listed.has(route))).toEqual([]);
+    expect(hasUpliftPage("/housing/vic")).toBe(true);
   });
 
   it("runs the middleware on every uplift page and on the internal tree", () => {
