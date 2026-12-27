@@ -5,6 +5,7 @@ import { Button } from "~/@/components/ui/button";
 import { DialogContent, DialogHeader, DialogTitle } from "~/@/components/ui/dialog";
 import { Input } from "~/@/components/ui/input";
 import { Label } from "~/@/components/ui/label";
+import { holdingProblem, typedHolding } from "~/@/lib/holding";
 import { StockAutocomplete } from "~/@/components/ui/stock-autocomplete";
 
 export interface NewHolding {
@@ -25,6 +26,8 @@ export function AddStockDialogContent({
   saving: boolean;
   onAdd: () => Promise<void>;
 }) {
+  const filled = !!newHolding.symbol && !!newHolding.shares && !!newHolding.averagePrice;
+  const problem = filled ? holdingProblem(typedHolding(newHolding)) : null;
   return (
     <DialogContent>
       <DialogHeader>
@@ -55,6 +58,8 @@ export function AddStockDialogContent({
           <Input
             id="shares"
             type="number"
+            min="0"
+            step="any"
             placeholder="100"
             value={newHolding.shares}
             onChange={(e) =>
@@ -67,7 +72,8 @@ export function AddStockDialogContent({
           <Input
             id="price"
             type="number"
-            step="0.01"
+            min="0"
+            step="any"
             placeholder="95.50"
             value={newHolding.averagePrice}
             onChange={(e) =>
@@ -78,15 +84,15 @@ export function AddStockDialogContent({
             }
           />
         </div>
+        {problem && (
+          <p role="alert" className="text-sm text-destructive">
+            {problem}
+          </p>
+        )}
         <Button
           onClick={onAdd}
           className="w-full"
-          disabled={
-            saving ||
-            !newHolding.symbol ||
-            !newHolding.shares ||
-            !newHolding.averagePrice
-          }
+          disabled={saving || !filled || problem !== null}
         >
           {saving ? (
             <>

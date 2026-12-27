@@ -192,8 +192,10 @@ function HolderConnectionsView({
               Market caps could not be read just now, so every width is a hairline. The positions are unchanged.
             </p>
           ) : null}
-          <div className="-mx-1 overflow-x-auto px-1">
-            <div className="relative min-w-[36rem]" style={{ height: layout.height + CAPTION_TOP }}>
+          {/* A phone has no room for three columns. The heading names the holder, so its column is
+              the one that stays outside: the sectors and companies fill the screen (37 to 100%). */}
+          <div className="-mx-1 overflow-x-auto px-1 max-sm:overflow-x-hidden">
+            <div className="relative max-sm:-ml-[58.7%] max-sm:w-[158.7%] sm:min-w-[36rem]" style={{ height: layout.height + CAPTION_TOP }}>
               <div className="absolute inset-x-0 top-0 h-6 font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
                 <span className="absolute left-0 w-[24%] text-center">Holder</span>
                 <span className="absolute w-[22%] text-center" style={{ left: `${TREE_LAYOUT.sectorLeft}%` }}>

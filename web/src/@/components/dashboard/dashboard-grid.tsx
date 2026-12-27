@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, Suspense, useMemo } from "react";
+import { useCallback, useEffect, useState, Suspense, useMemo } from "react";
 import { Responsive, WidthProvider, type Layout } from "react-grid-layout";
 import {
   type DashboardVariables,
@@ -104,6 +104,8 @@ export function DashboardGrid({
 
   const handleLayoutChange = useCallback(
     (currentLayout: Layout[], allLayouts: Record<string, Layout[]>) => {
+      // The grid also reports its own settling, on load and as the window narrows.
+      if (!isEditMode) return;
       // Only update from the lg (desktop) layout to preserve user's intended layout
       // Smaller breakpoints are auto-calculated from lg
       const lgLayout = allLayouts.lg ?? currentLayout;
@@ -127,7 +129,7 @@ export function DashboardGrid({
 
       onLayoutChange(updatedWidgets);
     },
-    [widgets, onLayoutChange],
+    [isEditMode, widgets, onLayoutChange],
   );
 
   // Quick alignment functions
@@ -483,19 +485,26 @@ function WidgetRenderer({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
-  // Load widget component dynamically
-  useState(() => {
+  // Once the tile is on the page, never while it is being drawn: React can draw it and throw the
+  // drawing away, and an answer to that one starts the next. The page then draws without end.
+  useEffect(() => {
+    let onPage = true;
     widgetRegistry
       .getComponent(widget.type)
       .then((comp) => {
+        if (!onPage) return;
         setComponent(() => comp);
         setIsLoading(false);
       })
       .catch((err: Error) => {
+        if (!onPage) return;
         setError(err);
         setIsLoading(false);
       });
-  });
+    return () => {
+      onPage = false;
+    };
+  }, [widget.type]);
 
   if (error) {
     return (

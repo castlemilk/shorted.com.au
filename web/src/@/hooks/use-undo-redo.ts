@@ -36,6 +36,16 @@ interface UseUndoRedoReturn<T> {
   redoCount: number;
 }
 
+/** A key pressed in a field, a menu or a dialog is for that, not a shortcut of the page. */
+export function isTyping({ target }: KeyboardEvent) {
+  return (
+    target instanceof Element &&
+    !!target.closest(
+      'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]',
+    )
+  );
+}
+
 function defaultIsEqual<T>(a: T, b: T): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
@@ -192,6 +202,7 @@ export function useUndoRedo<T>({
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isTyping(e)) return;
       // Check for Cmd/Ctrl + Z (undo) or Cmd/Ctrl + Shift + Z (redo)
       if ((e.metaKey || e.ctrlKey) && e.key === "z") {
         e.preventDefault();

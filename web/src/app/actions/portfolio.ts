@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase-admin-db";
 import { withFirestoreCost } from "@/lib/firestore-cost";
+import { holdingProblem } from "~/@/lib/holding";
 import {
   rememberLegacyEmailLookupMiss,
   shouldTryLegacyEmailLookup,
@@ -170,6 +171,8 @@ export async function addHolding(holding: PortfolioHolding) {
   }
 
   const userId = session.user.id;
+  const problem = holdingProblem(holding);
+  if (problem) throw new Error(problem);
 
   try {
     const docRef = adminDb.collection("portfolios").doc(userId);
@@ -185,14 +188,16 @@ export async function addHolding(holding: PortfolioHolding) {
     if (existingIndex >= 0) {
       // Update existing holding (average the price)
       const existing = currentHoldings[existingIndex]!;
-      const totalShares = existing.shares + holding.shares;
+      // To a millionth, so that 0.1 and 0.2 make 0.3
+      const totalShares = Math.round((existing.shares + holding.shares) * 1e6) / 1e6;
       const totalCost = (existing.shares * existing.averagePrice) + 
                        (holding.shares * holding.averagePrice);
       
       currentHoldings[existingIndex] = {
         ...existing,
         shares: totalShares,
-        averagePrice: totalCost / totalShares,
+        // An old entry may hold a minus that takes the sum to nothing.
+        averagePrice: totalShares > 0 ? totalCost / totalShares : holding.averagePrice,
       };
     } else {
       // Add new holding

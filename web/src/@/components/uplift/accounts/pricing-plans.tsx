@@ -11,10 +11,10 @@ import {
   planPrice,
   planPricePerMonth,
 } from "~/@/config/pricing";
+import { billingProblem } from "~/@/lib/billing-problem";
 import { cx } from "../format";
 import { Button, ButtonLink, Icon, TextLink } from "../primitives";
 import { Spinner } from "./auth-parts";
-import { billingProblem } from "./plain-words";
 
 const { free, premium, apiAccess } = PLANS;
 

@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { badgeVariants } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { WidgetType, WidgetCategory } from "@/types/dashboard";
 import { widgetRegistry } from "@/lib/widget-registry";
@@ -164,6 +164,7 @@ export function WidgetPicker({
             />
             {searchQuery && (
               <button
+                aria-label="Clear the search"
                 onClick={() => setSearchQuery("")}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
@@ -174,26 +175,20 @@ export function WidgetPicker({
 
           {/* Category filters */}
           <div className="flex flex-wrap gap-2">
-            <Badge
-              variant={selectedCategory === null ? "default" : "outline"}
-              className="cursor-pointer"
-              onClick={() => setSelectedCategory(null)}
-            >
-              All
-            </Badge>
-            {categories.map((category) => (
-              <Badge
-                key={category}
-                variant={selectedCategory === category ? "default" : "outline"}
-                className="cursor-pointer"
+            {[null, ...categories].map((category) => (
+              <button
+                key={category ?? "All"}
+                type="button"
+                aria-pressed={selectedCategory === category}
+                className={badgeVariants({
+                  variant: selectedCategory === category ? "default" : "outline",
+                })}
                 onClick={() =>
-                  setSelectedCategory(
-                    selectedCategory === category ? null : category
-                  )
+                  setSelectedCategory(selectedCategory === category ? null : category)
                 }
               >
-                {category}
-              </Badge>
+                {category ?? "All"}
+              </button>
             ))}
           </div>
 
@@ -279,7 +274,8 @@ function WidgetCard({ definition, info, onAdd }: WidgetCardProps) {
             <Button
               size="sm"
               variant="ghost"
-              className="h-7 px-2 opacity-0 group-hover:opacity-100 transition-opacity"
+              className="h-7 px-2"
+              aria-label={`Add ${name}`}
               onClick={onAdd}
             >
               <Plus className="h-4 w-4 mr-1" />

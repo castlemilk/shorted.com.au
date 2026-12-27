@@ -35,9 +35,9 @@ describe("dashboard cost controls", () => {
     jest.restoreAllMocks();
   });
 
-  it("saves a dashboard without verifying the write with an immediate read", async () => {
+  it("reads a dashboard once before it saves it, and not again to verify", async () => {
     const set = jest.fn().mockResolvedValue(undefined);
-    const get = jest.fn().mockResolvedValue({ exists: true });
+    const get = jest.fn().mockResolvedValue({ data: () => ({ userId: "user-123", createdAt: "made" }) });
     const doc = jest.fn(() => ({ set, get }));
     (adminDb.collection as jest.Mock).mockReturnValue({ doc });
     (auth as jest.Mock).mockResolvedValue({ user: { id: "user-123" } });
@@ -64,7 +64,29 @@ describe("dashboard cost controls", () => {
 
     expect(result).toEqual({ success: true, id: "dashboard-1" });
     expect(set).toHaveBeenCalledTimes(1);
-    expect(get).not.toHaveBeenCalled();
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ createdAt: "made" }));
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get.mock.invocationCallOrder[0]).toBeLessThan(set.mock.invocationCallOrder[0]!);
+  });
+
+  it("neither saves over another member's dashboard nor makes it a default", async () => {
+    const write = jest.fn();
+    const get = jest.fn().mockResolvedValue({ data: () => ({ userId: "someone-else" }) });
+    (adminDb.collection as jest.Mock).mockReturnValue({ doc: () => ({ set: write, get }) });
+    (adminDb.batch as jest.Mock).mockReturnValue({ commit: write, update: write });
+    (auth as jest.Mock).mockResolvedValue({ user: { id: "user-123" } });
+
+    expect(await saveDashboard({ id: "theirs", name: "Mine now", widgets: [], createdAt: new Date(), updatedAt: new Date() })).toMatchObject({ success: false });
+    expect(await setDefaultDashboard("theirs")).toMatchObject({ success: false });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("says that the dashboards could not be read, and does not answer that there are none", async () => {
+    const get = jest.fn().mockRejectedValue(new Error("deadline exceeded"));
+    (adminDb.collection as jest.Mock).mockReturnValue({ where: () => ({ limit: () => ({ get }) }) });
+    (auth as jest.Mock).mockResolvedValue({ user: { id: "user-123" } });
+
+    await expect(getUserDashboards()).rejects.toThrow("Failed to load dashboards");
   });
 
   it("bounds dashboard list reads", async () => {
@@ -90,7 +112,10 @@ describe("dashboard cost controls", () => {
     const limit = jest.fn(() => ({ get }));
     const whereDefault = jest.fn(() => ({ limit }));
     const whereUser = jest.fn(() => ({ where: whereDefault }));
-    const doc = jest.fn(() => ({ id: "dashboard-1" }));
+    const doc = jest.fn(() => ({
+      id: "dashboard-1",
+      get: () => Promise.resolve({ data: () => ({ userId: "user-123" }) }),
+    }));
     const update = jest.fn();
     const commit = jest.fn().mockResolvedValue(undefined);
     (adminDb.collection as jest.Mock).mockReturnValue({

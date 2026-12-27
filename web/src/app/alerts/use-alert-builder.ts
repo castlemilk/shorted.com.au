@@ -49,7 +49,7 @@ export function useAlertBuilder({
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "")
-    .slice(0, 4);
+    .slice(0, 6);
   const defaultIndustry = industryLabelFromSlug(initialIndustry);
   const initialScope: AlertScope = normalizedStock
     ? "stock"

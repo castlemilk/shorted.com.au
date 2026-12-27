@@ -63,6 +63,13 @@ export async function saveDashboard(dashboard: DashboardConfig) {
     }
 
     const userId = session.user.id;
+    const docRef = adminDb
+      .collection(COLLECTION_NAME)
+      .doc(dashboard.id);
+    const stored = (await trackDashboardRead(() => docRef.get())).data();
+    if (stored && stored.userId !== userId) {
+      return { success: false, error: "Unauthorized" };
+    }
 
     const dashboardData = {
       name: dashboard.name,
@@ -71,13 +78,9 @@ export async function saveDashboard(dashboard: DashboardConfig) {
       ...(dashboard.variables ? { variables: dashboard.variables } : {}),
       userId: userId,
       isDefault: dashboard.isDefault ?? false,
-      createdAt: FieldValue.serverTimestamp(),
+      createdAt: (stored?.createdAt as unknown) ?? FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     };
-
-    const docRef = adminDb
-      .collection(COLLECTION_NAME)
-      .doc(dashboard.id);
 
     await trackDashboardWrite("set", 1, () => docRef.set(dashboardData));
 
@@ -99,11 +102,15 @@ export async function saveDashboard(dashboard: DashboardConfig) {
   }
 }
 
+/**
+ * The member's dashboards. A read that fails says so: an empty answer means that there are none,
+ * and the page then starts a new one, which the first change would save beside the real ones.
+ */
 export async function getUserDashboards() {
   const session = await auth();
   
   if (!session?.user?.id) {
-    return [];
+    throw new Error("User must be authenticated to read dashboards");
   }
 
   const userId = session.user.id;
@@ -136,7 +143,7 @@ export async function getUserDashboards() {
     return dashboards;
   } catch (error) {
     console.error("Error loading dashboards:", error);
-    return [];
+    throw new Error("Failed to load dashboards");
   }
 }
 
@@ -193,6 +200,14 @@ export async function setDefaultDashboard(dashboardId: string) {
 
     const userId = session.user.id;
 
+    const targetDashboard = adminDb
+      .collection(COLLECTION_NAME)
+      .doc(dashboardId);
+    const target = await trackDashboardRead(() => targetDashboard.get());
+    if (target.data()?.userId !== userId) {
+      return { success: false, error: "Dashboard not found" };
+    }
+
     // First, unset all other default dashboards for this user
     const dashboardsSnapshot = await trackDashboardQuery(() => adminDb
       .collection(COLLECTION_NAME)
@@ -215,10 +230,6 @@ export async function setDefaultDashboard(dashboardId: string) {
     });
 
     // Set the new default
-    const targetDashboard = adminDb
-      .collection(COLLECTION_NAME)
-      .doc(dashboardId);
-
     batch.update(targetDashboard, {
       isDefault: true,
       updatedAt: FieldValue.serverTimestamp()
@@ -315,6 +326,7 @@ export async function duplicateDashboard(dashboardId: string, newName: string) {
       name: newName,
       description: data?.description as string | undefined ?? "",
       widgets: data?.widgets as unknown[] ?? [],
+      ...(data?.variables ? { variables: data.variables as unknown } : {}),
       userId: userId,
       isDefault: false, // Duplicates are never default
       createdAt: FieldValue.serverTimestamp(),
@@ -363,6 +375,7 @@ export async function exportDashboard(dashboardId: string) {
       name: data?.name as string | undefined ?? "Dashboard",
       description: data?.description as string | undefined ?? "",
       widgets: data?.widgets as unknown[] ?? [],
+      ...(data?.variables ? { variables: data.variables as unknown } : {}),
       exportedAt: new Date().toISOString(),
       version: 1,
     };
