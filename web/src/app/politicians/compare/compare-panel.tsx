@@ -651,7 +651,7 @@ function SharedCompanies({
     );
   }
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full text-sm">
         <caption className="sr-only">
           ASX-listed companies appearing in the declarations of both {nameA} and{" "}

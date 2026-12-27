@@ -47,7 +47,7 @@ export default async function LLMContextPage() {
       {/* Header */}
       <div className="space-y-4">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Link href="/docs" className="hover:underline">
+          <Link href="/docs/api" className="hover:underline">
             Documentation
           </Link>
           <span>/</span>

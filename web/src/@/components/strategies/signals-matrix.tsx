@@ -50,7 +50,7 @@ export function SignalsMatrix({
   const sortDef = sortKey ? pickSortDef(sortKey) : null;
   const columns = 2 + rules.length + rankingInputs.length + (sortDef ? 1 : 0);
   return (
-    <div className="overflow-x-auto rounded-lg border border-border/60">
+    <div className="relative overflow-x-auto rounded-lg border border-border/60">
       <table className="w-full text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>

@@ -47,7 +47,8 @@ export function ChatSidebar(props: ChatSidebarProps) {
   const pathname = usePathname();
   // Chrome-less routes (embeds, the chart share page, the Discord Activity, OAuth)
   // own the viewport: no floating launcher, and no subscription lookup for one.
-  if (isChromelessRoute(pathname ?? "")) return null;
+  // The chat page is the chat: a second button there floats over its message box.
+  if (isChromelessRoute(pathname ?? "") || pathname === "/chat") return null;
   return <ChatSidebarLauncher {...props} />;
 }
 

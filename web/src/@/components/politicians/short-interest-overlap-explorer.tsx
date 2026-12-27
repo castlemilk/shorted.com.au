@@ -330,7 +330,7 @@ export function ShortInterestOverlapExplorer({
           member&rsquo;s register.
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full text-sm">
             <caption className="sr-only">
               ASX-listed companies with short interest that federal parliamentarians declare an
