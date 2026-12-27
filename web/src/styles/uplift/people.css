@@ -377,6 +377,9 @@
     color: var(--ink-muted);
     white-space: normal;
   }
+  .sh-table .is-num .sh-people-phone {
+    white-space: nowrap;
+  }
 }
 
 /* Three columns fit a phone when a heading may take two lines. */

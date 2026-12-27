@@ -620,8 +620,21 @@
   .sh-space > nav > div {
     padding-inline: 16px;
   }
-  .sh-holdings :is(td, tbody th, thead th) {
-    padding-inline: 10px;
+  /* Five columns and two buttons: the code alone names the holding. */
+  .sh-holdings.sh-table :is(td, tbody th, thead th) {
+    padding-inline: 6px;
+  }
+  .sh-holdings.sh-table :is(td, th):first-child {
+    padding-left: 14px;
+  }
+  .sh-holdings.sh-table :is(td, th):last-child {
+    padding-right: 6px;
+  }
+  .sh-holdings .sh-slogo {
+    display: none;
+  }
+  .sh-holdings.sh-table tbody th:has(> .sh-stockcell) {
+    min-width: 58px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
