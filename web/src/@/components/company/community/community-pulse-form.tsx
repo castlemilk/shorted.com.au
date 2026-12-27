@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "~/@/components/ui/button";
 import { Textarea } from "~/@/components/ui/textarea";
 import { type PublicCommunityPulseItem } from "~/@/types/community";
+import { postFailure } from "./post-failure";
 
 interface CommunityPulseFormProps {
   stockCode: string;
@@ -19,10 +20,12 @@ export function CommunityPulseForm({
   const [isOpen, setIsOpen] = useState(false);
   const [body, setBody] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [failure, setFailure] = useState("");
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsSubmitting(true);
+    setFailure("");
 
     try {
       const response = await fetch(`/api/community/${stockCode}/pulse`, {
@@ -34,7 +37,8 @@ export function CommunityPulseForm({
       });
 
       if (!response.ok) {
-        throw new Error("Failed to create pulse item");
+        setFailure(postFailure(response.status));
+        return;
       }
 
       const data = (await response.json()) as {
@@ -44,6 +48,8 @@ export function CommunityPulseForm({
       setBody("");
       setIsOpen(false);
       startTransition(() => router.refresh());
+    } catch {
+      setFailure(postFailure());
     } finally {
       setIsSubmitting(false);
     }
@@ -74,6 +80,11 @@ export function CommunityPulseForm({
         />
       </div>
 
+      {failure && (
+        <p role="alert" className="text-sm text-destructive">
+          {failure}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Posting..." : "Post pulse"}

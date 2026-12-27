@@ -191,3 +191,20 @@ describe("FundPositions on the Overview (backlog B2)", () => {
     expect(loadPositions).not.toHaveBeenCalled();
   });
 });
+
+describe("FundPositions with no connection", () => {
+  const lost = () => Promise.reject(new Error("offline"));
+
+  it("says a move was not read, and stops waiting", async () => {
+    setup({ loadPositions: lost });
+    fireEvent.keyDown(screen.getByRole("slider", { name: "Earlier snapshot" }), { key: "ArrowLeft" });
+    expect(await screen.findByText(/The index fund files could not be read just now/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /BHP/ })).toBeInTheDocument();
+  });
+
+  it("says a stock's panel was not read", async () => {
+    setup({ loadSeries: lost });
+    fireEvent.click(screen.getByRole("button", { name: /BHP/ }));
+    expect(await screen.findByText(/could not be read just now/)).toBeInTheDocument();
+  });
+});

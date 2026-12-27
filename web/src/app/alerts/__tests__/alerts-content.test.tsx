@@ -155,6 +155,15 @@ describe("AlertsWorkspace", () => {
     expect(screen.queryByText("Stock monitor saved")).not.toBeInTheDocument();
   });
 
+  it("says so when the save never reached the server, and can be pressed again", async () => {
+    mockCreateAlertMonitor.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderWithQuery(<AlertsWorkspace />);
+    fireEvent.change(screen.getByLabelText("ASX code"), { target: { value: "bhp" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save monitor/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check your connection");
+    expect(screen.getByRole("button", { name: /Save monitor/i })).toBeEnabled();
+  });
+
   it("offers the industry names as a datalist for industry monitors", () => {
     const { container } = renderWithQuery(
       <AlertsWorkspace
