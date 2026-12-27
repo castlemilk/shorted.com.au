@@ -43,6 +43,7 @@ export const test = base.extend<{ as: "member" | "free" | "visitor"; faults: Fau
     if (as !== "visitor") {
       const page = await context.newPage();
       await page.goto(`${SITE}/__local/sign-in?as=${as}&to=/robots.txt`);
+      expect(await context.cookies(), `the browser holds the sign-in of ${as}`).not.toEqual([]);
       await page.close();
     }
     await use(context);

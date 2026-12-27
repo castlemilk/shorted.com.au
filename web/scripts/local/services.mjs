@@ -241,8 +241,16 @@ const PRISTINE = path.join(STATE, "pristine");
 function sourceId() {
   const git = (...args) => execFileSync("git", args, { cwd: REPO, encoding: "utf8", maxBuffer: 1 << 28 });
   const paths = ["web/src", "web/public", "web/vendor", "web/next.config.mjs", "web/tailwind.config.ts", "web/package-lock.json", "content", "docs", "api", "proto"];
-  const id = createHash("sha256").update(git("ls-tree", "-r", "HEAD", "--", ...paths)).update(git("diff", "HEAD", "--", ...paths));
-  for (const file of git("ls-files", "--others", "--exclude-standard", "--", ...paths).split("\n").filter(Boolean).sort()) id.update(file).update(readFileSync(path.join(REPO, file)));
+  const lines = (text) => text.split("\n").filter(Boolean);
+  // By content, so that a commit of the same files changes nothing.
+  const files = new Map(lines(git("ls-tree", "-r", "HEAD", "--", ...paths)).map((line) => [line.split("\t")[1], line.split(/\s/)[2]]));
+  const changed = [...lines(git("diff", "--name-only", "HEAD", "--", ...paths)), ...lines(git("ls-files", "--others", "--exclude-standard", "--", ...paths))];
+  for (const file of changed) {
+    if (existsSync(path.join(REPO, file))) files.set(file, git("hash-object", "--", file).trim());
+    else files.delete(file);
+  }
+  const id = createHash("sha256");
+  for (const entry of [...files].sort(([a], [b]) => (a < b ? -1 : 1))) id.update(entry.join(" "));
   return id.digest("hex");
 }
 

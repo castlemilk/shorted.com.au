@@ -47,10 +47,29 @@ const json = (response, body, status = 200) => {
   response.end(JSON.stringify(body, null, 2));
 };
 
-/** Passes a request on as it is, and the answer back as it comes. */
+/**
+ * The copy is on http, and the site is built for https. A browser would refuse three things here
+ * that it allows on shorted.com.au, so they are put right on the way through, in both directions:
+ * cookies whose name asks for https, the page's own calls to the API, and the API's list of the
+ * sites that may call it.
+ */
+const LIVE = "https://shorted.com.au";
+const inward = ({ cookie, origin, ...headers }) => ({
+  ...headers,
+  ...(cookie && { cookie: cookie.replace(/(^|; ?)(next-auth\.session-token)/g, "$1__Secure-$2") }),
+  ...(origin && { origin: origin === SITE ? LIVE : origin }),
+});
+const OUTWARD = {
+  "set-cookie": (value) => value.replace(/^__(?:Secure|Host)-/, "").replace(/;\s*Secure/i, ""),
+  "content-security-policy": (value) => value.replace(/connect-src /, `connect-src ${GATEWAY} `),
+  "access-control-allow-origin": (value) => (value === LIVE ? SITE : value),
+};
+const outward = (name, value) => OUTWARD[name.toLowerCase()]?.(value) ?? value;
+
+/** Passes a request on, and the answer back as it comes. */
 function pass(request, response, port, body) {
-  const onward = http.request({ host: "localhost", port, path: request.url, method: request.method, headers: request.headers }, (answer) => {
-    response.writeHead(answer.statusCode, answer.rawHeaders);
+  const onward = http.request({ host: "localhost", port, path: request.url, method: request.method, headers: inward(request.headers) }, (answer) => {
+    response.writeHead(answer.statusCode, answer.rawHeaders.map((value, i, all) => (i % 2 ? outward(all[i - 1], value) : value)));
     answer.pipe(response);
   });
   onward.on("error", (error) => {
@@ -87,14 +106,14 @@ async function throughTheEdge(request, response, body) {
   const answer = await worker.fetch(
     new Request(`https://api.shorted.com.au${request.url}`, {
       method: request.method,
-      headers: Object.fromEntries(Object.entries(request.headers).filter(([k]) => !["host", "connection", "content-length"].includes(k)).map(([k, v]) => [k, String(v)])),
+      headers: Object.fromEntries(Object.entries(inward(request.headers)).filter(([k]) => !["host", "connection", "content-length"].includes(k)).map(([k, v]) => [k, String(v)])),
       ...(body.length ? { body } : {}),
     }),
     { SHORTS_API_ORIGIN: origin, MARKET_DATA_ORIGIN: `http://127.0.0.1:${PORTS.market}`, CHAT_SERVICE_ORIGIN: GATEWAY,
       FLAGGR_API_URL: GATEWAY, FLAGGR_API_KEY: "local", FLAGGR_SERVICE_ID: "local", FLAGGR_ENVIRONMENT: "production" },
     { waitUntil: (work) => later.push(work), passThroughOnException() {} },
   );
-  const headers = Object.fromEntries(answer.headers);
+  const headers = Object.fromEntries([...answer.headers].map(([name, value]) => [name, outward(name, value)]));
   delete headers["content-encoding"];
   delete headers["content-length"];
   response.writeHead(answer.status, headers);
@@ -109,12 +128,12 @@ export function openDoors({ secret, onData, onReset, info }) {
       if (url.pathname === "/__local/sign-in") {
         const who = url.searchParams.get("as") ?? "member";
         const to = url.searchParams.get("to") ?? "/";
-        const flags = "Path=/; HttpOnly; Secure; SameSite=Lax";
-        response.writeHead(303, { location: to.startsWith("/") && !to.startsWith("//") ? to : "/", "set-cookie": `${COOKIE}=${await sessionCookie(who, secret)}; ${flags}` });
+        const flags = "Path=/; HttpOnly; SameSite=Lax";
+        response.writeHead(303, { location: to.startsWith("/") && !to.startsWith("//") ? to : "/", "set-cookie": outward("set-cookie", `${COOKIE}=${await sessionCookie(who, secret)}; ${flags}`) });
         return response.end();
       }
       if (url.pathname === "/__local/sign-out") {
-        response.writeHead(303, { location: "/", "set-cookie": `${COOKIE}=; Path=/; HttpOnly; Secure; Max-Age=0` });
+        response.writeHead(303, { location: "/", "set-cookie": outward("set-cookie", `${COOKIE}=; Path=/; HttpOnly; Max-Age=0`) });
         return response.end();
       }
       const asset = /^\/(_next\/static|assets|images|fonts|logos)\//.test(url.pathname);

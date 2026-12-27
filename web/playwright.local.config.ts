@@ -19,7 +19,10 @@ export default defineConfig({
   workers: process.env.CI ? 3 : undefined,
   timeout: 45_000,
   expect: { timeout: 8_000 },
-  reporter: process.env.CI ? [["list"], ["github"]] : [["list"]],
+  // "line" says why a test failed as soon as it has, "list" at the end.
+  reporter: process.env.CI ? [["line"], ["github"]] : [["list"]],
+  // A dozen say that the copy itself is wrong. The rest would only take the machine's time.
+  maxFailures: process.env.CI ? 12 : undefined,
   use: {
     baseURL: SITE,
     timezoneId: "Australia/Melbourne",

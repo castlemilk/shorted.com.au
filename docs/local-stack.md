@@ -34,8 +34,6 @@ Sign in at `http://localhost:3130/__local/sign-in?as=member` (add `&to=/portfoli
 
 `--look everyone` shows the redesign to all, and `--look off` to nobody. The rule is the one Flaggr has.
 
-WebKit keeps no secure cookie on plain `localhost`, so sign in with Chromium or Firefox.
-
 ## The state of the data
 
 `--data`, on `up` or `set`:
