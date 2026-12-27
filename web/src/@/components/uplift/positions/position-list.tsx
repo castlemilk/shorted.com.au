@@ -169,7 +169,7 @@ function PositionTable({
 }) {
   return (
     <div className="sh-table-wrap">
-      <table className="sh-table">
+      <table className={cx("sh-table", !half && "sh-toplist")}>
         <caption>{caption}</caption>
         <thead>
           <tr>
@@ -178,14 +178,14 @@ function PositionTable({
             <th scope="col" className="is-num">
               Short
             </th>
-            <th scope="col" className="is-num">
+            <th scope="col" className={cx("is-num", !half && "is-wide")}>
               {range ? "High less low" : "Change"}
             </th>
             <th scope="col" className="is-num is-wide">
               Low to high
             </th>
             {!half && (
-              <th scope="col" className="is-num is-wide">
+              <th scope="col" className="is-num">
                 Trend
               </th>
             )}
@@ -194,31 +194,34 @@ function PositionTable({
         <tbody>
           {stocks.map((stock, index) => {
             const [low, high] = lowAndHigh(stock);
+            const moved = range ? (
+              `${fixed(stock.range, 2)} pp`
+            ) : stock.change === null ? (
+              <NotComparable note={stock.note ?? "No comparable figure"} />
+            ) : (
+              <Delta value={stock.change} />
+            );
             return (
               <tr key={stock.code}>
                 <td className="sh-rank sh-num">{placed ? index + 1 : stock.rank}</td>
                 <th scope="row">
                   <StockCell code={stock.code} name={stock.name} />
                 </th>
-                <td className="is-num">{fixed(stock.pct, 2)}%</td>
                 <td className="is-num">
-                  {range ? (
-                    `${fixed(stock.range, 2)} pp`
-                  ) : stock.change === null ? (
-                    <NotComparable note={stock.note ?? "No comparable figure"} />
-                  ) : (
-                    <Delta value={stock.change} />
-                  )}
+                  {fixed(stock.pct, 2)}%
+                  {/* As in the top 100: a phone stacks the two, to have room for the chart. */}
+                  {!half && <span className="sh-toplist-moved">{moved}</span>}
                 </td>
+                <td className={cx("is-num", !half && "is-wide")}>{moved}</td>
                 <td className="is-num is-wide">
                   {fixed(low, 2)}% to {fixed(high, 2)}%
                 </td>
                 {!half && (
-                  <td className="is-num is-wide">
+                  <td className="is-num sh-toplist-trend">
                     <Sparkline
                       values={stock.trend}
-                      width={96}
-                      height={28}
+                      width={132}
+                      height={40}
                       label={`${stock.code} short interest, ${over}`}
                     />
                   </td>

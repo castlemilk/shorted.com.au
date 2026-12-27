@@ -76,7 +76,7 @@ export function MemberTable({
           id={`${id}-search`}
           type="search"
           aria-label="Search parliamentarians by name, electorate, company or suburb"
-          placeholder="Search a name, an electorate, a company, a suburb"
+          placeholder="Name, electorate, company or suburb"
           value={search}
           autoComplete="off"
           onChange={(event) => setSearch(event.currentTarget.value)}

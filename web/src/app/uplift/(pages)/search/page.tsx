@@ -48,7 +48,7 @@ export default async function SearchPage({
             name="q"
             defaultValue={query}
             aria-label="Search ASX stocks"
-            placeholder="Stock code or company name…"
+            placeholder="Code or company"
             autoComplete="off"
           />
         </label>
