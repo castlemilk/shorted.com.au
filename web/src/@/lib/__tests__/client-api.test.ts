@@ -62,10 +62,17 @@ describe("fetchStockDataClient (live)", () => {
     expect(mockGetStockData).not.toHaveBeenCalled();
   });
 
-  it("preserves an unavailable chart and does not double the origin load on errors", async () => {
+  it("says that a chart did not load, and does not double the origin load on errors", async () => {
     jest.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 429 } as Response);
-    expect(await fetchStockDataClient("BHP", "1m")).toBeUndefined();
+    const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(fetchStockDataClient("BHP", "1m")).rejects.toThrow("HTTP 429");
     expect(mockGetStockData).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("answers nothing for a stock that the API does not know", async () => {
+    jest.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 404 } as Response);
+    expect(await fetchStockDataClient("ZZZ", "1m")).toBeUndefined();
   });
 });
 

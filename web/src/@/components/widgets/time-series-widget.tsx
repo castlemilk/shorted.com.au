@@ -43,6 +43,7 @@ import {
 } from "@/lib/technical-indicators";
 import { IndicatorPanel } from "./indicator-panel";
 import { StockSelector } from "./stock-selector";
+import { TileFailed, TilePartFailed } from "./tile-failed";
 
 const PERIODS = ["1m", "3m", "6m", "1y", "2y", "5y", "max"] as const;
 const DEFAULT_PERIOD = "3m";
@@ -90,6 +91,8 @@ export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
   const [stockData, setStockData] = useState<Map<string, TimeSeriesData>>(
     new Map()
   );
+  const [failed, setFailed] = useState<string[]>([]);
+  const [attempt, setAttempt] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
 
   // Fetch data
@@ -99,29 +102,28 @@ export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
       return;
     }
 
+    // The answer to an older choice, or for a tile that is gone, is dropped.
+    let stopped = false;
     const fetchData = async () => {
       setLoading(true);
+      const answers = await Promise.allSettled(
+        stocks.map((stockCode) => fetchStockDataClient(stockCode, period)),
+      );
+      if (stopped) return;
       const newData = new Map<string, TimeSeriesData>();
-
-      try {
-        await Promise.all(
-          stocks.map(async (stockCode) => {
-            const data = await fetchStockDataClient(stockCode, period);
-            if (data) {
-              newData.set(stockCode, data);
-            }
-          })
-        );
-        setStockData(newData);
-      } catch (error) {
-        console.error("Error fetching stock data:", error);
-      } finally {
-        setLoading(false);
-      }
+      answers.forEach((answer, i) => {
+        if (answer.status === "fulfilled" && answer.value) newData.set(stocks[i]!, answer.value);
+      });
+      setStockData(newData);
+      setFailed(stocks.filter((_, i) => answers[i]!.status === "rejected"));
+      setLoading(false);
     };
 
     void fetchData();
-  }, [stocks, period]);
+    return () => {
+      stopped = true;
+    };
+  }, [stocks, period, attempt]);
 
   // Build chart data
   const chartData = useMemo<MultiSeriesInput>(() => {
@@ -463,9 +465,15 @@ export function TimeSeriesWidget({ config, onSettingsChange }: WidgetProps) {
         </div>
       )}
 
+      {failed.length > 0 && chartData.series.length > 0 && (
+        <TilePartFailed what={failed.join(", ")} onRetry={() => setAttempt((n) => n + 1)} />
+      )}
+
       {/* Chart */}
       <div className="flex-1 min-h-0 p-2">
-        {chartData.series.length === 0 ? (
+        {failed.length > 0 && chartData.series.length === 0 ? (
+          <TileFailed what={failed.join(", ")} onRetry={() => setAttempt((n) => n + 1)} />
+        ) : chartData.series.length === 0 ? (
           <div className="h-full flex items-center justify-center text-muted-foreground">
             <div className="text-center">
               <ChartColumn className="h-12 w-12 mx-auto mb-4 opacity-50" />

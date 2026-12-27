@@ -33,6 +33,7 @@ import debounce from "lodash/debounce";
 import { searchStocksClient } from "~/app/actions/searchStocks";
 import { useWatchlistData } from "~/@/hooks/use-stock-queries";
 import { useWidgetVisibility } from "~/@/hooks/use-widget-visibility";
+import { TilePartFailed } from "./tile-failed";
 
 // Default watchlist
 const DEFAULT_WATCHLIST = ["CBA", "BHP", "CSL", "WBC", "ANZ"];
@@ -80,7 +81,7 @@ export function MarketWatchlistWidget({
   }, [config.settings?.stocks]);
 
   // Use TanStack Query for data fetching - only when visible
-  const { quotes, historicalData, shortPositions, isLoading } = useWatchlistData(
+  const { quotes, historicalData, shortPositions, isLoading, isError, refetchFailed } = useWatchlistData(
     hasBeenVisible ? watchlist : [],
     timeInterval
   );
@@ -433,6 +434,8 @@ export function MarketWatchlistWidget({
         )}
       </div>
 
+      {isError && <TilePartFailed what="Some prices" onRetry={() => void refetchFailed()} />}
+
       {/* Stock List with Sparklines */}
       <ScrollArea className="flex-1">
         <div className="p-3 space-y-2">
@@ -519,7 +522,9 @@ export function MarketWatchlistWidget({
                           )}
                         </ParentSize>
                       ) : (
-                        <Skeleton className="h-[70px] w-full" />
+                        <p className="flex h-full items-center text-xs text-muted-foreground">
+                          {quote ? "No chart" : "No price"}
+                        </p>
                       )}
                     </div>
 

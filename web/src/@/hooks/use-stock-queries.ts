@@ -99,7 +99,8 @@ export function useHistoricalData(
         : getHistoricalData(code, period),
     enabled: (options.enabled ?? true) && !!code && !!period,
     staleTime: DAILY_STALE, // daily end-of-day prices
-    ...(range ? { retry: retryWindowedRead } : {}),
+    // getHistoricalData has tried four times itself.
+    retry: range ? retryWindowedRead : false,
   });
 }
 
@@ -114,6 +115,7 @@ export function useMultipleHistoricalData(codes: string[], period: string) {
       queryFn: () => getHistoricalData(code, period),
       enabled: !!code && !!period,
       staleTime: DAILY_STALE,
+      retry: false,
     })),
     combine: (results) => ({
       data: new Map(
@@ -124,6 +126,7 @@ export function useMultipleHistoricalData(codes: string[], period: string) {
       isLoading: results.some((r) => r.isLoading),
       isError: results.some((r) => r.isError),
       isPending: results.some((r) => r.isPending),
+      refetchFailed: () => Promise.all(results.filter((r) => r.isError).map((r) => r.refetch())),
     }),
   });
 }
@@ -253,11 +256,12 @@ export function useWatchlistData(codes: string[], period: string) {
     historicalData: historical.data,
     shortPositions: shortPositions.data,
     isLoading: quotes.isLoading || historical.isLoading || shortPositions.isLoading,
-    isError: quotes.isError || historical.isError || shortPositions.isError,
-    refetch: async () => {
+    // Not the short positions: a stock that ASIC does not list has none, and that reads as an error.
+    isError: (quotes.isError && !quotes.data) || historical.isError,
+    refetchFailed: async () => {
       await Promise.all([
-        quotes.refetch(),
-        // Note: historical and shortPositions are useQueries results, which don't have refetch
+        ...(quotes.isError ? [quotes.refetch()] : []),
+        historical.refetchFailed(),
       ]);
     },
   };

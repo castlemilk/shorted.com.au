@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { type WidgetProps } from "~/@/types/dashboard";
 import { Skeleton } from "~/@/components/ui/skeleton";
 import { getCorrelationMatrix } from "@/lib/stock-data-service";
 import { ParentSize } from "@/components/charts/parent-size";
 import { scaleLinear } from "@visx/scale";
+import { TileFailed } from "./tile-failed";
 
 // Diverging correlation ramp on the warm chart palette (rust <-> avocado),
 // not the off-brand red/blue default. Mid-point is the warm paper border.
@@ -14,37 +15,26 @@ const cool = scaleLinear<string>({
   range: ["#D16A47", "#E5E1DC", "#87A96B"],
 });
 
+const strength = (value: number) => {
+  const size = Math.abs(value);
+  return size > 0.7 ? "Strong" : size > 0.4 ? "Moderate" : size > 0.2 ? "Weak" : "Very weak";
+};
+
 const DEFAULT_STOCKS = ["CBA", "BHP", "CSL", "WBC", "ANZ"];
 
 export function CorrelationMatrixWidget({ config }: WidgetProps) {
   const stocks = (config.settings?.stocks as string[]) || DEFAULT_STOCKS;
   const period = (config.settings?.period as string) || "3m";
   
-  const [loading, setLoading] = useState(true);
-  const [correlationData, setCorrelationData] = useState<Record<string, Record<string, number>>>({});
+  const { data: correlationData, isFetching, refetch } = useQuery({
+    queryKey: ["correlation-tile", stocks, period],
+    queryFn: () => getCorrelationMatrix(stocks, period),
+    enabled: stocks.length >= 2,
+    // The service has tried four times itself.
+    retry: false,
+  });
 
-  useEffect(() => {
-    const fetchCorrelations = async () => {
-      if (stocks.length < 2) {
-        setLoading(false);
-        return;
-      }
-
-      setLoading(true);
-      try {
-        const data = await getCorrelationMatrix(stocks, period);
-        setCorrelationData(data);
-      } catch (error) {
-        console.error("Error fetching correlation data:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void fetchCorrelations();
-  }, [stocks, period]);
-
-  if (loading) {
+  if (!correlationData && isFetching) {
     return (
       <div className="p-4">
         <Skeleton className="h-full w-full" />
@@ -63,11 +53,13 @@ export function CorrelationMatrixWidget({ config }: WidgetProps) {
     );
   }
 
-  // Convert object to array format for visualization
-  const heatmapData: { x: string; y: string; value: number }[] = [];
+  if (!correlationData) return <TileFailed what="The correlations" onRetry={() => void refetch()} />;
+
+  // Convert object to array format for visualization. A pair with no answer is no zero.
+  const heatmapData: { x: string; y: string; value: number | null }[] = [];
   stocks.forEach((stock1) => {
     stocks.forEach((stock2) => {
-      const correlation = correlationData[stock1]?.[stock2] ?? 0;
+      const correlation = correlationData[stock1]?.[stock2] ?? null;
       heatmapData.push({
         x: stock1,
         y: stock2,
@@ -90,7 +82,8 @@ export function CorrelationMatrixWidget({ config }: WidgetProps) {
         <ParentSize>
           {({ width, height }) => {
             const margin = { top: 20, right: 20, bottom: 40, left: 40 };
-            const size = Math.min(width - margin.left - margin.right, height - margin.top - margin.bottom);
+            // The first measure is 0 by 0, and a box of less than nothing is no box.
+            const size = Math.max(0, Math.min(width - margin.left - margin.right, height - margin.top - margin.bottom));
             const cellSize = size / stocks.length;
             
             return (
@@ -107,7 +100,7 @@ export function CorrelationMatrixWidget({ config }: WidgetProps) {
                           y={yIndex * cellSize}
                           width={cellSize}
                           height={cellSize}
-                          fill={cool(d.value)}
+                          fill={d.value === null ? "var(--surface-2, #F1EFEA)" : cool(d.value)}
                           stroke="white"
                           strokeWidth={2}
                         />
@@ -117,19 +110,16 @@ export function CorrelationMatrixWidget({ config }: WidgetProps) {
                           dy=".35em"
                           fontSize={Math.min(cellSize / 4, 14)}
                           textAnchor="middle"
-                          fill={Math.abs(d.value) > 0.5 ? "white" : "black"}
+                          fill={d.value !== null && Math.abs(d.value) > 0.5 ? "white" : "black"}
                           fontWeight="bold"
                         >
-                          {d.value.toFixed(2)}
+                          {d.value === null ? "–" : d.value.toFixed(2)}
                         </text>
                         {/* Add title for tooltip on hover */}
                         <title>
-                          {d.x} vs {d.y}: {d.value.toFixed(3)}
-                          {"\n"}Correlation strength: {
-                            Math.abs(d.value) > 0.7 ? "Strong" :
-                            Math.abs(d.value) > 0.4 ? "Moderate" :
-                            Math.abs(d.value) > 0.2 ? "Weak" : "Very weak"
-                          }
+                          {d.value === null
+                            ? `${d.x} vs ${d.y}: no figure`
+                            : `${d.x} vs ${d.y}: ${d.value.toFixed(3)}\nCorrelation strength: ${strength(d.value)}`}
                         </title>
                       </g>
                     );

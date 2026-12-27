@@ -13,6 +13,7 @@ import { Skeleton } from "~/@/components/ui/skeleton";
 import { getSectorPerformance, QUOTE_REFRESH_INTERVAL_MS, type SectorPerformance } from "@/lib/stock-data-service";
 import { Badge } from "~/@/components/ui/badge";
 import { TrendingUp, TrendingDown } from "lucide-react";
+import { TileFailed } from "./tile-failed";
 
 const margin = { top: 20, right: 20, bottom: 40, left: 60 };
 
@@ -30,7 +31,7 @@ export function SectorPerformanceWidget({ config }: WidgetProps) {
   const displayType = (config.settings?.displayType as string) || "pie";
   
   const lastSuccessfulData = useRef<SectorPerformance[]>([]);
-  const { data, isFetching: loading } = useQuery({
+  const { data, isFetching: loading, isError, refetch } = useQuery({
     queryKey: ["sector-performance-widget", period],
     queryFn: async ({ signal }) => {
       try {
@@ -62,6 +63,10 @@ export function SectorPerformanceWidget({ config }: WidgetProps) {
         <Skeleton className="h-full w-full" />
       </div>
     );
+  }
+
+  if (isError && sectorData.length === 0) {
+    return <TileFailed what="Sector performance" onRetry={() => void refetch()} />;
   }
 
   if (sectorData.length === 0) {
@@ -206,7 +211,7 @@ export function SectorPerformanceWidget({ config }: WidgetProps) {
     <div className="h-full flex flex-col">
       <div className="p-4 pb-2">
         <h3 className="text-sm font-semibold">Sector Performance</h3>
-        <p className="text-xs text-muted-foreground">Period: {period}</p>
+        <p className="text-xs text-muted-foreground">Change on the last trading day</p>
       </div>
       
       <div className="flex-1 relative">

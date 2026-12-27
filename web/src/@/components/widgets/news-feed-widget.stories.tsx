@@ -24,8 +24,6 @@
  *   clock-independent — no `no-visual` tags needed.
  *
  * KNOWN GAPs pinned below:
- * - Error and Empty render the SAME "No news articles available" copy
- *   (`isError || !data?.articles?.length` share one branch).
  * - config.settings.refreshInterval feeds useQuery refetchInterval directly;
  *   stories use the 5-minute default, which never fires in-test.
  */
@@ -180,12 +178,7 @@ export const Loading: Story = {
   },
 };
 
-/**
- * KNOWN GAP: the widget has no dedicated error UI — a Connect error lands in
- * the same "No news articles available" branch as an empty feed
- * (`isError || !data?.articles?.length`). This story pins that behavior; if
- * a distinct error state is added later, update these assertions.
- */
+/** A failed read says so. "No news articles available" is for a feed that has none. */
 export const Error: Story = {
   beforeEach: () => stubMarketNewsFetch(() =>
     Promise.resolve(newsErrorResponse()),
@@ -193,8 +186,9 @@ export const Error: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => {
-      expect(canvas.getByText("No news articles available")).toBeInTheDocument();
+      expect(canvas.getByRole("alert")).toHaveTextContent("The news did not load.");
     });
+    expect(canvas.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(canvas.queryByRole("link")).not.toBeInTheDocument();
   },
 };

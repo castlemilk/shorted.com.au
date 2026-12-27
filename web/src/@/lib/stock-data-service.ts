@@ -226,7 +226,8 @@ export async function getMultipleStockQuotes(
         "Failed to fetch stock quotes after retries:",
         error instanceof Error ? error.message : String(error),
       );
-      return new Map();
+      // Not an empty answer: a portfolio would be worth $0, and a sector would have moved 0%.
+      throw error;
     }
   };
 
@@ -303,7 +304,8 @@ export async function getHistoricalData(
         `Failed to fetch historical data for ${stockCode} after retries:`,
         error instanceof Error ? error.message : String(error),
       );
-      return [];
+      // Not an empty answer: a chart keeps that for half an hour as "no prices".
+      throw error;
     }
   });
 }
@@ -361,7 +363,8 @@ export async function getCorrelationMatrix(
 }
 
 /**
- * Get sector performance - simplified implementation focusing on market data API
+ * How each sector's largest stocks moved on the last trading day, on average. A sector with no
+ * quote at all is left out: "0.00%" would say that it did not move.
  */
 export async function getSectorPerformance(
   _period = "1d",
@@ -370,11 +373,11 @@ export async function getSectorPerformance(
   // Major ASX sectors with representative stocks
   const sectors = [
     { name: "Financials", stocks: ["CBA", "WBC", "ANZ", "NAB"] },
-    { name: "Materials", stocks: ["BHP", "RIO", "FMG", "NCM"] },
+    { name: "Materials", stocks: ["BHP", "RIO", "FMG", "NST"] },
     { name: "Healthcare", stocks: ["CSL", "COH", "SHL", "RMD"] },
     { name: "Consumer Staples", stocks: ["WOW", "COL", "WES", "TWE"] },
-    { name: "Energy", stocks: ["WDS", "STO", "ORG", "OSH"] },
-    { name: "Technology", stocks: ["XRO", "WTC", "CPU", "APT"] },
+    { name: "Energy", stocks: ["WDS", "STO", "ORG", "BPT"] },
+    { name: "Technology", stocks: ["XRO", "WTC", "CPU", "TNE"] },
   ];
 
   // The proxy already accepts multiple symbols. Fetch all six sectors together
@@ -384,7 +387,7 @@ export async function getSectorPerformance(
     signal,
   );
 
-  return sectors.map((sector) => {
+  return sectors.flatMap((sector) => {
     let totalPerformance = 0;
     let totalVolume = 0;
     const performances: { symbol: string; change: number }[] = [];
@@ -397,11 +400,13 @@ export async function getSectorPerformance(
       performances.push({ symbol, change: quote.changePercent });
     }
 
+    if (performances.length === 0) return [];
     performances.sort((a, b) => b.change - a.change);
 
     return {
       sector: sector.name,
-      performance: totalPerformance / sector.stocks.length,
+      // Over the quotes there are. A stock without one is not a stock that stood still.
+      performance: totalPerformance / performances.length,
       volume: totalVolume,
       topGainers: performances.slice(0, 2).map((p) => p.symbol),
       topLosers: performances.slice(-2).map((p) => p.symbol),

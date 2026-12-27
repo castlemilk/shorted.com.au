@@ -138,7 +138,7 @@ describe("quote widget polling", () => {
     expect(getSectorPerformance).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps successful sector data after a refresh error, and retains the initial empty error state", async () => {
+  it("keeps successful sector data after a refresh error, and says so when the first read fails", async () => {
     const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       const view = render(<QueryClientProvider client={client}>{sector()}</QueryClientProvider>);
@@ -154,7 +154,8 @@ describe("quote widget polling", () => {
       client.clear();
       render(<QueryClientProvider client={client}>{sector()}</QueryClientProvider>);
       await settle();
-      expect(screen.getByText("No sector data available")).toBeInTheDocument();
+      expect(screen.getByText("Sector performance did not load.")).toBeInTheDocument();
+      expect(screen.queryByText("No sector data available")).not.toBeInTheDocument();
     } finally {
       log.mockRestore();
     }

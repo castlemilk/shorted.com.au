@@ -125,7 +125,8 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     retry: false,
-    throwOnError: true,
+    // A refresh that fails leaves the last prices up.
+    throwOnError: (_error, query) => query.state.data === undefined,
   });
 
   const portfolioData = useMemo<PortfolioData | null>(() => {
