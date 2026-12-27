@@ -5,7 +5,6 @@
 export const KNOWN = [
   { page: /^\/strategies\/[^/]+/, wrong: /temporarily unavailable/, why: "the build keeps these pages, and it is built with no API to ask, so the first visit gets the bare copy" },
   { page: /^\/housing\/drops$/, look: "new", status: 404, why: "the redesign takes this old address for a state's page, so it no longer leads to /price-drops" },
-  { page: /^\/portfolio$/, browser: "400 /api/market-data/multiple-quotes", why: "one code with a digit in it (WA1, S32, A2M) and the prices of every holding are refused" },
   { page: /^\/shorts\/[A-Z0-9]+\/./, browser: "React error #418", why: "the browser's first draw is not what the server sent, so React draws the page again" },
 ];
 
