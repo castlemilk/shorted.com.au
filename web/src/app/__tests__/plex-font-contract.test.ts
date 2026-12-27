@@ -6,7 +6,7 @@
  *
  * Read from source: importing layout pulls fonts and providers into Jest.
  */
-import { readFileSync } from "fs";
+import { existsSync, readdirSync, readFileSync } from "fs";
 import path from "path";
 
 const appDir = path.join(__dirname, "..");
@@ -21,11 +21,12 @@ const stacks = {
 
 describe("IBM Plex Mono as the app face", () => {
   it("is declared by next/font as --font-plex-mono, preloaded, with no generated Arial face", () => {
-    const call = /const fontMono = IBM_Plex_Mono\(\{([\s\S]*?)\}\);/.exec(layout);
+    const call = /const fontMono = localFont\(\{([\s\S]*?)\}\);/.exec(layout);
     expect(call).not.toBeNull();
     const options = call![1];
-    expect(options).toMatch(/subsets:\s*\["latin"\]/);
-    expect(options).toMatch(/weight:\s*\["400",\s*"500",\s*"600",\s*"700"\]/);
+    const files = [...options!.matchAll(/path: "([^"]+)", weight: "(\d+)"/g)];
+    expect(files.map(([, , weight]) => weight)).toEqual(["400", "500", "600", "700"]);
+    for (const [, file] of files) expect(existsSync(path.join(appDir, file!))).toBe(true);
     expect(options).toMatch(/variable:\s*"--font-plex-mono"/);
     expect(options).toMatch(/display:\s*"swap"/);
     expect(options).toMatch(/preload:\s*true/);
@@ -48,4 +49,12 @@ describe("IBM Plex Mono as the app face", () => {
       }
     },
   );
+});
+
+// Google answered twice in a day with an address next/font could not read, and the build stopped.
+// A release makes the same build.
+it("no page asks Google for its letters while the site is built", () => {
+  const files = readdirSync(appDir, { recursive: true, encoding: "utf8" }).filter((file) => /\.tsx?$/.test(file));
+  const asking = files.filter((file) => /from "next\/font\/google"/.test(read(path.join(appDir, file))));
+  expect(asking).toEqual([]);
 });
