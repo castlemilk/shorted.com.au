@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import dynamic from "next/dynamic";
 import { PremiumGate } from "~/@/components/premium/premium-gate";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
@@ -29,6 +30,7 @@ function Loading({ label }: { label: string }) {
 /** Everything on the alerts page under its heading. The address can fill in the builder. */
 export function AlertsPanels({ industryNames }: { industryNames: string[] }) {
   const prefill = useQueryPrefill();
+  const [deleted, setDeleted] = useState<string>();
   const industry = industryLabelFromSlug(prefill?.industry);
   const builder = (
     <AlertBuilder
@@ -41,19 +43,20 @@ export function AlertsPanels({ industryNames }: { industryNames: string[] }) {
         initialCadence: prefill?.cadence,
       }}
       industryNames={industryNames}
+      deleted={deleted}
     />
   );
   return (
     <>
       <div className="sh-mon-gate">
         {/* Behind the gate, and until the plan is known, the builder is only to look at. */}
-        <PremiumGate feature="Alerts" fallback={<div inert>{builder}</div>}>
+        <PremiumGate feature="Alerts" plural fallback={<div inert>{builder}</div>}>
           {builder}
         </PremiumGate>
       </div>
 
       <Section id="your-alerts" title="Your alerts">
-        <MonitorList />
+        <MonitorList onDeleted={setDeleted} />
       </Section>
       <Section id="fired" title="Fired" sub="What has set off an alert, newest report first.">
         <EventList />

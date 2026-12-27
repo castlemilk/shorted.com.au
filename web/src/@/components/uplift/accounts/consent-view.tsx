@@ -5,6 +5,7 @@ import type { useConsent } from "~/app/oauth/authorize/use-consent";
 import { Button, Icon, IconTile, Logo } from "../primitives";
 import type { IconName } from "../icons";
 import { AuthError, Spinner } from "./auth-parts";
+import { consentProblem } from "./plain-words";
 
 /**
  * The consent screen: who asks, what they can do with it and where it is delivered, all from the
@@ -24,11 +25,13 @@ export function ConsentView({
   // A request the server will not honour never reaches the buttons: there is nothing to decide.
   if (!described.ok) {
     return (
-      <Card icon="info" title={<>This request can&rsquo;t be completed</>} lead={described.description}>
-        <p className="sh-consent-code">{described.error}</p>
+      <Card icon="info" title={<>This request can&rsquo;t be completed</>} lead={consentProblem(described.error)}>
         <p className="sh-consent-fine">
           Nothing has been shared. You can close this window and try connecting again from the
           application.
+        </p>
+        <p className="sh-consent-fine">
+          If you ask for help, quote <code>{`${described.error}: ${described.description}`}</code>
         </p>
       </Card>
     );

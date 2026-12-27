@@ -13,23 +13,37 @@ jest.mock("~/app/actions/subscription", () => ({
   getSubscriptionStatus: () => mockSubscription(),
 }));
 
+jest.mock("~/styles/uplift/accounts.css", () => ({}));
+
+let mockUser: { id: string } | null = { id: "u1" };
+jest.mock("~/server/auth", () => ({
+  auth: () => Promise.resolve(mockUser && { user: mockUser }),
+}));
+
 jest.mock("../verify-email-notice", () => ({
   VerifyEmailNotice: () => <div data-testid="verify-email-notice" />,
 }));
 
+import UpliftSuccessPage from "~/app/uplift/(pages)/subscribe/success/page";
 import SubscribeSuccessPage from "../page";
 
 const FREE = { tier: "free", hasActiveSubscription: false };
 
 /** The page's Suspense child is an async server component, so it is awaited and rendered directly. */
-async function renderPage(params: Record<string, string | string[] | undefined>) {
-  const shell = SubscribeSuccessPage({ searchParams: Promise.resolve(params) });
+async function renderPage(
+  params: Record<string, string | string[] | undefined>,
+  Page: typeof SubscribeSuccessPage = SubscribeSuccessPage,
+) {
+  const page = Page({ searchParams: Promise.resolve(params) });
+  // The uplift's has a <main> around it.
+  const shell = page.type === "main" ? (page.props as { children: typeof page }).children : page;
   const child = (shell.props as { children: { type: (props: unknown) => Promise<React.ReactElement>; props: unknown } })
     .children;
   return render(await child.type(child.props));
 }
 
 beforeEach(() => {
+  mockUser = { id: "u1" };
   mockSubscription.mockReset();
   mockSubscription.mockResolvedValue(FREE);
 });
@@ -88,6 +102,20 @@ describe("/subscribe/success", () => {
     expect(screen.getByRole("heading", { name: "Checkout complete" })).toBeInTheDocument();
     expect(screen.queryByTestId("success-plan-features")).not.toBeInTheDocument();
     expect(screen.queryByText(/renews each month/i)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["today's look", SubscribeSuccessPage],
+    ["the uplift", UpliftSuccessPage],
+  ])("claims no purchase for a visitor who is signed out, in %s", async (_, Page) => {
+    mockUser = null;
+    await renderPage({ tier: "premium" }, Page);
+    expect(screen.getByRole("heading", { level: Page === UpliftSuccessPage ? 1 : undefined, name: "Sign in to see your plan" })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/checkout complete|thanks for subscribing|renews/i);
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/signin?callbackUrl=%2Fpricing",
+    );
   });
 
   it("falls back to the address when the subscription cannot be read", async () => {

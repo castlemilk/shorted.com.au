@@ -1,6 +1,7 @@
 import { STARTER_TICKERS } from "~/app/welcome/starter-tickers";
 import { planPricePerMonth } from "~/@/config/pricing";
 import type { IconName } from "../icons";
+import { PremiumOffer } from "../offers";
 import { PageHead } from "../page/page-head";
 import { ButtonLink, Callout, IconTile, Section, TextLink } from "../primitives";
 import { StockLogo } from "../stock-logo";
@@ -41,9 +42,9 @@ export function Welcome() {
   return (
     <>
       <PageHead
-        kicker="Account ready"
+        kicker="Getting started"
         title="Welcome to Shorted"
-        lead="Your free account is active with saved dashboards, portfolio tracking, and higher export limits. Pick a starting workflow below."
+        lead="A free account gives you saved dashboards, portfolio tracking and higher export limits. Pick a starting workflow below."
       />
 
       <Section
@@ -85,21 +86,38 @@ export function Welcome() {
         </ul>
       </Section>
 
-      <Callout
-        kicker={`Automated monitoring · ${planPricePerMonth("premium")}`}
-        title="Get email alerts when short interest spikes on your stocks"
+      <PremiumOffer
+        instead={
+          <Callout
+            kicker="Included in your plan"
+            title="Get email alerts when short interest spikes on your stocks"
+          >
+            <p>Choose a stock or an industry, and what should set the alert off.</p>
+            <p className="sh-actions">
+              <ButtonLink href="/alerts" variant="primary" iconRight="arrow-right">
+                Set up an alert
+              </ButtonLink>
+              <ButtonLink href="/chat">Ask shorted</ButtonLink>
+            </p>
+          </Callout>
+        }
       >
-        <p>
-          Upgrade to Premium for up to 50 daily or weekly stock and industry alert monitors, AI
-          research chat, and unlimited CSV/Markdown exports.
-        </p>
-        <p className="sh-actions">
-          <ButtonLink href="/pricing" variant="primary" iconRight="arrow-right">
-            View Premium
-          </ButtonLink>
-          <ButtonLink href="/alerts">Preview alerts</ButtonLink>
-        </p>
-      </Callout>
+        <Callout
+          kicker={`Automated monitoring · ${planPricePerMonth("premium")}`}
+          title="Get email alerts when short interest spikes on your stocks"
+        >
+          <p>
+            Upgrade to Premium for up to 50 daily or weekly stock and industry alert monitors, AI
+            research chat, and unlimited CSV/Markdown exports.
+          </p>
+          <p className="sh-actions">
+            <ButtonLink href="/pricing" variant="primary" iconRight="arrow-right">
+              View Premium
+            </ButtonLink>
+            <ButtonLink href="/alerts">Preview alerts</ButtonLink>
+          </p>
+        </Callout>
+      </PremiumOffer>
     </>
   );
 }

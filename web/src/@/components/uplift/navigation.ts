@@ -209,6 +209,15 @@ export const NAV_LINKS: readonly NavLink[] = [
   { label: "Learn", href: "/learn" },
 ];
 
+/** The member's own menu, above billing, the admin pages and signing out. */
+export const MEMBER_LINKS: readonly NavLink[] = [
+  { label: "Portfolio", href: "/portfolio" },
+  { label: "Dashboards", href: "/dashboards" },
+  { label: "Alerts", href: "/alerts" },
+  { label: "Developer", href: "/developer" },
+  { label: "API docs", href: "/docs/api" },
+];
+
 export interface FooterColumn {
   title: string;
   links: NavLink[];

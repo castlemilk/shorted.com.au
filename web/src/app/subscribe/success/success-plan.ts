@@ -3,6 +3,9 @@ import type { PlanKey } from "~/@/config/pricing";
 /** The plans checkout sells. */
 export type PaidPlanKey = Exclude<PlanKey, "free">;
 
+/** Where someone signed out goes to see their plan. */
+export const SIGN_IN_FOR_PLAN = "/signin?callbackUrl=%2Fpricing";
+
 /**
  * Which plan the success page describes, and whether the account is known to
  * hold it.

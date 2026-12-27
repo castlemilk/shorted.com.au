@@ -93,6 +93,20 @@ describe("register analytics ramp", () => {
     }
   });
 
+  it.each([1, 2, 3, 5, 9, 54])("names each count once in the legend, up to %i", (max) => {
+    const bands = legendBands(max);
+    expect(new Set(bands.map(({ label }) => label)).size).toBe(bands.length);
+    for (let value = 1; value <= max; value++) {
+      const [band, ...others] = bands.filter(({ label }) => {
+        const [low, high = low] = label.split("–").map(Number);
+        return value >= low! && value <= high!;
+      });
+      expect(others).toEqual([]);
+      expect(band!.step).toBe(stepFor(value, max));
+      expect(band!.fill).toBe(fillFor(value, max));
+    }
+  });
+
   it("survives a degenerate maximum without throwing", () => {
     expect(legendBands(0)).toEqual([]);
     expect(fillFor(1, 0)).toBe(ZERO_FILL);

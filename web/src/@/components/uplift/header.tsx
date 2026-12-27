@@ -12,7 +12,7 @@ import { UPLIFT_ASSETS } from "./assets";
 import { rememberMember } from "./member-hint";
 import { cx } from "./format";
 import { SiteLink } from "./nav-link";
-import { MENUS, NAV_LINKS, type Menu, type MenuArt } from "./navigation";
+import { MEMBER_LINKS, MENUS, NAV_LINKS, type Menu, type MenuArt } from "./navigation";
 import { Button, ButtonLink, Icon, IconTile, Logo } from "./primitives";
 import { SearchButton } from "./search/search-button";
 import { SearchDialog } from "./search/search-dialog";
@@ -166,7 +166,16 @@ export function UpliftHeader() {
             )}
             <ModeToggle />
             {session ? (
-              <UserAuthNav />
+              <UserAuthNav
+                links={MEMBER_LINKS}
+                billing
+                // One menu at a time: its button is in the header, so a press on it is not outside.
+                onOpenChange={(shown) => {
+                  if (!shown) return;
+                  setOpen(null);
+                  setMobile(false);
+                }}
+              />
             ) : (
               // Held blank until the session is known, unless the page has already guessed that
               // there is none (`html.anon`, app/layout.tsx; `member-hint.ts` corrects it).

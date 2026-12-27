@@ -76,8 +76,8 @@ export function AffordabilityPanel() {
         </h2>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
           Follow the rates, credit, income and household balance-sheet measures
-          that shape how affordable Australian housing feels. Monthly series load
-          only as this section approaches the viewport.
+          that shape how affordable Australian housing feels. Each chart
+          loads as you scroll to it.
         </p>
       </div>
 

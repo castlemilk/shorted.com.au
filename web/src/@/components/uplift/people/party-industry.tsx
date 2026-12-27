@@ -52,7 +52,7 @@ export function PartyIndustry({
       <div className="sh-tool-bar">
         <p className="sh-people-key">
           Members declaring
-          {legendBands(max).map(({ label }, step) => (
+          {legendBands(max).map(({ label, step }) => (
             <span key={step}>
               <i data-step={step} aria-hidden />
               <span className="sh-num">{label}</span>
