@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { areaPath, extent, linePath, niceTicks, tickDecimals, timeTicks } from "../chart/scale";
 import { shortDate } from "../format";
+import { chartPointer } from "./chart-pointer";
 
 export interface LineSeries {
   name: string;
@@ -91,7 +92,7 @@ export function LineChart({
   if (end && prior && end.px > left + inner - 24 && end.px - prior.px < (end.text.length + prior.text.length / 2) * 6.8 + 10)
     below.splice(-2, 1);
 
-  const read = at ?? last;
+  const read = Math.min(at ?? last, last);
   const move = (clientX: number, box: DOMRect) =>
     setAt(Math.max(0, Math.min(last, Math.round(((clientX - box.left - left) / inner) * last))));
 
@@ -116,10 +117,7 @@ export function LineChart({
               return `${name} ${value == null ? "no figure" : format(value, 2)}`;
             }),
           ].join(", ")}
-          onPointerMove={(event) =>
-            move(event.clientX, event.currentTarget.getBoundingClientRect())
-          }
-          onPointerLeave={() => setAt(null)}
+          {...chartPointer(move, () => setAt(null))}
           onBlur={() => setAt(null)}
           onKeyDown={(event) => {
             if (event.key === "ArrowLeft") setAt(Math.max(0, read - 1));
@@ -197,8 +195,8 @@ export function LineChart({
               {at !== null && (
                 <line
                   className="sh-chart-cursor"
-                  x1={x(at)}
-                  x2={x(at)}
+                  x1={x(read)}
+                  x2={x(read)}
                   y1={TOP}
                   y2={HEIGHT - BOTTOM}
                 />
@@ -227,10 +225,10 @@ export function LineChart({
             }
           >
             <div className="sh-chart-tip-date">
-              {dated ? shortDate(labels[at] ?? "", true) : labels[at]}
+              {dated ? shortDate(labels[read] ?? "", true) : labels[read]}
             </div>
             {series.map(({ name, values }, index) => {
-              const value = values[at];
+              const value = values[read];
               return (
                 <div key={name} className="sh-chart-tip-row">
                   <i style={{ background: color(index) }} />
