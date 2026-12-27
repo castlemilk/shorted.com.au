@@ -349,10 +349,6 @@
   text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
-  transition:
-    background-color 0.15s,
-    border-color 0.15s,
-    color 0.15s;
 }
 .sh-btn--md {
   height: 40px;
@@ -407,14 +403,6 @@
   background: transparent;
   color: var(--coral-ink);
   border-color: var(--coral-ink);
-}
-.sh-btn:focus-visible,
-.sh-tab:focus-visible,
-.sh-range-opt:focus-visible,
-.sh-input:focus-visible,
-.sh-root a:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 .sh-btn:disabled {
   opacity: 0.45;
@@ -838,9 +826,6 @@ a.sh-ticker:hover {
   font: 500 14px/1 var(--sh-text);
   white-space: nowrap;
   cursor: pointer;
-  transition:
-    color 0.15s,
-    background-color 0.15s;
 }
 .sh-nav-link:hover,
 .sh-nav-link.is-open {
@@ -858,12 +843,8 @@ a.sh-ticker:hover {
   background: var(--coral);
   margin-left: 2px;
 }
-.sh-nav-link:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
 .sh-nav-caret {
-  transition: transform 0.2s;
+  transition: transform var(--dur-base) var(--ease-out);
   color: var(--ink-muted);
 }
 .sh-nav-trigger.is-open .sh-nav-caret {
@@ -900,14 +881,9 @@ a.sh-ticker:hover {
   font: 600 14px/1 var(--sh-text);
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color 0.15s;
 }
 .sh-header-cta:hover {
   background: var(--coral-hover);
-}
-.sh-header-cta:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 .sh-nav-toggle {
   display: none;
@@ -938,7 +914,6 @@ a.sh-ticker:hover {
   box-shadow:
     0 1px 0 var(--highlight) inset,
     0 32px 64px -24px rgba(0, 0, 0, 0.7);
-  animation: sh-menu-in 0.18s ease-out;
 }
 .sh-menu--wide {
   width: min(1000px, 100%);
@@ -947,7 +922,7 @@ a.sh-ticker:hover {
 @keyframes sh-menu-in {
   from {
     opacity: 0;
-    transform: translateY(-6px);
+    transform: translateY(calc(-1 * var(--shift)));
   }
   to {
     opacity: 1;
@@ -979,7 +954,7 @@ a.sh-ticker:hover {
   border-radius: 12px;
   color: var(--ink);
   text-decoration: none;
-  transition: background-color 0.15s;
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 .sh-menu-item:hover,
 .sh-menu-item.is-hover,
@@ -995,8 +970,8 @@ a.sh-ticker:hover {
 }
 .sh-menu-item .sh-itile {
   transition:
-    background-color 0.15s,
-    color 0.15s;
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 .sh-menu-text {
   display: flex;
@@ -1052,7 +1027,7 @@ a.sh-ticker:hover {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  animation: sh-art-in 0.3s ease-out;
+  animation: sh-art-in var(--dur-slow) var(--ease-out);
 }
 @keyframes sh-art-in {
   from {
@@ -1126,7 +1101,6 @@ html:not(.dark) .sh-menu-art--day::after {
   opacity: 0.85;
 }
 @media (prefers-reduced-motion: reduce) {
-  .sh-menu,
   .sh-menu-art img,
   .sh-menu-art video {
     animation: none;
@@ -1246,9 +1220,9 @@ html:not(.dark) .sh-footer .sh-footer-base {
   color: var(--ink-muted);
   backdrop-filter: blur(6px);
   transition:
-    color 0.15s,
-    border-color 0.15s,
-    background-color 0.15s;
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
 }
 .sh-footer-social a:hover {
   color: var(--ink);
@@ -1284,10 +1258,6 @@ html:not(.dark) .sh-footer .sh-footer-base {
 .sh-footer-col a:hover,
 .sh-footer-col a:focus-visible {
   color: var(--coral-ink);
-}
-.sh-footer a:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 .sh-footer-base {
   position: relative;
@@ -1536,18 +1506,7 @@ html:not(.dark) .sh-footer--pic .sh-footer-col a:focus-visible {
   background: var(--coral-soft);
   color: var(--ink);
 }
-/* Buttons: one primary per view; press feedback inside the Doherty threshold */
-.sh-btn {
-  transition:
-    background-color var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out);
-}
-.sh-btn:active:not(:disabled) {
-  transform: translateY(1px);
-}
+/* Buttons: one primary per view. What a press does: motion.css. */
 .sh-btn--primary {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
@@ -1595,11 +1554,6 @@ html:not(.dark) .sh-footer--pic .sh-footer-col a:focus-visible {
 .sh-stat-value {
   letter-spacing: -0.02em;
 }
-.sh-card:has(a.lnk) {
-  transition:
-    border-color var(--dur-base) var(--ease-out),
-    background-color var(--dur-base) var(--ease-out);
-}
 .sh-card:has(a.lnk):hover {
   border-color: var(--line-strong);
 }
@@ -1646,15 +1600,9 @@ html:not(.dark) .sh-footer--pic .sh-footer-col a:focus-visible {
 /* Tabs and range: a thinner, calmer active mark */
 .sh-tab {
   padding: 10px 14px;
-  transition: color var(--dur-fast) var(--ease-out);
 }
 .sh-tab.is-active {
   border-bottom-color: var(--ink);
-}
-.sh-range-opt {
-  transition:
-    color var(--dur-fast) var(--ease-out),
-    background-color var(--dur-fast) var(--ease-out);
 }
 
 /* Inputs */
@@ -1761,11 +1709,6 @@ html:not(.dark) .sh-footer--pic .sh-footer-col a:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .sh-pending {
     animation: none;
-  }
-  .sh-btn,
-  .sh-card,
-  .sh-table tbody tr {
-    transition: none;
   }
 }
 
@@ -2386,7 +2329,7 @@ a.sh-tile:hover {
 a.sh-fig--link {
   text-decoration: none;
   color: inherit;
-  transition: background 0.15s var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 a.sh-fig--link:hover {
   background: var(--surface-sunken);
@@ -2423,7 +2366,7 @@ a.sh-fig--link:hover {
 }
 .sh-disc-sum .sh-icon {
   color: var(--ink-muted);
-  transition: transform 0.2s var(--ease-out);
+  transition: transform var(--dur-base) var(--ease-out);
 }
 .sh-disc[open] > .sh-disc-sum .sh-icon {
   transform: rotate(180deg);
@@ -2475,10 +2418,6 @@ a.sh-fig--link:hover {
   margin-left: 6px;
   color: var(--ink-muted);
 }
-.sh-header :where(a, button):focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
 @media (max-width: 900px) {
   .sh-nav {
     max-height: calc(100dvh - 96px);
@@ -2490,7 +2429,6 @@ a.sh-fig--link:hover {
     padding: 0 0 8px;
     border: 0;
     box-shadow: none;
-    animation: none;
   }
   .sh-nav-signin {
     border-top: 1px solid var(--line);
@@ -2770,10 +2708,6 @@ a.sh-fig--link:hover {
   text-decoration: none;
   cursor: text;
 }
-.sh-find-open:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
 .sh-find-open-text {
   flex: 1;
   min-width: 0;
@@ -2850,7 +2784,7 @@ a.sh-fig--link:hover {
   overflow: hidden;
 }
 .sh-find[open] .sh-find-box {
-  animation: sh-menu-in 0.16s var(--ease-out);
+  animation: sh-menu-in var(--dur-base) var(--ease-out);
 }
 .sh-find-head {
   position: relative;
@@ -2919,12 +2853,7 @@ a.sh-fig--link:hover {
   height: 2px;
   background: var(--coral);
   transform-origin: left;
-  animation: sh-find-wait 0.9s var(--ease-out) infinite alternate;
-}
-@keyframes sh-find-wait {
-  from {
-    transform: scaleX(0.08);
-  }
+  animation: sh-wait-line 0.9s var(--ease-out) infinite alternate;
 }
 .sh-find-list {
   flex: 1;
@@ -3049,12 +2978,7 @@ a.sh-fig--link:hover {
   border: 2px solid var(--line);
   border-top-color: var(--coral);
   border-radius: 50%;
-  animation: sh-find-spin 0.7s linear infinite;
-}
-@keyframes sh-find-spin {
-  to {
-    transform: rotate(1turn);
-  }
+  animation: sh-spin 0.8s linear infinite;
 }
 .sh-find-list[aria-busy="true"] .is-opening {
   background: color-mix(in srgb, var(--coral) 12%, transparent);
