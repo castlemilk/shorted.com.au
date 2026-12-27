@@ -1,10 +1,13 @@
-import { IBM_Plex_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { waitFor } from "storybook/test";
 
 /** The face for figures. The site loads it from app/layout.tsx, which no story renders. */
-export const figures = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+export const figures = localFont({
+  src: [
+    { path: "../../fonts/ibm-plex-mono/IBMPlexMono-Latin-400.woff2", weight: "400" },
+    { path: "../../fonts/ibm-plex-mono/IBMPlexMono-Latin-500.woff2", weight: "500" },
+    { path: "../../fonts/ibm-plex-mono/IBMPlexMono-Latin-600.woff2", weight: "600" },
+  ],
   variable: "--font-plex-mono",
 });
 
