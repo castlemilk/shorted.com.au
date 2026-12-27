@@ -3115,3 +3115,43 @@ a.sh-fig--link:hover {
     display: none;
   }
 }
+
+/* From the press on a link until its page is there (route-progress.tsx). Not for the first
+   fifth of a second, so that a quick page does not flash. */
+.sh-going {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 70;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--coral) 22%, transparent);
+  animation: sh-going-in 160ms ease-out 200ms backwards;
+}
+.sh-going::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--coral);
+  transform-origin: left;
+  animation: sh-going 12s cubic-bezier(0.08, 0.7, 0.2, 1) 200ms both;
+}
+@keyframes sh-going-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sh-going {
+  from {
+    transform: scaleX(0.04);
+  }
+  to {
+    transform: scaleX(0.94);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-going::after {
+    animation: none;
+    transform: scaleX(0.6);
+  }
+}

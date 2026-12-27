@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { cx } from "../format";
 import { Button, ButtonLink } from "../primitives";
 import { saveFavourite, useFavourites } from "./favourites";
+import { useGo } from "../route-progress";
 
 const ShareDialog = dynamic(
   () => import("~/@/components/ui/embed-dialog-content").then((m) => m.EmbedDialogContent),
@@ -23,7 +23,7 @@ export function StockActions({
   name: string;
   alertHref: string;
 }) {
-  const router = useRouter();
+  const go = useGo();
   const { status } = useSession();
   const saved = useFavourites().codes?.includes(code) ?? false;
   const [note, setNote] = useState("");
@@ -54,7 +54,7 @@ export function StockActions({
 
   const favourite = async () => {
     if (status !== "authenticated") {
-      router.push(`/signin?callbackUrl=${encodeURIComponent(`/shorts/${code}`)}`);
+      go(`/signin?callbackUrl=${encodeURIComponent(`/shorts/${code}`)}`);
       return;
     }
     const on = !saved;

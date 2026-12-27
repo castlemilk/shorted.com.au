@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { ALL_STATES, STATE_NAMES, stateSlug } from "~/@/lib/housing/states";
+import { useGo } from "../route-progress";
 
 /** Moves between the states without going back up to the national page. */
 export function StateSwitch({
@@ -14,7 +14,7 @@ export function StateSwitch({
   /** The rest of the address, such as `/council`. */
   suffix?: string;
 }) {
-  const router = useRouter();
+  const go = useGo();
   return (
     <label className="sh-pl-switch">
       <span className="sh-visually-hidden">Switch state</span>
@@ -22,7 +22,7 @@ export function StateSwitch({
         className="sh-input"
         value={stateCode}
         onChange={(event) =>
-          router.push(`${base}/${stateSlug(event.currentTarget.value)}${suffix}`)
+          go(`${base}/${stateSlug(event.currentTarget.value)}${suffix}`)
         }
       >
         {ALL_STATES.map((code) => (

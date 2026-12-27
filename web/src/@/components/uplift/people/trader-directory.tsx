@@ -1,17 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { InvestorThumbnail } from "~/@/components/ownership/traders/investor-thumbnail";
 import { ASX_CODE, TRADERS, directorHref, traderHref } from "~/@/lib/ownership/traders";
 import { SearchBox } from "../page/search-box";
 import { Button, Section, TextLink } from "../primitives";
+import { useGo } from "../route-progress";
 
 /** The managers tracked, and a way to one company's directors (ownership/traders/trader-directory.tsx). */
 export function TraderDirectory() {
   const [query, setQuery] = useState("");
   const [code, setCode] = useState("");
-  const router = useRouter();
+  const go = useGo();
   const wanted = query.trim().toLowerCase();
   const shown = TRADERS.filter(({ name, firm }) => `${name} ${firm}`.toLowerCase().includes(wanted));
   return (
@@ -59,7 +59,7 @@ export function TraderDirectory() {
             onSubmit={(event) => {
               event.preventDefault();
               const ticker = code.trim().toUpperCase();
-              if (ASX_CODE.test(ticker)) router.push(directorHref(ticker));
+              if (ASX_CODE.test(ticker)) go(directorHref(ticker));
             }}
           >
             <div className="sh-field">
