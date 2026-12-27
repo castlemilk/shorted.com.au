@@ -12,7 +12,8 @@ import {
 import { cx, fixed, shortDate, signed } from "../format";
 import { LineChart } from "../page/line-chart";
 import { AnswerCard, Panel, RangeField, Tool } from "../page/tool";
-import { Button, ButtonLink, ChartCard, Delta, FigureStrip, Icon, Section } from "../primitives";
+import { FigureStrip } from "../figure-strip";
+import { Button, ButtonLink, ChartCard, Delta, Icon, Section } from "../primitives";
 import { Limit, Usage } from "./fields";
 
 /** The three rules in words. Their ranges and defaults are `RULE_OPTIONS`. */

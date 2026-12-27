@@ -19,7 +19,8 @@ import { STATE_NAMES, stateSlug } from "~/@/lib/housing/states";
 import { plainTitle } from "~/@/lib/uplift/places";
 import { cx } from "../format";
 import { AnswerCard } from "../page/tool";
-import { Delta, FigureStrip, Section } from "../primitives";
+import { FigureStrip } from "../figure-strip";
+import { Delta, Section } from "../primitives";
 
 /** The boards of /price-drops: the current page's figures and rules, in the new look. */
 

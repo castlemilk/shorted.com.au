@@ -19,7 +19,8 @@ import { useCalculatorTicker } from "~/app/calculators/use-calculator-ticker";
 import { cx, fixed, shortDate, signed } from "../format";
 import { LineChart } from "../page/line-chart";
 import { AnswerCard, Panel, PresetRow, RangeField, Tool } from "../page/tool";
-import { Button, ChartCard, Delta, FigureStrip, Section } from "../primitives";
+import { FigureStrip } from "../figure-strip";
+import { Button, ChartCard, Delta, Section } from "../primitives";
 import { Limit, NumberField, TickerField, Usage, type Ticker } from "./fields";
 
 export interface CashRate {

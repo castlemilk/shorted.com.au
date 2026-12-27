@@ -8,13 +8,8 @@ import { JsonLd } from "~/@/components/seo/json-ld";
 import { fixed, shortDate, signed } from "~/@/components/uplift/format";
 import { PageHead } from "~/@/components/uplift/page/page-head";
 import { PositionList } from "~/@/components/uplift/positions/position-list";
-import {
-  ButtonLink,
-  FigureStrip,
-  Section,
-  TextLink,
-  type Figure,
-} from "~/@/components/uplift/primitives";
+import { FigureStrip, type Figure } from "~/@/components/uplift/figure-strip";
+import { ButtonLink, Section, TextLink } from "~/@/components/uplift/primitives";
 import { siteConfig } from "~/@/config/site";
 import { FIRST_POSITIONS, addPositions, movers } from "~/@/lib/uplift/positions";
 import { withShareImage } from "~/@/lib/uplift/share-image";
@@ -120,16 +115,25 @@ function Figures({ positions: { stocks } }: { positions: { stocks: Parameters<ty
   const first = stocks[0];
   if (!first) return null;
   const { rose, fell, widest } = movers(stocks);
-  const figure = (label: string, stock: (typeof stocks)[number] | undefined, value: string, unit: string): Figure[] =>
-    stock ? [{ label, value, unit, sub: stock.name, href: `/shorts/${stock.code}` }] : [];
+  const figure = (
+    label: string,
+    note: string,
+    stock: (typeof stocks)[number] | undefined,
+    value: string,
+    unit: string,
+  ): Figure[] =>
+    stock
+      ? [{ label, note, value, unit, stock, trend: stock.trend, href: `/shorts/${stock.code}` }]
+      : [];
+  const among = `Top ${stocks.length}, 3 months`;
   return (
     <FigureStrip
       label={`The ${stocks.length} most shorted in figures`}
       items={[
-        ...figure("Most shorted", first, fixed(first.pct, 2), "%"),
-        ...figure("Biggest rise, top 20, 3 months", rose[0], signed(rose[0]?.change, 2), "pp"),
-        ...figure("Biggest fall, top 20, 3 months", fell[0], signed(fell[0]?.change, 2), "pp"),
-        ...figure("Widest range, top 20, 3 months", widest[0], fixed(widest[0]?.range, 2), "pp"),
+        ...figure("Most shorted", "Of its shares on issue", first, fixed(first.pct, 2), "%"),
+        ...figure("Biggest rise", among, rose[0], signed(rose[0]?.change, 2), "pp"),
+        ...figure("Biggest fall", among, fell[0], signed(fell[0]?.change, 2), "pp"),
+        ...figure("Widest range", among, widest[0], fixed(widest[0]?.range, 2), "pp"),
       ]}
     />
   );

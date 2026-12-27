@@ -17,7 +17,8 @@ import { useKept } from "../page/use-kept";
 import { fixed, shortDate } from "../format";
 import { StockCell } from "../page/stock-cell";
 import { ViewTabs } from "../page/view-tabs";
-import { Delta, FigureStrip, TextLink } from "../primitives";
+import { FigureStrip } from "../figure-strip";
+import { Delta, TextLink } from "../primitives";
 
 const PAGE_LIMIT = 25;
 const SCOREBOARD_LIMIT = 50;

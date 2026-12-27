@@ -296,55 +296,6 @@ export function ChartCard({
   );
 }
 
-export interface Figure {
-  label: string;
-  value: ReactNode;
-  unit?: string;
-  sub?: ReactNode;
-  href?: string;
-}
-
-/** More than a third of a phone's width holds: a price of a million, or a date. */
-const isLongFigure = (value: ReactNode, unit: ReactNode) =>
-  (typeof value === "string" || typeof value === "number") &&
-  `${value}${typeof unit === "string" ? unit : ""}`.length > 6;
-
-/** Key figures in one card, split by hairlines: four to a row, two by two on a phone. */
-export function FigureStrip({ label, items }: { label: string; items: Figure[] }) {
-  const columns = Math.min(items.length, 4);
-  return (
-    <section
-      className="sh-figs sh-figs--cols sh-figs--dense"
-      data-cols={columns}
-      data-long={items.some(({ value, unit }) => isLongFigure(value, unit)) || undefined}
-      style={{ "--figs-cols": columns } as React.CSSProperties}
-      aria-label={label}
-    >
-      {items.map((item) => {
-        const body = (
-          <>
-            <span className="sh-fig-label">{item.label}</span>
-            <span className="sh-fig-value">
-              {item.value}
-              {item.unit && <span className="sh-fig-unit">{item.unit}</span>}
-            </span>
-            <span className="sh-fig-sub">{item.sub}</span>
-          </>
-        );
-        return item.href ? (
-          <Link key={item.label} href={item.href} prefetch={false} className="sh-fig sh-fig--link">
-            {body}
-          </Link>
-        ) : (
-          <div key={item.label} className="sh-fig">
-            {body}
-          </div>
-        );
-      })}
-    </section>
-  );
-}
-
 export interface RowItem {
   key: string;
   title: ReactNode;

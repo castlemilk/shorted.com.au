@@ -12,12 +12,8 @@ import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-dat
 import { fixed, shortDate } from "~/@/components/uplift/format";
 import { DayMoves, DayTable } from "~/@/components/uplift/markets/day-table";
 import { PageHead } from "~/@/components/uplift/page/page-head";
-import {
-  ButtonLink,
-  FigureStrip,
-  Section,
-  TextLink,
-} from "~/@/components/uplift/primitives";
+import { FigureStrip } from "~/@/components/uplift/figure-strip";
+import { ButtonLink, Section, TextLink } from "~/@/components/uplift/primitives";
 import { siteConfig } from "~/@/config/site";
 import { hasStockPage } from "~/@/lib/stock-code";
 import { COMPARED, dayRows } from "~/@/lib/uplift/markets";
@@ -50,6 +46,7 @@ export default async function MarketDayPage({ params }: { params: Promise<{ date
   const rows = dayRows({ date, stocks: data.stocks }, comparable);
   const total = data.totalCount;
   const first = rows[0];
+  const aboveTen = rows.filter(({ pct }) => pct > 10);
   const day = formatDate(date);
 
   return (
@@ -86,13 +83,14 @@ export default async function MarketDayPage({ params }: { params: Promise<{ date
             label: "Highest short position",
             value: fixed(first?.pct, 2),
             unit: "%",
-            sub: first && `${first.code}, ${first.name}`,
+            stock: first,
             ...(first && hasStockPage(first.code) ? { href: `/shorts/${first.code}` } : {}),
           },
           {
             label: "Above 10% short",
-            value: String(rows.filter(({ pct }) => pct > 10).length),
+            value: String(aboveTen.length),
             sub: `Of the ${rows.length} listed here`,
+            logos: aboveTen.map(({ code }) => code),
           },
           {
             label: "Securities listed here",

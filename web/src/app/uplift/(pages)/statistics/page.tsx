@@ -12,10 +12,10 @@ import { EmbedDialog } from "~/@/components/ui/embed-dialog";
 import { fixed, shortDate } from "~/@/components/uplift/format";
 import { BarList } from "~/@/components/uplift/page/bar-list";
 import { PageHead } from "~/@/components/uplift/page/page-head";
+import { FigureStrip } from "~/@/components/uplift/figure-strip";
 import {
   Callout,
   ChartCard,
-  FigureStrip,
   Section,
   SectorIcon,
   TextLink,
@@ -106,6 +106,7 @@ export default async function StatisticsPage() {
                 label: "Bank basket",
                 value: formatAudShort(stats.bankBasketTotal),
                 sub: "ANZ, CBA, NAB, WBC",
+                logos: ["ANZ", "CBA", "NAB", "WBC"],
               },
               {
                 label: "Average short interest",

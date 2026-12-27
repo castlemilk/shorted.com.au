@@ -13,7 +13,8 @@ import { shortDate } from "~/@/components/uplift/format";
 import { Related } from "~/@/components/uplift/ideas/related";
 import { ThemeStocks } from "~/@/components/uplift/ideas/theme-stocks";
 import { PageHead } from "~/@/components/uplift/page/page-head";
-import { ButtonLink, FigureStrip, Section, TextLink } from "~/@/components/uplift/primitives";
+import { FigureStrip } from "~/@/components/uplift/figure-strip";
+import { ButtonLink, Section, TextLink } from "~/@/components/uplift/primitives";
 import { siteConfig } from "~/@/config/site";
 import { SCANS, getScan } from "~/@/lib/scans/registry";
 import { withShareImage } from "~/@/lib/uplift/share-image";
@@ -46,7 +47,11 @@ export default async function ScanPage({ params }: PageProps) {
   const url = `${siteConfig.url}/scans/${scan.slug}`;
   const all = results ? results.totalCount <= rows.length : true;
   const of = all ? `Of ${rows.length}` : `Of the first ${rows.length}`;
-  const count = (test: (row: (typeof rows)[number]) => boolean) => String(rows.filter(test).length);
+  /** How many, and the logos of those with the most of it. */
+  const count = (by: (row: (typeof rows)[number]) => number) => {
+    const those = rows.filter((row) => by(row) > 0).sort((a, b) => by(b) - by(a));
+    return { value: String(those.length), logos: those.map(({ code }) => code) };
+  };
 
   return (
     <main id="content" className="sh-page sh-page--flat">
@@ -99,10 +104,11 @@ export default async function ScanPage({ params }: PageProps) {
               label: "Stocks in this scan",
               value: String(results.totalCount),
               sub: `ASIC report for ${shortDate(results.asOfDate, true)}`,
+              logos: rows.map(({ code }) => code),
             },
-            { label: "Shorts building", value: count((row) => row.shortPctChange4w > 0), sub: `${of}, over 4 weeks` },
-            { label: "Shorts leaving", value: count((row) => row.shortPctChange4w < 0), sub: `${of}, over 4 weeks` },
-            { label: "Price up in a month", value: count((row) => row.priceChange1m > 0), sub: of },
+            { label: "Shorts building", ...count((row) => row.shortPctChange4w), sub: `${of}, over 4 weeks` },
+            { label: "Shorts leaving", ...count((row) => -row.shortPctChange4w), sub: `${of}, over 4 weeks` },
+            { label: "Price up in a month", ...count((row) => row.priceChange1m), sub: of },
           ]}
         />
       )}

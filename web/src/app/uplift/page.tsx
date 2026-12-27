@@ -24,17 +24,15 @@ import { MoversCard } from "~/@/components/uplift/home/movers";
 import { RankingsTable } from "~/@/components/uplift/home/rankings-table";
 import { ShortList } from "~/@/components/uplift/home/short-list";
 import { ShortsMap } from "~/@/components/uplift/home/shorts-map";
+import { FigureStrip, type Figure } from "~/@/components/uplift/figure-strip";
 import {
   ButtonLink,
   Callout,
   Disclosure,
-  FigureStrip,
   Section,
   TextLink,
-  type Figure,
 } from "~/@/components/uplift/primitives";
 import { SearchButton } from "~/@/components/uplift/search/search-button";
-import { StockLogo } from "~/@/components/uplift/stock-logo";
 import { siteConfig } from "~/@/config/site";
 import { brandImages } from "~/@/lib/seo/brand-images";
 import { ASIC_DELAY } from "~/@/lib/stocks/short-explanations";
@@ -94,22 +92,17 @@ export const metadata: Metadata = {
 type Shorts = Awaited<ReturnType<typeof homeShorts>>;
 
 /** Only the figures there are. A missing one leaves a shorter row, never a blank or a zero. */
-function keyFigures({ rows, aboveTen, reported, moves }: Shorts): Figure[] {
+function keyFigures({ rows, stocks, aboveTen, reported, moves }: Shorts): Figure[] {
   const top = rows[0];
   const riser = moves.rose[0];
-  const stock = (code: string, name: string) => (
-    <>
-      <StockLogo code={code} size={16} />
-      <span>{name}</span>
-    </>
-  );
   const figures: Figure[] = [];
   if (top) {
     figures.push({
       label: "Most shorted",
       value: fixed(top.pct, 2),
       unit: "%",
-      sub: stock(top.code, top.name),
+      stock: { code: top.code, name: top.name },
+      trend: top.series.values,
       href: `/shorts/${top.code}`,
     });
   }
@@ -118,6 +111,7 @@ function keyFigures({ rows, aboveTen, reported, moves }: Shorts): Figure[] {
       label: "10% short or more",
       value: String(aboveTen),
       sub: "stocks",
+      logos: stocks.filter(({ pct }) => pct >= 10).map(({ code }) => code),
       href: "/top",
     });
   }
@@ -134,7 +128,8 @@ function keyFigures({ rows, aboveTen, reported, moves }: Shorts): Figure[] {
       label: "Largest 1 month rise",
       value: signed(riser.change, 2),
       unit: "pp",
-      sub: stock(riser.code, riser.name),
+      stock: { code: riser.code, name: riser.name },
+      trend: riser.series.values,
       href: `/shorts/${riser.code}`,
     });
   }
