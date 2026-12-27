@@ -95,7 +95,7 @@ export async function getPortfolio() {
     // If not found and we have an email, try looking up by email as fallback
     // This handles cases where data was stored under email instead of OAuth ID
     const legacyUserEmail = userEmail ?? "";
-    if (!doc.exists && shouldTryLegacyEmailLookup("portfolios", userId, legacyUserEmail)) {
+    if (shouldTryLegacyEmailLookup("portfolios", userId, legacyUserEmail)) {
       const emailDoc = await trackPortfolioRead(() => adminDb
         .collection("portfolios")
         .doc(legacyUserEmail)
@@ -265,7 +265,7 @@ export async function getWatchlist() {
 
     // If not found and we have an email, try looking up by email as fallback
     const legacyUserEmail = userEmail ?? "";
-    if (!doc.exists && shouldTryLegacyEmailLookup("watchlists", userId, legacyUserEmail)) {
+    if (shouldTryLegacyEmailLookup("watchlists", userId, legacyUserEmail)) {
       const emailDoc = await trackWatchlistRead(() => adminDb
         .collection("watchlists")
         .doc(legacyUserEmail)

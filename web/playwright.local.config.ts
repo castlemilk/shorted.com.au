@@ -22,7 +22,7 @@ export default defineConfig({
   // "line" says why a test failed as soon as it has, "list" at the end.
   reporter: process.env.CI ? [["line"], ["github"]] : [["list"]],
   // A dozen say that the copy itself is wrong. The rest would only take the machine's time.
-  maxFailures: process.env.CI ? 12 : undefined,
+  maxFailures: 0,
   use: {
     baseURL: SITE,
     timezoneId: "Australia/Melbourne",

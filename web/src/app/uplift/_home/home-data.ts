@@ -10,7 +10,6 @@ import { industryLabel } from "~/@/lib/industry-placeholder";
 import {
   HOME_RANKED,
   biggestMoves,
-  rowsOfRanking,
   toHomeRow,
   toHomeStock,
   type HomeRow,
@@ -47,9 +46,9 @@ export async function homeShorts() {
   const industries = new Map(
     (summary?.timeSeries ?? []).map((item) => [item.productCode, industryLabel(item.industry)]),
   );
-  const ranked: HomeRow[] = rowsOfRanking(rankings?.rows ?? [], series).map((item, index) =>
-    toHomeRow(item, index + 1, industries.get(item.productCode)),
-  );
+  const ranked: HomeRow[] = (
+    rankings && !rankings.lastGood && series ? series : (rankings?.rows ?? [])
+  ).map((item, index) => toHomeRow(item, index + 1, industries.get(item.productCode)));
 
   const monthRows = (month?.timeSeries ?? [])
     .filter((item) => item != null)

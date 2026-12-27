@@ -945,39 +945,3 @@ a.sh-stockcell:hover b {
 .sh-phead-crumbs [aria-current] {
   color: var(--ink);
 }
-
-/* The top 100: every row has its chart, on a phone too. There the change goes under the figure
-   and the name takes what is left. */
-.sh-toplist-moved {
-  display: none;
-}
-.sh-toplist-trend .sh-spark {
-  display: block;
-  max-width: 100%;
-  height: auto;
-}
-@media (max-width: 760px) {
-  .sh-toplist-moved {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 2px;
-    font-size: 12px;
-  }
-  .sh-toplist tbody th {
-    width: 100%;
-    max-width: 0;
-  }
-  .sh-toplist .sh-stockcell {
-    width: auto;
-    gap: 10px;
-  }
-  .sh-toplist :is(th, td) {
-    padding-inline: 6px;
-  }
-  .sh-toplist .sh-rank {
-    padding-right: 4px;
-  }
-  .sh-toplist .sh-toplist-trend {
-    min-width: 98px;
-  }
-}

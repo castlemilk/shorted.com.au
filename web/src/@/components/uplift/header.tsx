@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { ModeToggle } from "~/@/components/ui/mode-toggle";
+import { NavSearchInput } from "~/@/components/ui/nav-search-input";
 import { UserAuthNav } from "~/@/components/ui/user-auth-nav";
 import { useFlag } from "~/@/hooks/use-flag";
 import { useFocusClearance } from "~/@/hooks/use-focus-clearance";
@@ -13,8 +14,6 @@ import { cx } from "./format";
 import { SiteLink } from "./nav-link";
 import { MENUS, NAV_LINKS, type Menu, type MenuArt } from "./navigation";
 import { Button, ButtonLink, Icon, IconTile, Logo } from "./primitives";
-import { SearchButton } from "./search/search-button";
-import { SearchDialog } from "./search/search-dialog";
 import { useUpliftPathname } from "./use-uplift-pathname";
 
 type MenuId = Menu["id"];
@@ -91,111 +90,103 @@ export function UpliftHeader() {
     setOpen(open === id && !keep ? null : id);
   };
 
-  // The API reference has a search of its own, on the same keys.
-  const searchable = !pathname.startsWith("/docs/api");
-
   return (
-    <>
-      <header ref={ref} className="sh-header">
-        <div className="sh-header-inner">
-          <Link href="/" prefetch={false} className="sh-header-brand" aria-label="shorted home">
-            <Logo size={26} />
-          </Link>
-          <nav id="sh-nav" className={cx("sh-nav", mobile && "is-open")} aria-label="Main">
-            {MENUS.map((menu) => {
-              const active = [...menu.items, ...menu.more].some(({ href }) =>
-                isActivePath(pathname, href),
-              );
-              const isOpen = open === menu.id;
-              return (
-                <div
-                  key={menu.id}
-                  className="sh-nav-group"
-                  onPointerEnter={(e) => e.pointerType === "mouse" && hover(menu.id)}
-                  onPointerLeave={(e) => e.pointerType === "mouse" && leave()}
-                  onBlur={(e) => {
-                    if (!mobile && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
-                      setOpen((id) => (id === menu.id ? null : id));
-                    }
-                  }}
+    <header ref={ref} className="sh-header">
+      <div className="sh-header-inner">
+        <Link href="/" prefetch={false} className="sh-header-brand" aria-label="shorted home">
+          <Logo size={26} />
+        </Link>
+        <nav id="sh-nav" className={cx("sh-nav", mobile && "is-open")} aria-label="Main">
+          {MENUS.map((menu) => {
+            const active = [...menu.items, ...menu.more].some(({ href }) =>
+              isActivePath(pathname, href),
+            );
+            const isOpen = open === menu.id;
+            return (
+              <div
+                key={menu.id}
+                className="sh-nav-group"
+                onPointerEnter={(e) => e.pointerType === "mouse" && hover(menu.id)}
+                onPointerLeave={(e) => e.pointerType === "mouse" && leave()}
+                onBlur={(e) => {
+                  if (!mobile && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
+                    setOpen((id) => (id === menu.id ? null : id));
+                  }
+                }}
+              >
+                <button
+                  type="button"
+                  className={cx(
+                    "sh-nav-link sh-nav-trigger",
+                    active && "is-active",
+                    isOpen && "is-open",
+                  )}
+                  aria-expanded={isOpen}
+                  aria-controls={`sh-menu-${menu.id}`}
+                  onClick={() => press(menu.id)}
                 >
-                  <button
-                    type="button"
-                    className={cx(
-                      "sh-nav-link sh-nav-trigger",
-                      active && "is-active",
-                      isOpen && "is-open",
-                    )}
-                    aria-expanded={isOpen}
-                    aria-controls={`sh-menu-${menu.id}`}
-                    onClick={() => press(menu.id)}
-                  >
-                    {menu.label}
-                    <Icon name="chevron-down" size={16} className="sh-nav-caret" />
-                  </button>
-                  <MenuPanel menu={menu} open={isOpen} pathname={pathname} />
-                </div>
-              );
-            })}
-            {NAV_LINKS.map((link) => {
-              const active = isActivePath(pathname, link.href);
-              return (
-                <SiteLink
-                  key={link.href}
-                  link={link}
-                  className={cx("sh-nav-link", active && "is-active")}
-                  aria-current={active ? "page" : undefined}
-                />
-              );
-            })}
-            {status !== "authenticated" && (
-              <Link href="/signin" prefetch={false} className="sh-nav-link sh-nav-signin">
+                  {menu.label}
+                  <Icon name="chevron-down" size={16} className="sh-nav-caret" />
+                </button>
+                <MenuPanel menu={menu} open={isOpen} pathname={pathname} />
+              </div>
+            );
+          })}
+          {NAV_LINKS.map((link) => {
+            const active = isActivePath(pathname, link.href);
+            return (
+              <SiteLink
+                key={link.href}
+                link={link}
+                className={cx("sh-nav-link", active && "is-active")}
+                aria-current={active ? "page" : undefined}
+              />
+            );
+          })}
+          {status !== "authenticated" && (
+            <Link href="/signin" prefetch={false} className="sh-nav-link sh-nav-signin">
+              Sign in
+            </Link>
+          )}
+        </nav>
+        <div className="sh-header-tools">
+          {/* The home page has its own search, twice the size. */}
+          {pathname !== "/" && !pathname.startsWith("/docs/api") && (
+            <div className="sh-header-search">
+              <NavSearchInput />
+            </div>
+          )}
+          <ModeToggle />
+          {session ? (
+            <UserAuthNav />
+          ) : (
+            // Held blank until the session is known, unless the page has already guessed that
+            // there is none (`html.anon`, app/layout.tsx).
+            <div className="sh-header-guest" data-pending={status === "loading" || undefined}>
+              <ButtonLink href="/signin" variant="ghost" className="sh-header-signin">
                 Sign in
+              </ButtonLink>
+              <Link href="/pricing" prefetch={false} className="sh-header-cta">
+                Get Premium
+                <Icon name="arrow-up-right" size={16} />
               </Link>
-            )}
-          </nav>
-          <div className="sh-header-tools">
-            {searchable && (
-              // The home page has its own way in, twice the size, so there only a phone shows this.
-              <div className={cx("sh-header-search", pathname === "/" && "is-home")}>
-                <SearchButton />
-              </div>
-            )}
-            <ModeToggle />
-            {session ? (
-              <UserAuthNav />
-            ) : (
-              // Held blank until the session is known, unless the page has already guessed that
-              // there is none (`html.anon`, app/layout.tsx).
-              <div className="sh-header-guest" data-pending={status === "loading" || undefined}>
-                <ButtonLink href="/signin" variant="ghost" className="sh-header-signin">
-                  Sign in
-                </ButtonLink>
-                <Link href="/pricing" prefetch={false} className="sh-header-cta">
-                  <span>
-                    <span className="sh-cta-get">Get </span>Premium
-                  </span>
-                  <Icon name="arrow-up-right" size={16} />
-                </Link>
-              </div>
-            )}
-            <Button
-              variant="ghost"
-              className="sh-nav-toggle"
-              icon={mobile ? "close" : "menu"}
-              aria-label={mobile ? "Close menu" : "Open menu"}
-              aria-expanded={mobile}
-              aria-controls="sh-nav"
-              onClick={() => {
-                setOpen(null);
-                setMobile(!mobile);
-              }}
-            />
-          </div>
+            </div>
+          )}
+          <Button
+            variant="ghost"
+            className="sh-nav-toggle"
+            icon={mobile ? "close" : "menu"}
+            aria-label={mobile ? "Close menu" : "Open menu"}
+            aria-expanded={mobile}
+            aria-controls="sh-nav"
+            onClick={() => {
+              setOpen(null);
+              setMobile(!mobile);
+            }}
+          />
         </div>
-      </header>
-      {searchable && <SearchDialog />}
-    </>
+      </div>
+    </header>
   );
 }
 

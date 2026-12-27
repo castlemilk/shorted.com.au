@@ -180,9 +180,7 @@ export const ZoomAndKeys: Story = {
     );
     svg.focus();
     await userEvent.keyboard("{ArrowLeft}");
-    // The chart's own: the page's icon row has one too.
-    const chart = within(svg.closest<HTMLElement>(".sh-scp")!);
-    await expect(chart.getByRole("status")).toHaveTextContent(/^Pinned .*price .*short interest/);
+    await expect(canvas.getByRole("status")).toHaveTextContent(/^Pinned .*price .*short interest/);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(canvas.queryByRole("button", { name: "Reset zoom" })).toBeNull());
   },

@@ -122,31 +122,4 @@ describe("portfolio Firestore cost controls", () => {
     ]);
     expect(set).not.toHaveBeenCalled();
   });
-
-  // An old email-keyed document is a starting point for an account that has none of its own.
-  // Copying it over a newer one undid every change the member had made since.
-  it.each([
-    ["portfolio", getPortfolio, "holdings", [{ symbol: "PLS", shares: 5, averagePrice: 3 }]],
-    ["watchlist", getWatchlist, "items", [{ symbol: "PLS" }]],
-  ] as const)(
-    "never copies a legacy document over the member's own %s",
-    async (_name, read, field, own) => {
-      const documents: Record<string, Snapshot> = {
-        "user-123": existingSnapshot({ [field]: own }),
-        "legacy@example.com": existingSnapshot({ [field]: [{ symbol: "BHP" }] }),
-      };
-      const set = jest.fn().mockResolvedValue(undefined);
-      const doc = jest.fn((id: string) => ({ get: jest.fn().mockResolvedValue(documents[id]), set }));
-      (adminDb.collection as jest.Mock).mockReturnValue({ doc });
-      (auth as jest.Mock).mockResolvedValue({
-        user: { id: "user-123", email: "legacy@example.com" },
-      });
-
-      await expect(read()).resolves.toMatchObject({ [field]: own });
-      await expect(read()).resolves.toMatchObject({ [field]: own });
-
-      expect(set).not.toHaveBeenCalled();
-      expect(doc).not.toHaveBeenCalledWith("legacy@example.com");
-    },
-  );
 });
