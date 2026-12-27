@@ -53,7 +53,9 @@ test.describe("what a member keeps", { tag: "@alone" }, () => {
     await expect(page.getByRole("button", { name: /^Delete .*WTC/ })).toHaveCount(0);
   });
 
-  test("the portfolio shows what is held, and lets go of a stock", async ({ page }) => {
+  test("the portfolio shows what is held, and lets go of a stock", async ({ page, faults }) => {
+    // Known: scripts/local/known.mjs says why the prices are refused. Take both out with the fix.
+    faults.allow(/^400 \/api\/market-data\/multiple-quotes/);
     await open(page, "/portfolio");
     const row = page.locator("main tbody tr").filter({ hasText: "BHP" }).first();
     await expect(row).toBeVisible();

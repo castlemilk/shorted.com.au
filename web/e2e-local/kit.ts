@@ -22,7 +22,7 @@ export async function stack(change?: { conditions?: Rule[]; reset?: boolean }) {
   return (await response.json()) as { data: string };
 }
 export const everyPage = async () =>
-  ((await (await fetch(`${GATEWAY}/__local/pages`)).json()) as { pages: { address: string; knownStatus?: number }[] }).pages;
+  ((await (await fetch(`${GATEWAY}/__local/pages`)).json()) as { pages: { address: string; knownStatus?: number; knownFaults: string[] }[] }).pages;
 
 interface Faults {
   /** What went wrong so far: script errors, and the site's own requests that failed. */
@@ -56,8 +56,10 @@ export const test = base.extend<{ as: "member" | "free" | "visitor"; faults: Fau
       const allowed: RegExp[] = [];
       page.on("pageerror", (error) => list.push(`script: ${error.message.slice(0, 300)}`));
       page.on("response", (response) => {
-        const { hostname, port } = new URL(response.url());
-        if (hostname === "localhost" && response.status() >= 400) {
+        const { hostname, port, pathname } = new URL(response.url());
+        // The API says "there is none" with a 404 too: a company with no tax record, for one.
+        const none = response.status() === 404 && /^\/shorts\.v1alpha1\./.test(pathname) && response.headers()["content-type"]?.startsWith("application/json");
+        if (hostname === "localhost" && response.status() >= 400 && !none) {
           list.push(`${response.status()} ${port === "9130" ? "API " : ""}${response.url().replace(SITE, "").replace(GATEWAY, "").slice(0, 160)}`);
         }
       });

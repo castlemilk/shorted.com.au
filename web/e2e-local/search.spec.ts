@@ -64,6 +64,8 @@ test.describe("search", () => {
     await expect(page.getByRole("option").nth(1)).toBeVisible();
     await page.keyboard.press("ArrowDown");
     await expect(page.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
+    // Chromium clears a search field on the first Escape, and closes on the next.
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog[open]")).toHaveCount(0);
   });

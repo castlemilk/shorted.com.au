@@ -7,7 +7,7 @@
 //   as the site's own server calls do. It also answers as Flaggr.
 import http from "node:http";
 import { conditions } from "./conditions.mjs";
-import { knownStatus } from "./known.mjs";
+import { inBrowser } from "./known.mjs";
 import { COOKIE, MEMBERS, sessionCookie } from "./members.mjs";
 import { pages } from "./pages.mjs";
 import { GATEWAY, PORTS, SITE } from "./ports.mjs";
@@ -149,6 +149,8 @@ export function openDoors({ secret, onData, onReset, info }) {
       if (building) return json(response, { code: "permission_denied", message: "The API answers no build (scripts/local)" }, 403);
       if (pathname === "/api/sdk/v1/flags") return json(response, { flags: flags() });
       if (await conditions.apply("api", request, response)) return;
+      // The chat needs a paid model, so it is not here: a member has no chats, and a question is not answered.
+      if (pathname.startsWith("/chat.v1.")) return /\/List\w+$/.test(pathname) ? json(response, {}) : json(response, { code: "unavailable", message: "The local copy has no chat" }, 503);
       const body = await read(request);
       if (pathname.startsWith("/edge/v1/")) return await throughTheEdge(request, response, body);
       pass(request, response, pathname.startsWith("/marketdata.") ? PORTS.market : PORTS.api, body);
@@ -164,8 +166,8 @@ export function openDoors({ secret, onData, onReset, info }) {
 async function control(pathname, request, response, { onData, onReset, info }) {
   if (pathname === "/__local/pages") {
     const found = await pages(async (address) => (await fetch(SITE + address, { headers: { "user-agent": "Mozilla/5.0 shorted-local" } })).text());
-    // The redesign is what the browser tests open: say which of its pages are known not to.
-    return json(response, { ...found, pages: found.pages.map((page) => ({ ...page, knownStatus: knownStatus(page.address) })) });
+    // The redesign is what the browser tests open: say what is known to be wrong on it.
+    return json(response, { ...found, pages: found.pages.map((page) => ({ ...page, ...inBrowser(page.address) })) });
   }
   const body = request.method === "POST" ? JSON.parse((await read(request)).toString() || "{}") : null;
   if (body) {
