@@ -3,6 +3,7 @@ import "~/@/components/gamma/gamma-bridge.css";
 import "~/@/components/gamma/gamma.css";
 import "~/styles/uplift/ideas.css";
 import { StrategiesSubNav } from "~/@/components/strategies/strategies-sub-nav";
+import { Slot } from "~/@/components/uplift/slot";
 
 /**
  * The strategy workspace's own bar above its redrawn pages, as app/strategies/layout.tsx.
@@ -13,7 +14,7 @@ export default function StrategiesLayout({ children }: { children: ReactNode }) 
   return (
     <div className="sh-space">
       <StrategiesSubNav />
-      {children}
+      <Slot>{children}</Slot>
     </div>
   );
 }

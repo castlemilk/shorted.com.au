@@ -7,6 +7,7 @@ import { PageHead } from "~/@/components/uplift/page/page-head";
 import { ButtonLink } from "~/@/components/uplift/primitives";
 import { strategyCapabilityEnabled } from "~/@/lib/strategies/capabilities";
 import { getStrategy } from "~/@/lib/strategies/registry";
+import { Slot } from "~/@/components/uplift/slot";
 
 /**
  * A strategy's heading and tab bar, over the redrawn Overview and the four tabs that keep the
@@ -51,7 +52,7 @@ export default async function StrategyLayout({
       </div>
       <div className="sh-profile">
         <StrategyTabNav slug={seo.slug} />
-        {children}
+        <Slot>{children}</Slot>
       </div>
     </main>
   );

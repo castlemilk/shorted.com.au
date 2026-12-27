@@ -9,6 +9,7 @@ import { isPlainLeftClick } from "~/@/lib/utils";
 import { cx } from "../format";
 import { openStockTab } from "./open-tab";
 import { useUpliftPathname } from "../use-uplift-pathname";
+import { Slot } from "~/@/components/uplift/slot";
 
 /** The floating header and the air above it, as `.sh-stocktabs` docks under it. */
 const HEADER = 72;
@@ -105,7 +106,7 @@ export function UpliftStockTabs({
         </div>
       </nav>
       <div className={cx("sh-kept", waiting && "is-waiting")} aria-busy={waiting || undefined}>
-        {children}
+        <Slot>{children}</Slot>
       </div>
     </>
   );
