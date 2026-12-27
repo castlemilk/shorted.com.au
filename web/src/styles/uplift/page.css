@@ -1028,15 +1028,32 @@ a.sh-stockcell:hover b {
   }
   .sh-toplist .sh-stockcell {
     width: auto;
-    gap: 10px;
+    gap: 8px;
   }
   .sh-toplist :is(th, td) {
-    padding-inline: 6px;
+    padding-inline: 5px;
   }
-  .sh-toplist .sh-rank {
-    padding-right: 4px;
+  .sh-toplist :is(th, td):first-child {
+    padding-inline: 10px 2px;
+  }
+  .sh-toplist :is(th, td):last-child {
+    padding-right: 10px;
   }
   .sh-toplist .sh-toplist-trend {
-    min-width: 98px;
+    min-width: 88px;
+  }
+}
+
+/* Controls a finger can hit. */
+@media (max-width: 760px) {
+  .sh-range-opt {
+    height: 32px;
+  }
+  .sh-kept summary {
+    padding-block: 10px;
+  }
+  .sh-root .absolute > button.h-7.w-7 {
+    width: 36px;
+    height: 36px;
   }
 }
