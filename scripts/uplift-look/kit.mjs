@@ -11,7 +11,7 @@ const need = createRequire(join(here, "../../web/package.json"));
 export const { chromium, firefox, webkit } = need("playwright");
 const { encode } = await import(join(here, "../../web/node_modules/next-auth/jwt.js"));
 
-export const OUT = process.argv[2], SITE = "http://localhost:3020", KEY = (path) => file(path);
+export const OUT = process.argv[2], SITE = process.env.LOOK_SITE ?? "http://localhost:3020", KEY = (path) => file(path);
 export const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 }, small: { width: 360, height: 740 } };
 export const file = (path) => (path === "/" ? "home" : path.slice(1).replace(/[^\w-]+/g, "_").slice(0, 60));
 

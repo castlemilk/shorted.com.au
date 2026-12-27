@@ -55,6 +55,7 @@ jobs:
         env:
           STEP: shoot
           LOOKS: "phone-light desktop-light"
+          TODAY: "1"
         run: bash scripts/uplift-look/look.sh
 
       - name: Keep the pictures

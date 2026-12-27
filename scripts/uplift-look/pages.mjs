@@ -9,7 +9,7 @@ for (const [size, theme] of [["phone", "light"], ["desktop", "dark"], ["phone", 
   const queue = [...PAGES.map((path) => [path]), ...MEMBER.map((path) => [path, session])];
   await Promise.all(Array.from({ length: 5 }, async () => {
     for (let next; (next = queue.shift()); ) {
-      const [path, who] = next; const name = `${size}-${theme}`, dir = join(OUT, "pages", name); mkdirSync(dir, { recursive: true });
+      const [path, who] = next; const name = `${process.env.LOOK_NAME ?? ""}${size}-${theme}`, dir = join(OUT, "pages", name); mkdirSync(dir, { recursive: true });
       const context = await open(browser, { size, theme, session: who }); const page = await context.newPage(); const seen = watch(page);
       try {
         const answer = await page.goto(SITE + path, { waitUntil: "load", timeout: 60000 }); await settle(page);
