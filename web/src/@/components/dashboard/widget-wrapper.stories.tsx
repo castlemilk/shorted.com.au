@@ -14,6 +14,8 @@ import React from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
+import { Dialog, DialogContent, DialogTitle } from "~/@/components/ui/dialog";
+import "~/styles/dashboard-grid.css";
 import { WidgetWrapper } from "./widget-wrapper";
 import { WidgetType } from "~/@/types/dashboard";
 import { makeWidgetConfig, withGridCell } from "~/@/mocks/widget-story-helpers";
@@ -135,5 +137,61 @@ export const Selected: Story = {
     const canvas = within(canvasElement);
     // Card element has ring classes; verify children still render.
     expect(canvas.getByText("Widget content")).toBeInTheDocument();
+  },
+};
+
+/**
+ * Expand fills the screen. The grid places a tile with a transform, and inside one "fixed" is fixed
+ * to the tile, so the tile got smaller instead (dashboard-grid.css).
+ */
+export const Expanded: Story = {
+  decorators: [
+    (Story) => (
+      <div
+        className="react-grid-item"
+        style={{ position: "absolute", width: 420, height: 260, transform: "translate(40px, 60px)" }}
+      >
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: /Expand/ }));
+    const tile = canvasElement.querySelector("[data-fullscreen]")!;
+    await waitFor(() => {
+      const box = tile.getBoundingClientRect();
+      expect([box.left, box.top]).toEqual([16, 16]);
+      expect(Math.round(box.width)).toBe(document.documentElement.clientWidth - 32);
+      expect(Math.round(box.height)).toBe(window.innerHeight - 32);
+    });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(canvasElement.querySelector("[data-fullscreen]")).toBeNull());
+  },
+};
+
+/** The page can still be pressed after the dialog that the menu opened has closed. */
+export const ConfiguredFromTheMenu: Story = {
+  render: function Desk(args) {
+    const [open, setOpen] = React.useState(false);
+    return (
+      <>
+        <WidgetWrapper {...args} onEdit={() => setOpen(true)} />
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle>Settings</DialogTitle>
+          </DialogContent>
+        </Dialog>
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(document.body);
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /Widget options/ }));
+    await userEvent.click(await page.findByRole("menuitem", { name: "Configure Widget" }));
+    await page.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(getComputedStyle(document.body).pointerEvents).not.toBe("none"));
   },
 };

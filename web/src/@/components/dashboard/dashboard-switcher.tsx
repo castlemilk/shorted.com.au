@@ -145,7 +145,9 @@ export function DashboardSwitcher({
 
   return (
     <>
-      <DropdownMenu>
+      {/* Not modal: its dialogs come from a newer Radix, and the two together left the page unable to
+          be pressed once a dialog had closed. */}
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" className={cn("gap-2", className)}>
             <span className="truncate max-w-[150px]">

@@ -24,6 +24,7 @@ export function CommunityFeedbackActions({
   );
   const [hasReported, setHasReported] = useState(false);
   const [isReporting, setIsReporting] = useState(false);
+  const [hasFailed, setHasFailed] = useState(false);
   const voteLockedRef = useRef(false);
   const reportLockedRef = useRef(false);
 
@@ -34,6 +35,7 @@ export function CommunityFeedbackActions({
 
     voteLockedRef.current = true;
     setVoteStatus("pending");
+    setHasFailed(false);
 
     try {
       const response = await fetch("/api/community/votes", {
@@ -60,6 +62,7 @@ export function CommunityFeedbackActions({
 
     voteLockedRef.current = false;
     setVoteStatus("idle");
+    setHasFailed(true);
   }
 
   async function handleReport() {
@@ -69,6 +72,7 @@ export function CommunityFeedbackActions({
 
     reportLockedRef.current = true;
     setIsReporting(true);
+    setHasFailed(false);
 
     try {
       const response = await fetch("/api/community/reports", {
@@ -95,6 +99,7 @@ export function CommunityFeedbackActions({
     }
 
     reportLockedRef.current = false;
+    setHasFailed(true);
   }
 
   return (
@@ -121,6 +126,11 @@ export function CommunityFeedbackActions({
       >
         {hasReported ? "Reported" : isReporting ? "Reporting..." : "Report"}
       </Button>
+      {hasFailed && (
+        <span role="alert" className="text-xs text-destructive">
+          That did not go through. Try again.
+        </span>
+      )}
     </div>
   );
 }
