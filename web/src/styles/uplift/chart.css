@@ -332,7 +332,7 @@
   user-select: none;
 }
 /* A tap or a click on the chart draws no box round it; the keyboard still gets one. */
-.sh-sc-svg:focus:not(:focus-visible) {
+:is(.sh-sc-svg, .sh-chart-plot svg):focus:not(:focus-visible) {
   outline: 0;
 }
 .sh-sc-svg:focus-visible {

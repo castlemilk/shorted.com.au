@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { chartPointer } from "../page/chart-pointer";
 import {
   allDates,
   inSpan,
@@ -120,13 +121,11 @@ export function TimeChart({
               return `${line.name} ${value === undefined ? "no figure" : format(value)}`;
             }),
           ].join(", ")}
-          onPointerMove={(event) => {
-            const box = event.currentTarget.getBoundingClientRect();
-            setAt(
-              nearestDate(dates, from + ((event.clientX - box.left - left) / inner) * (to - from)),
-            );
-          }}
-          onPointerLeave={() => setAt(null)}
+          {...chartPointer(
+            (clientX, box) =>
+              setAt(nearestDate(dates, from + ((clientX - box.left - left) / inner) * (to - from))),
+            () => setAt(null),
+          )}
           onBlur={() => setAt(null)}
           onKeyDown={(event) => {
             if (event.key === "ArrowLeft") setAt(Math.max(0, read - 1));
