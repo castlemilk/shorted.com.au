@@ -114,7 +114,7 @@ func storeDirectorTrades(ctx context.Context, db *pgxpool.Pool, trades []*Direct
 	stored := 0
 	for _, group := range groupDirectorTradesByCode(trades) {
 		code := group[0].StockCode
-		existing, err := fetchExistingDirectorTradeKeys(ctx, db, code)
+		existing, err := fetchStoredDirectorTrades(ctx, db, code)
 		if err != nil {
 			return stored, fmt.Errorf("fetch existing director trades for %s: %w", code, err)
 		}
@@ -155,40 +155,60 @@ func directorTradeKey(directorName, tradeDate, tradeType string, sharesTraded in
 	return strings.Join([]string{directorName, tradeDate, tradeType, strconv.FormatInt(sharesTraded, 10), announcementURL}, "\x00")
 }
 
-// fetchExistingDirectorTradeKeys loads the natural keys already stored for a
-// stock code: one read through uq_director_trades_natural, which leads with
-// stock_code.
-func fetchExistingDirectorTradeKeys(ctx context.Context, db *pgxpool.Pool, code string) (map[string]struct{}, error) {
+// storedDirectorTrades is what director_trades already holds for one stock.
+type storedDirectorTrades struct {
+	keys    map[string]struct{} // directorTradeKey of every row
+	notices map[string]struct{} // announcement URLs with at least one row
+}
+
+// fetchStoredDirectorTrades loads the natural keys and notice URLs already
+// stored for a stock code: one read through uq_director_trades_natural, which
+// leads with stock_code.
+func fetchStoredDirectorTrades(ctx context.Context, db *pgxpool.Pool, code string) (storedDirectorTrades, error) {
+	stored := storedDirectorTrades{keys: map[string]struct{}{}, notices: map[string]struct{}{}}
 	rows, err := db.Query(ctx, `
 		SELECT director_name, trade_date, trade_type, shares_traded, COALESCE(announcement_url, '')
 		FROM director_trades
 		WHERE stock_code = $1`, code)
 	if err != nil {
-		return nil, err
+		return stored, err
 	}
 	defer rows.Close()
-	existing := make(map[string]struct{})
 	for rows.Next() {
 		var name, tradeType, url string
 		var date time.Time
 		var shares int64
 		if err := rows.Scan(&name, &date, &tradeType, &shares, &url); err != nil {
-			return nil, err
+			return stored, err
 		}
-		existing[directorTradeKey(name, date.Format("2006-01-02"), tradeType, shares, url)] = struct{}{}
+		stored.keys[directorTradeKey(name, date.Format("2006-01-02"), tradeType, shares, url)] = struct{}{}
+		if url != "" {
+			stored.notices[url] = struct{}{}
+		}
 	}
-	return existing, rows.Err()
+	return stored, rows.Err()
 }
 
-// filterNewDirectorTrades drops trades whose natural key is stored or repeats
-// earlier in the batch, preserving order. A trade date in another format than
+// filterNewDirectorTrades drops trades whose notice or natural key is stored, or
+// that repeat earlier in the batch, preserving order.
+//
+// A stored notice is enough to drop a trade. The headline gives a placeholder
+// (often "Unknown Director", zero shares, the lodgement date), and the 3Y
+// extractor later rewrites that row with the PDF's name, date and shares. Its
+// natural key then no longer matches the headline's, so matching on the key
+// alone put the placeholder back beside the real trade on the next crawl
+// (17,447 such rows on prod, 2026-12-26).
+// A trade date in another format than
 // the stored YYYY-MM-DD simply never matches here; ON CONFLICT catches it.
-func filterNewDirectorTrades(trades []*DirectorTradeRecord, existing map[string]struct{}) []*DirectorTradeRecord {
+func filterNewDirectorTrades(trades []*DirectorTradeRecord, stored storedDirectorTrades) []*DirectorTradeRecord {
 	seen := make(map[string]struct{}, len(trades))
 	var fresh []*DirectorTradeRecord
 	for _, t := range trades {
 		key := directorTradeKey(t.DirectorName, t.TradeDate, t.TradeType, t.SharesTraded, t.AnnouncementURL)
-		if _, ok := existing[key]; ok {
+		if _, ok := stored.notices[t.AnnouncementURL]; ok {
+			continue
+		}
+		if _, ok := stored.keys[key]; ok {
 			continue
 		}
 		if _, ok := seen[key]; ok {

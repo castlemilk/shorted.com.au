@@ -261,3 +261,55 @@ def test_director_run_stops_admission_on_repeated_model_failures(monkeypatch):
         job.main()
     assert exited.value.code == 1
     assert seen == list(range(job.extract.MAX_CONSECUTIVE_MODEL_ERRORS))
+
+
+@pytest.mark.parametrize("priority", ["recent", "unknown", "top-shorted"])
+def test_a_notice_already_read_in_full_is_not_selected_again(monkeypatch, priority):
+    captured = {}
+
+    class Cur:
+        def execute(self, sql, params):
+            captured["sql"], captured["params"] = sql, params
+
+        def fetchall(self):
+            return []
+
+    class Conn:
+        def cursor(self, cursor_factory=None):
+            return Cur()
+
+    monkeypatch.setattr(job, "attempts_table_exists", lambda conn: True)
+    job.select_urls(Conn(), priority, 20, retry_after_days=30)
+    table = "dt" if priority == "top-shorted" else "director_trades"
+    assert f"r.announcement_url = {table}.announcement_url AND r.stock_code = {table}.stock_code" in captured["sql"]
+    assert "r.director_name <> 'Unknown Director' AND r.total_value IS NOT NULL" in captured["sql"]
+    assert captured["params"] == (30, 20)
+
+
+def test_a_write_goes_to_one_row_per_stock(monkeypatch):
+    # Several rows of one notice cannot all take the same values: they would
+    # break uq_director_trades_natural, and the write would fail every night.
+    captured = {}
+
+    class Cur:
+        def execute(self, sql, params):
+            captured["sql"], captured["params"] = sql, params
+
+        def close(self):
+            pass
+
+    class Conn:
+        def cursor(self):
+            return Cur()
+
+        def commit(self):
+            captured["committed"] = True
+
+    monkeypatch.setattr(job, "_conn", lambda: Conn())
+    trade = {"director_name": "Gary Levin", "trade_type": "buy", "shares_traded": 13000, "total_value": 52045.5,
+             "price_per_share": 4.0035, "trade_date": "2026-07-15", "confidence": 1.0}
+    job.update_trade("u", trade, dry_run=False)
+    assert "SELECT DISTINCT ON (t.stock_code) t.id" in captured["sql"]
+    assert "WHERE d.id = pick.id" in captured["sql"]
+    assert captured["params"] == ("Gary Levin", "buy", 13000, 52045.5, 4.0035, "2026-07-15", "u")
+    assert captured["committed"]
