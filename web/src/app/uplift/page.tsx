@@ -125,7 +125,8 @@ function keyFigures({ rows, stocks, aboveTen, reported, moves }: Shorts): Figure
   }
   if (riser?.change) {
     figures.push({
-      label: "Largest 1 month rise",
+      label: "Biggest rise",
+      note: "1 month",
       value: signed(riser.change, 2),
       unit: "pp",
       stock: { code: riser.code, name: riser.name },
