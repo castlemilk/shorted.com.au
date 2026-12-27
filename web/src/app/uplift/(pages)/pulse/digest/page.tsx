@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import "~/styles/uplift/markets.css";
 import "~/styles/uplift/tools2.css";
 import { loadDigest } from "~/app/pulse/digest/load-digest";
@@ -24,6 +25,7 @@ import {
 } from "~/@/components/uplift/primitives";
 import { siteConfig } from "~/@/config/site";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
+import { asicDate } from "~/@/lib/uplift/asic-date";
 import { withShareImage } from "~/@/lib/uplift/share-image";
 
 /** `/pulse/digest` in the uplift. The current one is app/pulse/digest/page.tsx. */
@@ -35,6 +37,7 @@ export const revalidate = 1800;
 
 export default async function PulseDigestPage() {
   const { digest, squeezeTop, raisingsTop, lastUpdated } = await loadDigest();
+  const asOf = asicDate(digest.asOfDate);
   const [build, cover, squeeze, sector] = [
     digest.topBuilders[0],
     digest.topCovering[0],
@@ -104,7 +107,7 @@ export default async function PulseDigestPage() {
         ]}
       />
       <LLMMeta
-        title={`ASX Short-Squeeze & Flow Digest (${digest.asOfDate})`}
+        title={`ASX Short-Squeeze & Flow Digest${asOf ? ` (${asOf})` : ""}`}
         description="Weekly summary of ASX short-interest increases, reductions, crowded squeeze battlegrounds, and sector concentration from official ASIC data."
         keywords={[
           "ASX short squeeze digest",
@@ -113,20 +116,22 @@ export default async function PulseDigestPage() {
         ]}
         dataSource="ASIC"
         dataFrequency="daily"
-        lastUpdated={lastUpdated}
+        lastUpdated={asOf ? lastUpdated : undefined}
       />
 
       <PageHead
         crumbs={[{ label: "Pulse", href: "/pulse" }, { label: "Weekly digest" }]}
-        kicker={`Weekly briefing, ASIC as of ${shortDate(digest.asOfDate, true)}`}
+        kicker={`Weekly briefing${asOf ? `, ASIC as of ${shortDate(asOf, true)}` : ""}`}
         title="ASX short-squeeze and flow digest"
         lead="The five largest ASX short-position increases, five largest reductions, high days-to-cover squeeze setups, and sector averages from official ASIC reports."
         actions={
           <>
-            <DigestCopy
-              markdown={digest.markdownSummary}
-              embed={buildEmbedSnippet({ kind: "pulse" }).html}
-            />
+            {asOf && (
+              <DigestCopy
+                markdown={digest.markdownSummary}
+                embed={buildEmbedSnippet({ kind: "pulse" }).html}
+              />
+            )}
             <a className="sh-btn sh-btn--secondary sh-btn--md" href="/pulse/rss.xml">
               RSS
             </a>
@@ -150,7 +155,7 @@ export default async function PulseDigestPage() {
         sub="High short interest in stocks that take days of trading to leave."
         action={{ href: "/battlegrounds", label: "Battlegrounds" }}
       >
-        <div className="sh-table-wrap">
+        <Listed rows={digest.topSqueeze}>
           <table className="sh-table">
             <caption>Change in short interest is over 4 weeks. The score is out of 100.</caption>
             <thead>
@@ -186,7 +191,7 @@ export default async function PulseDigestPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </Listed>
       </Section>
 
       {digest.topSectors.length > 0 && (
@@ -282,12 +287,21 @@ export default async function PulseDigestPage() {
       </div>
 
       <p className="sh-section-sub">
-        Source: ASIC daily aggregate short-position reports (T+4 reporting delay), as of{" "}
-        {shortDate(digest.asOfDate, true)}. General market information only, not financial advice. See the{" "}
+        Source: ASIC daily aggregate short-position reports (T+4 reporting delay)
+        {asOf ? `, as of ${shortDate(asOf, true)}` : ""}. General market information only, not financial advice. See the{" "}
         <TextLink href="/methodology">methodology</TextLink> and the{" "}
         <TextLink href="/disclaimer#report-corrections">corrections policy</TextLink>.
       </p>
     </main>
+  );
+}
+
+/** A table with no rows says so: headings over nothing read as "none this week". */
+function Listed({ rows, children }: { rows: readonly unknown[]; children: ReactNode }) {
+  return (
+    <div className="sh-table-wrap">
+      {rows.length > 0 ? children : <p className="sh-table-none">These figures did not load. Please try again shortly.</p>}
+    </div>
   );
 }
 
@@ -304,7 +318,7 @@ function Movers({
 }) {
   return (
     <Section id={id} title={title} sub={sub}>
-      <div className="sh-table-wrap">
+      <Listed rows={rows}>
         <table className="sh-table">
           <thead>
             <tr>
@@ -340,7 +354,7 @@ function Movers({
             ))}
           </tbody>
         </table>
-      </div>
+      </Listed>
     </Section>
   );
 }

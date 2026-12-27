@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { reportFlaggrError } from "~/@/lib/analytics-events";
+import { useRetry } from "../page/use-retry";
 import { Button, ButtonLink, Icon } from "../primitives";
 
 /** A report, or the list of them, that failed to load. */
@@ -21,6 +22,7 @@ export function ReportError({
   /** Offer the list of reports. */
   list?: boolean;
 }) {
+  const { retry, busy } = useRetry(reset);
   useEffect(() => {
     console.error("Report page error:", error);
     reportFlaggrError(error, { boundary, digest: error.digest });
@@ -34,8 +36,8 @@ export function ReportError({
         <h1>{title}</h1>
         <p>{text}</p>
         <div className="sh-empty-actions">
-          <Button variant="primary" icon="refresh" onClick={reset}>
-            Try again
+          <Button variant="primary" icon="refresh" onClick={retry} disabled={busy} aria-busy={busy}>
+            {busy ? "Trying again" : "Try again"}
           </Button>
           {list && (
             <ButtonLink href="/reports" icon="report">

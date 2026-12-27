@@ -12,6 +12,7 @@ import { CalculatorLinks } from "~/@/components/uplift/tools/calculator-page";
 import { CalculatorTabs } from "~/@/components/uplift/tools/calculator-tabs";
 import { siteConfig } from "~/@/config/site";
 import { withShareImage } from "~/@/lib/uplift/share-image";
+import { asicDate } from "~/@/lib/uplift/asic-date";
 
 /** `/calculators` in the uplift: the four on one page. The current one is app/calculators/page.tsx. */
 
@@ -27,6 +28,7 @@ const URL = `${siteConfig.url}/calculators`;
 export default async function CalculatorsPage() {
   const { rbaRatePct, rbaAsOf, portfolioReferences, portfolioAsOf, dislocationStocks } =
     await loadCalculatorData();
+  const asOf = asicDate(portfolioAsOf);
 
   return (
     <main
@@ -80,8 +82,8 @@ export default async function CalculatorsPage() {
       <Suspense fallback={<div className="sh-card sh-tools-wait" aria-busy />}>
         <CalculatorTabs
           rate={{ rbaRatePct, rbaAsOf }}
-          stress={{ references: portfolioReferences, asOf: portfolioAsOf }}
-          dislocation={{ stocks: dislocationStocks, asOf: portfolioAsOf }}
+          stress={{ references: portfolioReferences, asOf }}
+          dislocation={{ stocks: dislocationStocks, asOf }}
         />
       </Suspense>
 

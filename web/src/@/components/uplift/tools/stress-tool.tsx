@@ -81,6 +81,8 @@ export function StressTool({ references, asOf, shared = null }: StressData & { s
   }, [showPaste]);
 
   const rows = analysis.holdings;
+  /** Without ASIC's figures every holding would count as 0% short, and the list as low risk. */
+  const known = references.length > 0 || holdings.every(({ customShortPct }) => customShortPct !== undefined);
   const byCode = new Map(rows.map((row) => [row.code, row]));
   const basket = PORTFOLIO_PRESETS.find((preset) => same(preset.holdings, holdings));
   const presets: Preset<string>[] = [
@@ -185,7 +187,11 @@ export function StressTool({ references, asOf, shared = null }: StressData & { s
                           min={0}
                           max={100}
                           unit="%"
-                          hint="Outside the hundred most shorted. Enter its figure if you know it."
+                          hint={
+                            references.length > 0
+                              ? "Outside the hundred most shorted. Enter its figure if you know it."
+                              : "Enter its figure if you know it."
+                          }
                           onChange={(customShortPct) => change(code, { customShortPct })}
                         />
                       )}
@@ -254,7 +260,12 @@ export function StressTool({ references, asOf, shared = null }: StressData & { s
           </Panel>
         }
         answer={
-          rows.length > 0 ? (
+          rows.length > 0 && !known ? (
+            <p className="sh-card" role="status">
+              ASIC’s figures did not load, so this list’s short interest is not known. Please try again
+              shortly, or enter each stock’s short interest yourself.
+            </p>
+          ) : rows.length > 0 ? (
             <AnswerCard
               label="Short interest across this list"
               value={fixed(analysis.weightedShortPct, 2)}
@@ -302,7 +313,7 @@ export function StressTool({ references, asOf, shared = null }: StressData & { s
         </div>
         <Limit gate={gate} />
 
-        {rows.length > 0 && (
+        {rows.length > 0 && known && (
           <>
             <ChartCard
               id="stress-parts"
