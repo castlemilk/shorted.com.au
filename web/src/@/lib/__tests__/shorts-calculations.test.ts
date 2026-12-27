@@ -27,6 +27,7 @@ describe("shorts-calculations", () => {
 
     it("should format zero with + sign", () => {
       expect(formatChange(0)).toBe("+0.00%");
+      expect(formatChange(-0.004)).toBe("+0.00%");
     });
   });
 

@@ -474,7 +474,7 @@ function OverviewPanel({ story }: { story: IndustryIntelligenceStory }) {
           <SignalCell
             label="Rising"
             value={String(story.shortSignals.risingCount)}
-            detail="panel change"
+            detail="of the 10 most shorted"
           />
           <SignalCell
             label="Lead short"

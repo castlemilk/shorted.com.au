@@ -114,7 +114,8 @@ export function formatPercentage(value: number): string {
  * Format a change value with sign (locale-aware)
  */
 export function formatChange(value: number): string {
-  return `${signedPercentFormatter.format(value)}%`;
+  // Rounded first: a change under a hundredth is "+0.00%", not "-0.00%".
+  return `${signedPercentFormatter.format(Math.round(value * 100) / 100 + 0)}%`;
 }
 
 /**
