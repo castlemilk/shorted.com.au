@@ -134,7 +134,7 @@ function Rows({ rows, view }: { rows: readonly BattlegroundRow[]; view: "squeeze
             <th scope="col" className="is-num is-wide">
               Price
             </th>
-            <th scope="col" className="is-num">
+            <th scope="col" className="is-num is-wide">
               Price, 1 month
             </th>
             <th scope="col" className="is-num is-wide">
@@ -161,7 +161,7 @@ function Rows({ rows, view }: { rows: readonly BattlegroundRow[]; view: "squeeze
               <td className="is-num is-wide">
                 {row.latestPrice > 0 ? `$${row.latestPrice.toFixed(2)}` : "–"}
               </td>
-              <td className="is-num">
+              <td className="is-num is-wide">
                 <Delta value={row.priceChange1m} unit="%" decimals={1} of="price" />
               </td>
               <td className="is-num is-wide">

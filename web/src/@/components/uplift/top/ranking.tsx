@@ -82,7 +82,7 @@ export function Ranking({ stocks: initial, asOf }: { stocks: TopStock[]; asOf: s
   }, [stocks, view, query]);
 
   return (
-    <section className="sh-section" aria-label="Rankings">
+    <section className="sh-section sh-topsection" aria-label="Rankings">
       <div className="sh-tool-bar">
         <ViewTabs id="top-view" label="Order" options={TOP_VIEWS} value={view} onChange={setView} />
         <RangePicker label="Show as" options={SHAPES} value={shape} onChange={setShape} />

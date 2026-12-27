@@ -809,6 +809,21 @@ a.sh-stockcell:hover b {
   }
 }
 
+/* Beside a section's picture there is no room for both on one line: same order as on a phone. */
+.sh-phead-hero .sh-phead-row {
+  display: contents;
+}
+.sh-phead-hero .sh-phead-title {
+  flex: none;
+}
+.sh-phead-hero .sh-phead-actions {
+  order: 1;
+}
+/* A card alone in a pair takes the row. */
+.sh-cols > :only-child {
+  grid-column: 1 / -1;
+}
+
 /* Tables: figures to the right, and a heading that sorts. */
 .sh-table :is(td, th).is-num {
   text-align: right;
@@ -972,6 +987,35 @@ a.sh-stockcell:hover b {
   height: auto;
 }
 @media (max-width: 760px) {
+  /* The order, then Table or Map beside the search, then the period: three lines and not four. */
+  .sh-topsection {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .sh-topsection > * {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+  .sh-topsection > .sh-tool-bar {
+    display: contents;
+  }
+  .sh-topsection > .sh-tool-bar > * {
+    flex: none;
+  }
+  .sh-topsection > .sh-tool-bar > .sh-tabs {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+  .sh-topsection > .sh-tool-bar > .sh-search {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .sh-topsection > .sh-tool-bar > .sh-tool-bar {
+    flex: 0 0 100%;
+    flex-wrap: nowrap;
+  }
   .sh-toplist-moved {
     display: flex;
     justify-content: flex-end;
@@ -984,15 +1028,32 @@ a.sh-stockcell:hover b {
   }
   .sh-toplist .sh-stockcell {
     width: auto;
-    gap: 10px;
+    gap: 8px;
   }
   .sh-toplist :is(th, td) {
-    padding-inline: 6px;
+    padding-inline: 5px;
   }
-  .sh-toplist .sh-rank {
-    padding-right: 4px;
+  .sh-toplist :is(th, td):first-child {
+    padding-inline: 10px 2px;
+  }
+  .sh-toplist :is(th, td):last-child {
+    padding-right: 10px;
   }
   .sh-toplist .sh-toplist-trend {
-    min-width: 98px;
+    min-width: 88px;
+  }
+}
+
+/* Controls a finger can hit. */
+@media (max-width: 760px) {
+  .sh-range-opt {
+    height: 32px;
+  }
+  .sh-kept summary {
+    padding-block: 10px;
+  }
+  .sh-root .absolute > button.h-7.w-7 {
+    width: 36px;
+    height: 36px;
   }
 }
