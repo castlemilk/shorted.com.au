@@ -6,7 +6,7 @@
  *
  * Read from source: importing layout pulls fonts and providers into Jest.
  */
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readdirSync, readFileSync } from "fs";
 import path from "path";
 
 const appDir = path.join(__dirname, "..");
@@ -24,20 +24,13 @@ describe("IBM Plex Mono as the app face", () => {
     const call = /const fontMono = localFont\(\{([\s\S]*?)\}\);/.exec(layout);
     expect(call).not.toBeNull();
     const options = call![1];
-    for (const weight of ["400", "500", "600", "700"]) {
-      const file = `../fonts/ibm-plex-mono/IBMPlexMono-Latin-${weight}.woff2`;
-      expect(options).toContain(`{ path: "${file}", weight: "${weight}" }`);
-      expect(existsSync(path.join(appDir, file))).toBe(true);
-    }
+    const files = [...options!.matchAll(/path: "([^"]+)", weight: "(\d+)"/g)];
+    expect(files.map(([, , weight]) => weight)).toEqual(["400", "500", "600", "700"]);
+    for (const [, file] of files) expect(existsSync(path.join(appDir, file!))).toBe(true);
     expect(options).toMatch(/variable:\s*"--font-plex-mono"/);
     expect(options).toMatch(/display:\s*"swap"/);
     expect(options).toMatch(/preload:\s*true/);
     expect(options).toMatch(/adjustFontFallback:\s*false/);
-  });
-
-  // Google Fonts has answered a build with an address next/font cannot read, which stops a release.
-  it("asks Google for no face", () => {
-    for (const file of ["layout.tsx", "uplift/layout.tsx"]) expect(read(path.join(appDir, file))).not.toContain(`from "next/font/google"`);
   });
 
   it("puts that variable on <html>, the element the --font-sans stacks are computed on", () => {
@@ -56,4 +49,12 @@ describe("IBM Plex Mono as the app face", () => {
       }
     },
   );
+});
+
+// Google answered twice in a day with an address next/font could not read, and the build stopped.
+// A release makes the same build.
+it("no page asks Google for its letters while the site is built", () => {
+  const files = readdirSync(appDir, { recursive: true, encoding: "utf8" }).filter((file) => /\.tsx?$/.test(file));
+  const asking = files.filter((file) => /from "next\/font\/google"/.test(read(path.join(appDir, file))));
+  expect(asking).toEqual([]);
 });
