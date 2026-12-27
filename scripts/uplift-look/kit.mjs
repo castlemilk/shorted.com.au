@@ -12,13 +12,13 @@ export const { chromium, firefox, webkit } = need("playwright");
 const { encode } = await import(join(here, "../../web/node_modules/next-auth/jwt.js"));
 
 export const OUT = process.argv[2], SITE = "http://localhost:3020", KEY = (path) => file(path);
-export const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
+export const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 }, small: { width: 360, height: 740 } };
 export const file = (path) => (path === "/" ? "home" : path.slice(1).replace(/[^\w-]+/g, "_").slice(0, 60));
 
 export async function open(browser, { size, theme, session, sharp = 1 }) {
   const context = await browser.newContext({
     viewport: SIZES[size], colorScheme: theme, deviceScaleFactor: sharp, bypassCSP: false,
-    ...(size === "phone" && { isMobile: true, hasTouch: true }),
+    ...(size !== "desktop" && { isMobile: true, hasTouch: true }),
   });
   // Chromium drops a cookie sent as an extra header; on localhost it takes a secure one.
   // WebKit keeps no secure cookie on plain localhost, and does send one given as a header.
@@ -34,7 +34,7 @@ export function watch(page) {
   const seen = { errors: [], failed: [] };
   page.on("pageerror", (e) => seen.errors.push(String(e.message).slice(0, 220)));
   page.on("console", (m) => { if (m.type() === "error" && !/net::ERR_FAILED|Failed to load resource/.test(m.text())) seen.errors.push(m.text().slice(0, 220)); });
-  page.on("response", (r) => { if (r.status() >= 400 && r.url().startsWith(SITE)) seen.failed.push(`${r.status()} ${r.url().slice(SITE.length, SITE.length + 90)}`); });
+  page.on("response", (r) => { if (r.status() >= 400 && r.url().startsWith("http://localhost:3")) seen.failed.push(`${r.status()} ${r.url().slice(SITE.length, SITE.length + 90)}`); });
   return seen;
 }
 

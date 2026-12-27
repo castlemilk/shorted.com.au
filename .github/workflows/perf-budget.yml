@@ -54,6 +54,7 @@ jobs:
       - name: Photograph the redesign
         env:
           STEP: shoot
+          ROUGH: "1"
         run: bash scripts/uplift-look/look.sh
 
       - name: Keep the pictures

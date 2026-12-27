@@ -11,7 +11,7 @@ const NAMES = ["BHP Group", "Pilbara Minerals", "WiseTech Global", "Domino's Piz
 // What is wrong today (LOOK_MODE): fail (every call refused), some (every third kind of call
 // refused), empty (answers with nothing in them), partial (fields missing here and there), stale
 // (reports 40 days old), slow (each call takes 3 s), long (long company names).
-const MODE = process.env.LOOK_MODE ?? "", PORT = Number(process.env.LOOK_API_PORT ?? 9092), LAST = Date.UTC(2026, 11, 11) - (MODE === "stale" ? 40 : 0) * 864e5;
+let MODE = process.env.LOOK_MODE ?? ""; const PORT = Number(process.env.LOOK_API_PORT ?? 9092), LAST = Date.UTC(2026, 11, 11) - (MODE === "stale" ? 40 : 0) * 864e5;
 if (MODE === "long") NAMES.forEach((name, i) => { NAMES[i] = `${name} Australasian Resources and Infrastructure Holdings Limited`; });
 const ONE = (process.env.LOOK_CALLS ?? "").split(",");
 const day = (i) => new Date(LAST - i * 864e5).toISOString().slice(0, 10);
@@ -92,8 +92,10 @@ const cache = {};
 const SPANS = { "1d": 2, "1w": 5, "1m": 22, "3m": 65, "6m": 128, "1y": 250, "2y": 500, "5y": 1250, "10y": 1250, max: 1250 };
 http.createServer((q, r) => {
   let body = ""; q.on("data", (c) => (body += c)); q.on("end", async () => {
-    if (MODE === "slow") await new Promise((d) => setTimeout(d, 3000));
+    if (MODE === "slow" && !q.url.startsWith("/__mode")) await new Promise((d) => setTimeout(d, 3000));
     let path = q.url.split("?")[0];
+    // journeys.mjs breaks and mends the service while a page is open.
+    if (path.startsWith("/__mode/")) { MODE = path.slice(8); return r.end(MODE); }
     // The chart's own read: a plain address in front of the same call.
     const plain = /^\/edge\/v1\/stock\/([^/]+)\/data$/.exec(path);
     if (plain) { path = "/shorts.v1alpha1.StockService/GetStockData"; body = JSON.stringify({ productCode: plain[1], period: new URL(q.url, "http://x").searchParams.get("period") ?? "1y" }); }

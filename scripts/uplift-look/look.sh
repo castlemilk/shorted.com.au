@@ -23,6 +23,12 @@ if [ "${STEP:-build}" = build ]; then
   rm -rf .next/cache .next/standalone "$HOME/.npm/_cacache"
   find .next -name "*.map" -delete; du -sh .next; df -h . | tail -1; exit
 fi
+if [ -n "${ROUGH:-}" ]; then
+  # Whole journeys on bad data: one server for each kind, each on its own copy of the build.
+  export LOOK_TMP="$out/../tmp"; n=0; mkdir -p "$LOOK_TMP"
+  for mode in good fail slow empty long partial; do "$here/rough.sh" $mode $((3101 + n)) $((9201 + n)) & pids+=($!); n=$((n + 1)); done
+  node "$here/journeys.mjs" "$out"; exit
+fi
 FLAGGR_API_KEY=stand-in FLAGGR_SERVICE_ID=stand-in FLAGGR_API_URL=http://localhost:9093 FLAGGR_ENVIRONMENT=production \
   node_modules/.bin/next start -p 3020 > "$out/server.log" 2>&1 & pids+=($!)
 node -e '
