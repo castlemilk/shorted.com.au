@@ -65,6 +65,23 @@ export function DashboardHead({
   );
 }
 
+/** The visitor's dashboards could not be read. They are still there. */
+export function DashboardFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <>
+      <PageHead kicker="Workspace" title="Dashboards" />
+      <section className="sh-empty" role="alert">
+        <IconTile name="grid" size="lg" tone="coral" />
+        <h2>Your dashboards did not load</h2>
+        <p>Nothing has changed in them. Try again in a moment.</p>
+        <Button variant="primary" onClick={onRetry}>
+          Try again
+        </Button>
+      </section>
+    </>
+  );
+}
+
 /** A dashboard with no widgets yet. */
 export function DashboardEmpty({ onAdd }: { onAdd: () => void }) {
   return (

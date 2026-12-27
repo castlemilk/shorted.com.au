@@ -29,6 +29,8 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
+import { billingProblem } from "~/@/lib/billing-problem";
 import { cn } from "~/@/lib/utils";
 import { PRICING_COMPARISON, PRICING_QUESTIONS } from "./pricing-copy";
 import { usePricing } from "./use-pricing";
@@ -59,6 +61,12 @@ export function PricingContent() {
     localMonthlyHint,
     signupCallback,
   } = usePricing();
+  // Which of the two buttons the error answers. A checkout can also start itself after sign-up.
+  const [asked, setAsked] = useState<"checkout" | "billing">("checkout");
+  const openBilling = () => {
+    setAsked("billing");
+    void handleManageSubscription();
+  };
 
   return (
     <div className="container max-w-4xl py-12 px-4">
@@ -239,7 +247,7 @@ export function PricingContent() {
                 </span>
               )}
             </div>
-            <CardDescription className="space-y-1">
+            <div className="space-y-1 text-sm text-muted-foreground">
               <div className="flex items-baseline gap-2">
                 {isAnnualSelected && (
                   <span className="text-lg font-medium text-muted-foreground line-through tabular-nums">
@@ -262,7 +270,7 @@ export function PricingContent() {
               <p className="text-[11px] text-muted-foreground/90">
                 Less than half a single ASX brokerage ticket per month.
               </p>
-            </CardDescription>
+            </div>
           </CardHeader>
           <CardContent className="space-y-4 flex-1 flex flex-col justify-between">
             <ul className="space-y-2.5 text-sm">
@@ -294,7 +302,7 @@ export function PricingContent() {
                     variant="ghost"
                     size="sm"
                     className="w-full text-xs"
-                    onClick={handleManageSubscription}
+                    onClick={openBilling}
                     disabled={portalLoading}
                   >
                     {portalLoading ? (
@@ -319,7 +327,10 @@ export function PricingContent() {
               ) : (
                 <Button
                   className="w-full"
-                  onClick={() => void handleUpgrade("pricing")}
+                  onClick={() => {
+                    setAsked("checkout");
+                    void handleUpgrade("pricing");
+                  }}
                   disabled={checkoutLoading}
                 >
                   {checkoutLoading ? (
@@ -337,7 +348,9 @@ export function PricingContent() {
               {error && (
                 <div className="flex items-center gap-2 text-sm text-destructive bg-destructive/10 px-3 py-2 rounded-md">
                   <CircleAlert className="h-4 w-4 flex-shrink-0" />
-                  <span>{error}</span>
+                  <span>
+                    {alreadySubscribed && asked === "checkout" ? error : billingProblem(error, asked)}
+                  </span>
                 </div>
               )}
 
@@ -346,7 +359,7 @@ export function PricingContent() {
                   variant="outline"
                   size="sm"
                   className="w-full text-xs"
-                  onClick={handleManageSubscription}
+                  onClick={openBilling}
                   disabled={portalLoading}
                 >
                   {portalLoading ? (

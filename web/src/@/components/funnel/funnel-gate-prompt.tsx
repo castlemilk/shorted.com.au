@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { checkoutProblem } from "~/@/lib/billing-problem";
 import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { ArrowRight, LoaderCircle, Lock, X } from "lucide-react";
 import {
@@ -92,15 +93,15 @@ export function FunnelGatePrompt({
           returnUrl: callbackUrl,
         }),
       });
-      const data = (await response.json()) as { url?: string; error?: string };
+      const data = (await response.json()) as { url?: string; error?: string; message?: string };
       if (response.ok && data.url) {
         window.location.href = data.url;
         return;
       }
-      setCheckoutError(data.error ?? "Unable to start checkout.");
+      setCheckoutError(checkoutProblem(response.status, data));
       setCheckoutLoading(false);
     } catch {
-      setCheckoutError("Unable to start checkout. Try the pricing page.");
+      setCheckoutError(checkoutProblem(0, {}));
       setCheckoutLoading(false);
     }
   };

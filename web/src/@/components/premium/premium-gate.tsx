@@ -6,6 +6,7 @@ import { useSubscription } from "~/@/hooks/use-subscription";
 import { ArrowRight, Lock, LoaderCircle } from "lucide-react";
 import { Button } from "~/@/components/ui/button";
 import Link from "next/link";
+import { checkoutProblem } from "~/@/lib/billing-problem";
 import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { cn } from "~/@/lib/utils";
 import {
@@ -101,15 +102,15 @@ export function PremiumGate({
           returnUrl: callbackUrl,
         }),
       });
-      const data = (await response.json()) as { url?: string; error?: string };
+      const data = (await response.json()) as { url?: string; error?: string; message?: string };
       if (response.ok && data.url) {
         window.location.href = data.url;
         return;
       }
-      setCheckoutError(data.error ?? "Unable to start checkout.");
+      setCheckoutError(checkoutProblem(response.status, data));
       setCheckoutLoading(false);
     } catch {
-      setCheckoutError("Unable to start checkout. Use View Plans below.");
+      setCheckoutError(checkoutProblem(0, {}));
       setCheckoutLoading(false);
     }
   };
