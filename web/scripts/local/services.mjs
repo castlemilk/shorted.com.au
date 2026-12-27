@@ -258,6 +258,8 @@ export async function buildSite(secret, { rebuild = false, say = () => {} } = {}
   say("Building the site as production does. This takes some minutes, and is kept until the site's files change.");
   const env = { ...siteEnv(secret), NODE_OPTIONS: `${LOOPBACK_ONLY} --max-old-space-size=${process.env.SHORTED_LOCAL_HEAP ?? 6144}` };
   await rm(PRISTINE, { recursive: true, force: true });
+  // Answers read by an earlier run, perhaps from the empty data set, are no part of a build.
+  await rm(path.join(WEB, ".next/cache/fetch-cache"), { recursive: true, force: true });
   await finish("build", process.execPath, [NEXT, "build", "--no-lint"], { env });
   const dropped = await dropRefreshingPages(path.join(WEB, ".next"));
   say(`Built. ${dropped.length} pages are left for their first visit to draw.`);

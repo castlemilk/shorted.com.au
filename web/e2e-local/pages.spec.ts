@@ -24,9 +24,15 @@ for (let part = 0; part < PARTS; part++) {
     test.setTimeout(240_000);
     const addresses = (await everyPage()).filter((_, i) => i % PARTS === part);
     expect(addresses.length).toBeGreaterThan(10);
-    for (const address of addresses) {
+    for (const { address, knownStatus } of addresses) {
       const before = faults.list.length;
       const answer = await page.goto(address, { waitUntil: "load" });
+      if (knownStatus && answer?.status() === knownStatus) {
+        // scripts/local/known.mjs says why, and whose it is.
+        test.info().annotations.push({ type: "known", description: `${address}: ${knownStatus}` });
+        faults.list.length = before;
+        continue;
+      }
       await page.waitForLoadState("networkidle", { timeout: 2_500 }).catch(() => undefined);
       const found = await page.evaluate(survey);
       expect.soft(answer?.status(), `${address}: the answer`).toBeLessThan(400);

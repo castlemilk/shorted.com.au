@@ -7,6 +7,7 @@
 //   as the site's own server calls do. It also answers as Flaggr.
 import http from "node:http";
 import { conditions } from "./conditions.mjs";
+import { knownStatus } from "./known.mjs";
 import { COOKIE, MEMBERS, sessionCookie } from "./members.mjs";
 import { pages } from "./pages.mjs";
 import { GATEWAY, PORTS, SITE } from "./ports.mjs";
@@ -143,7 +144,9 @@ export function openDoors({ secret, onData, onReset, info }) {
 
 async function control(pathname, request, response, { onData, onReset, info }) {
   if (pathname === "/__local/pages") {
-    return json(response, await pages(async (address) => (await fetch(SITE + address, { headers: { "user-agent": "Mozilla/5.0 shorted-local" } })).text()));
+    const found = await pages(async (address) => (await fetch(SITE + address, { headers: { "user-agent": "Mozilla/5.0 shorted-local" } })).text());
+    // The redesign is what the browser tests open: say which of its pages are known not to.
+    return json(response, { ...found, pages: found.pages.map((page) => ({ ...page, knownStatus: knownStatus(page.address) })) });
   }
   const body = request.method === "POST" ? JSON.parse((await read(request)).toString() || "{}") : null;
   if (body) {

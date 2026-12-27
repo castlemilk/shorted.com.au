@@ -63,6 +63,7 @@ A test does the same with `stack({ conditions: [...] })` from `e2e-local/kit.ts`
 
 - **A page** is covered the day it is added, because `check` and the tests read the list from `src/app`. One with a `[part]` in its address needs a line in `scripts/local/pages.mjs`, and `check` says so.
 - **A test** goes in `web/e2e-local` and imports `test` from `./kit`. A script error or a failed request fails it by itself. Tag it `@late` to run it on the late report too, and `@alone` when it changes what others see. Those run one at a time.
+- **A fault you leave for later** gets a line in `scripts/local/known.mjs` with its reason. The checks then say it and do not count it. Take the line out with the fix.
 - **A table** gets its rows in `scripts/local/seed`. Make every figure with `chance(name, ...)`, never `Math.random`, so it is the same on every machine. The tables come from `services/migrations`.
 
 ## Safe to run anywhere

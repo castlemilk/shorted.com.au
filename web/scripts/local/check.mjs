@@ -1,5 +1,6 @@
 // Opens every page as a visitor, a member and in the redesign, with no browser, and says what is
 // broken or bare in the HTML the site sends. Fast, so it comes before the browser tests.
+import { known } from "./known.mjs";
 import { pages } from "./pages.mjs";
 import { GATEWAY, SITE } from "./ports.mjs";
 
@@ -13,10 +14,6 @@ const charts = (html) => (html.match(/class="sh-spark-line"/g) ?? []).length;
 const HOLDS = [
   { pages: /^\/$/, look: "new", what: "ranked stocks with a trend chart", count: (html) => charts(within(html, "sh-slist-rows", "</ol>")), least: 10 },
   { pages: /^\/top$/, look: "new", what: "ranked stocks with a trend chart", count: charts, least: 100 },
-];
-/** Known, and somebody's to fix. Said, not counted. Take a line out with its fix. */
-const KNOWN = [
-  { page: /^\/strategies\/[^/]+/, wrong: /temporarily unavailable/, why: "the build keeps these pages, and it is built with no API to ask, so the first visit gets the bare copy" },
 ];
 
 export const textOf = (html) => html.replace(/<(script|style|template|noscript)\b[\s\S]*?<\/\1>/g, " ").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
@@ -58,8 +55,8 @@ export async function check(rest = [], { say = console.log, at = 6 } = {}) {
           if (honest) { empty ??= wrong ?? /[^]{0,40}/.exec(text); wrong = undefined; }
           const line = `${page.address.padEnd(44)} ${who}, ${answer.look} look`;
           const lacks = answer.status < 400 && ["usual", "late"].includes(state.data) && HOLDS.find((h) => h.pages.test(page.address) && h.look === answer.look && h.count(answer.html) < h.least);
-          const known = wrong && KNOWN.find((k) => k.page.test(page.address) && k.wrong.test(wrong[0]));
-          if (known) say(`known   ${line}: ${known.why}`);
+          const fault = !honest && known(page.address, { look: answer.look, status: answer.status, wrong: wrong?.[0] });
+          if (fault) say(`known   ${line}: ${fault.why}`);
           else if (lacks) { broken++; say(`BROKEN  ${line}: ${lacks.count(answer.html)} ${lacks.what}, not ${lacks.least}`); }
           else if (answer.status >= 400 && !honest) { broken++; say(`BROKEN  ${line}: answered ${answer.status}`); }
           else if (wrong) { broken++; say(`BROKEN  ${line}: "${around(text, wrong)}"`); }

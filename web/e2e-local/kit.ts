@@ -22,7 +22,7 @@ export async function stack(change?: { conditions?: Rule[]; reset?: boolean }) {
   return (await response.json()) as { data: string };
 }
 export const everyPage = async () =>
-  ((await (await fetch(`${GATEWAY}/__local/pages`)).json()) as { pages: { address: string }[] }).pages.map(({ address }) => address);
+  ((await (await fetch(`${GATEWAY}/__local/pages`)).json()) as { pages: { address: string; knownStatus?: number }[] }).pages;
 
 interface Faults {
   /** What went wrong so far: script errors, and the site's own requests that failed. */
