@@ -7,7 +7,7 @@ import { chmod, cp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { dropRefreshingPages } from "../../../scripts/drop-refreshing-pages.mjs";
-import { GATEWAY, PORTS, SITE } from "./ports.mjs";
+import { GATEWAY, PORTS, SHIFT, SITE } from "./ports.mjs";
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const WEB = path.resolve(HERE, "../..");
@@ -67,7 +67,7 @@ const has = (command) => spawnSync("sh", ["-c", `command -v ${command}`]).status
 const docker = (...args) => execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const containers = [];
 async function container(name, image, port, inside, ...args) {
-  const id = `shorted-local-${name}`;
+  const id = `shorted-local-${name}-${PORTS.site}`;
   spawnSync("docker", ["rm", "--force", "--volumes", id]);
   docker("run", "--detach", "--rm", "--name", id, "--publish", `127.0.0.1:${port}:${inside}`, ...args, ...[].concat(image));
   containers.push(id);
@@ -94,7 +94,7 @@ export async function startPostgres() {
   }
   // Postgres refuses to run as root, which is who a cloud session is.
   const asRoot = process.getuid?.() === 0;
-  const data = path.join(asRoot ? "/var/tmp/shorted-local" : STATE, "postgres");
+  const data = path.join(asRoot ? `/var/tmp/shorted-local${SHIFT || ""}` : STATE, "postgres");
   const run = (command, args) => {
     const file = bin ? path.join(bin, command) : command;
     return asRoot ? ["runuser", ["-u", "postgres", "--", file, ...args]] : [file, args];
@@ -251,6 +251,7 @@ function sourceId() {
   }
   const id = createHash("sha256");
   for (const entry of [...files].sort(([a], [b]) => (a < b ? -1 : 1))) id.update(entry.join(" "));
+  id.update(SITE);
   return id.digest("hex");
 }
 

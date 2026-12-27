@@ -79,4 +79,4 @@ A test does the same with `stack({ conditions: [...] })` from `e2e-local/kit.ts`
 
 ## When it does not start
 
-The logs are in `web/.local/logs`, one for each program, and `stack.log` says how far it got. It uses ports 3130, 3131 and 9130 to 9135. To begin again, `down`, then delete `web/.local`. On a machine with little memory, start it with `SHORTED_LEAN_BUILD=1`.
+The logs are in `web/.local/logs`, one for each program, and `stack.log` says how far it got. It uses ports 3130, 3131 and 9130 to 9135. A second copy on the same machine needs a checkout and ports of its own: `SHORTED_LOCAL_SHIFT=10` (or 20, up to 890) moves them all, for every command that goes to that copy. To begin again, `down`, then delete `web/.local`. On a machine with little memory, start it with `SHORTED_LEAN_BUILD=1`.
