@@ -32,6 +32,7 @@ import {
   leafLabelFontSize,
   treemapHeightFor,
 } from "./treemap-labels";
+import { industryTree, type TreemapNode } from "./treemap-tree";
 
 interface TreeMapProps {
   initialTreeMapData?: IndustryTreeMap; // Optional initial data
@@ -42,12 +43,6 @@ interface TreeMapProps {
   initialPeriod?: string; // Add initial period prop
   initialViewMode?: ViewMode; // Add initial view mode prop
   className?: string; // Allow custom class name
-}
-
-interface TreeMapDatum {
-  id: string;
-  parent?: string;
-  size?: number;
 }
 
 const PADDING = 3;
@@ -143,26 +138,11 @@ export const IndustryTreeMapView: FC<TreeMapProps> = ({
   type TreemapStock = IndustryTreeMap["stocks"][number];
   const stocks: TreemapStock[] = treeMapData.stocks ?? [];
 
-  const treeMapDataArray: TreeMapDatum[] = [
-    { id: "root", parent: undefined }, // Add a dummy root node
-    ...industries.map(
-      (industry: string): TreeMapDatum => ({
-        id: industry,
-        parent: "root",
-      }),
-    ),
-    ...stocks.map(
-      (stock: TreemapStock): TreeMapDatum => ({
-        id: stock.productCode,
-        parent: stock.industry,
-        size: stock.shortPosition,
-      }),
-    ),
-  ];
-
-  const industryTreeMap = stratify<TreeMapDatum>()
+  const industryTreeMap = stratify<TreemapNode>()
     .id((d) => d.id)
-    .parentId((d) => d.parent)(treeMapDataArray)
+    .parentId((d) => d.parent)(
+      industryTree(industries, stocks),
+    )
     .sum((d) => d.size ?? 0);
 
   const stockPositions = stocks.map((d: TreemapStock) => d.shortPosition);
