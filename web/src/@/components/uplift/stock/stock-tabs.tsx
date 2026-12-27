@@ -75,7 +75,7 @@ export function UpliftStockTabs({
 
   return (
     <>
-      <div ref={dock} aria-hidden />
+      <div ref={dock} className="sh-stockdock" aria-hidden />
       <nav ref={bar} aria-label="Stock sections" className="sh-stocktabs">
         <div ref={list} className="sh-tabs">
           {STOCK_TABS.map((tab) => {
