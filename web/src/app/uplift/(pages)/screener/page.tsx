@@ -76,7 +76,8 @@ export default function ScreenerPage() {
 /** What the page shows before a search, in the HTML: the read the current page's fallback makes. */
 async function MostShorted() {
   const data = await getTopShortsData("1m", 20, 0).catch(() => undefined);
-  const stocks = data?.timeSeries.slice(0, 20) ?? [];
+  // An answer with no rows arrives as plain JSON without the list.
+  const stocks = data?.timeSeries?.slice(0, 20) ?? [];
   if (stocks.length === 0) return null;
   // Not every source of this read names the industry.
   const classified = stocks.some((stock) => industryLabel(stock.industry));

@@ -4,13 +4,15 @@
  * cannot be derived. Any one of them missing either hides the page or, worse, sends a
  * visitor with the flag to a 404.
  */
-import { existsSync, readdirSync } from "fs";
+import { existsSync, readFileSync, readdirSync } from "fs";
 import path from "path";
 import { config } from "~/middleware";
 import { NEW_PAGES, UPLIFT_ROUTES, hasUpliftPage, isUpliftPath, upliftPathFor } from "../routes";
 
 jest.mock("next-auth/jwt", () => ({ getToken: jest.fn() }));
 
+/** Old addresses that only redirect, and that a `[param]` page of the uplift matches. */
+const SENT_ON = ["/housing/drops"];
 const APP_DIR = path.resolve(__dirname, "../../../../app");
 
 function pagesUnder(dir: string, route = ""): string[] {
@@ -34,6 +36,16 @@ describe("uplift routes", () => {
       (route) => !existsSync(path.join(APP_DIR, route, "page.tsx")),
     );
     expect(missing.sort()).toEqual([...NEW_PAGES].sort());
+  });
+
+  // `/housing/drops` was one: the redesign took it for a state and answered "not found".
+  it("takes no address that has a page of its own today, but for those its page sends on", () => {
+    const own = pagesUnder(APP_DIR).filter((route) => !route.startsWith("/uplift") && !route.includes("["));
+    const listed = new Set(UPLIFT_ROUTES.map(({ route }) => route));
+    expect(own.length).toBeGreaterThan(80);
+    expect(own.filter((route) => hasUpliftPage(route) && !listed.has(route))).toEqual(SENT_ON);
+    const state = readFileSync(path.join(APP_DIR, "uplift/(pages)/housing/[state]/page.tsx"), "utf8");
+    expect(state).toContain('if (state === "drops") permanentRedirect("/price-drops")');
   });
 
   it("runs the middleware on every uplift page and on the internal tree", () => {

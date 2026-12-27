@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 
 /**
  * What the pages say when the data service does not answer. Each of these once stated something
@@ -47,6 +47,13 @@ jest.mock("~/@/components/ownership/funds/fund-changes-table", () => ({ FundChan
 jest.mock("~/@/components/ownership/notice-feed-explorer", () => ({ NoticeFeedExplorer: () => null }));
 jest.mock("~/@/components/ownership/funds/url-tabs", () => ({
   UrlTabs: ({ tabs }: { tabs: { panel: unknown }[] }) => tabs[0]!.panel,
+}));
+jest.mock("~/styles/uplift/list-pages.css", () => ({}));
+jest.mock("~/app/screener/page", () => ({ metadata: {} }));
+// What the edge answers when there are no reports: plain JSON, without the empty list.
+jest.mock("~/app/actions/getTopShorts", () => ({ getTopShortsData: () => Promise.resolve({}) }));
+jest.mock("~/@/components/uplift/screener/screener", () => ({
+  Screener: ({ children }: { children: unknown }) => children,
 }));
 const mockStocks = jest.fn();
 jest.mock("~/app/directory/directory-data", () => ({ getDirectoryStocks: () => mockStocks() as unknown }));
@@ -130,4 +137,14 @@ test("the changes page says that the funds were not read, not that a fund needs 
   render(await (await import("../(pages)/ownership/changes/page")).default());
   expect(screen.getByRole("status")).toHaveTextContent("The funds could not be read just now");
   expect(text()).not.toContain("the funds");
+});
+
+test("the screener opens when the answer has no reports in it", async () => {
+  const { default: Page } = await import("../(pages)/screener/page");
+  await act(async () => {
+    render(Page());
+    await Promise.resolve();
+  });
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("ASX short interest screener");
+  expect(text()).not.toContain("highest reported short interest");
 });

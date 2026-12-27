@@ -1,5 +1,5 @@
 import "~/styles/uplift/places.css";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { getHousingOverview } from "~/app/actions/getHousing";
 import { getStateSuburbIndex } from "~/app/actions/getHousingStateIndex";
@@ -50,6 +50,8 @@ export function generateStaticParams(): Array<{ state: string }> {
 
 export default async function StatePage({ params }: Params) {
   const { state } = await params;
+  // An old address with a page of its own (app/housing/drops), which this route now answers.
+  if (state === "drops") permanentRedirect("/price-drops");
   const code = slugToState(state);
   if (!code) notFound();
   const name = STATE_NAMES[code]!;
