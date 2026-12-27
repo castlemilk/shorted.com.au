@@ -327,7 +327,9 @@ hc_drain_rounds() {
 		echo "$(date -u +%FT%TZ) drain round $round/$max_rounds: rc=$rc processed=$processed" >>"$LOG"
 		# Before the rc dispatch below, so a round that wrote data and then
 		# ended the drain (a re-warm, a dead Chrome) still gets its ping.
-		if printf '%s\n' "$out" | /usr/bin/grep -q "deferred to the drain"; then
+		# Matched in bash, not `printf | grep -q`: grep exits at the first match,
+		# so under pipefail printf's SIGPIPE could turn a match into a miss.
+		if [[ "$out" == *"deferred to the drain"* ]]; then
 			revalidate_due=1
 		fi
 		if ((revalidate_due)) && (($(date +%s) - revalidated_at >= ${CRAWL_REVALIDATE_INTERVAL_SEC:-3600})); then
@@ -383,7 +385,7 @@ hc_drain_rounds() {
 			return "$rc"
 			;;
 		esac
-		if printf '%s\n' "$out" | /usr/bin/grep -q "no more jobs"; then
+		if [[ "$out" == *"no more jobs"* ]]; then
 			echo "$(date -u +%FT%TZ) drain: queue empty after $round round(s)" >>"$LOG"
 			return 0
 		fi
