@@ -795,17 +795,17 @@ a.sh-stockcell:hover b {
 @media (max-width: 640px) {
   /* The class twice: base.css gives a heading more, which put it out of line with its figures. */
   .sh-table.sh-table :is(th, td) {
-    padding-inline: 10px;
+    padding-inline: 8px;
   }
   /* A long heading takes two lines, so that the names beside it have the room. */
   .sh-table thead th.is-num {
     white-space: normal;
   }
   .sh-table.sh-table :is(th, td):first-child {
-    padding-left: 14px;
+    padding-left: 12px;
   }
   .sh-table.sh-table :is(th, td):last-child {
-    padding-right: 14px;
+    padding-right: 12px;
   }
   /* The buttons come after the line under the title, not between the two. */
   .sh-phead-row {

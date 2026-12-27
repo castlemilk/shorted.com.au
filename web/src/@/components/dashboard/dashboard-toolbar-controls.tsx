@@ -45,7 +45,7 @@ export function DashboardToolbarControls() {
             variant="outline"
             size="sm"
             className="h-7 px-2.5 text-xs gap-1.5"
-            title="Switch dashboard chart palette (Paprika Chart-Kit)"
+            title="Switch dashboard chart palette"
           >
             <Palette className="h-3 w-3 text-muted-foreground" aria-hidden />
             <span className="inline-flex gap-0.5" aria-hidden>
@@ -62,7 +62,7 @@ export function DashboardToolbarControls() {
         </PopoverTrigger>
         <PopoverContent align="end" className="w-64 p-2">
           <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
-            Chart Palette (Paprika Look)
+            Chart palette
           </div>
           <div className="space-y-1 mt-1" role="group" aria-label="Dashboard chart palette">
             {DASHBOARD_CHART_LOOKS.map((look) => {

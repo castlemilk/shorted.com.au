@@ -301,3 +301,29 @@ describe("spreadLabels with tags", () => {
     expect(b - a).toBe(11);
   });
 });
+
+// A pivot ends at its breakout, and when the base is the top of the chart both of their
+// labels ended in the same corner.
+describe("a marker's label beside the levels' labels", () => {
+  const wide = { ...base, x: (t: number) => t / 5, innerW: 200, innerH: 200, yFor: () => (v: number) => 200 - v };
+  const breakout = { t: 990, label: "Breakout 19 Sep", color: "#f90" };
+  const pivot = (value: number) => ({
+    axis: "left" as const,
+    value,
+    label: "Pivot $19.40",
+    color: "#000",
+    to: 990,
+    tag: true,
+  });
+
+  it("goes under a label that has its place", () => {
+    const { levels, markers } = layoutLevels({ ...wide, levels: [pivot(186)], markers: [breakout] });
+    expect(levels[0]!.labelY).toBe(10);
+    expect(markers[0]!.labelY).toBe(25);
+  });
+
+  it("keeps the top row when that is free", () => {
+    const { markers } = layoutLevels({ ...wide, levels: [pivot(120)], markers: [breakout] });
+    expect(markers[0]!.labelY).toBeUndefined();
+  });
+});

@@ -10,15 +10,22 @@ func trade(code, name, date, kind, url string) *DirectorTradeRecord {
 }
 
 func TestFilterNewDirectorTrades(t *testing.T) {
-	existing := map[string]struct{}{
-		directorTradeKey("J Smith", "2025-01-02", "buy", 0, "https://asx/1.pdf"): {},
+	existing := storedDirectorTrades{
+		keys: map[string]struct{}{
+			directorTradeKey("J Smith", "2025-01-02", "buy", 0, "https://asx/1.pdf"): {},
+			directorTradeKey("B Lee", "2025-01-02", "buy", 0, ""):                    {},
+		},
+		notices: map[string]struct{}{"https://asx/1.pdf": {}},
 	}
 	in := []*DirectorTradeRecord{
 		trade("BHP", "J Smith", "2025-01-02", "buy", "https://asx/1.pdf"),  // stored
 		trade("BHP", "J Smith", "2025-01-03", "buy", "https://asx/2.pdf"),  // new
 		trade("BHP", "J Smith", "2025-01-03", "buy", "https://asx/2.pdf"),  // in-batch repeat
-		trade("BHP", "J Smith", "2025-01-02", "sell", "https://asx/1.pdf"), // same notice, other type: new
+		trade("BHP", "J Smith", "2025-01-02", "sell", "https://asx/3.pdf"), // another notice: new
 		trade("BHP", "A Jones", "2025-01-02", "buy", ""),                   // no URL: its own key
+		trade("BHP", "B Lee", "2025-01-02", "buy", ""),                     // no URL, stored
+		// The extractor rewrote this notice's row, so its key differs: still stored.
+		trade("BHP", "Unknown Director", "2025-01-04", "buy", "https://asx/1.pdf"),
 	}
 	got := filterNewDirectorTrades(in, existing)
 	if len(got) != 3 {

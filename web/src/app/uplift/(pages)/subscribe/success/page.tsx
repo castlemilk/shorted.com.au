@@ -5,6 +5,7 @@ import {
   heading,
   pickParam,
   planLines,
+  readSignedIn,
   readSubscription,
   safeReturnHref,
 } from "~/app/subscribe/success/success-content";
@@ -36,9 +37,15 @@ export default function SubscribeSuccessPage({ searchParams }: { searchParams: S
 }
 
 async function Success({ searchParams }: { searchParams: SearchParams }) {
-  const [params, subscription] = await Promise.all([searchParams, readSubscription()]);
+  const [params, subscription, signedIn] = await Promise.all([
+    searchParams,
+    readSubscription(),
+    readSignedIn(),
+  ]);
   const success = resolveSuccessPlan(subscription, params.tier);
-  const plan = success?.plan ?? null;
+  const returned = success?.plan ?? null;
+  // What the page says. The tracker below keeps the plan the checkout returned with.
+  const plan = signedIn ? returned : null;
   const confirmed = Boolean(success?.confirmed);
   const interval = pickParam(params.interval) === "year" ? "year" : "month";
   // Alert emails are a Premium feature, so only Premium is asked to verify.
@@ -46,16 +53,17 @@ async function Success({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      {plan && (
+      {returned && (
         <PurchaseTracker
-          plan={plan}
+          plan={returned}
           interval={interval}
           confirmed={confirmed}
           sessionId={pickParam(params.session_id)}
         />
       )}
       <Bought
-        {...heading(success)}
+        {...heading(success, signedIn)}
+        signedIn={signedIn}
         plan={plan}
         confirmed={confirmed}
         features={plan ? planLines(plan) : []}

@@ -30,6 +30,8 @@ export interface MarkerGeometry {
   /** Where the label is anchored, kept inside the plot. */
   labelX: number;
   labelAnchor: "start" | "end";
+  /** Baseline of the label when the top row (MARKER_BASELINE) holds a level's label. */
+  labelY?: number;
   label: string;
   color: string;
 }
@@ -48,6 +50,9 @@ export const LABEL_SPACING = 11;
 // above its baseline and 4 px below it (14 px), so a tagged label needs 15 px
 // of baseline spacing or its box paints over the label beside it.
 export const TAG_LABEL_SPACING = 15;
+
+/** A marker's label sits in the top row of the plot. */
+export const MARKER_BASELINE = 10;
 
 const labelWidth = (label: string) => label.length * LABEL_CHAR_PX;
 
@@ -98,6 +103,32 @@ export function spreadLabels(
     if (k > 0) lowest = baselines[i]! - gap(order[k - 1]!, i);
   }
   return baselines;
+}
+
+interface LabelBox {
+  left: number;
+  right: number;
+  /** Baseline: the text, or its tag box, runs 10 px above it and 4 px below. */
+  y: number;
+}
+
+/**
+ * The first baseline from `y` down where a label meets none of the `taken`
+ * ones, or null when that is lower than `lowest`.
+ */
+export function clearBaseline(
+  { left, right, y }: LabelBox,
+  taken: readonly LabelBox[],
+  lowest: number,
+): number | null {
+  const beside = taken
+    .filter((box) => box.left < right && left < box.right)
+    .sort((a, b) => a.y - b.y);
+  let free = y;
+  for (const box of beside) {
+    if (Math.abs(box.y - free) < TAG_LABEL_SPACING) free = box.y + TAG_LABEL_SPACING;
+  }
+  return free <= lowest ? free : null;
 }
 
 interface VisibleLevel {
@@ -169,6 +200,11 @@ export function layoutLevels(opts: {
     bands.push({ x: s[0], y: Math.min(yHigh, yLow), width: s[1] - s[0], height, color: b.color, label: b.label });
   }
 
+  const taken = levels.map(({ label, labelX, labelY }) => ({
+    left: labelX - labelWidth(label),
+    right: labelX,
+    y: labelY,
+  }));
   const markers: MarkerGeometry[] = [];
   for (const m of opts.markers) {
     const x = opts.x(m.t);
@@ -176,10 +212,14 @@ export function layoutLevels(opts: {
     // Right of the line, or left of it where the right has no room.
     const width = labelWidth(m.label);
     const fitsRight = x + LABEL_INSET + width <= innerW;
+    const labelX = fitsRight ? x + LABEL_INSET : endLabelX(x, width, innerW);
+    const left = fitsRight ? labelX : labelX - width;
+    const labelY = clearBaseline({ left, right: left + width, y: MARKER_BASELINE }, taken, innerH);
     markers.push({
       x,
-      labelX: fitsRight ? x + LABEL_INSET : endLabelX(x, width, innerW),
+      labelX,
       labelAnchor: fitsRight ? "start" : "end",
+      ...(labelY === null || labelY === MARKER_BASELINE ? {} : { labelY }),
       label: m.label,
       color: m.color,
     });

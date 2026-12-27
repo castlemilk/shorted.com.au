@@ -14,7 +14,7 @@ const EmailVerificationPrompt = dynamic(
 );
 
 /** The account's alerts: what each waits for, when it last fired, and pausing or deleting it. */
-export function MonitorList() {
+export function MonitorList({ onDeleted }: { onDeleted?: (id: string) => void }) {
   const { status, signedIn, verified, query, actionError, busyId, statusMutation, deleteMutation } =
     useAlertMonitors();
   const list = useRef<HTMLDivElement>(null);
@@ -59,7 +59,11 @@ export function MonitorList() {
           onDelete={({ id }) => {
             // The row is about to go, and the focus with it.
             list.current?.focus();
-            deleteMutation.mutate(id);
+            deleteMutation.mutate(id, {
+              onSuccess: (done) => {
+                if (done.ok) onDeleted?.(id);
+              },
+            });
           }}
         />
       )}

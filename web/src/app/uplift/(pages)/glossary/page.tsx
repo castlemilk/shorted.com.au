@@ -93,7 +93,7 @@ export default function GlossaryPage() {
       </div>
 
       <Callout kicker="In use" title="Ready to track short positions?">
-        <p>Explore real-time ASIC short position data for ASX stocks.</p>
+        <p>Explore daily ASIC short position data for ASX stocks.</p>
         <p className="sh-actions">
           <ButtonLink href="/top" variant="primary" iconRight="arrow-right">
             View top shorted stocks

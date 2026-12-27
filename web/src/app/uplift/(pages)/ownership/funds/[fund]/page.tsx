@@ -24,7 +24,7 @@ import { HolderLogo } from "~/@/components/ownership/workspace/holder-logo";
 import { PageHead } from "~/@/components/uplift/page/page-head";
 import { Bench } from "~/@/components/uplift/people/bench";
 import { FigureStrip, TextLink } from "~/@/components/uplift/primitives";
-import { formatPct } from "~/@/lib/fundamentals/format";
+import { formatDate, formatPct } from "~/@/lib/fundamentals/format";
 import { isInstitutionSlug } from "~/@/lib/ownership/kinds";
 import { readFund } from "~/@/lib/ownership/read-fund";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
@@ -98,7 +98,7 @@ export default async function FundPage({ params }: { params: Promise<{ fund: str
         items={[
           { label: "Reported equities", value: fund.holdingsTotal },
           { label: "In top 10", value: formatPct(fund.top10Pct, { digits: 1 }) },
-          { label: "Holdings", value: fund.asAt || "n/a" },
+          { label: "Holdings as at", value: formatDate(fund.asAt) || "n/a" },
         ]}
       />
       <p className="sh-people-note">Source-reported weights · Equity holdings shown · Cash excluded</p>
@@ -106,7 +106,7 @@ export default async function FundPage({ params }: { params: Promise<{ fund: str
       <Bench
         inspector={
           <>
-            <div className="mb-8">
+            <div className="sh-fund-sectors mb-8">
               <SectorConcentration sectors={fund.sectorWeights} />
             </div>
             <FundRail

@@ -8,6 +8,7 @@ import {
 import { BROWSER_READ_RATE_LIMIT, rateLimit } from "~/@/lib/rate-limit";
 import { recordProductEvent } from "~/@/lib/product-events";
 import {
+  QUOTE_CODES_ERROR,
   getSharedStockQuotes,
   normalizeQuoteCodes,
 } from "~/@/lib/shared-stock-quotes";
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest) {
       codes = normalizeQuoteCodes(await request.json());
     } catch {
       return NextResponse.json(
-        { error: "Provide 1–50 stock codes of 3–4 letters" },
+        { error: QUOTE_CODES_ERROR },
         { status: 400 },
       );
     }

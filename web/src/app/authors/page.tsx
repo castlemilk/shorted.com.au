@@ -141,9 +141,8 @@ export default function AuthorsIndexPage() {
       </ul>
 
       <p className="mt-8 text-xs text-muted-foreground">
-        Author profiles are maintained for E-E-A-T transparency (Google
-        Quality Rater Guidelines, Sept 2025 update). To contact the editorial
-        team email <a href="mailto:editorial@shorted.com.au" className="underline">editorial@shorted.com.au</a>.
+        We publish these profiles so you can see who writes what you read here.
+        To contact the editorial team, email <a href="mailto:editorial@shorted.com.au" className="underline">editorial@shorted.com.au</a>.
       </p>
     </DashboardLayout>
   );

@@ -4,7 +4,8 @@
  * visitor — keeps demo traffic at near-zero cost while showcasing real
  * interactive charts, Paprika-style panels, and live overlay math functions.
  *
- * Clearly labelled on-page as a cached ASX showcase snapshot (not live quotes).
+ * The figures are typed in, not read from a report, and every tile says "Example"
+ * on the page. They name no real holder, because the filings are not real either.
  * Note: two explicit `null` short observations demonstrate missing-data
  * hatching (missing data is never coerced to zero).
  */
@@ -51,7 +52,7 @@ export interface DemoDivergenceRow {
   shortDelta30d: number;
 }
 
-export const SHOWCASE_SNAPSHOT_LABEL = "Cached ASX demo snapshot · Zero live DB cost";
+export const SHOWCASE_SNAPSHOT_LABEL = "Example figures, not reported positions";
 
 export const DEMO_PLS_SERIES: readonly DemoSeriesPoint[] = [
   { date: "2026-08-03", price: 3.18, shortPct: 16.4, peerShortPct: 9.8 },
@@ -143,7 +144,7 @@ export const DEMO_DIVERGENCE_FEED: readonly DemoDivergenceRow[] = [
     code: "BOE",
     signal: "Substantial holder stepped up stake while shorts climbed",
     filingType: "Form 604",
-    actor: "Paradice Investment Mgmt (6.4% → 7.6%)",
+    actor: "A fund manager (6.4% → 7.6%)",
     shortPct: 18.6,
     shortDelta30d: 2.1,
   },
@@ -151,7 +152,7 @@ export const DEMO_DIVERGENCE_FEED: readonly DemoDivergenceRow[] = [
     code: "LTR",
     signal: "New substantial holder crossed 5% register threshold",
     filingType: "Form 603",
-    actor: "Hancock Prospecting (initial 5.2%)",
+    actor: "A new holder (initial 5.2%)",
     shortPct: 11.4,
     shortDelta30d: 0.9,
   },
@@ -170,7 +171,7 @@ export const DEMO_AI_BRIEFS = {
   },
   divergence: {
     label: "Smart-money divergence",
-    headline: "BOE shorts hit 18.6% as Paradice raised holding to 7.6%",
+    headline: "BOE shorts hit 18.6% as a fund manager raised its holding to 7.6%",
     bullets: [
       "High-conviction divergence: institutional register accumulation (Form 604) running directly counter to hedge-fund short additions (+2.1pp in 30d).",
       "14.2 days-to-cover places BOE in the top 5% of ASX liquidity-adjusted squeeze tension.",
@@ -186,6 +187,6 @@ export const DEMO_AI_BRIEFS = {
       "PLS vs LTR spread compressed 2.4pp — pair-trade positioning mean-reverting toward 90-day band.",
       "Exportable as YAML/JSON dashboard preset or reproducible Markdown research packet.",
     ],
-    citations: ["Shorted Overlay Math Engine", "Paprika-Compatible Preset"],
+    citations: ["Shorted Overlay Math Engine", "Dashboard Preset"],
   },
 } as const;

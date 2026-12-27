@@ -627,8 +627,15 @@
   .sh-holdings.sh-table :is(td, th):first-child {
     padding-left: 14px;
   }
+  /* The two buttons under each other, and in sight when the figures are wider than the phone. */
   .sh-holdings.sh-table :is(td, th):last-child {
-    padding-right: 6px;
+    position: sticky;
+    right: 0;
+    padding: 4px 6px 4px 0;
+    background: var(--surface-raised);
+  }
+  .sh-holdings .sh-rowtools {
+    flex-direction: column;
   }
   .sh-holdings .sh-slogo {
     display: none;

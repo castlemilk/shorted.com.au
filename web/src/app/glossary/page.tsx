@@ -171,7 +171,7 @@ export default function GlossaryPage() {
                     Ready to track short positions?
                   </h3>
                   <p className="text-sm text-muted-foreground mt-1">
-                    Explore real-time ASIC short position data for ASX stocks.
+                    Explore daily ASIC short position data for ASX stocks.
                   </p>
                 </div>
                 <Link

@@ -5,6 +5,7 @@ import { render } from "@testing-library/react";
 
 jest.mock("next/dynamic", () => () => () => null);
 
+import { UpliftLookProvider } from "~/@/components/uplift/look";
 import { RoadmapTree } from "../roadmap-tree";
 import { entitlementMeta, roadmapFeatures } from "../roadmap-data";
 
@@ -43,5 +44,16 @@ describe("RoadmapTree", () => {
         `${feature.description ? `${feature.name}: ${feature.description}` : feature.name}${tier}`,
       );
     }
+  });
+
+  it("has the logo of the look that it is served in", () => {
+    const logo = (container: HTMLElement) => container.querySelector("svg image")?.getAttribute("href");
+    expect(logo(render(<RoadmapTree />).container)).toBe("/logo.png");
+    const uplift = render(
+      <UpliftLookProvider>
+        <RoadmapTree />
+      </UpliftLookProvider>,
+    );
+    expect(logo(uplift.container)).toBe("/assets/uplift/v1/brand/mark-192.png");
   });
 });

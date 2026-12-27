@@ -116,7 +116,7 @@ export default async function CapitalDetailPage({ params }: Params) {
             <ChartCard
               id="history"
               title="Established house price history"
-              sub={`Quarterly median transfer price across ${capital.name}. The collector requests the full ABS history from 2002-Q1.`}
+              sub={`Quarterly median transfer price across ${capital.name}. The ABS publishes this series from the March quarter of 2002.`}
               foot="Source: ABS."
             >
               <GivenLines

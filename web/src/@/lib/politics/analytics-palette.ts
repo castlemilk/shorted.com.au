@@ -78,23 +78,23 @@ export function inkOn(step: number): string {
 }
 
 /**
- * Legend bands as "N–M" labels for the six steps.
+ * Legend bands as "N–M" labels, one for each step that a count can land on.
  *
- * Derived from the same sqrt mapping so the legend cannot disagree with the
- * cells — a legend computed independently of the fill function is a legend that
- * eventually lies.
+ * Read off `stepFor` itself, so the legend cannot disagree with the cells. With
+ * a small maximum some steps hold no whole number (at most 3 members, only three
+ * of the six do), and those have no band.
  */
-export function legendBands(max: number): { fill: string; label: string }[] {
-  if (max <= 0) return [];
-  const edges: number[] = [];
-  for (let i = 1; i <= AMBER_STEPS.length; i++) {
-    edges.push(Math.round(Math.pow((i / AMBER_STEPS.length) * Math.sqrt(max), 2)));
+export function legendBands(max: number): { step: number; fill: string; label: string }[] {
+  const bands: { step: number; low: number; high: number }[] = [];
+  for (let count = 1; count <= max; count++) {
+    const step = stepFor(count, max);
+    const last = bands[bands.length - 1];
+    if (last?.step === step) last.high = count;
+    else bands.push({ step, low: count, high: count });
   }
-  let low = 1;
-  return AMBER_STEPS.map((fill, i) => {
-    const high = edges[i] ?? low;
-    const label = high <= low ? `${low}` : `${low}–${high}`;
-    low = high + 1;
-    return { fill, label };
-  });
+  return bands.map(({ step, low, high }) => ({
+    step,
+    fill: AMBER_STEPS[step] ?? AMBER_STEPS[0],
+    label: high === low ? `${low}` : `${low}–${high}`,
+  }));
 }

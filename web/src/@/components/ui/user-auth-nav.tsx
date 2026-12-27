@@ -14,12 +14,33 @@ import { useSubscription } from "~/@/hooks/use-subscription";
 import { SignIn } from "~/@/components/ui/sign-in";
 import { SignOut } from "./sign-out";
 import { Skeleton } from "~/@/components/ui/skeleton";
+import { cn } from "~/@/lib/utils";
 import { Sparkles } from "lucide-react";
 import Link from "next/link";
 
-export const UserAuthNav = () => {
+export interface MemberLink {
+  href: string;
+  label: string;
+  className?: string;
+}
+
+const LINKS: readonly MemberLink[] = [
+  { href: "/portfolio", label: "My Portfolio" },
+  { href: "/dashboards", label: "Dashboards" },
+  { href: "/developer", label: "Developer" },
+  { href: "/docs/api", label: "API Documentation", className: "text-primary font-medium" },
+];
+
+interface UserAuthNavProps {
+  links?: readonly MemberLink[];
+  /** Adds the way to the billing portal, for an account that has one. */
+  billing?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}
+
+export const UserAuthNav = ({ links = LINKS, billing = false, onOpenChange }: UserAuthNavProps) => {
   const { data: session, status } = useSession();
-  const { isPremium } = useSubscription();
+  const { isPremium, subscription } = useSubscription();
 
   if (status === "loading") {
     return <Skeleton className="h-10 w-10 rounded-full" />;
@@ -31,7 +52,7 @@ export const UserAuthNav = () => {
   }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
@@ -54,38 +75,25 @@ export const UserAuthNav = () => {
           </p>
         </div>
         <div className="p-1">
-          <DropdownMenuItem
-            asChild
-            className="cursor-pointer focus:bg-secondary"
-          >
-            <Link href="/portfolio" prefetch={false} className="w-full">
-              My Portfolio
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            asChild
-            className="cursor-pointer focus:bg-secondary"
-          >
-            <Link href="/dashboards" prefetch={false} className="w-full">
-              Dashboards
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            asChild
-            className="cursor-pointer focus:bg-secondary"
-          >
-            <Link href="/developer" prefetch={false} className="w-full">
-              Developer
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            asChild
-            className="cursor-pointer focus:bg-secondary text-primary font-medium"
-          >
-            <Link href="/docs/api" prefetch={false} className="w-full">
-              API Documentation
-            </Link>
-          </DropdownMenuItem>
+          {links.map(({ href, label, className }) => (
+            <DropdownMenuItem
+              key={href}
+              asChild
+              className={cn("cursor-pointer focus:bg-secondary", className)}
+            >
+              <Link href={href} prefetch={false} className="w-full">
+                {label}
+              </Link>
+            </DropdownMenuItem>
+          ))}
+          {billing && subscription?.stripeCustomerId && (
+            <DropdownMenuItem asChild className="cursor-pointer focus:bg-secondary">
+              {/* A route handler that redirects to Stripe, so a plain anchor. */}
+              <a href="/billing/portal" className="w-full">
+                Billing
+              </a>
+            </DropdownMenuItem>
+          )}
           {session?.user?.isAdmin && (
             <>
               <DropdownMenuSeparator />

@@ -14,13 +14,19 @@ const EmailVerificationPrompt = dynamic(
 export function AlertBuilder({
   start,
   industryNames,
+  deleted,
 }: {
   start: AlertBuilderStart;
   industryNames: readonly string[];
+  /** The alert last deleted from the list under the form. */
+  deleted?: string;
 }) {
+  const builder = useAlertBuilder(start);
+  const gone = deleted !== undefined && builder.draft?.id === deleted;
   return (
     <AlertForm
-      builder={useAlertBuilder(start)}
+      // "Alert saved" is not left standing over an alert that is no longer there.
+      builder={gone ? { ...builder, draft: null } : builder}
       industryNames={industryNames}
       verify={
         <div className="sh-kept">

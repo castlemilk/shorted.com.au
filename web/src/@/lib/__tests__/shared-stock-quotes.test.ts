@@ -37,6 +37,14 @@ describe("public shared stock quote cache", () => {
     }
   });
 
+  // A portfolio with S32 or A2M in it had no live price for any holding.
+  it("prices codes with a digit, and lets an odd code cost only its own price", () => {
+    expect(normalizeQuoteCodes({ stockCodes: ["BHP", "S32", "a2m", "4DX", "CBAPD"] })).toEqual([
+      "4DX", "A2M", "BHP", "CBAPD", "S32",
+    ]);
+    expect(normalizeQuoteCodes({ stockCodes: ["BHP", "../../", "BHP.AX", "B", 7] })).toEqual(["BHP"]);
+  });
+
   it("shares per-symbol coverage across different portfolios and caches legitimate missing symbols", async () => {
     const load = jest.fn(async () => ({ prices: { CBA: quote("CBA"), WBC: quote("WBC") } }));
     expect((await getSharedStockQuotes(["CBA", "NCM", "WBC"], signal(), load)).cache).toBe("MISS");

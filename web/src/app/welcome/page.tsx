@@ -31,11 +31,11 @@ export default function WelcomePage() {
     <DashboardLayout>
       <div className="mx-auto max-w-4xl space-y-8 py-4">
         <header className="space-y-2 border-b border-border/60 pb-6">
-          <p className={eyebrow}>Account Ready · ASX Short-Interest Workspace</p>
+          <p className={eyebrow}>Getting Started · ASX Short-Interest Workspace</p>
           <h1 className={pageTitle}>Welcome to Shorted</h1>
           <p className={lede}>
-            Your free account is active with saved dashboards, portfolio
-            tracking, and higher export limits. Pick a starting workflow below.
+            A free account gives you saved dashboards, portfolio tracking and
+            higher export limits. Pick a starting workflow below.
           </p>
         </header>
 

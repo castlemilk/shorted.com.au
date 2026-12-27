@@ -220,6 +220,16 @@
   }
 }
 
+/* On a phone a long company name does not push the figures beside it out of sight. */
+@media (max-width: 640px) {
+  .sh-keptpage tbody th > .min-w-0 {
+    max-width: 124px;
+  }
+  .sh-keptpage :is(td, th).px-3 {
+    padding-inline: 8px;
+  }
+}
+
 /* On a phone the page starts as close under the header as the redrawn ones. */
 @media (max-width: 760px) {
   .sh-keptpage main > .container.py-6 {
