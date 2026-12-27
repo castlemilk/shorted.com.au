@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHmac } from "node:crypto";
+import http from "node:http";
 const here = dirname(fileURLToPath(import.meta.url));
 const need = createRequire(join(here, "../../web/package.json"));
 const { chromium, firefox, webkit } = need("playwright");
@@ -22,8 +23,8 @@ async function open(browser, { size, theme, session, video }) {
   });
   // Chromium drops a cookie sent as an extra header; on localhost it takes a secure one.
   // WebKit keeps no secure cookie on plain localhost, and does send one given as a header.
-  if (session && browser.browserType().name() === "webkit") await context.setExtraHTTPHeaders({ cookie: session });
-  else if (session) await context.addCookies([{ name: cookieName, value: session.slice(cookieName.length + 1), url: "https://localhost", httpOnly: true, secure: true, sameSite: "Lax" }, { name: "shorted_discord_settings", value: discord(), url: SITE }]);
+  // So a member's WebKit goes through a door on this machine that adds it (below).
+  if (session && browser.browserType().name() !== "webkit") await context.addCookies([{ name: cookieName, value: session.slice(cookieName.length + 1), url: "https://localhost", httpOnly: true, secure: true, sameSite: "Lax" }, { name: "shorted_discord_settings", value: discord(), url: SITE }]);
   await context.addInitScript((t) => { try { localStorage.setItem("theme", t); } catch {} }, theme);
   // Only this machine. No analytics, no sign-in service, nothing leaves the container.
   await context.route((url) => url.hostname !== "localhost", (route) => route.abort());
@@ -91,12 +92,13 @@ async function pictures(browser, look) {
 /** One named step on a live page; a step that fails is a finding, not the end of the run. */
 async function steps(browser, look, list) {
   mode = look.name;
+  const at = look.session && browser.browserType().name() === "webkit" ? "http://localhost:3021" : SITE;
   const dir = join(OUT, "acts"); mkdirSync(dir, { recursive: true });
   const context = await open(browser, look);
   for (const [name, path, act, full] of list) {
     const page = await context.newPage(); const seen = watch(page); const id = `${look.name}-${name}`;
     let found; try {
-      await page.goto(SITE + path, { waitUntil: "load", timeout: 60000 });
+      await page.goto(at + path, { waitUntil: "load", timeout: 60000 });
       await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
       found = await act(page);
       await page.screenshot({ path: join(dir, `${id}.jpg`), type: "jpeg", quality: 78, fullPage: !!full });
@@ -168,16 +170,37 @@ const pick = (how, open) => async (p) => {
   for (const wait of [250, 1000, 2500, 5000]) { await pause(wait); log.push(await tell(p, t0).catch((e) => String(e.message).slice(0, 80))); if (wait === 250) await p.screenshot({ path: join(OUT, "acts", `${mode}-${how}-after.jpg`), type: "jpeg", quality: 78 }); }
   return { n, hit, log, seen: seen.slice(0, 6) };
 };
-const hero = async (p) => { const i = p.locator(".sh-hero-search input").first(); if (await p.evaluate(() => "ontouchstart" in window)) await i.tap(); else await i.click(); };
-const head = async (p) => { await p.locator(".sh-header-search input").first().click(); };
+const hero = async (p) => { const i = p.locator("main .sh-find-open").first(); if (await p.evaluate(() => "ontouchstart" in window)) await i.tap(); else await i.click(); await pause(300); };
+const head = async (p) => { const i = p.locator(".sh-header .sh-find-open").first(); if (await p.evaluate(() => "ontouchstart" in window)) await i.tap(); else await i.click(); await pause(300); };
+const slash = async (p) => { await p.keyboard.press("/"); await pause(300); };
+const shown = (p) => p.evaluate(() => ({ open: !!document.querySelector("dialog.sh-find")?.open, focus: document.activeElement?.getAttribute("aria-label"), rows: [...document.querySelectorAll("dialog [role=option]")].map((e) => e.textContent.trim().slice(0, 40)) }));
+const typed = (open, text) => async (p) => { await open(p); if (text) await p.keyboard.type(text, { delay: 30 }); await pause(1500); return shown(p); };
+const stay = async () => pause(1200);
+const star = async (p) => { await pause(1000); const s = p.locator(".sh-star"); const was = await s.getAttribute("aria-pressed"); await s.click(); await pause(300); const now = await s.getAttribute("aria-pressed"); await pause(1500); return { was, now, saved: await s.getAttribute("aria-pressed"), note: await p.locator(".sh-stockacts-note").textContent() }; };
+const starShot = async (p) => { await pause(1000); await p.locator(".sh-star").click(); await pause(350); };
+const starThenSearch = async (p) => { await pause(1500); await head(p); await pause(900); return shown(p); };
+const shareIt = async (p) => { await p.getByRole("button", { name: "Share GMD" }).click(); await pause(1800); return p.evaluate(() => document.querySelector("[role=dialog]")?.textContent.slice(0, 80)); };
+const gap = async (p) => { await pause(1200); return p.evaluate(() => { const f = document.querySelector(".sh-stockhead > :last-child").getBoundingClientRect(), t = document.querySelector(".sh-stocktabs").getBoundingClientRect(); const c = [...document.querySelectorAll("button")].find((b) => /AI chat/.test(b.getAttribute("aria-label") ?? "")); return { gap: Math.round(t.top - f.bottom), chat: c ? getComputedStyle(c).display : "none here", acts: [...document.querySelectorAll(".sh-stockacts .sh-btn")].map((e) => Math.round(e.getBoundingClientRect().width)) }; }); };
+const tabDock = async (p) => { await pause(1200); await p.evaluate(() => scrollTo(0, 900)); await p.getByRole("link", { name: "Financials", exact: true }).first().click(); await pause(4000); return p.evaluate(() => ({ at: location.pathname, tabs: Math.round(document.querySelector(".sh-stocktabs").getBoundingClientRect().top) })); };
+const door = http.createServer((q, a) => {
+  const headers = { ...q.headers, cookie: [q.headers.cookie, session].filter(Boolean).join("; ") };
+  const on = http.request({ host: "localhost", port: 3020, path: q.url, method: q.method, headers }, (r) => { a.writeHead(r.statusCode, r.headers); r.pipe(a); });
+  on.on("error", () => a.destroy()); q.pipe(on);
+}).listen(3021);
 mkdirSync(join(OUT, "acts"), { recursive: true });
 for (const [engine, kind] of [["chromium", chromium], ["webkit", webkit]]) {
   const b = await kind.launch();
   await steps(b, { name: `${engine}-phone`, size: "phone", theme: "light", session }, [
-    ["hero-tap", "/", pick("tap", hero)], ["hero-keys", "/", pick("keys", hero)], ["stock", "/shorts/BHP", async () => pause(1200)], ["top", "/top", async () => pause(1200)],
+    ["hero-tap", "/", pick("tap", hero)], ["hero-keys", "/", pick("keys", hero)], ["header-tap", "/top", pick("tap", head)],
+    ["start", "/top", typed(head, "")], ["none", "/top", typed(head, "zzzq")], ["stock", "/shorts/GMD", gap], ["top", "/top", stay], ["star", "/shorts/GMD", star], ["star-search", "/shorts/BHP", starThenSearch], ["tabs", "/shorts/GMD", tabDock],
   ]);
+  await steps(b, { name: `${engine}-phone-dark`, size: "phone", theme: "dark", session }, [["search", "/", typed(hero, "min")], ["stock", "/shorts/BHP", gap], ["top", "/top", stay]]);
+  await steps(b, { name: `${engine}-phone-guest`, size: "phone", theme: "light" }, [["home", "/", stay], ["search", "/", typed(hero, "bhp")]]);
   await steps(b, { name: `${engine}-desktop`, size: "desktop", theme: "light", session }, [
-    ["hero-click", "/", pick("click", hero)], ["hero-keys", "/", pick("keys", hero)], ["header-click", "/top", pick("click", head)], ["header-keys", "/top", pick("keys", head)],
+    ["hero-click", "/", pick("click", hero)], ["hero-keys", "/", pick("keys", hero)], ["header-click", "/top", pick("click", head)], ["header-keys", "/top", pick("keys", slash)],
+    ["start", "/top", typed(slash, "")], ["stock", "/shorts/GMD", gap], ["unstar", "/shorts/GMD", star], ["restar", "/shorts/GMD", starShot], ["share", "/shorts/GMD", shareIt], ["top", "/top", stay],
   ]);
+  await steps(b, { name: `${engine}-desktop-dark`, size: "desktop", theme: "dark", session }, [["search", "/top", typed(head, "min")], ["stock", "/shorts/BHP", gap], ["top", "/top", stay]]);
   await b.close();
 }
+door.close(); door.closeAllConnections();
