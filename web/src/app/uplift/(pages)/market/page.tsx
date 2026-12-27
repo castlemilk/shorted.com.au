@@ -11,12 +11,11 @@ import { GoDeeper } from "~/@/components/uplift/markets/go-deeper";
 import { IndustryMap } from "~/@/components/uplift/markets/industry-map";
 import { ReportDays } from "~/@/components/uplift/markets/report-days";
 import { PageHead } from "~/@/components/uplift/page/page-head";
-import { FigureStrip } from "~/@/components/uplift/figure-strip";
-import { ButtonLink, Section } from "~/@/components/uplift/primitives";
+import { ButtonLink, FigureStrip, Section } from "~/@/components/uplift/primitives";
 import { siteConfig } from "~/@/config/site";
 import { industryLabel } from "~/@/lib/industry-placeholder";
 import { withShareImage } from "~/@/lib/uplift/share-image";
-import { inView, toTopStock } from "~/@/lib/uplift/top-stocks";
+import { toTopStock } from "~/@/lib/uplift/top-stocks";
 
 /** `/market` in the uplift: the market by industry, and every day's report. */
 
@@ -54,9 +53,6 @@ export default async function MarketPage() {
   const reported = latestAsicDataDate(series);
   const asOf = reported ? shortDate(isoDay(reported), true) : "the latest day";
   const compared = stocks.filter(({ change }) => change !== null);
-  const rose = inView(compared, "rose").filter(({ change }) => change! >= 0.01);
-  const fell = inView(compared, "fell").filter(({ change }) => change! <= -0.01);
-  const aboveTen = stocks.filter(({ pct }) => pct > 10);
   const average = stocks.reduce((sum, { pct }) => sum + pct, 0) / (stocks.length || 1);
 
   return (
@@ -102,21 +98,18 @@ export default async function MarketPage() {
               },
               {
                 label: "Rose in a month",
-                value: String(rose.length),
+                value: String(compared.filter(({ change }) => change! >= 0.01).length),
                 sub: `Of ${compared.length} that can be compared`,
-                logos: rose.map(({ code }) => code),
               },
               {
                 label: "Fell in a month",
-                value: String(fell.length),
+                value: String(compared.filter(({ change }) => change! <= -0.01).length),
                 sub: `Of ${compared.length} that can be compared`,
-                logos: fell.map(({ code }) => code),
               },
               {
                 label: "Above 10% short",
-                value: String(aboveTen.length),
+                value: String(stocks.filter(({ pct }) => pct > 10).length),
                 sub: `Stocks, ${asOf} report`,
-                logos: aboveTen.map(({ code }) => code),
                 href: "/top",
               },
             ]}

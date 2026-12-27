@@ -10,13 +10,18 @@ import {
   ItemListStructuredData,
 } from "~/@/components/seo/enhanced-structured-data";
 import { ThemeShortInterestChart } from "~/@/components/themes/theme-charts";
-import { fixed, shortDate, signed } from "~/@/components/uplift/format";
+import { fixed, shortDate } from "~/@/components/uplift/format";
 import { Related } from "~/@/components/uplift/ideas/related";
 import { ThemeNews } from "~/@/components/uplift/ideas/theme-news";
 import { ThemeStocks } from "~/@/components/uplift/ideas/theme-stocks";
 import { PageHead } from "~/@/components/uplift/page/page-head";
-import { FigureStrip } from "~/@/components/uplift/figure-strip";
-import { ButtonLink, ChartCard, Section, TextLink } from "~/@/components/uplift/primitives";
+import {
+  ButtonLink,
+  ChartCard,
+  FigureStrip,
+  Section,
+  TextLink,
+} from "~/@/components/uplift/primitives";
 import { siteConfig } from "~/@/config/site";
 import { createSlug } from "~/@/lib/industry-slug";
 import { THEMES, getTheme } from "~/@/lib/themes/registry";
@@ -108,21 +113,20 @@ export default async function ThemePage({ params }: PageProps) {
             },
             {
               label: "Most shorted",
-              value: snapshot.stats.mostShorted ? fixed(snapshot.stats.mostShorted.shortPct, 2) : "–",
-              unit: snapshot.stats.mostShorted ? "%" : undefined,
-              sub: snapshot.stats.mostShorted ? undefined : "No live short data",
-              stock: snapshot.stats.mostShorted ?? undefined,
+              value: snapshot.stats.mostShorted?.code ?? "–",
+              sub: snapshot.stats.mostShorted
+                ? `${fixed(snapshot.stats.mostShorted.shortPct, 2)}% of issued capital`
+                : "No live short data",
               href: snapshot.stats.mostShorted
                 ? `/shorts/${snapshot.stats.mostShorted.code}`
                 : undefined,
             },
             {
-              label: "Biggest rise",
-              note: "4 weeks",
-              value: snapshot.stats.biggestRiser ? signed(snapshot.stats.biggestRiser.changePp, 2) : "–",
-              unit: snapshot.stats.biggestRiser ? "pp" : undefined,
-              sub: snapshot.stats.biggestRiser ? undefined : "Nothing rose over 4 weeks",
-              stock: snapshot.stats.biggestRiser ?? undefined,
+              label: "Biggest rise, 4 weeks",
+              value: snapshot.stats.biggestRiser?.code ?? "–",
+              sub: snapshot.stats.biggestRiser
+                ? `+${fixed(snapshot.stats.biggestRiser.changePp, 2)} pp`
+                : "Nothing rose over 4 weeks",
               href: snapshot.stats.biggestRiser
                 ? `/shorts/${snapshot.stats.biggestRiser.code}`
                 : undefined,
@@ -131,7 +135,6 @@ export default async function ThemePage({ params }: PageProps) {
               label: "Above 5% short",
               value: String(snapshot.stats.aboveFivePct),
               sub: `Of ${snapshot.stats.constituents} stocks`,
-              logos: rows.filter(({ shortPct }) => shortPct >= 5).map(({ code }) => code),
             },
           ]}
         />

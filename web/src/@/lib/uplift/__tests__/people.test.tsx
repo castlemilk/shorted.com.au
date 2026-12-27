@@ -97,7 +97,7 @@ describe("DirectorTrades", () => {
 
   it("totals what is shown, and says when a notice gave no amount", () => {
     render(<DirectorTrades stockCode="wtc" events={events} />);
-    expect(screen.getByText("$5,000", { selector: ".sh-fig-num" })).toBeInTheDocument();
+    expect(screen.getByText("$5,000", { selector: ".sh-fig-value" })).toBeInTheDocument();
     expect(screen.getByText("Unavailable")).toBeInTheDocument();
     expect(screen.getByText(/1 of 2 shown disclosure omits AUD consideration/)).toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: "Action" }), { target: { value: "buy" } });

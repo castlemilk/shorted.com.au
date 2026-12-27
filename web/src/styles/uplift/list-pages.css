@@ -132,6 +132,11 @@
   background: var(--surface-raised);
   transform: translateX(16px);
 }
+.sh-switch input:focus-visible,
+.sh-scr-industries input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 .sh-scr-more {
   display: flex;
   flex-direction: column;
@@ -287,6 +292,10 @@
 .sh-mon-choice button.is-active {
   border-color: var(--ink);
   background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.sh-mon-choice button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .sh-mon-choice b {
   font-weight: 600;

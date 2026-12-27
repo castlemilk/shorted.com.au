@@ -83,6 +83,12 @@
 .sh-star.is-on .sh-icon {
   fill: currentColor;
 }
+.sh-star:active .sh-icon {
+  transform: scale(0.86);
+}
+.sh-star .sh-icon {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
 .sh-stockacts-note {
   position: absolute;
   z-index: 5;
@@ -126,7 +132,12 @@
   height: 2px;
   background: var(--coral);
   transform-origin: left;
-  animation: sh-wait-line 0.9s var(--ease-out) infinite alternate;
+  animation: sh-tab-wait 0.9s var(--ease-out) infinite alternate;
+}
+@keyframes sh-tab-wait {
+  from {
+    transform: scaleX(0.15);
+  }
 }
 
 /* On a phone the icons sit level with the logo and the name takes the full width under them. */

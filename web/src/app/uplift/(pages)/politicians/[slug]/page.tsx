@@ -24,8 +24,7 @@ import { EntriesOverTime } from "~/@/components/uplift/people/entries-over-time"
 import { FinePrint } from "~/@/components/uplift/people/fine-print";
 import { PartyTag } from "~/@/components/uplift/people/party-tag";
 import { PoliticsNav } from "~/@/components/uplift/people/politics-nav";
-import { FigureStrip } from "~/@/components/uplift/figure-strip";
-import { ButtonLink, Section, TextLink } from "~/@/components/uplift/primitives";
+import { ButtonLink, FigureStrip, Section, TextLink } from "~/@/components/uplift/primitives";
 import { industryLabel } from "~/@/lib/industry-placeholder";
 import {
   fundingReturnRows,

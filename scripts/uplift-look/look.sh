@@ -37,10 +37,10 @@ node -e '
   if (/class="[^"]*sh-root/.test(page)) return;
   await new Promise((r) => setTimeout(r, 1000));
 } console.log("the redesign is not showing"); process.exit(1); })()'
-[ -n "${SKIP_SHOOT:-}" ] || { for part in ${LOOK:-pages.mjs}; do node "$here/$part" "$out" || true; done; LOOKS="phone-light" node "$here/pages.mjs" "$out"; }
+[ -n "${SKIP_SHOOT:-}" ] || { for part in ${LOOK:-pages.mjs}; do node "$here/$part" "$out" || true; done; }
 if [ -n "${TODAY:-}" ]; then
   # The same build with no flag service: what every visitor gets now.
   node_modules/.bin/next start -p 3021 > "$out/server-today.log" 2>&1 & pids+=($!)
   for _ in $(seq 60); do curl -sf -o /dev/null http://localhost:3021/about && break; sleep 1; done
-  LOOK_SITE=http://localhost:3021 LOOK_NAME=today- LOOKS="phone-light desktop-light" node "$here/pages.mjs" "$out/today"
+  LOOK_SITE=http://localhost:3021 LOOK_NAME=today- node "$here/steady.mjs" "$out"
 fi

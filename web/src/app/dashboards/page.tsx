@@ -149,7 +149,7 @@ export default function Dashboards() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
               {/* Undo/Redo buttons (only in edit mode) */}
               {isEditMode && (
                 <>

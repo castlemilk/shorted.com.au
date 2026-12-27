@@ -8,7 +8,12 @@
   border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
   border-top-color: currentColor;
   border-radius: 50%;
-  animation: sh-spin 0.8s linear infinite;
+  animation: sh-spinner 0.8s linear infinite;
+}
+@keyframes sh-spinner {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .sh-btn--mark > span:not(.sh-spinner) {
   display: inline-flex;
@@ -294,6 +299,11 @@
 }
 .sh-auth-show:hover {
   color: var(--ink);
+}
+.sh-auth-show:focus-visible,
+.sh-auth-check input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .sh-auth-check {
   display: flex;

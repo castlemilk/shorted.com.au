@@ -13,10 +13,10 @@ import {
 } from "~/@/components/seo/enhanced-structured-data";
 import { fixed, shortDate } from "~/@/components/uplift/format";
 import { PageHead } from "~/@/components/uplift/page/page-head";
-import { FigureStrip } from "~/@/components/uplift/figure-strip";
 import {
   ButtonLink,
   Callout,
+  FigureStrip,
   Section,
   SectorIcon,
   TextLink,
@@ -59,7 +59,6 @@ export default async function TopPage() {
   const average = stocks.length ? stocks.reduce((sum, { pct }) => sum + pct, 0) / stocks.length : 0;
   const mood = sentiment(average);
   const first = stocks[0];
-  const aboveTen = stocks.filter(({ pct }) => pct > 10);
 
   return (
     <main id="content" className="sh-page sh-page--flat">
@@ -119,20 +118,12 @@ export default async function TopPage() {
         <FigureStrip
           label="The top 100 in figures"
           items={[
-            {
-              label: "Highest",
-              value: fixed(first.pct, 2),
-              unit: "%",
-              stock: first,
-              trend: first.trend,
-              href: `/shorts/${first.code}`,
-            },
+            { label: "Highest", value: fixed(first.pct, 2), unit: "%", sub: first.name, href: `/shorts/${first.code}` },
             { label: "Average", value: fixed(average, 2), unit: "%", sub: "Across the top 100" },
             {
               label: "Above 10% short",
-              value: String(aboveTen.length),
+              value: String(stocks.filter(({ pct }) => pct > 10).length),
               sub: "Of the top 100",
-              logos: aboveTen.map(({ code }) => code),
             },
             { label: "Sentiment", value: String(mood.value), unit: "/ 100", sub: `${mood.label}, from the average` },
           ]}

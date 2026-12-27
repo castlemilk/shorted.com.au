@@ -10,8 +10,7 @@ import {
 } from "~/@/components/seo/enhanced-structured-data";
 import { PageHead } from "~/@/components/uplift/page/page-head";
 import { Change, LinkGroups, PageNote } from "~/@/components/uplift/places/parts";
-import { FigureStrip } from "~/@/components/uplift/figure-strip";
-import { Section } from "~/@/components/uplift/primitives";
+import { FigureStrip, Section } from "~/@/components/uplift/primitives";
 import { siteConfig } from "~/@/config/site";
 import type { RankedSuburb } from "~/@/lib/housing-rankings/rank";
 import { HOUSING_RANKINGS, getHousingRanking } from "~/@/lib/housing-rankings/registry";

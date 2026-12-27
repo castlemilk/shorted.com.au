@@ -4,8 +4,7 @@ import { dropsFreshness, fmtDropsDate } from "~/@/lib/housing/drops-freshness";
 import { fmtInt, fmtMonth, fmtShare, fmtSharePct } from "~/@/lib/housing/council-page";
 import { fmtPriceShort } from "~/@/lib/housing/price-scale";
 import { stateSlug, suburbHref, titleCaseName } from "~/@/lib/housing/states";
-import { FigureStrip } from "../figure-strip";
-import { Section, TextLink } from "../primitives";
+import { FigureStrip, Section, TextLink } from "../primitives";
 import { StaleNotice } from "./parts";
 
 const plural = (count: number) => (count === 1 ? "" : "s");

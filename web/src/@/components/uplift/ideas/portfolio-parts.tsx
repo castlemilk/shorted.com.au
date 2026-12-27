@@ -6,11 +6,10 @@ import type { StockQuote } from "~/@/lib/stock-data-service";
 import { formatPrice } from "~/@/lib/strategies/format";
 import { money, signedMoney, type ExposurePart } from "~/@/lib/uplift/portfolio";
 import type { PortfolioData, ShortSnapshot } from "~/app/portfolio/components/use-portfolio";
-import { fixed, signed } from "../format";
+import { fixed } from "../format";
 import { BarList } from "../page/bar-list";
 import { StockCell } from "../page/stock-cell";
-import { FigureStrip, type Figure } from "../figure-strip";
-import { Button, ButtonLink, ChartCard, Delta } from "../primitives";
+import { Button, ButtonLink, ChartCard, Delta, FigureStrip, type Figure } from "../primitives";
 import { StockLogo } from "../stock-logo";
 
 const Pending = () => <span className="sh-pending" aria-label="Loading" role="img" />;
@@ -35,10 +34,8 @@ export function PortfolioFigures({
   const best: Figure = data?.topPerformer
     ? {
         label: "Best performer",
-        value: signed(data.topPerformer.percent, 2),
-        unit: "%",
-        stock: { code: data.topPerformer.symbol.toUpperCase() },
-        sub: "Since you bought it",
+        value: data.topPerformer.symbol,
+        sub: <Delta value={data.topPerformer.percent} unit="%" of="price" />,
         href: `/shorts/${data.topPerformer.symbol.toUpperCase()}`,
       }
     : {

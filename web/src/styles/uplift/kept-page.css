@@ -75,6 +75,7 @@
 /* Buttons, fields and chips */
 .sh-keptpage :is(button, a).inline-flex.rounded-md {
   border-radius: 10px;
+  transition: background-color var(--dur-base), border-color var(--dur-base), color var(--dur-base);
 }
 .sh-keptpage :is(button, a).inline-flex.rounded-md.bg-primary {
   font-weight: 600;
@@ -123,7 +124,7 @@
   border-color: var(--line-subtle);
 }
 .sh-keptpage tbody tr {
-  transition: background-color var(--dur-fast) var(--ease-out);
+  transition: background-color var(--dur-fast);
 }
 .sh-keptpage tbody tr:hover {
   background: color-mix(in srgb, var(--ink) 3%, transparent);

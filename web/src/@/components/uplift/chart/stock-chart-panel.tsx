@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   NO_INDICATORS,
   drawnIndicatorIds,
@@ -213,9 +213,27 @@ export function UpliftStockChartPanel({
     [visible, indicators, oscillators, history.waiting, price.length, short.length],
   );
 
-  const priceShown = shown === "short" ? NO_POINTS : price;
-  const shortShown = shown === "price" ? NO_POINTS : short;
-  const hasData = priceShown.length > 0 || shortShown.length > 0;
+  const next = {
+    period,
+    view,
+    price: shown === "short" ? NO_POINTS : price,
+    short: shown === "price" ? NO_POINTS : short,
+    volume: bars ?? NO_POINTS,
+    indicators,
+    oscillators,
+    regions,
+  };
+  // The chart of the period before stays until the next one is whole. An empty box in its place
+  // is not its height, and the page under it would jump twice.
+  const settled = !anyLoading && history.waiting.length === 0;
+  const last = useRef<typeof next | null>(null);
+  useEffect(() => {
+    if (settled) last.current = next;
+  });
+  const before = last.current;
+  const stale = !settled && !isError && before?.view === view && before.period !== period;
+  const plotted = stale ? before : next;
+  const hasData = plotted.price.length > 0 || plotted.short.length > 0;
   const count = visible.length - noHistory.length;
   const hint = TOOLS.find(({ id }) => id === tool)?.hint;
   const choosePeriod = (next: ChartPeriod) => setPrefs({ period: next });
@@ -312,7 +330,7 @@ export function UpliftStockChartPanel({
         )}
       </div>
 
-      <div className="sh-scp-plot">
+      <div className={cx("sh-scp-plot", stale && "is-stale")} aria-busy={!settled || undefined}>
         {menu.open && (
           <IndicatorMenuPanel
             id={menu.id}
@@ -332,13 +350,13 @@ export function UpliftStockChartPanel({
         ) : hasData ? (
           <StackedChart
             code={stockCode}
-            label={`${stockCode} chart, ${CHART_PERIOD_PHRASE[period]}. ${name}.`}
-            price={priceShown}
-            short={shortShown}
-            volume={bars ?? NO_POINTS}
-            indicators={indicators}
-            oscillators={oscillators}
-            regions={regions}
+            label={`${stockCode} chart, ${CHART_PERIOD_PHRASE[plotted.period]}. ${name}.`}
+            price={plotted.price}
+            short={plotted.short}
+            volume={plotted.volume}
+            indicators={plotted.indicators}
+            oscillators={plotted.oscillators}
+            regions={plotted.regions}
             candles={candles}
             tool={tool}
             drawings={drawings}

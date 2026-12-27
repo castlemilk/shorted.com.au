@@ -1,8 +1,7 @@
 import "~/styles/uplift/reading.css";
 import { getStatisticsWithTimeout } from "~/app/metrics/statistics";
 import { PageHead } from "~/@/components/uplift/page/page-head";
-import { FigureStrip } from "~/@/components/uplift/figure-strip";
-import { ButtonLink, Callout, Section } from "~/@/components/uplift/primitives";
+import { ButtonLink, Callout, FigureStrip, Section } from "~/@/components/uplift/primitives";
 import { Points } from "~/@/components/uplift/reading/points";
 
 /** `/metrics` in the uplift. The current one is app/metrics/page.tsx. */

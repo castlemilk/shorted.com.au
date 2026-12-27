@@ -82,7 +82,6 @@ export default async function CapitalRaisingsPage() {
           <CapitalRaisingsExplorer
             items={feed.items}
             methodology={feed.methodology}
-            failed={!feed.ok}
           />
         </div>
       </DashboardLayout>

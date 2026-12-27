@@ -39,8 +39,7 @@ import type { SuburbPageGeometry } from "~/@/lib/housing/suburb-geometry.server"
 import { ordinal, type SuburbContext } from "~/@/lib/housing/suburb-stats";
 import type { GetSuburbProfileResponse, SuburbSummary } from "~/gen/shorts/v1alpha1/housing_pb";
 import { BarList } from "../page/bar-list";
-import type { Figure } from "../figure-strip";
-import { ChartCard, Section } from "../primitives";
+import { ChartCard, FigureStrip, Section, type Figure } from "../primitives";
 import { HousingLines } from "./lazy";
 import { Change, Facts, PlaceList } from "./parts";
 

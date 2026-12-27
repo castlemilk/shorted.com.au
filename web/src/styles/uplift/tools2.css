@@ -13,6 +13,13 @@
   border-radius: 16px;
   background: var(--surface-raised);
 }
+/* The panel keeps the height of the view before it until the next one is there. */
+.sh-holds:has(> .sh-t2-wait) {
+  min-height: var(--sh-held);
+}
+.sh-holds > .sh-t2-wait {
+  flex: 1;
+}
 
 /* Docs: the menu, then the page */
 .sh-page.sh-docs {
@@ -132,6 +139,10 @@
 .sh-docnav-search kbd {
   margin-left: auto;
   font: 500 11px var(--sh-mono);
+}
+.sh-docnav :is(button, summary):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .sh-method {
   flex: none;
@@ -470,6 +481,7 @@
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--surface-raised);
+  transition: border-color var(--dur-base) var(--ease-out);
 }
 .sh-t2-tiles > li:hover {
   border-color: var(--line-strong);
@@ -599,6 +611,11 @@
   }
   .sh-stockfind .sh-input {
     height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-t2-tiles > li {
+    transition: none;
   }
 }
 

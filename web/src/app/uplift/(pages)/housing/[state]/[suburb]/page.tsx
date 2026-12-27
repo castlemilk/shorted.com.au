@@ -4,8 +4,7 @@ import { generateMetadata as current } from "~/app/housing/[state]/[suburb]/page
 import { PageHead } from "~/@/components/uplift/page/page-head";
 import { StateSwitch } from "~/@/components/uplift/places/state-switch";
 import { Suburb, suburbFigures } from "~/@/components/uplift/places/suburb";
-import { FigureStrip } from "~/@/components/uplift/figure-strip";
-import { ButtonLink, TextLink } from "~/@/components/uplift/primitives";
+import { ButtonLink, FigureStrip, TextLink } from "~/@/components/uplift/primitives";
 import {
   STATE_NAMES,
   splitSalName,

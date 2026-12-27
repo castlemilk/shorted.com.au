@@ -13,8 +13,7 @@ import { EconomyLines } from "~/@/components/uplift/places/lazy";
 import { LinkTiles, Sources } from "~/@/components/uplift/places/parts";
 import { StateCrime, StateMarket } from "~/@/components/uplift/places/state-parts";
 import { StateSwitch } from "~/@/components/uplift/places/state-switch";
-import { FigureStrip } from "~/@/components/uplift/figure-strip";
-import { ChartCard, Icon, Section } from "~/@/components/uplift/primitives";
+import { ChartCard, FigureStrip, Icon, Section } from "~/@/components/uplift/primitives";
 import { STATE_FINANCE_LINKS } from "~/@/lib/economy/state-finance-links";
 import { withShareImage } from "~/@/lib/uplift/share-image";
 

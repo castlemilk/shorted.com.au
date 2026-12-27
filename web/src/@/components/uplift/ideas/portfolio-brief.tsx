@@ -6,8 +6,7 @@ import { shortExposure } from "~/@/lib/uplift/portfolio";
 import type { HoldingShortExposure } from "~/app/portfolio/components/portfolio-short-brief";
 import { usePortfolioBrief } from "~/app/portfolio/components/use-portfolio-brief";
 import { fixed, shortDate } from "../format";
-import { FigureStrip } from "../figure-strip";
-import { Button, ButtonLink, TextLink } from "../primitives";
+import { Button, ButtonLink, FigureStrip, TextLink } from "../primitives";
 import { ExposureByStock } from "./portfolio-parts";
 
 const PortfolioDigestDialog = dynamic(
@@ -63,10 +62,11 @@ export function PortfolioBrief({
           },
           {
             label: "Most shorted",
-            value: loadingShorts ? waiting : fixed(summary.mostShorted?.shortPct, 2),
-            unit: !loadingShorts && summary.mostShorted?.shortPct != null ? "%" : undefined,
-            stock: summary.mostShorted ? { code: summary.mostShorted.symbol } : undefined,
-            sub: summary.mostShorted ? "See who holds it" : "No reading yet",
+            value: loadingShorts ? waiting : (summary.mostShorted?.symbol ?? "–"),
+            sub:
+              summary.mostShorted?.shortPct != null
+                ? `${fixed(summary.mostShorted.shortPct, 2)}%. See who holds it`
+                : "No reading yet",
             href: summary.mostShorted ? `/shorts/${summary.mostShorted.symbol}` : undefined,
           },
           {
@@ -75,7 +75,6 @@ export function PortfolioBrief({
             sub: rising.length
               ? rising.map(({ symbol }) => symbol).join(", ")
               : "None up by 0.25 pp or more",
-            logos: rising.map(({ symbol }) => symbol),
           },
         ]}
       />

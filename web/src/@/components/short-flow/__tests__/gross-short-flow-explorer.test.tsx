@@ -248,10 +248,10 @@ describe("GrossShortFlowExplorer", () => {
         screen.getByRole("link", { name: /Weekly Portfolio Digest/i }),
       ).toHaveAttribute("href", "/portfolio");
       expect(
-        screen.getByRole("link", { name: /Set Short Interest Alert/i }),
+        screen.getByRole("link", { name: /Set T\+1 Short Alert/i }),
       ).toHaveAttribute(
         "href",
-        "/alerts?condition=short-interest-rises&threshold=1",
+        "/alerts?condition=gross-short-spike&threshold=1",
       );
     } finally {
       global.fetch = prevFetch;

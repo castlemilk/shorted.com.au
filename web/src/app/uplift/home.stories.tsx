@@ -6,8 +6,7 @@ import { shortDate } from "~/@/components/uplift/format";
 import { MoversCard } from "~/@/components/uplift/home/movers";
 import { ShortList } from "~/@/components/uplift/home/short-list";
 import { ShortsMap } from "~/@/components/uplift/home/shorts-map";
-import { FigureStrip } from "~/@/components/uplift/figure-strip";
-import { Section } from "~/@/components/uplift/primitives";
+import { FigureStrip, Section } from "~/@/components/uplift/primitives";
 import { SearchButton } from "~/@/components/uplift/search/search-button";
 import {
   UPLIFT_HOME_AS_OF,

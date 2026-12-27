@@ -26,15 +26,10 @@ function formatNum(v: number | null, suffix = "", digits = 1): string {
 export function SqueezeRadarExplorer({
   items,
   methodology,
-  failed = false,
 }: {
   items: SqueezeRadarRow[];
   methodology: string;
-  /** The read failed: the page has no list, which is not a list of none. */
-  failed?: boolean;
 }) {
-  // A column of dashes says nothing. It comes back with its figures.
-  const hasGross = useMemo(() => items.some((row) => row.grossShortPctT1 !== null), [items]);
   const [query, setQuery] = useState("");
   const [minShort, setMinShort] = useState<number>(2);
   const [minDtc, setMinDtc] = useState<number>(0);
@@ -141,19 +136,19 @@ export function SqueezeRadarExplorer({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-lg border bg-card p-4">
           <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Tracked (&ge;2% short)</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{failed ? "—" : items.length}</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{items.length}</p>
         </div>
         <div className="rounded-lg border bg-card p-4">
           <p className="text-[11px] uppercase tracking-wider text-muted-foreground">&ge;10 Days-to-Cover</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{failed ? "—" : highDtcCount}</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{highDtcCount}</p>
         </div>
         <div className="rounded-lg border bg-card p-4">
           <p className="text-[11px] uppercase tracking-wider text-muted-foreground">With 90d Insider Buys</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{failed ? "—" : insiderBuyOverlap}</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{insiderBuyOverlap}</p>
         </div>
         <div className="rounded-lg border bg-card p-4">
-          <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Matching</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{failed ? "—" : filtered.length}</p>
+          <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Showing</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{filtered.length}</p>
         </div>
       </div>
 
@@ -202,7 +197,7 @@ export function SqueezeRadarExplorer({
             <option value="daysToCover">Days-to-Cover</option>
             <option value="shortPercent">Short Interest %</option>
             <option value="insiderBuys90d">90d Insider Buys</option>
-            {hasGross && <option value="grossShortPctT1">T+1 Gross Short %</option>}
+            <option value="grossShortPctT1">T+1 Gross Short %</option>
           </select>
         </label>
         <label className="inline-flex cursor-pointer items-center gap-1.5 text-foreground">
@@ -226,9 +221,7 @@ export function SqueezeRadarExplorer({
 
       {filtered.length === 0 ? (
         <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
-          {failed
-            ? "The radar’s figures did not load. Reload the page in a minute."
-            : "No ASX stocks match the selected squeeze-radar filters."}
+          No ASX stocks match the selected squeeze-radar filters.
         </div>
       ) : (
         <div className="overflow-x-auto rounded-lg border bg-card">
@@ -238,7 +231,7 @@ export function SqueezeRadarExplorer({
                 <th className="px-3 py-2.5">Stock</th>
                 <th className="px-3 py-2.5 text-right">Short %</th>
                 <th className="px-3 py-2.5 text-right">Days-to-Cover</th>
-                {hasGross && <th className="px-3 py-2.5 text-right">T+1 Gross</th>}
+                <th className="px-3 py-2.5 text-right">T+1 Gross</th>
                 <th className="px-3 py-2.5 text-right">90d Insiders</th>
                 <th className="px-3 py-2.5 text-right">Cash Runway</th>
                 <th className="px-3 py-2.5 text-right">Alert</th>
@@ -268,11 +261,9 @@ export function SqueezeRadarExplorer({
                     <td className="px-3 py-2.5 text-right font-mono tabular-nums">
                       {formatNum(row.daysToCover, "d", 1)}
                     </td>
-                    {hasGross && (
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-muted-foreground">
-                        {formatNum(row.grossShortPctT1, "%", 2)}
-                      </td>
-                    )}
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-muted-foreground">
+                      {formatNum(row.grossShortPctT1, "%", 2)}
+                    </td>
                     <td className="px-3 py-2.5 text-right font-mono tabular-nums">
                       {row.insiderBuys90d > 0 ? (
                         <span className="text-emerald-600 dark:text-emerald-400">
@@ -295,7 +286,7 @@ export function SqueezeRadarExplorer({
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       <Link
-                        href={`/alerts?stock=${encodeURIComponent(row.stockCode)}&condition=short-interest-rises&threshold=1`}
+                        href={`/alerts?stock=${encodeURIComponent(row.stockCode)}&condition=gross-short-spike&threshold=1`}
                         prefetch={false}
                         className="font-mono text-[11px] text-primary hover:underline"
                       >

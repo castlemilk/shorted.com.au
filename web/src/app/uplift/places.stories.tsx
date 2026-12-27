@@ -25,8 +25,7 @@ import {
   StateCuts,
   SuburbCuts,
 } from "~/@/components/uplift/places/price-drops";
-import { FigureStrip } from "~/@/components/uplift/figure-strip";
-import { ChartCard, Section } from "~/@/components/uplift/primitives";
+import { ChartCard, FigureStrip, Section } from "~/@/components/uplift/primitives";
 import {
   AgencyPriceStatsSchema,
   StatePriceDropSummarySchema,

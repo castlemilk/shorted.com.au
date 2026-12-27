@@ -15,8 +15,7 @@ import {
   type MarketChannel,
 } from "~/@/lib/ownership/director-holder-events";
 import { useKept } from "../page/use-kept";
-import { FigureStrip } from "../figure-strip";
-import { Button, ButtonLink } from "../primitives";
+import { Button, ButtonLink, FigureStrip } from "../primitives";
 import { SourceIcon } from "./bits";
 
 const ACTIONS: readonly [DirectorActionType | "all", string][] = [

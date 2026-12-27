@@ -239,7 +239,7 @@ export function PricingContent() {
                 </span>
               )}
             </div>
-            <div className="space-y-1 text-sm text-muted-foreground">
+            <CardDescription className="space-y-1">
               <div className="flex items-baseline gap-2">
                 {isAnnualSelected && (
                   <span className="text-lg font-medium text-muted-foreground line-through tabular-nums">
@@ -262,7 +262,7 @@ export function PricingContent() {
               <p className="text-[11px] text-muted-foreground/90">
                 Less than half a single ASX brokerage ticket per month.
               </p>
-            </div>
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 flex-1 flex flex-col justify-between">
             <ul className="space-y-2.5 text-sm">

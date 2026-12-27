@@ -6,21 +6,22 @@ import { metadata as current } from "~/app/pulse/digest/page";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
-import { fixed, shortDate, signed } from "~/@/components/uplift/format";
+import { fixed, shortDate } from "~/@/components/uplift/format";
 import { AlertLink } from "~/@/components/uplift/markets/alert-link";
 import { DigestCopy } from "~/@/components/uplift/markets/digest-copy";
 import { buildEmbedSnippet } from "~/@/lib/embed/snippet";
 import { SecurityCell } from "~/@/components/uplift/markets/security-cell";
 import { BarList } from "~/@/components/uplift/page/bar-list";
 import { PageHead } from "~/@/components/uplift/page/page-head";
-import { FigureStrip, type Figure } from "~/@/components/uplift/figure-strip";
 import {
   ButtonLink,
   Delta,
+  FigureStrip,
   RowList,
   Section,
   SectorIcon,
   TextLink,
+  type Figure,
 } from "~/@/components/uplift/primitives";
 import { siteConfig } from "~/@/config/site";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
@@ -48,10 +49,12 @@ export default async function PulseDigestPage() {
       ? [
           {
             label: "Biggest build",
-            value: signed(build.change, 2),
-            unit: "pp",
-            stock: { code: build.productCode, name: build.name },
-            sub: `To ${fixed(build.latestShortPosition, 2)}% short`,
+            value: build.productCode,
+            sub: (
+              <>
+                <Delta value={build.change} /> <span>to {fixed(build.latestShortPosition, 2)}% short</span>
+              </>
+            ),
             href: `/shorts/${build.productCode}`,
           },
         ]
@@ -60,10 +63,12 @@ export default async function PulseDigestPage() {
       ? [
           {
             label: "Biggest cover",
-            value: signed(cover.change, 2),
-            unit: "pp",
-            stock: { code: cover.productCode, name: cover.name },
-            sub: `To ${fixed(cover.latestShortPosition, 2)}% short`,
+            value: cover.productCode,
+            sub: (
+              <>
+                <Delta value={cover.change} /> <span>to {fixed(cover.latestShortPosition, 2)}% short</span>
+              </>
+            ),
             href: `/shorts/${cover.productCode}`,
           },
         ]
@@ -72,10 +77,8 @@ export default async function PulseDigestPage() {
       ? [
           {
             label: "Highest squeeze score",
-            value: squeeze.squeezeScore.toFixed(0),
-            unit: "/ 100",
-            stock: { code: squeeze.code, name: squeeze.name },
-            sub: `${fixed(squeeze.shortPct, 2)}% short${
+            value: squeeze.code,
+            sub: `${squeeze.squeezeScore.toFixed(0)} of 100, ${fixed(squeeze.shortPct, 2)}% short${
               squeeze.daysToCover > 0 ? `, ${squeeze.daysToCover.toFixed(1)} days to cover` : ""
             }`,
             href: `/shorts/${squeeze.code}/short-interest`,
@@ -88,8 +91,7 @@ export default async function PulseDigestPage() {
             label: "Most shorted sector",
             value: fixed(sector.avgShortPercent, 2),
             unit: "%",
-            industry: sector.name,
-            sub: `Average of ${sector.stockCount} stocks`,
+            sub: `${sector.name}, average of ${sector.stockCount} stocks`,
           },
         ]
       : []),

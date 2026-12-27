@@ -2,8 +2,7 @@ import type { IndustryStats } from "~/app/actions/industry/getIndustryData";
 import { getStockCrowdingStatus, type StockCrowdingStatus } from "~/@/lib/industry-intelligence";
 import { industryCover } from "~/@/lib/uplift/markets";
 import { fixed } from "../format";
-import { FigureStrip } from "../figure-strip";
-import { Delta } from "../primitives";
+import { Delta, FigureStrip } from "../primitives";
 import { SecurityCell } from "./security-cell";
 
 export interface IndustryStock {
@@ -32,10 +31,6 @@ export function IndustryFigures({
   stocks: IndustryStock[];
 }) {
   const top = industry.topStock;
-  const crowded = stocks.filter(({ shortPercent }) => shortPercent > 10);
-  const rising = stocks
-    .filter(({ change }) => (change ?? 0) > 0)
-    .sort((a, b) => b.change! - a.change!);
   return (
     <FigureStrip
       label={`${industry.name} in figures`}
@@ -49,24 +44,16 @@ export function IndustryFigures({
         { label: "Stocks tracked", value: String(industry.stockCount), sub: "With a reported position" },
         {
           label: "Highly shorted",
-          value: String(crowded.length),
+          value: String(stocks.filter(({ shortPercent }) => shortPercent > 10).length),
           sub: `Above 10%, of the ${stocks.length} tracked`,
-          logos: crowded.map(({ code }) => code),
         },
         hasChanges(stocks)
           ? {
               label: "Short interest rising",
-              value: String(rising.length),
+              value: String(stocks.filter(({ change }) => (change ?? 0) > 0).length),
               sub: "Against 3 months ago",
-              logos: rising.map(({ code }) => code),
             }
-          : {
-              label: "Most shorted",
-              value: fixed(top?.shortPercent, 2),
-              unit: "%",
-              stock: top ? { code: top.code, name: stocks.find(({ code }) => code === top.code)?.name } : undefined,
-              href: top ? `/shorts/${top.code}` : undefined,
-            },
+          : { label: "Most shorted", value: fixed(top?.shortPercent, 2), unit: "%", sub: top?.code },
       ]}
     />
   );

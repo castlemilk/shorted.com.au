@@ -13,8 +13,13 @@ import { HousingLines, SuburbDrops } from "~/@/components/uplift/places/lazy";
 import { Change, LinkTiles } from "~/@/components/uplift/places/parts";
 import { StateDirectory } from "~/@/components/uplift/places/state-directory";
 import { StateSwitch } from "~/@/components/uplift/places/state-switch";
-import { FigureStrip, type Figure } from "~/@/components/uplift/figure-strip";
-import { ButtonLink, ChartCard, Section } from "~/@/components/uplift/primitives";
+import {
+  ButtonLink,
+  ChartCard,
+  FigureStrip,
+  Section,
+  type Figure,
+} from "~/@/components/uplift/primitives";
 import { fmtPriceShort } from "~/@/lib/housing/price-scale";
 import { buildStateSuburbDirectory } from "~/@/lib/housing/state-suburb-directory";
 import {

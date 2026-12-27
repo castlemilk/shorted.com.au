@@ -274,26 +274,6 @@
   }
 
   /*
- * A table that is wider than its box says so: a shade on the right while there is more to slide
- * to. A cover that moves with the table hides the shade at the end, and where the table fits.
- * Only the picture of the background is set, so the box keeps its own colour.
- */
-:where(.overflow-x-auto, .overflow-auto):has(> table) {
-  --slide-cover: hsl(var(--background));
-  background-image:
-    linear-gradient(to left, var(--slide-cover) 16px, transparent),
-    linear-gradient(to left, hsl(var(--foreground) / 0.16), transparent);
-  background-position: right;
-  background-repeat: no-repeat;
-  background-size: 40px 100%, 14px 100%;
-  background-attachment: local, scroll;
-}
-:where(.bg-card):has(> table),
-:where(.bg-card :is(.overflow-x-auto, .overflow-auto)):has(> table) {
-  --slide-cover: hsl(var(--card));
-}
-
-/*
  * A workspace toolbar's phone fold (components/ownership/workspace/view-disclosure.tsx,
  * backlog D2): the HTML carries `open` so a desktop's first paint is the row, and below
  * `sm` the content stays hidden until the island's effect has set the attribute and

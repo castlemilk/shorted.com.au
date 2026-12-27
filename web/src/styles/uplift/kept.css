@@ -6,7 +6,7 @@
    labels the new shapes. */
 .sh-kept {
   min-width: 0;
-  transition: opacity var(--dur-base) var(--ease-out);
+  transition: opacity 0.2s;
 }
 .sh-kept.is-waiting {
   opacity: 0.5;

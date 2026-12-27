@@ -83,7 +83,7 @@ export function StockActions({
         aria-label={`Favourite ${code}`}
         aria-pressed={saved}
         title={saved ? "Remove from favourites" : "Add to favourites"}
-        className={cx("sh-star", saved && "is-on", saved && note && "is-new")}
+        className={cx("sh-star", saved && "is-on")}
         disabled={status === "loading"}
         onClick={() => void favourite()}
       />

@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getBattlegroundsClient } from "~/app/actions/client/getBattlegroundsClient";
 import { getScoreboardClient } from "~/app/actions/client/getScoreboardClient";
@@ -17,8 +17,7 @@ import { useKept } from "../page/use-kept";
 import { fixed, shortDate } from "../format";
 import { StockCell } from "../page/stock-cell";
 import { ViewTabs } from "../page/view-tabs";
-import { FigureStrip } from "../figure-strip";
-import { Delta, TextLink } from "../primitives";
+import { Delta, FigureStrip, TextLink } from "../primitives";
 
 const PAGE_LIMIT = 25;
 const SCOREBOARD_LIMIT = 50;
@@ -66,15 +65,24 @@ export function Battlegrounds({
     enabled: view !== "scoreboard",
   });
   const rows = data?.rows ?? [];
+  // What comes after the panel stays where it is while the next view loads.
+  const panel = useRef<HTMLDivElement>(null);
+  const [held, setHeld] = useState(0);
+  const choose = (next: View) => {
+    setHeld(panel.current?.offsetHeight ?? 0);
+    setView(next);
+  };
 
   return (
     <section className="sh-section" aria-label="Battlegrounds">
-      <ViewTabs id="battle" label="Views" options={VIEWS} value={view} onChange={setView} />
+      <ViewTabs id="battle" label="Views" options={VIEWS} value={view} onChange={choose} />
       <div
+        ref={panel}
         id="battle-panel"
         role="tabpanel"
         aria-labelledby={`battle-${view}`}
-        className="sh-section"
+        className="sh-section sh-holds"
+        style={{ "--sh-held": `${held}px` } as CSSProperties}
       >
         <p className="sh-section-sub">{ABOUT[view]}</p>
         {view === "scoreboard" ? (

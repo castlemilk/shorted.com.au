@@ -13,8 +13,7 @@ import { FinePrint } from "~/@/components/uplift/people/fine-print";
 import { MemberTable } from "~/@/components/uplift/people/member-table";
 import { PartyIndustry } from "~/@/components/uplift/people/party-industry";
 import { PoliticsNav } from "~/@/components/uplift/people/politics-nav";
-import { FigureStrip } from "~/@/components/uplift/figure-strip";
-import { Section } from "~/@/components/uplift/primitives";
+import { FigureStrip, Section } from "~/@/components/uplift/primitives";
 import {
   DESCRIPTION,
   HUB_URL,

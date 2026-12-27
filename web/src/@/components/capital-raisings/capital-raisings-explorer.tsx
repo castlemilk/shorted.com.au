@@ -28,12 +28,9 @@ function csvCell(v: string | number | null | undefined): string {
 export function CapitalRaisingsExplorer({
   items,
   methodology,
-  failed = false,
 }: {
   items: CapitalRaisingRow[];
   methodology: string;
-  /** The read failed: the page has no list, which is not a list of none. */
-  failed?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
@@ -125,19 +122,19 @@ export function CapitalRaisingsExplorer({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-lg border bg-card p-4">
           <p className="text-[11px] uppercase tracking-wider text-muted-foreground">90d Raising Events</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{failed ? "—" : items.length}</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{items.length}</p>
         </div>
         <div className="rounded-lg border bg-card p-4">
           <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Shorted (&ge;1%)</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{failed ? "—" : shortedRaisers}</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{shortedRaisers}</p>
         </div>
         <div className="rounded-lg border bg-card p-4">
           <p className="text-[11px] uppercase tracking-wider text-muted-foreground">&lt;2 Qtrs Runway</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{failed ? "—" : lowRunwayRaisers}</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{lowRunwayRaisers}</p>
         </div>
         <div className="rounded-lg border bg-card p-4">
-          <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Matching</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{failed ? "—" : filtered.length}</p>
+          <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Showing</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{filtered.length}</p>
         </div>
       </div>
 
@@ -193,9 +190,7 @@ export function CapitalRaisingsExplorer({
 
       {filtered.length === 0 ? (
         <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
-          {failed
-            ? "The announcements did not load. Reload the page in a minute."
-            : "No ASX capital raising announcements match your current filter."}
+          No ASX capital raising announcements match your current filter.
         </div>
       ) : (
         <div className="overflow-x-auto rounded-lg border bg-card">
@@ -204,30 +199,18 @@ export function CapitalRaisingsExplorer({
               <tr>
                 <th className="px-3 py-2.5">Date</th>
                 <th className="px-3 py-2.5">Stock</th>
-                <th className="hidden px-3 py-2.5 sm:table-cell">Type</th>
-                <th className="hidden px-3 py-2.5 sm:table-cell">Announcement</th>
+                <th className="px-3 py-2.5">Type</th>
+                <th className="px-3 py-2.5">Announcement</th>
                 <th className="px-3 py-2.5 text-right">Short %</th>
-                <th className="px-2 py-2.5 text-right sm:px-3">Runway</th>
+                <th className="px-3 py-2.5 text-right">Runway</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
               {visibleRows.map((row, idx) => {
                 const sector = industryLabel(row.industry);
                 const href = safeExternalHref(row.sourceUrl);
-                const announcement = href ? (
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-foreground hover:text-primary hover:underline line-clamp-2"
-                  >
-                    {row.headline} ↗
-                  </a>
-                ) : (
-                  <span className="text-foreground line-clamp-2">{row.headline}</span>
-                );
                 return (
-                  <tr key={`${row.stockCode}-${row.announcementDate}-${idx}`} className="align-top hover:bg-muted/30 sm:align-middle">
+                  <tr key={`${row.stockCode}-${row.announcementDate}-${idx}`} className="hover:bg-muted/30">
                     <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[11px] tabular-nums text-muted-foreground">
                       {row.announcementDate}
                     </td>
@@ -243,20 +226,26 @@ export function CapitalRaisingsExplorer({
                         {row.companyName}
                         {sector ? ` · ${sector}` : ""}
                       </div>
-                      {/* On a phone the announcement is what the row is about, so it does not wait past the edge. */}
-                      <div className="mt-1.5 space-y-1 sm:hidden">
-                        <span className="rounded border border-border/80 px-1.5 py-0.5 font-mono text-[10px]">
-                          {TYPE_LABELS[row.raisingType]}
-                        </span>
-                        <div>{announcement}</div>
-                      </div>
                     </td>
-                    <td className="hidden whitespace-nowrap px-3 py-2.5 sm:table-cell">
+                    <td className="whitespace-nowrap px-3 py-2.5">
                       <span className="rounded border border-border/80 px-1.5 py-0.5 font-mono text-[10px]">
                         {TYPE_LABELS[row.raisingType]}
                       </span>
                     </td>
-                    <td className="hidden max-w-md px-3 py-2.5 sm:table-cell">{announcement}</td>
+                    <td className="max-w-md px-3 py-2.5">
+                      {href ? (
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-foreground hover:text-primary hover:underline line-clamp-2"
+                        >
+                          {row.headline} ↗
+                        </a>
+                      ) : (
+                        <span className="text-foreground line-clamp-2">{row.headline}</span>
+                      )}
+                    </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums">
                       {row.shortPercent !== null ? `${row.shortPercent.toFixed(2)}%` : "—"}
                     </td>
