@@ -5,7 +5,7 @@ import { chromium, KEY, measure, open, OUT, session, settle, SITE, watch } from 
 const PAGES = readFileSync(new URL("./pages.txt", import.meta.url), "utf8").trim().split("\n");
 const MEMBER = ["/", "/portfolio", "/dashboards", "/developer", "/alerts", "/pricing", "/strategies/my", "/discord/settings", "/welcome", "/shorts/BHP", "/top"];
 const rows = []; const browser = await chromium.launch();
-for (const [size, theme] of [["phone", "light"], ["desktop", "dark"], ["phone", "dark"], ["desktop", "light"]]) {
+for (const [size, theme] of [["phone", "light"], ["desktop", "dark"], ["phone", "dark"], ["desktop", "light"]].filter((l) => !process.env.LOOKS || process.env.LOOKS.includes(l.join("-")))) {
   const queue = [...PAGES.map((path) => [path]), ...MEMBER.map((path) => [path, session])];
   await Promise.all(Array.from({ length: 5 }, async () => {
     for (let next; (next = queue.shift()); ) {

@@ -61,7 +61,9 @@ export const measure = (page) => page.evaluate((screen) => {
   }).slice(0, 5).map((e) => `${label(e)} "${e.textContent.trim().slice(0, 40)}"`);
   const small = innerWidth < 500 ? [...document.querySelectorAll("main button, main a.sh-btn, main select, main input")].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.height < 24 || b.width < 24) && !e.closest(".sh-visually-hidden,.sr-only"); }).slice(0, 5).map((e) => `${label(e)} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`) : [];
   const broken = [...document.images].filter((i) => i.complete && i.src.startsWith(location.origin) && !i.naturalWidth && i.getClientRects().length).map((i) => i.src.slice(location.origin.length)).slice(0, 5);
-  return { uplift: !!document.querySelector(".sh-root"), h1: document.querySelector("h1")?.textContent.trim().slice(0, 70) ?? "", height: document.documentElement.scrollHeight, wide, past, cut, small, broken };
+  // Tables and rows that slide sideways inside their own box, by how much.
+  const slid = [...document.querySelectorAll("main *")].filter((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(e).overflowX)).slice(0, 8).map((e) => `${label(e)} ${e.scrollWidth - e.clientWidth}px "${(e.closest("section")?.querySelector("h2,h3") ?? e).textContent.trim().slice(0, 40)}"`);
+  return { slid, uplift: !!document.querySelector(".sh-root"), h1: document.querySelector("h1")?.textContent.trim().slice(0, 70) ?? "", height: document.documentElement.scrollHeight, wide, past, cut, small, broken };
 }, page.viewportSize().width);
 
 export const pause = (ms) => new Promise((r) => setTimeout(r, ms));
