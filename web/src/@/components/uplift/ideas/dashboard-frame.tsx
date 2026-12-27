@@ -13,8 +13,7 @@ export function DashboardHead({
   onUndo,
   onRedo,
   onEdit,
-  onCancel,
-  onSave,
+  onDone,
   onAdd,
 }: {
   name: string;
@@ -24,8 +23,8 @@ export function DashboardHead({
   onUndo: () => void;
   onRedo: () => void;
   onEdit: () => void;
-  onCancel: () => void;
-  onSave: () => void;
+  /** Leaves editing. Every change is already saved, or about to be. */
+  onDone: () => void;
   onAdd: () => void;
 }) {
   return (
@@ -43,12 +42,11 @@ export function DashboardHead({
               <Button variant="ghost" disabled={!canRedo} title="Redo (Cmd+Shift+Z)" onClick={onRedo}>
                 Redo
               </Button>
-              <Button onClick={onCancel}>Cancel</Button>
               <Button icon="plus" title="Add a widget (A)" onClick={onAdd}>
                 Add widget
               </Button>
-              <Button variant="primary" icon="check" title="Save (Cmd+S)" onClick={onSave}>
-                Save layout
+              <Button variant="primary" icon="check" title="Finish editing (E)" onClick={onDone}>
+                Done
               </Button>
             </>
           ) : (

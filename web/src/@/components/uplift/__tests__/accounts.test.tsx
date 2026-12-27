@@ -113,6 +113,42 @@ describe("the plans", () => {
     expect(screen.queryByRole("button", { name: "Current plan" })).toBeNull();
   });
 
+  it.each([
+    ["Failed to create portal session", true, "Manage subscription", /billing page did not open/],
+    ["Premium pricing is not configured", false, /^Upgrade annual/, /nothing was charged/],
+  ])("say %s in words for the customer", async (error, premium, button, words) => {
+    mockSession = { user: { id: "u1" } };
+    mockPremium = premium;
+    const real = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: () => Promise.resolve({ error }),
+    }) as typeof fetch;
+    render(<PricingPlans />);
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(words);
+    expect(alert).toHaveTextContent("Try again in a moment.");
+    expect(alert).not.toHaveTextContent(error);
+    global.fetch = real;
+  });
+
+  it("pass on the sentence a refused checkout comes with", async () => {
+    mockSession = { user: { id: "u1" } };
+    const message = "You already have a subscription.";
+    const real = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({ error: "x", message }),
+    }) as typeof fetch;
+    render(<PricingPlans />);
+    fireEvent.click(screen.getByRole("button", { name: /^Upgrade annual/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    global.fetch = real;
+  });
+
   it("have a comparison with each capability named once", () => {
     expect(new Set(PRICING_COMPARISON.map(({ capability }) => capability)).size).toBe(
       PRICING_COMPARISON.length,
@@ -245,7 +281,11 @@ describe("the consent screen", () => {
         described={{ ok: false, error: "invalid_client", description: "Unknown client." }}
       />,
     );
-    expect(screen.getByText("Unknown client.")).toBeInTheDocument();
+    // Said in words first. The code is there to quote and nothing more.
+    expect(screen.getByText(/We don’t recognise the application/)).toBeInTheDocument();
+    expect(screen.getByText(/^If you ask for help, quote/)).toHaveTextContent(
+      "invalid_client: Unknown client.",
+    );
     expect(screen.queryByRole("button")).toBeNull();
   });
 });

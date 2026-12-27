@@ -36,7 +36,7 @@ export function Affordability() {
     <Section
       id="affordability-credit-heading"
       title="Affordability and credit"
-      sub="Follow the rates, credit, income and household balance-sheet measures that shape how affordable Australian housing feels. Monthly series load only as this section approaches the viewport."
+      sub="Follow the rates, credit, income and household balance-sheet measures that shape how affordable Australian housing feels. Each chart loads as you scroll to it."
     >
       <Card
         id="rates-chart"

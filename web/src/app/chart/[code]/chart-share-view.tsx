@@ -13,6 +13,7 @@ import {
 
 import { siteConfig } from "~/@/config/site";
 import { Icons } from "~/@/components/ui/icons";
+import { AccountOffer } from "~/@/components/uplift/offers";
 import { stockTabHref } from "~/@/lib/stocks/stock-tabs";
 import type { ChartAnchor } from "~/@/components/charts/chart-anchor";
 import type { ChartShareAnnotation } from "~/@/lib/embed/chart-annotation";
@@ -154,13 +155,15 @@ export function ChartShareView({
             <Bell aria-hidden className="h-3.5 w-3.5 text-primary" />
             Alert on {code}
           </Link>
-          <Link
-            href={`/signup?callbackUrl=${encodeURIComponent(stockHref)}&utm_source=chart_share&utm_medium=share`}
-            prefetch={false}
-            className="hidden md:inline-flex h-8 items-center rounded-md bg-primary px-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
-          >
-            Sign up free
-          </Link>
+          <AccountOffer>
+            <Link
+              href={`/signup?callbackUrl=${encodeURIComponent(stockHref)}&utm_source=chart_share&utm_medium=share`}
+              prefetch={false}
+              className="hidden md:inline-flex h-8 items-center rounded-md bg-primary px-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              Sign up free
+            </Link>
+          </AccountOffer>
           <Link
             href={stockHref}
             prefetch={false}

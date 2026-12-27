@@ -247,8 +247,7 @@ const head = {
   onUndo: fn(),
   onRedo: fn(),
   onEdit: fn(),
-  onCancel: fn(),
-  onSave: fn(),
+  onDone: fn(),
   onAdd: fn(),
 };
 const DashboardParts = () => (

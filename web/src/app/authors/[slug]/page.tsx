@@ -290,8 +290,8 @@ export default async function AuthorPage({ params }: PageProps) {
       </article>
 
       <p className="mt-6 text-xs text-muted-foreground">
-        Author profiles are published for E-E-A-T transparency under Google&apos;s
-        Quality Rater Guidelines. To suggest a correction, email{" "}
+        We publish author profiles so you can see who writes what you read here.
+        To suggest a correction, email{" "}
         <a href="mailto:editorial@shorted.com.au" className="underline">
           editorial@shorted.com.au
         </a>

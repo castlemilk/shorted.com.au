@@ -24,6 +24,8 @@ const WidgetPicker = dynamic(
   { ssr: false },
 );
 
+const ignoreLayout = () => undefined;
+
 /**
  * The signed-in visitor's dashboards: the uplift's frame around the current page's grid,
  * widgets, menus and rules, which are used as they are.
@@ -60,8 +62,7 @@ export function Dashboards() {
         onUndo={desk.undo}
         onRedo={desk.redo}
         onEdit={() => desk.setIsEditMode(true)}
-        onCancel={() => desk.setIsEditMode(false)}
-        onSave={() => {
+        onDone={() => {
           desk.setIsEditMode(false);
           save();
         }}
@@ -109,7 +110,9 @@ export function Dashboards() {
             widgets={widgets}
             variables={variables}
             isEditMode={desk.isEditMode}
-            onLayoutChange={desk.handleLayoutChange}
+            // The grid also reports its own settling: it closes gaps on load, and a phone's narrow
+            // columns set it off again. Only a layout being edited is a change to save.
+            onLayoutChange={desk.isEditMode ? desk.handleLayoutChange : ignoreLayout}
             onRemoveWidget={desk.handleRemoveWidget}
             onEditWidget={desk.handleEditWidget}
             onUpdateWidgetSettings={desk.handleUpdateWidgetSettings}

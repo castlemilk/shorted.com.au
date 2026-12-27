@@ -11,10 +11,11 @@ import {
   heading,
   pickParam,
   planLines,
+  readSignedIn,
   readSubscription,
   safeReturnHref,
 } from "./success-content";
-import { resolveSuccessPlan, type PaidPlanKey } from "./success-plan";
+import { resolveSuccessPlan, SIGN_IN_FOR_PLAN, type PaidPlanKey } from "./success-plan";
 
 /**
  * Where Stripe Checkout returns a customer who paid.
@@ -31,7 +32,14 @@ import { resolveSuccessPlan, type PaidPlanKey } from "./success-plan";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-function PlanActions({ plan }: { plan: PaidPlanKey | null }) {
+function PlanActions({ plan, signedIn }: { plan: PaidPlanKey | null; signedIn: boolean }) {
+  if (!signedIn) {
+    return (
+      <Button asChild className="w-full">
+        <Link href={SIGN_IN_FOR_PLAN} prefetch={false}>Sign in</Link>
+      </Button>
+    );
+  }
   if (plan === "premium") {
     return (
       <>
@@ -73,20 +81,26 @@ function PlanActions({ plan }: { plan: PaidPlanKey | null }) {
 }
 
 async function SuccessContent({ searchParams }: { searchParams: SearchParams }) {
-  const [params, subscription] = await Promise.all([searchParams, readSubscription()]);
+  const [params, subscription, signedIn] = await Promise.all([
+    searchParams,
+    readSubscription(),
+    readSignedIn(),
+  ]);
   const success = resolveSuccessPlan(subscription, params.tier);
-  const plan = success?.plan ?? null;
+  const returned = success?.plan ?? null;
+  // What the page says. The tracker below keeps the plan the checkout returned with.
+  const plan = signedIn ? returned : null;
   const sessionId = pickParam(params.session_id);
   const billingInterval =
     pickParam(params.interval) === "year" ? "year" : "month";
   const returnHref = safeReturnHref(pickParam(params.returnUrl));
-  const { title, description } = heading(success);
+  const { title, description } = heading(success, signedIn);
 
   return (
     <div className="container max-w-2xl py-20">
-      {plan && (
+      {returned && (
         <PurchaseTracker
-          plan={plan}
+          plan={returned}
           interval={billingInterval}
           confirmed={Boolean(success?.confirmed)}
           sessionId={sessionId}
@@ -127,7 +141,7 @@ async function SuccessContent({ searchParams }: { searchParams: SearchParams }) 
                 </Link>
               </Button>
             )}
-            <PlanActions plan={plan} />
+            <PlanActions plan={plan} signedIn={signedIn} />
             <Button asChild variant="outline" className="w-full">
               <Link href="/" prefetch={false}>Return to Home</Link>
             </Button>
