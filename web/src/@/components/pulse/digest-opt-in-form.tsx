@@ -179,7 +179,7 @@ export function DigestOptInForm({
       noValidate
       className={cn("space-y-1.5", className)}
     >
-      <div className={cn("flex flex-col gap-2 sm:flex-row", compact && "sm:items-center")}>
+      <div className={cn("flex flex-col gap-2 sm:flex-row sm:flex-wrap", compact && "sm:items-center")}>
         <div className="relative flex-1 min-w-[210px]">
           <label htmlFor={inputId} className="sr-only">
             Email address for Weekly ASX Short-Squeeze Digest
