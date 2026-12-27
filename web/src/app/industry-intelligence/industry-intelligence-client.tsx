@@ -247,11 +247,11 @@ export function IndustryIntelligenceClient({
     );
   }
 
-  const asAt = selectedStory.shortSignals.source.asAt ?? "";
+  const { asAt } = selectedStory.shortSignals.source;
   const actions = (
     <>
       <span className="mr-2 hidden font-mono text-xs tabular-nums text-muted-foreground md:inline">
-        ASIC daily, T+4 · as at {asAt}
+        ASIC daily, T+4{asAt && ` · as at ${asAt}`}
       </span>
       <Button asChild variant="outline" className="min-h-10">
         <Link href="/economy" prefetch={false}>

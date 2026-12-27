@@ -14,93 +14,31 @@ type StockWithChange = SerializableStock & { change: number };
 type StockWithVolatility = SerializableStock & { volatility: number };
 
 export interface MoversData {
+  mostShorted: Array<StockWithChange>;
   biggestGainers: Array<StockWithChange>;
   biggestLosers: Array<StockWithChange>;
   mostVolatile: Array<StockWithVolatility>;
 }
 
-/**
- * Calculate the timestamp in milliseconds from a protobuf timestamp
- */
-function getTimestampMs(
-  timestamp: { seconds?: bigint; nanos?: number } | null | undefined,
-): number {
-  if (!timestamp) return 0;
-  return (
-    Number(timestamp.seconds ?? 0) * 1000 +
-    Number(timestamp.nanos ?? 0) / 1000000
-  );
+/** A protobuf timestamp, or the ISO string that the edge read answers with, in milliseconds. */
+function getTimestampMs(timestamp: unknown): number {
+  if (typeof timestamp === "string") return Date.parse(timestamp) || 0;
+  const { seconds, nanos } = (timestamp ?? {}) as { seconds?: bigint; nanos?: number };
+  return Number(seconds ?? 0) * 1000 + Number(nanos ?? 0) / 1000000;
 }
 
 /**
- * Calculate period-specific change in short position
+ * The change over a period: the latest position less the period's first, in percentage points.
+ * The /top table's Change column is the same sum. This used to compare the mean of the first and
+ * the last 40 reports, which share most of a three-month period's 63.
  */
-function calculateChange(
-  sortedPoints: Array<{
-    shortPosition: number;
-    timestamp?: { seconds?: bigint; nanos?: number } | null;
-  }>,
-  period: TimePeriod,
-  latestShortPosition: number,
+export function periodChange(
+  inOrder: ReadonlyArray<{ shortPosition: number }>,
+  latest: number,
 ): number {
-  let change = 0;
-
-  if (period === "1m" && sortedPoints.length >= 20) {
-    // For 1 month, compare last 20 points with first 20 points
-    const recentPoints = sortedPoints.slice(-20);
-    const olderPoints = sortedPoints.slice(0, 20);
-    const recentAvg =
-      recentPoints.reduce((sum, p) => sum + p.shortPosition, 0) /
-      recentPoints.length;
-    const olderAvg =
-      olderPoints.reduce((sum, p) => sum + p.shortPosition, 0) /
-      olderPoints.length;
-    change = recentAvg - olderAvg;
-  } else if (period === "3m" && sortedPoints.length >= 40) {
-    // For 3 months, compare last 40 points with first 40 points
-    const recentPoints = sortedPoints.slice(-40);
-    const olderPoints = sortedPoints.slice(0, 40);
-    const recentAvg =
-      recentPoints.reduce((sum, p) => sum + p.shortPosition, 0) /
-      recentPoints.length;
-    const olderAvg =
-      olderPoints.reduce((sum, p) => sum + p.shortPosition, 0) /
-      olderPoints.length;
-    change = recentAvg - olderAvg;
-  } else if (period === "6m" && sortedPoints.length >= 60) {
-    // For 6 months, compare last 60 points with first 60 points
-    const recentPoints = sortedPoints.slice(-60);
-    const olderPoints = sortedPoints.slice(0, 60);
-    const recentAvg =
-      recentPoints.reduce((sum, p) => sum + p.shortPosition, 0) /
-      recentPoints.length;
-    const olderAvg =
-      olderPoints.reduce((sum, p) => sum + p.shortPosition, 0) /
-      olderPoints.length;
-    change = recentAvg - olderAvg;
-  } else if (period === "1y") {
-    // For 1 year, compare last 10 points with first 10 points
-    const recentPoints = sortedPoints.slice(-10);
-    const olderPoints = sortedPoints.slice(0, 10);
-    const recentAvg =
-      recentPoints.reduce((sum, p) => sum + p.shortPosition, 0) /
-      recentPoints.length;
-    const olderAvg =
-      olderPoints.reduce((sum, p) => sum + p.shortPosition, 0) /
-      olderPoints.length;
-    change = recentAvg - olderAvg;
-  } else {
-    // Fallback: compare first and last points
-    const firstPosition = sortedPoints[0]?.shortPosition ?? 0;
-    change = latestShortPosition - firstPosition;
-  }
-
-  return change;
+  return inOrder.length < 2 ? 0 : latest - inOrder[0]!.shortPosition;
 }
 
-/**
- * Calculate the biggest movers in short positions for a given period
- */
 /** Convert a protobuf TimeSeriesData to a plain serializable object */
 function toSerializable(stock: TimeSeriesData): SerializableStock {
   return {
@@ -113,60 +51,41 @@ function toSerializable(stock: TimeSeriesData): SerializableStock {
   };
 }
 
-export function calculateMovers(
-  data: TimeSeriesData[],
-  period: TimePeriod,
-): MoversData {
-  // Helper: compute change for a stock
-  const withChange = (stock: TimeSeriesData): StockWithChange => {
-    if (!stock.points || stock.points.length === 0) {
-      return { ...toSerializable(stock), change: 0 };
-    }
-
-    const sortedPoints = [...stock.points].sort((a, b) => {
-      const timeA = getTimestampMs(a.timestamp);
-      const timeB = getTimestampMs(b.timestamp);
-      return timeA - timeB;
-    });
-
-    const change = calculateChange(
-      sortedPoints,
-      period,
-      stock.latestShortPosition ?? 0,
+/** The most shorted stocks, and those whose short position rose, fell and ranged most. */
+export function calculateMovers(data: TimeSeriesData[]): MoversData {
+  const withChange = data.map((stock): StockWithChange => {
+    const inOrder = [...(stock.points ?? [])].sort(
+      (a, b) => getTimestampMs(a.timestamp) - getTimestampMs(b.timestamp),
     );
-    return { ...toSerializable(stock), change };
-  };
+    return {
+      ...toSerializable(stock),
+      change: periodChange(inOrder, stock.latestShortPosition ?? 0),
+    };
+  });
 
-  const gainers = [...data]
-    .map(withChange)
-    .sort((a, b) => b.change - a.change)
-    .slice(0, 10);
-
-  const losers = [...data]
-    .map(withChange)
-    .sort((a, b) => a.change - b.change)
-    .slice(0, 10);
-
-  const volatile = [...data]
+  const mostVolatile = data
     .map((stock): StockWithVolatility => {
-      if (!stock.points || stock.points.length === 0) {
-        return { ...toSerializable(stock), volatility: 0 };
-      }
-
-      const positions = stock.points.map((point) => point.shortPosition);
-      const minPosition = Math.min(...positions);
-      const maxPosition = Math.max(...positions);
-      const volatility = maxPosition - minPosition;
-
-      return { ...toSerializable(stock), volatility };
+      const positions = (stock.points ?? []).map((point) => point.shortPosition);
+      return {
+        ...toSerializable(stock),
+        volatility: positions.length > 0 ? Math.max(...positions) - Math.min(...positions) : 0,
+      };
     })
     .sort((a, b) => b.volatility - a.volatility)
     .slice(0, 10);
 
   return {
-    biggestGainers: gainers,
-    biggestLosers: losers,
-    mostVolatile: volatile,
+    mostShorted: [...withChange].sort((a, b) => b.latestShortPosition - a.latestShortPosition),
+    // A fall is no "biggest increase", however few stocks rose.
+    biggestGainers: withChange
+      .filter(({ change }) => change > 0)
+      .sort((a, b) => b.change - a.change)
+      .slice(0, 10),
+    biggestLosers: withChange
+      .filter(({ change }) => change < 0)
+      .sort((a, b) => a.change - b.change)
+      .slice(0, 10),
+    mostVolatile,
   };
 }
 

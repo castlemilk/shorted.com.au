@@ -2,7 +2,6 @@ import {
   calculateMovers,
   formatPercentage,
   formatChange,
-  type TimePeriod,
 } from "../shorts-calculations";
 import { type TimeSeriesData } from "~/gen/stocks/v1alpha1/stocks_pb";
 
@@ -68,11 +67,11 @@ describe("shorts-calculations", () => {
         ]),
       ];
 
-      const result = calculateMovers(data, "3m");
+      const result = calculateMovers(data);
 
-      expect(result.biggestGainers).toHaveLength(2);
-      expect(result.biggestGainers[0]?.productCode).toBe("CBA");
-      expect(result.biggestGainers[0]?.change).toBeGreaterThan(0);
+      // BHP did not move, so it is no gainer.
+      expect(result.biggestGainers.map(({ productCode }) => productCode)).toEqual(["CBA"]);
+      expect(result.biggestGainers[0]?.change).toBe(5);
     });
 
     it("should calculate biggest losers correctly", () => {
@@ -92,7 +91,7 @@ describe("shorts-calculations", () => {
         createMockStock("WOW", "Woolworths", 5, points),
       ];
 
-      const result = calculateMovers(data, "3m");
+      const result = calculateMovers(data);
 
       expect(result.biggestLosers).toHaveLength(1);
       expect(result.biggestLosers[0]?.productCode).toBe("WOW");
@@ -121,7 +120,7 @@ describe("shorts-calculations", () => {
         createMockStock("STB", "Stable Stock", 5.5, stablePoints),
       ];
 
-      const result = calculateMovers(data, "3m");
+      const result = calculateMovers(data);
 
       expect(result.mostVolatile).toHaveLength(2);
       expect(result.mostVolatile[0]?.productCode).toBe("VOL");
@@ -133,10 +132,11 @@ describe("shorts-calculations", () => {
         createMockStock("EMPTY", "Empty Stock", 5, []),
       ];
 
-      const result = calculateMovers(data, "3m");
+      const result = calculateMovers(data);
 
-      expect(result.biggestGainers[0]?.change).toBe(0);
-      expect(result.biggestLosers[0]?.change).toBe(0);
+      expect(result.mostShorted[0]?.change).toBe(0);
+      expect(result.biggestGainers).toEqual([]);
+      expect(result.biggestLosers).toEqual([]);
       expect(result.mostVolatile[0]?.volatility).toBe(0);
     });
 
@@ -144,16 +144,17 @@ describe("shorts-calculations", () => {
       const now = Date.now();
       const oneMonthAgo = now - 90 * 24 * 60 * 60 * 1000;
 
-      // Create 15 stocks with varying changes
-      const data = Array.from({ length: 15 }, (_, i) => {
+      // 30 stocks: half fell and half rose, each by its own amount
+      const data = Array.from({ length: 30 }, (_, n) => {
+        const i = n - 14.5;
         const points = [
-          { shortPosition: 5, timestamp: { seconds: BigInt(Math.floor(oneMonthAgo / 1000)), nanos: 0 } },
-          { shortPosition: 5 + i, timestamp: { seconds: BigInt(Math.floor(now / 1000)), nanos: 0 } },
+          { shortPosition: 20, timestamp: { seconds: BigInt(Math.floor(oneMonthAgo / 1000)), nanos: 0 } },
+          { shortPosition: 20 + i, timestamp: { seconds: BigInt(Math.floor(now / 1000)), nanos: 0 } },
         ];
-        return createMockStock(`STOCK${i}`, `Stock ${i}`, 5 + i, points);
+        return createMockStock(`STOCK${n}`, `Stock ${n}`, 20 + i, points);
       });
 
-      const result = calculateMovers(data, "3m");
+      const result = calculateMovers(data);
 
       expect(result.biggestGainers).toHaveLength(10);
       expect(result.biggestLosers).toHaveLength(10);
@@ -179,7 +180,7 @@ describe("shorts-calculations", () => {
         ]),
       ];
 
-      const result = calculateMovers(data, "3m");
+      const result = calculateMovers(data);
 
       // JSON.stringify throws "Do not know how to serialize a BigInt" if any BigInt leaks through
       expect(() => JSON.stringify(result)).not.toThrow();
@@ -190,24 +191,43 @@ describe("shorts-calculations", () => {
       expect(result.mostVolatile.length).toBeGreaterThan(0);
     });
 
-    it("should work with different time periods", () => {
-      const now = Date.now();
-      const periods: TimePeriod[] = ["1m", "3m", "6m", "1y"];
+    // Three months hold about 63 reports. The mean of the last 40 less the mean of the first 40,
+    // which share 17, read +1.35 for a stock that rose 3.19, and left the largest fall out.
+    it("measures a rise from the period's first report to the latest, in whatever order they come", () => {
+      const day = 86_400;
+      const series = (from: number, to: number) =>
+        Array.from({ length: 63 }, (_, i) => ({
+          shortPosition: from + ((to - from) * i) / 62,
+          timestamp: { seconds: BigInt(1_790_000_000 + i * day), nanos: 0 },
+        }));
+      const data = [
+        createMockStock("LTR", "Liontown", 13.6, series(10.41, 13.6).reverse()),
+        createMockStock("IEL", "IDP Education", 8, series(11.24, 8)),
+      ];
 
-      periods.forEach((period) => {
-        const points = [
-          { shortPosition: 5, timestamp: { seconds: BigInt(Math.floor(now / 1000)), nanos: 0 } },
-          { shortPosition: 10, timestamp: { seconds: BigInt(Math.floor(now / 1000)), nanos: 0 } },
-        ];
+      const { biggestGainers, biggestLosers } = calculateMovers(data);
 
-        const data = [createMockStock("TEST", "Test Stock", 10, points)];
-        const result = calculateMovers(data, period);
+      expect(biggestGainers.map(({ productCode, change }) => [productCode, change.toFixed(2)])).toEqual([["LTR", "3.19"]]);
+      expect(biggestLosers.map(({ productCode, change }) => [productCode, change.toFixed(2)])).toEqual([["IEL", "-3.24"]]);
+    });
 
-        expect(result.biggestGainers).toHaveLength(1);
-        expect(result.biggestLosers).toHaveLength(1);
-        expect(result.mostVolatile).toHaveLength(1);
-      });
+    it("orders the most shorted by position, not by change", () => {
+      const at = (seconds: number) => ({ seconds: BigInt(seconds), nanos: 0 });
+      const data = [
+        createMockStock("LTR", "Liontown", 13.6, [
+          { shortPosition: 5, timestamp: at(1) },
+          { shortPosition: 13.6, timestamp: at(2) },
+        ]),
+        createMockStock("LYC", "Lynas", 17.07, [
+          { shortPosition: 17.5, timestamp: at(1) },
+          { shortPosition: 17.07, timestamp: at(2) },
+        ]),
+      ];
+
+      const { mostShorted } = calculateMovers(data);
+
+      expect(mostShorted.map(({ productCode }) => productCode)).toEqual(["LYC", "LTR"]);
+      expect(mostShorted[0]?.change).toBeCloseTo(-0.43);
     });
   });
 });
-

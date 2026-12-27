@@ -10,6 +10,7 @@ import { Delta, FigureStrip, type Figure } from "../primitives";
 import { StockLogo } from "../stock-logo";
 import { StockActions } from "./stock-actions";
 import { StockTrail } from "./stock-trail";
+import { lastClose } from "~/@/lib/stocks/last-close";
 
 /** The alert opens a point above the stock's level, as the current header sets it. */
 function alertHref(code: string, pct: number | undefined): string {
@@ -68,6 +69,7 @@ export function UpliftStockHeader({
   if (stock.marketCap > 0) {
     figures.push({ label: "Market cap", value: `$${formatNumber(stock.marketCap, 2)}`, sub: "AUD" });
   }
+  const close = lastClose(stock);
 
   return (
     <header className="sh-stockhead" aria-labelledby="stock-header-name">
@@ -84,11 +86,11 @@ export function UpliftStockHeader({
             {name}
           </h2>
           <p className="sh-stockhead-note">
-            {stock.finalClose > 0 && (
+            {close !== null && (
               <span>
                 Last close{" "}
                 <b className="sh-num">
-                  ${stock.finalClose.toFixed(stock.finalClose < 2 ? 3 : 2)}
+                  ${close.toFixed(close < 2 ? 3 : 2)}
                 </b>
               </span>
             )}

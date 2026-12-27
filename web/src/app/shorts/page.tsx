@@ -1,4 +1,5 @@
 import { type Metadata } from "next";
+import Link from "next/link";
 import { getTopShortsData } from "../actions/getTopShorts";
 import { bailOnEmptyRender } from "../actions/config";
 import { calculateMovers, type TimePeriod } from "~/@/lib/shorts-calculations";
@@ -70,7 +71,7 @@ export default async function TopShortsPage() {
   // A failed read leaves only the client dashboard: cache that shell for a
   // minute, not the full 10.
   if (timeSeries.length === 0) await bailOnEmptyRender();
-  const moversData = calculateMovers(timeSeries, DEFAULT_PERIOD);
+  const moversData = calculateMovers(timeSeries);
 
   // Server-rendered fallback rows so crawlers see real data (the interactive
   // dashboard below is client-only, through its ssr:false loader).
@@ -114,14 +115,20 @@ export default async function TopShortsPage() {
           client-only (ssr:false), so this is the indexable page intro. */}
       <header className="container mx-auto px-4 pt-6">
         <h1 className="text-3xl font-bold tracking-tight">
-          ASX Short Positions — Full List
+          ASX Short Positions
         </h1>
         <p className="mt-2 max-w-3xl text-muted-foreground">
-          Every short position reported to ASIC across the Australian
-          Securities Exchange, in one sortable list. Data comes from official
-          ASIC short-position reports, updated daily with a T+4 delay, and
-          covers every reported ASX stock. Use it to track short interest and
-          see where short sellers are most active.
+          The {LOAD_CHUNK_SIZE} most shorted stocks on the Australian Securities
+          Exchange, and how each position has moved, from official ASIC
+          short-position reports, updated daily with a T+4 delay. See the{" "}
+          <Link href="/top" className="font-medium text-foreground underline underline-offset-4">
+            top 100
+          </Link>
+          , or use the{" "}
+          <Link href="/screener" className="font-medium text-foreground underline underline-offset-4">
+            screener
+          </Link>{" "}
+          to search and sort the rest.
         </p>
       </header>
 

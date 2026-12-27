@@ -228,7 +228,6 @@ export const getIndustryStocks = cache(
         code: string;
         name: string;
         shortPercent: number;
-        change: number;
         industry: string;
       }> = [];
 
@@ -243,7 +242,6 @@ export const getIndustryStocks = cache(
             code: stock.productCode ?? "",
             name: stock.productCode ?? "",
             shortPercent,
-            change: 0,
             industry,
           });
         }

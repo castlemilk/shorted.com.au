@@ -28,9 +28,13 @@ function formatPercent(value: number): string {
   return `${value.toFixed(2)}%`;
 }
 
-function formatChange(value: number): string {
-  return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
+function formatChange(value: number | null): string {
+  return value === null ? "n/a" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 }
+
+/** Red for a rise, green for a fall, as on the page's table. */
+const changeColour = (value: number | null) =>
+  !value ? "text-muted-foreground" : value > 0 ? "text-red-500" : "text-green-600";
 
 export function IndustrySignalPanel({
   story,
@@ -224,9 +228,7 @@ export function IndustrySignalPanel({
                   <span
                     className={cn(
                       "block font-mono text-[11px] tabular-nums md:hidden",
-                      stock.change > 0 && "text-red-500",
-                      stock.change < 0 && "text-green-600",
-                      stock.change === 0 && "text-muted-foreground",
+                      changeColour(stock.change),
                     )}
                   >
                     {formatChange(stock.change)}
@@ -235,9 +237,7 @@ export function IndustrySignalPanel({
                 <span
                   className={cn(
                     "hidden text-right font-mono text-sm font-semibold tabular-nums md:block",
-                    stock.change > 0 && "text-red-500",
-                    stock.change < 0 && "text-green-600",
-                    stock.change === 0 && "text-muted-foreground",
+                      changeColour(stock.change),
                   )}
                 >
                   {formatChange(stock.change)}

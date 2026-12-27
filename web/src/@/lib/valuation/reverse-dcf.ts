@@ -3,6 +3,7 @@ import type {
   StockFundamentals,
   StockFundamentalsPeriod,
 } from "~/app/actions/getStockFundamentals";
+import { lastClose } from "~/@/lib/stocks/last-close";
 
 export const DEFAULT_RBA_CASH_RATE_PCT = 4.1;
 export const DEFAULT_EQUITY_RISK_PREMIUM_PCT = 5.0;
@@ -311,8 +312,7 @@ export function extractReverseDcfSeed(params: {
   const isFinancial = quality?.isFinancial ?? false;
   const isProperty = quality?.isProperty ?? false;
 
-  const sharePriceAud =
-    stock.finalClose && stock.finalClose > 0 ? stock.finalClose : null;
+  const sharePriceAud = lastClose(stock);
   const marketCapAud =
     quality?.marketCap && quality.marketCap > 0
       ? quality.marketCap

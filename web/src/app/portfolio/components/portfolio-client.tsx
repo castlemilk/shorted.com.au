@@ -69,6 +69,15 @@ export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
     }).format(value);
   };
 
+  // A share price to the cent, or to a tenth of one under $2, as the ASX quotes it.
+  const formatPrice = (value: number) =>
+    new Intl.NumberFormat("en-AU", {
+      style: "currency",
+      currency: "AUD",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: value < 2 ? 3 : 2,
+    }).format(value);
+
   const formatPercent = (value: number) => {
     const sign = value >= 0 ? "+" : "";
     return `${sign}${value.toFixed(2)}%`;
@@ -147,7 +156,7 @@ export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
                       <p
                         className={`text-2xl font-bold ${portfolioData.totalGainLoss >= 0 ? "text-green-600" : "text-red-600"}`}
                       >
-                        {formatCurrency(Math.abs(portfolioData.totalGainLoss))}
+                        {formatCurrency(portfolioData.totalGainLoss)}
                       </p>
                       <p
                         className={`text-sm ${portfolioData.totalGainLossPercent >= 0 ? "text-green-600" : "text-red-600"}`}
@@ -269,10 +278,10 @@ export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
                           {holding.shares}
                         </TableCell>
                         <TableCell className="text-right">
-                          {formatCurrency(holding.averagePrice)}
+                          {formatPrice(holding.averagePrice)}
                         </TableCell>
                         <TableCell className="text-right">
-                          {quote ? formatCurrency(quote.price) : "—"}
+                          {quote ? formatPrice(quote.price) : "—"}
                         </TableCell>
                         <TableCell className="text-right">
                           {quote
@@ -284,9 +293,7 @@ export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
                             <span
                               className={`${quote.price * holding.shares - cost >= 0 ? "text-green-600" : "text-red-600"}`}
                             >
-                              {formatCurrency(
-                                Math.abs(quote.price * holding.shares - cost),
-                              )}
+                              {formatCurrency(quote.price * holding.shares - cost)}
                             </span>
                           ) : (
                             "—"

@@ -71,7 +71,8 @@ export interface TopPageData {
   timeSeries: SerializedTimeSeriesData[];
   movers: SerializedMoversData;
   stockListItems: StockListItem[];
-  lastUpdated: string;
+  /** The newest ASIC report among the series, or undefined when none carries a date. */
+  lastUpdated?: string;
   period: TimePeriod;
 }
 
@@ -180,11 +181,10 @@ function generateStockListItems(
 }
 
 /**
- * Get the last updated timestamp from the data
+ * The newest report date in the data. Never the present moment: ASIC publishes four trading days
+ * later, so a page that failed to read its data said "as of" a day no report exists for.
  */
-function getLastUpdatedTimestamp(timeSeries: SerializedTimeSeriesData[]): string {
-  if (!timeSeries.length) return new Date().toISOString();
-
+function getLastUpdatedTimestamp(timeSeries: SerializedTimeSeriesData[]): string | undefined {
   // Find the most recent timestamp across all time series
   let latestTimestamp = 0;
 
@@ -202,7 +202,7 @@ function getLastUpdatedTimestamp(timeSeries: SerializedTimeSeriesData[]): string
 
   return latestTimestamp > 0
     ? new Date(latestTimestamp).toISOString()
-    : new Date().toISOString();
+    : undefined;
 }
 
 /**
@@ -238,7 +238,7 @@ async function buildTopPageData(
   );
 
   // Calculate movers from raw data (before serialization)
-  const rawMovers = calculateMovers(rawTimeSeries, period);
+  const rawMovers = calculateMovers(rawTimeSeries);
 
   // Serialize for caching
   const timeSeries = rawTimeSeries.map(serializeTimeSeriesData);

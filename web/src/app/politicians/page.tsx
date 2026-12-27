@@ -700,8 +700,7 @@ export default async function PoliticiansPage() {
                   Where the members whose registers we have read sit, among
                   those declaring a company interest — a count of people, and a
                   function of how many seats a state has as much as anything
-                  else. Senators are not in this count: their registers have not
-                  been read into this site.
+                  else. Senators are not in this count.
                 </p>
                 <table className="w-full max-w-xl text-sm xl:max-w-none">
                   <caption className="sr-only">

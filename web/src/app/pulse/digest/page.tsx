@@ -85,6 +85,8 @@ export default async function PulseDigestPage() {
     ...digest.topCovering.map((m) => m.latestShortPosition),
     1,
   );
+  // No report, no date: the digest's own falls back to today, which no ASIC report can carry.
+  const asOf = lastUpdated?.slice(0, 10);
   const maxSectorAvg = Math.max(
     ...digest.topSectors.map((s) => s.avgShortPercent),
     1,
@@ -94,7 +96,7 @@ export default async function PulseDigestPage() {
     <DashboardLayout>
       <BreadcrumbListSchema items={breadcrumbs} />
       <LLMMeta
-        title={`ASX Short-Squeeze & Flow Digest (${digest.asOfDate})`}
+        title={asOf ? `ASX Short-Squeeze & Flow Digest (${asOf})` : "ASX Short-Squeeze & Flow Digest"}
         description="Weekly summary of ASX short-interest increases, reductions, crowded squeeze battlegrounds, and sector concentration from official ASIC data."
         keywords={[
           "ASX short squeeze digest",
@@ -118,7 +120,7 @@ export default async function PulseDigestPage() {
         <header className="border-b border-border pb-6 flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-3xl">
             <p className="font-mono text-xs uppercase tracking-[0.16em] text-muted-foreground">
-              Weekly Briefing · ASIC T+4 as of {digest.asOfDate}
+              Weekly Briefing · ASIC T+4{asOf && ` as of ${asOf}`}
             </p>
             <h1 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-foreground sm:text-4xl text-balance">
               ASX Short-Squeeze &amp; Flow Digest
@@ -626,7 +628,7 @@ export default async function PulseDigestPage() {
         {/* Source, vintage, licence colophon */}
         <footer className="border-t border-border pt-4 font-mono text-[11px] text-muted-foreground leading-relaxed">
           Source: ASIC daily aggregate short-position reports (T+4 reporting
-          delay), as of {digest.asOfDate}. General market information only — not
+          delay){asOf && `, as of ${asOf}`}. General market information only — not
           financial advice.{" "}
           <Link href="/methodology" className="underline hover:text-foreground">
             Methodology
