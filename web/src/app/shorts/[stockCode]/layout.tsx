@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
+import { OpenAtTop } from "~/@/components/company/open-at-top";
 import { StockBreadcrumbs } from "~/@/components/company/stock-breadcrumbs";
 import { StockHeader } from "~/@/components/company/stock-header";
 import { StockTabNav } from "~/@/components/company/stock-tab-nav";
@@ -72,6 +73,7 @@ export default async function StockLayout({ children, params }: LayoutProps) {
 
   return (
     <DashboardLayout>
+      <OpenAtTop key={stockCode} />
       <div className="mb-4">
         <StockBreadcrumbs stockCode={stockCode} />
       </div>

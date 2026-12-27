@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import "~/styles/uplift/chart.css";
 import "~/styles/uplift/kept.css";
 import "~/styles/uplift/stock.css";
+import { OpenAtTop } from "~/@/components/company/open-at-top";
 import { UpliftStockHeader } from "~/@/components/uplift/stock/stock-header";
 import { UpliftStockTabs } from "~/@/components/uplift/stock/stock-tabs";
 import { getShortInterestDeltas } from "~/app/shorts/[stockCode]/short-interest-summary";
@@ -41,6 +42,7 @@ export default async function UpliftStockLayout({
 
   return (
     <main id="content" className="sh-page sh-page--stock">
+      <OpenAtTop key={stockCode} />
       <UpliftStockHeader
         stockCode={stockCode}
         stock={stock}
