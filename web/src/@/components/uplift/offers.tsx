@@ -1,7 +1,6 @@
 "use client";
 
 import { lazy, Suspense, type ReactNode } from "react";
-import { useSession } from "next-auth/react";
 import { useUpliftLook } from "./look";
 
 /**
@@ -15,28 +14,24 @@ export interface Offer {
   instead?: ReactNode;
 }
 
+/** Who is looking, in a file of its own: a page's first load carries neither the session nor the plan. */
+const OfferByVisitor = lazy(() => import("./offer-by-visitor"));
+
+function Offered({ to, ...offer }: Offer & { to: "guests" | "free" }) {
+  if (!useUpliftLook()) return offer.children;
+  return (
+    <Suspense fallback={offer.children}>
+      <OfferByVisitor to={to} {...offer} />
+    </Suspense>
+  );
+}
+
 /** An offer of an account, for a visitor without one. */
 export function AccountOffer(offer: Offer) {
-  return useUpliftLook() ? <ForGuests {...offer} /> : offer.children;
+  return <Offered to="guests" {...offer} />;
 }
 
 /** An offer of Premium, for anyone not on it. */
 export function PremiumOffer(offer: Offer) {
-  return useUpliftLook() ? <ForFree {...offer} /> : offer.children;
-}
-
-function ForGuests({ children, instead = null }: Offer) {
-  return useSession().data?.user ? instead : children;
-}
-
-/** Only a member can hold Premium, so only a member's browser fetches the code that asks. */
-const ForFreeMembers = lazy(() => import("./offer-for-free-members"));
-
-function ForFree(offer: Offer) {
-  if (!useSession().data?.user) return offer.children;
-  return (
-    <Suspense fallback={offer.children}>
-      <ForFreeMembers {...offer} />
-    </Suspense>
-  );
+  return <Offered to="free" {...offer} />;
 }
