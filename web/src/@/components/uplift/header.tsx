@@ -9,6 +9,7 @@ import { useFlag } from "~/@/hooks/use-flag";
 import { useFocusClearance } from "~/@/hooks/use-focus-clearance";
 import { isActivePath } from "~/@/lib/active-path";
 import { UPLIFT_ASSETS } from "./assets";
+import { rememberMember } from "./member-hint";
 import { cx } from "./format";
 import { SiteLink } from "./nav-link";
 import { MENUS, NAV_LINKS, type Menu, type MenuArt } from "./navigation";
@@ -69,7 +70,9 @@ export function UpliftHeader() {
   // `html.anon` is a guess made before the session is known (app/layout.tsx), and it holds room
   // for the sign-in banner. A member has no banner, so the room goes once we know.
   useEffect(() => {
+    if (status === "loading") return;
     if (status === "authenticated") document.documentElement.classList.remove("anon");
+    rememberMember(status === "authenticated");
   }, [status]);
 
   const hover = (id: MenuId) => {
@@ -166,7 +169,7 @@ export function UpliftHeader() {
               <UserAuthNav />
             ) : (
               // Held blank until the session is known, unless the page has already guessed that
-              // there is none (`html.anon`, app/layout.tsx).
+              // there is none (`html.anon`, app/layout.tsx; `member-hint.ts` corrects it).
               <div className="sh-header-guest" data-pending={status === "loading" || undefined}>
                 <ButtonLink href="/signin" variant="ghost" className="sh-header-signin">
                   Sign in
