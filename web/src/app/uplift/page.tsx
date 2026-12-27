@@ -19,7 +19,6 @@ import {
 import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { BreakingNewsBanner } from "~/@/components/ui/breaking-news-banner-loader";
 import { shortDate, signed, fixed } from "~/@/components/uplift/format";
-import { HeroSearch } from "~/@/components/uplift/home/hero-search";
 import { MoversCard } from "~/@/components/uplift/home/movers";
 import { RankingsTable } from "~/@/components/uplift/home/rankings-table";
 import { ShortList } from "~/@/components/uplift/home/short-list";
@@ -33,6 +32,7 @@ import {
   TextLink,
   type Figure,
 } from "~/@/components/uplift/primitives";
+import { SearchButton } from "~/@/components/uplift/search/search-button";
 import { StockLogo } from "~/@/components/uplift/stock-logo";
 import { siteConfig } from "~/@/config/site";
 import { brandImages } from "~/@/lib/seo/brand-images";
@@ -190,7 +190,7 @@ export default async function UpliftHomePage() {
             updated daily with a four trading day (T+4) delay. Follow the most shorted ASX stocks,
             short interest trends and industry heatmaps.
           </p>
-          <HeroSearch />
+          <SearchButton large />
           <div className="sh-hero-stamp">
             <AsicDataFreshness date={asicAsOf} />
             <TextLink href="/methodology">How the data works</TextLink>

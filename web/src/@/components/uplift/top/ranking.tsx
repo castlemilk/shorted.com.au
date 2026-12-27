@@ -4,7 +4,13 @@ import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { EmbedDialog } from "~/@/components/ui/embed-dialog";
 import { HOME_PERIODS, HOME_RANKED, type HomePeriod } from "~/@/lib/uplift/home-shorts";
-import { TOP_VIEWS, inView, toTopStock, type TopStock, type TopView } from "~/@/lib/uplift/top-stocks";
+import {
+  TOP_VIEWS,
+  inView,
+  toTopStock,
+  type TopStock,
+  type TopView,
+} from "~/@/lib/uplift/top-stocks";
 import { cx, fixed } from "../format";
 import { SearchBox } from "../page/search-box";
 import { StockCell } from "../page/stock-cell";
@@ -30,7 +36,9 @@ export function Ranking({ stocks: initial, asOf }: { stocks: TopStock[]; asOf: s
   const [shape, setShape] = useState<"table" | "map">("table");
   const [query, setQuery] = useState("");
   const [period, setPeriod] = useState<HomePeriod>("3m");
-  const [byPeriod, setByPeriod] = useState<Partial<Record<HomePeriod, TopStock[]>>>({ "3m": initial });
+  const [byPeriod, setByPeriod] = useState<Partial<Record<HomePeriod, TopStock[]>>>({
+    "3m": initial,
+  });
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const wanted = useRef<HomePeriod>("3m");
@@ -67,7 +75,8 @@ export function Ranking({ stocks: initial, asOf }: { stocks: TopStock[]; asOf: s
     const all = inView(stocks, view);
     return text
       ? all.filter(
-          ({ code, name }) => code.toLowerCase().includes(text) || name.toLowerCase().includes(text),
+          ({ code, name }) =>
+            code.toLowerCase().includes(text) || name.toLowerCase().includes(text),
         )
       : all;
   }, [stocks, view, query]);
@@ -107,10 +116,11 @@ export function Ranking({ stocks: initial, asOf }: { stocks: TopStock[]; asOf: s
             className={cx("sh-table-wrap", loading && "is-stale")}
             aria-busy={loading}
           >
-            <table className="sh-table">
+            <table className="sh-table sh-toplist">
               <caption>
-                Short interest as a percentage of shares on issue, ASIC report for {asOf}. Change and
-                trend are over {periodName}. n/c marks a stock whose two ends cannot be compared.
+                Short interest as a percentage of shares on issue, ASIC report for {asOf}. Change
+                and trend are over {periodName}. n/c marks a stock whose two ends cannot be
+                compared.
               </caption>
               <thead>
                 <tr>
@@ -122,47 +132,55 @@ export function Ranking({ stocks: initial, asOf }: { stocks: TopStock[]; asOf: s
                   <th scope="col" className="is-num">
                     Short
                   </th>
-                  <th scope="col" className="is-num">
+                  <th scope="col" className="is-num is-wide">
                     {view === "range" ? "High less low" : "Change"}
                   </th>
-                  <th scope="col" className="is-num is-wide">
+                  <th scope="col" className="is-num">
                     Trend
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((stock) => (
-                  <tr key={stock.code}>
-                    <td className="sh-rank sh-num">{stock.rank}</td>
-                    <th scope="row">
-                      <StockCell code={stock.code} name={stock.name} />
-                    </th>
-                    <td className="is-wide">{stock.industry ?? "–"}</td>
-                    <td className="is-num">{fixed(stock.pct, 2)}%</td>
-                    <td className="is-num">
-                      {view === "range" ? (
-                        `${fixed(stock.range, 2)} pp`
-                      ) : stock.change === null ? (
-                        <NotComparable note={stock.note ?? "No comparable figure"} />
-                      ) : (
-                        <Delta value={stock.change} />
-                      )}
-                    </td>
-                    <td className="is-num is-wide">
-                      <Sparkline
-                        values={stock.trend}
-                        width={96}
-                        height={28}
-                        label={`${stock.code} short interest, ${periodName}`}
-                      />
-                    </td>
-                  </tr>
-                ))}
+                {rows.map((stock) => {
+                  const moved =
+                    view === "range" ? (
+                      `${fixed(stock.range, 2)} pp`
+                    ) : stock.change === null ? (
+                      <NotComparable note={stock.note ?? "No comparable figure"} />
+                    ) : (
+                      <Delta value={stock.change} />
+                    );
+                  return (
+                    <tr key={stock.code}>
+                      <td className="sh-rank sh-num">{stock.rank}</td>
+                      <th scope="row">
+                        <StockCell code={stock.code} name={stock.name} />
+                      </th>
+                      <td className="is-wide">{stock.industry ?? "–"}</td>
+                      <td className="is-num">
+                        {fixed(stock.pct, 2)}%
+                        {/* A phone has one column for both, which leaves room for the chart. */}
+                        <span className="sh-toplist-moved">{moved}</span>
+                      </td>
+                      <td className="is-num is-wide">{moved}</td>
+                      <td className="is-num sh-toplist-trend">
+                        <Sparkline
+                          values={stock.trend}
+                          width={132}
+                          height={40}
+                          label={`${stock.code} short interest, ${periodName}`}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
             {rows.length === 0 && (
               <p className="sh-table-none">
-                {query.trim() ? `No stock in the list matches “${query.trim()}”.` : "No stock to show."}
+                {query.trim()
+                  ? `No stock in the list matches “${query.trim()}”.`
+                  : "No stock to show."}
               </p>
             )}
           </div>

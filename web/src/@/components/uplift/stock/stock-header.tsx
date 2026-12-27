@@ -6,8 +6,9 @@ import { comparisonNote } from "~/@/lib/stocks/short-comparison";
 import { shortPercentFigure } from "~/@/lib/stocks/short-percent";
 import { formatNumber } from "~/@/lib/utils";
 import { fixed } from "../format";
-import { ButtonLink, Delta, FigureStrip, type Figure } from "../primitives";
+import { Delta, FigureStrip, type Figure } from "../primitives";
 import { StockLogo } from "../stock-logo";
+import { StockActions } from "./stock-actions";
 import { StockTrail } from "./stock-trail";
 
 /** The alert opens a point above the stock's level, as the current header sets it. */
@@ -94,11 +95,7 @@ export function UpliftStockHeader({
             {asOf && <span>Short positions as of {formatAsOfDate(asOf)}</span>}
           </p>
         </div>
-        <div className="sh-stockhead-actions">
-          <ButtonLink href={alertHref(stockCode, pct)} icon="alert">
-            Set alert
-          </ButtonLink>
-        </div>
+        <StockActions code={stockCode} name={name} alertHref={alertHref(stockCode, pct)} />
       </div>
       <FigureStrip label={`${stockCode} short position`} items={figures} />
     </header>
