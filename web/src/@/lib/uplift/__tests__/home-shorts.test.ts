@@ -1,4 +1,11 @@
-import { biggestMoves, seriesDates, toHomeRow, toHomeStock, type RawSeries } from "../home-shorts";
+import {
+  biggestMoves,
+  rowsOfRanking,
+  seriesDates,
+  toHomeRow,
+  toHomeStock,
+  type RawSeries,
+} from "../home-shorts";
 
 const at = (date: string, pct: number, issued = 1000) => ({
   timestamp: `${date}T00:00:00Z`,
@@ -82,5 +89,24 @@ describe("biggestMoves", () => {
     );
     expect(rose.map(({ code }) => code)).toEqual(["EEE", "AAA"]);
     expect(fell.map(({ code }) => code)).toEqual(["BBB", "FFF"]);
+  });
+});
+
+describe("rowsOfRanking", () => {
+  const full = [
+    raw([at("2026-12-17", 5), at("2026-12-18", 5.123)]),
+    raw([at("2026-12-18", 4)], { productCode: "PLS", latestShortPosition: 4 }),
+  ];
+  const saved = full.slice(0, 1).map(({ points: _, ...row }) => row);
+
+  it("keeps the history when the report is only old, as over Christmas", () => {
+    expect(rowsOfRanking(saved, full)).toBe(full);
+  });
+
+  it("draws the saved copy when it is not the answer that was read", () => {
+    const other = [raw([], { latestShortPosition: 9 })];
+    expect(rowsOfRanking(saved, other)).toBe(saved);
+    expect(rowsOfRanking(saved, undefined)).toBe(saved);
+    expect(rowsOfRanking([], full)).toEqual([]);
   });
 });
