@@ -10,14 +10,30 @@
   gap: 16px;
   min-width: 0;
 }
+/* What price, volume and short interest take with their readout (stacked-chart.tsx), and what
+   the controls above them take, so that nothing under the chart moves when it comes. */
+:root {
+  --sh-scp-chart: 480px;
+  --sh-scp-bars: 170px;
+}
+@media (min-width: 640px) {
+  :root {
+    --sh-scp-chart: 566px;
+    --sh-scp-bars: 96px;
+  }
+}
 .sh-scp-plot {
   position: relative;
   min-width: 0;
-  min-height: 480px;
+  min-height: var(--sh-scp-chart);
 }
 /* The room is held while the chart loads; a drawn chart, which may be shorter, sets its own. */
-.sh-scp-plot:has([role="application"]) {
+.sh-scp-plot:not([aria-busy="true"]):has([role="application"]) {
   min-height: 0;
+}
+/* The chart of the period before, while the next one loads. */
+.sh-scp-plot.is-stale .sh-sc {
+  opacity: 0.6;
 }
 .sh-root [role="application"]:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -26,8 +42,12 @@
 .sh-scp-wait {
   display: block;
   width: 100%;
-  height: 480px;
+  height: var(--sh-scp-chart);
   border-radius: 12px;
+}
+/* In place of the whole panel, controls and all. */
+.sh-scp-wait--panel {
+  height: calc(var(--sh-scp-bars) + var(--sh-scp-chart));
 }
 .sh-scp-empty {
   display: grid;

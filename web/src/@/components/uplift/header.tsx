@@ -258,7 +258,7 @@ function MenuPanel({ menu, open, pathname }: { menu: Menu; open: boolean; pathna
         </div>
       </div>
       <div className="sh-menu-art sh-menu-art--day" aria-hidden>
-        <MenuPicture art={item?.art ?? menu.art} />
+        <MenuPictures art={item?.art ?? menu.art} />
         <span className="sh-menu-cap">{item?.caption ?? menu.caption}</span>
       </div>
     </div>
@@ -275,14 +275,28 @@ function SignedInMark() {
   );
 }
 
+/** The picture of the item that is read, over those seen before it: they fill the card meanwhile. */
+function MenuPictures({ art }: { art: MenuArt }) {
+  const [pile, setPile] = useState<MenuArt[]>([art]);
+  if (pile.at(-1) !== art) setPile([...pile.filter((other) => other !== art), art]);
+  return (
+    <span className="sh-menu-pile">
+      {[...pile].sort().map((one) => (
+        <MenuPicture key={one} art={one} place={pile.indexOf(one)} />
+      ))}
+    </span>
+  );
+}
+
 /** Night on a dark page, dawn on a light one. CSS shows one; a lazy hidden image never loads. */
-function MenuPicture({ art }: { art: MenuArt }) {
+function MenuPicture({ art, place }: { art: MenuArt; place: number }) {
   return (["night", "dawn"] as const).map((time) => (
     // Already cut to this card's size and compressed.
     // eslint-disable-next-line @next/next/no-img-element
     <img
       key={`${art}-${time}`}
       className={`sh-art-${time}`}
+      style={{ zIndex: place }}
       src={`${UPLIFT_ASSETS}/menu/${art}-${time}.webp`}
       alt=""
       width={640}

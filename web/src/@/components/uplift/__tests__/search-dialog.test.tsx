@@ -121,6 +121,15 @@ describe("the redesign's search", () => {
     expect(push).toHaveBeenCalledWith("/search?q=zip");
   });
 
+  // Seen in a film: the window shut to one row at the first letter, and opened again.
+  test("until the first answer the stocks have their room, and no row in it can be picked", async () => {
+    ask.mockImplementation(() => new Promise(() => undefined));
+    const box = show();
+    await userEvent.type(box, "zi");
+    expect(document.querySelectorAll(".sh-find-row--wait")).toHaveLength(4);
+    expect(document.querySelector(".sh-find-row--wait")!.closest("[role=listbox]")).toBeNull();
+  });
+
   test("before typing it offers recent stocks, favourites and pages", async () => {
     window.localStorage.setItem(
       "shorted:recent-stocks",
