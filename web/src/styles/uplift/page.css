@@ -572,7 +572,7 @@
   color: var(--ink);
 }
 .sh-answer-value > span:not(.sh-pl-good, .sh-pl-bad) {
-  margin-left: 4px;
+  margin-left: 8px;
   font-size: 24px;
   letter-spacing: 0;
   color: var(--ink-muted);
@@ -767,7 +767,12 @@ a.sh-stockcell:hover b {
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: 16px;
-  background: var(--surface-raised);
+  /* A shade on the right while there is more to slide to: a cover that moves with the table hides
+     it at the end, and always where the table fits. */
+  background:
+    linear-gradient(to left, var(--surface-raised) 16px, transparent) right / 40px 100% no-repeat local,
+    linear-gradient(to left, color-mix(in srgb, var(--ink) 14%, transparent), transparent) right / 14px 100% no-repeat,
+    var(--surface-raised);
 }
 .sh-table {
   width: 100%;
@@ -788,17 +793,18 @@ a.sh-stockcell:hover b {
   border-bottom: 0;
 }
 @media (max-width: 640px) {
-  .sh-table :is(th, td) {
+  /* The class twice: base.css gives a heading more, which put it out of line with its figures. */
+  .sh-table.sh-table :is(th, td) {
     padding-inline: 10px;
   }
   /* A long heading takes two lines, so that the names beside it have the room. */
   .sh-table thead th.is-num {
     white-space: normal;
   }
-  .sh-table :is(th, td):first-child {
+  .sh-table.sh-table :is(th, td):first-child {
     padding-left: 14px;
   }
-  .sh-table :is(th, td):last-child {
+  .sh-table.sh-table :is(th, td):last-child {
     padding-right: 14px;
   }
   /* The buttons come after the line under the title, not between the two. */
@@ -864,7 +870,7 @@ a.sh-stockcell:hover b {
 @media (max-width: 640px) {
   /* A bar's name on its own line, with room to be read. */
   .sh-hbar {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) var(--hb-val, 56px);
     gap: 6px 14px;
   }
   .sh-hbar-label {
