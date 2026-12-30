@@ -12,7 +12,7 @@ const DISMISS_KEY = "shorted_funnel_banner_dismissed";
 
 export function PremiumUpsellBanner() {
   const { data: session, status } = useSession();
-  const { isPremium, isLoading } = useSubscription();
+  const { isPremium, isLoading, failed } = useSubscription();
   const pathname = usePublicPathname();
   const [dismissed, setDismissed] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -23,8 +23,9 @@ export function PremiumUpsellBanner() {
     }
   });
 
-  // Never show while loading, for Premium subscribers, or when dismissed this session
-  if (status === "loading" || isLoading || isPremium || dismissed) {
+  // Never show while loading, for Premium subscribers, when the plan could not be read, or when
+  // dismissed this session
+  if (status === "loading" || isLoading || isPremium || failed || dismissed) {
     return null;
   }
 

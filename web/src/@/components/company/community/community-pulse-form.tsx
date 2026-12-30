@@ -74,6 +74,8 @@ export function CommunityPulseForm({
         </label>
         <Textarea
           id="community-pulse-body"
+          // The button that was pressed has gone, and would leave the keyboard at the top of the page.
+          autoFocus
           value={body}
           onChange={(event) => setBody(event.target.value)}
           rows={3}

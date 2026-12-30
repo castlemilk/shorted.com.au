@@ -155,14 +155,14 @@ describe("OwnershipPage", () => {
   });
 
   it.each([
-    ["the read failed", undefined],
-    ["the first collection has not run", overview()],
-  ])("says the data is not available yet when %s, and draws no empty tables", async (_, data) => {
+    ["the read failed", undefined, /The register could not be read just now/],
+    ["the first collection has not run", overview(), /Ownership data is not available yet/],
+  ])("says so when %s, and draws no empty tables", async (_, data, words) => {
     getOwnershipOverview.mockResolvedValue(data);
     const { container } = render(await OwnershipPage());
 
     expect(screen.getByRole("heading", { level: 1, name: "The ownership landscape" })).toBeInTheDocument();
-    expect(screen.getByText(/Ownership data is not available yet/)).toBeInTheDocument();
+    expect(screen.getByText(words)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Market map" })).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
     expect(container.querySelector("nav[aria-label='Records']")).toBeNull();

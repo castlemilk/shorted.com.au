@@ -1026,6 +1026,16 @@ a.sh-stockcell:hover b {
     flex: 0 0 100%;
     flex-wrap: nowrap;
   }
+  /* Seven periods and a button share a line on the narrowest phones too. */
+  .sh-topsection > .sh-tool-bar > .sh-tool-bar > .sh-range {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .sh-topsection > .sh-tool-bar > .sh-tool-bar .sh-range-opt {
+    flex: 1 1 36px;
+    min-width: 0;
+    padding: 0 4px;
+  }
   .sh-toplist-moved {
     display: flex;
     justify-content: flex-end;

@@ -9,11 +9,12 @@ import { UpliftLookProvider } from "../look";
 
 let mockSession: { user: { id: string } } | null = null;
 let mockPremium = false;
+let mockFailed = false;
 jest.mock("next-auth/react", () => ({
   useSession: () => ({ data: mockSession, status: mockSession ? "authenticated" : "unauthenticated" }),
 }));
 jest.mock("~/@/hooks/use-subscription", () => ({
-  useSubscription: () => ({ isPremium: mockPremium, isLoading: false }),
+  useSubscription: () => ({ isPremium: mockPremium, isLoading: false, failed: mockFailed }),
 }));
 jest.mock("next/dynamic", () => () => () => null);
 jest.mock("~/app/features/features-showcase-client", () => ({ FeaturesShowcaseClient: () => null }));
@@ -64,6 +65,15 @@ test("a Premium member is offered neither", async () => {
   welcome.unmount();
   await render(uplift(chart));
   expect(link("Sign up free")).toBeNull();
+});
+
+test("a member whose plan could not be read is neither offered Premium nor told that they have it", async () => {
+  visit("free");
+  mockFailed = true;
+  await render(uplift(<Welcome />));
+  mockFailed = false;
+  expect(link("View Premium")).toBeNull();
+  expect(screen.queryByText("Included in your plan")).toBeNull();
 });
 
 // The home page needs the API to draw, so this reads its source.

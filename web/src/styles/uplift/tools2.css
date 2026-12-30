@@ -581,7 +581,7 @@
   display: none;
 }
 .sh-stockfind-wait {
-  height: 96px;
+  height: 56px;
 }
 .sh-stockfind-popular h2 {
   font: 500 13px/20px var(--sh-text);
@@ -611,6 +611,9 @@
   }
   .sh-stockfind .sh-input {
     height: 44px;
+  }
+  .sh-stockfind-wait {
+    height: 112px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

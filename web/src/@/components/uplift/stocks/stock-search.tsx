@@ -12,12 +12,35 @@ import { FilterChips } from "../page/tool";
 import { StockCell } from "../page/stock-cell";
 import { Button, Delta, Icon } from "../primitives";
 
+type Popular = readonly { code: string; name: string; sector?: string }[];
+
+function PopularStocks({ popular }: { popular: Popular }) {
+  return (
+    <div className="sh-stockfind-popular">
+      <h2>Popular stocks</h2>
+      <ul>
+        {popular.map(({ code, name, sector }) => (
+          <li key={code}>
+            <StockCell code={code} name={sector ? `${name}, ${sector}` : name} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** What is there before the search is: as tall as it, so the companies below do not jump down. */
+export function StockSearchWait({ popular }: { popular: Popular }) {
+  return (
+    <section className="sh-section" aria-label="Stock search" aria-busy>
+      <div className="sh-stockfind-wait" />
+      <PopularStocks popular={popular} />
+    </section>
+  );
+}
+
 /** Finds a stock by code, name or industry, narrowed by industry and size. The rules are /stocks' own. */
-export function StockSearch({
-  popular,
-}: {
-  popular: readonly { code: string; name: string; sector?: string }[];
-}) {
+export function StockSearch({ popular }: { popular: Popular }) {
   const id = useId();
   const {
     filters,
@@ -125,16 +148,7 @@ export function StockSearch({
       )}
 
       {!searchQuery && !isSearching && searchResults.length === 0 && (
-        <div className="sh-stockfind-popular">
-          <h2>Popular stocks</h2>
-          <ul>
-            {popular.map(({ code, name, sector }) => (
-              <li key={code}>
-                <StockCell code={code} name={sector ? `${name}, ${sector}` : name} />
-              </li>
-            ))}
-          </ul>
-        </div>
+        <PopularStocks popular={popular} />
       )}
 
       <p className="sh-visually-hidden" role="status">

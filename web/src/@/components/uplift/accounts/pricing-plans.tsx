@@ -23,6 +23,8 @@ export function PricingPlans() {
   const {
     session,
     isPremium,
+    planUnknown,
+    readPlanAgain,
     isLoading,
     pricingCtx,
     annualReady,
@@ -146,7 +148,11 @@ export function PricingPlans() {
             </ButtonLink>
           ) : (
             <Button size="lg" className="sh-btn--full" disabled>
-              {isPremium ? `Included in ${premium.name}` : "Current plan"}
+              {isPremium
+                ? `Included in ${premium.name}`
+                : isLoading || planUnknown
+                  ? "Included in every plan"
+                  : "Current plan"}
             </Button>
           )}
         </Plan>
@@ -177,6 +183,16 @@ export function PricingPlans() {
               <Spinner />
               Loading...
             </Button>
+          ) : planUnknown ? (
+            <>
+              <p className="sh-form-error" role="alert">
+                <Icon name="info" size={18} />
+                <span>We could not check your plan. Nothing about it has changed: this is our end.</span>
+              </p>
+              <Button size="lg" className="sh-btn--full" onClick={readPlanAgain}>
+                Try again
+              </Button>
+            </>
           ) : isPremium ? (
             <>
               <Button size="lg" icon="check" className="sh-btn--full" disabled>
