@@ -88,6 +88,8 @@ export function useAlertBuilder({
   const target =
     scope === "industry" ? industry.trim() : stockCode.trim().toUpperCase();
   const canCreate = target.length > 0;
+  // What was wrong was said of the alert as it was then.
+  useEffect(() => setSaveError(null), [scope, target, condition, threshold, cadence]);
   const summary = useMemo(
     () =>
       buildMonitorSummary({

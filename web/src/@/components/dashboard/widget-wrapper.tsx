@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "~/@/components/ui/card
 import { Button } from "~/@/components/ui/button";
 import { X, Settings, Maximize2, Minimize2 } from "lucide-react";
 import { type WidgetProps } from "~/@/types/dashboard";
-import { useState, Suspense } from "react";
+import { useEffect, useState, Suspense } from "react";
 import { Skeleton } from "~/@/components/ui/skeleton";
 import {
   DropdownMenu,
@@ -32,13 +32,25 @@ export function WidgetWrapper({
 }: WidgetWrapperProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const isFull = isFullscreen && !isEditMode;
+
+  useEffect(() => {
+    if (!isFull) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) setIsFullscreen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isFull]);
 
   return (
     <Card
+      // dashboard-grid.css lets a tile with this mark out of the grid.
+      data-fullscreen={isFull || undefined}
       className={`h-full transition-shadow hover:shadow-lg ${
         isEditMode ? "cursor-move" : ""
       } ${isSelected ? "ring-2 ring-primary" : ""} ${
-        isFullscreen ? "fixed inset-4 z-50" : ""
+        isFull ? "fixed inset-4 z-[60] h-auto shadow-[0_0_0_100vmax_rgb(0_0_0/0.5)] hover:shadow-[0_0_0_100vmax_rgb(0_0_0/0.5)]" : ""
       }`}
     >
       <CardHeader className="pb-3">
@@ -64,33 +76,31 @@ export function WidgetWrapper({
                 )}
               </Button>
             )}
-            <DropdownMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6"
-                  aria-label={`Widget options for ${config.title}`}
-                >
-                  <Settings className="h-3 w-3" aria-hidden />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem 
-                  onClick={() => {
-                    setDropdownOpen(false);
-                    onEdit?.();
-                  }}
-                >
-                  Configure Widget
-                </DropdownMenuItem>
-                {config.dataSource.refreshInterval && (
-                  <DropdownMenuItem>
-                    Refresh ({config.dataSource.refreshInterval}s)
+            {onEdit && (
+              // Not modal, as in dashboard-switcher.tsx: it opens a dialog.
+              <DropdownMenu modal={false} open={dropdownOpen} onOpenChange={setDropdownOpen}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6"
+                    aria-label={`Widget options for ${config.title}`}
+                  >
+                    <Settings className="h-3 w-3" aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem 
+                    onClick={() => {
+                      setDropdownOpen(false);
+                      onEdit();
+                    }}
+                  >
+                    Configure Widget
                   </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             {isEditMode && onRemove && (
               <Button
                 variant="ghost"

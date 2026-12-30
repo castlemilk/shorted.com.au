@@ -61,7 +61,7 @@ export function CommunityPulseRail({ pulse }: CommunityPulseRailProps) {
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <MessageCircle className="h-3.5 w-3.5" />
-                    {item.replyCount} replies
+                    {item.replyCount} {item.replyCount === 1 ? "reply" : "replies"}
                   </span>
                 </div>
                 <CommunityFeedbackActions

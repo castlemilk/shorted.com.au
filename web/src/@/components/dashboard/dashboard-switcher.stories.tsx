@@ -1,0 +1,57 @@
+/**
+ * DashboardSwitcher stories. The menu and its dialogs render in portals, so the play function looks
+ * for them in document.body.
+ */
+import type { Meta, StoryObj } from "@storybook/nextjs-vite";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+
+import type { DashboardConfig } from "~/@/types/dashboard";
+import { DashboardSwitcher } from "./dashboard-switcher";
+
+const day = new Date("2026-12-01T00:00:00Z");
+const dashboard = (id: string, name: string, isDefault: boolean): DashboardConfig => ({
+  id,
+  name,
+  isDefault,
+  widgets: [],
+  createdAt: day,
+  updatedAt: day,
+});
+
+const meta = {
+  title: "Dashboard/DashboardSwitcher",
+  component: DashboardSwitcher,
+  args: {
+    dashboards: [dashboard("a", "My Dashboard", true), dashboard("b", "Lithium", false)],
+    currentDashboardId: "a",
+    onSelect: fn(),
+    onCreate: fn(),
+    onRename: fn(),
+    onDuplicate: fn(),
+    onDelete: fn(),
+    onSetDefault: fn(),
+    onExport: fn(),
+    onImport: fn(),
+  },
+} satisfies Meta<typeof DashboardSwitcher>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/**
+ * The page can still be pressed after a dialog that the menu opened. When the menu was modal too,
+ * the body stayed at "pointer-events: none" and the page answered nothing until a reload.
+ */
+export const MadeFromTheMenu: Story = {
+  play: async ({ canvasElement, args }) => {
+    const page = within(document.body);
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /My Dashboard/ }));
+    await userEvent.click(await page.findByRole("menuitem", { name: /create|new/i }));
+    const dialog = within(await page.findByRole("dialog"));
+    await userEvent.type(dialog.getByRole("textbox"), "Second");
+    await userEvent.click(dialog.getByRole("button", { name: /create/i }));
+    await waitFor(() => expect(args.onCreate).toHaveBeenCalledWith("Second"));
+    await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(getComputedStyle(document.body).pointerEvents).not.toBe("none"));
+  },
+};

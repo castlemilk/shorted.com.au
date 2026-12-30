@@ -189,6 +189,11 @@ export function useDashboards() {
     [saveNow, flush],
   );
 
+  /** The page's own dashboard is on the server only once it is saved: beside a second one it has to be. */
+  const keepStarter = useCallback(async () => {
+    if (starterIdRef.current) await settle(starterIdRef.current);
+  }, [settle]);
+
   // Auto-save when widgets change (with deduplication to prevent loops)
   useEffect(() => {
     if (!currentDashboardId || !session?.user?.id) return;
@@ -410,6 +415,7 @@ export function useDashboards() {
     };
 
     try {
+      await keepStarter();
       await dashboardService.saveDashboard(newDashboard);
       setDashboards((prev) => [...prev, newDashboard]);
       open(newDashboard);
@@ -421,7 +427,7 @@ export function useDashboards() {
         variant: "destructive",
       });
     }
-  }, [toast, open]);
+  }, [keepStarter, toast, open]);
 
   const handleRenameDashboard = useCallback(async (dashboardId: string, newName: string) => {
     try {
@@ -541,6 +547,7 @@ export function useDashboards() {
       );
       const parsed = await parsePortableDashboard(raw);
       const normalizedJson = serializeDashboardJson(parsed);
+      await keepStarter();
       const newId = await dashboardService.importDashboard(normalizedJson);
       const newDashboard: DashboardConfig = {
         id: newId,
@@ -565,7 +572,7 @@ export function useDashboards() {
         variant: "destructive",
       });
     }
-  }, [toast, open]);
+  }, [keepStarter, toast, open]);
 
   const handleVariablesChange = useCallback(
     (next: DashboardVariables) => {

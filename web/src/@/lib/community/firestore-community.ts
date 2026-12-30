@@ -634,7 +634,8 @@ export async function createCommunityReport({
     targetType,
     targetId,
     reason,
-    details,
+    // Firestore refuses a whole record for one undefined field.
+    ...(details === undefined ? {} : { details }),
     userId,
     createdAt: now,
     updatedAt: now,

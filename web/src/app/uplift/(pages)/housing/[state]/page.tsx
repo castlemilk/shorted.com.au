@@ -133,7 +133,7 @@ export default async function StatePage({ params }: Params) {
         crumbs={[{ label: "Housing", href: "/housing" }, { label: name }]}
         kicker="Housing"
         title={`${name} suburbs`}
-        lead="Suburbs shaded by their latest median house price where available, over an ABS Census base. Hover for demographics, click to open the full profile."
+        lead="Suburbs shaded by their latest median house price where available, over an ABS Census base. Point at a suburb for its demographics, or press it to open the full profile."
         actions={
           <>
             <ButtonLink href={`/price-drops?state=${slug}`} icon="trend-down">
