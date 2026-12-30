@@ -604,6 +604,8 @@ a.sh-rk-row:active::before {
   transition-duration: 0s;
 }
 .sh-rk-row:focus-visible {
+  /* Over the panel that opens under it. */
+  z-index: 1;
   outline-offset: -2px;
   border-radius: 16px;
 }
