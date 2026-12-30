@@ -47,7 +47,7 @@ import {
 import { WeekBars } from "@/components/politicians/explorer/week-bars";
 import { PartyMark } from "@/components/politicians/party-mark";
 import { PoliticsIcon, SectionIcon } from "@/components/politicians/politics-icon";
-import { partyLabel } from "@/lib/politics/party-palette";
+import { partyLabel, partyOptionLabel } from "@/lib/politics/party-palette";
 import { REGISTER_ITEMS } from "@/lib/politics/register-items";
 import { registerItemIcon } from "@/lib/politics/register-item-icons";
 import { SENATE_REGISTER_GAP_CORPUS } from "@/lib/politics/register-coverage";
@@ -823,7 +823,7 @@ export function RegisterActivityExplorer({
             <option value="">All parties</option>
             {partyOptions.map((ab) => (
               <option key={ab} value={ab}>
-                {partyLabel(ab)}
+                {partyOptionLabel(ab)}
               </option>
             ))}
           </select>

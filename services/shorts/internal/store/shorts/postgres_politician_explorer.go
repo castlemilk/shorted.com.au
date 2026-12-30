@@ -514,7 +514,7 @@ func (s *postgresStore) ListPoliticianSummaries(chamber, stateCode, partyAb stri
 		add("upper(t.state_code) = $%d", strings.ToUpper(strings.TrimSpace(stateCode)))
 	}
 	if partyAb != "" {
-		add("upper(COALESCE(t.party_ab, e.federal_party_ab, '')) = $%d", strings.ToUpper(strings.TrimSpace(partyAb)))
+		add("upper(COALESCE(t.party_ab, e.federal_party_ab, '')) = ANY($%d)", partyCodes(partyAb))
 	}
 	if itemNo >= 1 && itemNo <= 14 {
 		conds = append(conds, summaryItemCurrent(itemNo)+" > 0")

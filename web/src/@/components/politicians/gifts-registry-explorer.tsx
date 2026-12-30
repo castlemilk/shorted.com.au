@@ -41,7 +41,7 @@ import {
   POLITICS_SELECT_CLASS,
 } from "@/lib/politics/control-classes";
 import { buildCsvDocument, triggerCsvDownload } from "@/lib/politics/csv";
-import { partyLabel } from "@/lib/politics/party-palette";
+import { partyLabel, partyOptionLabel } from "@/lib/politics/party-palette";
 import { searchPoliticians } from "@/lib/politics/politician-search";
 import { SENATE_REGISTER_GAP_CORPUS } from "@/lib/politics/register-coverage";
 import { HOLDER_ICON } from "@/lib/politics/register-item-icons";
@@ -605,7 +605,7 @@ export function GiftsRegistryExplorer({
               <option value="">All parties</option>
               {partyOptions.map((ab) => (
                 <option key={ab} value={ab}>
-                  {partyLabel(ab)}
+                  {partyOptionLabel(ab)}
                 </option>
               ))}
             </select>

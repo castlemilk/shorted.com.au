@@ -131,11 +131,11 @@ func (s *postgresStore) GetRegisterAnalytics(topIndustries int32, currentOnly bo
 
 	// 2. The cells, restricted to the industries actually on the axis.
 	cellRows, err := s.db.Query(ctx, fmt.Sprintf(`
-		SELECT COALESCE(btrim(party_ab), ''), industry,
+		SELECT %s, industry,
 		       count(DISTINCT politician_id), count(DISTINCT stock_code)
 		%s %s
 		  AND industry = ANY($1)
-		GROUP BY 1, 2`, analyticsBase, currentFilter), names)
+		GROUP BY 1, 2`, partyKeySQL("party_ab"), analyticsBase, currentFilter), names)
 	if err != nil {
 		return nil, fmt.Errorf("matrix cells: %w", err)
 	}
@@ -157,10 +157,10 @@ func (s *postgresStore) GetRegisterAnalytics(topIndustries int32, currentOnly bo
 	// and it is genuinely absent for some members. Dropping them would quietly
 	// shrink the totals; guessing would attribute a party to a named person.
 	partyRows, err := s.db.Query(ctx, fmt.Sprintf(`
-		SELECT COALESCE(btrim(party_ab), ''), count(DISTINCT politician_id)
+		SELECT %s, count(DISTINCT politician_id)
 		%s %s
 		GROUP BY 1
-		ORDER BY count(DISTINCT politician_id) DESC`, analyticsBase, currentFilter))
+		ORDER BY count(DISTINCT politician_id) DESC`, partyKeySQL("party_ab"), analyticsBase, currentFilter))
 	if err != nil {
 		return nil, fmt.Errorf("party axis: %w", err)
 	}

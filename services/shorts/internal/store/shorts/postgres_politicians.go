@@ -258,7 +258,7 @@ func (s *postgresStore) ListPoliticians(chamber, stateCode, partyAb, query strin
 		add("t.state_code = $%d", strings.ToUpper(stateCode))
 	}
 	if partyAb != "" {
-		add("COALESCE(t.party_ab, e.federal_party_ab, '') = $%d", strings.ToUpper(partyAb))
+		add("upper(COALESCE(t.party_ab, e.federal_party_ab, '')) = ANY($%d)", partyCodes(partyAb))
 	}
 	if query != "" {
 		add("p.display_name ILIKE '%%' || $%d || '%%'", query)
@@ -683,11 +683,11 @@ func (s *postgresStore) ListStockPoliticians(stockCode string, currentOnly bool)
 // declares one company three times is one person.
 func (s *postgresStore) partyCounts(ctx context.Context, filter string, args ...any) ([]*PartyCountRow, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT COALESCE(NULLIF(party_ab, ''), 'OTH'), COALESCE(NULLIF(party, ''), 'Other'),
+		SELECT COALESCE(NULLIF(`+partyKeySQL("party_ab")+`, ''), 'OTH'), min(COALESCE(NULLIF(party, ''), 'Other')),
 		       count(DISTINCT politician_id)
 		FROM mv_register_public_holdings
 		`+filter+`
-		GROUP BY 1, 2
+		GROUP BY 1
 		ORDER BY 3 DESC, 1`, args...)
 	if err != nil {
 		return nil, err
@@ -879,7 +879,7 @@ func (s *postgresStore) ListRegisterChanges(since time.Time, kind, stockCode, sl
 		add("item_no = $%d", itemNo)
 	}
 	if partyAb = strings.ToUpper(strings.TrimSpace(partyAb)); partyAb != "" {
-		add("upper(party_ab) = $%d", partyAb)
+		add("upper(party_ab) = ANY($%d)", partyCodes(partyAb))
 	}
 	if chamber = strings.ToLower(strings.TrimSpace(chamber)); chamber != "" {
 		add("lower(chamber) = $%d", chamber)
