@@ -19,7 +19,7 @@ import {
   TITLE,
   parseIsoDate,
 } from "~/@/lib/politics/gifts-page";
-import { partyLabel } from "~/@/lib/politics/party-palette";
+import { partyFilterOptions } from "~/@/lib/politics/party-palette";
 import { withShareImage } from "~/@/lib/uplift/share-image";
 
 /** `/politicians/gifts` in the uplift. The current one is app/politicians/gifts/page.tsx. */
@@ -38,9 +38,7 @@ export default async function PoliticianGiftsPage() {
   ]);
   const read = initialData.ok || initialData.entries.length > 0;
   if (!read) await bailOnEmptyRender();
-  const partyOptions = [...new Set((roll?.politicians ?? []).map(({ partyAb }) => partyAb).filter(Boolean))].sort(
-    (a, b) => partyLabel(a).localeCompare(partyLabel(b)),
-  );
+  const partyOptions = partyFilterOptions(roll?.politicians ?? []);
 
   return (
     <main

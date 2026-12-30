@@ -4,6 +4,7 @@ import { NewsImage } from "~/@/components/news/news-image";
 import { NewsSourceBadge } from "~/@/components/ui/news-source-badge";
 import { SentimentBadge } from "~/@/components/ui/sentiment-badge";
 import { cn } from "~/@/lib/utils";
+import { displaySummary } from "~/@/lib/news-summary";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { formatRelativeTime } from "~/@/lib/relative-time";
 import { isLinkableStockCode } from "~/@/lib/stock-code";
@@ -46,6 +47,7 @@ export function NewsCard({ article, variant = "default", showStockChip = true, c
   const time = formatRelativeTime(new Date(article.publishedAt));
   const isHero = variant === "hero";
   const isCompact = variant === "compact";
+  const summary = displaySummary(article);
   const syndicationLabel =
     (article.syndicatedSources?.length ?? 0) > 0
       ? `Also covered by ${article.syndicatedSources!.join(", ")}`
@@ -149,14 +151,14 @@ export function NewsCard({ article, variant = "default", showStockChip = true, c
           </h3>
         </a>
 
-        {!isCompact && article.summary && (
+        {!isCompact && summary && (
           <p
             className={cn(
               "text-sm leading-relaxed text-muted-foreground",
               isHero ? "line-clamp-3" : "line-clamp-2",
             )}
           >
-            {article.summary}
+            {summary}
           </p>
         )}
 

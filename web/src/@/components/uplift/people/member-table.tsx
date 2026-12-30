@@ -8,7 +8,7 @@ import type {
   PoliticianRegisterTableProps,
   PoliticianTableSort,
 } from "~/@/components/politicians/politician-register-table";
-import { partyLabel } from "~/@/lib/politics/party-palette";
+import { partyOptionLabel } from "~/@/lib/politics/party-palette";
 import type { PoliticianHit } from "~/@/lib/politics/politician-search";
 import { SENATE_REGISTER_GAP_CORPUS } from "~/@/lib/politics/register-coverage";
 import {
@@ -104,7 +104,7 @@ export function MemberTable({
           <option value="">All parties</option>
           {partyOptions.map((party) => (
             <option key={party} value={party}>
-              {partyLabel(party)}
+              {partyOptionLabel(party)}
             </option>
           ))}
         </Pick>
