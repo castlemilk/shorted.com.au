@@ -15,6 +15,8 @@ import { safeExternalHref } from "~/@/lib/safe-external-href";
 interface TreemapTooltipProps {
   productCode: string;
   shortPosition: number;
+  /** What `shortPosition` is, when the map shows changes and not levels. */
+  measure?: string;
   industry: string;
   x: number;
   y: number;
@@ -29,6 +31,7 @@ interface TreemapTooltipProps {
 export function TreemapTooltip({
   productCode,
   shortPosition,
+  measure = "Short Position",
   industry,
   x,
   y,
@@ -223,7 +226,7 @@ export function TreemapTooltip({
             {/* Metrics */}
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div>
-                <p className="text-muted-foreground">Short Position</p>
+                <p className="text-muted-foreground">{measure}</p>
                 <p className="font-semibold">{shortPosition.toFixed(2)}%</p>
               </div>
               <div>

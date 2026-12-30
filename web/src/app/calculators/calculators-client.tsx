@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "~/@/components/ui/card";
@@ -21,6 +22,7 @@ import {
   type CalculatorTab,
 } from "./calculator-inputs";
 import { useCalculatorTicker } from "./use-calculator-ticker";
+import { squeezeSourceText, useSqueezeFigures } from "./use-squeeze-figures";
 
 export function CalculatorsClient({
   rbaRatePct,
@@ -52,6 +54,13 @@ export function CalculatorsClient({
   const [priceAud, setPriceAud] = useState(3.5);
   const [shortPct, setShortPct] = useState(11.5);
 
+  const { source, load } = useSqueezeFigures(initialCode, (figures) => {
+    setSharesShortM(figures.sharesM);
+    setAdvM(figures.volumeM);
+    setPriceAud(figures.price);
+    setShortPct(figures.shortPct);
+  });
+
   // Reverse-DCF calculator inputs
   const [dcfTicker, setDcfTicker] = useState(initialCode);
   const [dcfTickerDraft, setDcfTickerDraft] = useState(initialCode);
@@ -68,6 +77,8 @@ export function CalculatorsClient({
       if (target === "squeeze") {
         setTicker(code);
         setTickerDraft(code);
+        // Leaving the field with the same code in it must not undo typed figures.
+        if (code !== ticker) void load(code);
       } else {
         setDcfTicker(code);
         setDcfTickerDraft(code);
@@ -169,6 +180,18 @@ export function CalculatorsClient({
                 className="h-9 w-full rounded-md border bg-background px-2.5 font-mono"
               />
             </label>
+            <p className="col-span-full text-muted-foreground" role="status">
+              {squeezeSourceText(source, ticker)}{" "}
+              {(source.state === "example" || source.state === "failed") && (
+                <button
+                  type="button"
+                  onClick={() => void load(ticker)}
+                  className="font-medium text-foreground underline underline-offset-2"
+                >
+                  {source.state === "failed" ? "Try again" : `Use ${ticker}’s latest figures`}
+                </button>
+              )}
+            </p>
           </CardContent>
         </Card>
 
@@ -260,6 +283,17 @@ export function CalculatorsClient({
                 className="h-9 w-full rounded-md border bg-background px-2.5 font-mono"
               />
             </label>
+            <p className="col-span-full text-muted-foreground">
+              These figures are an example, not {dcfTicker}’s own: enter the ones you want to test. A
+              version filled from its reports is on{" "}
+              <Link
+                href={`/shorts/${dcfTicker}/financials`}
+                className="font-medium text-foreground underline underline-offset-2"
+              >
+                {dcfTicker}’s financials page
+              </Link>
+              .
+            </p>
           </CardContent>
         </Card>
 

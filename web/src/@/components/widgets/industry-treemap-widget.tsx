@@ -9,7 +9,7 @@ import {
 } from "~/gen/stocks/v1alpha1/stocks_pb";
 import { ViewMode } from "~/gen/shorts/v1alpha1/market_pb";
 import { fetchIndustryTreeMapClient } from "~/@/lib/client-api";
-import { industryTree, type TreemapNode } from "~/app/treemap/treemap-tree";
+import { CHANGE_MEASURE, industryTree, type TreemapNode } from "~/app/treemap/treemap-tree";
 import { Treemap, hierarchy, stratify, treemapSquarify } from "@visx/hierarchy";
 import { Group } from "@visx/group";
 import { ParentSize } from "@/components/charts/parent-size";
@@ -52,6 +52,7 @@ export function IndustryTreemapWidget({ config }: WidgetProps) {
     config.settings?.viewMode === "PERCENTAGE_CHANGE"
       ? ViewMode.PERCENTAGE_CHANGE
       : ViewMode.CURRENT_CHANGE;
+  const isChange = viewMode === ViewMode.PERCENTAGE_CHANGE;
   const showSectorGrouping = config.settings?.showSectorGrouping ?? true; // Default to true like the main treemap
 
   const { data: treeMapData, isFetching, refetch } = useQuery({
@@ -79,7 +80,7 @@ export function IndustryTreemapWidget({ config }: WidgetProps) {
         ...treeMapData.stocks.map((stock: TreemapShortPosition) => ({
           id: stock.productCode,
           parent: "root",
-          size: stock.shortPosition,
+          size: Math.max(0, stock.shortPosition),
           industry: stock.industry,
         })),
       ];
@@ -244,7 +245,7 @@ export function IndustryTreemapWidget({ config }: WidgetProps) {
                               router.push(`/shorts/${stock.productCode}`)
                             }
                             role="link"
-                            aria-label={`${stock.productCode} — ${stock.shortPosition.toFixed(1)}% short interest`}
+                            aria-label={`${stock.productCode} — ${stock.shortPosition.toFixed(1)}% ${isChange ? CHANGE_MEASURE.toLowerCase() : "short interest"}`}
                           >
                             <rect
                               width={nodeWidth}
@@ -366,6 +367,7 @@ export function IndustryTreemapWidget({ config }: WidgetProps) {
           <TreemapTooltip
             productCode={tooltipState.productCode}
             shortPosition={tooltipState.shortPosition}
+            measure={isChange ? CHANGE_MEASURE : undefined}
             industry={tooltipState.industry}
             x={tooltipState.x}
             y={tooltipState.y}

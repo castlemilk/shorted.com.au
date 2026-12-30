@@ -110,7 +110,7 @@ func loadTreeMapTestData(t *testing.T, pool *pgxpool.Pool) {
 		code     string
 		name     string
 		industry string
-		shorts   []float64 // Historical short positions (newest to oldest)
+		shorts   []float64 // Historical short positions as shares of issue (newest to oldest)
 	}{
 		// Banks
 		{"CBA", "COMMONWEALTH BANK OF AUSTRALIA", "Banks", []float64{0.025, 0.024, 0.023, 0.022}},
@@ -122,6 +122,8 @@ func loadTreeMapTestData(t *testing.T, pool *pgxpool.Pool) {
 		{"BHP", "BHP GROUP LIMITED", "Materials", []float64{0.018, 0.017, 0.016, 0.015}},
 		{"RIO", "RIO TINTO LIMITED", "Materials", []float64{0.015, 0.014, 0.013, 0.012}},
 		{"FMG", "FORTESCUE LIMITED", "Materials", []float64{0.045, 0.044, 0.043, 0.042}},
+		// From next to nothing to 2%: the largest rise by far, measured as a percentage.
+		{"TNY", "TINY START LIMITED", "Materials", []float64{0.020, 0.010, 0.001, 0.000001}},
 
 		// Technology
 		{"XRO", "XERO LIMITED", "Software & Services", []float64{0.055, 0.054, 0.053, 0.052}},
@@ -157,7 +159,8 @@ func loadTreeMapTestData(t *testing.T, pool *pgxpool.Pool) {
 			if baseIdx >= len(stock.shorts) {
 				baseIdx = len(stock.shorts) - 1
 			}
-			shortPosition := stock.shorts[baseIdx] * (1 + float64(i%10-5)/100)
+			// Stored in percent, as ASIC reports it.
+			shortPosition := stock.shorts[baseIdx] * 100 * (1 + float64(i%10-5)/100)
 
 			_, err := pool.Exec(ctx, `
 				INSERT INTO shorts (
@@ -327,7 +330,9 @@ func TestFetchTreeMapData_PercentageChangeMode(t *testing.T) {
 		assert.NotEmpty(t, stock.ProductCode, "Stock should have a product code")
 		assert.NotEmpty(t, stock.Industry, "Stock %s should have an industry", stock.ProductCode)
 		// ShortPosition here is actually percentage change, which can be any value
+		assert.NotEqual(t, "TNY", stock.ProductCode, "a change from next to nothing is not a figure to rank by")
 	}
+	assert.NotEmpty(t, result.Stocks)
 
 	t.Logf("Percentage change mode returned %d industries with %d stocks", len(result.Industries), len(result.Stocks))
 }
