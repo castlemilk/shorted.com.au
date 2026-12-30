@@ -163,16 +163,16 @@ function SocialLink({
 }
 
 const SiteFooter = ({ copyrightYear }: { copyrightYear: number }) => {
-  const version = process.env.NEXT_PUBLIC_APP_VERSION ?? "dev";
-  const gitCommit = process.env.NEXT_PUBLIC_GIT_COMMIT;
-  const gitBranch = process.env.NEXT_PUBLIC_GIT_BRANCH;
-  const buildDate = process.env.NEXT_PUBLIC_BUILD_DATE;
-  const environment = process.env.NEXT_PUBLIC_ENVIRONMENT;
+  // Baked in by next.config.mjs, as for /api/version: each read must stay a literal.
+  const version = process.env.SHORTED_BUILD_COMMIT ?? "dev";
+  const gitBranch = process.env.SHORTED_BUILD_BRANCH;
+  const buildDate = process.env.SHORTED_BUILD_DATE;
+  const environment = process.env.SHORTED_BUILD_ENVIRONMENT;
   const { data: session } = useSession();
 
   const buildTitleParts = [
     buildDate ? `Build: ${buildDate}` : null,
-    gitCommit ? `Commit: ${gitCommit}` : null,
+    `Commit: ${version}`,
     gitBranch ? `Branch: ${gitBranch}` : null,
     environment ? `Environment: ${environment}` : null,
   ].filter(Boolean);
@@ -300,11 +300,7 @@ const SiteFooter = ({ copyrightYear }: { copyrightYear: number }) => {
             <Badge
               variant="secondary"
               className="cursor-help font-normal"
-              title={
-                buildTitleParts.length > 0
-                  ? buildTitleParts.join("\n")
-                  : "Build info not available"
-              }
+              title={buildTitleParts.join("\n")}
             >
               <GitCommitHorizontal className="mr-1 h-3 w-3" aria-hidden="true" />
               {version}

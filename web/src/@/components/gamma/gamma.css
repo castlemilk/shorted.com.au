@@ -892,7 +892,9 @@
   .search-combobox-field {
     transition: none;
   }
-  .search-combobox-panel:popover-open,
+  .search-combobox-panel:popover-open {
+    animation: none;
+  }
   .search-combobox-spinner {
     animation: none;
   }

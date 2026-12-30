@@ -31,6 +31,7 @@ import { Switch } from "~/@/components/ui/switch";
 import { Checkbox } from "~/@/components/ui/checkbox";
 import { X } from "lucide-react";
 import { StockFinder } from "./stock-finder";
+import { widgetMenuId } from "./widget-wrapper";
 
 interface StockSearchFieldProps {
   label: string;
@@ -92,13 +93,10 @@ export function WidgetConfigDialog({
 }: WidgetConfigDialogProps) {
   const [config, setConfig] = useState<WidgetConfig | null>(widget);
 
-  // Update config when widget prop changes
+  // Update config when widget prop changes. The page forgets the widget as it closes the dialog:
+  // what is drawn then stays while it fades, in place of a moment of "No widget selected".
   React.useEffect(() => {
-    if (widget) {
-      setConfig(widget);
-    } else {
-      setConfig(null);
-    }
+    if (widget) setConfig(widget);
   }, [widget]);
 
   const handleSave = () => {
@@ -107,7 +105,7 @@ export function WidgetConfigDialog({
     }
   };
 
-  if (!config || !widget) {
+  if (!config) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent>
@@ -121,6 +119,14 @@ export function WidgetConfigDialog({
       </Dialog>
     );
   }
+
+  // The menu item that opened this is gone by then.
+  const backToTile = (event: Event) => {
+    const button = document.getElementById(widgetMenuId(config.id));
+    if (!button) return;
+    event.preventDefault();
+    button.focus();
+  };
 
   const definition = widgetRegistry.getDefinition(config.type);
   const schema = definition?.configSchema as
@@ -390,7 +396,7 @@ export function WidgetConfigDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={backToTile}>
         <DialogHeader>
           <DialogTitle>Configure {config.title}</DialogTitle>
         </DialogHeader>

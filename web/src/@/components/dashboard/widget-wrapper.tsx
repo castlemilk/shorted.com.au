@@ -20,6 +20,9 @@ interface WidgetWrapperProps extends WidgetProps {
   onEdit?: () => void;
 }
 
+/** The button that a tile's settings dialog gives the keyboard back to. */
+export const widgetMenuId = (widgetId: string) => `widget-menu-${widgetId}`;
+
 export function WidgetWrapper({
   config,
   children,
@@ -84,6 +87,7 @@ export function WidgetWrapper({
                     variant="ghost"
                     size="icon"
                     className="h-6 w-6"
+                    id={widgetMenuId(config.id)}
                     aria-label={`Widget options for ${config.title}`}
                   >
                     <Settings className="h-3 w-3" aria-hidden />

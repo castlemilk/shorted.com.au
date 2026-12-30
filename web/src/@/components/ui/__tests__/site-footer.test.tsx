@@ -123,3 +123,20 @@ describe("SiteFooter socials", () => {
     );
   });
 });
+
+it("names the commit that the site was built from", () => {
+  const before = process.env.SHORTED_BUILD_COMMIT;
+  process.env.SHORTED_BUILD_COMMIT = "a7db148";
+  mockUseSession.mockReturnValue({ data: null, status: "unauthenticated" });
+  try {
+    render(<SiteFooter copyrightYear={2026} />);
+    expect(screen.getByText("a7db148")).toHaveAttribute(
+      "title",
+      expect.stringContaining("Commit: a7db148"),
+    );
+  } finally {
+    if (before === undefined) delete process.env.SHORTED_BUILD_COMMIT;
+    else process.env.SHORTED_BUILD_COMMIT = before;
+    mockUseSession.mockReset();
+  }
+});
