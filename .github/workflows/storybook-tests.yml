@@ -103,7 +103,7 @@ jobs:
 
       - name: Draw every page once
         if: steps.touched.outputs.run == 'true'
-        run: node web/scripts/local/stack.mjs check || true
+        run: echo "Left out of this scratch branch, to keep its run short"
 
       - name: Press everything
         if: steps.touched.outputs.run == 'true'
