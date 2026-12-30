@@ -36,6 +36,8 @@ const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLa
 const GLIDE = { duration: 460, easing: "cubic-bezier(.22,.8,.24,1)" };
 /** How far a finger goes before it is a slide along the line, and not a scroll or a tap. */
 const SLIDE_PX = 6;
+/** Where a row without a comparable change goes in that order. */
+const LAST = -1e9;
 
 export type HomeOrder = "short" | "change";
 
@@ -68,7 +70,7 @@ export function RankingRows({
     () =>
       order === "short"
         ? rows
-        : [...rows].sort((a, b) => (b.change ?? -Infinity) - (a.change ?? -Infinity)),
+        : [...rows].sort((a, b) => (b.change ?? LAST) - (a.change ?? LAST)),
     [rows, order],
   );
 
@@ -188,7 +190,8 @@ const Row = memo(function Row({
           // A new tab still gets the stock's page.
           if (!isPlainLeftClick(event)) return;
           event.preventDefault();
-          const slid = press.current?.slid;
+          // A slide often ends with no click of its own, so a key's click (0) must not pay for it.
+          const slid = event.detail > 0 && press.current?.slid;
           press.current = null;
           if (!slid) onToggle(code);
         }}

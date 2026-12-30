@@ -140,6 +140,13 @@ test("the list and the map take a new period together; one that fails leaves the
   expect(await screen.findByRole("alert")).toHaveTextContent("That did not load");
   expect(screen.getByRole("radio", { name: "1Y" })).toBeChecked();
   expect(names()).toHaveLength(10);
+
+  // Another try is for the period that failed, not for ten more of the old one.
+  mockLoad.mockClear();
+  mockLoad.mockResolvedValue(all.slice(0, 10));
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.getByRole("radio", { name: "5Y" })).toBeChecked());
+  expect(mockLoad.mock.calls[0]).toEqual(["5y", 10, 0, false, ["2026-12-08"]]);
 });
 
 test("a mouse shows its day on every row; a finger's slide asks one row and does not open it", () => {
@@ -165,7 +172,7 @@ test("a mouse shows its day on every row; a finger's slide asks one row and does
   move("pointermove", 51, "touch");
   expect(document.querySelectorAll(".sh-rl--at")).toHaveLength(1);
   move("pointerup", 51, "touch");
-  fireEvent.click(row("Alpha"));
+  fireEvent.click(row("Alpha"), { detail: 1 });
   expect(row("Alpha")).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(row("Alpha"));
   expect(row("Alpha")).toHaveAttribute("aria-expanded", "true");
