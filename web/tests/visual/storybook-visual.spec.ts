@@ -59,6 +59,13 @@ for (const entry of entries) {
         { timeout: 10_000 },
       )
       .catch(() => undefined);
+    // One that has come may still be a black square until it is decoded.
+    await page.evaluate(() =>
+      Promise.race([
+        Promise.all(Array.from(document.images, (image) => image.complete && image.decode().catch(() => undefined))),
+        new Promise((resolve) => setTimeout(resolve, 5_000)),
+      ]).then(() => undefined),
+    );
     await page.waitForTimeout(300);
 
     await expect(page).toHaveScreenshot(`${entry.id}.png`, {

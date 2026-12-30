@@ -154,9 +154,9 @@ export const OpenRow: Story = {
 };
 
 const toTheMap: Story["play"] = async ({ canvasElement }) => {
-  const map = canvasElement.querySelector(".sh-rm");
-  map?.scrollIntoView({ block: "start" });
-  await waitFor(() => expect(canvasElement.querySelector(".sh-rm-tile")).not.toBeNull());
+  // Its code comes after the page's own.
+  await waitFor(() => expect(canvasElement.querySelector(".sh-rm-tile")).not.toBeNull(), { timeout: 8000 });
+  canvasElement.querySelector(".sh-rm")!.scrollIntoView({ block: "start" });
   await settled(canvasElement.ownerDocument);
 };
 export const MapLight: Story = { render: () => <Ranking />, beforeEach: still, play: toTheMap };
