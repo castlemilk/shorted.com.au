@@ -99,6 +99,7 @@ export function useHistoricalData(
         : getHistoricalData(code, period),
     enabled: (options.enabled ?? true) && !!code && !!period,
     staleTime: DAILY_STALE, // daily end-of-day prices
+    refetchOnWindowFocus: !range, // see useShortTimeSeries
     // getHistoricalData has tried four times itself.
     retry: range ? retryWindowedRead : false,
   });
@@ -148,6 +149,9 @@ export function useShortTimeSeries(
         : fetchStockDataClient(code, period),
     enabled: (options.enabled ?? true) && !!code && !!period,
     staleTime: DAILY_STALE, // daily (ASIC T+4)
+    // A page left open over the day's load asks again when its reader comes back. Otherwise
+    // the period on show keeps the day it was opened, and only the others get the new one.
+    refetchOnWindowFocus: !range,
     ...(range ? { retry: retryWindowedRead } : {}),
   });
 }

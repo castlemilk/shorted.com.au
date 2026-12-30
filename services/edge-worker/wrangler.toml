@@ -14,7 +14,6 @@ CACHE_TTL_TOP_SHORTS = "1800"
 CACHE_TTL_STOCK_DATA = "900"
 CACHE_TTL_NEWS = "900"
 CACHE_TTL_PUBLIC_DAILY = "3600"
-CACHE_TTL_PUBLIC_STALE = "86400"
 EDGE_ANALYTICS_SAMPLE_RATE = "0.01"
 # ALLOWED-arm sample rate for the edge_rate_limit event stream. Blank inherits
 # EDGE_ANALYTICS_SAMPLE_RATE. LIMITED decisions (429s) are ALWAYS emitted at

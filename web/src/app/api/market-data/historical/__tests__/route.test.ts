@@ -156,7 +156,7 @@ describe("/api/market-data/historical", () => {
 
       expect(response.status).toBe(200);
       expect(response.headers.get("Cache-Control")).toBe(
-        "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400",
+        "public, max-age=300, s-maxage=86400",
       );
       expect(response.headers.get("X-Shorted-Market-Cache")).toBe("HITABLE");
     });
@@ -424,9 +424,8 @@ describe("/api/market-data/historical", () => {
       const data = await response.json();
 
       expect(response.status).toBe(200);
-      expect(response.headers.get("Cache-Control")).toContain("public");
-      expect(response.headers.get("Cache-Control")).toContain("max-age=300");
-      expect(response.headers.get("Cache-Control")).toContain("s-maxage=86400");
+      // A browser obeys stale-while-revalidate too: it would draw yesterday's prices again.
+      expect(response.headers.get("Cache-Control")).toBe("public, max-age=300, s-maxage=86400");
       expect(data.prices[0].stockCode).toBe("CBA");
       expect(global.fetch).toHaveBeenCalledWith(
         expect.stringContaining("/marketdata.v1.MarketDataService/GetHistoricalPrices"),
