@@ -300,11 +300,12 @@ export default function RootLayout({
                 {/* Snapshot the year with the HTML so hydration does not depend on the visitor's clock. */}
                 <ConditionalFooter copyrightYear={new Date().getFullYear()} />
                 <ThemeSwitcher />
-                <Toaster />
                 <WebVitalsReporter />
                 <ChatSidebar />
               </Fragment>
             </div>
+            {/* Outside the page's own layer, so that a message shows over an open dialog. */}
+            <Toaster />
           </ThemeProvider>
         </NextAuthProvider>
         {process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID && (

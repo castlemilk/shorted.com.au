@@ -271,6 +271,19 @@ const PARTS = {
     }
   },
 
+  /** The last four fixes: a message over a dialog, a chart half there, and a plan that could not be read. */
+  async last(browser) {
+    const all = []; const step = async (what, run) => { const line = { what }; all.push(line); try { await run(line); } catch (error) { line.problem = short(error); } keep("last", all); };
+    await change({ conditions: [], reset: true }); const { context, page } = await open(browser, "phone", { as: "member" });
+    await step("a holding that does not save", async (l) => { await page.goto("/portfolio"); await quiet(page); await seen(page.getByRole("button", { name: /add (your first |a )?stock/i })).click(); const d = page.getByRole("dialog"); await d.getByPlaceholder(/search/i).fill("CSL"); await wait(1_200); await seen(d.getByRole("option").or(d.getByRole("button", { name: /CSL/ }))).click(); const n = d.locator("input[type=number], input[inputmode]"); await n.nth(0).fill("7"); await n.nth(1).fill("20"); await change({ conditions: [{ where: "page", match: "/portfolio", status: 503 }] }); await seen(d.getByRole("button", { name: /^add|save/i })).click(); await wait(1_500); l.onTop = await page.evaluate(() => { const n = [...document.querySelectorAll("[role=status] p")].find((p) => /Failed to add/.test(p.textContent)); const b = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(b.x + 5, b.y + 5)) || getComputedStyle(n.closest("[role=status]")).zIndex; }); await shot(page, "last", "holding-failing"); });
+    await change({ conditions: [{ where: "api", match: "", status: 503 }] });
+    for (const address of ["/shorts/BHP", "/shorts/BHP/short-interest", "/chart/BHP", "/chat", "/portfolio", "/pricing", "/industry-intelligence"]) await step(address, async (l) => { await page.goto(address); await wait(25_000); l.words = (await page.locator("main").first().innerText()).match(/[^\n]*(did not load|could not check|Unable to load|No chart data|No short|Upgrade|No reading)[^\n]*/g)?.slice(0, 8); await shot(page, "last", address, { fullPage: true }); });
+    await change({ conditions: [{ where: "page", match: "/api/market-data", status: 503 }] });
+    await step("prices down /shorts/BHP", async (l) => { await page.goto("/shorts/BHP"); await wait(20_000); l.words = (await page.locator("main").first().innerText()).match(/[^\n]*(did not load|No chart data)[^\n]*/g); await shot(page, "last", "prices-down", { fullPage: true }); });
+    await change({ conditions: [] }); await step("and up again /chat", async (l) => { await change({ conditions: [{ where: "api", match: "", status: 503 }] }); await page.goto("/chat"); await wait(20_000); l.first = (await page.locator("main").innerText()).slice(0, 200); await change({ conditions: [] }); await seen(page.getByRole("button", { name: /try again/i })).click(); await wait(4_000); l.then = (await page.locator("main").innerText()).slice(0, 200); });
+    await context.close();
+  },
+
   /** What the last round found, tried again with its fixes in. */
   async again(browser) {
     const all = []; const step = async (what, run) => { const line = { what }; all.push(line); try { await run(line); } catch (error) { line.problem = short(error); } keep("again", all); };
@@ -349,6 +362,6 @@ const run = async (name) => {
   console.log(`${name}: ${Math.round((Date.now() - t) / 1000)} s`);
 };
 await Promise.all(["keys", "narrow", "answers", "back"].map(run));
-for (const name of ["twice", "slow", "failing", "again"]) await run(name);
+for (const name of ["twice", "slow", "failing", "again", "last"]) await run(name);
 await change({ conditions: [] }).catch(() => undefined);
 await browser.close();

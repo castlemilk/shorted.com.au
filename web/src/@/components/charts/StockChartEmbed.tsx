@@ -259,7 +259,7 @@ export function StockChartEmbed({
     return () => window.removeEventListener("keydown", onKey);
   }, [landscape, controlled, onLandscapeChange]);
   const view = selectableView ? chosenView : defaultView;
-  const { short, price, volume, anyLoading, isError } = useStockChartData(
+  const { short, price, volume, anyLoading, isError, failed } = useStockChartData(
     stockCode,
     period,
     pinned,
@@ -402,8 +402,12 @@ export function StockChartEmbed({
   const partialNote =
     view === "combined" && !anyLoading && series.length === 1
       ? price.length
-        ? "No short position data for this period. Showing price only."
-        : "No price data for this period. Showing short interest only."
+        ? failed?.short
+          ? "The short positions did not load. Showing price only."
+          : "No short position data for this period. Showing price only."
+        : failed?.price
+          ? "The price did not load. Showing short interest only."
+          : "No price data for this period. Showing short interest only."
       : null;
 
   const missingNoun =
@@ -655,7 +659,9 @@ export function StockChartEmbed({
           />
         ) : (
           <div className="flex h-full items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
-            No {missingNoun} data for {stockCode}.
+            {failed && ((view !== "price" && failed.short) || (view !== "short" && failed.price))
+              ? "Unable to load chart data."
+              : `No ${missingNoun} data for ${stockCode}.`}
           </div>
         )}
         {chartOverlay}

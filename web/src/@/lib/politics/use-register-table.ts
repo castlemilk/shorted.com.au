@@ -105,7 +105,7 @@ export function useRegisterTable({
           setStatus("error");
         });
     },
-    [loadPage],
+    [loadPage, setPage, setRows],
   );
 
   // Any filter change resets to the first page: keeping the offset would land a
