@@ -17,7 +17,7 @@ test.describe("Homepage Dashboard View", () => {
     await expect(loginBanner).toBeVisible();
     
     // Check that Sign in button is in the header
-    const headerSignIn = page.locator('header').locator('button:has-text("Sign in")');
+    const headerSignIn = page.locator('header').getByRole('link', { name: 'Sign in' });
     await expect(headerSignIn).toBeVisible();
   });
 

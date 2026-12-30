@@ -1,11 +1,13 @@
 "use client";
 
-import { signInAction } from "~/app/actions/auth";
-import { cn } from "~/@/lib/utils";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { signInHref } from "~/@/lib/auth-redirect";
+import { cn, isPlainLeftClick } from "~/@/lib/utils";
 import { type VariantProps, cva } from "class-variance-authority";
 
 // NOTE: a standalone fork of `buttonVariants` (button.tsx), kept so this
-// server-action form stays independent of the Button component. It therefore
+// link stays independent of the Button component. It therefore
 // has to mirror the Button's elevation contract by hand: the amber
 // ring-plus-bloom on focus-visible, and hover-only glow on the primary fill.
 const signInButtonVariants = cva(
@@ -42,30 +44,45 @@ interface SignInProps extends VariantProps<typeof signInButtonVariants> {
   className?: string;
 }
 
+/**
+ * The way to the sign-in page, which brings the visitor back to where they were.
+ *
+ * It is a link, and must stay one. As a server action it left the visitor on /api/auth/signin,
+ * the address Auth.js redirects from, with the sign-in page drawn there. A server action is sent
+ * to the page's own address, and that one answers no action: a second press, or any other action
+ * on the page, threw and took the whole page down.
+ */
 export function SignIn({
   variant = "default",
   size = "sm",
   className,
 }: SignInProps = {}) {
+  const router = useRouter();
   return (
-    <form action={signInAction}>
-      <button
-        type="submit"
-        className={cn(
-          signInButtonVariants({ variant, size }),
-          // Names the properties because this overrides the variant's
-          // `transition-colors`: the press/lift needs transform, the variant
-          // still needs its hover fill, and box-shadow carries the glow.
-          // No resting shadow — this is the most-seen control in the product
-          // and a glow left switched on at rest is decoration (DESIGN.md §4).
-          // It is already the brightest thing in the header; amber answers
-          // the pointer via the variant's `hover:shadow-amber-sm`.
-          "font-bold transition-[transform,background-color,color,box-shadow] duration-200 ease-out hover:scale-105 active:scale-95 px-5",
-          className,
-        )}
-      >
-        Sign in
-      </button>
-    </form>
+    <Link
+      // Without where to come back to: every public page draws this link, for crawlers too.
+      href="/signin"
+      prefetch={false}
+      rel="nofollow"
+      onClick={(event) => {
+        if (!isPlainLeftClick(event)) return;
+        event.preventDefault();
+        router.push(signInHref(window.location));
+      }}
+      className={cn(
+        signInButtonVariants({ variant, size }),
+        // Names the properties because this overrides the variant's
+        // `transition-colors`: the press/lift needs transform, the variant
+        // still needs its hover fill, and box-shadow carries the glow.
+        // No resting shadow — this is the most-seen control in the product
+        // and a glow left switched on at rest is decoration (DESIGN.md §4).
+        // It is already the brightest thing in the header; amber answers
+        // the pointer via the variant's `hover:shadow-amber-sm`.
+        "font-bold transition-[transform,background-color,color,box-shadow] duration-200 ease-out hover:scale-105 active:scale-95 px-5",
+        className,
+      )}
+    >
+      Sign in
+    </Link>
   );
 }

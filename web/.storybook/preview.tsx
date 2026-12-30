@@ -22,7 +22,6 @@ sb.mock(import("~/app/actions/client/getTooltipData"));
 // Full mocks: both import the auth server (next-auth, next/server). The uplift header's
 // account menu and sign-in button reach them.
 sb.mock(import("~/app/actions/subscription"));
-sb.mock(import("~/app/actions/auth"));
 sb.mock(import("~/app/actions/favourites"));
 sb.mock(import("~/app/actions/getStock"), { spy: true });
 // Spy mode is safe: getStockData has the same import profile as getStock

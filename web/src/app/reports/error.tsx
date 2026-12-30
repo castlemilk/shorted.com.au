@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -11,7 +10,7 @@ import {
 } from "@/components/ui/card";
 import { TriangleAlert, RefreshCw, House, FileText } from "lucide-react";
 import Link from "next/link";
-import { reportFlaggrError } from "~/@/lib/analytics-events";
+import { usePageError } from "~/@/hooks/use-page-error";
 
 interface ReportsErrorProps {
   error: Error & { digest?: string };
@@ -19,13 +18,11 @@ interface ReportsErrorProps {
 }
 
 export default function ReportsError({ error, reset }: ReportsErrorProps) {
-  useEffect(() => {
-    console.error("Reports page error:", error);
-    reportFlaggrError(error, {
-      boundary: "reports-page-error",
-      digest: error?.digest,
-    });
-  }, [error]);
+  const tryAgain = usePageError(
+    error,
+    { boundary: "reports-page-error", label: "Reports page error:" },
+    reset,
+  );
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-2xl">
@@ -50,7 +47,7 @@ export default function ReportsError({ error, reset }: ReportsErrorProps) {
             This could be a temporary issue. Please try again.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 pt-4">
-            <Button onClick={reset} className="flex items-center gap-2">
+            <Button onClick={tryAgain} className="flex items-center gap-2">
               <RefreshCw className="h-4 w-4" />
               Try Again
             </Button>
