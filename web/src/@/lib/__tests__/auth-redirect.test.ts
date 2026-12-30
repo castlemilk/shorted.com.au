@@ -1,6 +1,12 @@
-import { authPageHref, safeAuthCallbackUrl } from "../auth-redirect";
+import { authPageHref, passwordResetHref, safeAuthCallbackUrl } from "../auth-redirect";
 
 describe("authentication callbacks", () => {
+  it("asks for a password reset without losing where the visitor was going", () => {
+    expect(passwordResetHref("/")).toBe("/signin?reset=1");
+    expect(passwordResetHref("/portfolio")).toBe("/signin?callbackUrl=%2Fportfolio&reset=1");
+    expect(passwordResetHref("https://evil.example")).toBe("/signin?reset=1");
+  });
+
   it("preserves local destinations and OAuth callback parameters", () => {
     const callback =
       "/oauth/authorize?client_id=abc&redirect_uri=http%3A%2F%2F127.0.0.1%3A51763%2Fcb";

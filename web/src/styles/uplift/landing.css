@@ -1587,6 +1587,19 @@ a.sh-rm-name:hover {
     display: inline;
   }
 }
+/* The narrowest screens, and a phone with large letters: one figure to a line, and the button
+   that opens a stock on a line of its own. */
+@media (max-width: 20em) {
+  .sh-rk-more dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sh-rk-more-go {
+    flex-wrap: wrap;
+  }
+  .sh-rk-more-go .sh-open {
+    flex-basis: 100%;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .sh-climb-draw,

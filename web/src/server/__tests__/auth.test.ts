@@ -28,6 +28,7 @@ jest.mock("next-auth/providers/credentials", () => ({
   default: (options: unknown) => options,
 }));
 
+import { ACCOUNT_CHECK_MS, forgetAccountChecks } from "~/server/account-sessions";
 import { authOptions } from "~/server/auth";
 
 type CredentialsProvider = {
@@ -42,8 +43,14 @@ function jwt(token: JWT, user?: Record<string, unknown>): Promise<JWT> {
   return authOptions.callbacks.jwt({
     token,
     user: user as unknown as User | undefined,
-  });
+  }) as Promise<JWT>;
 }
+
+beforeEach(() => {
+  forgetAccountChecks();
+  // The id of these tests' sessions, whose password never changed.
+  mockGetUser.mockReset().mockResolvedValue({});
+});
 
 describe("authorize: Firebase ID token", () => {
   beforeEach(() => {
@@ -277,7 +284,7 @@ describe("jwt update trigger: the verdict is re-read from Firebase", () => {
   });
 
   function update(token: JWT): Promise<JWT> {
-    return authOptions.callbacks.jwt({ token, trigger: "update" });
+    return authOptions.callbacks.jwt({ token, trigger: "update" }) as Promise<JWT>;
   }
 
   it("upgrades an unverified token once Firebase says the address is verified", async () => {
@@ -340,6 +347,7 @@ describe("jwt update trigger: the verdict is re-read from Firebase", () => {
     await authOptions.callbacks.jwt({
       token: {
         id: "uid-1",
+      accountCheckedAt: Date.now(),
         email: "ben@shorted.com.au",
         emailVerified: false,
       } as JWT,
@@ -358,11 +366,118 @@ describe("jwt update trigger: the verdict is re-read from Firebase", () => {
 
     const refreshed = await update({
       id: "uid-1",
+      accountCheckedAt: Date.now(),
       email: "ben@shorted.com.au",
       emailVerified: true,
     } as JWT);
 
     expect(mockGetUser).not.toHaveBeenCalled();
     expect(refreshed.emailVerified).toBe(true);
+  });
+});
+
+describe("a password reset ends the sessions opened before it", () => {
+  const SIGNED_IN = Date.parse("2026-12-01T00:00:00Z");
+  const RESET = Date.parse("2026-12-10T00:00:00Z");
+  const NOW = Date.parse("2026-12-10T01:00:00Z");
+  const passwordChangedAt = (at: number) =>
+    mockGetUser.mockResolvedValue({ tokensValidAfterTime: new Date(at).toUTCString() });
+  const session = (signedInAt?: number, more: Partial<JWT> = {}) =>
+    ({ id: "uid-1", sub: "uid-1", email: "ben@shorted.com.au", signedInAt, ...more }) as JWT;
+
+  beforeEach(() => {
+    jest.spyOn(Date, "now").mockReturnValue(NOW);
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    mockVerifyIdToken.mockReset();
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it("signs out a session from before the reset, on the next look", async () => {
+    passwordChangedAt(RESET);
+    expect(await jwt(session(SIGNED_IN))).toBeNull();
+  });
+
+  it("keeps a session opened with the new password, and one never reset", async () => {
+    passwordChangedAt(RESET);
+    expect(await jwt(session(RESET + 1000))).toMatchObject({ accountCheckedAt: NOW });
+    forgetAccountChecks();
+    passwordChangedAt(SIGNED_IN - 1000);
+    expect(await jwt(session(SIGNED_IN))).not.toBeNull();
+  });
+
+  it("dates a session from before this check by when its cookie was written", async () => {
+    passwordChangedAt(RESET);
+    expect(await jwt(session(undefined, { iat: SIGNED_IN / 1000 }))).toBeNull();
+    expect(await jwt(session(undefined, { iat: RESET / 1000 + 60 }))).toMatchObject({
+      signedInAt: RESET + 60_000,
+    });
+  });
+
+  it("asks Firebase at most once every few minutes", async () => {
+    passwordChangedAt(SIGNED_IN - 1000);
+    const token = await jwt(session(SIGNED_IN));
+    await jwt(token);
+    // A page that could not write the cookie comes back with the old token.
+    await jwt(session(SIGNED_IN));
+    expect(mockGetUser).toHaveBeenCalledTimes(1);
+
+    passwordChangedAt(RESET);
+    jest.mocked(Date.now).mockReturnValue(NOW + ACCOUNT_CHECK_MS);
+    expect(await jwt(token)).toBeNull();
+  });
+
+  it("signs nobody out when Firebase cannot say, or is slow", async () => {
+    mockGetUser.mockRejectedValue(Object.assign(new Error("down"), { code: "app/network-error" }));
+    expect(await jwt(session(SIGNED_IN))).not.toBeNull();
+
+    forgetAccountChecks();
+    jest.useFakeTimers();
+    mockGetUser.mockReturnValue(new Promise(() => undefined));
+    const slow = jwt(session(SIGNED_IN));
+    await jest.advanceTimersByTimeAsync(2_000);
+    expect(await slow).not.toBeNull();
+    jest.useRealTimers();
+  });
+
+  it("counts the minutes from when Firebase was asked, not from when an answer was read", async () => {
+    passwordChangedAt(SIGNED_IN - 1000);
+    await jwt(session(SIGNED_IN));
+    jest.mocked(Date.now).mockReturnValue(NOW + ACCOUNT_CHECK_MS - 1000);
+    const token = await jwt(session(SIGNED_IN));
+    expect(token.accountCheckedAt).toBe(NOW);
+  });
+
+  it("remembers a reset when Firebase then fails", async () => {
+    passwordChangedAt(RESET);
+    expect(await jwt(session(SIGNED_IN))).toBeNull();
+    mockGetUser.mockRejectedValue(new Error("down"));
+    jest.mocked(Date.now).mockReturnValue(NOW + ACCOUNT_CHECK_MS);
+    expect(await jwt(session(SIGNED_IN))).toBeNull();
+  });
+
+  it("uses an answer that came too late for the session that asked", async () => {
+    jest.useFakeTimers();
+    let answer!: (account: object) => void;
+    mockGetUser.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const [one, two] = [jwt(session(SIGNED_IN)), jwt(session(SIGNED_IN))];
+    await jest.advanceTimersByTimeAsync(2_000);
+    expect(await one).not.toBeNull();
+    expect(await two).not.toBeNull();
+    expect(mockGetUser).toHaveBeenCalledTimes(1);
+    answer({ tokensValidAfterTime: new Date(RESET).toUTCString() });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(await jwt(session(SIGNED_IN))).toBeNull();
+    jest.useRealTimers();
+  });
+
+  it("refuses a Firebase token from before the reset, whatever was answered a minute ago", async () => {
+    passwordChangedAt(SIGNED_IN - 1000);
+    mockVerifyIdToken.mockResolvedValue({ uid: "uid-1", auth_time: SIGNED_IN / 1000 });
+    expect(await provider.authorize({ idToken: "t" })).toMatchObject({ signedInAt: SIGNED_IN });
+
+    passwordChangedAt(RESET);
+    expect(await provider.authorize({ idToken: "t" })).toBeNull();
+    mockVerifyIdToken.mockResolvedValue({ uid: "uid-1", auth_time: RESET / 1000 + 5 });
+    expect(await provider.authorize({ idToken: "t" })).not.toBeNull();
   });
 });
