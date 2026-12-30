@@ -109,8 +109,7 @@ jobs:
         if: steps.touched.outputs.run == 'true'
         working-directory: web
         run: |
-          timeout 20m node scripts/local/press.mjs --part walks || true
-          timeout 75m node scripts/local/hard.mjs || true
+          timeout 75m node scripts/local/hard.mjs --part again || true
 
       - name: Stop it
         if: always() && steps.touched.outputs.run == 'true'

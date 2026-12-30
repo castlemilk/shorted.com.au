@@ -69,7 +69,7 @@ export function CommunityTab({
   pulse,
   promptSeeds,
 }: CommunityTabProps) {
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const shouldFetchThreads = threads === undefined;
   const shouldFetchPulse = pulse === undefined;
   const [threadItems, setThreadItems] = useState<PublicCommunityThread[]>(
@@ -149,16 +149,19 @@ export function CommunityTab({
             stockCode={stockCode}
             promptSeeds={promptSeeds}
             onCreated={(thread) =>
-              setThreadItems((current) => [thread, ...current])
+              setThreadItems((current) => [normalizeThread(thread), ...current])
             }
           />
           <CommunityPulseForm
             stockCode={stockCode}
             onCreated={(pulseItem) =>
-              setPulseItems((current) => [pulseItem, ...current])
+              setPulseItems((current) => [normalizePulseItem(pulseItem), ...current])
             }
           />
         </div>
+      ) : status === "loading" ? (
+        // Not known yet: a member is not asked to sign in.
+        <div className="h-10" aria-hidden />
       ) : (
         <Link
           href={`/signin?callbackUrl=${encodeURIComponent(
@@ -180,15 +183,21 @@ export function CommunityTab({
       ) : null}
 
       {loadError ? (
-        <div className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+        <div
+          role="alert"
+          className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+        >
           Unable to load community activity right now.
         </div>
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,0.9fr)]">
-        <CommunityThreadList stockCode={stockCode} threads={threadItems} />
-        <CommunityPulseRail pulse={pulseItems} />
-      </div>
+      {/* An empty list says that nobody has posted, so it waits until the posts have been read. */}
+      {(!isLoading && !loadError) || threadItems.length > 0 || pulseItems.length > 0 ? (
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,0.9fr)]">
+          <CommunityThreadList stockCode={stockCode} threads={threadItems} />
+          <CommunityPulseRail pulse={pulseItems} />
+        </div>
+      ) : null}
     </div>
   );
 }

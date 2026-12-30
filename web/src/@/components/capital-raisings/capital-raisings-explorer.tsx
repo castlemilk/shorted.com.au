@@ -9,6 +9,7 @@ import { RadarRowGate, visibleRadarRowLimit } from "~/@/components/funnel/radar-
 import { useFeatureGate } from "~/@/hooks/use-feature-gate";
 import type { GateStage } from "~/@/lib/funnel/usage-meter";
 import type { CapitalRaisingRow, CapitalRaisingType } from "~/server/radars";
+import { useKept } from "~/@/components/uplift/page/use-kept";
 
 const TYPE_LABELS: Record<CapitalRaisingType, string> = {
   placement: "Placement",
@@ -35,9 +36,9 @@ export function CapitalRaisingsExplorer({
   /** The read failed: the page has no list, which is not a list of none. */
   failed?: boolean;
 }) {
-  const [query, setQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState<string>("all");
-  const [onlyShorted, setOnlyShorted] = useState(false);
+  const [query, setQuery] = useKept("raisings query", "");
+  const [typeFilter, setTypeFilter] = useKept<string>("raisings typeFilter", "all");
+  const [onlyShorted, setOnlyShorted] = useKept("raisings onlyShorted", false);
   const gate = useFeatureGate("radar_export");
   const [manualGate, setManualGate] = useState<Exclude<GateStage, "none"> | null>(null);
   const activeGate = gate.blockedGate ?? manualGate;

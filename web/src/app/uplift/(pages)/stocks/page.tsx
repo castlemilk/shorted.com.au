@@ -5,7 +5,7 @@ import { POPULAR_STOCKS } from "~/app/stocks/popular-stocks";
 import { PageHead } from "~/@/components/uplift/page/page-head";
 import { ButtonLink, Section } from "~/@/components/uplift/primitives";
 import { DirectoryTable } from "~/@/components/uplift/stocks/directory-table";
-import { StockSearch } from "~/@/components/uplift/stocks/stock-search";
+import { StockSearch, StockSearchWait } from "~/@/components/uplift/stocks/stock-search";
 
 /** `/stocks` in the uplift: find a company. The current one is app/stocks/page.tsx. */
 export { metadata } from "~/app/stocks/page";
@@ -26,7 +26,7 @@ export default function StocksPage() {
           </ButtonLink>
         }
       />
-      <Suspense fallback={<div className="sh-stockfind-wait" aria-busy />}>
+      <Suspense fallback={<StockSearchWait popular={POPULAR_STOCKS} />}>
         <StockSearch popular={POPULAR_STOCKS} />
       </Suspense>
       <Suspense fallback={<div className="sh-t2-wait" aria-busy />}>

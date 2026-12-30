@@ -7,6 +7,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useKept } from "~/@/components/uplift/page/use-kept";
 
 import { REGISTER_ITEMS } from "@/lib/politics/register-items";
 import {
@@ -70,10 +71,10 @@ export function useRegisterTable({
   initialPage,
   loadPage,
 }: Pick<PoliticianRegisterTableProps, "initialPage" | "loadPage">) {
-  const [page, setPage] = useState<PoliticianTablePage>(initialPage);
+  const [page, setPage] = useKept<PoliticianTablePage>("members page", initialPage);
   // The ACCUMULATED roll: page after page appends here, so scrolling reads as
   // one continuous list rather than 25-row screens with a pager between them.
-  const [rows, setRows] = useState<PoliticianTableRow[]>(initialPage.rows);
+  const [rows, setRows] = useKept<PoliticianTableRow[]>("members rows", initialPage.rows);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   // Every request carries a sequence number and only the newest one may write
   // state: two fast filter changes otherwise race, and the SLOWER one wins,

@@ -8,6 +8,7 @@ import { RadarRowGate, visibleRadarRowLimit } from "~/@/components/funnel/radar-
 import { useFeatureGate } from "~/@/hooks/use-feature-gate";
 import type { GateStage } from "~/@/lib/funnel/usage-meter";
 import type { SqueezeRadarRow } from "~/server/radars";
+import { useKept } from "~/@/components/uplift/page/use-kept";
 
 type SortKey = "daysToCover" | "shortPercent" | "insiderBuys90d" | "grossShortPctT1";
 
@@ -35,11 +36,11 @@ export function SqueezeRadarExplorer({
 }) {
   // A column of dashes says nothing. It comes back with its figures.
   const hasGross = useMemo(() => items.some((row) => row.grossShortPctT1 !== null), [items]);
-  const [query, setQuery] = useState("");
-  const [minShort, setMinShort] = useState<number>(2);
-  const [minDtc, setMinDtc] = useState<number>(0);
-  const [onlyInsiderBuys, setOnlyInsiderBuys] = useState(false);
-  const [sortBy, setSortBy] = useState<SortKey>("daysToCover");
+  const [query, setQuery] = useKept("radar query", "");
+  const [minShort, setMinShort] = useKept<number>("radar minShort", 2);
+  const [minDtc, setMinDtc] = useKept<number>("radar minDtc", 0);
+  const [onlyInsiderBuys, setOnlyInsiderBuys] = useKept("radar onlyInsiderBuys", false);
+  const [sortBy, setSortBy] = useKept<SortKey>("radar sortBy", "daysToCover");
   const gate = useFeatureGate("radar_export");
   const [manualGate, setManualGate] = useState<Exclude<GateStage, "none"> | null>(null);
   const activeGate = gate.blockedGate ?? manualGate;

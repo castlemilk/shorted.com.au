@@ -134,9 +134,9 @@ export default async function OwnershipPage() {
           <header className="space-y-1.5">{title}</header>
           <section aria-label="Status" className="rounded-lg border bg-card p-6">
             <p className="max-w-[70ch] text-sm">
-              Ownership data is not available yet. It is collected once a day from ASX substantial holding notices,
-              APRA, ASX&apos;s investment products report and the funds&apos; own holdings files. Check back later
-              today.
+              {overview
+                ? "Ownership data is not available yet. It is collected once a day from ASX substantial holding notices, APRA, ASX's investment products report and the funds' own holdings files. Check back later today."
+                : "The register could not be read just now. Nothing here is missing from it: this is our end. Reload the page in a minute."}
             </p>
           </section>
           <div className="space-y-3">

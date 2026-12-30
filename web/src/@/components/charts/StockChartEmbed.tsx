@@ -438,12 +438,7 @@ export function StockChartEmbed({
             {chartViewLabel(view)}
           </span>
         </h2>
-        <div
-          className={cn(
-            "flex items-center gap-1",
-            selectableView && "flex-wrap",
-          )}
-        >
+        <div className="flex flex-wrap items-center gap-1">
           {selectableView && (
             <div
               className="flex items-center gap-0.5 rounded-md border p-0.5"

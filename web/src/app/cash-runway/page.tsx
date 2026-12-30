@@ -67,7 +67,7 @@ export default async function CashRunwayPage() {
             </p>
           </header>
 
-          <CashRunwayExplorer rows={feed.items} />
+          <CashRunwayExplorer rows={feed.items} failed={!feed.ok} />
 
           <section
             aria-labelledby="methodology-heading"
