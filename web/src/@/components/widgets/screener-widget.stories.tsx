@@ -13,10 +13,7 @@
  *   kv-cache, so no __mocks__ file is needed).
  * - No visibility gating and no other data calls.
  *
- * KNOWN GAPs pinned below:
- * - config is ignored entirely (destructured as `_config`), so the
- *   ScreenerSettings `limit` setting has NO effect — the request limit comes
- *   only from sizeVariant. Stories still pass valid settings for realism.
+ * The request limit is the tile's own setting, and 5 when it is compact.
  */
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { getRouter } from "@storybook/nextjs-vite/navigation.mock";

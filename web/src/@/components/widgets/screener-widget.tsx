@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
-import { type WidgetProps } from "@/types/dashboard";
+import { type ScreenerSettings, type WidgetProps } from "@/types/dashboard";
 import { ScreenerSortField, SortDirection } from "~/gen/shorts/v1alpha1/screener_pb";
 import { screenStocks } from "~/app/actions/screenStocks";
 import { cn } from "@/lib/utils";
@@ -15,11 +15,12 @@ function formatPercent(value: number): string {
 }
 
 export function ScreenerWidget({
-  config: _config,
+  config,
   sizeVariant = "standard",
 }: WidgetProps) {
   const router = useRouter();
-  const limit = sizeVariant === "compact" ? 5 : 10;
+  const wanted = Math.round(Number((config.settings as Partial<ScreenerSettings> | undefined)?.limit));
+  const limit = sizeVariant === "compact" ? 5 : wanted > 0 ? Math.min(wanted, 50) : 10;
   const { data: stocks, isFetching, refetch } = useQuery({
     queryKey: ["screener-tile", limit],
     queryFn: async () => {
@@ -68,7 +69,14 @@ export function ScreenerWidget({
                 onClick={() => router.push(`/shorts/${stock.stockCode}`)}
               >
                 <td className="py-1.5 px-2 font-medium">
-                  {stock.stockCode}
+                  {/* The row opens on a press too; the link is for the keyboard and a new tab. */}
+                  <Link
+                    href={`/shorts/${stock.stockCode}`}
+                    prefetch={false}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    {stock.stockCode}
+                  </Link>
                 </td>
                 <td className="py-1.5 px-2 text-right font-mono">
                   {stock.shortPct.toFixed(2)}%
