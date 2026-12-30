@@ -72,7 +72,10 @@ export const RenamedByKeyboard: Story = {
       for (let i = 0; i < 9 && document.activeElement !== wanted; i++)
         await userEvent.keyboard("{ArrowDown}");
       await userEvent.keyboard("{Enter}");
-      return within(await page.findByRole("dialog"));
+      const dialog = within(await page.findByRole("dialog"));
+      // The closing menu still takes the keys until the dialog has the focus.
+      await waitFor(() => expect(dialog.getByRole("textbox")).toHaveFocus());
+      return dialog;
     };
     const closed = async () => {
       await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
