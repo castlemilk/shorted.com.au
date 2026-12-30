@@ -478,6 +478,19 @@ func newGrantConnectHTTPClient() *http.Client {
 	return &http.Client{Jar: jar, Timeout: 120 * time.Second}
 }
 
+// grantConnectHTMLAccept is what a browser sends for the report form's pages.
+const grantConnectHTMLAccept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+
+// setGrantConnectHeaders sends what a browser sends on every GrantConnect
+// request. From the jobs cluster the report form's first GET has answered 403
+// to the bare User-Agent + Accept pair (runs of 27 Dec 2026 on), the same way
+// ASIC's site refused the short data sync until it sent Accept-Language too.
+func setGrantConnectHeaders(req *http.Request, accept string) {
+	req.Header.Set("User-Agent", grantConnectUA)
+	req.Header.Set("Accept", accept)
+	req.Header.Set("Accept-Language", "en-AU,en;q=0.9")
+}
+
 // prepareGrantConnectDownload runs the anonymous report form's GET + POST in a
 // cookie-jar session and extracts the Download Results link + reported count.
 // The download GET requires the session state established by the POST.
@@ -487,8 +500,7 @@ func prepareGrantConnectDownload(ctx context.Context, client *http.Client, baseU
 	if err != nil {
 		return "", 0, false, err
 	}
-	getReq.Header.Set("User-Agent", grantConnectUA)
-	getReq.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
+	setGrantConnectHeaders(getReq, grantConnectHTMLAccept)
 	getResp, err := client.Do(getReq)
 	if err != nil {
 		return "", 0, false, fmt.Errorf("get report form: %w", err)
@@ -510,9 +522,8 @@ func prepareGrantConnectDownload(ctx context.Context, client *http.Client, baseU
 	if err != nil {
 		return "", 0, false, err
 	}
-	postReq.Header.Set("User-Agent", grantConnectUA)
+	setGrantConnectHeaders(postReq, grantConnectHTMLAccept)
 	postReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	postReq.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
 	postReq.Header.Set("Referer", formURL)
 	postReq.Header.Set("Origin", baseURL)
 
@@ -570,8 +581,7 @@ func downloadGrantConnectXLSX(ctx context.Context, client *http.Client, download
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", grantConnectUA)
-	req.Header.Set("Accept", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream;q=0.9,*/*;q=0.8")
+	setGrantConnectHeaders(req, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream;q=0.9,*/*;q=0.8")
 
 	resp, err := client.Do(req)
 	if err != nil {
