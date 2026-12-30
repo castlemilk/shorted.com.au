@@ -32,5 +32,5 @@ const BY_INDUSTRY: Record<string, HomePicture> = {
 
 /** The picture that stands for an industry, or null: health, utilities and transport have none. */
 export function pictureFor(industry: string | undefined): HomePicture | null {
-  return (industry && BY_INDUSTRY[industry]) || null;
+  return (industry ? BY_INDUSTRY[industry] : null) ?? null;
 }
