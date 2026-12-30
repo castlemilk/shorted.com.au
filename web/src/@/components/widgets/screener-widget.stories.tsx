@@ -17,9 +17,6 @@
  * - config is ignored entirely (destructured as `_config`), so the
  *   ScreenerSettings `limit` setting has NO effect — the request limit comes
  *   only from sizeVariant. Stories still pass valid settings for realism.
- * - Errors are swallowed (`catch {}`): a rejected screenStocks renders the
- *   SAME headers-plus-footer empty table as a genuinely empty response — no
- *   error copy, no retry affordance.
  */
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { getRouter } from "@storybook/nextjs-vite/navigation.mock";
@@ -134,13 +131,7 @@ export const Loading: Story = {
   },
 };
 
-/**
- * KNOWN GAP: errors are swallowed (`catch {}` + stocks stays []), so a
- * failed screenStocks renders the SAME empty table (headers + footer link,
- * zero data rows) as the Empty story — no error copy anywhere. This story
- * pins that behavior; if an error state is added later, update these
- * assertions to match it.
- */
+/** A failed read says so, in place of a table without rows. */
 export const Error: Story = {
   beforeEach: () => {
     // globalThis.Error: the exported story const shadows the Error
@@ -152,13 +143,10 @@ export const Error: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => {
-      expect(canvas.getByText("Stock")).toBeInTheDocument();
+      expect(canvas.getByRole("alert")).toHaveTextContent("The screener did not load.");
     });
-    // Header row only — no data rows, no error message.
-    expect(canvas.getAllByRole("row")).toHaveLength(1);
-    expect(
-      canvas.getByRole("link", { name: /open full screener/i }),
-    ).toBeInTheDocument();
+    expect(canvas.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(canvas.queryByRole("table")).not.toBeInTheDocument();
   },
 };
 

@@ -250,6 +250,8 @@ export async function fetchStockDataClient(
         !errorMessage.includes("not_found")
       ) {
         console.error(`Error fetching stock data for ${productCode}:`, error);
+        // Not "no such stock": the caller says that it did not load, or asks again.
+        throw error;
       }
       return undefined;
     }

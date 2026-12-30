@@ -145,13 +145,7 @@ export const Loading: Story = {
   },
 };
 
-/**
- * KNOWN GAP: the widget has no dedicated error UI. On rejection it logs to
- * console and stays on the loading placeholder forever
- * (industry-treemap-widget.tsx renders the same fallback for
- * `loading || !treeMapData`). This story pins that current behavior; if an
- * error state is added later, update these assertions to match it.
- */
+/** A failed read says so, in place of loading for ever. */
 export const Error: Story = {
   beforeEach: () => {
     // globalThis.Error: the exported story const shadows the Error
@@ -163,10 +157,10 @@ export const Error: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => {
-      expect(canvas.getByText(/loading industry data/i)).toBeInTheDocument();
+      expect(canvas.getByRole("alert")).toHaveTextContent("The industry map did not load.");
     });
-    // No chart is rendered from the failed fetch.
-    expect(canvasElement.querySelector("svg")).not.toBeInTheDocument();
+    expect(canvas.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(canvas.queryByText(/loading industry data/i)).not.toBeInTheDocument();
   },
 };
 

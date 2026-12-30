@@ -35,7 +35,9 @@ export default async function SearchPage({
         title={query ? `Search: “${query}”` : "Search ASX stocks"}
         lead={
           query
-            ? `${results.length} ${results.length === 1 ? "match" : "matches"} found.`
+            ? results
+              ? `${results.length} ${results.length === 1 ? "match" : "matches"} found.`
+              : "The search did not answer."
             : "Find an ASX stock by code (e.g. BHP) or company name."
         }
       />
@@ -63,6 +65,15 @@ export default async function SearchPage({
           <TextLink href="/search?q=BHP">BHP</TextLink>,{" "}
           <TextLink href="/search?q=CBA">CBA</TextLink>, or{" "}
           <TextLink href="/search?q=mining">mining</TextLink>.
+        </p>
+      ) : !results ? (
+        <p role="alert">
+          The search did not answer.{" "}
+          {/* A plain link: a client one would show the page it has. */}
+          <a className="sh-lnk" href={`/search?q=${encodeURIComponent(query)}`}>
+            Try again
+          </a>{" "}
+          or browse the <TextLink href="/directory">full directory</TextLink>.
         </p>
       ) : results.length === 0 ? (
         <p>

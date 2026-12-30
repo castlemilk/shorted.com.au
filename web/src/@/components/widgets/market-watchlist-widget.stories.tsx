@@ -171,14 +171,7 @@ export const Loading: Story = {
   },
 };
 
-/**
- * KNOWN GAP: the widget has no error UI. useWatchlistData exposes isError
- * but the widget never reads it — on rejection isLoading flips false and the
- * full layout renders with empty data: symbols and header show, but no
- * prices, no "% shorted" badges, and sparkline slots fall back to skeletons.
- * This story pins that current behavior; if an error state is added later,
- * update these assertions to match it.
- */
+/** Prices that failed: the stocks stay, one line says so, and no row waits for ever. */
 export const Error: Story = {
   beforeEach: () => {
     // globalThis.Error: the exported story const shadows the Error
@@ -198,10 +191,11 @@ export const Error: Story = {
     await waitFor(() => {
       expect(canvas.getByText("Market Watchlist")).toBeInTheDocument();
       expect(canvas.getByText("PLS")).toBeInTheDocument();
+      expect(canvas.getByText("Some prices did not load.")).toBeInTheDocument();
     });
-    // No quote/short data rendered from the failed fetches.
+    expect(canvas.getAllByText("No price")).toHaveLength(3);
+    expect(canvas.queryByText("Loading...")).not.toBeInTheDocument();
     expect(canvas.queryByText(/\$/)).not.toBeInTheDocument();
-    expect(canvas.queryByText(/% shorted/)).not.toBeInTheDocument();
   },
 };
 

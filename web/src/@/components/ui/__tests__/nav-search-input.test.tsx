@@ -424,10 +424,10 @@ describe("NavSearchInput", () => {
       const input = screen.getByPlaceholderText("Search stocks...");
       await userEvent.type(input, "ERROR");
 
-      // Should not crash and should show no results
+      // Should not crash, and should not say that there is no such stock
       await waitFor(() => {
         expect(
-          screen.getByText(/No stocks found for/)
+          screen.getByText("The search did not answer.")
         ).toBeInTheDocument();
       });
     });
@@ -446,6 +446,45 @@ describe("NavSearchInput", () => {
           screen.getByText(/No stocks found for/)
         ).toBeInTheDocument();
       });
+    });
+  });
+
+  describe("What Enter opens, and what a failure says", () => {
+    const type = async (text: string) => {
+      render(<NavSearchInput />);
+      const input = screen.getByPlaceholderText("Search stocks...");
+      await userEvent.type(input, text);
+      return input;
+    };
+
+    it("opens the first match of a name", async () => {
+      const input = await type("commonwealth");
+      await screen.findByText("BHP");
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(mockPush).toHaveBeenCalledWith("/shorts/BHP");
+    });
+
+    it("opens the list for a name that has no answer yet", async () => {
+      global.fetch = jest.fn(() => new Promise<never>(() => undefined)) as unknown as typeof fetch;
+      const input = await type("commonwealth");
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(mockPush).toHaveBeenCalledWith("/search?q=COMMONWEALTH");
+    });
+
+    it("moves through the matches of the industry that is picked, not through all of them", async () => {
+      const input = await type("limited");
+      fireEvent.click(await screen.findByRole("button", { name: "Healthcare" }));
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(mockPush).toHaveBeenCalledWith("/shorts/CSL");
+    });
+
+    it("says that the search failed, not that there is no such stock", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => undefined);
+      global.fetch = mockFetchResponse({}, false);
+      await type("droneshield");
+      expect(await screen.findByText("The search did not answer.")).toBeInTheDocument();
+      expect(screen.queryByText(/No stocks found/)).toBeNull();
     });
   });
 });
