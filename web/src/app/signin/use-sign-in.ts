@@ -56,6 +56,8 @@ export function useSignIn() {
   const { status } = useSession();
 
   const isOAuthFlow = isOAuthCallback(callbackUrl);
+  // In the address, so that Back returns to the sign-in form with what was typed.
+  const isResetting = searchParams.get("reset") === "1";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState<
@@ -108,9 +110,24 @@ export function useSignIn() {
   }, []);
 
   useEffect(() => {
-    if (callbackReady && status === "authenticated" && !busy.current)
+    // Someone signed in may still want a new password.
+    if (
+      callbackReady &&
+      status === "authenticated" &&
+      !busy.current &&
+      !isResetting
+    )
       router.replace(callbackUrl);
-  }, [status, callbackUrl, callbackReady, router]);
+  }, [status, callbackUrl, callbackReady, router, isResetting]);
+
+  // Back from the reset form: its own field is gone, and a keyboard would be left nowhere.
+  const wasResetting = useRef(isResetting);
+  useEffect(() => {
+    if (wasResetting.current && !isResetting) {
+      document.querySelector<HTMLInputElement>("#email")?.focus();
+    }
+    wasResetting.current = isResetting;
+  }, [isResetting]);
 
   const completeSignIn = () => {
     // signIn(redirect:false) already refreshes the shared NextAuth session.
@@ -309,6 +326,7 @@ export function useSignIn() {
   return {
     callbackUrl,
     isOAuthFlow,
+    isResetting,
     email,
     setEmail,
     password,

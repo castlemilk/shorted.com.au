@@ -4,6 +4,7 @@ import type { JWT } from "next-auth/jwt";
 import type { AdapterUser } from "next-auth/adapters";
 import { adminAuth } from "@/lib/firebase-admin";
 import { parseAdminEmails } from "./admin-emails";
+import { ACCOUNT_CHECK_MS, checkSignIn } from "./account-sessions";
 import { lookupAccountVerification } from "./account-verification";
 import {
   e2eTestEmail,
@@ -43,6 +44,10 @@ declare module "next-auth/jwt" {
     id?: string;
     isAdmin?: boolean;
     emailVerified?: boolean;
+    /** When the holder last gave a password or chose a Google account (ms). */
+    signedInAt?: number;
+    /** When Firebase was last asked whether this sign-in still counts (ms). */
+    accountCheckedAt?: number;
   }
 }
 
@@ -51,7 +56,27 @@ declare module "next-auth/jwt" {
  * rather than augmenting next-auth's User: AdapterUser extends User with
  * `emailVerified: Date | null`, and widening User would conflict with it.
  */
-type CredentialsUser = User & { emailVerified?: boolean };
+type CredentialsUser = User & { emailVerified?: boolean; signedInAt?: number };
+
+/**
+ * Whether the account's password changed after this session's sign-in. Asked at most every few
+ * minutes: the answer's time is kept on the token, and in account-sessions.ts for the pages that
+ * read a session without being able to write its cookie.
+ */
+async function signInHasEnded(token: JWT): Promise<boolean> {
+  if (typeof token.id !== "string" || token.id === E2E_TEST_USER.id) {
+    return false;
+  }
+  if (Date.now() - (token.accountCheckedAt ?? 0) < ACCOUNT_CHECK_MS) {
+    return false;
+  }
+  // Sessions from before signedInAt was kept: the cookie was written at `iat`.
+  token.signedInAt ??= typeof token.iat === "number" ? token.iat * 1000 : Date.now();
+  const { verdict, askedAt } = await checkSignIn(token.id, token.signedInAt);
+  // Not "now": the answer may be minutes old already.
+  if (verdict === "current") token.accountCheckedAt = askedAt;
+  return verdict === "ended";
+}
 
 /**
  * Options for NextAuth.js used to configure adapters, providers, callbacks, etc.
@@ -95,6 +120,12 @@ export const authOptions = {
         if (idToken) {
           try {
             const decoded = await adminAuth.verifyIdToken(idToken);
+            const signedInAt = decoded.auth_time * 1000;
+            // An ID token outlives a password reset by up to an hour.
+            const { verdict } = await checkSignIn(decoded.uid, signedInAt, {
+              fresh: true,
+            });
+            if (verdict === "ended") return null;
             // Only the verified token's email counts. The credentials email is
             // client-supplied, and a token with no email claim (an anonymous
             // account) would otherwise take any address the caller chose. Checkout
@@ -108,6 +139,7 @@ export const authOptions = {
               // The admin decision rests on this. Without it an unverified
               // email/password account could claim an admin's address.
               emailVerified: decoded.email_verified === true,
+              signedInAt,
             };
             return user;
           } catch (error) {
@@ -166,7 +198,7 @@ export const authOptions = {
       token: JWT;
       user?: User | AdapterUser;
       trigger?: "signIn" | "signUp" | "update";
-    }): Promise<JWT> {
+    }): Promise<JWT | null> {
       // On initial sign in, user object is provided
       if (user) {
         // Use the provider's user ID first (e.g., Google OAuth ID or Firebase UID)
@@ -183,6 +215,11 @@ export const authOptions = {
         // arrive without a user object, so the flag is kept on the token from here
         // on. Anything other than an explicit true reads as unverified.
         token.emailVerified = (user as CredentialsUser).emailVerified === true;
+        token.signedInAt = (user as CredentialsUser).signedInAt ?? Date.now();
+        delete token.accountCheckedAt;
+      } else if (await signInHasEnded(token)) {
+        // Null signs the holder out: next-auth clears the cookie.
+        return null;
       }
 
       // The client asked for a refresh (useSession().update()), which is how a user
