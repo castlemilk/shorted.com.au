@@ -71,7 +71,8 @@ function Words({ name, offline }: { name: ReactNode; offline: boolean }) {
   }, [pending]);
   return (
     <>
-      <span role="status">
+      {/* Not role="status": a link takes no name from the words in one. */}
+      <span aria-live="polite">
         {offline ? (
           "No connection. Tap to try again."
         ) : stage === "slow" ? (
