@@ -97,10 +97,11 @@ export default async function CashRunwayPage() {
                 </p>
                 <p>
                   Estimated quarters of funding reflects the entity&rsquo;s own Item 8.5 (4C)
-                  or Item 8.7 / 8.8 (5B) disclosure. When operating cash flow is positive or
-                  zero and the filing answers <code className="font-mono">N/A</code>, the row
+                  or Item 8.7 / 8.8 (5B) disclosure. When operating cash flow is above
+                  zero, or the filing answers <code className="font-mono">N/A</code>, the row
                   is labelled <strong className="text-foreground">Cash-flow +</strong> rather
-                  than zero. Unstated figures and absent ASIC T+4 short positions remain{" "}
+                  than zero. A figure that the filing&rsquo;s own cash and spending rule out was
+                  misread, and is left out. Unstated figures and absent ASIC T+4 short positions remain{" "}
                   <code className="font-mono">—</code>. Monetary amounts are displayed in the
                   filing&rsquo;s reported currency (e.g. A$ or US$).
                 </p>

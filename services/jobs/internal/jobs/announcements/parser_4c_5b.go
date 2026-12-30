@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/castlemilk/shorted.com.au/services/pkg/cashrunway"
 )
 
 const (
@@ -93,6 +95,7 @@ var (
 	sectionStartRe  = regexp.MustCompile(`^\s*(\d+)\.\s+[A-Z]`)
 	noteOrFooterRe  = regexp.MustCompile(`(?i)^\s*(?:note:|if\s+item\s+8|answer:|asx\s+listing\s+rules|appendix\s+(?:4c|5b)|page\s+\d|for\s+personal\s+use\s+only)`)
 	itemCrossRefRe  = regexp.MustCompile(`(?i)\([^)]*\b(?:items?|notes?)\b[^)]*(?:\([^)]*\)[^)]*)*\)`)
+	itemMentionRe   = regexp.MustCompile(`(?i)\bitems?\s+\d+\.\d+[a-z]?`)
 	numericTokenRe  = regexp.MustCompile(`\(\s*\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*\)|([+-]?)\s*\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?`)
 	naTokenRe       = regexp.MustCompile(`(?i)(?:^|[\s:|])(n\s*/\s*a|not\s+applicable)(?:$|[\s.,;|])`)
 )
@@ -200,6 +203,22 @@ func ParseAppendixCashFlowText(text string, formType string) (*AppendixCashRunwa
 		out.EstimatedQuartersFunding = quarters
 		out.IsCashFlowPositive = isCFPos
 	}
+
+	checked := cashrunway.Clean(cashrunway.Figures{
+		NetOperatingCashFlow:  out.NetOperatingCashFlowAUD,
+		CashAndEquivalents:    out.CashAndEquivalentsAUD,
+		UnusedFinancing:       out.UnusedFinancingAUD,
+		TotalAvailableFunding: out.TotalAvailableFundingAUD,
+		QuartersOfFunding:     out.EstimatedQuartersFunding,
+		CashFlowPositive:      out.IsCashFlowPositive,
+		UnitMultiplier:        multiplier,
+	})
+	out.NetOperatingCashFlowAUD = checked.NetOperatingCashFlow
+	out.CashAndEquivalentsAUD = checked.CashAndEquivalents
+	out.UnusedFinancingAUD = checked.UnusedFinancing
+	out.TotalAvailableFundingAUD = checked.TotalAvailableFunding
+	out.EstimatedQuartersFunding = checked.QuartersOfFunding
+	out.IsCashFlowPositive = checked.CashFlowPositive
 
 	return out, nil
 }
@@ -470,14 +489,19 @@ func containsAny(haystack string, needles []string) bool {
 }
 
 func stripCrossReferences(s string) string {
-	return itemCrossRefRe.ReplaceAllString(s, " ")
+	return itemMentionRe.ReplaceAllString(itemCrossRefRe.ReplaceAllString(s, " "), " ")
+}
+
+// answerLines is an item's text without its mentions of other items. They are
+// taken out before the text is split, because a form wraps "(item 8.4 divided by
+// item 8.1)" over two lines, and the 8.1 left on the second reads as the answer.
+func (a appendixItem) answerLines() []string {
+	whole := strings.Join(append([]string{a.primaryLine}, a.extraLines...), "\n")
+	return strings.Split(stripCrossReferences(whole), "\n")
 }
 
 func extractFirstNumber(item appendixItem) (float64, bool) {
-	if v, ok := firstNumberInLine(item.primaryLine); ok {
-		return v, true
-	}
-	for _, line := range item.extraLines {
+	for _, line := range item.answerLines() {
 		if v, ok := firstNumberInLine(line); ok {
 			return v, true
 		}
@@ -486,8 +510,7 @@ func extractFirstNumber(item appendixItem) (float64, bool) {
 }
 
 func firstNumberInLine(line string) (float64, bool) {
-	cleaned := stripCrossReferences(line)
-	matches := numericTokenRe.FindAllStringSubmatch(cleaned, -1)
+	matches := numericTokenRe.FindAllStringSubmatch(line, -1)
 	for _, m := range matches {
 		if v, ok := parseNumericMatch(m); ok {
 			return v, true
@@ -534,12 +557,7 @@ func parseNumericMatch(m []string) (float64, bool) {
 // count or an explicit "N/A" (indicating positive/zero operating cash flow).
 // Missing or unparseable values stay (nil, nil) and are never coerced to 0.
 func extractQuartersOrNA(item appendixItem) (*float64, *bool) {
-	candidates := make([]string, 0, 1+len(item.extraLines))
-	candidates = append(candidates, item.primaryLine)
-	candidates = append(candidates, item.extraLines...)
-
-	for _, line := range candidates {
-		cleaned := stripCrossReferences(line)
+	for _, cleaned := range item.answerLines() {
 		// Check N/A first if unquoted on the value line.
 		if naTokenRe.MatchString(cleaned) && !strings.Contains(strings.ToLower(cleaned), `"n/a"`) {
 			t := true

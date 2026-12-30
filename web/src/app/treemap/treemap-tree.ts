@@ -8,6 +8,9 @@ export interface TreemapNode {
 
 const UNSORTED = "Other";
 
+/** What a stock's figure is on a map of changes, for its name and its card. */
+export const CHANGE_MEASURE = "Change in short interest";
+
 /**
  * The boxes of an industry map, each with its parent. d3 throws when a stock names an industry
  * that has no box or no industry at all, and that took the whole home page with it: so the
@@ -25,7 +28,8 @@ export function industryTree(
     ...stocks.map((stock) => ({
       id: stock.productCode,
       parent: of(stock),
-      size: stock.shortPosition,
+      // A fall has no area. A box below nothing pushes its neighbours out of the map.
+      size: Math.max(0, stock.shortPosition),
       industry: of(stock),
     })),
   ];

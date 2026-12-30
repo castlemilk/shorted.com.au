@@ -112,8 +112,8 @@ export function StockExtraSignals({
                 {formatAudCompact(
                   cashRunway.netOperatingCashFlowAud,
                   cashRunway.currency,
-                )}{" "}
-                (quarter ended {cashRunway.quarterEndDate}).
+                )}
+                {cashRunway.quarterEndDate && ` (quarter ended ${cashRunway.quarterEndDate})`}.
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-0.5 text-[11px]">
                 <Link
