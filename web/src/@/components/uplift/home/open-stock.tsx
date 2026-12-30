@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { isPlainLeftClick } from "~/@/lib/utils";
 import { cx } from "../format";
 
 const SAY_AFTER_MS = 400;
 const SLOW_AFTER_MS = 6000;
-/** Longer than this has no room in a button on a phone. */
+/** Longer than this has no room in a button, and in one that shares its line on a phone. */
 const LONGEST = 20;
+const LONGEST_ON_A_PHONE = 12;
 
 /**
  * The button to a stock's page. It holds the press until the page is there: first by its look,
@@ -22,7 +23,6 @@ export function OpenStock({ code, name, full }: { code: string; name: string; fu
     window.addEventListener("online", back);
     return () => window.removeEventListener("online", back);
   }, [offline]);
-  const short = name.length > LONGEST ? code : name;
   return (
     <Link
       href={`/shorts/${code}`}
@@ -34,12 +34,28 @@ export function OpenStock({ code, name, full }: { code: string; name: string; fu
         if (!navigator.onLine) event.preventDefault();
       }}
     >
-      <Words name={short} offline={offline} />
+      <Words
+        name={
+          name.length > LONGEST ? (
+            code
+          ) : full ? (
+            name
+          ) : (
+            <>
+              <span className={cx("sh-open-name", name.length > LONGEST_ON_A_PHONE && "is-long")}>
+                {name}
+              </span>
+              <span className="sh-open-code">{code}</span>
+            </>
+          )
+        }
+        offline={offline}
+      />
     </Link>
   );
 }
 
-function Words({ name, offline }: { name: string; offline: boolean }) {
+function Words({ name, offline }: { name: ReactNode; offline: boolean }) {
   const { pending } = useLinkStatus();
   const [stage, setStage] = useState<"rest" | "opening" | "slow">("rest");
   useEffect(() => {
@@ -56,11 +72,15 @@ function Words({ name, offline }: { name: string; offline: boolean }) {
   return (
     <>
       <span role="status">
-        {offline
-          ? "No connection. Tap to try again."
-          : stage === "slow"
-            ? "Still opening. Slow connection."
-            : `${stage === "opening" ? "Opening" : "Open"} ${name}`}
+        {offline ? (
+          "No connection. Tap to try again."
+        ) : stage === "slow" ? (
+          "Still opening. Slow connection."
+        ) : (
+          <>
+            {stage === "opening" ? "Opening" : "Open"} {name}
+          </>
+        )}
       </span>
       {pending && stage !== "rest" && <i className="sh-open-line" aria-hidden />}
     </>

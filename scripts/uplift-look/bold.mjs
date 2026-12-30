@@ -1,12 +1,14 @@
 // The redesign's home page in real browsers: whole pages, each response on its own, films of the
 // movements, how even the frames are, and how the page loads on a slow phone.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { OUT, SITE, chromium, webkit, measure, open, pause, session, settle, watch } from "./kit.mjs";
+import { OUT, SITE, chromium, webkit, measure, open as plain, pause, session, settle, watch } from "./kit.mjs";
 const dir = join(OUT, "bold"); mkdirSync(dir, { recursive: true });
 const notes = []; const note = (name, value) => { notes.push({ name, ...value }); console.log(JSON.stringify(notes.at(-1)).slice(0, 900)); writeFileSync(join(dir, "notes.json"), JSON.stringify(notes, null, 1)); };
 const scene = async (name, run) => { try { await run(); } catch (e) { note(name, { broke: String(e.message).slice(0, 300) }); } };
-const go = async (page, path = "/") => { await page.goto(SITE + path, { waitUntil: "load", timeout: 60000 }); await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {}); await pause(1600); };
+// This Chromium has no licence for the clips' format, so it gets the same clips in one that it plays.
+const open = async (...args) => { const context = await plain(...args); if (args[0].browserType().name() === "chromium") await context.route(/\/v1\/home\/[\w-]+\.mp4$/, (route) => { const file = new URL(`./clips/${route.request().url().split("/").pop().replace("mp4", "webm")}`, import.meta.url); return existsSync(file) ? route.fulfill({ status: 200, contentType: "video/webm", body: readFileSync(file) }) : route.continue(); }); return context; };
+const go = async (page, path = "/") => { await page.goto(SITE + path, { waitUntil: "load", timeout: 60000 }); await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {}); await pause(2600); };
 const shot = (page, name, options = {}) => page.screenshot({ path: join(dir, `${name}.jpg`), type: "jpeg", quality: 88, animations: "allow", ...options });
 const row = (page, n) => page.locator(".sh-rk-row").nth(n);
 const still = (page) => page.evaluate(() => document.querySelectorAll("video").forEach((v) => v.pause()));
@@ -96,7 +98,7 @@ for (const [size, theme] of [["desktop", "dark"], ["phone", "dark"], ["phone", "
       await page.locator(".sh-rk .sh-range-opt", { hasText: "1Y" }).click(); await pause(1500); await page.locator(".sh-rk .sh-range-opt", { hasText: "3M" }).click(); await pause(1300);
     });
   });
-  await scene(`${name}-film-map`, async () => { await page.evaluate(() => document.querySelector(".sh-rm").scrollIntoView()); await pause(900); await film(page, `${name}-3-map`, async () => { await pause(400); for (const n of [2, 9]) { await page.locator(".sh-rm-tile").nth(n).click(); await pause(1200); } await page.keyboard.press("Escape"); await pause(500); }); });
+  await scene(`${name}-film-map`, async () => { await page.evaluate(() => document.querySelector(".sh-rm").scrollIntoView()); await pause(900); await film(page, `${name}-3-map`, async () => { await pause(400); for (const n of [2, 9]) { await page.locator(".sh-rm-tile").nth(n).click(); await pause(1300); await page.keyboard.press("Escape"); await pause(400); } }); });
   await scene(`${name}-frames`, async () => {
     for (const rate of [1, 4]) {
       await go(page); await frames(page, `${name}-still-page`, () => pause(1500), rate, 0);
@@ -114,7 +116,7 @@ for (const [size, theme] of [["desktop", "dark"], ["phone", "dark"], ["phone", "
 // How it loads: this page and the one that is live now, on a phone with a slow line and processor.
 for (const [name, slow] of [["quick", false], ["slow", true]]) await scene(`load-${name}`, async () => {
   for (const theme of ["dark", "light"]) {
-    const context = await open(browser, { size: "phone", theme, sharp: 2 }); const page = await context.newPage(); const cdp = await context.newCDPSession(page); await cdp.send("Network.enable");
+    const context = await plain(browser, { size: "phone", theme, sharp: 2 }); const page = await context.newPage(); const cdp = await context.newCDPSession(page); await cdp.send("Network.enable");
     if (slow) { await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 7.5e5 / 8 }); await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 }); }
     await page.addInitScript(() => { window.__v = { cls: 0, long: 0 }; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__v.lcp = [Math.round(e.startTime), e.element?.className?.toString().slice(0, 40) || e.element?.tagName, e.url?.split("/").pop()]; }).observe({ type: "largest-contentful-paint", buffered: true }); new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { window.__v.cls += e.value; (window.__v.from ??= []).push(e.sources.slice(0, 2).map((s) => s.node?.className?.toString().slice(0, 40)).join("+") + " " + e.value.toFixed(3)); } }).observe({ type: "layout-shift", buffered: true }); new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__v.long += Math.max(0, e.duration - 50); }).observe({ type: "longtask", buffered: true }); });
     await page.goto(SITE + "/", { waitUntil: "load", timeout: 90000 }); await pause(6000);
@@ -127,7 +129,7 @@ for (const [name, slow] of [["quick", false], ["slow", true]]) await scene(`load
 await scene("less", async () => { const context = await open(browser, { size: "phone", theme: "dark" }); const page = await context.newPage(); await page.emulateMedia({ reducedMotion: "reduce" }); await go(page); note("less", await page.evaluate(() => ({ clip: document.querySelector(".sh-top video")?.src || null, running: document.getAnimations().filter((a) => a.playState === "running").map((a) => a.animationName ?? a.transitionProperty) }))); await row(page, 0).click({ position: { x: 90, y: 30 } }); await pause(100); await shot(page, "less"); await context.close(); });
 for (const [name, viewport, root] of [["letters-phone", { width: 390, height: 844 }, 32], ["letters-desktop", { width: 1440, height: 900 }, 32], ["w320", { width: 320, height: 640 }], ["w360", { width: 360, height: 740 }], ["w700", { width: 700, height: 900 }], ["w820", { width: 820, height: 1100 }], ["w1100", { width: 1100, height: 800 }], ["w1920", { width: 1920, height: 1080 }]]) await scene(name, async () => {
   const context = await open(browser, { size: "desktop", theme: "dark" }); const page = await context.newPage(); await page.setViewportSize(viewport); if (root) await page.addInitScript((px) => addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = px + "px"; }), root);
-  await go(page); await row(page, 0).click({ position: { x: 90, y: 30 } }); await settle(page); await still(page); await shot(page, name, { fullPage: true, clip: { x: 0, y: 0, width: viewport.width, height: Math.min(root ? 5200 : 3400, await page.evaluate(() => document.documentElement.scrollHeight)) } }); note(name, await measure(page)); await context.close();
+  await go(page); await row(page, 0).click({ position: { x: 90, y: 30 } }); await settle(page); await still(page); await shot(page, name, { fullPage: true, clip: { x: 0, y: 0, width: viewport.width, height: Math.min(root ? 5200 : 3400, await page.evaluate(() => document.documentElement.scrollHeight)) } }); note(name, { ...(await measure(page)), root: await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), top: await page.evaluate(() => [...document.querySelectorAll(".sh-top img, .sh-top video")].slice(0, 3).map((i) => `${(i.currentSrc || i.src).split("/").pop()} ${i.complete} ${i.naturalWidth ?? i.videoWidth} ${getComputedStyle(i).display} ${i.className}`)) }); await context.close();
 });
 await scene("member", async () => { const context = await open(browser, { size: "phone", theme: "light", session, sharp: 2 }); const page = await context.newPage(); await go(page); await row(page, 0).click({ position: { x: 90, y: 30 } }); await pause(700); await page.locator(".sh-rk .sh-star").click(); await pause(300); await shot(page, "member-star"); await context.close(); });
 await browser.close();

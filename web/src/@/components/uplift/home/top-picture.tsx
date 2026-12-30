@@ -17,6 +17,7 @@ export function TopPicture({ picture }: { picture: HomePicture }) {
   const { resolvedTheme } = useTheme();
   const moving = useQuietMotion(frame);
   const time = resolvedTheme === "light" ? "dawn" : "night";
+  const settled = useSettled();
   return (
     <div ref={frame} className="sh-top-media" aria-hidden>
       {(["night", "dawn"] as const).map((one) => (
@@ -33,7 +34,9 @@ export function TopPicture({ picture }: { picture: HomePicture }) {
           />
         </picture>
       ))}
-      {resolvedTheme && <Clip key={time} name={`${picture}-${time}`} moving={moving} />}
+      {/* Not before then: the server knows no theme, so a clip in the first drawing would not
+          match its page, and React would draw the whole of it again. */}
+      {settled && resolvedTheme && <Clip key={time} name={`${picture}-${time}`} moving={moving} />}
     </div>
   );
 }
@@ -43,11 +46,9 @@ const slowConnection = () => {
   return /2g|3g/.test(connection?.effectiveType ?? "");
 };
 
-function Clip({ name, moving }: { name: string; moving: boolean }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
+/** After the page and its still, which a clip must not hold back. Never on a slow connection. */
+function useSettled(): boolean {
   const [settled, setSettled] = useState(false);
-  // After the page and its still: a clip must not hold back either.
   useEffect(() => {
     if (slowConnection()) return;
     let idle = 0;
@@ -61,9 +62,15 @@ function Clip({ name, moving }: { name: string; moving: boolean }) {
       window.removeEventListener("load", later);
     };
   }, []);
+  return settled;
+}
+
+function Clip({ name, moving }: { name: string; moving: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
   useEffect(() => {
     const video = ref.current;
-    if (!video || !settled) return;
+    if (!video) return;
     if (!moving) {
       video.pause();
       return;
@@ -76,7 +83,7 @@ function Clip({ name, moving }: { name: string; moving: boolean }) {
     }
     // Refused by a battery saver, for one: the still stays.
     video.play().catch(() => undefined);
-  }, [moving, settled, name]);
+  }, [moving, name]);
   return (
     <video
       ref={ref}

@@ -167,7 +167,8 @@ export const MapDark: Story = {
     await toTheMap?.(context);
     const canvas = within(context.canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: /^Rio Tinto/ }));
-    await expect(canvas.getByRole("dialog", { name: "Rio Tinto" })).toBeVisible();
+    // It fades in.
+    await waitFor(() => expect(canvas.getByRole("dialog", { name: "Rio Tinto" })).toBeVisible());
     await settled(context.canvasElement.ownerDocument);
   },
 };

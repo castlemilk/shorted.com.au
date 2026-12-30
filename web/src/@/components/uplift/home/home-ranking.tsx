@@ -59,6 +59,8 @@ export function HomeRanking({
   });
   const [mapFailed, setMapFailed] = useState(false);
   const request = useRef(0);
+  /** What "Try again" asks for: the very thing that did not load. */
+  const asked = useRef<Parameters<typeof load> | null>(null);
   const list = useRef<HTMLOListElement>(null);
   const places = useRef<Map<string, number> | null>(null);
   const ended = rows.length >= HOME_RANKED;
@@ -78,6 +80,7 @@ export function HomeRanking({
 
   const load = async (next: HomePeriod, count: number, offset: number, fresh = false) => {
     const id = ++request.current;
+    asked.current = [next, count, offset, fresh];
     setWanted(next);
     setState(offset ? "more" : "period");
     try {
@@ -224,7 +227,7 @@ export function HomeRanking({
               {rows.length > 0 && <span role="alert">That did not load.</span>}
               <Button
                 className="sh-btn--ink"
-                onClick={() => void load(period, STEP, ended ? 0 : rows.length)}
+                onClick={() => asked.current && void load(...asked.current)}
               >
                 Try again
               </Button>

@@ -16,6 +16,9 @@
   --dur-fast: 120ms;
   --dur-base: 200ms;
   --dur-slow: 320ms;
+  /* A row that opens, and a line that draws itself. */
+  --dur-glide: 380ms;
+  --dur-draw: 900ms;
   --surface: #f5f3ef;
   --surface-raised: #ffffff;
   --surface-sunken: #ece9e3;
@@ -873,15 +876,14 @@ a.sh-ticker:hover {
   visibility: hidden;
   scale: 0.8;
   transition:
-    opacity 180ms var(--ease-out),
-    scale 240ms var(--ease-out),
-    visibility 0s 240ms;
+    opacity var(--dur-base) var(--ease-out),
+    scale var(--dur-base) var(--ease-out),
+    visibility var(--dur-base);
 }
 .sh-header-search.is-home.is-past {
   opacity: 1;
   visibility: visible;
   scale: 1;
-  transition-delay: 0s;
 }
 .sh-header-search.is-home .sh-find-open--bar {
   position: relative;

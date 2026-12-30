@@ -82,7 +82,12 @@ export const RangeLine = memo(function RangeLine({
         {[top, bottom].map((y, index) => (
           <span key={index} className="sh-rl-rail" style={{ top: `${y}%` }} />
         ))}
-        <span className="sh-rl-draw">
+        <span
+          className="sh-rl-draw"
+          onAnimationEnd={(event) => {
+            event.currentTarget.dataset.drawn = "";
+          }}
+        >
           <span
             data-ground
             className={cx("sh-rl-ground", !picture && "is-plain")}
