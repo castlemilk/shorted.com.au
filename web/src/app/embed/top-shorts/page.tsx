@@ -30,7 +30,7 @@ function EmbedTopShortsInner() {
           setStocks(response.stocks);
         }
       } catch {
-        // Silently handle errors
+        // An empty list says below that the stocks did not load.
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -48,6 +48,14 @@ function EmbedTopShortsInner() {
           <div key={i} className="h-6 bg-muted animate-pulse rounded" />
         ))}
       </div>
+    );
+  }
+
+  if (stocks.length === 0) {
+    return (
+      <p role="alert" className="p-2 text-sm text-muted-foreground">
+        The most shorted stocks did not load. Reload the page to try again.
+      </p>
     );
   }
 
