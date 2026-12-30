@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useSubscription } from "~/@/hooks/use-subscription";
+import { useCopied } from "~/@/hooks/use-copied";
 import { usePricingContext } from "~/@/hooks/use-pricing-context";
 import { PLANS, planAnnualSavingsPercent, type BillingInterval } from "~/@/config/pricing";
 import { formatLocalCurrencyEstimate } from "~/@/lib/pricing/geo-pricing";
@@ -37,7 +38,7 @@ export function usePricing() {
   const [requestedInterval, setRequestedInterval] =
     useState<BillingInterval | null>(null);
   const [pppDismissed, setPppDismissed] = useState(false);
-  const [promoCopied, setPromoCopied] = useState(false);
+  const promo = useCopied();
   const autoCheckoutTriggeredRef = useRef(false);
 
   const isLoading = !awake || authStatus === "loading" || subLoading;
@@ -179,13 +180,7 @@ export function usePricing() {
 
   const handleCopyPromo = async (code: string) => {
     trackPricingPppCopy(code);
-    try {
-      await navigator.clipboard.writeText(code);
-      setPromoCopied(true);
-      window.setTimeout(() => setPromoCopied(false), 2000);
-    } catch {
-      // Ignore restricted clipboard contexts
-    }
+    await promo.copy(code);
   };
 
   const freeFeatures = PLANS.free.features;
@@ -220,7 +215,8 @@ export function usePricing() {
     checkoutCanceled,
     pppDismissed,
     setPppDismissed,
-    promoCopied,
+    promoCopied: promo.copied !== null,
+    promoFailed: promo.failed !== null,
     handleUpgrade,
     handleManageSubscription,
     handleCopyPromo,

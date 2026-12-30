@@ -53,6 +53,7 @@ export function TemplatesClient({
     categoryFilter,
     setCategoryFilter,
     copiedShareLink,
+    shareLabel,
     communityDesks,
     upvotedIds,
     handleUpvoteCommunityDesk,
@@ -179,7 +180,7 @@ export function TemplatesClient({
             ) : (
               <Share2 className="h-3.5 w-3.5 mr-1.5" aria-hidden />
             )}
-            {copiedShareLink ? "Link copied" : "Share desk"}
+            {shareLabel}
           </Button>
           <Button asChild size="sm">
             <Link href={cloneHref}>

@@ -24,6 +24,7 @@ export function Templates({ templates }: { templates: readonly DashboardTemplate
     categoryFilter,
     setCategoryFilter,
     copiedShareLink,
+    shareLabel,
     communityDesks,
     upvotedIds,
     handleUpvoteCommunityDesk,
@@ -95,7 +96,7 @@ export function Templates({ templates }: { templates: readonly DashboardTemplate
               icon={copiedShareLink ? "check" : "share"}
               onClick={() => void handleCopyDeskShareLink()}
             >
-              {copiedShareLink ? "Link copied" : "Share desk"}
+              {shareLabel}
             </Button>
             <ButtonLink href={cloneHref} variant="primary" icon="copy">
               Clone to my dashboard
