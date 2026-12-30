@@ -50,7 +50,7 @@ describe("how the redesign moves", () => {
         still[decl.prop] = decl.value;
       });
     });
-    expect(still).toEqual({ "--press": "1", "--press-tile": "1", "--shift": "0px", "--slide": "0s" });
+    expect(still).toEqual({ "--press": "1", "--shift": "0px", "--slide": "0s" });
   });
 });
 
