@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import "~/styles/uplift/lists.css";
 import "~/styles/uplift/home.css";
+import "~/styles/uplift/landing.css";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { BrowseByIndustry } from "~/app/browse-by-industry";
 import { LatestFromBlog } from "~/app/latest-from-blog";
 import { ShortFlowNarrative } from "~/app/short-flow-narrative";
 import { HOMEPAGE_FAQS } from "~/@/components/home/homepage-faq";
-import { AsicDataFreshness } from "~/@/components/home/asic-data-freshness";
 import { FeaturedStory } from "~/@/components/news/masthead/featured-story";
 import { FEATURED } from "~/@/components/news/masthead/featured";
 import { PremiumUpsellBanner } from "~/@/components/premium/premium-upsell-banner";
@@ -18,23 +18,18 @@ import {
 } from "~/@/components/seo/enhanced-structured-data";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { BreakingNewsBanner } from "~/@/components/ui/breaking-news-banner-loader";
-import { shortDate, signed, fixed } from "~/@/components/uplift/format";
+import { shortDate } from "~/@/components/uplift/format";
 import { PremiumOffer } from "~/@/components/uplift/offers";
-import { MoversCard } from "~/@/components/uplift/home/movers";
 import { RankingsTable } from "~/@/components/uplift/home/rankings-table";
-import { ShortList } from "~/@/components/uplift/home/short-list";
-import { ShortsMap } from "~/@/components/uplift/home/shorts-map";
+import { HomeRanking } from "~/@/components/uplift/home/home-ranking";
+import { HomeTop } from "~/@/components/uplift/home/home-top";
 import {
   ButtonLink,
   Callout,
   Disclosure,
-  FigureStrip,
   Section,
   TextLink,
-  type Figure,
 } from "~/@/components/uplift/primitives";
-import { SearchButton } from "~/@/components/uplift/search/search-button";
-import { StockLogo } from "~/@/components/uplift/stock-logo";
 import { siteConfig } from "~/@/config/site";
 import { brandImages } from "~/@/lib/seo/brand-images";
 import { ASIC_DELAY } from "~/@/lib/stocks/short-explanations";
@@ -91,66 +86,15 @@ export const metadata: Metadata = {
   },
 };
 
-type Shorts = Awaited<ReturnType<typeof homeShorts>>;
-
-/** Only the figures there are. A missing one leaves a shorter row, never a blank or a zero. */
-function keyFigures({ rows, aboveTen, reported, moves }: Shorts): Figure[] {
-  const top = rows[0];
-  const riser = moves.rose[0];
-  const stock = (code: string, name: string) => (
-    <>
-      <StockLogo code={code} size={16} />
-      <span>{name}</span>
-    </>
-  );
-  const figures: Figure[] = [];
-  if (top) {
-    figures.push({
-      label: "Most shorted",
-      value: fixed(top.pct, 2),
-      unit: "%",
-      sub: stock(top.code, top.name),
-      href: `/shorts/${top.code}`,
-    });
-  }
-  if (aboveTen !== null) {
-    figures.push({
-      label: "10% short or more",
-      value: String(aboveTen),
-      sub: "stocks",
-      href: "/top",
-    });
-  }
-  if (reported) {
-    figures.push({
-      label: "Positions reported",
-      value: reported.toLocaleString("en-AU"),
-      sub: "ETFs included",
-      href: "/shorts",
-    });
-  }
-  if (riser?.change) {
-    figures.push({
-      label: "Largest 1 month rise",
-      value: signed(riser.change, 2),
-      unit: "pp",
-      sub: stock(riser.code, riser.name),
-      href: `/shorts/${riser.code}`,
-    });
-  }
-  return figures;
-}
-
 export default async function UpliftHomePage() {
   const shorts = await homeShorts();
-  const { asOf, asicAsOf, lastGood, rows, stocks, moves, movesFrom } = shorts;
+  const { asOf, asicAsOf, lastGood, rows, stocks, leaveOut, story, facts, reported } = shorts;
   // A retry or a saved ranking must not hold the normal day-long window (app/page.tsx).
   if (rows.length === 0 || lastGood) await bailOnEmptyRender();
   const reportDate = asOf ? shortDate(asOf, true) : "";
-  const figures = keyFigures(shorts);
 
   return (
-    <main id="content" className="sh-page">
+    <main id="content" className="sh-home">
       <DatasetStructuredData
         datasetInfo={{
           name: "ASIC Short Position Data for ASX Stocks",
@@ -176,62 +120,21 @@ export default async function UpliftHomePage() {
         image={brandImages}
       />
 
-      <div className="sh-hero">
-        <header className="sh-hero-words">
-          <h1>
-            {/* Read as one line, "Shorting the ASX: Australia’s most shorted stocks …", which is
-                the phrase the page is found by. */}
-            <span className="sh-kicker">
-              Shorting the ASX<span className="sh-visually-hidden">: </span>
-            </span>
-            Australia’s most shorted stocks, from official ASIC data
-          </h1>
-          <p className="sh-hero-lead">
-            Everything you need to track shorting on the ASX: official ASIC short selling data,
-            updated daily with a four trading day (T+4) delay. Follow the most shorted ASX stocks,
-            short interest trends and industry heatmaps.
-          </p>
-          <SearchButton large />
-          <div className="sh-hero-stamp">
-            <AsicDataFreshness date={asicAsOf} />
-            <TextLink href="/methodology">How the data works</TextLink>
-          </div>
-          {figures.length > 0 && <FigureStrip label="Key figures" items={figures} />}
-        </header>
-        <ShortList initialRows={rows} />
-      </div>
+      <HomeTop story={story} />
+      <HomeRanking
+        initialRows={rows}
+        initialStocks={stocks}
+        facts={facts}
+        leaveOut={leaveOut}
+        reported={reported}
+        asOf={asOf}
+      />
 
-      {stocks.length > rows.length && <ShortsMap stocks={stocks} asOf={reportDate} />}
-
+      <div className="sh-page">
       <div className="sh-reuse">
         <BreakingNewsBanner />
         <PremiumUpsellBanner />
       </div>
-
-      {moves.rose.length > 0 && moves.fell.length > 0 && (
-        <Section
-          id="moves"
-          title="Biggest moves this month"
-          sub={
-            <>
-              The largest changes in short interest
-              {movesFrom && asOf && ` from ${shortDate(movesFrom)} to ${reportDate}`}, among the 100
-              most shorted. A rise in short interest is red, a fall is green.
-            </>
-          }
-          action={{ href: "/top", label: "All movers" }}
-        >
-          <div className="sh-cols">
-            <MoversCard title="Short interest rose" rows={moves.rose} />
-            <MoversCard title="Short interest fell" rows={moves.fell} />
-          </div>
-          <div className="sh-reuse sh-reuse--prose">
-            <Suspense fallback={null}>
-              <ShortFlowNarrative />
-            </Suspense>
-          </div>
-        </Section>
-      )}
 
       <Suspense fallback={null}>
         <WeeklyStory />
@@ -257,6 +160,12 @@ export default async function UpliftHomePage() {
 
       <div className="sh-reuse">
         <LatestFromBlog />
+      </div>
+
+      <div className="sh-reuse sh-reuse--prose">
+        <Suspense fallback={null}>
+          <ShortFlowNarrative />
+        </Suspense>
       </div>
 
       <PremiumOffer>
@@ -298,6 +207,11 @@ export default async function UpliftHomePage() {
           </Disclosure>
           <Disclosure title={<h3>What you can do here</h3>} meta="Charts, screeners and reports">
             <p>
+              Everything you need to track shorting on the ASX: official ASIC short selling data,
+              updated daily with a four trading day (T+4) delay. Follow the most shorted ASX stocks,
+              short interest trends and industry heatmaps.
+            </p>
+            <p>
               View interactive historical charts, industry heatmaps, and weekly reports. Screen
               stocks by short interest, days to cover, director trades, and news sentiment. Track
               short interest trends, identify heavily shorted companies, and monitor bearish
@@ -324,6 +238,7 @@ export default async function UpliftHomePage() {
           are in the <TextLink href="/faq">short selling FAQ</TextLink>.
         </p>
       </Section>
+      </div>
     </main>
   );
 }

@@ -1,0 +1,1535 @@
+/*
+ * The home page's own three parts: the top with the day's story, the ranking and the map of the
+ * companies after it. Sizes are in rem, so a reader's own letter size carries the layout with it.
+ * The shades over the pictures hold the contrast of the words on them (5.1 to 1 at worst for small
+ * ones, over every picture and frame): measure again before changing one.
+ */
+.sh-home {
+  --pg: 245, 243, 239;
+  --px: #17130f;
+  --strip: url("/assets/uplift/v1/home/strips-dawn.webp");
+  --strip-mono: url("/assets/uplift/v1/home/strips-dawn-mono.webp");
+  --glide: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --edge: 20px;
+}
+.dark .sh-home {
+  --pg: 14, 14, 16;
+  --px: #ffffff;
+  --strip: url("/assets/uplift/v1/home/strips-night.webp");
+  --strip-mono: url("/assets/uplift/v1/home/strips-night-mono.webp");
+}
+.sh-wide {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+.sh-home > .sh-page {
+  padding-top: 72px;
+}
+.sh-btn--ink {
+  height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--surface);
+  font: 500 0.9375rem/1 var(--sh-text);
+}
+.sh-btn--ink:hover {
+  background: color-mix(in srgb, var(--ink) 88%, var(--surface));
+}
+.sh-btn--ink:active:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 72%, var(--surface)) !important;
+  scale: var(--press);
+}
+
+/* ---- The top ---- */
+.sh-top {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  /* Up behind the header, which floats over the page. */
+  margin-top: -68px;
+  min-height: 48.875rem;
+  display: flex;
+  color: var(--px);
+}
+.sh-top.is-bare {
+  min-height: 26rem;
+}
+.sh-top-media {
+  position: absolute;
+  inset: 40px 0 0;
+  z-index: -3;
+  overflow: hidden;
+  background: rgb(var(--pg));
+}
+.sh-top-media :is(img, video) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sh-top-media video {
+  opacity: 0;
+  transition: opacity 900ms ease;
+}
+.sh-top-media video.is-on {
+  opacity: 1;
+}
+.sh-top-side,
+.sh-top-shade {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+}
+.sh-top-side {
+  right: 38%;
+  background-image: linear-gradient(
+    90deg,
+    rgba(var(--pg), 0.62) 0%,
+    rgba(var(--pg), 0.34) 55%,
+    rgba(var(--pg), 0) 100%
+  );
+}
+.sh-top-shade {
+  background-image: linear-gradient(
+    180deg,
+    rgba(var(--pg), 1) 0%,
+    rgba(var(--pg), 1) 5%,
+    rgba(var(--pg), 0.55) 18%,
+    rgba(var(--pg), 0) 36%,
+    rgba(var(--pg), 0) 60%,
+    rgba(var(--pg), 0.82) 78%,
+    rgba(var(--pg), 1) 92%
+  );
+}
+/* The picture steps back while a visitor looks for a company. */
+.sh-top::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: rgb(var(--pg));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 320ms ease;
+}
+:root:has(.sh-find[open]) .sh-top::after {
+  opacity: 0.62;
+}
+.sh-top-in {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding-top: 7.5rem;
+  padding-bottom: 4rem;
+}
+.sh-top :is(h1, h2) {
+  color: inherit;
+}
+.sh-top-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem 3rem;
+}
+.sh-top-head > div:first-child {
+  flex: 1 1 32rem;
+}
+.sh-top-head h1 {
+  font-size: 3rem;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+.sh-top-head p {
+  margin-top: 0.625rem;
+  font-size: 1.125rem;
+  line-height: 1.4;
+  opacity: 0.84;
+}
+.sh-top-search {
+  flex: 0 1 25rem;
+  min-width: 0;
+}
+.sh-top-search .sh-search--lg {
+  border: 1.5px solid var(--px);
+  border-radius: 999px;
+  height: 3.5rem;
+  padding: 0 20px;
+  gap: 12px;
+  background: color-mix(in srgb, rgb(var(--pg)) 72%, transparent);
+  color: color-mix(in srgb, var(--px) 74%, rgb(var(--pg)));
+  font-size: 1.125rem;
+}
+.sh-top-search .sh-search--lg:hover {
+  background: color-mix(in srgb, rgb(var(--pg)) 86%, transparent);
+  color: var(--px);
+}
+.sh-top-search .sh-icon {
+  color: var(--px);
+}
+.sh-top-story {
+  position: relative;
+  flex: 1;
+  margin-top: 2.875rem;
+  min-height: 21.5rem;
+}
+.sh-top-lead {
+  position: relative;
+  width: min(35rem, 100%);
+}
+.sh-top-lead h2 {
+  margin-bottom: 1.125rem;
+  font: 500 1.25rem/1.3 var(--sh-text);
+  letter-spacing: -0.005em;
+}
+.sh-top-co {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  color: inherit;
+  text-decoration: none;
+}
+.sh-top-co > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sh-top-co b {
+  font: 600 1.25rem/1.2 var(--sh-display);
+  letter-spacing: -0.01em;
+}
+.sh-top-co span span {
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+.sh-top-co:hover b,
+.sh-top-sides a:hover b {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.sh-top-fig {
+  margin: 1rem 0 0 -0.375rem;
+  font: 500 9.25rem/1 var(--sh-display);
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+}
+.sh-top-fig span {
+  margin-left: 0.25rem;
+  font-size: 2.25rem;
+  letter-spacing: -0.02em;
+}
+.sh-top-fig.is-words {
+  margin-left: 0;
+  font-size: 5.75rem;
+}
+.sh-top-fig.is-words span {
+  font-size: 1.875rem;
+}
+.sh-top-say {
+  max-width: 21rem;
+  margin-top: 0.625rem;
+  font-size: 1.1875rem;
+  line-height: 1.45;
+}
+/* Words on a picture darken the picture behind them when they are held. */
+.sh-top-co,
+.sh-top-sides a {
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+.sh-top-co::before,
+.sh-top-sides a::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -10px -14px;
+  border-radius: 14px;
+  background: rgba(var(--pg), 0.78);
+  opacity: 0;
+  transition: opacity var(--dur-press) ease-out;
+}
+.sh-top-co:active::before,
+.sh-top-sides a:active::before {
+  opacity: 1;
+  transition-duration: 0s;
+}
+
+.sh-top-sides {
+  align-self: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem 2.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-top-sides a {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  color: inherit;
+  text-decoration: none;
+}
+.sh-top-sides a > span:last-child {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+.sh-top-sides b {
+  font: 600 1.0625rem/1.3 var(--sh-text);
+}
+.sh-top-move {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 0.375rem;
+}
+.sh-top-move i {
+  font-style: normal;
+  font-size: 0.8125rem;
+}
+.sh-top-move strong {
+  font: 500 1.75rem/1.15 var(--sh-display);
+  letter-spacing: -0.03em;
+}
+.sh-top-move small {
+  margin-left: 4px;
+  font-size: 0.875rem;
+}
+.sh-top-move.is-up i {
+  color: var(--loss);
+}
+.sh-top-move.is-down i {
+  color: var(--gain);
+}
+
+/* The way from one place to the next, along the light in the picture. */
+.sh-climb {
+  position: absolute;
+  left: calc(47vw - max(0px, (100vw - 1280px) / 2) - 24px);
+  right: 36px;
+  top: 2rem;
+  height: 15.75rem;
+  pointer-events: none;
+}
+.sh-climb.is-down {
+  height: 13rem;
+}
+.sh-climb-draw {
+  position: absolute;
+  inset: 0;
+  animation: sh-draw 1.3s cubic-bezier(0.3, 0.1, 0.2, 1) both;
+}
+@keyframes sh-draw {
+  from {
+    clip-path: inset(-20px 100% -20px -20px);
+  }
+  to {
+    clip-path: inset(-20px);
+  }
+}
+.sh-climb svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sh-climb path {
+  fill: none;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.sh-climb-halo {
+  stroke: rgba(var(--pg), 0.6);
+  stroke-width: 10;
+}
+.sh-climb-line {
+  stroke: var(--px);
+  stroke-width: 4;
+}
+.sh-climb-bead {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin: -13px;
+  pointer-events: auto;
+}
+.sh-climb-bead::after,
+.sh-climb-start::after,
+.sh-climb-end::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: 1.5px solid var(--px);
+  background: rgb(var(--pg));
+  transition: scale 160ms var(--ease-out);
+}
+.sh-climb-bead.is-on::after {
+  scale: 1.8;
+  background: var(--px);
+}
+.sh-climb-start,
+.sh-climb-end {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.sh-climb-start {
+  left: 0;
+}
+.sh-climb-end {
+  left: 100%;
+}
+.sh-climb-start::after {
+  width: 16px;
+  height: 16px;
+  border-width: 2.5px;
+}
+.sh-climb-end::after {
+  width: 21px;
+  height: 21px;
+  border: 2.5px solid #ffffff;
+  background: var(--end);
+}
+.sh-climb-end::before {
+  content: "";
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  margin: -18px;
+  border-radius: 50%;
+  background: var(--end);
+  animation: sh-breathe 4.8s ease-in-out infinite;
+}
+@keyframes sh-breathe {
+  0%,
+  100% {
+    scale: 0.7;
+    opacity: 0.16;
+  }
+  50% {
+    scale: 1.15;
+    opacity: 0.34;
+  }
+}
+.sh-climb.is-up {
+  --end: #d63c1e;
+}
+.sh-climb.is-down {
+  --end: #178a50;
+}
+.dark .sh-climb.is-up {
+  --end: #ff5a3c;
+}
+.dark .sh-climb.is-down {
+  --end: #2fbf77;
+}
+.sh-climb b {
+  position: absolute;
+  bottom: 1.125rem;
+  font: 500 1.75rem/1 var(--sh-display);
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  /* A halo in the page's colour keeps the words clear of what is bright behind them. */
+  text-shadow:
+    0 0 3px rgb(var(--pg)),
+    0 0 8px rgb(var(--pg)),
+    0 0 16px rgba(var(--pg), 0.8);
+}
+.sh-climb-start b {
+  left: -5px;
+}
+.sh-climb-end b {
+  right: -9px;
+  bottom: 1.5rem;
+  font-size: 3rem;
+}
+.sh-climb-say {
+  position: absolute;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+  padding: 6px 12px 6px 6px;
+  translate: -50% 0;
+  border-radius: 18px;
+  background: rgb(var(--pg));
+  color: var(--px);
+  font: 500 0.875rem/1 var(--sh-text);
+  white-space: nowrap;
+}
+
+/* ---- The ranking ---- */
+.sh-rk {
+  padding-top: 5.5rem;
+}
+.sh-rk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.sh-rk-bar h2,
+.sh-rm-head h2 {
+  font-size: 2rem;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.sh-rk .sh-range,
+.sh-rm .sh-range {
+  border: 0;
+  border-radius: 21px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.sh-rk .sh-range-opt,
+.sh-rm .sh-range-opt {
+  height: 36px;
+  min-width: 46px;
+  border-radius: 18px;
+  font: 500 0.875rem/1 var(--sh-text);
+  font-variant-numeric: tabular-nums;
+}
+:is(.sh-rk, .sh-rm) .sh-range::before {
+  border-radius: 18px;
+  box-shadow: 0 1px 3px rgb(14 14 16 / 16%);
+}
+.sh-rm .sh-range {
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+}
+.sh-rk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-top: 0.75rem;
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+.sh-rk-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 330px;
+}
+.sh-rk-key i {
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--ink-muted);
+  border-radius: 50%;
+}
+.sh-rk-orders {
+  display: flex;
+  margin-right: 20px;
+}
+.sh-rk-order {
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-muted);
+  font: 500 0.8125rem/1 var(--sh-text);
+  cursor: pointer;
+}
+.sh-rk-order span {
+  display: inline-block;
+  width: 14px;
+  opacity: 0;
+}
+.sh-rk-order:is(:hover, :active, .is-on),
+.sh-rk-order.is-on span {
+  color: var(--ink);
+  opacity: 1;
+}
+
+.sh-rk-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-rk-li {
+  position: relative;
+  border-top: 1px solid var(--line-subtle);
+  /* A row that glides to its new place passes over the others. */
+  background: var(--surface);
+}
+.sh-rk-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px 50px 220px minmax(0, 1fr) 118px 104px 28px;
+  align-items: center;
+  padding: 8px 0;
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+body:has(.sh-root) a.sh-rk-row:active:not(:disabled) {
+  box-shadow: none;
+}
+.sh-rk-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 -14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  opacity: 0;
+  transition:
+    opacity var(--dur-press) ease-out,
+    background-color var(--dur-press) ease-out;
+}
+a.sh-rk-row:hover::before {
+  opacity: 1;
+}
+a.sh-rk-row:active::before {
+  opacity: 1;
+  background: var(--held);
+  transition-duration: 0s;
+}
+.sh-rk-row:focus-visible {
+  outline-offset: -2px;
+  border-radius: 16px;
+}
+.sh-rk-row > * {
+  position: relative;
+}
+.sh-rk-n {
+  color: var(--ink-muted);
+  font: 500 1.125rem/1 var(--sh-display);
+}
+.sh-rk-row > .sh-slogo {
+  border-radius: 9px;
+}
+.sh-rk-id {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sh-rk-id b {
+  overflow: hidden;
+  font: 600 1.0625rem/1.25 var(--sh-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sh-rk-id > span {
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sh-rk-id > .sh-rk-day {
+  display: none;
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.sh-rk-line {
+  position: relative;
+  min-width: 0;
+  margin: 0 24px 0 16px;
+  touch-action: pan-y;
+}
+.sh-rk-ch {
+  justify-self: end;
+}
+.sh-rk-ch .sh-delta {
+  font: 500 0.9375rem/1.2 var(--sh-text);
+}
+.sh-rk-si {
+  justify-self: end;
+  font: 500 1.5rem/1 var(--sh-display);
+  letter-spacing: -0.03em;
+}
+.sh-rk-si small {
+  margin-left: 1px;
+  font-size: 0.62em;
+  letter-spacing: 0;
+}
+.sh-rk-chev {
+  justify-self: end;
+  color: var(--ink-muted);
+  transition: rotate 260ms var(--ease-out);
+}
+.is-open .sh-rk-chev {
+  rotate: 180deg;
+}
+
+/* A line. Its box is drawn in percent, so it fits any width without measuring. */
+.sh-rl {
+  position: relative;
+  display: block;
+  height: 104px;
+}
+.sh-rl--at {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sh-rl-plot {
+  position: absolute;
+  inset: 0 64px 0 8px;
+}
+.sh-rl-rail {
+  position: absolute;
+  left: 0;
+  right: -8px;
+  height: 1px;
+  background: var(--ink);
+  opacity: 0.26;
+}
+.sh-rl-draw {
+  position: absolute;
+  inset: 0;
+  animation: sh-draw 900ms cubic-bezier(0.3, 0.1, 0.2, 1) both;
+}
+.sh-rl svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sh-rl path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.sh-rl-ground {
+  position: absolute;
+  inset: 0;
+}
+.sh-rl-ground.is-plain {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.sh-rl-land,
+.sh-rk-more-pic {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+}
+/* Seven landscapes, one above the other, in one file. */
+.sh-strip {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  min-height: 100%;
+  aspect-ratio: 960 / 228;
+  translate: 0 -50%;
+  background-size: 100% 700%;
+}
+.sh-strip.is-grey {
+  background-image: var(--strip-mono);
+}
+.sh-strip.is-lit {
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+.is-warm .sh-strip.is-lit {
+  background-image: var(--strip);
+}
+:is(.sh-rk-row:active, .is-open, .is-touched) .sh-strip.is-lit {
+  opacity: 1;
+}
+.sh-rk-row:focus-visible .sh-strip.is-lit {
+  opacity: 1;
+}
+.sh-rl-ring,
+.sh-rl-now {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px;
+  border: 2.25px solid var(--ink);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.sh-rl-now {
+  width: 14px;
+  height: 14px;
+  margin: -7px;
+  border: 1.5px solid var(--surface);
+  background: var(--ink);
+}
+.sh-rl-now.is-up {
+  background: var(--loss);
+}
+.sh-rl-now.is-down {
+  background: var(--gain);
+}
+/* The day that is pointed at takes the dot from the newest one. */
+.sh-rl:has(+ .sh-rl--at) .sh-rl-now {
+  opacity: 0;
+}
+.is-touched .sh-rl--at .sh-rl-now {
+  scale: 1.27;
+}
+.sh-rl-value {
+  position: absolute;
+  right: 0;
+  translate: 0 -50%;
+  font: 500 0.875rem/1 var(--sh-text);
+}
+.sh-rl-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--ink);
+  opacity: 0.5;
+}
+.sh-rl-say {
+  position: absolute;
+  z-index: 3;
+  top: -1.75rem;
+  padding: 0 10px;
+  translate: -50% 0;
+  border-radius: 13px;
+  background: var(--ink);
+  color: var(--surface);
+  font: 600 0.8125rem/1.625rem var(--sh-text);
+  white-space: nowrap;
+}
+.sh-rk-li.is-touched {
+  z-index: 3;
+}
+
+/* A row opens in place. */
+.sh-rk-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 380ms var(--glide);
+}
+.sh-rk-more[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+@starting-style {
+  .sh-rk-more[data-open="true"] {
+    grid-template-rows: 0fr;
+  }
+}
+.sh-rk-more-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.sh-rk-more-in {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem 2rem;
+  min-height: 9.5rem;
+  margin-bottom: 12px;
+  padding: 1.5rem 1.5rem 1.375rem 1.75rem;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--surface-raised);
+}
+.sh-rk-more-pic {
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: 70%;
+}
+.sh-rk-more-in::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background-image: linear-gradient(
+    90deg,
+    var(--surface-raised) 30%,
+    color-mix(in srgb, var(--surface-raised) 78%, transparent) 52%,
+    color-mix(in srgb, var(--surface-raised) 10%, transparent) 100%
+  );
+}
+.sh-rk-more-pic {
+  z-index: -2;
+}
+.sh-rk-more .sh-strip.is-lit {
+  opacity: 1;
+}
+.sh-rk-more dl {
+  align-self: flex-start;
+  display: flex;
+  gap: 2.75rem;
+  margin: 0;
+}
+.sh-rk-more dl > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+.sh-rk-more dd {
+  margin: 0;
+  font: 500 2rem/1.05 var(--sh-display);
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+.sh-rk-more dt {
+  max-width: 8.5rem;
+  margin-top: 7px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  opacity: 0.82;
+}
+.sh-rk-more-go {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+.sh-rk-more .sh-stockacts {
+  display: flex;
+  gap: 8px;
+}
+.sh-rk-more .sh-stockacts .sh-btn {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+}
+.sh-rk-more .sh-star.is-on {
+  background: var(--coral);
+  color: var(--on-coral);
+}
+.sh-rk-more .sh-stockacts-note {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
+/* The button that was pressed holds until its page is there. */
+.sh-open {
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.sh-open-line {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--coral);
+  transform-origin: left;
+  animation: sh-open-line 9s cubic-bezier(0.12, 0.7, 0.3, 1) both;
+}
+@keyframes sh-open-line {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.94);
+  }
+}
+
+.sh-rk-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line-subtle);
+}
+.sh-rk-foot .sh-lnk {
+  padding: 12px 0;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.sh-rk-tools {
+  display: flex;
+  margin-left: auto;
+}
+.sh-rk-tools .sh-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.sh-rk-note {
+  margin-top: 0.75rem;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+.sh-rk-none {
+  padding: 3rem 0;
+  border-top: 1px solid var(--line-subtle);
+}
+
+/* Shapes that wait: as tall as the words they stand for. A slow light passes through them. */
+.sh-wait {
+  height: 0.95em;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 17%, transparent);
+  opacity: 0;
+  animation: sh-wind 3.2s ease-in-out calc(200ms + var(--i, 0) * 110ms) infinite;
+}
+.sh-rk-id > .sh-wait {
+  margin: 3px 0;
+}
+.sh-rk-line > .sh-wait {
+  display: block;
+  height: 40px;
+  margin: 32px 0;
+}
+.sh-rk-si > .sh-wait {
+  display: block;
+  height: 1em;
+}
+@keyframes sh-wind {
+  0%,
+  45%,
+  100% {
+    opacity: 0.5;
+  }
+  22% {
+    opacity: 1;
+  }
+}
+
+/* ---- The rest of the hundred ---- */
+.sh-rm {
+  position: relative;
+  isolation: isolate;
+  margin-top: 3rem;
+  padding-top: 9.375rem;
+}
+.sh-rm-band {
+  position: absolute;
+  z-index: -1;
+  inset: -40px 0 auto;
+  height: 23.75rem;
+  overflow: hidden;
+}
+.sh-rm-band img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sh-rm-band::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(
+    180deg,
+    rgba(var(--pg), 1) 0%,
+    rgba(var(--pg), 0.28) 34%,
+    rgba(var(--pg), 0.1) 56%,
+    rgba(var(--pg), 1) 100%
+  );
+}
+.sh-rm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  margin-bottom: 1.25rem;
+}
+.sh-rm-head p {
+  max-width: 46rem;
+  margin-top: 0.5rem;
+}
+.sh-rm-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sh-rm-tools > button {
+  min-height: 44px;
+  color: var(--ink);
+}
+.sh-rm-phone {
+  display: none;
+}
+.sh-rm-note {
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+}
+.sh-rm-map {
+  position: relative;
+  height: 540px;
+}
+.sh-rm-group {
+  position: absolute;
+}
+.sh-rm-name {
+  position: absolute;
+  inset: 0 auto auto 0;
+  overflow: hidden;
+  color: var(--ink);
+  font: 500 0.8125rem/24px var(--sh-text);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+a.sh-rm-name:hover {
+  text-decoration: underline;
+}
+.sh-rm-tile {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 7px 8px;
+  overflow: hidden;
+  border-radius: 7px;
+  color: var(--ink);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.sh-rm-tile.sh-tile--g3,
+.sh-rm-tile.sh-tile--l3 {
+  color: var(--on-tm-strong);
+}
+.sh-rm-tile.sh-tile--4 {
+  color: var(--on-heat);
+}
+.sh-rm-tile:is(:hover, .is-open) {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.sh-rm-tile:active {
+  box-shadow:
+    inset 0 0 0 2px var(--ink),
+    inset 0 0 0 1000px rgb(14 14 16 / 30%);
+}
+.sh-rm-tile:focus-visible {
+  outline-offset: -2px;
+}
+.sh-rm-code {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 600 0.78rem/1.2 var(--sh-text);
+}
+.sh-rm-value {
+  font: 500 0.875rem/1 var(--sh-display);
+  letter-spacing: -0.02em;
+}
+.sh-rm-value.is-big {
+  font-size: 1.3125rem;
+}
+.sh-rm-card {
+  position: absolute;
+  z-index: 5;
+  min-height: 190px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--surface-raised);
+  box-shadow:
+    0 18px 50px rgb(0 0 0 / 38%),
+    0 0 0 1px var(--line);
+  animation: sh-grow 220ms var(--ease-out) both;
+}
+@keyframes sh-grow {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+.sh-rm-card-id {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sh-rm-card-id > span:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sh-rm-card-id :is(b, span span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sh-rm-card-id b {
+  font: 600 1rem/1.25 var(--sh-text);
+}
+.sh-rm-card-id span span,
+.sh-rm-card dt {
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+.sh-rm-card dl {
+  display: flex;
+  gap: 24px;
+  margin: 14px 0;
+}
+.sh-rm-card dl > div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.sh-rm-card dd {
+  margin: 0;
+  font: 500 1.5rem/1.1 var(--sh-display);
+  letter-spacing: -0.03em;
+}
+.sh-rm-card dd.is-up {
+  color: var(--loss);
+}
+.sh-rm-card dd.is-down {
+  color: var(--gain);
+}
+
+/* Between a phone and a wide screen the line gives up its room first. */
+@media (max-width: 1100px) {
+  .sh-rk-row {
+    grid-template-columns: 36px 50px 190px minmax(0, 1fr) 92px 96px 24px;
+  }
+  .sh-rk-key {
+    margin-left: 292px;
+  }
+  .sh-rk-line {
+    margin: 0 12px 0 8px;
+  }
+  .sh-top-fig {
+    font-size: 7.5rem;
+  }
+}
+@media (max-width: 860px) and (min-width: 701px) {
+  .sh-climb {
+    left: 52%;
+  }
+}
+
+@media (max-width: 700px) {
+  .sh-wide,
+  .sh-home > .sh-page {
+    padding-right: var(--edge);
+    padding-left: var(--edge);
+  }
+  .sh-top {
+    min-height: 50rem;
+  }
+  .sh-top-media {
+    top: 18.25rem;
+    bottom: -6px;
+  }
+  .sh-top.is-bare {
+    min-height: 32rem;
+  }
+  .sh-top-side {
+    right: 0;
+    background-image: linear-gradient(
+      90deg,
+      rgba(var(--pg), 0.36) 0%,
+      rgba(var(--pg), 0.3) 50%,
+      rgba(var(--pg), 0.22) 75%,
+      rgba(var(--pg), 0) 100%
+    );
+  }
+  .sh-top-shade {
+    background-image: linear-gradient(
+      180deg,
+      rgba(var(--pg), 1) 0%,
+      rgba(var(--pg), 1) 36%,
+      rgba(var(--pg), 0.7) 43%,
+      rgba(var(--pg), 0.2) 52%,
+      rgba(var(--pg), 0.04) 62%,
+      rgba(var(--pg), 0) 74%,
+      rgba(var(--pg), 0) 80%,
+      rgba(var(--pg), 0.9) 86%,
+      rgba(var(--pg), 1) 97%
+    );
+  }
+  .sh-top-in {
+    padding-top: 6.5rem;
+    padding-bottom: 2rem;
+  }
+  .sh-top-head {
+    gap: 1rem;
+  }
+  .sh-top-head > div:first-child,
+  .sh-top-search {
+    flex: 1 1 100%;
+  }
+  .sh-top-head h1 {
+    font-size: 2.25rem;
+    line-height: 1;
+  }
+  .sh-top-head p {
+    margin-top: 0.5rem;
+    font-size: 1.0625rem;
+  }
+  .sh-top-story {
+    margin-top: 2rem;
+    min-height: 20.5rem;
+  }
+  .sh-top-lead h2 {
+    margin-bottom: 0.75rem;
+    font-size: 1rem;
+  }
+  .sh-top-co .sh-slogo {
+    scale: 0.7;
+    margin: -8px;
+  }
+  .sh-top-fig {
+    margin: 0.5rem 0 0 -0.1875rem;
+    font-size: 5.25rem;
+  }
+  .sh-top-fig span {
+    font-size: 1.375rem;
+  }
+  .sh-top-fig.is-words {
+    font-size: 4rem;
+  }
+  .sh-top-fig.is-words span {
+    display: block;
+    margin: 0.25rem 0 0;
+    font-size: 1.375rem;
+  }
+  .sh-top-say {
+    max-width: 13.5rem;
+    margin-top: 0.25rem;
+    font-size: 0.9375rem;
+  }
+  .sh-climb,
+  .sh-climb.is-down {
+    left: 6px;
+    right: 14px;
+    top: 9.375rem;
+    height: 9.625rem;
+  }
+  .sh-climb.is-down {
+    top: 12rem;
+    height: 7.5rem;
+  }
+  .sh-climb-line {
+    stroke-width: 3;
+  }
+  .sh-climb-bead::after {
+    width: 6px;
+    height: 6px;
+  }
+  .sh-climb b {
+    font-size: 1.375rem;
+  }
+  .sh-climb-end b {
+    font-size: 2.125rem;
+  }
+  .sh-climb-end::after {
+    width: 17px;
+    height: 17px;
+  }
+  .sh-top-sides {
+    align-self: stretch;
+    flex-wrap: nowrap;
+    gap: 14px;
+  }
+  .sh-top-sides li {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .sh-top-sides a {
+    gap: 9px;
+  }
+  .sh-top-sides .sh-slogo {
+    scale: 0.75;
+    margin: -5px;
+  }
+  .sh-top-sides a > span:last-child {
+    min-width: 0;
+    font-size: 0.8125rem;
+  }
+  .sh-top-sides b {
+    font-size: 0.875rem;
+  }
+  .sh-top-move {
+    flex-wrap: wrap;
+    margin-top: 0.1875rem;
+  }
+  .sh-top-move strong {
+    font-size: 1.5rem;
+  }
+  .sh-top-move small {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 0.8125rem;
+  }
+
+  .sh-rk {
+    padding-top: 2.5rem;
+  }
+  .sh-rk-bar h2,
+  .sh-rm-head h2 {
+    font-size: 1.625rem;
+  }
+  .sh-rk .sh-range {
+    width: 100%;
+  }
+  .sh-rk .sh-range-opt {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    padding: 0 2px;
+    border-radius: 20px;
+  }
+  .sh-rk .sh-range::before {
+    border-radius: 20px;
+  }
+  .sh-rk-key {
+    margin-left: 0;
+  }
+  .sh-rk-orders {
+    margin-right: -8px;
+  }
+  .sh-rk-row {
+    grid-template-columns: 28px 38px minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    padding: 16px 0 10px;
+  }
+  .sh-rk-n {
+    align-self: start;
+    margin-top: 4px;
+  }
+  .sh-rk-chev {
+    grid-area: 1 / 1;
+    align-self: end;
+    justify-self: start;
+    margin-left: -3px;
+  }
+  .sh-rk-id {
+    justify-content: center;
+    min-height: 46px;
+  }
+  .is-touched .sh-rk-id > .sh-rk-sub {
+    display: none;
+  }
+  .is-touched .sh-rk-id > .sh-rk-day {
+    display: block;
+  }
+  .sh-rk-si {
+    grid-area: 1 / 4;
+    align-self: start;
+    margin-top: 3px;
+    font-size: 1.375rem;
+  }
+  .sh-rk-ch {
+    grid-area: 1 / 4;
+    align-self: end;
+  }
+  .sh-rk-line {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .sh-rl {
+    height: 92px;
+  }
+  .sh-rl-plot {
+    right: 60px;
+  }
+  .sh-rl path {
+    stroke-width: 2.25;
+  }
+  .sh-rl-now {
+    width: 13px;
+    height: 13px;
+    margin: -6.5px;
+  }
+  .sh-rl-value {
+    font-size: 0.8125rem;
+  }
+  .sh-rl-say {
+    display: none;
+  }
+  .sh-rk-more-in {
+    align-content: space-between;
+    min-height: 13.75rem;
+    padding: 1.25rem 1rem 1rem;
+  }
+  .sh-rk-more-pic {
+    width: 100%;
+  }
+  .sh-rk-more-in::before {
+    background-image: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--surface-raised) 86%, transparent) 0%,
+      color-mix(in srgb, var(--surface-raised) 70%, transparent) 52%,
+      color-mix(in srgb, var(--surface-raised) 0%, transparent) 100%
+    );
+  }
+  .sh-rk-more dl {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    width: 100%;
+  }
+  .sh-rk-more dd {
+    font-size: 1.4375rem;
+    white-space: normal;
+  }
+  .sh-rk-more dt {
+    font-size: 0.8125rem;
+  }
+  .sh-rk-more-go {
+    width: 100%;
+  }
+  .sh-rk-more-go .sh-open {
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
+    padding: 0 12px;
+  }
+
+  .sh-rm {
+    padding-top: 8.125rem;
+  }
+  .sh-rm-band {
+    height: 21.25rem;
+  }
+  .sh-rm-wide {
+    display: none;
+  }
+  .sh-rm-phone {
+    display: inline;
+  }
+  .sh-rm-map {
+    height: 620px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-climb-draw,
+  .sh-rl-draw,
+  .sh-climb-end::before,
+  .sh-rm-card,
+  .sh-open-line {
+    animation: none;
+  }
+  .sh-rk-more,
+  .sh-rk-chev,
+  .sh-top::after,
+  .sh-strip.is-lit {
+    transition: none;
+  }
+  .sh-wait {
+    animation: none;
+    opacity: 0.8;
+  }
+}

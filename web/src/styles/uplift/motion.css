@@ -105,7 +105,7 @@ body:has(.sh-root) :is(.sh-range-opt, .sh-seg-opt, .sh-tab):active {
 
 /* A row darkens and stays where it is. */
 :is(.sh-table, .sh-keptpage) tbody tr:has(a:active),
-a:is(.sh-slist-row, .sh-menu-item, .sh-find-row, .sh-fig--link):active,
+a:is(.sh-menu-item, .sh-find-row, .sh-fig--link):active,
 .sh-docnav a:active {
   background: var(--held);
   transition-duration: 0s;

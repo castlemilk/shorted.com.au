@@ -866,8 +866,50 @@ a.sh-ticker:hover {
 .sh-header-search .sh-search {
   border-radius: 999px;
 }
+/* On the home page: a round button, once the page's own search has gone up out of view. */
 .sh-header-search.is-home {
+  width: auto;
+  opacity: 0;
+  visibility: hidden;
+  scale: 0.8;
+  transition:
+    opacity 180ms var(--ease-out),
+    scale 240ms var(--ease-out),
+    visibility 0s 240ms;
+}
+.sh-header-search.is-home.is-past {
+  opacity: 1;
+  visibility: visible;
+  scale: 1;
+  transition-delay: 0s;
+}
+.sh-header-search.is-home .sh-find-open--bar {
+  position: relative;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--ink);
+  cursor: pointer;
+}
+.sh-header-search.is-home .sh-find-open--bar:hover {
+  background: color-mix(in srgb, var(--ink) 15%, transparent);
+}
+.sh-header-search.is-home .sh-find-open--bar::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+.sh-header-search.is-home .sh-find-open--bar > :not(.sh-icon) {
   display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-header-search.is-home {
+    scale: 1;
+    transition: none;
+  }
 }
 .sh-header-cta {
   display: inline-flex;
@@ -2739,11 +2781,6 @@ a.sh-fig--link:hover {
     display: none;
   }
 }
-@media (max-width: 900px) {
-  .sh-header-search.is-home {
-    display: block;
-  }
-}
 @media (hover: none) {
   .sh-find-open kbd {
     display: none;
@@ -3110,5 +3147,44 @@ a.sh-fig--link:hover {
   .sh-going::after {
     animation: none;
     transform: scaleX(0.6);
+  }
+}
+
+/* Set alert, share, favourite: small icons in one row, with a word under them when one is used. */
+.sh-stockacts {
+  position: relative;
+  display: flex;
+  gap: 8px;
+}
+.sh-stockacts .sh-btn {
+  border-radius: 999px;
+}
+.sh-star.is-on {
+  color: var(--coral);
+  border-color: color-mix(in srgb, var(--coral) 45%, var(--line));
+}
+.sh-star.is-on .sh-icon {
+  fill: currentColor;
+}
+.sh-stockacts-note {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 8px);
+  right: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--surface);
+  font: 500 12px/16px var(--sh-text);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.sh-stockacts-note.is-empty {
+  opacity: 0;
+}
+@media (max-width: 639px) {
+  .sh-stockacts .sh-btn {
+    width: 44px;
+    height: 44px;
   }
 }
