@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { downloadCSV } from "~/@/lib/csv-export";
 import { longDay } from "~/@/lib/uplift/home-day";
 import {
@@ -17,7 +18,9 @@ import { cx } from "../format";
 import { Button, TextLink } from "../primitives";
 import { RangePicker } from "../range-picker";
 import { RankingRows, type HomeOrder } from "./ranking";
-import { RestMap } from "./rest-map";
+
+/** Under the list, so its code comes after the page's own. Its words are in the page from the start. */
+const RestMap = dynamic(() => import("./rest-map").then((module) => module.RestMap));
 
 const STEP = 10;
 const WAITING_ROWS = 10;
