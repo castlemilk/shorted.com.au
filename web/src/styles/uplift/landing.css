@@ -49,7 +49,7 @@
   isolation: isolate;
   overflow: hidden;
   /* Up behind the header, which floats over the page. */
-  margin-top: -68px;
+  margin-top: -80px;
   min-height: 48.875rem;
   display: flex;
   color: var(--px);
@@ -474,7 +474,7 @@
 
 /* ---- The ranking ---- */
 .sh-rk {
-  padding-top: 5.5rem;
+  padding-top: 2.5rem;
 }
 .sh-rk-bar {
   display: flex;
@@ -654,6 +654,10 @@ a.sh-rk-row:active::before {
 .sh-rk-ch .sh-delta {
   font: 500 0.9375rem/1.2 var(--sh-text);
 }
+.sh-rk-ch .sh-num {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
 .sh-rk-si {
   justify-self: end;
   font: 500 1.5rem/1 var(--sh-display);
@@ -700,6 +704,10 @@ a.sh-rk-row:active::before {
   position: absolute;
   inset: 0;
   animation: sh-draw var(--dur-draw) cubic-bezier(0.3, 0.1, 0.2, 1) both;
+}
+/* Once. A row that another order puts elsewhere is taken out and put back, which starts it again. */
+.sh-rl-draw[data-drawn] {
+  animation: none;
 }
 .sh-rl svg {
   position: absolute;
@@ -928,6 +936,9 @@ a.sh-rk-row:active::before {
   position: relative;
   overflow: hidden;
   white-space: nowrap;
+}
+.sh-open-code {
+  display: none;
 }
 .sh-open-line {
   position: absolute;
@@ -1374,7 +1385,7 @@ a.sh-rm-name:hover {
   }
 
   .sh-rk {
-    padding-top: 2.5rem;
+    padding-top: 1rem;
   }
   .sh-rk-bar h2,
   .sh-rm-head h2 {
@@ -1404,7 +1415,13 @@ a.sh-rm-name:hover {
     gap: 6px 12px;
     padding: 16px 0 10px;
   }
+  /* Each in its own place, as the arrow shares the number's. */
+  .sh-rk-row > .sh-slogo,
+  .sh-rk-row > .sh-wait {
+    grid-area: 1 / 2;
+  }
   .sh-rk-n {
+    grid-area: 1 / 1;
     align-self: start;
     margin-top: 4px;
   }
@@ -1415,6 +1432,7 @@ a.sh-rm-name:hover {
     margin-left: -3px;
   }
   .sh-rk-id {
+    grid-area: 1 / 3;
     justify-content: center;
     min-height: 46px;
   }
@@ -1496,6 +1514,12 @@ a.sh-rm-name:hover {
     justify-content: center;
     padding: 0 12px;
   }
+  .sh-open-name.is-long {
+    display: none;
+  }
+  .sh-open-name.is-long + .sh-open-code {
+    display: inline;
+  }
 
   .sh-rm {
     padding-top: 8.125rem;
@@ -1511,6 +1535,21 @@ a.sh-rm-name:hover {
   }
   .sh-rm-map {
     height: 620px;
+  }
+}
+
+@media (max-width: 360px) {
+  .sh-top-fig {
+    font-size: 4.25rem;
+  }
+  .sh-climb-end b {
+    font-size: 1.75rem;
+  }
+  .sh-open-name {
+    display: none;
+  }
+  .sh-open-name + .sh-open-code {
+    display: inline;
   }
 }
 

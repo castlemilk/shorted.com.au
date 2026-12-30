@@ -82,12 +82,13 @@ function Lead({ story }: { story: DayStory }) {
           </span>
         </Link>
         <p className="sh-top-fig sh-num">
-          {signed(lead.change, 2)} <span>points</span>
+          {signed(lead.change, 2)}
+          <span> points</span>
         </p>
         <p className="sh-top-say">
           {quiet
-            ? `The biggest move among the 100 most shorted since ${longDay(story.since)}.`
-            : "The biggest one-day move among the 100 most shorted."}
+            ? `The biggest move in the 100 most shorted since ${longDay(story.since)}.`
+            : "The biggest one-day move in the 100 most shorted."}
         </p>
       </div>
       <Climb
@@ -109,7 +110,8 @@ function Incomplete({ story }: { story: DayStory }) {
     <div className="sh-top-lead">
       <h2 id="day-story">The {longDay(story.date)} report looks incomplete</h2>
       <p className="sh-top-fig is-words sh-num">
-        {count} of {of} <span>{way} at once</span>
+        {count} of {of}
+        <span> {way} at once</span>
       </p>
       <p className="sh-top-say">
         {way === "fell"

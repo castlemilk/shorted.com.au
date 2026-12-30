@@ -80,7 +80,7 @@ test("a row opens in place, one at a time, and shows only the figures there are"
   expect(screen.getByText("13 days")).toBeInTheDocument();
   expect(screen.getByText("$2.1b")).toBeInTheDocument();
   expect(screen.getByText("+5%")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Open Alpha" })).toHaveAttribute("href", "/shorts/ALP");
+  expect(screen.getByRole("link", { name: /^Open Alpha/ })).toHaveAttribute("href", "/shorts/ALP");
   fireEvent.keyDown(row("Bravo"), { key: " " });
   expect(row("Alpha")).toHaveAttribute("aria-expanded", "false");
   expect(row("Bravo")).toHaveAttribute("aria-expanded", "true");

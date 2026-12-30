@@ -48,3 +48,12 @@ export function useCursor(cursor: Cursor, row: HomeRow): { point: number; mine: 
   const packed = useSyncExternalStore(cursor.subscribe, read, () => -1);
   return packed < 0 ? { point: -1, mine: false } : { point: packed >> 1, mine: packed % 2 === 1 };
 }
+
+/** Whether the pointer is on this row's line. It changes twice, however far the pointer goes. */
+export function useTouched(cursor: Cursor, code: string): boolean {
+  return useSyncExternalStore(
+    cursor.subscribe,
+    () => cursor.get()?.code === code,
+    () => false,
+  );
+}

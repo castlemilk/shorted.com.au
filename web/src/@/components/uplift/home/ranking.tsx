@@ -20,6 +20,7 @@ import {
   shapeOf,
   shortHistory,
   widest,
+  type LineShape,
 } from "~/@/lib/uplift/home-lines";
 import { HOME_PICTURES, pictureFor } from "~/@/lib/uplift/home-pictures";
 import type { HomeFacts, HomeRow } from "~/@/lib/uplift/home-shorts";
@@ -28,7 +29,7 @@ import { cx, fixed, shortDate, signed } from "../format";
 import { Delta, Icon, NotComparable } from "../primitives";
 import { StockActions } from "../stock/stock-actions";
 import { StockLogo } from "../stock-logo";
-import { createCursor, useCursor, type Cursor } from "./cursor";
+import { createCursor, useCursor, useTouched, type Cursor } from "./cursor";
 import { OpenStock } from "./open-stock";
 import { lessMotion, NoLine, RangeLine, Strip } from "./range-line";
 
@@ -140,15 +141,11 @@ const Row = memo(function Row({
   onToggle: (code: string) => void;
   cursor: Cursor;
 }) {
-  const { rank, code, name, pct, change, note, industry, series } = row;
+  const { rank, code, name, pct, change, industry, series } = row;
   const shape = useMemo(() => shapeOf(row, span), [row, span]);
-  const { point, mine } = useCursor(cursor, row);
+  const touched = useTouched(cursor, code);
   const press = useRef<{ x: number; y: number; slid: boolean } | null>(null);
   const picture = pictureFor(industry);
-  const at = point >= 0 ? series.values[point] : undefined;
-  const moved = at === undefined || change === null ? change : at - series.values[0]!;
-  const day =
-    point >= 0 ? new Date(dayAt(row, point) * 86_400_000).toISOString().slice(0, 10) : "";
 
   const follow = (event: PointerEvent<HTMLElement>) => {
     if (!shape) return;
@@ -172,7 +169,7 @@ const Row = memo(function Row({
   return (
     <li
       data-code={code}
-      className={cx("sh-rk-li", open && "is-open", mine && "is-touched")}
+      className={cx("sh-rk-li", open && "is-open", touched && "is-touched")}
     >
       <a
         className="sh-rk-row"
@@ -209,7 +206,7 @@ const Row = memo(function Row({
             {code}
             {since ? ` · Since ${longDay(since)}` : industry ? ` · ${industry}` : ""}
           </span>
-          {day && mine && <span className="sh-rk-day">{shortDate(day)}</span>}
+          {touched && <Day row={row} cursor={cursor} />}
         </span>
         <span
           className="sh-rk-line"
@@ -226,43 +223,82 @@ const Row = memo(function Row({
           ) : (
             <NoLine />
           )}
-          {shape && point >= 0 && (
-            <span className="sh-rl sh-rl--at" aria-hidden>
-              <span className="sh-rl-plot">
-                <span className="sh-rl-guide" style={{ left: `${shape.xs[point]}%` }} />
-                <span
-                  className={cx("sh-rl-now", moved && moved > 0 ? "is-up" : moved ? "is-down" : "is-flat")}
-                  style={{ left: `${shape.xs[point]}%`, top: `${shape.ys[point]}%` }}
-                />
-                {mine && (
-                  <span
-                    className="sh-rl-say sh-num"
-                    style={{ left: `clamp(56px, ${shape.xs[point]}%, calc(100% - 10px))` }}
-                  >
-                    {shortDate(day)} {fixed(at, 2)}%
-                  </span>
-                )}
-              </span>
-            </span>
-          )}
+          {shape && <Pointed row={row} shape={shape} cursor={cursor} />}
         </span>
-        <span className="sh-rk-ch">
-          {moved === null ? (
-            <NotComparable note={note ?? "No comparable figure"} />
-          ) : (
-            <Delta value={moved} unit="" />
-          )}
-        </span>
-        <span className="sh-rk-si sh-num">
-          {fixed(at ?? pct, 2)}
-          <small>%</small>
-        </span>
+        <Figures row={row} cursor={cursor} />
         <Icon name="chevron-down" size={18} className="sh-rk-chev" />
       </a>
       <Opened row={row} fact={fact} open={open} />
     </li>
   );
 });
+
+/*
+ * What follows the pointer, each on its own, so that a move along a line draws a few words and a
+ * dot in every row and not the rows.
+ */
+
+/** A row as it stood on the day that is pointed at. */
+function useDay(row: HomeRow, cursor: Cursor) {
+  const { point, mine } = useCursor(cursor, row);
+  const at = point >= 0 ? row.series.values[point] : undefined;
+  return {
+    point,
+    mine,
+    at,
+    moved: at === undefined || row.change === null ? row.change : at - row.series.values[0]!,
+    day: point >= 0 ? new Date(dayAt(row, point) * 86_400_000).toISOString().slice(0, 10) : "",
+  };
+}
+
+function Day({ row, cursor }: { row: HomeRow; cursor: Cursor }) {
+  const { day } = useDay(row, cursor);
+  return day && <span className="sh-rk-day">{shortDate(day)}</span>;
+}
+
+function Pointed({ row, shape, cursor }: { row: HomeRow; shape: LineShape; cursor: Cursor }) {
+  const { point, mine, at, moved, day } = useDay(row, cursor);
+  if (point < 0) return null;
+  const left = `${shape.xs[point]}%`;
+  return (
+    <span className="sh-rl sh-rl--at" aria-hidden>
+      <span className="sh-rl-plot">
+        <span className="sh-rl-guide" style={{ left }} />
+        <span
+          className={cx("sh-rl-now", moved && moved > 0 ? "is-up" : moved ? "is-down" : "is-flat")}
+          style={{ left, top: `${shape.ys[point]}%` }}
+        />
+        {mine && (
+          <span
+            className="sh-rl-say sh-num"
+            style={{ left: `clamp(56px, ${left}, calc(100% - 10px))` }}
+          >
+            {shortDate(day)} {fixed(at, 2)}%
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+function Figures({ row, cursor }: { row: HomeRow; cursor: Cursor }) {
+  const { at, moved } = useDay(row, cursor);
+  return (
+    <>
+      <span className="sh-rk-ch">
+        {moved === null ? (
+          <NotComparable note={row.note ?? "No comparable figure"} />
+        ) : (
+          <Delta value={moved} unit="" />
+        )}
+      </span>
+      <span className="sh-rk-si sh-num">
+        {fixed(at ?? row.pct, 2)}
+        <small>%</small>
+      </span>
+    </>
+  );
+}
 
 /** What a row opens to: three things its line cannot say, and what to do next. */
 function Opened({ row, fact, open }: { row: HomeRow; fact?: HomeFacts; open: boolean }) {
