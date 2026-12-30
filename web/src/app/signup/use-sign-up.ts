@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthPreconnect } from "@/hooks/use-auth-preconnect";
 import { useAuthCallback } from "@/hooks/use-auth-callback";
@@ -14,6 +13,11 @@ import { trackSignupComplete, type SignupMethod } from "@/lib/signup-analytics";
 import { auth as firebaseAuth } from "@/lib/firebase-client";
 import { signInWithGoogle } from "@/lib/firebase-sign-in";
 import { rememberLogin } from "@/lib/remembered-login";
+import {
+  assertSiteAnswers,
+  signInOnThisPage,
+  SiteUnreachableError,
+} from "@/lib/credentials-sign-in";
 
 function getFirebaseErrorMessage(code: string): string {
   switch (code) {
@@ -95,11 +99,10 @@ export function useSignUp() {
       const userCredential = await signInWithGoogle();
       const idToken = await userCredential.user.getIdToken();
 
-      const result = await signIn("credentials", {
+      const result = await signInOnThisPage({
         idToken,
         email: userCredential.user.email,
         callbackUrl,
-        redirect: false,
       });
 
       if (result?.ok && !result.error) {
@@ -121,7 +124,9 @@ export function useSignUp() {
       }
     } catch (err: unknown) {
       const code = (err as { code?: string }).code;
-      if (code === "auth/account-exists-with-different-credential") {
+      if (err instanceof SiteUnreachableError) {
+        setError(err.message);
+      } else if (code === "auth/account-exists-with-different-credential") {
         setError(
           "An account already exists with this email using a different sign-in method.",
         );
@@ -176,12 +181,16 @@ export function useSignUp() {
       return;
     }
 
+    let created = false;
     try {
+      // Before the account is made: one that could not sign in would refuse the next try.
+      await assertSiteAnswers();
       const userCredential = await createUserWithEmailAndPassword(
         firebaseAuth,
         submittedEmail,
         submittedPassword,
       );
+      created = true;
 
       if (submittedName) {
         await updateProfile(userCredential.user, {
@@ -191,11 +200,10 @@ export function useSignUp() {
 
       const idToken = await userCredential.user.getIdToken();
 
-      const result = await signIn("credentials", {
+      const result = await signInOnThisPage({
         idToken,
         email: userCredential.user.email ?? submittedEmail,
         callbackUrl,
-        redirect: false,
       });
 
       if (result?.ok && !result.error) {
@@ -215,7 +223,13 @@ export function useSignUp() {
       }
     } catch (err: unknown) {
       const firebaseError = err as { code?: string };
-      if (firebaseError.code) {
+      if (err instanceof SiteUnreachableError) {
+        setError(
+          created
+            ? "Your account is made, but we could not reach Shorted to sign you in. Try signing in."
+            : err.message,
+        );
+      } else if (firebaseError.code) {
         setError(getFirebaseErrorMessage(firebaseError.code));
       } else {
         setError("Failed to create account. Please try again.");

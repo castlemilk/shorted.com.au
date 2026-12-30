@@ -135,7 +135,7 @@ export default function ShortBacktestPage() {
             <div
               role="status"
               aria-busy="true"
-              className="h-64 animate-pulse rounded-md border border-border/60 bg-card"
+              className="min-h-screen animate-pulse rounded-md border border-border/60 bg-card"
             />
           }
         >

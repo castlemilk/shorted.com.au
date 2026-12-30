@@ -305,6 +305,7 @@ export function StateSuburbMap({
       return {
         valueById: priceValueById, scale: priceScale.scale,
         min: priceScale.min, max: priceScale.max, clamped: priceScale.clamped,
+        measured: [...priceValueById.values()].some((v) => v != null),
       };
     }
     let m: Map<string, number | null>;
@@ -327,7 +328,7 @@ export function StateSuburbMap({
     ];
     const clamped = vals.some((v) => v > max);
     const scale = metric.makeScale ? metric.makeScale(min, max, ramp) : amberScale(min, max, metric.sqrt, ramp);
-    return { valueById: m, scale, min, max, clamped };
+    return { valueById: m, scale, min, max, clamped, measured: vals.length > 0 };
   }, [metric, suburbs, priceValueById, priceScale, columns.data, ramp]);
 
   // Categorical metric → category map + the legend entries actually present.
@@ -552,7 +553,8 @@ export function StateSuburbMap({
         ? <CategoricalLegend label={metric.legendLabel} entries={categorical.entries}
             noDataLabel={metric.kind === "column-categorical" ? (metric.noDataLabel ?? "No data") : "No data"} />
         : null)
-    : (continuous
+    // With no figure there is no range: the ticks would read "$0, $1, $1".
+    : (continuous && (continuous.measured || metric.domain)
         ? <MapLegend
             colorScale={(v) => continuous.scale(v)} min={continuous.min} max={continuous.max}
             clamped={continuous.clamped}

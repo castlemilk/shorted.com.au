@@ -25,6 +25,7 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mockReplace, refresh: mockRefresh }),
 }));
 jest.mock("next-auth/react", () => ({
+  getProviders: jest.fn(async () => ({ credentials: {} })),
   signIn: (...args: unknown[]) => mockSignIn(...args),
   getSession: (...args: unknown[]) => mockGetSession(...args),
 }));

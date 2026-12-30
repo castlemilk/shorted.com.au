@@ -235,10 +235,11 @@ export function ShortBacktestSandbox() {
       </section>
 
       {loading ? (
+        // As tall as a screen, so that what follows is not pushed down in view by the result.
         <div
           role="status"
           aria-busy="true"
-          className="h-64 animate-pulse rounded-md border border-border/60 bg-card"
+          className="min-h-screen animate-pulse rounded-md border border-border/60 bg-card"
         />
       ) : error ? (
         <div className="rounded-md border border-border/60 bg-card p-6 text-sm text-muted-foreground">

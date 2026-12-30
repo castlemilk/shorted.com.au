@@ -290,6 +290,9 @@
 .sh-tools-wait {
   min-height: 236px;
 }
+.sh-tools-wait--rest {
+  min-height: 100vh;
+}
 .sh-tools-panel,
 .sh-tools-pane {
   min-width: 0;
