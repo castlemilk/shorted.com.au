@@ -108,7 +108,9 @@ jobs:
       - name: Press everything
         if: steps.touched.outputs.run == 'true'
         working-directory: web
-        run: timeout 80m node scripts/local/press.mjs || true
+        run: |
+          timeout 20m node scripts/local/press.mjs --part walks || true
+          timeout 75m node scripts/local/hard.mjs || true
 
       - name: Stop it
         if: always() && steps.touched.outputs.run == 'true'
@@ -121,6 +123,7 @@ jobs:
           name: pressed
           path: |
             web/test-results/press/
+            web/test-results/hard/
             web/.local/logs/
           include-hidden-files: true
           if-no-files-found: ignore
