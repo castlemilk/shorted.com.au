@@ -1,0 +1,20 @@
+/** What an industry is called where its whole name has no room. */
+export const SHORT_NAMES: Record<string, string> = {
+  "Automobiles & Components": "Autos",
+  "Capital Goods": "Industrials",
+  "Commercial & Professional Services": "Services",
+  "Consumer Discretionary Distribution & Retail": "Retail",
+  "Consumer Durables & Apparel": "Durables",
+  "Consumer Services": "Leisure",
+  "Consumer Staples Distribution & Retail": "Staples",
+  "Equity Real Estate Investment Trusts (REITs)": "REITs",
+  "Financial Services": "Financials",
+  "Food, Beverage & Tobacco": "Food",
+  "Health Care Equipment & Services": "Health",
+  "Household & Personal Products": "Household",
+  "Media & Entertainment": "Media",
+  "Pharmaceuticals, Biotechnology & Life Sciences": "Biotech",
+  "Real Estate Management & Development": "Property",
+  "Software & Services": "Software",
+  "Telecommunication Services": "Telecoms",
+};

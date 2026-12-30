@@ -25,7 +25,7 @@ export function SearchButton({ large }: { large?: boolean }) {
     >
       <Icon name="search" size={large ? 22 : 18} />
       <span className="sh-find-open-text">
-        {large ? "Search a ticker or company" : "Search stocks"}
+        {large ? "Search a company or code" : "Search stocks"}
       </span>
       <kbd aria-hidden>/</kbd>
     </Link>

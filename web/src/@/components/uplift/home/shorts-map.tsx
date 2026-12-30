@@ -13,6 +13,7 @@ import {
   type HomePeriod,
   type HomeStock,
 } from "~/@/lib/uplift/home-shorts";
+import { SHORT_NAMES } from "~/@/lib/uplift/industry-short-names";
 import { useKept } from "../page/use-kept";
 import { cx, fixed, signed } from "../format";
 import { ChartCard, SectorIcon } from "../primitives";
@@ -37,26 +38,6 @@ const CHANGE_STEPS = [0.25, 1, 3] as const;
 const LEVEL_STEPS = [2, 4, 7, 10] as const;
 const LEGEND = ["g3", "g2", "g1", "flat", "l1", "l2", "l3"];
 const GROUP_HEAD = 20;
-
-const SHORT_NAMES: Record<string, string> = {
-  "Automobiles & Components": "Autos",
-  "Capital Goods": "Industrials",
-  "Commercial & Professional Services": "Services",
-  "Consumer Discretionary Distribution & Retail": "Retail",
-  "Consumer Durables & Apparel": "Durables",
-  "Consumer Services": "Leisure",
-  "Consumer Staples Distribution & Retail": "Staples",
-  "Equity Real Estate Investment Trusts (REITs)": "REITs",
-  "Financial Services": "Financials",
-  "Food, Beverage & Tobacco": "Food",
-  "Health Care Equipment & Services": "Health",
-  "Household & Personal Products": "Household",
-  "Media & Entertainment": "Media",
-  "Pharmaceuticals, Biotechnology & Life Sciences": "Biotech",
-  "Real Estate Management & Development": "Property",
-  "Software & Services": "Software",
-  "Telecommunication Services": "Telecoms",
-};
 
 function tone(stock: HomeStock, view: View): string {
   if (view === "level") {

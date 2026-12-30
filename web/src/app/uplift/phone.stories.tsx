@@ -63,6 +63,8 @@ const whole = (ids: string[], file: string) => (
 // One theme to a story: the frames share an origin, and so the stored theme.
 export const Light: Story = { render: () => frames(["light", "map-light", "footer-links"]) };
 export const Dark: Story = { render: () => frames(["dark", "map-dark", "footer-dark"]) };
+export const Quiet: Story = { render: () => frames(["quiet-day"]) };
+export const RowDark: Story = { render: () => frames(["open-row", "incomplete-report"]) };
 export const Stock: Story = { render: () => frames(["light", "short-view"], "stock") };
 export const StockDark: Story = { render: () => frames(["dark-with-indicators", "chart-first"], "stock") };
 export const Kept: Story = { render: () => frames(["reading", "form"], "kept") };

@@ -27,6 +27,8 @@ export function pageAsked(event: MouseEvent): string | null {
   // A button inside a row's link has its own work.
   if (!link?.href || target?.closest("button")) return null;
   if ((link.target && link.target !== "_self") || link.hasAttribute("download")) return null;
+  // Opens something on this page: the search, a row, a tile's card.
+  if (link.hasAttribute("aria-haspopup") || link.hasAttribute("aria-expanded")) return null;
   const url = new URL(link.href);
   if (url.origin !== location.origin || /^\/api\/|\.\w+$/.test(url.pathname)) return null;
   const same = url.pathname === location.pathname && url.search === location.search;

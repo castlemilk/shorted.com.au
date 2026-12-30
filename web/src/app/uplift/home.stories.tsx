@@ -2,12 +2,9 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import UpliftLayout from "./layout";
 import { SessionProvider } from "next-auth/react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
-import { shortDate } from "~/@/components/uplift/format";
-import { MoversCard } from "~/@/components/uplift/home/movers";
-import { ShortList } from "~/@/components/uplift/home/short-list";
-import { ShortsMap } from "~/@/components/uplift/home/shorts-map";
-import { FigureStrip, Section } from "~/@/components/uplift/primitives";
-import { SearchButton } from "~/@/components/uplift/search/search-button";
+import { HomeRanking } from "~/@/components/uplift/home/home-ranking";
+import { HomeTop } from "~/@/components/uplift/home/home-top";
+import type { DayStory } from "~/@/lib/uplift/home-day";
 import {
   UPLIFT_HOME_AS_OF,
   upliftHomeRows,
@@ -15,46 +12,52 @@ import {
 } from "~/@/mocks/fixtures/uplift-home";
 import "~/styles/uplift/lists.css";
 import "~/styles/uplift/home.css";
+import "~/styles/uplift/landing.css";
 import { figures, settled } from "./_story-frame";
 
 /**
  * The uplift shell and the parts of its home page that need no server, on the real report of
  * 11 December 2026. The page itself (page.tsx) reads its data on the server.
  */
-const reported = shortDate(UPLIFT_HOME_AS_OF, true);
-const byChange = [...upliftHomeRows].sort((a, b) => (b.change ?? 0) - (a.change ?? 0));
+const day: DayStory = {
+  kind: "move",
+  date: "2026-12-18",
+  since: "2026-12-17",
+  lead: {
+    code: "BMN",
+    name: "Bannerman Energy",
+    industry: "Energy",
+    change: 4.27,
+    from: 30,
+    to: 9,
+    passed:
+      "TWE EDV CYL SLX CIA BPT CU6 CUV DVP RIO CAT CXO ELV TLX DYL FLT 4DX BOE ZIP PLS VUL".split(" "),
+  },
+  sides: [
+    { label: "Biggest fall", code: "VUL", name: "Vulcan Energy", change: -1.85, from: 9, to: 15 },
+    { label: "Outside the top 20", code: "SRL", name: "Sunrise Energy Metals", change: 2, from: 48, to: 30 },
+  ],
+};
+const facts = Object.fromEntries(
+  upliftHomeRows.map(({ code, pct }) => [code, { days: Math.round(pct), dollars: pct * 1e8, price: 5 }]),
+);
 
-function Hero() {
-  const top = upliftHomeRows[0]!;
-  return (
-    <div className="sh-hero">
-      <header className="sh-hero-words">
-        <h1>
-          <span className="sh-kicker">Shorting the ASX</span>
-          Australia’s most shorted stocks, from official ASIC data
-        </h1>
-        <p className="sh-hero-lead">
-          Everything you need to track shorting on the ASX: official ASIC short selling data,
-          updated daily with a four trading day (T+4) delay.
-        </p>
-        <SearchButton large />
-        <FigureStrip
-          label="Key figures"
-          items={[
-            { label: "Most shorted", value: top.pct.toFixed(2), unit: "%", sub: top.name },
-            {
-              label: "10% short or more",
-              value: String(upliftHomeStocks.filter(({ pct }) => pct >= 10).length),
-              sub: "stocks",
-            },
-            { label: "Positions reported", value: "791", sub: "ETFs included" },
-          ]}
-        />
-      </header>
-      <ShortList initialRows={upliftHomeRows} />
-    </div>
-  );
-}
+const Ranking = () => (
+  <HomeRanking
+    initialRows={upliftHomeRows}
+    initialStocks={upliftHomeStocks}
+    facts={facts}
+    leaveOut={[]}
+    reported={791}
+    asOf={UPLIFT_HOME_AS_OF}
+  />
+);
+const Hero = ({ story = day }: { story?: DayStory | null }) => (
+  <>
+    <HomeTop story={story} />
+    <Ranking />
+  </>
+);
 
 const meta: Meta = {
   title: "Uplift/Home",
@@ -64,7 +67,7 @@ const meta: Meta = {
       <SessionProvider session={null} refetchOnWindowFocus={false}>
         <div className={figures.variable}>
           <UpliftLayout>
-            <main id="content" className="sh-page">
+            <main id="content" className="sh-home">
               <Story />
             </main>
           </UpliftLayout>
@@ -77,29 +80,6 @@ const meta: Meta = {
 export default meta;
 type Story = StoryObj;
 
-/** Set before the theme provider mounts, and put back after. */
-const inDark = () => {
-  localStorage.setItem("theme", "dark");
-  return () => localStorage.removeItem("theme");
-};
-
-export const Light: Story = { render: () => <Hero /> };
-export const Dark: Story = { render: () => <Hero />, beforeEach: inDark };
-
-const Below = () => (
-  <>
-    <ShortsMap stocks={upliftHomeStocks} asOf={reported} />
-    <Section id="moves" title="Biggest moves">
-      <div className="sh-cols">
-        <MoversCard title="Short interest rose" rows={byChange.slice(0, 5)} />
-        <MoversCard title="Short interest fell" rows={byChange.slice(-5).reverse()} />
-      </div>
-    </Section>
-  </>
-);
-export const MapLight: Story = { render: () => <Below /> };
-export const MapDark: Story = { render: () => <Below />, beforeEach: inDark };
-
 /** The stills alone: the clip and the glow wait for a visitor who allows motion. */
 const still = () => {
   const real = window.matchMedia.bind(window);
@@ -111,6 +91,88 @@ const still = () => {
     window.matchMedia = real;
   };
 };
+/** Set before the theme provider mounts, and put back after. */
+const inDark = () => {
+  localStorage.setItem("theme", "dark");
+  return () => localStorage.removeItem("theme");
+};
+
+/** Without the clip, which would be at another frame each time. */
+const stillInDark = () => {
+  const undo = [still(), inDark()];
+  return () => undo.forEach((run) => run());
+};
+
+export const Light: Story = { render: () => <Hero />, beforeEach: still };
+export const Dark: Story = { render: () => <Hero />, beforeEach: stillInDark };
+
+/** Little moved that day, so the month's biggest move leads. */
+export const QuietDay: Story = {
+  render: () => (
+    <HomeTop
+      story={{
+        ...day,
+        kind: "quiet",
+        date: "2026-12-16",
+        since: "2026-11-18",
+        lead: { ...day.lead!, code: "WTC", name: "WiseTech Global", industry: "Software & Services", change: -5.06, from: 1, to: 6, passed: ["LYC", "LOT", "PDN", "DRO", "NXT"] },
+        sides: [{ label: "Biggest rise", code: "LTR", name: "Liontown", change: 3.2, from: 14, to: 7 }],
+      }}
+    />
+  ),
+  beforeEach: still,
+};
+export const IncompleteReport: Story = {
+  render: () => (
+    <HomeTop
+      story={{
+        kind: "incomplete",
+        date: "2026-12-10",
+        since: "2026-12-09",
+        sides: [],
+        together: { count: 19, of: 20, way: "fell" },
+      }}
+    />
+  ),
+  beforeEach: stillInDark,
+};
+
+/** A row opened, and the list in the other order. */
+export const OpenRow: Story = {
+  render: () => <Ranking />,
+  beforeEach: stillInDark,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Change" }));
+    const row = canvas.getByRole("button", { name: /^Lynas Rare Earths/ });
+    await userEvent.click(row);
+    await expect(row).toHaveAttribute("aria-expanded", "true");
+    await expect(canvas.getByRole("link", { name: "Open Lynas Rare Earths" })).toBeVisible();
+    await userEvent.unhover(row);
+    await settled(canvasElement.ownerDocument);
+  },
+};
+
+const toTheMap: Story["play"] = async ({ canvasElement }) => {
+  // Its code comes after the page's own.
+  await waitFor(() => expect(canvasElement.querySelector(".sh-rm-tile")).not.toBeNull(), { timeout: 8000 });
+  canvasElement.querySelector(".sh-rm")!.scrollIntoView({ block: "start" });
+  await settled(canvasElement.ownerDocument);
+};
+export const MapLight: Story = { render: () => <Ranking />, beforeEach: still, play: toTheMap };
+export const MapDark: Story = {
+  render: () => <Ranking />,
+  beforeEach: stillInDark,
+  play: async (context) => {
+    await toTheMap?.(context);
+    const canvas = within(context.canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: /^Rio Tinto/ }));
+    // It fades in.
+    await waitFor(() => expect(canvas.getByRole("dialog", { name: "Rio Tinto" })).toBeVisible());
+    await settled(context.canvasElement.ownerDocument);
+  },
+};
+
 /** The end of the page: the links and the picture under them. */
 const atTheEnd: Story["play"] = async ({ canvasElement }) => {
   const picture = canvasElement.querySelector(".sh-footer-pic");
@@ -121,10 +183,7 @@ const atTheEnd: Story["play"] = async ({ canvasElement }) => {
 export const FooterLight: Story = { render: () => <></>, beforeEach: still, play: atTheEnd };
 export const FooterDark: Story = {
   render: () => <></>,
-  beforeEach: () => {
-    const undo = [still(), inDark()];
-    return () => undo.forEach((run) => run());
-  },
+  beforeEach: stillInDark,
   play: atTheEnd,
 };
 /** The links alone, which on a phone fill the screen. */
@@ -145,10 +204,10 @@ const openMenu =
   };
 export const MenuViewsDark: Story = {
   render: () => <Hero />,
-  beforeEach: inDark,
+  beforeEach: stillInDark,
   play: openMenu("Views"),
 };
-export const MenuProductsLight: Story = { render: () => <Hero />, play: openMenu("Products") };
+export const MenuProductsLight: Story = { render: () => <Hero />, beforeEach: still, play: openMenu("Products") };
 export const MenuCloses: Story = {
   render: () => <Hero />,
   tags: ["no-visual"],

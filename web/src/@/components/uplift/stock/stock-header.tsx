@@ -1,6 +1,7 @@
 import type { StockHeaderProps } from "~/@/components/company/stock-header";
 import { cleanCompanyName } from "~/@/lib/company-name";
 import { industryLabel } from "~/@/lib/industry-placeholder";
+import { alertHref } from "~/@/lib/stocks/alert-href";
 import { formatAsOfDate } from "~/@/lib/stocks/as-of-date";
 import { comparisonNote } from "~/@/lib/stocks/short-comparison";
 import { shortPercentFigure } from "~/@/lib/stocks/short-percent";
@@ -11,12 +12,6 @@ import { StockLogo } from "../stock-logo";
 import { StockActions } from "./stock-actions";
 import { StockTrail } from "./stock-trail";
 import { lastClose } from "~/@/lib/stocks/last-close";
-
-/** The alert opens a point above the stock's level, as the current header sets it. */
-function alertHref(code: string, pct: number | undefined): string {
-  const threshold = pct !== undefined && pct > 0 ? Math.min(95, Math.ceil(pct + 1)) : 5;
-  return `/alerts?stock=${encodeURIComponent(code)}&threshold=${threshold}`;
-}
 
 /**
  * Who the company is and what its short position is, above every tab. The figures and the
