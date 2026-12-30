@@ -55,3 +55,43 @@ export const MadeFromTheMenu: Story = {
     await waitFor(() => expect(getComputedStyle(document.body).pointerEvents).not.toBe("none"));
   },
 };
+
+/**
+ * The keyboard can rename the open dashboard, and is back on the menu's button afterwards. The name
+ * of a rename that was cancelled does not turn up as the name of a new dashboard.
+ */
+export const RenamedByKeyboard: Story = {
+  tags: ["no-visual"],
+  play: async ({ canvasElement, args }) => {
+    const page = within(document.body);
+    const button = within(canvasElement).getByRole("button", { name: /My Dashboard/ });
+    const open = async (item: string) => {
+      button.focus();
+      await userEvent.keyboard("{Enter}");
+      const wanted = await page.findByRole("menuitem", { name: item });
+      for (let i = 0; i < 9 && document.activeElement !== wanted; i++)
+        await userEvent.keyboard("{ArrowDown}");
+      await userEvent.keyboard("{Enter}");
+      return within(await page.findByRole("dialog"));
+    };
+    const closed = async () => {
+      await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
+      await waitFor(() => expect(button).toHaveFocus());
+    };
+
+    let dialog = await open("Rename Current");
+    await expect(dialog.getByRole("textbox")).toHaveValue("My Dashboard");
+    await userEvent.keyboard("{Escape}");
+    await closed();
+
+    dialog = await open("New Dashboard");
+    await expect(dialog.getByRole("textbox")).toHaveValue("");
+    await userEvent.keyboard("{Escape}");
+    await closed();
+
+    dialog = await open("Rename Current");
+    await userEvent.type(dialog.getByRole("textbox"), " two{Enter}");
+    await waitFor(() => expect(args.onRename).toHaveBeenCalledWith("a", "My Dashboard two"));
+    await closed();
+  },
+};
