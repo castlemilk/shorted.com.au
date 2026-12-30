@@ -159,10 +159,7 @@ export function UpliftHeader() {
           </nav>
           <div className="sh-header-tools">
             {searchable && (
-              // The home page has its own way in, twice the size, so there only a phone shows this.
-              <div className={cx("sh-header-search", pathname === "/" && "is-home")}>
-                <SearchButton />
-              </div>
+              <HeaderSearch home={pathname === "/"} />
             )}
             <ModeToggle />
             {session ? (
@@ -208,6 +205,34 @@ export function UpliftHeader() {
       </header>
       {searchable && <SearchDialog />}
     </>
+  );
+}
+
+/**
+ * The home page has its own way in, twice the size. There this one is a small round button, and
+ * only while the big one is out of view.
+ */
+function HeaderSearch({ home }: { home: boolean }) {
+  const [past, setPast] = useState(false);
+  useEffect(() => {
+    const big = home ? document.querySelector(".sh-top-search") : null;
+    if (!big || typeof IntersectionObserver === "undefined") {
+      // Without the big one, this is the only one.
+      setPast(home);
+      return;
+    }
+    // The header lies over the top of the page.
+    const observer = new IntersectionObserver(
+      (entries) => setPast(!entries.at(-1)!.isIntersecting),
+      { rootMargin: "-68px 0px 0px" },
+    );
+    observer.observe(big);
+    return () => observer.disconnect();
+  }, [home]);
+  return (
+    <div className={cx("sh-header-search", home && "is-home", home && past && "is-past")}>
+      <SearchButton />
+    </div>
   );
 }
 

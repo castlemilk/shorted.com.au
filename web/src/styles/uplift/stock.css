@@ -67,44 +67,6 @@
   color: var(--ink);
   font-weight: 600;
 }
-/* Set alert, share, favourite: small icons in one row, with a word under them when one is used. */
-.sh-stockacts {
-  position: relative;
-  display: flex;
-  gap: 8px;
-}
-.sh-stockacts .sh-btn {
-  border-radius: 999px;
-}
-.sh-star.is-on {
-  color: var(--coral);
-  border-color: color-mix(in srgb, var(--coral) 45%, var(--line));
-}
-.sh-star.is-on .sh-icon {
-  fill: currentColor;
-}
-.sh-star:active .sh-icon {
-  transform: scale(0.86);
-}
-.sh-star .sh-icon {
-  transition: transform var(--dur-fast) var(--ease-out);
-}
-.sh-stockacts-note {
-  position: absolute;
-  z-index: 5;
-  top: calc(100% + 8px);
-  right: 0;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--ink);
-  color: var(--surface);
-  font: 500 12px/16px var(--sh-text);
-  white-space: nowrap;
-  pointer-events: none;
-}
-.sh-stockacts-note.is-empty {
-  opacity: 0;
-}
 /* Marks where the tabs dock. It takes no room: the page's gap is between the figures and the tabs. */
 .sh-stockdock {
   height: 0;
@@ -132,12 +94,7 @@
   height: 2px;
   background: var(--coral);
   transform-origin: left;
-  animation: sh-tab-wait 0.9s var(--ease-out) infinite alternate;
-}
-@keyframes sh-tab-wait {
-  from {
-    transform: scaleX(0.15);
-  }
+  animation: sh-wait-line 0.9s var(--ease-out) infinite alternate;
 }
 
 /* On a phone the icons sit level with the logo and the name takes the full width under them. */
@@ -152,10 +109,6 @@
   .sh-stockhead-name {
     order: 1;
     flex-basis: 100%;
-  }
-  .sh-stockacts .sh-btn {
-    width: 44px;
-    height: 44px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import localFont from "next/font/local";
 import "~/styles/uplift/base.css";
+import "~/styles/uplift/motion.css";
 import { UpliftFooter } from "~/@/components/uplift/footer";
 import { UpliftHeader } from "~/@/components/uplift/header";
 import { UpliftLookProvider } from "~/@/components/uplift/look";

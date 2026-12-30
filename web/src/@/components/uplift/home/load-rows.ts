@@ -7,8 +7,11 @@ export async function loadRows(
   count: number,
   offset: number,
   fresh = false,
+  leaveOut?: readonly string[],
 ): Promise<HomeRow[]> {
-  return (await loadSeries(period, count, offset, fresh)).map((raw, index) => toHomeRow(raw, offset + index + 1));
+  return (await loadSeries(period, count, offset, fresh)).map((raw, index) =>
+    toHomeRow(raw, offset + index + 1, "", leaveOut),
+  );
 }
 
 /** The same answer as it comes, for a list that keeps something else of each stock. */

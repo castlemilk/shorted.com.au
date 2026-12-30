@@ -72,7 +72,7 @@ const DAY = 86_400_000;
  * is short. Small drifts (buybacks, staff shares) happen to most companies every month and
  * leave the figure readable; past a tenth of the register it is not a like for like change.
  */
-const MAX_REGISTER_CHANGE = 0.1;
+export const MAX_REGISTER_CHANGE = 0.1;
 
 const round = (value: number) => Math.round(value * 100) / 100;
 // ASIC dates a report at midnight in Sydney or UTC, depending on the transport. Eleven hours
@@ -97,13 +97,21 @@ function changeOver(
   return { change: round(last.pct - first.pct) };
 }
 
-export function toHomeRow(raw: RawSeries, rank: number, industry = ""): HomeRow {
+/** `leaveOut` names the reports that no line, high or low may take a point from. */
+export function toHomeRow(
+  raw: RawSeries,
+  rank: number,
+  industry = "",
+  leaveOut: readonly string[] = [],
+): HomeRow {
   const points: { date: string; pct: number; issued?: number }[] = [];
   for (const point of raw.points ?? []) {
     const ms = timestampToMs(point?.timestamp);
     const pct = point?.shortPosition;
     if (ms === null || typeof pct !== "number" || !Number.isFinite(pct)) continue;
-    points.push({ date: dayOf(ms), pct, issued: point.totalProductInIssue });
+    const date = dayOf(ms);
+    if (leaveOut.includes(date)) continue;
+    points.push({ date, pct, issued: point.totalProductInIssue });
   }
   points.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
@@ -158,13 +166,12 @@ export function toHomeStock({ rank, code, name, pct, change, note, industry }: H
   return { rank, code, name, pct, change, ...(note ? { note } : {}), ...(industry ? { industry } : {}) };
 }
 
-/** The largest rises and falls, biggest first. A change that rounds to zero is neither. */
-export function biggestMoves(rows: readonly HomeRow[], count = 5) {
-  const moved = rows.filter((row) => row.change !== null && Math.abs(row.change) >= 0.01);
-  const by = (sign: 1 | -1) =>
-    moved
-      .filter((row) => Math.sign(row.change!) === sign)
-      .sort((a, b) => sign * (b.change! - a.change!))
-      .slice(0, count);
-  return { rose: by(1), fell: by(-1) };
+/** What a row opens to: the three things its line cannot say. Each only when it is known. */
+export interface HomeFacts {
+  /** Days of normal trading to buy back what is sold short. */
+  days?: number;
+  /** Dollars sold short, at the last price. */
+  dollars?: number;
+  /** The share price's change over about a month, in percent. */
+  price?: number;
 }

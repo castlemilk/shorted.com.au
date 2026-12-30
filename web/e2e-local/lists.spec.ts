@@ -1,11 +1,12 @@
 import { expect, expectChart, open, test } from "./kit";
 import type { Locator, Page } from "@playwright/test";
 
+const ranking = (page: Page) => page.getByRole("region", { name: "The ranking" });
 const LISTS = {
-  "/": (page: Page) => page.getByRole("region", { name: "Ranked list" }).getByRole("listitem"),
+  "/": (page: Page) => ranking(page).locator("ol > li"),
   "/top": (page: Page) => page.getByRole("tabpanel").locator("tbody tr"),
 };
-const chartOf = (row: Locator) => row.locator("svg.sh-spark");
+const chartOf = (row: Locator) => row.locator("svg.sh-spark, .sh-rl-plot svg").first();
 
 // These run twice: on the usual data, and with ASIC's last report ten days old (@late), which is
 // when the home page falls back to its saved ranking. On 27 December 2026 that copy had no
@@ -36,8 +37,7 @@ test.describe("the most shorted lists", { tag: "@late" }, () => {
     await open(page, "/");
     const rows = LISTS["/"](page);
     const before = (await rows.allInnerTexts()).join("");
-    await page.getByRole("region", { name: "Ranked list" }).scrollIntoViewIfNeeded();
-    await page.locator(".sh-slist").getByText("1Y", { exact: true }).click();
+    await ranking(page).getByText("1Y", { exact: true }).click();
     await expect.poll(async () => (await rows.allInnerTexts()).join("")).not.toBe(before);
     await expectChart(chartOf(rows.first()), "row 1");
   });
@@ -45,20 +45,33 @@ test.describe("the most shorted lists", { tag: "@late" }, () => {
   test("more stocks load, with their charts", async ({ page }) => {
     await open(page, "/");
     const rows = LISTS["/"](page);
-    const button = page.getByRole("button", { name: /load 10 more/i });
-    // A phone has the button. A wide screen has a box that loads as its end comes near.
-    if (await button.isVisible()) await button.click();
-    else await page.getByRole("region", { name: "Ranked list" }).evaluate((box) => box.scrollTo(0, box.scrollHeight));
-    await expect(page.getByText("20 of 100")).toBeVisible();
+    await page.getByRole("button", { name: "Show 10 more" }).click();
+    await expect(ranking(page).getByRole("status").filter({ hasText: "20 of 100" })).toBeAttached();
+    await expect(rows).toHaveCount(20);
     await rows.nth(19).scrollIntoViewIfNeeded();
     await expectChart(chartOf(rows.nth(19)), "row 20");
   });
 });
 
-test("a stock in the list opens its page", async ({ page }) => {
+test("a stock in the list opens in place, then its page", async ({ page }) => {
   await open(page, "/");
-  await LISTS["/"](page).first().getByRole("link").click();
+  const row = LISTS["/"](page).first();
+  const press = row.getByRole("button", { expanded: false });
+  await press.click();
+  await expect(row.getByRole("button", { expanded: true })).toBeVisible();
+  await row.getByRole("link", { name: /^Open / }).click();
   await expect(page).toHaveURL(/\/shorts\/[A-Z0-9]+$/);
+});
+
+test("the list changes its order in place, and no stock is lost", async ({ page }) => {
+  await open(page, "/");
+  const codes = () => LISTS["/"](page).evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset.code));
+  const before = await codes();
+  await ranking(page).getByRole("button", { name: "Change", exact: true }).click();
+  await expect.poll(codes).not.toEqual(before);
+  expect([...(await codes())].sort()).toEqual([...before].sort());
+  await ranking(page).getByRole("button", { name: "Sold short", exact: true }).click();
+  await expect.poll(codes).toEqual(before);
 });
 
 test("the top list finds a stock and turns into a map and back", async ({ page }) => {

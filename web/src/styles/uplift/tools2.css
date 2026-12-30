@@ -140,10 +140,6 @@
   margin-left: auto;
   font: 500 11px var(--sh-mono);
 }
-.sh-docnav :is(button, summary):focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
 .sh-method {
   flex: none;
   font: 600 11px/16px var(--sh-mono);
@@ -481,7 +477,6 @@
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--surface-raised);
-  transition: border-color var(--dur-base) var(--ease-out);
 }
 .sh-t2-tiles > li:hover {
   border-color: var(--line-strong);
@@ -614,11 +609,6 @@
   }
   .sh-stockfind-wait {
     height: 112px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sh-t2-tiles > li {
-    transition: none;
   }
 }
 

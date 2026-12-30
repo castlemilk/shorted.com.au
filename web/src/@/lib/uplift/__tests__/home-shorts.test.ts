@@ -1,5 +1,4 @@
 import {
-  biggestMoves,
   rowsOfRanking,
   seriesDates,
   toHomeRow,
@@ -79,17 +78,12 @@ describe("toHomeRow", () => {
   });
 });
 
-describe("biggestMoves", () => {
-  const row = (code: string, change: number | null) => ({ ...toHomeRow(raw([], { productCode: code }), 1), change });
-
-  it("splits rises from falls, largest first, and leaves out what did not move", () => {
-    const { rose, fell } = biggestMoves(
-      [row("AAA", 1), row("BBB", -3), row("CCC", 0.004), row("DDD", null), row("EEE", 2), row("FFF", -1)],
-      2,
-    );
-    expect(rose.map(({ code }) => code)).toEqual(["EEE", "AAA"]);
-    expect(fell.map(({ code }) => code)).toEqual(["BBB", "FFF"]);
-  });
+it("leaves a report out of the line, the high and the low", () => {
+  const points = [at("2026-12-07", 5), at("2026-12-08", 0.4), at("2026-12-09", 5.2)];
+  expect(toHomeRow(raw(points), 1)).toMatchObject({ low: 0.4 });
+  const row = toHomeRow(raw(points), 1, "", ["2026-12-08"]);
+  expect(row).toMatchObject({ low: 5, high: 5.2 });
+  expect(seriesDates(row.series)).toEqual(["2026-12-07", "2026-12-09"]);
 });
 
 describe("rowsOfRanking", () => {
