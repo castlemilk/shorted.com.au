@@ -1398,7 +1398,10 @@ a.sh-rm-name:hover {
     margin: 0;
     font-size: 0.8125rem;
   }
+}
 
+/* The list, on a phone or for a reader whose letters leave no room for its columns. */
+@media (max-width: 700px), (max-width: 30em) {
   .sh-rk {
     padding-top: 1rem;
   }
@@ -1535,7 +1538,9 @@ a.sh-rm-name:hover {
   .sh-open-name.is-long + .sh-open-code {
     display: inline;
   }
+}
 
+@media (max-width: 700px) {
   .sh-rm {
     padding-top: 8.125rem;
   }
