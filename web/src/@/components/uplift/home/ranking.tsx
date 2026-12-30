@@ -16,6 +16,7 @@ import { longDay } from "~/@/lib/uplift/home-day";
 import {
   dayAt,
   dollars,
+  overAYear,
   pointAlong,
   shapeOf,
   shortHistory,
@@ -67,6 +68,7 @@ export function RankingRows({
   /** The coral landscapes load when the list is first touched. */
   const [warm, setWarm] = useState(false);
   const span = useMemo(() => widest(rows), [rows]);
+  const dated = useMemo(() => overAYear(rows), [rows]);
   const ordered = useMemo(
     () =>
       order === "short"
@@ -109,6 +111,7 @@ export function RankingRows({
           place={place}
           span={span}
           since={shortHistory(row, rows)}
+          dated={dated}
           period={period}
           fact={facts[row.code]}
           open={open === row.code}
@@ -125,6 +128,7 @@ const Row = memo(function Row({
   place,
   span,
   since,
+  dated,
   period,
   fact,
   open,
@@ -135,6 +139,8 @@ const Row = memo(function Row({
   place: number;
   span: number;
   since?: string;
+  /** Whether a day needs its year. */
+  dated: boolean;
   period: string;
   fact?: HomeFacts;
   open: boolean;
@@ -204,9 +210,9 @@ const Row = memo(function Row({
           <b>{name}</b>
           <span className="sh-rk-sub">
             {code}
-            {since ? ` · Since ${longDay(since)}` : industry ? ` · ${industry}` : ""}
+            {since ? ` · Since ${longDay(since, dated)}` : industry ? ` · ${industry}` : ""}
           </span>
-          {touched && <Day row={row} cursor={cursor} />}
+          {touched && <Day row={row} cursor={cursor} dated={dated} />}
         </span>
         <span
           className="sh-rk-line"
@@ -223,7 +229,7 @@ const Row = memo(function Row({
           ) : (
             <NoLine />
           )}
-          {shape && <Pointed row={row} shape={shape} cursor={cursor} />}
+          {shape && <Pointed row={row} shape={shape} cursor={cursor} dated={dated} />}
         </span>
         <Figures row={row} cursor={cursor} />
         <Icon name="chevron-down" size={18} className="sh-rk-chev" />
@@ -251,12 +257,22 @@ function useDay(row: HomeRow, cursor: Cursor) {
   };
 }
 
-function Day({ row, cursor }: { row: HomeRow; cursor: Cursor }) {
+function Day({ row, cursor, dated }: { row: HomeRow; cursor: Cursor; dated: boolean }) {
   const { day } = useDay(row, cursor);
-  return day && <span className="sh-rk-day">{shortDate(day)}</span>;
+  return day && <span className="sh-rk-day">{shortDate(day, dated)}</span>;
 }
 
-function Pointed({ row, shape, cursor }: { row: HomeRow; shape: LineShape; cursor: Cursor }) {
+function Pointed({
+  row,
+  shape,
+  cursor,
+  dated,
+}: {
+  row: HomeRow;
+  shape: LineShape;
+  cursor: Cursor;
+  dated: boolean;
+}) {
   const { point, mine, at, moved, day } = useDay(row, cursor);
   if (point < 0) return null;
   const left = `${shape.xs[point]}%`;
@@ -271,9 +287,9 @@ function Pointed({ row, shape, cursor }: { row: HomeRow; shape: LineShape; curso
         {mine && (
           <span
             className="sh-rl-say sh-num"
-            style={{ left: `clamp(56px, ${left}, calc(100% - 10px))` }}
+            style={{ left: `clamp(${dated ? 72 : 56}px, ${left}, calc(100% - 10px))` }}
           >
-            {shortDate(day)} {fixed(at, 2)}%
+            {shortDate(day, dated)} {fixed(at, 2)}%
           </span>
         )}
       </span>
