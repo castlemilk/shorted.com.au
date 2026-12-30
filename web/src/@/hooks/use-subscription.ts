@@ -10,12 +10,15 @@ interface UseSubscriptionResult {
   isLoading: boolean;
   tier: string;
   subscription: SubscriptionInfo | null;
+  /** The plan could not be read, so `isPremium` is not an answer: do not sell the member their own plan. */
+  failed: boolean;
+  retry: () => void;
 }
 
 export function useSubscription(): UseSubscriptionResult {
   const { data: session, status: authStatus } = useSession();
 
-  const { data: subscription = null, isLoading: queryLoading } = useQuery<SubscriptionInfo | null>({
+  const { data: subscription = null, isLoading: queryLoading, isError, refetch } = useQuery<SubscriptionInfo | null>({
     queryKey: ["subscription", session?.user?.id],
     queryFn: async () => {
       const info = await getSubscriptionStatus();
@@ -42,5 +45,7 @@ export function useSubscription(): UseSubscriptionResult {
     isLoading,
     tier: subscription?.tier ?? "free",
     subscription,
+    failed: isError && !subscription,
+    retry: () => void refetch(),
   };
 }

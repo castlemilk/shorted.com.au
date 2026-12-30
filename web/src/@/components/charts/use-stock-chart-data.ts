@@ -18,6 +18,8 @@ export interface StockChartData {
   anyLoading: boolean;
   /** True only when BOTH queries failed (one success → render the partial series). */
   isError: boolean;
+  /** Which of the two did not load. Not the same as a series with nothing in it. */
+  failed?: { short: boolean; price: boolean };
 }
 
 /**
@@ -61,5 +63,6 @@ export function useStockChartData(
     correlation,
     anyLoading: shortQ.isLoading || histQ.isLoading,
     isError: shortQ.isError && histQ.isError,
+    failed: { short: shortQ.isError, price: histQ.isError },
   };
 }

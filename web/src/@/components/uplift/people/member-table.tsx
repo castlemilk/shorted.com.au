@@ -263,7 +263,9 @@ export function MemberTable({
           ? hits
             ? `${hits.length === 1 ? "1 match" : `${hits.length} matches`}${hits.length === 30 ? " shown" : ""}.`
             : ""
-          : `Showing ${rangeLabel(0, rows.length, page.total)}.`}
+          : outage && rows.length === 0
+            ? ""
+            : `Showing ${rangeLabel(0, rows.length, page.total)}.`}
       </p>
       <details className="sh-people-more">
         <summary>How to read these counts</summary>

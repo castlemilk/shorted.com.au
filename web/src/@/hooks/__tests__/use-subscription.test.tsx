@@ -68,6 +68,7 @@ describe("useSubscription", () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.isPremium).toBe(false);
     expect(result.current.subscription).toBeNull();
+    expect(result.current.failed).toBe(true);
     expect(queryClient.getQueryData(["subscription", "user-1"])).toBeUndefined();
   });
 

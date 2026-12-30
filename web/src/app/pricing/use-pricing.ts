@@ -17,13 +17,15 @@ import {
 /** What /pricing knows and does, for both looks: plan, billing interval, checkout and portal. */
 export function usePricing() {
   const { data, status: authStatus } = useSession();
-  const { isPremium: premium, isLoading: subLoading } = useSubscription();
+  const { isPremium: premium, isLoading: subLoading, failed, retry } = useSubscription();
   // The page's HTML knows no visitor. The session can answer before React has taken the HTML
   // over, and a first render with a member in it does not match: React then throws the page away.
   const [awake, setAwake] = useState(false);
   useEffect(() => setAwake(true), []);
   const session = awake ? data : null;
   const isPremium = awake && premium;
+  /** The member may already pay: nothing is sold, and no plan is called theirs, until it is read. */
+  const planUnknown = !!session && failed;
   const pricingCtx = usePricingContext();
   const [billingInterval, setBillingInterval] = useState<BillingInterval>("month");
   const intervalInitializedRef = useRef(false);
@@ -134,6 +136,7 @@ export function usePricing() {
       !pricingCtx.loaded ||
       isLoading ||
       !session ||
+      planUnknown ||
       isPremium
     ) {
       return;
@@ -153,6 +156,7 @@ export function usePricing() {
     requestedInterval,
     isLoading,
     session,
+    planUnknown,
     isPremium,
     handleUpgrade,
   ]);
@@ -203,6 +207,8 @@ export function usePricing() {
   return {
     session,
     isPremium,
+    planUnknown,
+    readPlanAgain: retry,
     isLoading,
     pricingCtx,
     annualReady,

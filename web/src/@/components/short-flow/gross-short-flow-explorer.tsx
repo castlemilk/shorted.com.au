@@ -28,6 +28,7 @@ import { useFeatureGate } from "~/@/hooks/use-feature-gate";
 import type { GateStage } from "~/@/lib/funnel/usage-meter";
 import type { GrossShortSaleItem } from "~/server/gross-short-sales";
 import { GROSS_SHORT_FEED_LIVE } from "@/lib/gross-short-feed";
+import { useKept } from "~/@/components/uplift/page/use-kept";
 
 export interface GrossShortFlowExplorerProps {
   rows: readonly GrossShortSaleItem[];
@@ -196,10 +197,10 @@ export function GrossShortFlowExplorer({
   reportDate,
 }: GrossShortFlowExplorerProps) {
   const controlsId = useId();
-  const [search, setSearch] = useState("");
-  const [industry, setIndustry] = useState("");
-  const [minGrossPct, setMinGrossPct] = useState<number>(0);
-  const [sortBy, setSortBy] = useState<GrossShortFlowSortKey>("gross_short_pct");
+  const [search, setSearch] = useKept("short flow search", "");
+  const [industry, setIndustry] = useKept("short flow industry", "");
+  const [minGrossPct, setMinGrossPct] = useKept<number>("short flow minGrossPct", 0);
+  const [sortBy, setSortBy] = useKept<GrossShortFlowSortKey>("short flow sortBy", "gross_short_pct");
   const [waitlistEmail, setWaitlistEmail] = useState("");
   const [waitlistNote, setWaitlistNote] = useState("");
   const [waitlistCompany, setWaitlistCompany] = useState("");

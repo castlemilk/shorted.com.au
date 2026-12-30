@@ -33,6 +33,7 @@ import type {
   AppendixCashRunwayRow,
   AppendixFormType,
 } from "~/server/cash-runway";
+import { useKept } from "~/@/components/uplift/page/use-kept";
 
 export type { AppendixCashRunwayRow, AppendixFormType };
 
@@ -46,6 +47,8 @@ export type CashRunwaySortKey =
 
 export interface CashRunwayExplorerProps {
   rows: readonly AppendixCashRunwayRow[];
+  /** The rows could not be read, which is not the same as there being none. */
+  failed?: boolean;
 }
 
 export const CASH_RUNWAY_CSV_SOURCE =
@@ -293,13 +296,13 @@ function RunwayBadge({ row }: { row: AppendixCashRunwayRow }) {
   );
 }
 
-export function CashRunwayExplorer({ rows }: CashRunwayExplorerProps) {
+export function CashRunwayExplorer({ rows, failed = false }: CashRunwayExplorerProps) {
   const controlsId = useId();
-  const [search, setSearch] = useState("");
-  const [formFilter, setFormFilter] = useState<FormFilterKey>("all");
-  const [runwayFilter, setRunwayFilter] = useState<RunwayFilterKey>("all");
-  const [minShort, setMinShort] = useState<number>(0);
-  const [sortBy, setSortBy] = useState<CashRunwaySortKey>("quarters_asc");
+  const [search, setSearch] = useKept("runway search", "");
+  const [formFilter, setFormFilter] = useKept<FormFilterKey>("runway formFilter", "all");
+  const [runwayFilter, setRunwayFilter] = useKept<RunwayFilterKey>("runway runwayFilter", "all");
+  const [minShort, setMinShort] = useKept<number>("runway minShort", 0);
+  const [sortBy, setSortBy] = useKept<CashRunwaySortKey>("runway sortBy", "quarters_asc");
 
   const summary = useMemo(() => {
     let under2 = 0;
@@ -423,12 +426,14 @@ export function CashRunwayExplorer({ rows }: CashRunwayExplorerProps) {
           className="rounded-lg border border-dashed border-border bg-muted/20 p-6 text-center"
         >
           <p className="text-sm font-medium text-foreground">
-            First Appendix 4C &amp; 5B extraction is pending
+            {failed
+              ? "The cash flow reports did not load"
+              : "First Appendix 4C & 5B extraction is pending"}
           </p>
           <p className="mx-auto mt-2 max-w-xl text-xs leading-relaxed text-muted-foreground">
-            Quarterly cash flow filings from ASX Listing Rule 4.7B (Appendix 4C) and Listing
-            Rule 5.3 (Appendix 5B) will appear here once the initial extraction pass finishes.
-            Missing values are never estimated or coerced to zero.
+            {failed
+              ? "This is our end, not a gap in the filings. Reload the page in a minute."
+              : "Quarterly cash flow filings from ASX Listing Rule 4.7B (Appendix 4C) and Listing Rule 5.3 (Appendix 5B) will appear here once the initial extraction pass finishes. Missing values are never estimated or coerced to zero."}
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
             <Link
