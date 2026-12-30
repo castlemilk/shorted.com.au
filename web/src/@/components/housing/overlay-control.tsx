@@ -54,7 +54,7 @@ export function OverlayControl({
           Overlays{count > 0 ? <span className="font-mono tabular-nums">({count})</span> : null}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[22rem] p-3">
+      <PopoverContent align="end" className="max-h-[var(--radix-popover-content-available-height)] w-[min(22rem,calc(100vw-1rem))] overflow-y-auto p-3">
         <div className="flex items-baseline justify-between gap-2">
           <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
             Draw on top of the map
@@ -126,7 +126,7 @@ export function OverlayControl({
           })}
         </ul>
         <p className="mt-3 text-[10px] text-muted-foreground">
-          Hover a suburb for its share of each active layer. Overlays are drawn on top of the colour ramp and never change it.
+          Point at a suburb for its share of each active layer. Overlays are drawn on top of the colour ramp and never change it.
         </p>
       </PopoverContent>
     </Popover>

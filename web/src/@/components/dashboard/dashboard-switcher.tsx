@@ -145,7 +145,9 @@ export function DashboardSwitcher({
 
   return (
     <>
-      <DropdownMenu>
+      {/* Not modal: its dialogs come from a newer Radix, and the two together left the page unable to
+          be pressed once a dialog had closed. */}
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" className={cn("gap-2", className)}>
             <span className="truncate max-w-[150px]">
@@ -170,10 +172,7 @@ export function DashboardSwitcher({
               <DropdownMenuItem
                 key={dashboard.id}
                 className="flex items-center justify-between p-2 cursor-pointer"
-                onSelect={(e) => {
-                  e.preventDefault();
-                  onSelect(dashboard.id);
-                }}
+                onSelect={() => onSelect(dashboard.id)}
               >
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   {dashboard.id === currentDashboardId && (
