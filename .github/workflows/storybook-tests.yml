@@ -109,8 +109,8 @@ jobs:
         if: steps.touched.outputs.run == 'true'
         working-directory: web
         run: |
-          timeout 25m node scripts/local/home.mjs || true
-          timeout 30m node scripts/local/hard.mjs --part again,last || true
+          timeout 15m node scripts/local/home.mjs "long periods|hundredth|does not load|own read|bead" || true
+          timeout 30m node scripts/local/critic.mjs --part acts --only "home and down" || true
 
       - name: Stop it
         if: always() && steps.touched.outputs.run == 'true'
@@ -124,6 +124,7 @@ jobs:
           path: |
             web/test-results/press/
             web/test-results/hard/
+            web/test-results/critic/
             web/.local/logs/
           include-hidden-files: true
           if-no-files-found: ignore

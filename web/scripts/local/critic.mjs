@@ -72,14 +72,26 @@ const press = async (page, locator, phone) => { const one = seen(locator); await
 /** scene: [who, address, [act, for how long, what]...]. `P` is true on a phone. */
 const SCENES = {
   "home and down": { as: "member", steps: [
-    ["the page arrives", 3000, async ({ page }) => { await page.goto("/", { waitUntil: "commit" }); }],
-    ["scroll to the list", 1500, ({ page }) => scroll(page, 700, 900)],
-    ["a row under the pointer", 900, async ({ page, P }) => { if (P) return; const row = await middle(seen(page.locator(".sh-slist-row").nth(1))); await page.mouse.move(row.left + 60, row.y, { steps: 6 }); await page.mouse.move(row.left + row.w - 120, row.y, { steps: 14 }); }],
-    ["along the row's trend", 900, async ({ page, P }) => { if (P) return; const t = await middle(seen(page.locator(".sh-slist-trend").nth(1))); for (let i = 0; i < 20; i++) { await page.mouse.move(t.left + (t.w * i) / 20, t.y); await wait(25); } }],
-    ["another period", 2000, ({ page, P }) => press(page, page.getByRole("radio", { name: /3M|6M|3 months/i }), P)],
-    ["scroll on, slowly", 5000, ({ page }) => scroll(page, 3600, 4200)],
+    ["the page arrives", 3500, async ({ page }) => { await page.goto("/", { waitUntil: "commit" }); }],
+    ["a bead of the climb", 1200, async ({ page, P }) => { const bead = page.locator(".sh-climb-bead").nth(3); if (P) return bead.tap(); const b = await middle(bead); await page.mouse.move(b.x - 60, b.y - 20); await page.mouse.move(b.x, b.y, { steps: 8 }); }],
+    ["scroll to the ranking", 1800, async ({ page, P }) => { const top = await page.locator(".sh-rk").evaluate((n) => n.getBoundingClientRect().top); await scroll(page, top - (P ? 90 : 110), 1000); }],
+    ["along the lines", 1500, async ({ page, P }) => { if (P) return; const t = await middle(page.locator(".sh-rk-line").nth(1)); await page.mouse.move(t.left - 40, t.y, { steps: 4 }); for (let i = 0; i <= 26; i++) { await page.mouse.move(t.left + (t.w * i) / 26, t.y); await wait(32); } }],
+    ["down the rows", 1000, async ({ page, P }) => { if (P) return; for (const i of [1, 2, 3, 4]) { const t = await middle(page.locator(".sh-rk-row").nth(i)); await page.mouse.move(t.left + 120, t.y, { steps: 5 }); await wait(90); } }],
+    ["open a row", 1300, ({ page, P }) => press(page, page.locator(".sh-rk-row").nth(1), P)],
+    ["open the next one", 1300, ({ page, P }) => press(page, page.locator(".sh-rk-row").nth(2), P)],
+    ["and shut it", 1100, ({ page, P }) => press(page, page.locator(".sh-rk-row").nth(2), P)],
+    ["order by change", 1500, ({ page, P }) => press(page, page.locator(".sh-rk-order").first(), P)],
+    ["and back", 1500, ({ page, P }) => press(page, page.locator(".sh-rk-order").nth(1), P)],
+    ["another period", 2200, ({ page, P }) => press(page, page.locator(".sh-rk").getByRole("radio", { name: "1Y", exact: true }), P)],
+    ["ten more", 2200, ({ page, P }) => press(page, page.getByRole("button", { name: "Show 10 more" }), P)],
+    ["on to the map", 2500, async ({ page }) => { const top = await page.locator(".sh-rm").evaluate((n) => n.getBoundingClientRect().top); await scroll(page, top - 80, 1300); }],
+    ["over the tiles", 1300, async ({ page, P }) => { if (P) return; for (const i of [0, 1, 2, 3]) { const t = await middle(page.locator(".sh-rm-tile").nth(i)); await page.mouse.move(t.x, t.y, { steps: 6 }); await wait(120); } }],
+    ["press a tile", 1200, ({ page, P }) => press(page, page.locator(".sh-rm-tile").nth(4), P)],
+    ["and another", 1200, async ({ page, P }) => { const one = page.locator(".sh-rm-tile").nth(8); if (P) await one.tap({ force: true }); else await one.click({ force: true }); }],
+    ["colour by level", 1500, async ({ page, P }) => { await page.keyboard.press("Escape"); await press(page, page.locator(".sh-rm").getByRole("radio", { name: "Level" }), P); }],
+    ["open the stock", 3500, async ({ page, P }) => { await page.evaluate(() => document.querySelector(".sh-rk").scrollIntoView({ behavior: "instant" })); await press(page, page.locator(".sh-rk-row").nth(1), P); await wait(700); await press(page, page.locator(".sh-rk-li.is-open .sh-open"), P); }],
+    ["back", 2500, ({ page }) => page.goBack({ waitUntil: "commit" })],
     ["down to the footer", 2500, async ({ page }) => { await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight })); }],
-    ["the footer, left alone", 9000, async () => wait(8_000)],
   ] },
   menus: { as: "member", at: "/", steps: [
     ["open the first menu", 900, async ({ page, P }) => { if (P) return press(page, page.locator(".sh-nav-toggle"), P); const b = await middle(seen(page.locator(".sh-nav-group button").first())); await page.mouse.move(b.x, b.y, { steps: 8 }); }],
@@ -211,7 +223,7 @@ async function slowPhone(browser) {
   const all = [];
   const measure = async (what, run) => { await page.evaluate(() => window.__m.start()); let problem; try { await run(); } catch (error) { problem = String(error.message).slice(0, 160); } all.push({ what, problem, ...(await page.evaluate(() => window.__m.stop()).catch(() => ({}))) }); };
   await go(page, "/robots.txt"); await measure("nothing at all", () => wait(2000));
-  for (const address of ["/", "/top", "/shorts/BHP", "/housing", "/industry-intelligence", "/strategies"]) {
+  for (const address of values.only ? ["/"] : ["/", "/top", "/shorts/BHP", "/housing", "/industry-intelligence", "/strategies"]) {
     await go(page, address); await wait(1500);
     await measure(`${address}, left alone`, () => wait(2500));
     await measure(`${address}, scroll`, () => scroll(page, 3000, 3000));
