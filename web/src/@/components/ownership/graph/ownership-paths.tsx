@@ -120,7 +120,7 @@ function LinkedRecords({
                   className={css.record}
                 >
                   <div className={css.account}>
-                    {r.rank && (
+                    {!!r.rank && (
                       <span className="mb-1 text-xs text-muted-foreground">
                         Register position{" "}
                         <span className="tabular-nums">#{r.rank}</span>

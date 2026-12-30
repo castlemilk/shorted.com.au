@@ -244,7 +244,7 @@ function SignUpForm() {
             </a>{" "}
             and{" "}
             <a
-              href="/terms"
+              href="/privacy"
               className="underline underline-offset-4 hover:text-foreground transition-colors"
             >
               Privacy Policy

@@ -15,6 +15,18 @@ describe("RateLimitError", () => {
     window.history.pushState({}, "", "/shorts/BHP?tab=chat");
   });
 
+  it("prints no stray 0 where a limit is not known", () => {
+    const { container } = render(
+      <RateLimitError
+        rateLimitInfo={{ isRateLimited: true, limit: 0, monthlyLimit: 0, retryAfter: 30 }}
+      />,
+    );
+    const alone = [...container.querySelectorAll("*")].flatMap((element) =>
+      [...element.childNodes].filter((node) => node.nodeType === 3 && node.textContent === "0"),
+    );
+    expect(alone.map((n) => n.parentElement!.outerHTML)).toEqual([]);
+  });
+
   it("directs anonymous users to sign in for higher rate limits", () => {
     render(
       <RateLimitError

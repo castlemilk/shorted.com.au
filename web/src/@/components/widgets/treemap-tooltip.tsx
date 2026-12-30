@@ -242,7 +242,7 @@ export function TreemapTooltip({
                   {industry}
                 </p>
               </div>
-              {stockDetails?.financialStatements?.info?.marketCap && (
+              {!!stockDetails?.financialStatements?.info?.marketCap && (
                 <>
                   <div>
                     <p className="text-muted-foreground">Market Cap</p>
@@ -254,7 +254,7 @@ export function TreemapTooltip({
                           : `$${stockDetails.financialStatements.info.marketCap.toFixed(2)}`}
                     </p>
                   </div>
-                  {stockDetails.financialStatements.info.peRatio && (
+                  {!!stockDetails.financialStatements.info.peRatio && (
                     <div>
                       <p className="text-muted-foreground">P/E Ratio</p>
                       <p className="font-semibold">

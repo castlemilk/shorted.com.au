@@ -122,8 +122,8 @@ export function RateLimitError({
   }, [countdown, autoRetryEnabled, onRetry]);
 
   const isMonthlyLimit =
-    rateLimitInfo.monthlyLimit &&
-    rateLimitInfo.monthlyUsed &&
+    !!rateLimitInfo.monthlyLimit &&
+    !!rateLimitInfo.monthlyUsed &&
     rateLimitInfo.monthlyUsed >= rateLimitInfo.monthlyLimit;
 
   const usagePercent = rateLimitInfo.monthlyLimit
@@ -215,7 +215,7 @@ export function RateLimitError({
 
       <div className="space-y-6 p-6">
         {/* Monthly usage progress */}
-        {rateLimitInfo.monthlyLimit && (
+        {!!rateLimitInfo.monthlyLimit && (
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm">
               <span className="text-muted-foreground">Monthly Usage</span>
@@ -225,7 +225,7 @@ export function RateLimitError({
               </span>
             </div>
             <Progress value={usagePercent} className="h-2" />
-            {rateLimitInfo.monthlyResetAt && (
+            {!!rateLimitInfo.monthlyResetAt && (
               <p className="text-xs text-muted-foreground">
                 Resets on {formatResetTime(rateLimitInfo.monthlyResetAt)}
               </p>
@@ -234,7 +234,7 @@ export function RateLimitError({
         )}
 
         {/* Per-minute info */}
-        {rateLimitInfo.limit && !isMonthlyLimit && (
+        {!!rateLimitInfo.limit && !isMonthlyLimit && (
           <div className="rounded-lg bg-muted/50 p-4">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Clock className="h-4 w-4" />

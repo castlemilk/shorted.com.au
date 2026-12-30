@@ -161,7 +161,7 @@ export function StockSearchResultItem({
             </div>
             
             {/* Market Cap */}
-            {stock.marketCap && stock.marketCap > 0 && (
+            {stock.marketCap !== undefined && stock.marketCap > 0 && (
               <div className="flex items-center gap-1.5">
                 <span className="text-muted-foreground">MCap:</span>
                 <span className="font-semibold text-foreground">
