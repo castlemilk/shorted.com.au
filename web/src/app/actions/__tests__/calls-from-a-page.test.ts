@@ -22,5 +22,12 @@ it.each([
   jest.mocked(createConnectTransport).mockClear();
 
   expect(await ask()).toBe(answer);
-  expect(jest.mocked(createConnectTransport).mock.calls).toEqual([[{ baseUrl: "" }]]);
+  const [options] = jest.mocked(createConnectTransport).mock.calls[0]!;
+  expect(options.baseUrl).toBe("");
+  // Any fetch of its own sends the page's call as it is, with no User-Agent added.
+  const sent = jest.fn().mockResolvedValue({ ok: true });
+  global.fetch = sent;
+  const call = { method: "POST", headers: { "content-type": "application/proto" } };
+  await (options.fetch ?? fetch)("/shorts.v1alpha1.Service/Method", call);
+  expect(sent.mock.calls).toEqual([["/shorts.v1alpha1.Service/Method", call]]);
 });
