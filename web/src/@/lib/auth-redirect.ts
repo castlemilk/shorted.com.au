@@ -43,3 +43,20 @@ export function authPageHref(
     ? page
     : `${page}?${new URLSearchParams({ callbackUrl: callback }).toString()}`;
 }
+
+/**
+ * The sign-in page's address from a page, naming that page to come back to. From sign-in or
+ * sign-up it keeps where the visitor was already going.
+ */
+export function signInHref({
+  pathname,
+  search,
+}: {
+  pathname: string;
+  search: string;
+}): string {
+  const back = /^\/(?:signin|signup|api\/auth\/signin)\/?$/.test(pathname)
+    ? new URLSearchParams(search).get("callbackUrl")
+    : pathname + search;
+  return authPageHref("/signin", back ?? "/");
+}

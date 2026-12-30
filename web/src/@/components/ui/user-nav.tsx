@@ -63,7 +63,7 @@ export function UserNav() {
           </DropdownMenuItem>
         ) : (
           <DropdownMenuItem>
-            <Link href="/api/auth/signin">Sign in</Link>
+            <Link href="/signin">Sign in</Link>
             <DropdownMenuShortcut>⇧⌘Q</DropdownMenuShortcut>
           </DropdownMenuItem>
         )}

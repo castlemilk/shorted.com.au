@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -12,7 +11,7 @@ import {
 import { TriangleAlert, RefreshCw, House, TrendingDown } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { reportFlaggrError } from "~/@/lib/analytics-events";
+import { usePageError } from "~/@/hooks/use-page-error";
 
 // The stock's code is the segment right after /shorts/, on the Overview
 // (/shorts/BHP) and on every tab beneath it (/shorts/BHP/strategy). The last
@@ -26,15 +25,11 @@ interface StockErrorProps {
 }
 
 export default function StockError({ error, reset }: StockErrorProps) {
-  useEffect(() => {
-    // Log the error to console in development
-    console.error("Stock page error:", error);
-    console.error("Error digest:", error?.digest);
-    reportFlaggrError(error, {
-      boundary: "stock-page-error",
-      digest: error?.digest,
-    });
-  }, [error]);
+  const tryAgain = usePageError(
+    error,
+    { boundary: "stock-page-error", label: "Stock page error:" },
+    reset,
+  );
 
   const pathname = usePathname();
   const stockCode =
@@ -70,7 +65,7 @@ export default function StockError({ error, reset }: StockErrorProps) {
           </ul>
 
           <div className="flex flex-col sm:flex-row gap-3 pt-4">
-            <Button onClick={reset} className="flex items-center gap-2">
+            <Button onClick={tryAgain} className="flex items-center gap-2">
               <RefreshCw className="h-4 w-4" />
               Try Again
             </Button>

@@ -1,11 +1,10 @@
 'use client'
 
-import { useEffect } from 'react'
 import { TriangleAlert, RefreshCw, House } from 'lucide-react'
 import { Button } from '~/@/components/ui/button'
 import { RateLimitNotice } from '~/@/components/rate-limit/rate-limit-notice'
 import { isRateLimitError, parseRateLimitInfo } from '~/@/lib/retry'
-import { reportFlaggrError } from '~/@/lib/analytics-events'
+import { usePageError } from '~/@/hooks/use-page-error'
 
 export default function Error({
   error,
@@ -14,19 +13,11 @@ export default function Error({
   error: Error & { digest?: string }
   reset: () => void
 }) {
-  useEffect(() => {
-    // Log error for debugging
-    console.error('Error boundary caught:', error)
-    if (error?.stack) {
-      console.error('Error stack:', error.stack)
-    }
-    if (error?.digest) {
-      console.error('Error digest:', error.digest)
-    }
-    if (!isRateLimitError(error)) {
-      reportFlaggrError(error, { boundary: 'app-error', digest: error?.digest })
-    }
-  }, [error])
+  const tryAgain = usePageError(
+    error,
+    { boundary: 'app-error', label: 'Error boundary caught:' },
+    reset,
+  )
 
   // A rate limit that escaped all the way to the page boundary. We still do
   // NOT redirect anywhere — the user stays on their URL and gets the panel in
@@ -78,7 +69,7 @@ export default function Error({
         )}
 
         <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-          <Button onClick={reset} variant="default">
+          <Button onClick={tryAgain} variant="default">
             <RefreshCw className="mr-2 h-4 w-4" />
             Try again
           </Button>
