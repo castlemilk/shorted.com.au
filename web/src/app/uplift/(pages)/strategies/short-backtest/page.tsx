@@ -73,7 +73,10 @@ export default function ShortBacktestPage() {
         }
       />
 
-      <Suspense fallback={<div className="sh-card sh-tools-wait" role="status" aria-busy />}>
+      {/* A screen high, as the tool's own wait is: what follows it does not show and then go. */}
+      <Suspense
+        fallback={<div className="sh-card sh-tools-wait sh-tools-wait--rest" role="status" aria-busy />}
+      >
         <BacktestTool />
       </Suspense>
 

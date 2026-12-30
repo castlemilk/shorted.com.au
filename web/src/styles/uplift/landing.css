@@ -38,7 +38,7 @@
 .sh-btn--ink:hover {
   background: color-mix(in srgb, var(--ink) 88%, var(--surface));
 }
-.sh-btn--ink:active:not(:disabled) {
+.sh-btn--ink:active:not(:disabled, [aria-disabled="true"]) {
   background: color-mix(in srgb, var(--ink) 72%, var(--surface)) !important;
   scale: var(--press);
 }
@@ -531,6 +531,17 @@
   height: 9px;
   border: 2px solid var(--ink-muted);
   border-radius: 50%;
+}
+.sh-rk-missed {
+  color: var(--ink);
+}
+.sh-rk-missed button {
+  min-height: 44px;
+  padding: 0 4px;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .sh-rk-orders {
   display: flex;
