@@ -199,15 +199,7 @@ export const Error: Story = {
   },
 };
 
-/**
- * KNOWN GAP: the dedicated "No stocks in watchlist" empty UI is unreachable
- * via settings — `settings.stocks: []` falls back to DEFAULT_WATCHLIST
- * (CBA/BHP/CSL/WBC/ANZ) in the widget's `watchlist` memo, so the list is
- * never empty. This story pins that fallback behavior: empty settings render
- * the five default symbols (fixtures fall back to seeded generic values for
- * non-fixture codes). If the fallback is ever removed, update this story to
- * assert the real empty UI.
- */
+/** A watchlist that its owner emptied stays empty, and says how to fill it. */
 export const Empty: Story = {
   args: {
     config: makeWidgetConfig(WidgetType.MARKET_WATCHLIST, {
@@ -222,12 +214,9 @@ export const Empty: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => {
-      expect(canvas.getByText("CBA")).toBeInTheDocument();
+      expect(canvas.getByText("No stocks in watchlist")).toBeInTheDocument();
     });
-    expect(canvas.getByText("ANZ")).toBeInTheDocument();
-    expect(
-      canvas.queryByText("No stocks in watchlist"),
-    ).not.toBeInTheDocument();
+    expect(canvas.queryByText("CBA")).not.toBeInTheDocument();
   },
 };
 

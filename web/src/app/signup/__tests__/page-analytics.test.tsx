@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { getSession, signIn } from "next-auth/react";
+import { getProviders, getSession, signIn } from "next-auth/react";
 import {
   createUserWithEmailAndPassword,
   getAdditionalUserInfo,
@@ -35,6 +35,7 @@ jest.mock("firebase/auth", () => ({
   updateProfile: jest.fn(),
 }));
 jest.mock("next-auth/react", () => ({
+  getProviders: jest.fn(async () => ({ credentials: {} })),
   getSession: jest.fn(),
   signIn: jest.fn(),
 }));
@@ -131,4 +132,24 @@ it("does not count a Google account whose Shorted sign-in failed", async () => {
   await screen.findByText("Authentication failed. Please try again.");
   expect(trackSignupComplete).not.toHaveBeenCalled();
   expect(mockRefresh).not.toHaveBeenCalled();
+});
+
+// next-auth's own signIn leaves for an error page when the site does not answer.
+it("makes no account and stays on the page when the site does not answer", async () => {
+  jest.mocked(getProviders).mockResolvedValueOnce(null);
+  submitEmail();
+  await screen.findByText(/could not reach Shorted/);
+  expect(createUserWithEmailAndPassword).not.toHaveBeenCalled();
+  expect(signIn).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Email")).toHaveValue("private@example.com");
+});
+
+it("says that the account is made when only the signing in could not reach the site", async () => {
+  jest
+    .mocked(getProviders)
+    .mockResolvedValueOnce({ credentials: {} } as never)
+    .mockResolvedValueOnce(null);
+  submitEmail();
+  await screen.findByText(/Your account is made/);
+  expect(signIn).not.toHaveBeenCalled();
 });

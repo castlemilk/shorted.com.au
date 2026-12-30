@@ -3,19 +3,22 @@
 import type { ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { isOAuthCallback } from "~/app/signin/oauth-callback";
+import { swapsForm } from "~/app/signin/use-password-reset";
 import { useSignIn } from "~/app/signin/use-sign-in";
 import { GoogleLogo } from "~/@/components/ui/google-logo";
 import { useAuthCallback } from "~/@/hooks/use-auth-callback";
-import { authPageHref } from "~/@/lib/auth-redirect";
+import { authPageHref, passwordResetHref } from "~/@/lib/auth-redirect";
 import { Button, Icon, TextLink } from "../primitives";
 import { AuthCaption, AuthHead } from "./auth-frame";
 import { AuthError, AuthField, GoogleButton, Legal, Or, Spinner, Submit } from "./auth-parts";
+import { PasswordResetForm } from "./password-reset-form";
 
 /** The sign-in form. Everything it does is in app/signin/use-sign-in.ts. */
 export function SignInForm() {
   const {
     callbackUrl,
     isOAuthFlow,
+    isResetting,
     email,
     setEmail,
     password,
@@ -33,6 +36,16 @@ export function SignInForm() {
     handleCredentialsSignIn,
   } = useSignIn();
   const name = remembered?.name?.trim();
+
+  if (isResetting) {
+    return (
+      <PasswordResetForm
+        email={email}
+        setEmail={setEmail}
+        backHref={authPageHref("/signin", callbackUrl)}
+      />
+    );
+  }
 
   return (
     <>
@@ -118,6 +131,11 @@ export function SignInForm() {
           id="password"
           name="password"
           label="Password"
+          aside={
+            <TextLink className="sh-auth-forgot" {...swapsForm(passwordResetHref(callbackUrl))}>
+              Forgot password?
+            </TextLink>
+          }
           type={showPassword ? "text" : "password"}
           autoComplete="current-password"
           placeholder="Enter your password"

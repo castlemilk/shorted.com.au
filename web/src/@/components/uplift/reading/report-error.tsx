@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
-import { reportFlaggrError } from "~/@/lib/analytics-events";
+import { usePageError } from "~/@/hooks/use-page-error";
 import { useRetry } from "../page/use-retry";
 import { Button, ButtonLink, Icon } from "../primitives";
 
@@ -23,10 +22,7 @@ export function ReportError({
   list?: boolean;
 }) {
   const { retry, busy } = useRetry(reset);
-  useEffect(() => {
-    console.error("Report page error:", error);
-    reportFlaggrError(error, { boundary, digest: error.digest });
-  }, [boundary, error]);
+  const tryAgain = usePageError(error, { boundary, label: "Report page error:" }, retry);
   return (
     <main id="content" className="sh-page">
       <section className="sh-empty" role="alert">
@@ -36,7 +32,7 @@ export function ReportError({
         <h1>{title}</h1>
         <p>{text}</p>
         <div className="sh-empty-actions">
-          <Button variant="primary" icon="refresh" onClick={retry} disabled={busy} aria-busy={busy}>
+          <Button variant="primary" icon="refresh" onClick={tryAgain} disabled={busy} aria-busy={busy}>
             {busy ? "Trying again" : "Try again"}
           </Button>
           {list && (

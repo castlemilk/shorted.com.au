@@ -321,7 +321,7 @@ test("public GET edge read facade maps top shorts to cached Connect RPC with pub
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("x-shorted-cache"), "MISS");
     assert.equal(response.headers.get("x-shorted-fast-path"), "edge-read");
-    assert.match(response.headers.get("cache-control") || "", /public, max-age=3600/);
+    assert.match(response.headers.get("cache-control") || "", /^public, max-age=300, s-maxage=3600$/);
     assert.deepEqual(await response.json(), { timeSeries: [{ productCode: "BHP" }], offset: 5 });
     assert.equal(originCalls.length, 1);
     assert.equal(originCalls[0].url, "https://shorts-origin.test/shorts.v1alpha1.ShortedStocksService/GetTopShorts");
@@ -438,14 +438,14 @@ test("public GET edge read facade reuses hot cache after first origin miss", asy
     assert.equal(first.status, 200);
     assert.equal(first.headers.get("x-shorted-cache"), "MISS");
     assert.equal(first.headers.get("x-shorted-fast-path"), "edge-read");
-    assert.match(first.headers.get("cache-control") || "", /public, max-age=3600/);
+    assert.match(first.headers.get("cache-control") || "", /^public, max-age=300, s-maxage=3600$/);
     assert.deepEqual(await first.json(), { timeSeries: [{ productCode: "BHP" }] });
 
     const second = await worker.fetch(new Request(requestUrl), env, ctx);
     assert.equal(second.status, 200);
     assert.equal(second.headers.get("x-shorted-cache"), "HOT");
     assert.equal(second.headers.get("x-shorted-fast-path"), "edge-read");
-    assert.match(second.headers.get("cache-control") || "", /public, max-age=3600/);
+    assert.match(second.headers.get("cache-control") || "", /^public, max-age=300, s-maxage=3600$/);
     assert.deepEqual(await second.json(), { timeSeries: [{ productCode: "BHP" }] });
 
     assert.equal(originCalls.length, 1);
@@ -505,7 +505,7 @@ test("public GET edge read facade promotes Cache API hits into hot cache", async
     assert.equal(second.status, 200);
     assert.equal(second.headers.get("x-shorted-cache"), "HOT");
     assert.equal(second.headers.get("x-shorted-fast-path"), "edge-read");
-    assert.match(second.headers.get("cache-control") || "", /public, max-age=3600/);
+    assert.match(second.headers.get("cache-control") || "", /^public, max-age=300, s-maxage=3600$/);
     assert.deepEqual(await second.json(), { timeSeries: [{ productCode: "BHP" }] });
     assert.equal(cacheMatchCalls, 1);
   } finally {
@@ -560,7 +560,7 @@ test("public GET edge read facade can reuse prewarmed KV stock data", async () =
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("x-shorted-cache"), "KV");
     assert.equal(response.headers.get("x-shorted-fast-path"), "edge-read");
-    assert.match(response.headers.get("cache-control") || "", /public, max-age=3600/);
+    assert.match(response.headers.get("cache-control") || "", /^public, max-age=300, s-maxage=3600$/);
     assert.deepEqual(await response.json(), { productCode: "BHP", points: [] });
     assert.equal(originCalls, 0);
   } finally {

@@ -263,3 +263,48 @@ Consolidated statement of cash flows   $A
 		t.Fatalf("IsCashFlowPositive = %v, want nil", *got.IsCashFlowPositive)
 	}
 }
+
+// Forms wrap the formula of items 8.4 and 8.5 over two lines. The item number left
+// on the second line was read as the figure: A$8,100 of funding and 8.5 quarters.
+func TestParseAppendixCashFlowText_WrappedFormulas(t *testing.T) {
+	sample := `
+Appendix 4C
+Quarter ended ("current quarter") 30 September 2026
+Consolidated statement of cash flows   $A'000
+1.9 Net cash from / (used in) operating activities   (752)   (752)
+4.6 Cash and cash equivalents at end of period       1,148   1,148
+8.4 Total available funding (item 8.2 +
+item 8.3)
+1,148
+8.5 Estimated quarters of funding available (item 8.4 divided by
+item 8.1)
+1.53
+Note: if the entity has reported positive net operating cash flows in item 1.9, answer item 8.5 as "N/A".
+`
+	got, err := ParseAppendixCashFlowText(sample, FormTypeAppendix4C)
+	if err != nil {
+		t.Fatalf("ParseAppendixCashFlowText error: %v", err)
+	}
+	assertFloatPtr(t, "TotalAvailableFundingAUD", got.TotalAvailableFundingAUD, 1_148_000)
+	assertFloatPtr(t, "EstimatedQuartersFunding", got.EstimatedQuartersFunding, 1.53)
+	assertBoolPtr(t, "IsCashFlowPositive", got.IsCashFlowPositive, false)
+}
+
+func TestParseAppendixCashFlowText_ImpossibleQuartersAreNotStated(t *testing.T) {
+	sample := `
+Appendix 5B
+Quarter ended ("current quarter") 30 September 2026
+Consolidated statement of cash flows   $A'000
+1.9 Net cash from / (used in) operating activities   (3,129)   (3,129)
+4.6 Cash and cash equivalents at end of period       13,825   13,825
+8.7 Estimated quarters of funding available (item 8.6 divided by item 8.3)
+13,825
+`
+	got, err := ParseAppendixCashFlowText(sample, FormTypeAppendix5B)
+	if err != nil {
+		t.Fatalf("ParseAppendixCashFlowText error: %v", err)
+	}
+	if got.EstimatedQuartersFunding != nil {
+		t.Fatalf("EstimatedQuartersFunding = %v, want nil", *got.EstimatedQuartersFunding)
+	}
+}

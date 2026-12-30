@@ -185,29 +185,17 @@ export const Error: Story = {
   },
 };
 
-/**
- * Empty dataset: quotes resolve to an empty Map, so every holding prices at
- * zero — Total Value renders "$0" and gainer/loser fall back to their "-"
- * placeholders.
- *
- * KNOWN GAP: the dedicated "No holdings in portfolio" empty UI is
- * unreachable via settings — `portfolio: []` falls back to
- * DEFAULT_PORTFOLIO in the widget's `portfolio` memo, which also makes the
- * `portfolio.length === 0` early-return (the only writer of
- * portfolioData=null) dead code. If the fallback is ever removed, add a
- * story asserting the real empty UI.
- */
+/** A portfolio that its owner emptied stays empty, and offers to add a stock. */
 export const Empty: Story = {
-  beforeEach: () => {
-    mocked(getMultipleStockQuotes).mockResolvedValue(new Map());
+  args: {
+    config: makeWidgetConfig(WidgetType.PORTFOLIO_SUMMARY, { portfolio: [], refreshInterval: 0 }),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => {
-      expect(canvas.getByText("$0")).toBeInTheDocument();
+      expect(canvas.getByText("No holdings in portfolio")).toBeInTheDocument();
     });
-    // Gainer and loser placeholders ("-") — one each.
-    expect(canvas.getAllByText("-")).toHaveLength(2);
+    expect(canvas.getByRole("button", { name: "Add Stock" })).toBeInTheDocument();
   },
 };
 

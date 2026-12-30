@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useKept } from "~/@/components/uplift/page/use-kept";
 
+import { partyCodes } from "@/lib/politics/party-palette";
 import { REGISTER_ITEMS } from "@/lib/politics/register-items";
 import {
   searchPoliticians,
@@ -194,7 +195,7 @@ export function useRegisterTable({
     const facetFilters: string[][] = [];
     if (query.chamber) facetFilters.push([`chamber:${query.chamber}`]);
     if (query.stateCode) facetFilters.push([`state_code:${query.stateCode}`]);
-    if (query.partyAb) facetFilters.push([`party_ab:${query.partyAb}`]);
+    if (query.partyAb) facetFilters.push(partyCodes(query.partyAb).map((code) => `party_ab:${code}`));
     const timer = setTimeout(() => {
       searchPoliticians(search.trim(), {
         hitsPerPage: 30,

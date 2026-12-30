@@ -19,6 +19,7 @@ jest.mock("next/navigation", () => ({
 }));
 
 jest.mock("next-auth/react", () => ({
+  getProviders: jest.fn(async () => ({ credentials: {} })),
   signIn: jest.fn(),
   getSession: jest.fn(),
   useSession: () => ({ data: null, status: "unauthenticated" }),

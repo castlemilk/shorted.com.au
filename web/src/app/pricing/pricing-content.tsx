@@ -39,6 +39,8 @@ export function PricingContent() {
   const {
     session,
     isPremium,
+    planUnknown,
+    readPlanAgain,
     isLoading,
     pricingCtx,
     annualReady,
@@ -220,7 +222,11 @@ export function PricingContent() {
               </Button>
             ) : (
               <Button variant="outline" className="w-full" disabled>
-                {isPremium ? "Included in your plan" : "Current Plan"}
+                {isPremium
+                  ? "Included in your plan"
+                  : isLoading || planUnknown
+                    ? "Included in every plan"
+                    : "Current Plan"}
               </Button>
             )}
           </CardContent>
@@ -289,6 +295,13 @@ export function PricingContent() {
                   <LoaderCircle className="h-4 w-4 animate-spin mr-2" />
                   Loading...
                 </Button>
+              ) : planUnknown ? (
+                <div role="alert" className="space-y-2 text-center text-sm text-muted-foreground">
+                  <p>We could not check your plan. Nothing about it has changed: this is our end.</p>
+                  <Button variant="outline" className="w-full" onClick={readPlanAgain}>
+                    Try again
+                  </Button>
+                </div>
               ) : isPremium ? (
                 <div className="space-y-2">
                   <Button

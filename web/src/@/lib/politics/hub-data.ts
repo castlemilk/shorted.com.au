@@ -11,7 +11,7 @@ import { loadPoliticianTable } from "~/app/actions/politicianTable";
 // A type: no picture or component comes with it.
 import type { PoliticsIconName } from "@/components/politicians/politics-icons.generated";
 import { industryLabel } from "@/lib/industry-placeholder";
-import { partyLabel } from "@/lib/politics/party-palette";
+import { partyFilterOptions } from "@/lib/politics/party-palette";
 import { registerItemIcon } from "@/lib/politics/register-item-icons";
 import { REGISTER_ITEMS } from "@/lib/politics/register-items";
 import { toDate } from "@/lib/politics/timestamp";
@@ -294,9 +294,7 @@ export async function politiciansHub() {
   const stateOptions = [
     ...new Set(roll.map((p) => p.stateCode).filter(Boolean)),
   ].sort();
-  const partyOptions = [
-    ...new Set(roll.map((p) => p.partyAb).filter(Boolean)),
-  ].sort((a, b) => partyLabel(a).localeCompare(partyLabel(b)));
+  const partyOptions = partyFilterOptions(roll);
 
   const jsonLd = {
     "@context": "https://schema.org",

@@ -422,7 +422,7 @@ func (s *postgresStore) ListPoliticianGifts(
 		add("lower(COALESCE(chamber, '')) = $%d", chamber)
 	}
 	if party := strings.ToUpper(strings.TrimSpace(filter.PartyAb)); party != "" {
-		add("upper(COALESCE(party_ab, '')) = $%d", party)
+		add("upper(COALESCE(party_ab, '')) = ANY($%d)", partyCodes(party))
 	}
 	if holder := strings.ToLower(strings.TrimSpace(filter.Holder)); holder != "" {
 		add("holder = $%d", holder)
@@ -589,10 +589,10 @@ func (s *postgresStore) ListPoliticianGifts(
 
 	// 5. Party breakdown.
 	partyRows, err := s.db.Query(queryCtx, `
-		SELECT COALESCE(NULLIF(party_ab, ''), ''), count(*)::INTEGER, count(DISTINCT politician_id)::INTEGER
+		SELECT `+partyKeySQL("party_ab")+`, count(*)::INTEGER, count(DISTINCT politician_id)::INTEGER
 		FROM mv_register_public_holdings
 		WHERE `+scopeCond+`
-		GROUP BY COALESCE(NULLIF(party_ab, ''), '')
+		GROUP BY 1
 		ORDER BY count(*) DESC, 1 ASC
 		LIMIT 12`,
 	)

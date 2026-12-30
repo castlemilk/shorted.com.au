@@ -19,6 +19,7 @@ import { SentimentBadge } from "~/@/components/ui/sentiment-badge";
 import { Skeleton } from "~/@/components/ui/skeleton";
 import { formatRelativeTime } from "~/@/lib/relative-time";
 import { stockTabHref } from "~/@/lib/stocks/stock-tabs";
+import { displaySummary } from "~/@/lib/news-summary";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { TriangleAlert, Newspaper, RefreshCw } from "lucide-react";
 
@@ -52,33 +53,6 @@ function articleTime(article: NewsArticle): string {
   return formatRelativeTime(
     new Date(Number(article.publishedAt.seconds) * 1000),
   );
-}
-
-/**
- * Aggregator summaries (Google News especially) often carry literal HTML
- * entities and just restate the headline plus the outlet name — decode the
- * entities and drop summaries that add nothing over the headline.
- */
-export function displaySummary(article: NewsArticle): string {
-  if (!article.summary) return "";
-  const decoded = article.summary
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&#0?39;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/\s+/g, " ")
-    .trim();
-  const normalize = (s: string) =>
-    s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  const headline = normalize(article.headline);
-  const summary = normalize(decoded);
-  // "Headline  Outlet" style summaries: identical or barely longer than the
-  // headline itself — noise, not a summary.
-  if (headline && summary.startsWith(headline)) {
-    const extra = summary.slice(headline.length).trim();
-    if (extra.split(" ").filter(Boolean).length <= 4) return "";
-  }
-  return decoded;
 }
 
 /** Full feed row with a fixed 96x64 thumbnail (or muted fallback tile). */

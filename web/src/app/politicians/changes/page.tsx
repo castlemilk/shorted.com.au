@@ -13,7 +13,7 @@ import {
 import { listPoliticians } from "~/app/actions/getPoliticians";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { pageTitle, eyebrow, lede } from "@/lib/typography";
-import { partyLabel } from "@/lib/politics/party-palette";
+import { partyFilterOptions } from "@/lib/politics/party-palette";
 
 const URL = "https://shorted.com.au/politicians/changes";
 const TITLE = "Register of Interests — Recent Additions and Removals";
@@ -59,14 +59,9 @@ export default async function RegisterChangesPage() {
   // last good page instead.
   if (!page.ok || !page.railsOk || page.events.length === 0) await bailOnEmptyRender();
 
-  // The party filter's options come from the ROLL, never from the palette:
-  // PARTY_LABEL maps both LP and LIB onto "Liberal", and the backend filters on
-  // the abbreviation — so a palette-derived list would pick one and silently
-  // drop every member recorded under the other.
+  // The party filter offers the parties on the roll: the palette also names those long gone.
   const roll = await listPoliticians("", "", "", "", 500, 0);
-  const partyOptions = [
-    ...new Set((roll?.politicians ?? []).map((p) => p.partyAb).filter(Boolean)),
-  ].sort((a, b) => partyLabel(a).localeCompare(partyLabel(b)));
+  const partyOptions = partyFilterOptions(roll?.politicians ?? []);
 
   return (
     <>

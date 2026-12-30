@@ -11,7 +11,7 @@ import { GiftsRegistryExplorer } from "@/components/politicians/gifts-registry-e
 import { loadPoliticianGifts } from "~/app/actions/politicianGifts";
 import { listPoliticians } from "~/app/actions/getPoliticians";
 import { bailOnEmptyRender } from "~/app/actions/config";
-import { partyLabel } from "@/lib/politics/party-palette";
+import { partyFilterOptions } from "@/lib/politics/party-palette";
 import {
   DESCRIPTION,
   GIFTS_JSON_LD,
@@ -59,11 +59,7 @@ export default async function PoliticianGiftsPage() {
     await bailOnEmptyRender();
   }
 
-  const partyOptions = [
-    ...new Set(
-      (roll?.politicians ?? []).map((p) => p.partyAb).filter(Boolean),
-    ),
-  ].sort((a, b) => partyLabel(a).localeCompare(partyLabel(b)));
+  const partyOptions = partyFilterOptions(roll?.politicians ?? []);
 
   const asAt = parseIsoDate(initialData.summary.asAt);
 

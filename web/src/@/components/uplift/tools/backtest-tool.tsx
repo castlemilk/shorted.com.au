@@ -189,6 +189,8 @@ export function BacktestTool() {
         </>
       }
     >
+      {/* As tall as a screen, so that the result does not push what follows down in view. */}
+      {test.loading && <div className="sh-tools-wait sh-tools-wait--rest" aria-hidden />}
       {!test.loading && !test.error && result && (
         <>
           <Figures code={code} result={result} />

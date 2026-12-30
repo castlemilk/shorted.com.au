@@ -79,12 +79,13 @@ function Profiles({
  * open-cut mine, above the picture, and nothing covers it.
  */
 export function UpliftFooter({ copyrightYear }: { copyrightYear: number }) {
-  const version = process.env.NEXT_PUBLIC_APP_VERSION ?? "dev";
+  // Baked in by next.config.mjs, as for /api/version: each read must stay a literal.
+  const version = process.env.SHORTED_BUILD_COMMIT ?? "dev";
   const build = [
-    ["Build", process.env.NEXT_PUBLIC_BUILD_DATE],
-    ["Commit", process.env.NEXT_PUBLIC_GIT_COMMIT],
-    ["Branch", process.env.NEXT_PUBLIC_GIT_BRANCH],
-    ["Environment", process.env.NEXT_PUBLIC_ENVIRONMENT],
+    ["Build", process.env.SHORTED_BUILD_DATE],
+    ["Commit", version],
+    ["Branch", process.env.SHORTED_BUILD_BRANCH],
+    ["Environment", process.env.SHORTED_BUILD_ENVIRONMENT],
   ]
     .filter(([, value]) => value)
     .map(([name, value]) => `${name}: ${value}`)
@@ -139,7 +140,7 @@ export function UpliftFooter({ copyrightYear }: { copyrightYear: number }) {
           with a four trading day delay (T+4). Not financial advice.
         </span>
         <span className="sh-footer-base-links">
-          <span className="sh-mono" title={build || "Build info not available"}>
+          <span className="sh-mono" title={build}>
             {version}
           </span>
           <span>

@@ -54,12 +54,10 @@ export function MarketWatchlistWidget({
   // Visibility-based lazy loading
   const { ref, hasBeenVisible } = useWidgetVisibility();
 
-  // Get watchlist from config or use default
+  // A tile that was never filled shows the defaults. One that was emptied stays empty.
   const watchlist = useMemo(() => {
     const configWatchlist = config.settings?.stocks as string[] | undefined;
-    return configWatchlist && configWatchlist.length > 0
-      ? configWatchlist
-      : DEFAULT_WATCHLIST;
+    return configWatchlist ?? DEFAULT_WATCHLIST;
   }, [config.settings?.stocks]);
 
   // Use TanStack Query for data fetching - only when visible

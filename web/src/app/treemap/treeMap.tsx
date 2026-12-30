@@ -32,7 +32,7 @@ import {
   leafLabelFontSize,
   treemapHeightFor,
 } from "./treemap-labels";
-import { industryTree, type TreemapNode } from "./treemap-tree";
+import { CHANGE_MEASURE, industryTree, type TreemapNode } from "./treemap-tree";
 
 interface TreeMapProps {
   initialTreeMapData?: IndustryTreeMap; // Optional initial data
@@ -46,6 +46,9 @@ interface TreeMapProps {
 }
 
 const PADDING = 3;
+
+/** The period the Time control names. The map has nothing shorter than three months. */
+const shownPeriod = (period: string) => (period.toLowerCase() === "1m" ? "3m" : period.toLowerCase());
 
 type TreeMapDataType = IndustryTreeMap | null | undefined;
 
@@ -71,6 +74,7 @@ export const IndustryTreeMapView: FC<TreeMapProps> = ({
   const router = useRouter();
   const [period, setPeriod] = useState<string>(initialPeriod);
   const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode);
+  const isChange = viewMode === ViewMode.PERCENTAGE_CHANGE;
   const [treeMapData, setTreeMapData] = useState<TreeMapDataType>(
     initialData ?? null,
   );
@@ -234,7 +238,7 @@ export const IndustryTreeMapView: FC<TreeMapProps> = ({
             <Label htmlFor="viewMode">View Mode</Label>
             <Select
               onValueChange={(e) => setViewMode(parseInt(e, 10))}
-              defaultValue={ViewMode.CURRENT_CHANGE.toString()}
+              value={viewMode.toString()}
             >
               <SelectTrigger id="viewMode">
                 <SelectValue placeholder="Select" />
@@ -249,10 +253,10 @@ export const IndustryTreeMapView: FC<TreeMapProps> = ({
               </SelectContent>
             </Select>
           </div>
-          {viewMode === ViewMode.PERCENTAGE_CHANGE && (
+          {isChange && (
             <div className="w-36 sm:w-48">
               <Label htmlFor="period">Time</Label>
-              <Select onValueChange={(e) => setPeriod(e)} defaultValue={"max"}>
+              <Select onValueChange={(e) => setPeriod(e)} value={shownPeriod(period)}>
                 <SelectTrigger id="period">
                   <SelectValue placeholder="Select" />
                 </SelectTrigger>
@@ -269,6 +273,12 @@ export const IndustryTreeMapView: FC<TreeMapProps> = ({
           )}
         </div>
       </div>
+      {isChange && (
+        <p className="mx-5 mb-3 text-xs text-muted-foreground">
+          The largest rises in short interest over the period, as a percentage of where it
+          started. Stocks that started below 0.5% are left out.
+        </p>
+      )}
       <Suspense
         fallback={
           <div className="p-2">
@@ -356,7 +366,7 @@ export const IndustryTreeMapView: FC<TreeMapProps> = ({
                                   handleRectClick(node.data?.id ?? "")
                                 }
                                 role="link"
-                                aria-label={`${node.data?.id ?? ""} — ${(node.value ?? 0).toFixed(1)}% short interest`}
+                                aria-label={`${node.data?.id ?? ""} — ${(node.value ?? 0).toFixed(1)}% ${isChange ? CHANGE_MEASURE.toLowerCase() : "short interest"}`}
                               >
                                 <rect
                                   width={nodeWidth}
@@ -477,6 +487,7 @@ export const IndustryTreeMapView: FC<TreeMapProps> = ({
                   <TreemapTooltip
                     productCode={tooltipState.productCode}
                     shortPosition={tooltipState.shortPosition}
+                    measure={isChange ? CHANGE_MEASURE : undefined}
                     industry={tooltipState.industry}
                     x={tooltipState.x}
                     y={tooltipState.y}

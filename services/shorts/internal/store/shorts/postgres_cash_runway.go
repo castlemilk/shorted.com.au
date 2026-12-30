@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/castlemilk/shorted.com.au/services/pkg/cashrunway"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -165,12 +168,50 @@ func (s *postgresStore) ListLatestAppendixCashRunway(
 		); err != nil {
 			return nil, fmt.Errorf("scan appendix cash runway row: %w", err)
 		}
-		item.QuarterEndDate = quarterEnd.Format("2006-01-02")
+		if cashrunway.QuarterEndIsPossible(quarterEnd, announcedOn) {
+			item.QuarterEndDate = quarterEnd.Format("2006-01-02")
+		}
 		item.AnnouncementDate = announcedOn.Format("2006-01-02")
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate appendix cash runway rows: %w", err)
 	}
-	return items, nil
+	return checkedCashRunway(items, filter.MaxQuarters), nil
+}
+
+// checkedCashRunway drops the figures that cannot be right from rows stored before
+// the parser checked them, then filters and orders again: the query did both by the
+// figures as stored.
+func checkedCashRunway(items []AppendixCashRunwayItem, maxQuarters *float64) []AppendixCashRunwayItem {
+	out := make([]AppendixCashRunwayItem, 0, len(items))
+	for _, item := range items {
+		f := cashrunway.Clean(cashrunway.Figures{
+			NetOperatingCashFlow:  item.NetOperatingCashFlowAUD,
+			CashAndEquivalents:    item.CashAndEquivalentsAUD,
+			UnusedFinancing:       item.UnusedFinancingAUD,
+			TotalAvailableFunding: item.TotalAvailableFundingAUD,
+			QuartersOfFunding:     item.EstimatedQuartersFunding,
+			CashFlowPositive:      item.IsCashFlowPositive,
+			UnitMultiplier:        item.UnitMultiplier,
+		})
+		item.NetOperatingCashFlowAUD = f.NetOperatingCashFlow
+		item.CashAndEquivalentsAUD = f.CashAndEquivalents
+		item.UnusedFinancingAUD = f.UnusedFinancing
+		item.TotalAvailableFundingAUD = f.TotalAvailableFunding
+		item.EstimatedQuartersFunding = f.QuartersOfFunding
+		item.IsCashFlowPositive = f.CashFlowPositive
+		if maxQuarters != nil && (f.QuartersOfFunding == nil || *f.QuartersOfFunding > *maxQuarters) {
+			continue
+		}
+		out = append(out, item)
+	}
+	quarters := func(i int) float64 {
+		if q := out[i].EstimatedQuartersFunding; q != nil {
+			return *q
+		}
+		return math.Inf(1)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return quarters(i) < quarters(j) })
+	return out
 }

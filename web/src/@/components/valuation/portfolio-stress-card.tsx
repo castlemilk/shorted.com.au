@@ -216,7 +216,7 @@ export function PortfolioStressCard({
               <input
                 type="number"
                 min={0.1}
-                step={1}
+                step="any"
                 value={newWeight}
                 onChange={(e) => setNewWeight(e.target.value)}
                 className="block h-8 w-24 rounded-md border bg-background px-2.5 font-mono"
@@ -389,7 +389,7 @@ export function PortfolioStressCard({
                         type="number"
                         aria-label={`${row.code} weight`}
                         min={0.1}
-                        step={1}
+                        step="any"
                         value={row.rawWeight}
                         onChange={(e) => {
                           const val = Math.max(0.1, Number(e.target.value) || 0.1);

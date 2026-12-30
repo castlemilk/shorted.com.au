@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { getSubscriptionStatus } from "~/app/actions/subscription";
 import { isChromelessRoute } from "~/@/lib/chromeless-routes";
+import { readSubscription } from "~/@/lib/read-subscription";
 
 /**
  * Tells a customer whose card was declined that they need to update it, and links to
@@ -85,7 +85,7 @@ export function PastDueBanner() {
     }
 
     let cancelled = false;
-    getSubscriptionStatus()
+    readSubscription(userId)
       .then((info) => {
         if (cancelled) return;
         writeCache({ userId, at: Date.now(), status: info.status, entitled: info.hasActiveSubscription });

@@ -137,6 +137,35 @@ export function partyLabel(abbreviation: string | undefined | null): string {
   return PARTY_LABEL[key] ?? "Other";
 }
 
+/**
+ * Every code a party is recorded under, itself included: a Liberal is LP on the House's list
+ * and LIB on the Senate's. The API's own filter does the same (party_codes.go).
+ */
+export function partyCodes(abbreviation: string): string[] {
+  const key = abbreviation.trim().toUpperCase();
+  const label = PARTY_LABEL[key];
+  return label
+    ? Object.keys(PARTY_LABEL).filter((code) => PARTY_LABEL[code] === label)
+    : [key];
+}
+
+/** The parties in a list of members, each once, by name: what a party filter offers. */
+export function partyFilterOptions(
+  members: readonly { partyAb: string }[],
+): string[] {
+  const parties = new Set(
+    members.flatMap(({ partyAb }) => (partyAb ? partyCodes(partyAb)[0]! : [])),
+  );
+  return [...parties].sort((a, b) =>
+    partyOptionLabel(a).localeCompare(partyOptionLabel(b)),
+  );
+}
+
+/** A party's name in a filter: its code where we have no name, as two "Other"s tell nobody apart. */
+export function partyOptionLabel(abbreviation: string): string {
+  return PARTY_LABEL[abbreviation] ?? abbreviation;
+}
+
 /** Colour straight from an abbreviation. */
 export function partyColorFromAb(abbreviation: string | undefined | null): string {
   return partyColor(partyLabel(abbreviation));
