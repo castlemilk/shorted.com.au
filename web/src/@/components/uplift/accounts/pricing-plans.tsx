@@ -36,6 +36,7 @@ export function PricingPlans() {
     pppDismissed,
     setPppDismissed,
     promoCopied,
+    promoFailed,
     handleUpgrade,
     handleManageSubscription,
     handleCopyPromo,
@@ -84,7 +85,7 @@ export function PricingPlans() {
               icon={promoCopied ? "check" : "copy"}
               onClick={() => void handleCopyPromo(pppOffer.promoCode)}
             >
-              {promoCopied ? "Copied" : "Copy code"}
+              {promoCopied ? "Copied" : promoFailed ? "Copy failed" : "Copy code"}
             </Button>
             <Button
               size="sm"

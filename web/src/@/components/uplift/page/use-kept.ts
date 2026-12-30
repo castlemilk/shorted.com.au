@@ -20,6 +20,9 @@ if (typeof window !== "undefined") {
   );
 }
 
+/** Whether the page on screen was reached with Back or Forward. */
+export const cameBack = () => returnedTo === location.pathname;
+
 /**
  * `useState` for what a reader chose on a page: a period, a tab, filters, the rows they loaded.
  * Back and Forward give it as they left it, so opening one row of a list does not cost them the

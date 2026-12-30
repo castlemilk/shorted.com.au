@@ -138,6 +138,8 @@ export function SearchDialog() {
 
   const term = query.trim();
   const waiting = member && term !== "" && found.term !== term;
+  /** The first answer is on its way: its rows hold their room, or the window would shut and open. */
+  const first = waiting && found.term === "";
 
   useEffect(() => {
     const show = () => {
@@ -260,7 +262,7 @@ export function SearchDialog() {
     if (member) groups.push({ title: "More", rows: [all] });
   }
   const rows = groups.flatMap((group) => group.rows);
-  const none = member && !!term && !waiting && found.stocks.length === 0;
+  const none = member && !!term && !first && found.stocks.length === 0;
 
   const go = (place: number) => {
     const row = rows[place];
@@ -381,9 +383,25 @@ export function SearchDialog() {
                 : none
                   ? found.failed
                     ? "Suggestions did not load. Search the full list instead."
-                    : `No stock matches “${term}”.`
+                    : `No stock matches “${found.term}”.`
                   : ""}
             </p>
+            {first && (
+              <div aria-hidden>
+                <div className="sh-find-title">
+                  <span>Stocks</span>
+                </div>
+                {[0, 1, 2, 3].map((row) => (
+                  <div key={row} className="sh-find-row sh-find-row--wait">
+                    <span className="sh-pending" />
+                    <span className="sh-find-name">
+                      <span className="sh-pending" />
+                      <span className="sh-pending sh-pending--wide" />
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
             <div id={`${id}-list`} role="listbox" aria-label="Results">
               {groups.map((group) => (
                 <div key={group.title} role="group" aria-label={group.title}>

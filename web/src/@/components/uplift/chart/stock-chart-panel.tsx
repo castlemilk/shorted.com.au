@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   NO_INDICATORS,
   drawnIndicatorIds,
@@ -213,13 +213,35 @@ export function UpliftStockChartPanel({
     [visible, indicators, oscillators, history.waiting, price.length, short.length],
   );
 
-  const priceShown = shown === "short" ? NO_POINTS : price;
-  const shortShown = shown === "price" ? NO_POINTS : short;
-  const hasData = priceShown.length > 0 || shortShown.length > 0;
+  const next = {
+    period,
+    view,
+    shown,
+    correlation,
+    price: shown === "short" ? NO_POINTS : price,
+    short: shown === "price" ? NO_POINTS : short,
+    volume: bars ?? NO_POINTS,
+    indicators,
+    oscillators,
+    regions,
+  };
+  // The chart of the period before stays until the next one is whole. An empty box in its place
+  // is not its height, and the page under it would jump twice.
+  const settled = !anyLoading && history.waiting.length === 0;
+  const last = useRef<typeof next | null>(null);
+  useEffect(() => {
+    if (settled) last.current = next;
+  });
+  const before = last.current;
+  const stale = !settled && !isError && before?.view === view && before.period !== period;
+  const plotted = stale ? before : next;
+  // The tools stay where they are too: while the first figures load, those of the view asked for.
+  const toolsFor = settled || isError ? shown : stale ? before.shown : view;
+  const hasData = plotted.price.length > 0 || plotted.short.length > 0;
   const count = visible.length - noHistory.length;
   const hint = TOOLS.find(({ id }) => id === tool)?.hint;
   const choosePeriod = (next: ChartPeriod) => setPrefs({ period: next });
-  const name = CHART_VIEWS.find(({ id }) => id === shown)?.label ?? "Chart";
+  const name = CHART_VIEWS.find(({ id }) => id === plotted.shown)?.label ?? "Chart";
 
   return (
     <div className="sh-scp">
@@ -243,7 +265,7 @@ export function UpliftStockChartPanel({
         </div>
         <div className="sh-ctb-row sh-ctb-row--tools">
           <div className="sh-ctb-tools">
-            {shown !== "short" && (
+            {toolsFor !== "short" && (
               <IconChoice
                 label="Price style"
                 options={STYLES}
@@ -285,12 +307,12 @@ export function UpliftStockChartPanel({
             <IconChoice label="Drawing tools" options={TOOLS} value={tool} onChange={setTool} />
           </div>
           <div className="sh-ctb-tools">
-            {shown === "combined" && correlation !== null && (
+            {plotted.shown === "combined" && plotted.correlation !== null && (
               <span
                 className="sh-ctb-corr"
                 title="Correlation of price and short interest over this period"
               >
-                Correlation <b className="sh-num">{signed(correlation, 2)}</b>
+                Correlation <b className="sh-num">{signed(plotted.correlation, 2)}</b>
               </span>
             )}
             <EmbedDialog
@@ -312,7 +334,7 @@ export function UpliftStockChartPanel({
         )}
       </div>
 
-      <div className="sh-scp-plot">
+      <div className={cx("sh-scp-plot", stale && "is-stale")} aria-busy={!settled || undefined}>
         {menu.open && (
           <IndicatorMenuPanel
             id={menu.id}
@@ -332,13 +354,13 @@ export function UpliftStockChartPanel({
         ) : hasData ? (
           <StackedChart
             code={stockCode}
-            label={`${stockCode} chart, ${CHART_PERIOD_PHRASE[period]}. ${name}.`}
-            price={priceShown}
-            short={shortShown}
-            volume={bars ?? NO_POINTS}
-            indicators={indicators}
-            oscillators={oscillators}
-            regions={regions}
+            label={`${stockCode} chart, ${CHART_PERIOD_PHRASE[plotted.period]}. ${name}.`}
+            price={plotted.price}
+            short={plotted.short}
+            volume={plotted.volume}
+            indicators={plotted.indicators}
+            oscillators={plotted.oscillators}
+            regions={plotted.regions}
             candles={candles}
             tool={tool}
             drawings={drawings}

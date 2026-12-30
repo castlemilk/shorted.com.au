@@ -13,6 +13,13 @@
   border-radius: 16px;
   background: var(--surface-raised);
 }
+/* The panel keeps the height of the view before it until the next one is there. */
+.sh-holds:has(> .sh-t2-wait) {
+  min-height: var(--sh-held);
+}
+.sh-holds > .sh-t2-wait {
+  flex: 1;
+}
 
 /* Docs: the menu, then the page */
 .sh-page.sh-docs {

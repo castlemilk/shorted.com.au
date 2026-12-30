@@ -12,13 +12,14 @@ import { LoaderCircle, Copy, Check, ShieldCheck } from 'lucide-react';
 import Image from 'next/image';
 import { mintApiTokenAction } from '~/app/actions/mintToken';
 import { useSession } from 'next-auth/react';
+import { useCopied } from "~/@/hooks/use-copied";
 import { cn } from '~/@/lib/utils';
 
 export function TokenGenerator() {
   const { data: session, status } = useSession();
   const [loading, setLoading] = useState(false);
   const [token, setToken] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { copy, copied, failed } = useCopied();
   const [error, setError] = useState<string | null>(null);
 
   const handleGenerate = async () => {
@@ -36,15 +37,8 @@ export function TokenGenerator() {
     }
   };
 
-  const copyToClipboard = async () => {
-    if (!token) return;
-    try {
-      await navigator.clipboard.writeText(token);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy token:', err);
-    }
+  const copyToClipboard = () => {
+    if (token) void copy(token);
   };
 
   if (status === 'loading') return null;
@@ -104,6 +98,7 @@ export function TokenGenerator() {
                 onClick={copyToClipboard}
               >
                 {copied ? <Check className="h-4 w-4 text-lime-700 dark:text-lime-300" /> : <Copy className="h-4 w-4" />}
+                <span className="sr-only">{copied ? "Copied" : failed ? "Copy failed" : "Copy key"}</span>
               </Button>
             </div>
             <div className="flex flex-col gap-2">

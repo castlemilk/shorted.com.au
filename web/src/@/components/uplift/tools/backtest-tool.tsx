@@ -6,6 +6,7 @@ import { price } from "~/@/lib/uplift/calculators";
 import {
   QUICK_TICKERS,
   RULE_OPTIONS,
+  WAIT_OPTIONS,
   downsampleCurve,
   useShortBacktest,
 } from "~/app/strategies/short-backtest/use-short-backtest";
@@ -143,7 +144,7 @@ export function BacktestTool() {
             <Choice
               label="Wait between"
               value={String(test.cooldownSessions)}
-              options={[15, 30, 60].map((days) => ({ value: String(days), label: `${days} days` }))}
+              options={WAIT_OPTIONS.map((days) => ({ value: String(days), label: `${days} days` }))}
               onChange={(next) => test.setCooldownSessions(Number(next))}
             />
           </div>
@@ -158,7 +159,7 @@ export function BacktestTool() {
               icon={test.shareCopied ? "check" : "share"}
               onClick={() => void test.copyShareLink()}
             >
-              {test.shareCopied ? "Link copied" : "Share this rule"}
+              {test.shareLabel("Share this rule")}
             </Button>
             <ButtonLink
               size="sm"

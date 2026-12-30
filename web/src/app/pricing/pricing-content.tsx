@@ -52,6 +52,7 @@ export function PricingContent() {
     pppDismissed,
     setPppDismissed,
     promoCopied,
+    promoFailed,
     handleUpgrade,
     handleManageSubscription,
     handleCopyPromo,
@@ -165,7 +166,7 @@ export function PricingContent() {
               ) : (
                 <>
                   <Copy className="h-3 w-3" aria-hidden />
-                  Copy code
+                  {promoFailed ? "Copy failed" : "Copy code"}
                 </>
               )}
             </button>

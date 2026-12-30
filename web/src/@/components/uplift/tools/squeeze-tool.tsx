@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { useCopied } from "~/@/hooks/use-copied";
 import {
   buildSqueezeScenarioMatrix,
   simulateShortSqueeze,
@@ -45,7 +46,7 @@ export function SqueezeTool({ initialCode, ticker }: { initialCode: string; tick
   const [volume, setVolume] = useState(START.volume);
   const [covering, setCovering] = useState(START.covering);
   const [rise, setRise] = useState(START.rise);
-  const [copied, setCopied] = useState(false);
+  const { copy, copied, failed } = useCopied();
 
   const position = {
     reportedShortPositions: sharesM * 1e6,
@@ -65,13 +66,7 @@ export function SqueezeTool({ initialCode, ticker }: { initialCode: string; tick
 
   const share = async () => {
     const url = `${window.location.origin}/calculators?tab=squeeze&code=${encodeURIComponent(code)}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // The clipboard can be closed to the page.
-    }
+    await copy(url);
   };
 
   const reset = () => {
@@ -154,7 +149,7 @@ export function SqueezeTool({ initialCode, ticker }: { initialCode: string; tick
           />
           <div className="sh-actions">
             <Button size="sm" icon={copied ? "check" : "share"} onClick={() => void share()}>
-              {copied ? "Link copied" : "Share"}
+              {copied ? "Link copied" : failed ? "Copy failed" : "Share"}
             </Button>
             <Button size="sm" variant="ghost" icon="refresh" onClick={reset}>
               Reset the sliders

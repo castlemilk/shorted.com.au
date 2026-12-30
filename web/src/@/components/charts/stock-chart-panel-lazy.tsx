@@ -63,7 +63,7 @@ const UpliftPanel = dynamic(
     import("~/@/components/uplift/chart/stock-chart-panel").then((m) => m.UpliftStockChartPanel),
   {
     ssr: false,
-    loading: () => <span className="sh-pending sh-scp-wait" aria-hidden />,
+    loading: () => <span className="sh-pending sh-scp-wait sh-scp-wait--panel" aria-hidden />,
   },
 );
 

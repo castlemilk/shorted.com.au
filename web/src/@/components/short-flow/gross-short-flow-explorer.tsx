@@ -380,7 +380,7 @@ export function GrossShortFlowExplorer({
                     }
                   }}
                   disabled={waitlistState === "submitting"}
-                  className="h-9 flex-1 rounded-md border border-input bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
+                  className="h-9 min-w-0 shrink-0 sm:flex-1 sm:shrink rounded-md border border-input bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
                 />
                 <button
                   type="submit"
