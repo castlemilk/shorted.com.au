@@ -9,13 +9,13 @@ test.describe("when the API is in trouble", { tag: "@alone" }, () => {
     faults.allow(/^5\d\d /);
     await open(page, "/");
     await stack({ conditions: [{ where: "api", status: 503 }] });
-    const list = page.locator(".sh-slist");
+    const list = page.getByRole("region", { name: "The ranking" });
     await list.getByText("2Y", { exact: true }).click();
     await expect(list.getByText("That did not load.")).toBeVisible({ timeout: 30_000 });
     await stack({ conditions: [] });
     await list.getByRole("button", { name: "Try again" }).click();
     await expect(list.getByText("That did not load.")).toHaveCount(0);
-    await expect(list.getByRole("listitem").first()).toBeVisible();
+    await expect(list.locator("ol > li").first()).toBeVisible();
   });
 
   test("a stock whose details fail still opens", async ({ page, faults }, info) => {

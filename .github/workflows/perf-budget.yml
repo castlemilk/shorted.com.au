@@ -54,7 +54,7 @@ jobs:
       - name: Photograph the redesign
         env:
           STEP: shoot
-          LOOK: "letters.mjs"
+          LOOK: "letters.mjs bold.mjs"
         run: bash scripts/uplift-look/look.sh
 
       - name: Keep the pictures
