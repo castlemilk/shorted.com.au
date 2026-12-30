@@ -411,6 +411,7 @@
   margin: -18px;
   border-radius: 50%;
   background: var(--end);
+  opacity: 0.2;
   animation: sh-breathe 4.8s ease-in-out infinite;
 }
 @keyframes sh-breathe {
@@ -1327,9 +1328,17 @@ a.sh-rm-name:hover {
     top: 9.375rem;
     height: 9.625rem;
   }
+  /* One that falls starts under the words, with its first place below it. */
   .sh-climb.is-down {
-    top: 12rem;
-    height: 7.5rem;
+    top: 14.75rem;
+    height: 4.5rem;
+  }
+  .sh-climb.is-down .sh-climb-start b {
+    top: 1rem;
+    bottom: auto;
+  }
+  .sh-top-lead:has(+ .sh-climb.is-down) .sh-top-say {
+    max-width: 19rem;
   }
   .sh-climb-line {
     stroke-width: 3;
