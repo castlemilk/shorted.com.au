@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { industryLabel } from "~/@/lib/industry-placeholder";
 import { longDay, ordinal, type DayMove, type DayStory } from "~/@/lib/uplift/home-day";
 import { pictureFor } from "~/@/lib/uplift/home-pictures";
 import { cx, signed } from "../format";
@@ -77,7 +78,7 @@ function Lead({ story }: { story: DayStory }) {
           <StockLogo code={lead.code} size={52} />
           <span>
             <b>{lead.name}</b>
-            <span>{lead.industry ?? lead.code}</span>
+            <span>{industryLabel(lead.industry) || lead.code}</span>
           </span>
         </Link>
         <p className="sh-top-fig sh-num">

@@ -73,7 +73,7 @@
 }
 .sh-top-media video {
   opacity: 0;
-  transition: opacity 900ms ease;
+  transition: opacity var(--dur-draw) ease;
 }
 .sh-top-media video.is-on {
   opacity: 1;
@@ -114,7 +114,7 @@
   background: rgb(var(--pg));
   opacity: 0;
   pointer-events: none;
-  transition: opacity 320ms ease;
+  transition: opacity var(--dur-slow) ease;
 }
 :root:has(.sh-find[open]) .sh-top::after {
   opacity: 0.62;
@@ -374,7 +374,7 @@
   border-radius: 50%;
   border: 1.5px solid var(--px);
   background: rgb(var(--pg));
-  transition: scale 160ms var(--ease-out);
+  transition: scale var(--dur-fast) var(--ease-out);
 }
 .sh-climb-bead.is-on::after {
   scale: 1.8;
@@ -667,7 +667,7 @@ a.sh-rk-row:active::before {
 .sh-rk-chev {
   justify-self: end;
   color: var(--ink-muted);
-  transition: rotate 260ms var(--ease-out);
+  transition: rotate var(--dur-base) var(--ease-out);
 }
 .is-open .sh-rk-chev {
   rotate: 180deg;
@@ -699,7 +699,7 @@ a.sh-rk-row:active::before {
 .sh-rl-draw {
   position: absolute;
   inset: 0;
-  animation: sh-draw 900ms cubic-bezier(0.3, 0.1, 0.2, 1) both;
+  animation: sh-draw var(--dur-draw) cubic-bezier(0.3, 0.1, 0.2, 1) both;
 }
 .sh-rl svg {
   position: absolute;
@@ -746,7 +746,7 @@ a.sh-rk-row:active::before {
 }
 .sh-strip.is-lit {
   opacity: 0;
-  transition: opacity 420ms ease;
+  transition: opacity var(--dur-glide) ease;
 }
 .is-warm .sh-strip.is-lit {
   background-image: var(--strip);
@@ -821,7 +821,7 @@ a.sh-rk-row:active::before {
 .sh-rk-more {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 380ms var(--glide);
+  transition: grid-template-rows var(--dur-glide) var(--glide);
 }
 .sh-rk-more[data-open="true"] {
   grid-template-rows: 1fr;
@@ -1144,7 +1144,7 @@ a.sh-rm-name:hover {
   box-shadow:
     0 18px 50px rgb(0 0 0 / 38%),
     0 0 0 1px var(--line);
-  animation: sh-grow 220ms var(--ease-out) both;
+  animation: sh-grow var(--dur-base) var(--ease-out) both;
 }
 @keyframes sh-grow {
   from {
