@@ -87,7 +87,16 @@ export function RankingRows({
       const by = from === undefined ? 0 : from - item.offsetTop;
       if (!by || !item.animate) continue;
       item.style.zIndex = by > 0 ? "2" : "1";
-      item.animate([{ translate: `0 ${by}px` }, { translate: "0 0" }], GLIDE).onfinish = () => {
+      // A row that has far to go comes in over the last step of the way: sliding the whole of it, the
+      // rows covered each other and left the top of the list empty.
+      const step = Math.sign(by) * Math.min(Math.abs(by), item.offsetHeight);
+      item.animate(
+        [
+          { translate: `0 ${step}px`, ...(step === by ? {} : { opacity: 0 }) },
+          { translate: "0 0", opacity: 1 },
+        ],
+        GLIDE,
+      ).onfinish = () => {
         item.style.zIndex = "";
       };
     }
