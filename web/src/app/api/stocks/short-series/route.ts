@@ -42,7 +42,8 @@ export async function GET(request: NextRequest) {
       {
         status: 200,
         headers: {
-          "Cache-Control": `public, max-age=300, s-maxage=${CACHE_SECONDS}, stale-while-revalidate=${CACHE_SECONDS * 6}`,
+          // No stale-while-revalidate: a browser obeys it too, and would draw yesterday's series.
+          "Cache-Control": `public, max-age=300, s-maxage=${CACHE_SECONDS}`,
         },
       },
     );

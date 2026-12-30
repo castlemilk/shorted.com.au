@@ -332,7 +332,7 @@ Emitted by `services/edge-worker/worker.js` (`recordEdgeConfigOnce`) **once per 
     "market_data": "market-data-uiekqxovma-km.a.run.app",
     "chat": "chat-service-uiekqxovma-km.a.run.app"
   },
-  "cache_ttl_seconds": { "default": 60, "top_shorts": 300, "stock_data": 120, "news": 300, "public_daily": 3600, "public_stale": 86400, "hot_cache_ms": 120000 },
+  "cache_ttl_seconds": { "default": 60, "top_shorts": 300, "stock_data": 120, "news": 300, "public_daily": 3600, "hot_cache_ms": 120000 },
   "sample_rate": 1
 }
 ```

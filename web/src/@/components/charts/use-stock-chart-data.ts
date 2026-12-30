@@ -16,7 +16,10 @@ export interface StockChartData {
   correlation: number | null;
   /** True while either query is still loading. */
   anyLoading: boolean;
-  /** True only when BOTH queries failed (one success → render the partial series). */
+  /**
+   * True only when BOTH queries failed (one success → render the partial series). A series
+   * that is already drawn and could not be read again has not failed: it stays.
+   */
   isError: boolean;
   /** Which of the two did not load. Not the same as a series with nothing in it. */
   failed?: { short: boolean; price: boolean };
@@ -62,7 +65,7 @@ export function useStockChartData(
     volume,
     correlation,
     anyLoading: shortQ.isLoading || histQ.isLoading,
-    isError: shortQ.isError && histQ.isError,
-    failed: { short: shortQ.isError, price: histQ.isError },
+    isError: shortQ.isLoadingError && histQ.isLoadingError,
+    failed: { short: shortQ.isLoadingError, price: histQ.isLoadingError },
   };
 }
