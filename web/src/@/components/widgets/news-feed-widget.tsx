@@ -17,6 +17,7 @@ import { getTypedSettings } from "~/@/lib/widget-settings";
 import Link from "next/link";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { isLinkableStockCode } from "~/@/lib/stock-code";
+import { TileFailed } from "./tile-failed";
 
 export function NewsFeedWidget({ config, sizeVariant = "standard" }: WidgetProps) {
   const { ref, hasBeenVisible } = useWidgetVisibility();
@@ -24,7 +25,7 @@ export function NewsFeedWidget({ config, sizeVariant = "standard" }: WidgetProps
   const settings = getTypedSettings(WidgetType.NEWS_FEED, config.settings as Partial<NewsFeedSettings>);
   const { limit, priceSensitiveOnly, refreshInterval } = settings;
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["market-news-widget", limit, priceSensitiveOnly],
     queryFn: async () => {
       const transport = createConnectTransport({ baseUrl: "" });
@@ -50,7 +51,15 @@ export function NewsFeedWidget({ config, sizeVariant = "standard" }: WidgetProps
     );
   }
 
-  if (isError || !data?.articles?.length) {
+  if (isError && !data) {
+    return (
+      <div ref={ref} className="h-full">
+        <TileFailed what="The news" onRetry={() => void refetch()} />
+      </div>
+    );
+  }
+
+  if (!data?.articles?.length) {
     return (
       <div ref={ref} className="p-4 text-sm text-muted-foreground">
         No news articles available

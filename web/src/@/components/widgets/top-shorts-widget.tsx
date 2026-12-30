@@ -28,6 +28,7 @@ import { useWidgetVisibility } from "~/@/hooks/use-widget-visibility";
 import { ScrollArea, ScrollBar } from "~/@/components/ui/scroll-area";
 import { Card } from "~/@/components/ui/card";
 import { TrendingDown, TrendingUp } from "lucide-react";
+import { TileFailed } from "./tile-failed";
 
 export function TopShortsWidget({ config, sizeVariant = "standard" }: WidgetProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -39,7 +40,7 @@ export function TopShortsWidget({ config, sizeVariant = "standard" }: WidgetProp
   const { period, limit } = settings;
 
   // Use TanStack Query for data fetching
-  const { data: shortsData = [], isLoading, isError } = useTopShorts(
+  const { data: shortsData = [], isLoading, isError, refetch } = useTopShorts(
     period,
     limit
   );
@@ -165,10 +166,10 @@ export function TopShortsWidget({ config, sizeVariant = "standard" }: WidgetProp
     );
   }
 
-  if (isError) {
+  if (isError && shortsData.length === 0) {
     return (
-      <div ref={ref} className="h-full flex items-center justify-center text-muted-foreground">
-        <p className="text-sm">Failed to load data</p>
+      <div ref={ref} className="h-full">
+        <TileFailed what="The short positions" onRetry={() => void refetch()} />
       </div>
     );
   }

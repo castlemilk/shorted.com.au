@@ -21,9 +21,6 @@
  *   segment and pins that nothing happens (no tooltip, no highlight class) —
  *   unlike the treemap widgets, pie arcs have no handlers. If a displayType
  *   toggle is added later, replace the hover with it.
- * - A rejected getSectorPerformance is caught (console.error) and sectorData
- *   stays [] — the Error story renders the SAME "No sector data available"
- *   zero-state as Empty. Indistinguishable to users.
  * - sizeVariant is not read at all (the component destructures only
  *   `config`), so Compact pins the standard layout squeezed into a small
  *   grid cell.
@@ -91,7 +88,7 @@ export const Default: Story = {
     await waitFor(() => {
       expect(canvas.getByText("Sector Performance")).toBeInTheDocument();
     });
-    expect(canvas.getByText("Period: 1w")).toBeInTheDocument();
+    expect(canvas.getByText("Change on the last trading day")).toBeInTheDocument();
 
     // Legend: every sector renders with its signed performance badge.
     // (getAllByText: large arcs also render the same percent inside the pie.)
@@ -225,13 +222,7 @@ export const Loading: Story = {
   },
 };
 
-/**
- * KNOWN GAP: the widget has no dedicated error UI. A rejected
- * getSectorPerformance is caught (console.error) and sectorData stays [],
- * so the user sees the SAME "No sector data available" zero-state as Empty.
- * This story pins that current behavior; if an error state is added later,
- * update these assertions to match it.
- */
+/** A first read that fails says so. A refresh that fails keeps the last figures up. */
 export const Error: Story = {
   beforeEach: () => {
     // globalThis.Error: the exported story const shadows the Error
@@ -243,9 +234,10 @@ export const Error: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => {
-      expect(canvas.getByText("No sector data available")).toBeInTheDocument();
+      expect(canvas.getByRole("alert")).toHaveTextContent("Sector performance did not load.");
     });
-    expect(canvasElement.querySelector("svg path")).not.toBeInTheDocument();
+    expect(canvas.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(canvas.queryByText("No sector data available")).not.toBeInTheDocument();
   },
 };
 

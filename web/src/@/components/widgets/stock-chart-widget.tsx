@@ -66,6 +66,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "~/@/components/ui/checkbox";
 import { Label } from "~/@/components/ui/label";
+import { TileFailed, TilePartFailed } from "./tile-failed";
 
 const QUICK_OVERLAY_PRESETS: ReadonlyArray<{
   type: IndicatorType;
@@ -206,9 +207,15 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
   const [loading, setLoading] = useState(true);
   const [marketLoading, setMarketLoading] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  // What did not come, in words. An older choice's answer, or one for a tile that is gone, is dropped.
+  const [shortsFailed, setShortsFailed] = useState<string[]>([]);
+  const [pricesFailed, setPricesFailed] = useState<string[]>([]);
+  const [attempt, setAttempt] = useState(0);
 
   // Fetch shorts data for all stocks
   useEffect(() => {
+    let stopped = false;
+    setShortsFailed([]);
     const fetchShortsData = async () => {
       if (stocks.length === 0) {
         setLoading(false);
@@ -223,8 +230,12 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
       setLoading(true);
       try {
         // Fetch time series data for all stocks in parallel
+        const missing: string[] = [];
         const dataPromises = stocks.map((code) =>
-          fetchStockDataClient(code, period).catch(() => null),
+          fetchStockDataClient(code, period).catch(() => {
+            missing.push(code);
+            return null;
+          }),
         );
         const infoPromises = stocks.map((code) =>
           fetchStockClient(code).catch(() => null),
@@ -235,6 +246,9 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
           Promise.all(infoPromises),
           getMultipleStockQuotes(stocks).catch(() => new Map()),
         ]);
+
+        if (stopped) return;
+        setShortsFailed(stocks.filter((code) => missing.includes(code)));
 
         // Build maps
         const dataMap = new Map<string, TimeSeriesData>();
@@ -255,15 +269,20 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
       } catch (error) {
         console.error("Error fetching stock data:", error);
       } finally {
-        setLoading(false);
+        if (!stopped) setLoading(false);
       }
     };
 
     void fetchShortsData();
-  }, [stocks, period, dataTypes]);
+    return () => {
+      stopped = true;
+    };
+  }, [stocks, period, dataTypes, attempt]);
 
   // Fetch market data when needed
   useEffect(() => {
+    let stopped = false;
+    setPricesFailed([]);
     const fetchMarketData = async () => {
       if (stocks.length === 0 || !dataTypes.includes("market")) {
         setMarketData(new Map());
@@ -273,10 +292,16 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
 
       setMarketLoading(true);
       try {
+        const missing: string[] = [];
         const marketPromises = stocks.map((code) =>
-          getHistoricalData(code, period).catch(() => []),
+          getHistoricalData(code, period).catch(() => {
+            missing.push(code);
+            return [];
+          }),
         );
         const marketResults = await Promise.all(marketPromises);
+        if (stopped) return;
+        setPricesFailed(stocks.filter((code) => missing.includes(code)));
 
         const marketMap = new Map<string, HistoricalDataPoint[]>();
         stocks.forEach((code, i) => {
@@ -288,14 +313,24 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
         setMarketData(marketMap);
       } catch (error) {
         console.error("Error fetching market data:", error);
-        setMarketData(new Map());
+        if (!stopped) setMarketData(new Map());
       } finally {
-        setMarketLoading(false);
+        if (!stopped) setMarketLoading(false);
       }
     };
 
     void fetchMarketData();
-  }, [stocks, period, dataTypes]);
+    return () => {
+      stopped = true;
+    };
+  }, [stocks, period, dataTypes, attempt]);
+
+  const failed = [
+    ...(pricesFailed.length > 0 ? [`Prices of ${pricesFailed.join(", ")}`] : []),
+    ...(shortsFailed.length > 0 ? [`short positions of ${shortsFailed.join(", ")}`] : []),
+  ].join(" and ");
+  const failedWords = failed.charAt(0).toUpperCase() + failed.slice(1);
+  const tryAgain = () => setAttempt((n) => n + 1);
 
   // Build chart data
   const chartData = useMemo<MultiSeriesInput>(() => {
@@ -935,12 +970,18 @@ export function StockChartWidget({ config, onSettingsChange }: WidgetProps) {
         </div>
       </div>
 
+      {failed && !loading && !marketLoading && chartData.series.length > 0 && (
+        <TilePartFailed what={failedWords} onRetry={tryAgain} />
+      )}
+
       {/* Chart */}
       <div className="flex-1 min-h-0 p-2">
         {loading || marketLoading ? (
           <div className="h-full flex items-center justify-center">
             <Skeleton className="w-full h-full min-h-[300px]" />
           </div>
+        ) : failed && chartData.series.length === 0 ? (
+          <TileFailed what={failedWords} onRetry={tryAgain} />
         ) : chartData.series.length === 0 ? (
           <div className="h-full flex items-center justify-center text-muted-foreground">
             <div className="text-center">

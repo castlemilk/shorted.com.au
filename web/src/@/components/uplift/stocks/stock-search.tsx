@@ -26,6 +26,8 @@ export function StockSearch({
     searchQuery,
     searchResults,
     isSearching,
+    failed,
+    retry,
     handleSearchChange,
     handleClearSearch,
   } = useStockSearch();
@@ -136,7 +138,7 @@ export function StockSearch({
       )}
 
       <p className="sh-visually-hidden" role="status">
-        {isSearching ? "Searching" : asked ? `${searchResults.length} stocks found` : ""}
+        {isSearching ? "Searching" : failed ? "The search did not answer" : asked ? `${searchResults.length} stocks found` : ""}
       </p>
 
       {!isSearching && searchResults.length > 0 && (
@@ -181,7 +183,17 @@ export function StockSearch({
         </div>
       )}
 
-      {asked && !isSearching && searchResults.length === 0 && (
+      {failed && (
+        <div className="sh-empty" role="alert">
+          <h2>The search did not answer</h2>
+          <p>Your search is still in the box.</p>
+          <Button size="sm" onClick={retry}>
+            Try again
+          </Button>
+        </div>
+      )}
+
+      {asked && !isSearching && !failed && searchResults.length === 0 && (
         <div className="sh-empty">
           <h2>No stocks found</h2>
           <p>Try a different stock code or company name, or adjust your filters.</p>

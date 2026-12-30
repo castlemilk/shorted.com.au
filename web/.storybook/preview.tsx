@@ -71,7 +71,6 @@ import {
   getCorrelationMatrix,
   getSectorPerformance,
   getServiceStatus,
-  searchStocks,
   searchStocksEnriched,
 } from "~/@/lib/stock-data-service";
 import {
@@ -95,7 +94,6 @@ import {
   getSectorPerformance as getSectorPerformanceAt,
   getServiceStatus as getServiceStatusAt,
   getStockPrice as getStockPriceAt,
-  searchStocks as searchStocksAt,
   searchStocksEnriched as searchStocksEnrichedAt,
 } from "@/lib/stock-data-service";
 
@@ -152,7 +150,7 @@ const preview: Preview = {
     mocked(getStockOrNotFound).mockImplementation(unmocked("getStockOrNotFound"));
     mocked(getStockData).mockImplementation(unmocked("getStockData"));
     // searchStocksAction is the `searchStocks` export of app/actions/searchStocks
-    // (aliased to avoid clashing with stock-data-service's searchStocks below).
+    // (aliased, since search-stocks.ts has one of the same name).
     mocked(searchStocksAction).mockImplementation(unmocked("searchStocks (app/actions/searchStocks)"));
     mocked(searchStocksClient).mockImplementation(unmocked("searchStocksClient"));
     mocked(screenStocks).mockImplementation(unmocked("screenStocks"));
@@ -162,7 +160,6 @@ const preview: Preview = {
     mocked(getCorrelationMatrix).mockImplementation(unmocked("getCorrelationMatrix"));
     mocked(getSectorPerformance).mockImplementation(unmocked("getSectorPerformance"));
     mocked(getServiceStatus).mockImplementation(unmocked("getServiceStatus"));
-    mocked(searchStocks).mockImplementation(unmocked("searchStocks"));
     mocked(searchStocksEnriched).mockImplementation(unmocked("searchStocksEnriched"));
     mocked(fetchIndustryTreeMapClient).mockImplementation(unmocked("fetchIndustryTreeMapClient"));
     mocked(fetchStockClient).mockImplementation(unmocked("fetchStockClient"));
@@ -180,7 +177,6 @@ const preview: Preview = {
     mocked(getSectorPerformanceAt).mockImplementation(unmocked("getSectorPerformance"));
     mocked(getServiceStatusAt).mockImplementation(unmocked("getServiceStatus"));
     mocked(getStockPriceAt).mockImplementation(unmocked("getStockPrice"));
-    mocked(searchStocksAt).mockImplementation(unmocked("searchStocks"));
     mocked(searchStocksEnrichedAt).mockImplementation(unmocked("searchStocksEnriched"));
   },
 };

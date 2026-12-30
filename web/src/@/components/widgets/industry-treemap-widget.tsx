@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
 import { type WidgetProps } from "~/@/types/dashboard";
 import {
-  type IndustryTreeMap,
   type TreemapShortPosition,
 } from "~/gen/stocks/v1alpha1/stocks_pb";
 import { ViewMode } from "~/gen/shorts/v1alpha1/market_pb";
@@ -18,6 +18,7 @@ import { useRouter } from "next/navigation";
 import { TreemapTooltip } from "./treemap-tooltip";
 import { getSectorImagePath } from "~/@/lib/sector-images";
 import { leafLabelFontSize } from "~/app/treemap/treemap-labels";
+import { TileFailed } from "./tile-failed";
 
 interface TooltipState {
   productCode: string;
@@ -33,8 +34,6 @@ interface TooltipState {
 
 export function IndustryTreemapWidget({ config }: WidgetProps) {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
-  const [treeMapData, setTreeMapData] = useState<IndustryTreeMap | null>(null);
   const [tooltipState, setTooltipState] = useState<TooltipState | null>(null);
   const hideTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -55,33 +54,22 @@ export function IndustryTreemapWidget({ config }: WidgetProps) {
       : ViewMode.CURRENT_CHANGE;
   const showSectorGrouping = config.settings?.showSectorGrouping ?? true; // Default to true like the main treemap
 
-  useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        const data = await fetchIndustryTreeMapClient(period, 10, viewMode);
-        setTreeMapData(data ?? null);
-      } catch (error) {
-        console.error("Error fetching treemap data:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
+  const { data: treeMapData, isFetching, refetch } = useQuery({
+    queryKey: ["treemap-tile", period, viewMode],
+    queryFn: async () => {
+      const data = await fetchIndustryTreeMapClient(period, 10, viewMode);
+      if (!data) throw new Error("The industry map gave no answer");
+      return data;
+    },
+    refetchInterval: config.dataSource.refreshInterval
+      ? config.dataSource.refreshInterval * 1000
+      : false,
+  });
 
-    void fetchData();
-
-    if (config.dataSource.refreshInterval) {
-      const interval = setInterval(
-        () => void fetchData(),
-        config.dataSource.refreshInterval * 1000,
-      );
-      return () => clearInterval(interval);
-    }
-  }, [period, viewMode, config.dataSource.refreshInterval]);
-
-  if (loading || !treeMapData) {
+  if (!treeMapData && isFetching) {
     return <div className="animate-pulse">Loading industry data...</div>;
   }
+  if (!treeMapData) return <TileFailed what="The industry map" onRetry={() => void refetch()} />;
 
   // Build tree data based on whether sector grouping is enabled
   const treeData: TreemapNode[] = showSectorGrouping

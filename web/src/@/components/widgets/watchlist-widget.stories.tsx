@@ -161,14 +161,7 @@ export const Loading: Story = {
   },
 };
 
-/**
- * KNOWN GAP: the widget has no error UI. useWatchlistData exposes isError
- * but the widget never reads it — on rejection isLoading flips false and the
- * full layout renders with empty data: every row shows its symbol with a
- * perpetual "Loading..." placeholder where the quote should be. This story
- * pins that current behavior; if an error state is added later, update these
- * assertions to match it.
- */
+/** Prices that failed: the stocks stay, one line says so, and no row waits for ever. */
 export const Error: Story = {
   beforeEach: () => {
     // globalThis.Error: the exported story const shadows the Error
@@ -188,9 +181,10 @@ export const Error: Story = {
     await waitFor(() => {
       expect(canvas.getByText("Watchlist")).toBeInTheDocument();
       expect(canvas.getByText("PLS")).toBeInTheDocument();
+      expect(canvas.getByText("Some prices did not load.")).toBeInTheDocument();
     });
-    // One stuck quote placeholder per row, and no price ever renders.
-    expect(canvas.getAllByText("Loading...")).toHaveLength(3);
+    expect(canvas.getAllByText("No price")).toHaveLength(3);
+    expect(canvas.queryByText("Loading...")).not.toBeInTheDocument();
     expect(canvas.queryByText(/\$/)).not.toBeInTheDocument();
   },
 };

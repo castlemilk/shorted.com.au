@@ -64,7 +64,9 @@ export default async function SearchPage({ searchParams }: PageProps) {
           </h1>
           <p className="text-sm text-muted-foreground">
             {query
-              ? `${results.length} match${results.length === 1 ? "" : "es"} found.`
+              ? results
+                ? `${results.length} match${results.length === 1 ? "" : "es"} found.`
+                : "The search did not answer."
               : "Find an ASX stock by code (e.g. BHP) or company name."}
           </p>
         </div>
@@ -95,6 +97,16 @@ export default async function SearchPage({ searchParams }: PageProps) {
           <Link href="/search?q=BHP" className="underline">BHP</Link>,{" "}
           <Link href="/search?q=CBA" className="underline">CBA</Link>, or{" "}
           <Link href="/search?q=mining" className="underline">mining</Link>.
+        </div>
+      ) : !results ? (
+        <div
+          role="alert"
+          className="mt-8 rounded-lg border bg-muted/30 p-8 text-center text-sm text-muted-foreground"
+        >
+          The search did not answer.{" "}
+          {/* A plain link: a client one would show the page it has. */}
+          <a href={`/search?q=${encodeURIComponent(query)}`} className="underline">Try again</a>{" "}
+          or browse the <Link href="/directory" className="underline">full directory</Link>.
         </div>
       ) : results.length === 0 ? (
         <div className="mt-8 rounded-lg border bg-muted/30 p-8 text-center text-sm text-muted-foreground">

@@ -102,7 +102,7 @@ export const Loading: Story = {
     await waitFor(() => {
       expect(canvas.getByText("Rank")).toBeInTheDocument();
     });
-    expect(canvas.queryByText(/failed to load/i)).not.toBeInTheDocument();
+    expect(canvas.queryByRole("alert")).not.toBeInTheDocument();
   },
 };
 
@@ -117,7 +117,7 @@ export const Error: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => {
-      expect(canvas.getByText(/failed to load data/i)).toBeInTheDocument();
+      expect(canvas.getByRole("alert")).toHaveTextContent(/short positions did not load/i);
     });
   },
 };

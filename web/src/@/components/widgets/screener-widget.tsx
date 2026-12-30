@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { type WidgetProps } from "@/types/dashboard";
-import { type ScreenerStock } from "~/gen/shorts/v1alpha1/screener_pb";
 import { ScreenerSortField, SortDirection } from "~/gen/shorts/v1alpha1/screener_pb";
 import { screenStocks } from "~/app/actions/screenStocks";
 import { cn } from "@/lib/utils";
+import { TileFailed } from "./tile-failed";
 
 function formatPercent(value: number): string {
   return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
@@ -19,36 +19,25 @@ export function ScreenerWidget({
   sizeVariant = "standard",
 }: WidgetProps) {
   const router = useRouter();
-  const [stocks, setStocks] = useState<ScreenerStock[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const limit = sizeVariant === "compact" ? 5 : 10;
+  const { data: stocks, isFetching, refetch } = useQuery({
+    queryKey: ["screener-tile", limit],
+    queryFn: async () => {
+      const response = await screenStocks(
+        undefined,
+        ScreenerSortField.SHORT_PCT,
+        SortDirection.DESC,
+        limit,
+        0,
+      );
+      if (!response) throw new Error("The screener gave no answer");
+      return response.stocks;
+    },
+    // The action has tried again itself.
+    retry: false,
+  });
 
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        const response = await screenStocks(
-          undefined,
-          ScreenerSortField.SHORT_PCT,
-          SortDirection.DESC,
-          sizeVariant === "compact" ? 5 : 10,
-          0,
-        );
-        if (!cancelled && response) {
-          setStocks(response.stocks);
-        }
-      } catch {
-        // Silently handle errors in widget
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [sizeVariant]);
-
-  if (isLoading) {
+  if (!stocks && isFetching) {
     return (
       <div className="p-3 space-y-2">
         {Array.from({ length: 5 }).map((_, i) => (
@@ -57,6 +46,8 @@ export function ScreenerWidget({
       </div>
     );
   }
+
+  if (!stocks) return <TileFailed what="The screener" onRetry={() => void refetch()} />;
 
   return (
     <div className="h-full flex flex-col">

@@ -18,6 +18,7 @@ import { getTypedSettings } from "~/@/lib/widget-settings";
 import { industryLabel } from "~/@/lib/industry-placeholder";
 import { useWidgetVisibility } from "~/@/hooks/use-widget-visibility";
 import { cn } from "~/@/lib/utils";
+import { TilePartFailed } from "./tile-failed";
 
 // Time interval options
 const TIME_INTERVALS = [
@@ -41,7 +42,7 @@ export function WatchlistWidget({ config, onSettingsChange, sizeVariant = "stand
   const watchlist = settings.watchlist;
 
   // Use TanStack Query for data fetching
-  const { quotes, historicalData, shortPositions, isLoading } = useWatchlistData(
+  const { quotes, historicalData, shortPositions, isLoading, isError, refetchFailed } = useWatchlistData(
     hasBeenVisible ? watchlist : [],
     timeInterval
   );
@@ -109,6 +110,7 @@ export function WatchlistWidget({ config, onSettingsChange, sizeVariant = "stand
     return (
       <TooltipProvider>
         <div ref={ref} className="flex flex-col h-full">
+          {isError && <TilePartFailed what="Some prices" onRetry={() => void refetchFailed()} />}
           <ScrollArea className="flex-1">
             <div className="p-2 space-y-1">
               {watchlist.length === 0 ? (
@@ -212,6 +214,7 @@ export function WatchlistWidget({ config, onSettingsChange, sizeVariant = "stand
           )}
         </div>
 
+        {isError && <TilePartFailed what="Some prices" onRetry={() => void refetchFailed()} />}
         <ScrollArea className="flex-1">
           <div className="px-4 pb-4 space-y-2">
             {watchlist.length === 0 ? (
@@ -303,7 +306,9 @@ export function WatchlistWidget({ config, onSettingsChange, sizeVariant = "stand
                                 </p>
                               </div>
                             ) : (
-                              <p className="text-xs text-muted-foreground">Loading...</p>
+                              <p className="text-xs text-muted-foreground">
+                                {hasBeenVisible ? "No price" : "Loading..."}
+                              </p>
                             )}
                             {/* Show company name on hover */}
                             {shortData?.name && hoveredStock === symbol && (
