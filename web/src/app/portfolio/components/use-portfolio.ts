@@ -23,7 +23,16 @@ export interface ShortSnapshot {
   shortPct: number | null;
   change30dPp: number | null;
   asOfDate: string | null;
+  /** The figures could not be loaded, which is not the same as a stock with none. */
+  failed?: true;
 }
+
+const FAILED: ShortSnapshot = {
+  shortPct: null,
+  change30dPp: null,
+  asOfDate: null,
+  failed: true,
+};
 
 async function fetchShortSnapshot(symbol: string): Promise<ShortSnapshot> {
   try {
@@ -38,7 +47,7 @@ async function fetchShortSnapshot(symbol: string): Promise<ShortSnapshot> {
         body: JSON.stringify({ productCode: symbol.toUpperCase(), period: "1m" }),
       },
     );
-    if (!res.ok) return { shortPct: null, change30dPp: null, asOfDate: null };
+    if (!res.ok) return FAILED;
     const data = (await res.json()) as {
       points?: Array<{ shortPosition?: number; timestamp?: string }>;
     };
@@ -60,7 +69,7 @@ async function fetchShortSnapshot(symbol: string): Promise<ShortSnapshot> {
       typeof latest.timestamp === "string" ? latest.timestamp.slice(0, 10) : null;
     return { shortPct: latestPct, change30dPp, asOfDate };
   } catch {
-    return { shortPct: null, change30dPp: null, asOfDate: null };
+    return FAILED;
   }
 }
 
@@ -256,6 +265,12 @@ export function usePortfolio(initialHoldings: PortfolioHolding[]) {
     [holdings, quotes, shortSnapshots],
   );
 
+  /** Holdings whose short figures did not load. */
+  const failedShorts = useMemo(
+    () => [...shortSnapshots].filter(([, snap]) => snap.failed).map(([symbol]) => symbol),
+    [shortSnapshots],
+  );
+
   const handleAddStock = async () => {
     if (!session?.user?.id) {
       toast({
@@ -336,6 +351,7 @@ export function usePortfolio(initialHoldings: PortfolioHolding[]) {
     quotes,
     shortSnapshots,
     loadingShorts,
+    failedShorts,
     portfolioData,
     loading,
     saving,

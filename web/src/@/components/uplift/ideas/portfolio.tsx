@@ -61,6 +61,7 @@ function Holdings({ initial }: { initial: PortfolioHolding[] }) {
     quotes,
     shortSnapshots,
     loadingShorts,
+    failedShorts,
     portfolioData,
     loading,
     saving,
@@ -110,7 +111,11 @@ function Holdings({ initial }: { initial: PortfolioHolding[] }) {
             loadingShorts={loadingShorts}
             onRemove={(symbol) => void handleRemoveStock(symbol)}
           />
-          <PortfolioBrief exposures={holdingExposures} loadingShorts={loadingShorts} />
+          <PortfolioBrief
+            exposures={holdingExposures}
+            loadingShorts={loadingShorts}
+            failedShorts={failedShorts}
+          />
         </>
       )}
       {addDialogOpen && (

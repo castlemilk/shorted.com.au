@@ -48,6 +48,7 @@ export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
     quotes,
     shortSnapshots,
     loadingShorts,
+    failedShorts,
     portfolioData,
     loading,
     saving,
@@ -238,6 +239,7 @@ export function PortfolioClient({ initialHoldings }: PortfolioClientProps) {
           <PortfolioShortBriefCard
             exposures={holdingExposures}
             loadingShorts={loadingShorts}
+            failedShorts={failedShorts}
           />
 
           {/* Holdings Table */}

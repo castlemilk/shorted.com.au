@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { signIn, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthPreconnect } from "@/hooks/use-auth-preconnect";
 import { useAuthCallback } from "@/hooks/use-auth-callback";
@@ -14,6 +14,7 @@ import { trackSignupComplete } from "@/lib/signup-analytics";
 import { auth as firebaseAuth } from "@/lib/firebase-client";
 import { restoreFirebaseUser, signInWithGoogle } from "@/lib/firebase-sign-in";
 import { clearFirebaseSession } from "@/lib/auth-session";
+import { signInOnThisPage, SiteUnreachableError } from "@/lib/credentials-sign-in";
 import {
   forgetRememberedLogin,
   getRememberedLogin,
@@ -123,11 +124,10 @@ export function useSignIn() {
     isNewUser = false,
   ) => {
     const idToken = await user.getIdToken();
-    const result = await signIn("credentials", {
+    const result = await signInOnThisPage({
       idToken,
       email: user.email,
       callbackUrl,
-      redirect: false,
     });
     if (!result?.ok || result.error) {
       throw new Error("Authentication failed. Please try again.");
@@ -161,7 +161,9 @@ export function useSignIn() {
       await signInFirebaseUser(credential.user, "google", isNewUser);
     } catch (err: unknown) {
       const code = (err as { code?: string }).code;
-      if (code === "auth/account-exists-with-different-credential") {
+      if (err instanceof SiteUnreachableError) {
+        setError(err.message);
+      } else if (code === "auth/account-exists-with-different-credential") {
         setError(
           "An account already exists with this email using a different sign-in method.",
         );
@@ -201,7 +203,15 @@ export function useSignIn() {
     setError(null);
     try {
       await signInFirebaseUser(currentUser, remembered.method);
-    } catch {
+    } catch (err: unknown) {
+      // Neither says anything about the session, which is still there for the next try.
+      if (
+        err instanceof SiteUnreachableError ||
+        (err as { code?: string }).code === "auth/network-request-failed"
+      ) {
+        setError(new SiteUnreachableError().message);
+        return;
+      }
       setRestoredUser(null);
       setError(
         "Your saved session has expired. Continue with Google or enter your password.",
@@ -269,11 +279,10 @@ export function useSignIn() {
         }
       }
       // Preserve the server-gated E2E path on local and preview deployments.
-      const result = await signIn("credentials", {
+      const result = await signInOnThisPage({
         email: submittedEmail,
         password: submittedPassword,
         callbackUrl,
-        redirect: false,
       });
       if (!result?.ok || result.error) {
         setError(
@@ -285,8 +294,12 @@ export function useSignIn() {
         rememberLogin({ email: submittedEmail, method: "password" });
         completeSignIn();
       }
-    } catch {
-      setError("Failed to sign in. Please try again.");
+    } catch (err: unknown) {
+      setError(
+        err instanceof SiteUnreachableError
+          ? err.message
+          : "Failed to sign in. Please try again.",
+      );
     } finally {
       busy.current = false;
       setPending(null);

@@ -3,7 +3,10 @@
 import dynamic from "next/dynamic";
 import { FunnelGatePrompt } from "~/@/components/funnel/funnel-gate-prompt";
 import { shortExposure } from "~/@/lib/uplift/portfolio";
-import type { HoldingShortExposure } from "~/app/portfolio/components/portfolio-short-brief";
+import {
+  shortsNotLoaded,
+  type HoldingShortExposure,
+} from "~/app/portfolio/components/portfolio-short-brief";
 import { usePortfolioBrief } from "~/app/portfolio/components/use-portfolio-brief";
 import { fixed, shortDate } from "../format";
 import { Button, ButtonLink, FigureStrip, TextLink } from "../primitives";
@@ -19,15 +22,20 @@ const PortfolioDigestDialog = dynamic(
 export function PortfolioBrief({
   exposures,
   loadingShorts,
+  failedShorts = [],
 }: {
   exposures: readonly HoldingShortExposure[];
   loadingShorts: boolean;
+  /** Codes whose short figures did not load, which is not the same as having none. */
+  failedShorts?: readonly string[];
 }) {
   const brief = usePortfolioBrief(exposures);
   const { summary, exportGate } = brief;
   const { parts, aboveTenPct } = shortExposure(exposures);
   const waiting = <span className="sh-pending" aria-label="Loading" role="img" />;
   const rising = summary.risingShortHoldings;
+  const failed = !loadingShorts && failedShorts.length > 0;
+  const noneLoaded = failed && summary.coveredCount === 0;
 
   return (
     <section className="sh-section" aria-labelledby="short-pressure">
@@ -66,18 +74,27 @@ export function PortfolioBrief({
             sub:
               summary.mostShorted?.shortPct != null
                 ? `${fixed(summary.mostShorted.shortPct, 2)}%. See who holds it`
-                : "No reading yet",
+                : noneLoaded
+                  ? "Did not load"
+                  : "No reading yet",
             href: summary.mostShorted ? `/shorts/${summary.mostShorted.symbol}` : undefined,
           },
           {
             label: "Rising over 30 days",
-            value: loadingShorts ? waiting : String(rising.length),
+            value: loadingShorts ? waiting : noneLoaded ? "–" : String(rising.length),
             sub: rising.length
               ? rising.map(({ symbol }) => symbol).join(", ")
-              : "None up by 0.25 pp or more",
+              : noneLoaded
+                ? "Did not load"
+                : "None up by 0.25 pp or more",
           },
         ]}
       />
+      {failed && (
+        <p className="sh-banner" role="status">
+          <span>{shortsNotLoaded(failedShorts)}</span>
+        </p>
+      )}
       <div className="sh-actions">
         <Button variant="secondary" icon="sparkle" onClick={brief.handleRunAiBrief}>
           AI risk brief

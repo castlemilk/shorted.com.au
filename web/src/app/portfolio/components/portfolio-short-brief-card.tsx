@@ -14,18 +14,21 @@ import {
 import { Card } from "~/@/components/ui/card";
 import { Button } from "~/@/components/ui/button";
 import { FunnelGatePrompt } from "~/@/components/funnel/funnel-gate-prompt";
-import { type HoldingShortExposure } from "./portfolio-short-brief";
+import { shortsNotLoaded, type HoldingShortExposure } from "./portfolio-short-brief";
 import { PortfolioDigestDialog } from "./portfolio-digest-dialog";
 import { usePortfolioBrief } from "./use-portfolio-brief";
 
 interface PortfolioShortBriefCardProps {
   exposures: readonly HoldingShortExposure[];
   loadingShorts: boolean;
+  /** Codes whose short figures did not load, which is not the same as having none. */
+  failedShorts?: readonly string[];
 }
 
 export function PortfolioShortBriefCard({
   exposures,
   loadingShorts,
+  failedShorts = [],
 }: PortfolioShortBriefCardProps) {
   const {
     summary,
@@ -46,6 +49,9 @@ export function PortfolioShortBriefCard({
   if (exposures.length === 0) {
     return null;
   }
+
+  const failed = !loadingShorts && failedShorts.length > 0;
+  const noneLoaded = failed && summary.coveredCount === 0;
 
   return (
     <Card className="mb-8 border-primary/30 bg-card/90 p-5 space-y-4">
@@ -168,7 +174,7 @@ export function PortfolioShortBriefCard({
             Rising Short Pressure (30d)
           </p>
           <p className="mt-1 font-mono text-xl font-bold tabular-nums text-foreground flex items-center gap-1.5">
-            {loadingShorts ? "…" : summary.risingShortHoldings.length}
+            {loadingShorts ? "…" : noneLoaded ? "—" : summary.risingShortHoldings.length}
             {summary.risingShortHoldings.length > 0 && (
               <TrendingUp className="h-4 w-4 text-red-400" aria-hidden />
             )}
@@ -176,10 +182,21 @@ export function PortfolioShortBriefCard({
           <p className="font-mono text-[10px] text-muted-foreground truncate">
             {summary.risingShortHoldings.length > 0
               ? summary.risingShortHoldings.map((h) => h.symbol).join(", ")
-              : "No holdings up ≥ 0.25pp in 30d"}
+              : noneLoaded
+                ? "Did not load"
+                : "No holdings up ≥ 0.25pp in 30d"}
           </p>
         </div>
       </div>
+
+      {failed && (
+        <p
+          role="status"
+          className="rounded-md border border-border bg-background/60 px-3 py-2 text-sm text-foreground"
+        >
+          {shortsNotLoaded(failedShorts)}
+        </p>
+      )}
 
       {batchMessage && (
         <p className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 font-mono text-xs text-foreground">
