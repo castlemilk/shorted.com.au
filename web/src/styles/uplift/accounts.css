@@ -271,6 +271,30 @@
   font-size: 12px;
   color: var(--ink-muted);
 }
+.sh-auth-forgot {
+  font-size: 13px;
+}
+/* What the form gives way to once a link is sent. It takes focus so a screen reader reads it. */
+.sh-auth-sent {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  outline: none;
+}
+.sh-auth-sent .sh-auth-head > p {
+  overflow-wrap: anywhere;
+}
+.sh-auth-sent ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
 .sh-auth-input {
   position: relative;
   display: block;

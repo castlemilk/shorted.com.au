@@ -138,6 +138,11 @@ export const SignInShowsPassword: Story = {
     await expect(password).toHaveAttribute("type", "text");
   },
 };
+/** The address says "reset=1". */
+const resetting = {
+  nextjs: { navigation: { pathname: "/signin", segments: ["signin"], query: { reset: "1" } } },
+};
+export const ResetPassword: Story = { render: SignIn, parameters: resetting };
 const SignUp = () => <SignUpPage />;
 export const SignUpLight: Story = { render: SignUp };
 export const SignUpDark: Story = { render: SignUp, beforeEach: inDark };
