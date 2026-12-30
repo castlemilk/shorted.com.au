@@ -139,11 +139,17 @@ const searchClient = createClient(
   createConnectTransport({ baseUrl: "" }),
 );
 
-function useStockSearch(query: string): { hits: StockHit[]; loading: boolean } {
+function useStockSearch(query: string): {
+  hits: StockHit[];
+  loading: boolean;
+  failed: boolean;
+} {
   const [hits, setHits] = useState<StockHit[]>([]);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     const q = query.trim();
+    setFailed(false);
     if (!q) {
       setHits([]);
       setLoading(false);
@@ -166,6 +172,7 @@ function useStockSearch(query: string): { hits: StockHit[]; loading: boolean } {
           if (!controller.signal.aborted) {
             console.error("[discord-activity] search failed:", error);
             setHits([]);
+            setFailed(true);
           }
         })
         .finally(() => {
@@ -177,14 +184,14 @@ function useStockSearch(query: string): { hits: StockHit[]; loading: boolean } {
       controller.abort();
     };
   }, [query]);
-  return { hits, loading };
+  return { hits, loading, failed };
 }
 
 function StockSearch({ onPick }: { onPick: (code: string) => void }) {
   const id = useId();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const { hits, loading } = useStockSearch(query);
+  const { hits, loading, failed } = useStockSearch(query);
 
   const pick = (code: string) => {
     onPick(code);
@@ -233,6 +240,14 @@ function StockSearch({ onPick }: { onPick: (code: string) => void }) {
           aria-hidden
           className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground"
         />
+      )}
+      {open && failed && (
+        <p
+          role="status"
+          className="absolute left-0 right-0 top-full z-50 mt-1 rounded-md border bg-popover p-3 text-sm text-muted-foreground shadow-md"
+        >
+          The search did not answer. Type a code, such as BHP, and press Enter.
+        </p>
       )}
       {open && hits.length > 0 && (
         <ul className="absolute left-0 right-0 top-full z-50 mt-1 max-h-[min(18rem,calc(100dvh-6rem))] overflow-auto rounded-md border bg-popover py-1 text-sm shadow-md">

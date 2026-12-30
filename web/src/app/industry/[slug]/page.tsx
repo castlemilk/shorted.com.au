@@ -175,7 +175,9 @@ export default async function IndustryPage({ params }: PageProps) {
                   Industry Short Positions
                 </h1>
                 <p className="text-muted-foreground mt-1">
-                  There are no figures to show for this industry right now.
+                  {reason === "unavailable"
+                    ? "This industry’s figures did not load. Reload the page in a minute."
+                    : "There are no figures to show for this industry right now."}
                 </p>
               </div>
             </div>

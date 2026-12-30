@@ -6,8 +6,8 @@ import { Badge } from "~/@/components/ui/badge";
 import { Button } from "~/@/components/ui/button";
 import { X, Plus, Search, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { searchStocksClient } from "~/app/actions/searchStocks";
-import { type Stock } from "~/gen/stocks/v1alpha1/stocks_pb";
+import { useTypedSearch } from "~/@/hooks/use-typed-search";
+import { codeToAdd, findStocks } from "~/@/lib/find-stocks";
 import { getStockColor } from "@/lib/technical-indicators";
 import { Switch } from "~/@/components/ui/switch";
 import { Label } from "~/@/components/ui/label";
@@ -35,11 +35,15 @@ export function StockSelector({
 }: StockSelectorProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<Stock[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
+  const { matches, isSearching, answered, failed, retry } = useTypedSearch(
+    searchQuery,
+    (text) => findStocks(text, 10),
+  );
+  const searchResults = matches.filter(
+    ({ productCode }) => !selectedStocks.includes(productCode),
+  );
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -56,48 +60,6 @@ export function StockSelector({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Debounced search
-  useEffect(() => {
-    if (searchTimeoutRef.current) {
-      clearTimeout(searchTimeoutRef.current);
-    }
-
-    if (searchQuery.trim().length < 1) {
-      setSearchResults([]);
-      setIsSearching(false);
-      return;
-    }
-
-    setIsSearching(true);
-    searchTimeoutRef.current = setTimeout(() => {
-      void (async () => {
-        try {
-          const response = await searchStocksClient(searchQuery.trim(), 10);
-          if (response?.stocks) {
-            // Filter out already selected stocks
-            const filtered = response.stocks.filter(
-              (stock: Stock) => !selectedStocks.includes(stock.productCode),
-            );
-            setSearchResults(filtered);
-          } else {
-            setSearchResults([]);
-          }
-        } catch (error) {
-          console.error("Error searching stocks:", error);
-          setSearchResults([]);
-        } finally {
-          setIsSearching(false);
-        }
-      })();
-    }, 300);
-
-    return () => {
-      if (searchTimeoutRef.current) {
-        clearTimeout(searchTimeoutRef.current);
-      }
-    };
-  }, [searchQuery, selectedStocks]);
-
   const addStock = useCallback(
     (stockCode: string) => {
       const code = stockCode.toUpperCase().trim();
@@ -108,7 +70,6 @@ export function StockSelector({
       ) {
         onStocksChange([...selectedStocks, code]);
         setSearchQuery("");
-        setSearchResults([]);
       }
     },
     [selectedStocks, onStocksChange, maxStocks],
@@ -121,23 +82,17 @@ export function StockSelector({
     [selectedStocks, onStocksChange],
   );
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        const firstResult = searchResults[0];
-        if (firstResult) {
-          addStock(firstResult.productCode);
-        } else if (searchQuery.trim()) {
-          addStock(searchQuery);
-        }
-      } else if (e.key === "Escape") {
-        setIsOpen(false);
-        setSearchQuery("");
-      }
-    },
-    [addStock, searchQuery, searchResults],
-  );
+  const typedCode = codeToAdd(searchQuery, matches, answered);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (typedCode) addStock(typedCode);
+    } else if (e.key === "Escape") {
+      setIsOpen(false);
+      setSearchQuery("");
+    }
+  };
 
   const canAddMore = selectedStocks.length < maxStocks;
 
@@ -159,6 +114,7 @@ export function StockSelector({
                 variant="ghost"
                 size="icon"
                 className="h-4 w-4 ml-1 hover:bg-destructive/20 hit-target"
+                aria-label={`Remove ${stock}`}
                 onClick={() => removeStock(stock)}
               >
                 <X className="h-3 w-3" />
@@ -222,7 +178,7 @@ export function StockSelector({
           </div>
 
           {/* Search results dropdown */}
-          {(searchResults.length > 0 || searchQuery.trim()) && (
+          {(searchResults.length > 0 || answered) && (
             <div className="absolute z-50 w-full mt-1 bg-popover border rounded-md shadow-lg max-h-48 overflow-y-auto">
               {searchResults.length > 0 ? (
                 searchResults.map((stock) => (
@@ -246,19 +202,32 @@ export function StockSelector({
                     )}
                   </button>
                 ))
-              ) : searchQuery.trim() && !isSearching ? (
-                <button
-                  className="w-full px-3 py-2 text-left hover:bg-accent transition-colors"
-                  onClick={() => addStock(searchQuery)}
-                >
-                  <span className="text-sm">
-                    Add{" "}
-                    <span className="font-medium">
-                      {searchQuery.toUpperCase()}
-                    </span>
-                  </span>
-                </button>
-              ) : null}
+              ) : (
+                <>
+                  <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
+                    {failed
+                      ? "The search did not answer. "
+                      : matches.length > 0
+                        ? "Already selected."
+                        : "No stocks found."}
+                    {failed && (
+                      <button type="button" className="underline hover:text-foreground" onClick={retry}>
+                        Try again
+                      </button>
+                    )}
+                  </p>
+                  {matches.length === 0 && typedCode && (
+                    <button
+                      className="w-full px-3 py-2 text-left hover:bg-accent transition-colors"
+                      onClick={() => addStock(typedCode)}
+                    >
+                      <span className="text-sm">
+                        Add <span className="font-medium">{typedCode}</span>
+                      </span>
+                    </button>
+                  )}
+                </>
+              )}
             </div>
           )}
         </div>

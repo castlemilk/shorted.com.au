@@ -7,7 +7,7 @@ import { RegisterActivityExplorer } from "~/@/components/politicians/register-ac
 import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { PageHead } from "~/@/components/uplift/page/page-head";
 import { PoliticsNav } from "~/@/components/uplift/people/politics-nav";
-import { partyLabel } from "~/@/lib/politics/party-palette";
+import { partyFilterOptions } from "~/@/lib/politics/party-palette";
 import { metaText } from "~/@/lib/uplift/meta-text";
 import { withShareImage } from "~/@/lib/uplift/share-image";
 
@@ -28,10 +28,7 @@ export default async function RegisterChangesPage() {
   ]);
   if (!page.ok || !page.railsOk || page.events.length === 0) await bailOnEmptyRender();
 
-  // From the roll, never the palette: two abbreviations share the name "Liberal".
-  const partyOptions = [...new Set((roll?.politicians ?? []).map(({ partyAb }) => partyAb).filter(Boolean))].sort(
-    (a, b) => partyLabel(a).localeCompare(partyLabel(b)),
-  );
+  const partyOptions = partyFilterOptions(roll?.politicians ?? []);
 
   return (
     <main id="content" className="sh-page sh-page--flat">

@@ -171,11 +171,17 @@ export function SearchCombobox({
     const panel = panelRef.current;
     const field = fieldRef.current;
     if (!panel || !field) return;
-    if (!open) {
+    // Safari before 17 and Firefox before 125 have no popover. They do not know its
+    // selector either, and asking for it throws, which took the whole page down.
+    if (typeof panel.showPopover !== "function") {
+      panel.hidden = !open;
+      if (!open) return;
+    } else if (!open) {
       if (panel.matches(":popover-open")) panel.hidePopover();
       return;
+    } else if (!panel.matches(":popover-open")) {
+      panel.showPopover();
     }
-    if (!panel.matches(":popover-open")) panel.showPopover();
     function position() {
       if (!panel || !field) return;
       const rect = field.getBoundingClientRect();

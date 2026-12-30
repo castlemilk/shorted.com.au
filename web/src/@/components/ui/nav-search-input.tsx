@@ -9,6 +9,7 @@ import { Search, X, LoaderCircle, TrendingDown, ArrowRight, LogIn } from "lucide
 import { cn } from "~/@/lib/utils";
 import { normalizedLogoUrl } from "~/@/lib/logo";
 import { industryLabel } from "~/@/lib/industry-placeholder";
+import { useTypedSearch } from "~/@/hooks/use-typed-search";
 import { useClickOutside } from "~/@/hooks/use-click-outside";
 
 interface StockResult {
@@ -42,7 +43,9 @@ interface LocalResponse {
 
 /**
  * Fetch search results using plain fetch to avoid Connect-RPC SSR import issues.
- * Tries the backend Connect-RPC endpoint first (JSON transport), falls back to local API route.
+ * Asks the backend's Connect-RPC endpoint (JSON transport). When that fails, the
+ * local route's short list of large companies still finds those; when it has
+ * none either, this rejects, since no answer is not "no such stock".
  */
 async function fetchSearchResults(
   query: string,
@@ -67,15 +70,13 @@ async function fetchSearchResults(
 
     if (res.ok) {
       const data = (await res.json()) as BackendResponse;
-      if (data.stocks?.length) {
-        return data.stocks.map((s) => ({
-          productCode: s.productCode,
-          name: s.name,
-          percentageShorted: s.percentageShorted ?? 0,
-          industry: industryLabel(s.industry),
-          logoUrl: s.logoUrl,
-        }));
-      }
+      return (data.stocks ?? []).map((s) => ({
+        productCode: s.productCode,
+        name: s.name,
+        percentageShorted: s.percentageShorted ?? 0,
+        industry: industryLabel(s.industry),
+        logoUrl: s.logoUrl,
+      }));
     }
   } catch {
     // Fall through to local API
@@ -88,18 +89,20 @@ async function fetchSearchResults(
     );
     if (res.ok) {
       const data = (await res.json()) as LocalResponse;
-      return (data.results ?? []).map((s) => ({
-        productCode: s.code,
-        name: s.name,
-        percentageShorted: 0,
-        industry: undefined,
-      }));
+      if (data.results?.length) {
+        return data.results.map((s) => ({
+          productCode: s.code,
+          name: s.name,
+          percentageShorted: 0,
+          industry: undefined,
+        }));
+      }
     }
   } catch {
     // ignore
   }
 
-  return [];
+  throw new Error("The stock search did not answer");
 }
 
 export function NavSearchInput() {
@@ -109,40 +112,23 @@ export function NavSearchInput() {
   const [isOpen, setIsOpen] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<StockResult[]>([]);
-  const [loading, setLoading] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [activeIndustry, setActiveIndustry] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const mobileInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const {
+    matches: found,
+    isSearching: loading,
+    answered,
+    failed,
+    retry,
+  } = useTypedSearch(isAuthenticated ? query : "", fetchSearchResults);
+  // The keys move through what is shown, so the industry is left out here.
+  const industry = found.some((r) => r.industry === activeIndustry) ? activeIndustry : null;
+  const results = industry ? found.filter((r) => r.industry === industry) : found;
 
   // All hooks must be called before any early returns (React rules of hooks)
-
-  // Debounced search
-  const search = useCallback((q: string) => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (!q.trim()) {
-      setResults([]);
-      setLoading(false);
-      setActiveIndustry(null);
-      return;
-    }
-    setLoading(true);
-    debounceRef.current = setTimeout(() => {
-      void fetchSearchResults(q).then((r) => {
-        setResults(r);
-        setSelectedIndex(-1);
-        setLoading(false);
-      });
-    }, 250);
-  }, []);
-
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    search(query);
-  }, [query, search, isAuthenticated]);
 
   // Cmd+K / Ctrl+K shortcut
   useEffect(() => {
@@ -331,7 +317,6 @@ export function NavSearchInput() {
 
   const reset = () => {
     setQuery("");
-    setResults([]);
     setIsOpen(false);
     setIsMobileOpen(false);
     setSelectedIndex(-1);
@@ -356,6 +341,14 @@ export function NavSearchInput() {
         } else if (query.length >= 2 && query.length <= 4) {
           router.push(`/shorts/${query.toUpperCase()}`);
           reset();
+        } else if (query.trim()) {
+          // A name: its first match, or the full list when there is no answer yet.
+          const first = answered ? results[0] : undefined;
+          if (first) handleSelect(first);
+          else {
+            router.push(`/search?q=${encodeURIComponent(query.trim())}`);
+            reset();
+          }
         }
         break;
       case "Escape":
@@ -386,6 +379,7 @@ export function NavSearchInput() {
           value={query}
           onChange={(e) => {
             setQuery(e.target.value.toUpperCase());
+            setSelectedIndex(-1);
             setIsOpen(true);
           }}
           onFocus={() => {
@@ -445,6 +439,9 @@ export function NavSearchInput() {
         >
           <ResultsContent
             results={results}
+            found={found}
+            failed={failed}
+            onRetry={retry}
             loading={loading}
             query={query}
             selectedIndex={selectedIndex}
@@ -455,8 +452,11 @@ export function NavSearchInput() {
               reset();
             }}
             shortPercentColor={shortPercentColor}
-            activeIndustry={activeIndustry}
-            onIndustryFilter={setActiveIndustry}
+            activeIndustry={industry}
+            onIndustryFilter={(next) => {
+              setActiveIndustry(next);
+              setSelectedIndex(-1);
+            }}
           />
         </div>
       )}
@@ -505,7 +505,10 @@ export function NavSearchInput() {
                 ref={mobileInputRef}
                 type="text"
                 value={query}
-                onChange={(e) => setQuery(e.target.value.toUpperCase())}
+                onChange={(e) => {
+                  setQuery(e.target.value.toUpperCase());
+                  setSelectedIndex(-1);
+                }}
                 onKeyDown={handleKeyDown}
                 placeholder="Search ASX stocks..."
                 autoComplete="off"
@@ -533,6 +536,9 @@ export function NavSearchInput() {
             <div className="relative z-10 mx-3 mt-2 rounded-xl border border-border/50 bg-popover/95 backdrop-blur-xl shadow-2xl overflow-hidden animate-in fade-in-0 slide-in-from-top-1 duration-200">
               <ResultsContent
                 results={results}
+            found={found}
+            failed={failed}
+            onRetry={retry}
                 loading={loading}
                 query={query}
                 selectedIndex={selectedIndex}
@@ -543,8 +549,11 @@ export function NavSearchInput() {
                   reset();
                 }}
                 shortPercentColor={shortPercentColor}
-                activeIndustry={activeIndustry}
-                onIndustryFilter={setActiveIndustry}
+                activeIndustry={industry}
+                onIndustryFilter={(next) => {
+              setActiveIndustry(next);
+              setSelectedIndex(-1);
+            }}
               />
             </div>
           )}
@@ -557,6 +566,9 @@ export function NavSearchInput() {
 /** Shared results content used by both desktop dropdown and mobile overlay */
 function ResultsContent({
   results,
+  found,
+  failed,
+  onRetry,
   loading,
   query,
   selectedIndex,
@@ -567,7 +579,12 @@ function ResultsContent({
   activeIndustry,
   onIndustryFilter,
 }: {
-  results: StockResult[];
+  /** The matches in the industry that is picked. */
+  results: readonly StockResult[];
+  /** All matches. */
+  found: readonly StockResult[];
+  failed: boolean;
+  onRetry: () => void;
   loading: boolean;
   query: string;
   selectedIndex: number;
@@ -582,13 +599,8 @@ function ResultsContent({
 
   // Compute unique industries from results (for filter chips)
   const industries = Array.from(
-    new Set(results.map((r) => r.industry).filter(Boolean))
+    new Set(found.map((r) => r.industry).filter(Boolean))
   ).slice(0, 5); // Show max 5 industry chips
-
-  // Filter results by active industry
-  const filteredResults = activeIndustry
-    ? results.filter((r) => r.industry === activeIndustry)
-    : results;
 
   if (loading && results.length === 0) {
     return (
@@ -599,13 +611,22 @@ function ResultsContent({
     );
   }
 
-  if (results.length === 0 && query.length >= 2) {
+  if (failed || (results.length === 0 && query.length >= 2)) {
     return (
       <div className="flex flex-col items-center justify-center py-8 gap-2">
         <TrendingDown className="h-5 w-5 text-muted-foreground" />
         <p className="text-sm text-muted-foreground">
-          No stocks found for &ldquo;{query}&rdquo;
+          {failed ? "The search did not answer." : <>No stocks found for &ldquo;{query}&rdquo;</>}
         </p>
+        {failed && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="text-xs text-primary hover:text-primary/80 hover:underline underline-offset-2 transition-colors"
+          >
+            Try again
+          </button>
+        )}
         {query.length >= 2 && query.length <= 4 && (
           <button
             type="button"
@@ -663,7 +684,7 @@ function ResultsContent({
         role="listbox"
         aria-label="Stock search results"
       >
-        {filteredResults.map((stock, index) => (
+        {results.map((stock, index) => (
           <li
             key={stock.productCode}
             role="option"
@@ -744,7 +765,7 @@ function ResultsContent({
       {/* Footer with keyboard hints */}
       <div className="flex items-center justify-between px-3 py-2 border-t border-border/30 bg-muted/10">
         <span className="text-[10px] text-muted-foreground tabular-nums">
-          {filteredResults.length} result{filteredResults.length !== 1 ? "s" : ""}
+          {results.length} result{results.length !== 1 ? "s" : ""}
           {activeIndustry && ` in ${activeIndustry}`}
         </span>
         <div className="hidden sm:flex items-center gap-2.5 text-[10px] text-muted-foreground">

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Twitter, Linkedin, Link2, Check } from 'lucide-react';
+import { useCopied } from "~/@/hooks/use-copied";
 
 interface SocialShareProps {
   url: string;
@@ -23,22 +23,14 @@ function withUtm(rawUrl: string, source: "twitter" | "linkedin" | "copy_link"): 
 }
 
 export function SocialShare({ url, title }: SocialShareProps) {
-  const [copied, setCopied] = useState(false);
+  const { copy, copied, failed } = useCopied();
 
   const shareUrls = {
     twitter: `https://twitter.com/intent/tweet?url=${encodeURIComponent(withUtm(url, "twitter"))}&text=${encodeURIComponent(title)}`,
     linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(withUtm(url, "linkedin"))}`,
   };
 
-  const copyToClipboard = async () => {
-    try {
-      await navigator.clipboard.writeText(withUtm(url, "copy_link"));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy link:', err);
-    }
-  };
+  const copyToClipboard = () => void copy(withUtm(url, "copy_link"));
 
   const openShare = (platform: 'twitter' | 'linkedin') => {
     window.open(shareUrls[platform], '_blank', 'width=600,height=400');
@@ -82,7 +74,7 @@ export function SocialShare({ url, title }: SocialShareProps) {
         ) : (
           <>
             <Link2 className="h-4 w-4" />
-            Copy Link
+            {failed ? "Copy failed" : "Copy Link"}
           </>
         )}
       </Button>

@@ -68,6 +68,7 @@ import Image from "next/image";
 import { getSectorImagePath } from "~/@/lib/sector-images";
 import { getKnownIndustries } from "~/@/lib/sector-images";
 import { industryLabel } from "~/@/lib/industry-placeholder";
+import { TileFailed } from "~/@/components/widgets/tile-failed";
 
 const PAGE_SIZE = 50;
 
@@ -149,6 +150,8 @@ export function ScreenerPageClient() {
   const [results, setResults] = useState<ScreenerStock[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [hasSearched, setHasSearched] = useState(false);
+  // The search did not answer. That is not "no stocks match".
+  const [failed, setFailed] = useState(false);
 
   // Filter state
   const [filters, setFilters] = useState<FilterState>({ ...EMPTY_FILTERS });
@@ -188,20 +191,16 @@ export function ScreenerPageClient() {
             PAGE_SIZE,
             p * PAGE_SIZE,
           );
-          if (response) {
-            setResults(response.stocks);
-            setTotalCount(response.totalCount);
-          } else {
-            setResults([]);
-            setTotalCount(0);
-          }
-          setHasSearched(true);
+          // It answers with nothing when it fails.
+          if (!response) throw new Error("The screener did not answer");
+          setResults(response.stocks);
+          setTotalCount(response.totalCount);
+          setFailed(false);
         } catch (error) {
           console.error("Failed to screen stocks:", error);
-          setResults([]);
-          setTotalCount(0);
-          setHasSearched(true);
+          setFailed(true);
         }
+        setHasSearched(true);
       });
     },
     [],
@@ -530,27 +529,41 @@ export function ScreenerPageClient() {
           </div>
         )}
 
+        {searchGate.blockedGate && (
+          <FunnelGatePrompt
+            feature="screener_search"
+            gate={searchGate.blockedGate}
+            used={searchGate.usage.used}
+            limit={searchGate.usage.limit}
+            onDismiss={searchGate.dismissGate}
+          />
+        )}
+        {exportGate.blockedGate && (
+          <FunnelGatePrompt
+            feature="screener_export"
+            gate={exportGate.blockedGate}
+            used={exportGate.usage.used}
+            limit={exportGate.usage.limit}
+            onDismiss={exportGate.dismissGate}
+          />
+        )}
+
+        {hasSearched && failed && (
+          <div className="rounded-lg border p-4">
+            {isPending ? (
+              <p className="p-8 text-center text-sm text-muted-foreground">Searching...</p>
+            ) : (
+              <TileFailed
+                what="The stocks"
+                onRetry={() => doSearch(filters, sortField, sortDirection, page)}
+              />
+            )}
+          </div>
+        )}
+
         {/* Results */}
-        {hasSearched && (
+        {hasSearched && !failed && (
           <div className="space-y-3">
-            {searchGate.blockedGate && (
-              <FunnelGatePrompt
-                feature="screener_search"
-                gate={searchGate.blockedGate}
-                used={searchGate.usage.used}
-                limit={searchGate.usage.limit}
-                onDismiss={searchGate.dismissGate}
-              />
-            )}
-            {exportGate.blockedGate && (
-              <FunnelGatePrompt
-                feature="screener_export"
-                gate={exportGate.blockedGate}
-                used={exportGate.usage.used}
-                limit={exportGate.usage.limit}
-                onDismiss={exportGate.dismissGate}
-              />
-            )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-sm text-muted-foreground">

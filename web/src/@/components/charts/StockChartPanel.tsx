@@ -143,7 +143,7 @@ export function StockChartPanel({
     },
   });
 
-  const { short, price, volume, correlation, anyLoading, isError } =
+  const { short, price, volume, correlation, anyLoading, isError, failed } =
     useStockChartData(stockCode, period);
 
   // The view the chart is drawn as, from the series that have arrived. The menu,
@@ -445,7 +445,9 @@ export function StockChartPanel({
           />
         ) : (
           <div className="flex h-full items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
-            No chart data available for {stockCode} in this period.
+            {failed && (failed.short || failed.price)
+              ? "Unable to load chart data. Please try again later."
+              : `No chart data available for ${stockCode} in this period.`}
           </div>
         )}
       </div>

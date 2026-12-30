@@ -29,11 +29,9 @@ import { widgetRegistry } from "@/lib/widget-registry";
 import { Badge } from "~/@/components/ui/badge";
 import { Switch } from "~/@/components/ui/switch";
 import { Checkbox } from "~/@/components/ui/checkbox";
-import { X, Search, LoaderCircle } from "lucide-react";
-import { searchStocksClient } from "~/app/actions/searchStocks";
-import debounce from "lodash/debounce";
-import { industryLabel } from "~/@/lib/industry-placeholder";
-import { cn } from "~/@/lib/utils";
+import { X } from "lucide-react";
+import { StockFinder } from "./stock-finder";
+import { widgetMenuId } from "./widget-wrapper";
 
 interface StockSearchFieldProps {
   label: string;
@@ -42,159 +40,12 @@ interface StockSearchFieldProps {
   onStocksChange: (stocks: string[]) => void;
 }
 
-interface StockSearchResult {
-  productCode: string;
-  name: string;
-  percentageShorted: number;
-  industry?: string;
-}
-
 function StockSearchField({
   label,
   stocks,
   maxItems,
   onStocksChange,
 }: StockSearchFieldProps) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<StockSearchResult[]>([]);
-  const [searchLoading, setSearchLoading] = useState(false);
-  const [selectedIndex, setSelectedIndex] = useState(-1);
-  const [showSearch, setShowSearch] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const searchContainerRef = useRef<HTMLDivElement>(null);
-
-  // Fetch search results
-  const fetchSearchResults = useCallback(async (query: string) => {
-    if (query.length < 1) {
-      setSearchResults([]);
-      return;
-    }
-
-    setSearchLoading(true);
-    try {
-      const response = await searchStocksClient(query, 8);
-      if (response?.stocks) {
-        setSearchResults(
-          response.stocks.map((stock) => ({
-            productCode: stock.productCode,
-            name: stock.name,
-            percentageShorted: stock.percentageShorted,
-            industry: industryLabel(stock.industry),
-          })),
-        );
-      } else {
-        setSearchResults([]);
-      }
-    } catch (error) {
-      console.error("Error searching stocks:", error);
-      setSearchResults([]);
-    } finally {
-      setSearchLoading(false);
-    }
-  }, []);
-
-  // Debounced search
-  const debouncedSearch = useMemo(
-    () =>
-      debounce((query: string) => {
-        void fetchSearchResults(query);
-      }, 300),
-    [fetchSearchResults],
-  );
-
-  useEffect(() => {
-    if (searchQuery) {
-      debouncedSearch(searchQuery);
-    } else {
-      setSearchResults([]);
-    }
-  }, [searchQuery, debouncedSearch]);
-
-  // Handle clicking outside to close search
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        searchContainerRef.current &&
-        !searchContainerRef.current.contains(event.target as Node)
-      ) {
-        setShowSearch(false);
-        setSearchQuery("");
-        setSearchResults([]);
-        setSelectedIndex(-1);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const addStock = useCallback(
-    (stock: StockSearchResult) => {
-      if (!stocks.includes(stock.productCode) && stocks.length < maxItems) {
-        onStocksChange([...stocks, stock.productCode]);
-      }
-      setSearchQuery("");
-      setSearchResults([]);
-      setShowSearch(false);
-      setSelectedIndex(-1);
-    },
-    [stocks, maxItems, onStocksChange],
-  );
-
-  const removeStock = useCallback(
-    (stockCode: string) => {
-      onStocksChange(stocks.filter((s) => s !== stockCode));
-    },
-    [stocks, onStocksChange],
-  );
-
-  // Handle keyboard navigation in search
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    switch (e.key) {
-      case "ArrowDown":
-        if (searchResults.length === 0) return;
-        e.preventDefault();
-        setSelectedIndex((prev) =>
-          prev < searchResults.length - 1 ? prev + 1 : prev,
-        );
-        break;
-      case "ArrowUp":
-        if (searchResults.length === 0) return;
-        e.preventDefault();
-        setSelectedIndex((prev) => (prev > 0 ? prev - 1 : -1));
-        break;
-      case "Enter":
-        e.preventDefault();
-        if (selectedIndex >= 0 && selectedIndex < searchResults.length) {
-          const result = searchResults[selectedIndex];
-          if (result) {
-            addStock(result);
-          }
-        } else if (searchQuery.trim() && stocks.length < maxItems) {
-          // Allow direct entry if no search results
-          const stockCode = searchQuery.toUpperCase().trim();
-          if (stockCode && !stocks.includes(stockCode)) {
-            onStocksChange([...stocks, stockCode]);
-            setSearchQuery("");
-          }
-        }
-        break;
-      case "Escape":
-        setShowSearch(false);
-        setSearchQuery("");
-        setSearchResults([]);
-        setSelectedIndex(-1);
-        break;
-    }
-  };
-
-  const getShortIntensity = (percentage: number): string => {
-    if (percentage >= 15) return "text-red-600 font-semibold";
-    if (percentage >= 10) return "text-orange-500 font-medium";
-    if (percentage >= 5) return "text-yellow-600";
-    return "text-muted-foreground";
-  };
-
   return (
     <div className="space-y-2">
       <Label>{label}</Label>
@@ -206,7 +57,8 @@ function StockSearchField({
               variant="ghost"
               size="icon"
               className="h-4 w-4 ml-1 hit-target"
-              onClick={() => removeStock(stock)}
+              aria-label={`Remove ${stock}`}
+              onClick={() => onStocksChange(stocks.filter((s) => s !== stock))}
             >
               <X className="h-3 w-3" />
             </Button>
@@ -214,117 +66,10 @@ function StockSearchField({
         ))}
       </div>
       {stocks.length < maxItems && (
-        <div ref={searchContainerRef} className="relative">
-          <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-            <Input
-              ref={searchInputRef}
-              type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value.toUpperCase());
-                setShowSearch(true);
-              }}
-              onKeyDown={handleKeyDown}
-              onFocus={() => setShowSearch(true)}
-              placeholder="Search stocks to add..."
-              className="pl-8 pr-8"
-              autoComplete="off"
-            />
-            {searchLoading ? (
-              <LoaderCircle className="absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
-            ) : searchQuery ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery("");
-                  setSearchResults([]);
-                }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            ) : null}
-          </div>
-
-          {/* Search Results Dropdown */}
-          {showSearch && searchResults.length > 0 && (
-            <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover shadow-lg overflow-hidden">
-              <ul className="max-h-[200px] overflow-auto py-1" role="listbox" aria-label="Stock search results">
-                {searchResults.map((stock, index) => {
-                  const alreadyAdded = stocks.includes(stock.productCode);
-                  return (
-                    <li
-                      key={stock.productCode}
-                      onClick={() => !alreadyAdded && addStock(stock)}
-                      onKeyDown={(e) => {
-                        if (!alreadyAdded && (e.key === "Enter" || e.key === " ")) {
-                          e.preventDefault();
-                          addStock(stock);
-                        }
-                      }}
-                      role="option"
-                      aria-selected={selectedIndex === index}
-                      aria-disabled={alreadyAdded}
-                      tabIndex={alreadyAdded ? -1 : 0}
-                      className={cn(
-                        "px-3 py-2 transition-colors text-sm",
-                        alreadyAdded
-                          ? "opacity-50 cursor-not-allowed"
-                          : "cursor-pointer hover:bg-accent",
-                        selectedIndex === index && !alreadyAdded && "bg-accent",
-                      )}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-xs">
-                              {stock.productCode}
-                            </span>
-                            {stock.industry && (
-                              <span className="text-[10px] px-1 py-0.5 rounded bg-muted text-muted-foreground">
-                                {stock.industry}
-                              </span>
-                            )}
-                            {alreadyAdded && (
-                              <span className="text-[10px] px-1 py-0.5 rounded bg-lime-600/20 text-lime-800 dark:text-lime-300">
-                                Added
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-muted-foreground truncate">
-                            {stock.name}
-                          </p>
-                        </div>
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "text-[10px] h-5",
-                            getShortIntensity(stock.percentageShorted),
-                          )}
-                        >
-                          {stock.percentageShorted.toFixed(1)}%
-                        </Badge>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-
-          {/* No results */}
-          {showSearch &&
-            searchQuery.length >= 2 &&
-            searchResults.length === 0 &&
-            !searchLoading && (
-              <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover shadow-lg p-3">
-                <p className="text-xs text-muted-foreground text-center">
-                  No stocks found for &quot;{searchQuery}&quot;
-                </p>
-              </div>
-            )}
-        </div>
+        <StockFinder
+          taken={stocks}
+          onAdd={(code) => onStocksChange([...stocks, code])}
+        />
       )}
       <p className="text-xs text-muted-foreground">
         {stocks.length}/{maxItems} stocks
@@ -348,13 +93,10 @@ export function WidgetConfigDialog({
 }: WidgetConfigDialogProps) {
   const [config, setConfig] = useState<WidgetConfig | null>(widget);
 
-  // Update config when widget prop changes
+  // Update config when widget prop changes. The page forgets the widget as it closes the dialog:
+  // what is drawn then stays while it fades, in place of a moment of "No widget selected".
   React.useEffect(() => {
-    if (widget) {
-      setConfig(widget);
-    } else {
-      setConfig(null);
-    }
+    if (widget) setConfig(widget);
   }, [widget]);
 
   const handleSave = () => {
@@ -363,7 +105,7 @@ export function WidgetConfigDialog({
     }
   };
 
-  if (!config || !widget) {
+  if (!config) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent>
@@ -377,6 +119,14 @@ export function WidgetConfigDialog({
       </Dialog>
     );
   }
+
+  // The menu item that opened this is gone by then.
+  const backToTile = (event: Event) => {
+    const button = document.getElementById(widgetMenuId(config.id));
+    if (!button) return;
+    event.preventDefault();
+    button.focus();
+  };
 
   const definition = widgetRegistry.getDefinition(config.type);
   const schema = definition?.configSchema as
@@ -646,7 +396,7 @@ export function WidgetConfigDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={backToTile}>
         <DialogHeader>
           <DialogTitle>Configure {config.title}</DialogTitle>
         </DialogHeader>

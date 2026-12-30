@@ -12,6 +12,14 @@
   transition-property: transform, width, height;
 }
 
+/* A tile that fills the screen. The grid places its tiles with a transform, and inside one
+   "fixed" means fixed to the tile: Expand made the tile smaller. */
+.react-grid-item:has([data-fullscreen]) {
+  transform: none !important;
+  transition: none !important;
+  will-change: auto;
+}
+
 .react-grid-item.resizing {
   transition: none;
   z-index: 1;

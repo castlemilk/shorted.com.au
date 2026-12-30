@@ -179,6 +179,8 @@ export function CommunityThreadForm({
         </label>
         <Input
           id="community-thread-title"
+          // The button that was pressed has gone, and would leave the keyboard at the top of the page.
+          autoFocus
           value={title}
           onChange={(event) => setTitle(event.target.value)}
         />

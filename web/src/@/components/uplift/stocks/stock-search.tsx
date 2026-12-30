@@ -12,12 +12,35 @@ import { FilterChips } from "../page/tool";
 import { StockCell } from "../page/stock-cell";
 import { Button, Delta, Icon } from "../primitives";
 
+type Popular = readonly { code: string; name: string; sector?: string }[];
+
+function PopularStocks({ popular }: { popular: Popular }) {
+  return (
+    <div className="sh-stockfind-popular">
+      <h2>Popular stocks</h2>
+      <ul>
+        {popular.map(({ code, name, sector }) => (
+          <li key={code}>
+            <StockCell code={code} name={sector ? `${name}, ${sector}` : name} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** What is there before the search is: as tall as it, so the companies below do not jump down. */
+export function StockSearchWait({ popular }: { popular: Popular }) {
+  return (
+    <section className="sh-section" aria-label="Stock search" aria-busy>
+      <div className="sh-stockfind-wait" />
+      <PopularStocks popular={popular} />
+    </section>
+  );
+}
+
 /** Finds a stock by code, name or industry, narrowed by industry and size. The rules are /stocks' own. */
-export function StockSearch({
-  popular,
-}: {
-  popular: readonly { code: string; name: string; sector?: string }[];
-}) {
+export function StockSearch({ popular }: { popular: Popular }) {
   const id = useId();
   const {
     filters,
@@ -26,6 +49,8 @@ export function StockSearch({
     searchQuery,
     searchResults,
     isSearching,
+    failed,
+    retry,
     handleSearchChange,
     handleClearSearch,
   } = useStockSearch();
@@ -123,20 +148,11 @@ export function StockSearch({
       )}
 
       {!searchQuery && !isSearching && searchResults.length === 0 && (
-        <div className="sh-stockfind-popular">
-          <h2>Popular stocks</h2>
-          <ul>
-            {popular.map(({ code, name, sector }) => (
-              <li key={code}>
-                <StockCell code={code} name={sector ? `${name}, ${sector}` : name} />
-              </li>
-            ))}
-          </ul>
-        </div>
+        <PopularStocks popular={popular} />
       )}
 
       <p className="sh-visually-hidden" role="status">
-        {isSearching ? "Searching" : asked ? `${searchResults.length} stocks found` : ""}
+        {isSearching ? "Searching" : failed ? "The search did not answer" : asked ? `${searchResults.length} stocks found` : ""}
       </p>
 
       {!isSearching && searchResults.length > 0 && (
@@ -181,7 +197,17 @@ export function StockSearch({
         </div>
       )}
 
-      {asked && !isSearching && searchResults.length === 0 && (
+      {failed && (
+        <div className="sh-empty" role="alert">
+          <h2>The search did not answer</h2>
+          <p>Your search is still in the box.</p>
+          <Button size="sm" onClick={retry}>
+            Try again
+          </Button>
+        </div>
+      )}
+
+      {asked && !isSearching && !failed && searchResults.length === 0 && (
         <div className="sh-empty">
           <h2>No stocks found</h2>
           <p>Try a different stock code or company name, or adjust your filters.</p>

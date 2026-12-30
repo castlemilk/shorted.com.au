@@ -6,6 +6,7 @@ import { useSubscription } from "~/@/hooks/use-subscription";
 import { ArrowRight, Lock, LoaderCircle } from "lucide-react";
 import { Button } from "~/@/components/ui/button";
 import Link from "next/link";
+import { checkoutProblem } from "~/@/lib/billing-problem";
 import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { cn } from "~/@/lib/utils";
 import {
@@ -42,7 +43,7 @@ export function PremiumGate({
   variant = "overlay",
 }: PremiumGateProps) {
   const { data: session, status: authStatus } = useSession();
-  const { isPremium, isLoading } = useSubscription();
+  const { isPremium, isLoading, failed, retry } = useSubscription();
   const pathname = usePublicPathname();
   const pricingCtx = usePricingContext();
   const annualReady = pricingCtx.annualAvailable.premium;
@@ -64,7 +65,7 @@ export function PremiumGate({
   const qs = typeof window !== "undefined" ? window.location.search : "";
   const callbackUrl = qs ? `${pathname}${qs}` : pathname;
   const activeGate: "signin" | "premium" | null =
-    authStatus === "loading" || isLoading || (session && isPremium)
+    authStatus === "loading" || isLoading || (session && (isPremium || failed))
       ? null
       : !session
         ? "signin"
@@ -101,15 +102,15 @@ export function PremiumGate({
           returnUrl: callbackUrl,
         }),
       });
-      const data = (await response.json()) as { url?: string; error?: string };
+      const data = (await response.json()) as { url?: string; error?: string; message?: string };
       if (response.ok && data.url) {
         window.location.href = data.url;
         return;
       }
-      setCheckoutError(data.error ?? "Unable to start checkout.");
+      setCheckoutError(checkoutProblem(response.status, data));
       setCheckoutLoading(false);
     } catch {
-      setCheckoutError("Unable to start checkout. Use View Plans below.");
+      setCheckoutError(checkoutProblem(0, {}));
       setCheckoutLoading(false);
     }
   };
@@ -129,6 +130,23 @@ export function PremiumGate({
   // Premium users see content normally
   if (session && isPremium) {
     return <>{children}</>;
+  }
+
+  // Someone who pays may be asking, so nothing is offered until the plan is known.
+  if (session && failed) {
+    return (
+      <GateWrapper variant={variant} fallback={fallback}>
+        <div role="alert" className="flex max-w-sm flex-col items-center gap-3 text-center">
+          <p className="font-serif text-base font-semibold text-foreground">We could not check your plan</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Nothing about it has changed: this is our end. Try again in a minute.
+          </p>
+          <Button size="sm" variant="outline" onClick={retry}>
+            Try again
+          </Button>
+        </div>
+      </GateWrapper>
+    );
   }
 
   // Not signed in — step 1 of funnel: free account sign-up / sign-in

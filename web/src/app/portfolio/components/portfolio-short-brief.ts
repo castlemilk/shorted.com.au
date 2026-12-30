@@ -55,6 +55,13 @@ export interface PortfolioShortBrief {
   registerActivity?: readonly PortfolioRegisterActivityItem[];
 }
 
+/** Says which short figures did not load. A figure that is missing is not a stock with none. */
+export function shortsNotLoaded(symbols: readonly string[]): string {
+  const shown = symbols.slice(0, 5).join(", ");
+  const more = symbols.length > 5 ? ` and ${symbols.length - 5} more` : "";
+  return `The short figures for ${shown}${more} did not load. Reload the page to try again.`;
+}
+
 export function summarizePortfolioShortExposure(
   holdings: readonly HoldingShortExposure[],
   registerActivity?: readonly PortfolioRegisterActivityItem[],

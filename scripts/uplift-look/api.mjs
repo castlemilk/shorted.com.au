@@ -5,6 +5,7 @@ import { appendFileSync } from "node:fs";
 import { all } from "./gen.mjs";
 import { places } from "./places.mjs";
 import { members, stream } from "./members.mjs";
+import { marketByDate, topShorts } from "./home-day.mjs";
 const services = {}; for (const m of all) for (const v of Object.values(m)) if (v?.kind === "service") services[v.typeName] = v;
 const CODES = ["BHP", "PLS", "WTC", "DMP", "IEL", "GYG", "LOT", "BOE", "PDN", "LTR", "MIN", "IGO", "FLT", "TWE", "NAN", "PNV", "CTD", "SYR", "LYC", "ILU", "JBH", "BEN", "BOQ", "RIO", "CBA", "NXT", "XRO", "CUV", "KAR", "STX", "SGR", "WEB"];
 const NAMES = ["BHP Group", "Pilbara Minerals", "WiseTech Global", "Domino's Pizza", "IDP Education", "Guzman y Gomez", "Lotus Resources", "Boss Energy", "Paladin Energy", "Liontown Resources", "Mineral Resources", "IGO Limited", "Flight Centre Travel Group", "Treasury Wine Estates", "Nanosonics", "PolyNovo", "Corporate Travel Management", "Syrah Resources", "Lynas Rare Earths", "Iluka Resources", "JB Hi-Fi", "Bendigo and Adelaide Bank", "Bank of Queensland", "Rio Tinto", "Commonwealth Bank of Australia", "NEXTDC", "Xero", "Clinuvel Pharmaceuticals", "Karoon Energy", "Strike Energy", "The Star Entertainment Group", "Web Travel Group"];
@@ -110,6 +111,9 @@ http.createServer((q, r) => {
     if (MODE === "one" && code && method === ONE[CODES.indexOf(code)]) { r.statusCode = 503; return r.end('{"code":"unavailable","message":"stand-in outage"}'); }
     if (process.env.LOOK_LOG) appendFileSync(process.env.LOOK_LOG, `${method} ${code}\n`);
     if (MODE === "empty" && !/GetMySubscription|oauth/.test(path)) return r.end("{}");
+    const query = Object.fromEntries(new URL(q.url, "http://x").searchParams);
+    if (MODE !== "stale" && (method === "GetTopShorts" || path === "/edge/v1/top-shorts")) return r.end(JSON.stringify(topShorts(method === "GetTopShorts" ? ask : query)));
+    if (MODE !== "stale" && (method === "GetMarketByDate" || path === "/edge/v1/market-by-date")) { const answer = marketByDate(method === "GetMarketByDate" ? ask : query); if (answer) return r.end(JSON.stringify(answer)); r.statusCode = 404; return r.end('{"code":"not_found"}'); }
     if (path === "/chat.v1.ChatService/SendMessage") return void stream(r);
     const set = members(path, ask, q.headers) ?? places(method, ask);
     if (set) return r.end(JSON.stringify(set));

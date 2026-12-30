@@ -1,29 +1,17 @@
 "use client";
 
-import { useState } from "react";
 import { Check, Code2, Copy } from "lucide-react";
+import { useCopied } from "~/@/hooks/use-copied";
 
 /** `embed` is built by the page, on the server, so the builder is not sent to the browser. */
 export function CopyDigestButton({ markdown, embed }: { markdown: string; embed: string }) {
-  const [copied, setCopied] = useState<"md" | "embed" | null>(null);
-
-  const handleCopy = async (kind: "md" | "embed") => {
-    try {
-      await navigator.clipboard.writeText(
-        kind === "md" ? markdown : embed,
-      );
-      setCopied(kind);
-      window.setTimeout(() => setCopied(null), 2000);
-    } catch {
-      // Ignore restricted clipboard environments
-    }
-  };
+  const { copy, copied, failed } = useCopied<"md" | "embed">();
 
   return (
     <>
       <button
         type="button"
-        onClick={() => void handleCopy("md")}
+        onClick={() => void copy(markdown, "md")}
         className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors"
       >
         {copied === "md" ? (
@@ -31,11 +19,11 @@ export function CopyDigestButton({ markdown, embed }: { markdown: string; embed:
         ) : (
           <Copy className="h-3.5 w-3.5" aria-hidden />
         )}
-        {copied === "md" ? "Copied Markdown" : "Copy Markdown Digest"}
+        {copied === "md" ? "Copied Markdown" : failed === "md" ? "Copy failed" : "Copy Markdown Digest"}
       </button>
       <button
         type="button"
-        onClick={() => void handleCopy("embed")}
+        onClick={() => void copy(embed, "embed")}
         className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors"
       >
         {copied === "embed" ? (
@@ -43,7 +31,7 @@ export function CopyDigestButton({ markdown, embed }: { markdown: string; embed:
         ) : (
           <Code2 className="h-3.5 w-3.5" aria-hidden />
         )}
-        {copied === "embed" ? "Copied Embed" : "Copy Embed Widget"}
+        {copied === "embed" ? "Copied Embed" : failed === "embed" ? "Copy failed" : "Copy Embed Widget"}
       </button>
     </>
   );

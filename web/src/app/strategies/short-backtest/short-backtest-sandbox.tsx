@@ -56,7 +56,7 @@ export function ShortBacktestSandbox() {
     error,
     result,
     exportCsv: handleExportCsv,
-    shareCopied,
+    shareLabel,
     copyShareLink: handleCopyShareLink,
     tickerGate,
     exportGate,
@@ -113,7 +113,7 @@ export function ShortBacktestSandbox() {
               onClick={() => void handleCopyShareLink()}
               className="rounded-sm border border-border/70 bg-background px-2 py-1 font-mono text-[11px] text-foreground hover:bg-muted transition-colors"
             >
-              {shareCopied ? "Link copied" : "Share rule"}
+              {shareLabel("Share rule")}
             </button>
             <Link
               href={`/alerts?stock=${encodeURIComponent(activeCode)}`}
@@ -235,10 +235,11 @@ export function ShortBacktestSandbox() {
       </section>
 
       {loading ? (
+        // As tall as a screen, so that what follows is not pushed down in view by the result.
         <div
           role="status"
           aria-busy="true"
-          className="h-64 animate-pulse rounded-md border border-border/60 bg-card"
+          className="min-h-screen animate-pulse rounded-md border border-border/60 bg-card"
         />
       ) : error ? (
         <div className="rounded-md border border-border/60 bg-card p-6 text-sm text-muted-foreground">

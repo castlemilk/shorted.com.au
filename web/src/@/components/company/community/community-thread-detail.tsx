@@ -165,7 +165,7 @@ export function CommunityThreadDetail({
                 Comments
               </h2>
               <span className="text-sm text-muted-foreground">
-                {commentItems.length} replies
+                {commentItems.length} {commentItems.length === 1 ? "comment" : "comments"}
               </span>
             </div>
             {session?.user?.id ? (

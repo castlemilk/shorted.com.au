@@ -55,7 +55,7 @@ export function CouncilLevelMap({
 
   const derived = useMemo(() => councilTopology(topology, objectName, lgaBySal), [topology, objectName, lgaBySal]);
   const byCode = useMemo(() => new Map(councils.map((c) => [c.lgaCode, c])), [councils]);
-  const { valueById, scale, min, max, nameById } = useMemo(() => {
+  const { valueById, scale, min, max, nameById, measured } = useMemo(() => {
     const values = new Map<string, number | null>();
     const names = new Map<string, string>();
     const present: number[] = [];
@@ -65,7 +65,7 @@ export function CouncilLevelMap({
       names.set(c.lgaCode, c.displayName);
       if (v != null) present.push(v);
     }
-    return { valueById: values, nameById: names, ...councilMetricScale(metric, present, ramp) };
+    return { valueById: values, nameById: names, measured: present.length > 0, ...councilMetricScale(metric, present, ramp) };
   }, [councils, metric, ramp]);
   // Frame on every council shape, so switching metric never moves the view.
   const fitValueById = useMemo(() => {
@@ -86,10 +86,12 @@ export function CouncilLevelMap({
 
   const legend = (
     <div className="flex flex-col gap-1.5">
-      <MapLegend
-        colorScale={scale} min={min} max={max} label={metric.legendLabel} format={metric.format}
-        noDataLabel={metric.noDataLabel} signed={metric.diverging}
-      />
+      {measured ? (
+        <MapLegend
+          colorScale={scale} min={min} max={max} label={metric.legendLabel} format={metric.format}
+          noDataLabel={metric.noDataLabel} signed={metric.diverging}
+        />
+      ) : null}
       <p className="pointer-events-none max-w-[240px] rounded-md bg-card/85 px-2 py-1 text-[10px] leading-snug text-muted-foreground backdrop-blur">
         {metric.source(periods.modalSample)}.
         {periods.offModal > 0

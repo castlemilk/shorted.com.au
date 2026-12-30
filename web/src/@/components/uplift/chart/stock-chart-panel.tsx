@@ -152,10 +152,8 @@ export function UpliftStockChartPanel({
   const [tool, setTool] = useState<DrawTool>("cursor");
   const [drawings, setDrawings] = useState<readonly Drawing[]>([]);
 
-  const { short, price, volume, correlation, anyLoading, isError } = useStockChartData(
-    stockCode,
-    period,
-  );
+  const { short, price, volume, correlation, anyLoading, isError, failed } =
+    useStockChartData(stockCode, period);
   const shown = resolveChartView(view, { price, short });
   const access = useIndicatorAccess("session");
   // Only for the way back after signing in, which is read in the browser.
@@ -216,6 +214,8 @@ export function UpliftStockChartPanel({
   const next = {
     period,
     view,
+    shown,
+    correlation,
     price: shown === "short" ? NO_POINTS : price,
     short: shown === "price" ? NO_POINTS : short,
     volume: bars ?? NO_POINTS,
@@ -233,11 +233,22 @@ export function UpliftStockChartPanel({
   const before = last.current;
   const stale = !settled && !isError && before?.view === view && before.period !== period;
   const plotted = stale ? before : next;
+  // The tools stay where they are too: while the first figures load, those of the view asked for.
+  const toolsFor = settled || isError ? shown : stale ? before.shown : view;
   const hasData = plotted.price.length > 0 || plotted.short.length > 0;
+  // One of the two did not load: said, or the chart reads as if there were none of it.
+  const missing =
+    anyLoading || isError
+      ? null
+      : failed?.short && view !== "price"
+        ? "Short interest"
+        : failed?.price && view !== "short"
+          ? "The price"
+          : null;
   const count = visible.length - noHistory.length;
   const hint = TOOLS.find(({ id }) => id === tool)?.hint;
   const choosePeriod = (next: ChartPeriod) => setPrefs({ period: next });
-  const name = CHART_VIEWS.find(({ id }) => id === shown)?.label ?? "Chart";
+  const name = CHART_VIEWS.find(({ id }) => id === plotted.shown)?.label ?? "Chart";
 
   return (
     <div className="sh-scp">
@@ -261,7 +272,7 @@ export function UpliftStockChartPanel({
         </div>
         <div className="sh-ctb-row sh-ctb-row--tools">
           <div className="sh-ctb-tools">
-            {shown !== "short" && (
+            {toolsFor !== "short" && (
               <IconChoice
                 label="Price style"
                 options={STYLES}
@@ -303,12 +314,12 @@ export function UpliftStockChartPanel({
             <IconChoice label="Drawing tools" options={TOOLS} value={tool} onChange={setTool} />
           </div>
           <div className="sh-ctb-tools">
-            {shown === "combined" && correlation !== null && (
+            {plotted.shown === "combined" && plotted.correlation !== null && (
               <span
                 className="sh-ctb-corr"
                 title="Correlation of price and short interest over this period"
               >
-                Correlation <b className="sh-num">{signed(correlation, 2)}</b>
+                Correlation <b className="sh-num">{signed(plotted.correlation, 2)}</b>
               </span>
             )}
             <EmbedDialog
@@ -369,10 +380,17 @@ export function UpliftStockChartPanel({
           <span className="sh-pending sh-scp-wait" role="status" aria-label="Loading chart" />
         ) : (
           <p className="sh-scp-empty">
-            No chart data for {stockCode} in this period.
+            {missing
+              ? `${missing} did not load. Try again in a minute.`
+              : `No chart data for ${stockCode} in this period.`}
           </p>
         )}
       </div>
+      {missing && hasData && (
+        <p className="sh-sc-legend" role="status">
+          {missing} did not load, so only {failed?.short ? "the price" : "short interest"} is drawn.
+        </p>
+      )}
       {regions.length > 0 && (
         <div className="sh-sc-legend">
           <span className="sh-chart-key">

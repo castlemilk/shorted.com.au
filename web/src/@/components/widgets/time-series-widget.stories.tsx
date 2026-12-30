@@ -124,15 +124,7 @@ export const Loading: Story = {
   },
 };
 
-/**
- * KNOWN GAP: the widget has no dedicated error UI. A rejected fetchStockDataClient
- * is caught (console.error), loading ends with an empty data map, and the
- * widget renders the same "No Data Available" empty state a successful
- * fetch with zero points would produce — errors are indistinguishable from
- * empty data. (In production getStockData is wrapped in withRetryAndNotFound
- * and resolves undefined on failure, which lands in this same state via the
- * `if (data)` guard.) This story pins the current behavior.
- */
+/** A failed read says so. "No Data Available" is for stocks without short positions. */
 export const Error: Story = {
   beforeEach: () => {
     // globalThis.Error: the exported story const shadows the Error
@@ -144,12 +136,13 @@ export const Error: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => {
-      expect(canvas.getByText("No Data Available")).toBeInTheDocument();
+      expect(canvas.getByRole("alert")).toHaveTextContent(/did not load\./);
     });
+    expect(canvas.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(canvas.queryByText("No Data Available")).not.toBeInTheDocument();
     expect(
-      canvas.getByText(/No short position data found/),
-    ).toBeInTheDocument();
-    expect(canvasElement.querySelector("svg:not(.lucide) path")).not.toBeInTheDocument();
+      canvasElement.querySelector("svg:not(.lucide) path"),
+    ).not.toBeInTheDocument();
   },
 };
 

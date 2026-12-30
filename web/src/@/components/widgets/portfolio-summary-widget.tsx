@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type WidgetProps } from "~/@/types/dashboard";
 import { Card } from "~/@/components/ui/card";
 import { Skeleton } from "~/@/components/ui/skeleton";
@@ -18,23 +18,27 @@ interface PortfolioHolding {
   shares: number;
 }
 
+type Mover = { symbol: string; changePercent: number };
+
 interface PortfolioData {
   totalValue: number;
   totalChange: number;
   totalChangePercent: number;
-  topGainer: { symbol: string; changePercent: number };
-  topLoser: { symbol: string; changePercent: number };
+  topGainer: Mover | null;
+  topLoser: Mover | null;
+  /** How many holdings have no price, and so are not in the total. */
+  unpriced: number;
   holdings: Array<{
     symbol: string;
     shares: number;
-    price: number;
-    value: number;
+    /** Null when there is no price for the code. */
+    value: number | null;
     change: number;
     changePercent: number;
   }>;
 }
 
-// Default portfolio - users can customize via widget settings
+// What a new tile holds until its owner changes it. The tile says that these are examples.
 const DEFAULT_PORTFOLIO: PortfolioHolding[] = [
   { symbol: "CBA", shares: 100 },
   { symbol: "BHP", shares: 50 },
@@ -42,6 +46,22 @@ const DEFAULT_PORTFOLIO: PortfolioHolding[] = [
   { symbol: "WBC", shares: 80 },
   { symbol: "WOW", shares: 40 },
 ];
+
+/** The stock that moved most, coloured by its own direction: on a day when all rise, so does the last. */
+function MoverName({ mover }: { mover: Mover | null }) {
+  if (!mover) return <span className="text-sm text-muted-foreground">–</span>;
+  const { symbol, changePercent } = mover;
+  return (
+    <>
+      <Link href={`/shorts/${symbol}`} className="text-sm font-medium hover:underline">
+        {symbol}
+      </Link>
+      <span className={`text-xs ${changePercent >= 0 ? "text-green-600" : "text-red-600"}`}>
+        {`${changePercent >= 0 ? "+" : ""}${changePercent.toFixed(2)}%`}
+      </span>
+    </>
+  );
+}
 
 export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps) {
   const [showAddStock, setShowAddStock] = useState(false);
@@ -51,11 +71,16 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
   const [editShares, setEditShares] = useState("");
   const [showHoldings, setShowHoldings] = useState(false);
 
-  // Get portfolio from config or use default
+  // A tile that was never filled shows the examples. One that was emptied stays empty.
   const portfolio = useMemo(() => {
     const configPortfolio = config.settings?.portfolio as PortfolioHolding[] | undefined;
-    return configPortfolio && configPortfolio.length > 0 ? configPortfolio : DEFAULT_PORTFOLIO;
+    return configPortfolio ?? DEFAULT_PORTFOLIO;
   }, [config.settings?.portfolio]);
+  const isExample =
+    portfolio.length === DEFAULT_PORTFOLIO.length &&
+    DEFAULT_PORTFOLIO.every(
+      ({ symbol, shares }, i) => portfolio[i]?.symbol === symbol && portfolio[i]?.shares === shares,
+    );
 
   // Update portfolio in settings
   const updatePortfolio = useCallback((newPortfolio: PortfolioHolding[]) => {
@@ -99,6 +124,11 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
 
   // Update shares for a holding
   const updateHoldingShares = useCallback((symbol: string, shares: number) => {
+    // An emptied box is no number: the holding stays as it was.
+    if (Number.isNaN(shares)) {
+      setEditingHolding(null);
+      return;
+    }
     if (shares <= 0) {
       removeHolding(symbol);
       return;
@@ -125,7 +155,10 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     retry: false,
-    throwOnError: true,
+    // A refresh that fails leaves the last prices up.
+    throwOnError: (_error, query) => query.state.data === undefined,
+    // The figures stay up while a new holding's price is fetched.
+    placeholderData: keepPreviousData,
   });
 
   const portfolioData = useMemo<PortfolioData | null>(() => {
@@ -133,11 +166,12 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
 
     let totalValue = 0;
     let totalCost = 0;
-    let topGainer = { symbol: "", changePercent: -Infinity };
-    let topLoser = { symbol: "", changePercent: Infinity };
+    let topGainer: Mover | null = null;
+    let topLoser: Mover | null = null;
+    let unpriced = 0;
     const holdings: PortfolioData["holdings"] = [];
 
-    portfolio.forEach(({ symbol, shares }) => {
+    for (const { symbol, shares } of portfolio) {
       const quote = stockQuotes.get(symbol.toUpperCase());
       if (quote) {
         const value = quote.price * shares;
@@ -148,16 +182,15 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
         holdings.push({
           symbol,
           shares,
-          price: quote.price,
           value,
           change: quote.change,
           changePercent: quote.changePercent,
         });
 
-        if (quote.changePercent > topGainer.changePercent) {
+        if (!topGainer || quote.changePercent > topGainer.changePercent) {
           topGainer = { symbol, changePercent: quote.changePercent };
         }
-        if (quote.changePercent < topLoser.changePercent) {
+        if (!topLoser || quote.changePercent < topLoser.changePercent) {
           topLoser = { symbol, changePercent: quote.changePercent };
         }
       } else {
@@ -165,13 +198,13 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
         holdings.push({
           symbol,
           shares,
-          price: 0,
-          value: 0,
+          value: null,
           change: 0,
           changePercent: 0,
         });
+        unpriced++;
       }
-    });
+    }
 
     const totalChange = totalValue - totalCost;
     const totalChangePercent = totalCost > 0 ? (totalChange / totalCost) * 100 : 0;
@@ -180,8 +213,9 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
       totalValue,
       totalChange,
       totalChangePercent,
-      topGainer: topGainer.symbol ? topGainer : { symbol: "-", changePercent: 0 },
-      topLoser: topLoser.symbol ? topLoser : { symbol: "-", changePercent: 0 },
+      topGainer,
+      topLoser,
+      unpriced,
       holdings,
     };
   }, [portfolio, stockQuotes]);
@@ -209,7 +243,8 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
     return `${sign}${value.toFixed(2)}%`;
   };
 
-  if (loading) {
+  // Only before the first prices: a refresh keeps the figures.
+  if (loading && !stockQuotes) {
     return (
       <div className="p-4 space-y-4">
         <div className="grid grid-cols-2 gap-4">
@@ -266,15 +301,29 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
     );
   }
 
+  const hasPrices = portfolioData.unpriced < portfolioData.holdings.length;
+
   return (
     <div className="p-4 h-full flex flex-col">
+      {isExample && (
+        <p className="mb-3 text-xs text-muted-foreground">
+          Example holdings. Change or remove them to see your own.
+        </p>
+      )}
       {/* Summary Cards */}
       <div className="grid grid-cols-2 gap-3 mb-3">
         <Card className="p-3">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs text-muted-foreground">Total Value</p>
-              <p className="text-xl font-bold">{formatCurrency(portfolioData.totalValue)}</p>
+              <p className="text-xl font-bold">
+                {hasPrices ? formatCurrency(portfolioData.totalValue) : "–"}
+              </p>
+              {portfolioData.unpriced > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {portfolioData.unpriced} without a price
+                </p>
+              )}
             </div>
             <DollarSign className="h-6 w-6 text-muted-foreground" />
           </div>
@@ -284,12 +333,16 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs text-muted-foreground">Daily Change</p>
-              <p className={`text-xl font-bold ${portfolioData.totalChange >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                {portfolioData.totalChange >= 0 ? '+' : ''}{formatCurrency(portfolioData.totalChange)}
+              <p className={`text-xl font-bold ${!hasPrices ? '' : portfolioData.totalChange >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                {hasPrices
+                  ? `${portfolioData.totalChange >= 0 ? '+' : ''}${formatCurrency(portfolioData.totalChange)}`
+                  : "–"}
               </p>
-              <p className={`text-xs ${portfolioData.totalChangePercent >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                {formatPercent(portfolioData.totalChangePercent)}
-              </p>
+              {hasPrices && (
+                <p className={`text-xs ${portfolioData.totalChangePercent >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                  {formatPercent(portfolioData.totalChangePercent)}
+                </p>
+              )}
             </div>
             <Activity className={`h-6 w-6 ${portfolioData.totalChange >= 0 ? 'text-green-600' : 'text-red-600'}`} />
           </div>
@@ -304,12 +357,7 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
             <div className="min-w-0 flex-1">
               <p className="text-xs text-muted-foreground">Top Gainer</p>
               <div className="flex items-center gap-1">
-                <Link href={`/shorts/${portfolioData.topGainer.symbol}`} className="text-sm font-medium hover:underline">
-                  {portfolioData.topGainer.symbol}
-                </Link>
-                <span className="text-xs text-green-600">
-                  {formatPercent(portfolioData.topGainer.changePercent)}
-                </span>
+                <MoverName mover={portfolioData.topGainer} />
               </div>
             </div>
           </div>
@@ -321,12 +369,7 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
             <div className="min-w-0 flex-1">
               <p className="text-xs text-muted-foreground">Top Loser</p>
               <div className="flex items-center gap-1">
-                <Link href={`/shorts/${portfolioData.topLoser.symbol}`} className="text-sm font-medium hover:underline">
-                  {portfolioData.topLoser.symbol}
-                </Link>
-                <span className="text-xs text-red-600">
-                  {formatPercent(portfolioData.topLoser.changePercent)}
-                </span>
+                <MoverName mover={portfolioData.topLoser} />
               </div>
             </div>
           </div>
@@ -348,6 +391,7 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
             size="sm"
             variant="ghost"
             className="h-6 w-6 p-0"
+            aria-label="Add a holding"
             onClick={() => setShowAddStock(!showAddStock)}
           >
             <Plus className="h-4 w-4" />
@@ -410,6 +454,7 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
                           size="sm"
                           variant="ghost"
                           className="h-5 w-5 p-0 hit-target"
+                          aria-label={`Save shares for ${holding.symbol}`}
                           onClick={() => updateHoldingShares(holding.symbol, parseInt(editShares, 10))}
                         >
                           <Check className="h-3 w-3" />
@@ -431,15 +476,22 @@ export function PortfolioSummaryWidget({ config, onSettingsChange }: WidgetProps
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="text-right">
-                      <p className="font-medium">{formatPrice(holding.value)}</p>
-                      <p className={holding.changePercent >= 0 ? "text-green-600" : "text-red-600"}>
-                        {formatPercent(holding.changePercent)}
-                      </p>
+                      {holding.value === null ? (
+                        <p className="text-muted-foreground">No price</p>
+                      ) : (
+                        <>
+                          <p className="font-medium">{formatPrice(holding.value)}</p>
+                          <p className={holding.changePercent >= 0 ? "text-green-600" : "text-red-600"}>
+                            {formatPercent(holding.changePercent)}
+                          </p>
+                        </>
+                      )}
                     </div>
                     <Button
                       size="sm"
                       variant="ghost"
                       className="h-5 w-5 p-0 opacity-50 hover:opacity-100 hit-target"
+                      aria-label={`Remove ${holding.symbol}`}
                       onClick={() => removeHolding(holding.symbol)}
                     >
                       <X className="h-3 w-3" />

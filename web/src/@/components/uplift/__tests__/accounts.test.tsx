@@ -29,6 +29,7 @@ jest.mock("next/navigation", () => ({
   usePathname: () => "/",
 }));
 jest.mock("next-auth/react", () => ({
+  getProviders: jest.fn(async () => ({ credentials: {} })),
   signIn: (...args: unknown[]) => mockSignIn(...args) as unknown,
   useSession: () => ({ data: mockSession, status: mockSession ? "authenticated" : "unauthenticated" }),
 }));

@@ -1,3 +1,4 @@
+import { GROSS_SHORT_FEED_LIVE } from "@/lib/gross-short-feed";
 import type { AlertCadence, AlertCondition, AlertScope } from "~/app/alerts/alert-model";
 
 /** The alerts page's words for the rules in `app/alerts/alert-model.ts`. */
@@ -68,7 +69,7 @@ export function alertSentence({
 }
 
 /** The choices under "Tell me when", in the order of the current page. */
-export const CONDITION_OPTIONS: readonly { value: AlertCondition; label: string; industryOnly?: boolean }[] = [
+const OPTIONS: readonly { value: AlertCondition; label: string; industryOnly?: boolean }[] = [
   { value: "short-interest-above", label: "Short interest goes above" },
   { value: "short-interest-rises", label: "Short interest rises by" },
   { value: "director-trade", label: "A director trades (Appendix 3Y)" },
@@ -78,6 +79,9 @@ export const CONDITION_OPTIONS: readonly { value: AlertCondition; label: string;
   { value: "cash-runway-below", label: "Cash runway falls to" },
   { value: "new-top-ten-entry", label: "A company enters the top ten", industryOnly: true },
 ];
+export const CONDITION_OPTIONS = OPTIONS.filter(
+  ({ value }) => value !== "gross-short-spike" || GROSS_SHORT_FEED_LIVE,
+);
 
 /** How far the level's slider goes. The box beside it takes any number. */
 export const LEVELS: Partial<Record<AlertCondition, { max: number; step: number }>> = {

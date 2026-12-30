@@ -31,13 +31,14 @@ test.describe("what a member keeps", { tag: "@alone" }, () => {
     await open(page, "/shorts/WTC");
     const star = page.getByRole("button", { name: /favourite/i }).first();
     await expect(star).toHaveAttribute("aria-pressed", "false");
-    // The star fills before the save has answered, and leaving at once can be faster than the save.
-    const saved = page.waitForResponse((r) => r.request().method() === "POST" && (r.request().postData() ?? "").includes('"WTC",true'));
     await star.click();
     await expect(star).toHaveAttribute("aria-pressed", "true");
-    await (await saved).finished();
-    await open(page, "/shorts/WTC");
-    await expect(star).toHaveAttribute("aria-pressed", "true");
+    // The star fills before the save is done, so the page is opened again until the save shows.
+    // Waiting for the save's own request instead once ran out on CI, with the star already on.
+    await expect(async () => {
+      await open(page, "/shorts/WTC");
+      await expect(star).toHaveAttribute("aria-pressed", "true", { timeout: 4_000 });
+    }).toPass({ timeout: 30_000 });
   });
 
   test("an alert set from a stock is saved, paused and deleted", async ({ page }) => {

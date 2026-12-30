@@ -7,6 +7,7 @@ import { Card } from "~/@/components/ui/card";
 import { RateLimitNotice } from "~/@/components/rate-limit/rate-limit-notice";
 import { isRateLimitError, parseRateLimitInfo } from "~/@/lib/retry";
 import { reportFlaggrError } from "~/@/lib/analytics-events";
+import { isStaleBuildError } from "~/@/lib/stale-build";
 
 interface Props {
   children: ReactNode;
@@ -118,7 +119,12 @@ export class ErrorBoundary extends Component<Props, State> {
             <Button
               variant="outline"
               size="sm"
-              onClick={this.resetErrorBoundary}
+              // Not by itself: the rest of the page may hold something unsaved.
+              onClick={() =>
+                isStaleBuildError(error)
+                  ? window.location.reload()
+                  : this.resetErrorBoundary()
+              }
               className="mt-4"
             >
               <RefreshCw className="mr-2 h-4 w-4" />

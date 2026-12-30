@@ -86,8 +86,9 @@ export function Toaster() {
     }
   };
 
+  // Over an open dialog, which is where many of them come from, and read out.
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2">
+    <div role="status" className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2">
       {localToasts.map((t) => (
         <div
           key={t.id}

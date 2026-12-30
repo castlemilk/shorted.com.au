@@ -154,7 +154,7 @@ export const STARTER_DASHBOARD_TEMPLATES: readonly DashboardTemplate[] = [
       {
         id: "tpl-res-corr",
         type: WidgetType.CORRELATION_MATRIX,
-        title: "Battery & Uranium Short Correlation ($period)",
+        title: "Battery & Uranium Price Correlation ($period)",
         dataSource: { endpoint: "/api/shorts/correlation", refreshInterval: 600 },
         layout: { x: 0, y: 11, w: 12, h: 10, minW: 5, minH: 6 },
         settings: {

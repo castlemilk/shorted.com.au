@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useSubscription } from "~/@/hooks/use-subscription";
+import { useCopied } from "~/@/hooks/use-copied";
 import { usePricingContext } from "~/@/hooks/use-pricing-context";
 import { PLANS, planAnnualSavingsPercent, type BillingInterval } from "~/@/config/pricing";
 import { formatLocalCurrencyEstimate } from "~/@/lib/pricing/geo-pricing";
@@ -15,8 +16,16 @@ import {
 
 /** What /pricing knows and does, for both looks: plan, billing interval, checkout and portal. */
 export function usePricing() {
-  const { data: session, status: authStatus } = useSession();
-  const { isPremium, isLoading: subLoading } = useSubscription();
+  const { data, status: authStatus } = useSession();
+  const { isPremium: premium, isLoading: subLoading, failed, retry } = useSubscription();
+  // The page's HTML knows no visitor. The session can answer before React has taken the HTML
+  // over, and a first render with a member in it does not match: React then throws the page away.
+  const [awake, setAwake] = useState(false);
+  useEffect(() => setAwake(true), []);
+  const session = awake ? data : null;
+  const isPremium = awake && premium;
+  /** The member may already pay: nothing is sold, and no plan is called theirs, until it is read. */
+  const planUnknown = !!session && failed;
   const pricingCtx = usePricingContext();
   const [billingInterval, setBillingInterval] = useState<BillingInterval>("month");
   const intervalInitializedRef = useRef(false);
@@ -31,10 +40,10 @@ export function usePricing() {
   const [requestedInterval, setRequestedInterval] =
     useState<BillingInterval | null>(null);
   const [pppDismissed, setPppDismissed] = useState(false);
-  const [promoCopied, setPromoCopied] = useState(false);
+  const promo = useCopied();
   const autoCheckoutTriggeredRef = useRef(false);
 
-  const isLoading = authStatus === "loading" || subLoading;
+  const isLoading = !awake || authStatus === "loading" || subLoading;
   const annualReady = pricingCtx.annualAvailable.premium;
   const activeInterval: BillingInterval =
     annualReady && billingInterval === "year" ? "year" : "month";
@@ -127,6 +136,7 @@ export function usePricing() {
       !pricingCtx.loaded ||
       isLoading ||
       !session ||
+      planUnknown ||
       isPremium
     ) {
       return;
@@ -146,6 +156,7 @@ export function usePricing() {
     requestedInterval,
     isLoading,
     session,
+    planUnknown,
     isPremium,
     handleUpgrade,
   ]);
@@ -173,13 +184,7 @@ export function usePricing() {
 
   const handleCopyPromo = async (code: string) => {
     trackPricingPppCopy(code);
-    try {
-      await navigator.clipboard.writeText(code);
-      setPromoCopied(true);
-      window.setTimeout(() => setPromoCopied(false), 2000);
-    } catch {
-      // Ignore restricted clipboard contexts
-    }
+    await promo.copy(code);
   };
 
   const freeFeatures = PLANS.free.features;
@@ -202,6 +207,8 @@ export function usePricing() {
   return {
     session,
     isPremium,
+    planUnknown,
+    readPlanAgain: retry,
     isLoading,
     pricingCtx,
     annualReady,
@@ -214,7 +221,8 @@ export function usePricing() {
     checkoutCanceled,
     pppDismissed,
     setPppDismissed,
-    promoCopied,
+    promoCopied: promo.copied !== null,
+    promoFailed: promo.failed !== null,
     handleUpgrade,
     handleManageSubscription,
     handleCopyPromo,

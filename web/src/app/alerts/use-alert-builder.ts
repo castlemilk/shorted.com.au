@@ -49,7 +49,7 @@ export function useAlertBuilder({
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "")
-    .slice(0, 4);
+    .slice(0, 6);
   const defaultIndustry = industryLabelFromSlug(initialIndustry);
   const initialScope: AlertScope = normalizedStock
     ? "stock"
@@ -88,6 +88,8 @@ export function useAlertBuilder({
   const target =
     scope === "industry" ? industry.trim() : stockCode.trim().toUpperCase();
   const canCreate = target.length > 0;
+  // What was wrong was said of the alert as it was then.
+  useEffect(() => setSaveError(null), [scope, target, condition, threshold, cadence]);
   const summary = useMemo(
     () =>
       buildMonitorSummary({

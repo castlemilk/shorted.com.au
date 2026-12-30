@@ -7,7 +7,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useKept } from "~/@/components/uplift/page/use-kept";
 
+import { partyCodes } from "@/lib/politics/party-palette";
 import { REGISTER_ITEMS } from "@/lib/politics/register-items";
 import {
   searchPoliticians,
@@ -70,10 +72,10 @@ export function useRegisterTable({
   initialPage,
   loadPage,
 }: Pick<PoliticianRegisterTableProps, "initialPage" | "loadPage">) {
-  const [page, setPage] = useState<PoliticianTablePage>(initialPage);
+  const [page, setPage] = useKept<PoliticianTablePage>("members page", initialPage);
   // The ACCUMULATED roll: page after page appends here, so scrolling reads as
   // one continuous list rather than 25-row screens with a pager between them.
-  const [rows, setRows] = useState<PoliticianTableRow[]>(initialPage.rows);
+  const [rows, setRows] = useKept<PoliticianTableRow[]>("members rows", initialPage.rows);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   // Every request carries a sequence number and only the newest one may write
   // state: two fast filter changes otherwise race, and the SLOWER one wins,
@@ -104,7 +106,7 @@ export function useRegisterTable({
           setStatus("error");
         });
     },
-    [loadPage],
+    [loadPage, setPage, setRows],
   );
 
   // Any filter change resets to the first page: keeping the offset would land a
@@ -193,7 +195,7 @@ export function useRegisterTable({
     const facetFilters: string[][] = [];
     if (query.chamber) facetFilters.push([`chamber:${query.chamber}`]);
     if (query.stateCode) facetFilters.push([`state_code:${query.stateCode}`]);
-    if (query.partyAb) facetFilters.push([`party_ab:${query.partyAb}`]);
+    if (query.partyAb) facetFilters.push(partyCodes(query.partyAb).map((code) => `party_ab:${code}`));
     const timer = setTimeout(() => {
       searchPoliticians(search.trim(), {
         hitsPerPage: 30,

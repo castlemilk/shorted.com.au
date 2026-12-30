@@ -232,7 +232,7 @@ function HolderContent({ content, pinned }: { content: HolderInspectorContent; p
         </dl>
       ) : null}
       {/* Underlined text tabs (spec 14.9): the two tabs fit the rail on one line of text. */}
-      <div role="tablist" aria-label="Holder detail" className="flex gap-5 border-b border-border text-sm">
+      <div role="tablist" aria-label="Holder detail" className="flex flex-wrap gap-x-4 gap-y-1 border-b border-border text-sm">
         {(
           [
             { value: "disclosed", label: "Disclosed interests" },

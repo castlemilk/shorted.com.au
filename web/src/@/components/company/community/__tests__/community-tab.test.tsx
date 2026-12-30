@@ -88,6 +88,38 @@ describe("CommunityTab", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows a new pulse with its time, though the answer gives the time as text", async () => {
+    const user = userEvent.setup();
+    const at = "2026-04-11T08:00:00.000Z";
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          pulse: { id: "p1", stockCode: "BHP", body: "Volume is back.", score: 0, replyCount: 0, createdAt: at, updatedAt: at },
+        }),
+    });
+    renderWithQueryClient(<CommunityTab stockCode="BHP" threads={[]} pulse={[]} />);
+    await user.click(screen.getByRole("button", { name: "Drop a pulse" }));
+    expect(screen.getByLabelText("Pulse update")).toHaveFocus();
+    await user.keyboard("Volume is back.");
+    await user.click(screen.getByRole("button", { name: "Post pulse" }));
+    expect(await screen.findByText("Volume is back.")).toBeInTheDocument();
+  });
+
+  it("does not say that nobody has posted when the posts did not load", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 503 });
+    renderWithQueryClient(<CommunityTab stockCode="BHP" />);
+    expect(screen.queryByText(/No threads yet|No pulse updates yet/)).toBeNull();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load community activity");
+    expect(screen.queryByText(/No threads yet|No pulse updates yet/)).toBeNull();
+  });
+
+  it("does not ask a member to sign in while it finds out who they are", () => {
+    (useSession as jest.Mock).mockReturnValue({ data: null, status: "loading" });
+    renderWithQueryClient(<CommunityTab stockCode="BHP" threads={[]} pulse={[]} />);
+    expect(screen.queryByRole("link", { name: /sign in to post/i })).toBeNull();
+  });
+
   it("shows a sign-in CTA instead of posting controls when signed out", () => {
     (useSession as jest.Mock).mockReturnValue({
       data: null,

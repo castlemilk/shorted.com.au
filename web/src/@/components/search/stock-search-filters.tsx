@@ -17,14 +17,23 @@ import { INDUSTRIES, MARKET_CAP_RANGES } from "./filter-options";
 const getIndustryIcon = (industry: string) => {
   const icons: Record<string, string> = {
     Banks: "🏦",
-    Mining: "⛏️",
-    Healthcare: "🏥",
-    Technology: "💻",
+    "Financial Services": "🏦",
+    Insurance: "🛡️",
+    Materials: "⛏️",
+    "Health Care Equipment & Services": "🏥",
+    "Pharmaceuticals, Biotechnology & Life Sciences": "💊",
+    "Software & Services": "💻",
+    "Technology Hardware & Equipment": "💻",
+    "Semiconductors & Semiconductor Equipment": "💻",
     Energy: "⚡",
-    "Real Estate": "🏢",
-    "Consumer Discretionary": "🛍️",
-    "Consumer Staples": "🛒",
-    Industrials: "🏭",
+    "Real Estate Management & Development": "🏢",
+    "Equity Real Estate Investment Trusts (REITs)": "🏢",
+    "Consumer Discretionary Distribution & Retail": "🛍️",
+    "Consumer Staples Distribution & Retail": "🛒",
+    "Food, Beverage & Tobacco": "🛒",
+    "Capital Goods": "🏭",
+    Transportation: "🚚",
+    "Automobiles & Components": "🚗",
     Utilities: "💡",
     "Telecommunication Services": "📡",
   };
@@ -82,14 +91,14 @@ export function StockSearchFiltersView({
         >
           <SelectTrigger 
             className={cn(
-              "w-auto min-w-[160px] h-9 rounded-xl border-border/50 bg-muted/50",
+              "w-auto min-w-[160px] max-w-full h-9 rounded-xl border-border/50 bg-muted/50",
               "hover:bg-muted hover:border-border transition-colors duration-200 ease-out",
               "focus:ring-2 focus:ring-ring focus:border-ring",
               filters.industry && "bg-primary/10 border-primary/30 text-primary"
             )}
           >
-            <div className="flex items-center gap-2">
-              <Building2 className="w-3.5 h-3.5" />
+            <div className="flex min-w-0 items-center gap-2 [&>span]:truncate">
+              <Building2 className="w-3.5 h-3.5 shrink-0" />
               <SelectValue placeholder="Industry" />
             </div>
           </SelectTrigger>

@@ -184,7 +184,8 @@ function parseBuildTable(text) {
     const line = stripAnsi(rawLine);
 
     const shared = line.match(/First Load JS shared by all\s+([\d.]+)\s*(kB|MB|B)/);
-    if (shared) { sharedByAll = toKB(shared[1], shared[2]); continue; }
+    // The first is the site's. A second one belongs to src/pages/500.tsx, which sends no scripts.
+    if (shared) { sharedByAll ??= toKB(shared[1], shared[2]); continue; }
 
     // Skip non-route rows (Middleware, legends, headers).
     if (/Middleware/.test(line)) continue;

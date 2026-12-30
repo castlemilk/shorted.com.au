@@ -57,7 +57,7 @@ export function CommunityThreadCard({ thread }: CommunityThreadCardProps) {
           </span>
           <span className="inline-flex items-center gap-1.5">
             <MessageSquare className="h-4 w-4" />
-            {thread.commentCount} comments
+            {thread.commentCount} {thread.commentCount === 1 ? "comment" : "comments"}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <Files className="h-4 w-4" />

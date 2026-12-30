@@ -8,7 +8,7 @@ import type {
   PoliticianRegisterTableProps,
   PoliticianTableSort,
 } from "~/@/components/politicians/politician-register-table";
-import { partyLabel } from "~/@/lib/politics/party-palette";
+import { partyOptionLabel } from "~/@/lib/politics/party-palette";
 import type { PoliticianHit } from "~/@/lib/politics/politician-search";
 import { SENATE_REGISTER_GAP_CORPUS } from "~/@/lib/politics/register-coverage";
 import {
@@ -104,7 +104,7 @@ export function MemberTable({
           <option value="">All parties</option>
           {partyOptions.map((party) => (
             <option key={party} value={party}>
-              {partyLabel(party)}
+              {partyOptionLabel(party)}
             </option>
           ))}
         </Pick>
@@ -263,7 +263,9 @@ export function MemberTable({
           ? hits
             ? `${hits.length === 1 ? "1 match" : `${hits.length} matches`}${hits.length === 30 ? " shown" : ""}.`
             : ""
-          : `Showing ${rangeLabel(0, rows.length, page.total)}.`}
+          : outage && rows.length === 0
+            ? ""
+            : `Showing ${rangeLabel(0, rows.length, page.total)}.`}
       </p>
       <details className="sh-people-more">
         <summary>How to read these counts</summary>

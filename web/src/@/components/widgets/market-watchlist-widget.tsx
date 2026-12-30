@@ -1,20 +1,17 @@
 "use client";
 
-import { useState, useCallback, useMemo, useRef, useEffect } from "react";
+import { useState, useCallback, useMemo, useRef } from "react";
 import { type WidgetProps } from "~/@/types/dashboard";
 import { Card } from "~/@/components/ui/card";
 import { Skeleton } from "~/@/components/ui/skeleton";
 import { Badge } from "~/@/components/ui/badge";
 import { Button } from "~/@/components/ui/button";
-import { Input } from "~/@/components/ui/input";
 import { ScrollArea } from "~/@/components/ui/scroll-area";
 import {
   TrendingUp,
   TrendingDown,
   Plus,
   X,
-  Search,
-  LoaderCircle,
   ChartColumn,
 } from "lucide-react";
 import { ParentSize } from "@/components/charts/parent-size";
@@ -27,12 +24,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/@/components/ui/select";
-import { industryLabel } from "~/@/lib/industry-placeholder";
 import { cn } from "~/@/lib/utils";
-import debounce from "lodash/debounce";
-import { searchStocksClient } from "~/app/actions/searchStocks";
+import { StockFinder } from "~/@/components/dashboard/stock-finder";
 import { useWatchlistData } from "~/@/hooks/use-stock-queries";
 import { useWidgetVisibility } from "~/@/hooks/use-widget-visibility";
+import { TilePartFailed } from "./tile-failed";
 
 // Default watchlist
 const DEFAULT_WATCHLIST = ["CBA", "BHP", "CSL", "WBC", "ANZ"];
@@ -46,41 +42,26 @@ const TIME_INTERVALS = [
   { value: "1y", label: "1Y" },
 ] as const;
 
-interface StockSearchResult {
-  productCode: string;
-  name: string;
-  percentageShorted: number;
-  industry?: string;
-}
-
 export function MarketWatchlistWidget({
   config,
   onSettingsChange,
 }: WidgetProps) {
   const [timeInterval, setTimeInterval] = useState<typeof TIME_INTERVALS[number]["value"]>("1m");
 
-  // Stock search state
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<StockSearchResult[]>([]);
-  const [searchLoading, setSearchLoading] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
-  const [selectedIndex, setSelectedIndex] = useState(-1);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const searchContainerRef = useRef<HTMLDivElement>(null);
+  const finder = useRef<HTMLDivElement>(null);
 
   // Visibility-based lazy loading
   const { ref, hasBeenVisible } = useWidgetVisibility();
 
-  // Get watchlist from config or use default
+  // A tile that was never filled shows the defaults. One that was emptied stays empty.
   const watchlist = useMemo(() => {
     const configWatchlist = config.settings?.stocks as string[] | undefined;
-    return configWatchlist && configWatchlist.length > 0
-      ? configWatchlist
-      : DEFAULT_WATCHLIST;
+    return configWatchlist ?? DEFAULT_WATCHLIST;
   }, [config.settings?.stocks]);
 
   // Use TanStack Query for data fetching - only when visible
-  const { quotes, historicalData, shortPositions, isLoading } = useWatchlistData(
+  const { quotes, historicalData, shortPositions, isLoading, isError, refetchFailed } = useWatchlistData(
     hasBeenVisible ? watchlist : [],
     timeInterval
   );
@@ -98,80 +79,11 @@ export function MarketWatchlistWidget({
     [onSettingsChange, config.settings]
   );
 
-  // Fetch search results
-  const fetchSearchResults = useCallback(async (query: string) => {
-    if (query.length < 1) {
-      setSearchResults([]);
-      return;
-    }
-
-    setSearchLoading(true);
-    try {
-      const response = await searchStocksClient(query, 8);
-      if (response?.stocks) {
-        setSearchResults(
-          response.stocks.map((stock) => ({
-            productCode: stock.productCode,
-            name: stock.name,
-            percentageShorted: stock.percentageShorted,
-            industry: industryLabel(stock.industry),
-          }))
-        );
-      } else {
-        setSearchResults([]);
-      }
-    } catch (error) {
-      console.error("Error searching stocks:", error);
-      setSearchResults([]);
-    } finally {
-      setSearchLoading(false);
-    }
-  }, []);
-
-  // Debounced search
-  const debouncedSearch = useMemo(
-    () =>
-      debounce((query: string) => {
-        void fetchSearchResults(query);
-      }, 300),
-    [fetchSearchResults]
-  );
-
-  useEffect(() => {
-    if (searchQuery) {
-      debouncedSearch(searchQuery);
-    }
-    // Clear is handled synchronously in onChange, not via effect
-  }, [searchQuery, debouncedSearch]);
-
-  // Handle clicking outside to close search
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        searchContainerRef.current &&
-        !searchContainerRef.current.contains(event.target as Node)
-      ) {
-        setShowSearch(false);
-        setSearchQuery("");
-        setSearchResults([]);
-        setSelectedIndex(-1);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
   // Add stock to watchlist
   const addStock = useCallback(
-    (stock: StockSearchResult) => {
-      if (!watchlist.includes(stock.productCode)) {
-        updateWatchlist([...watchlist, stock.productCode]);
-      }
-      setSearchQuery("");
-      setSearchResults([]);
+    (symbol: string) => {
+      updateWatchlist([...watchlist, symbol]);
       setShowSearch(false);
-      setSelectedIndex(-1);
     },
     [watchlist, updateWatchlist]
   );
@@ -183,39 +95,6 @@ export function MarketWatchlistWidget({
     },
     [watchlist, updateWatchlist]
   );
-
-  // Handle keyboard navigation in search
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    switch (e.key) {
-      case "ArrowDown":
-        if (searchResults.length === 0) return;
-        e.preventDefault();
-        setSelectedIndex((prev) =>
-          prev < searchResults.length - 1 ? prev + 1 : prev
-        );
-        break;
-      case "ArrowUp":
-        if (searchResults.length === 0) return;
-        e.preventDefault();
-        setSelectedIndex((prev) => (prev > 0 ? prev - 1 : -1));
-        break;
-      case "Enter":
-        e.preventDefault();
-        if (selectedIndex >= 0 && selectedIndex < searchResults.length) {
-          const result = searchResults[selectedIndex];
-          if (result) {
-            addStock(result);
-          }
-        }
-        break;
-      case "Escape":
-        setShowSearch(false);
-        setSearchQuery("");
-        setSearchResults([]);
-        setSelectedIndex(-1);
-        break;
-    }
-  };
 
   const formatPrice = (price: number) => {
     return new Intl.NumberFormat("en-AU", {
@@ -310,7 +189,7 @@ export function MarketWatchlistWidget({
               className="h-7 w-7 p-0"
               onClick={() => {
                 setShowSearch(!showSearch);
-                setTimeout(() => searchInputRef.current?.focus(), 0);
+                setTimeout(() => finder.current?.querySelector("input")?.focus(), 0);
               }}
             >
               <Plus className="h-4 w-4" />
@@ -320,118 +199,18 @@ export function MarketWatchlistWidget({
 
         {/* Stock Search with Autocomplete */}
         {showSearch && (
-          <div ref={searchContainerRef} className="relative">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-              <Input
-                ref={searchInputRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => {
-                  const val = e.target.value.toUpperCase();
-                  setSearchQuery(val);
-                  if (!val) setSearchResults([]);
-                }}
-                onKeyDown={handleKeyDown}
-                placeholder="Search stocks to add..."
-                className="h-8 pl-8 pr-8 text-sm"
-                autoComplete="off"
-              />
-              {searchLoading ? (
-                <LoaderCircle className="absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
-              ) : searchQuery ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setSearchResults([]);
-                  }}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              ) : null}
-            </div>
-
-            {/* Search Results Dropdown */}
-            {searchResults.length > 0 && (
-              <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover shadow-lg overflow-hidden">
-                <ul className="max-h-[200px] overflow-auto py-1" role="listbox" aria-label="Stock search results">
-                  {searchResults.map((stock, index) => {
-                    const alreadyAdded = watchlist.includes(stock.productCode);
-                    return (
-                      <li
-                        key={stock.productCode}
-                        onClick={() => !alreadyAdded && addStock(stock)}
-                        onKeyDown={(e) => {
-                          if (!alreadyAdded && (e.key === "Enter" || e.key === " ")) {
-                            e.preventDefault();
-                            addStock(stock);
-                          }
-                        }}
-                        role="option"
-                        aria-selected={selectedIndex === index}
-                        aria-disabled={alreadyAdded}
-                        tabIndex={alreadyAdded ? -1 : 0}
-                        className={cn(
-                          "px-3 py-2 transition-colors text-sm",
-                          alreadyAdded
-                            ? "opacity-50 cursor-not-allowed"
-                            : "cursor-pointer hover:bg-accent",
-                          selectedIndex === index && !alreadyAdded && "bg-accent"
-                        )}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="font-semibold text-xs">
-                                {stock.productCode}
-                              </span>
-                              {stock.industry && (
-                                <span className="text-[10px] px-1 py-0.5 rounded bg-muted text-muted-foreground">
-                                  {stock.industry}
-                                </span>
-                              )}
-                              {alreadyAdded && (
-                                <span className="text-[10px] px-1 py-0.5 rounded bg-lime-600/20 text-lime-800 dark:text-lime-300">
-                                  Added
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-xs text-muted-foreground truncate">
-                              {stock.name}
-                            </p>
-                          </div>
-                          <Badge
-                            variant="outline"
-                            className={cn(
-                              "text-[10px] h-5",
-                              getShortIntensity(stock.percentageShorted)
-                            )}
-                          >
-                            {stock.percentageShorted.toFixed(1)}%
-                          </Badge>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-
-            {/* No results */}
-            {searchQuery.length >= 2 &&
-              searchResults.length === 0 &&
-              !searchLoading && (
-                <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover shadow-lg p-3">
-                  <p className="text-xs text-muted-foreground text-center">
-                    No stocks found for &quot;{searchQuery}&quot;
-                  </p>
-                </div>
-              )}
+          <div ref={finder}>
+            <StockFinder
+              taken={watchlist}
+              onAdd={addStock}
+              onClose={() => setShowSearch(false)}
+              className="h-8 text-sm"
+            />
           </div>
         )}
       </div>
+
+      {isError && <TilePartFailed what="Some prices" onRetry={() => void refetchFailed()} />}
 
       {/* Stock List with Sparklines */}
       <ScrollArea className="flex-1">
@@ -519,7 +298,9 @@ export function MarketWatchlistWidget({
                           )}
                         </ParentSize>
                       ) : (
-                        <Skeleton className="h-[70px] w-full" />
+                        <p className="flex h-full items-center text-xs text-muted-foreground">
+                          {quote ? "No chart" : "No price"}
+                        </p>
                       )}
                     </div>
 

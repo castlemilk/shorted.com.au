@@ -1,3 +1,5 @@
+import { GROSS_SHORT_FEED_LIVE } from "@/lib/gross-short-feed";
+import { QUICK_ALERT_PRESETS, parseInitialCondition } from "~/app/alerts/alert-builder-model";
 import { conditionUsesThreshold, type AlertCondition } from "~/app/alerts/alert-model";
 import { CONDITION_OPTIONS, LEVELS, alertName, alertSentence } from "../alert-copy";
 
@@ -25,6 +27,13 @@ describe("what an alert says", () => {
     for (const { value } of CONDITION_OPTIONS) {
       expect(LEVELS[value as AlertCondition] !== undefined).toBe(conditionUsesThreshold(value));
     }
-    expect(CONDITION_OPTIONS).toHaveLength(8);
+    expect(CONDITION_OPTIONS).toHaveLength(7);
+  });
+
+  it("offers no alert on short sales that we do not receive", () => {
+    expect(GROSS_SHORT_FEED_LIVE).toBe(false);
+    expect(CONDITION_OPTIONS.map(({ value }) => value)).not.toContain("gross-short-spike");
+    expect(QUICK_ALERT_PRESETS.map(({ condition }) => condition)).not.toContain("gross-short-spike");
+    expect(parseInitialCondition("gross-short-spike", "stock")).toBe("short-interest-rises");
   });
 });

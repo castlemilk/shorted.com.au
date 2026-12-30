@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCopied } from "~/@/hooks/use-copied";
 import { Button } from "../primitives";
 
 /**
@@ -8,23 +8,14 @@ import { Button } from "../primitives";
  * the server and passes it in, so the builder is not sent to the browser.
  */
 export function DigestCopy({ markdown, embed }: { markdown: string; embed: string }) {
-  const [copied, setCopied] = useState<"digest" | "embed" | null>(null);
-  const copy = async (what: "digest" | "embed") => {
-    try {
-      await navigator.clipboard.writeText(what === "digest" ? markdown : embed);
-      setCopied(what);
-      window.setTimeout(() => setCopied(null), 2000);
-    } catch {
-      // A browser that refuses the clipboard leaves the button as it was.
-    }
-  };
+  const { copy, copied, failed } = useCopied<"digest" | "embed">();
   return (
     <>
-      <Button icon={copied === "digest" ? "check" : "copy"} onClick={() => void copy("digest")}>
-        {copied === "digest" ? "Copied" : "Copy as markdown"}
+      <Button icon={copied === "digest" ? "check" : "copy"} onClick={() => void copy(markdown, "digest")}>
+        {copied === "digest" ? "Copied" : failed === "digest" ? "Copy failed" : "Copy as markdown"}
       </Button>
-      <Button icon={copied === "embed" ? "check" : "code"} onClick={() => void copy("embed")}>
-        {copied === "embed" ? "Copied" : "Copy embed"}
+      <Button icon={copied === "embed" ? "check" : "code"} onClick={() => void copy(embed, "embed")}>
+        {copied === "embed" ? "Copied" : failed === "embed" ? "Copy failed" : "Copy embed"}
       </Button>
     </>
   );

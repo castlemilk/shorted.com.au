@@ -7,7 +7,7 @@ import { DashboardVariablesBar } from "~/@/components/dashboard/dashboard-variab
 import { SaveStatusIndicator } from "~/@/components/dashboard/save-status-indicator";
 import { useDashboards } from "~/app/dashboards/use-dashboards";
 import { PageHead } from "../page/page-head";
-import { DashboardEmpty, DashboardHead, DashboardWait } from "./dashboard-frame";
+import { DashboardEmpty, DashboardFailed, DashboardHead, DashboardWait } from "./dashboard-frame";
 
 // The grid and its libraries are of no use until the dashboards have loaded, and the two
 // panels until they are opened.
@@ -24,8 +24,6 @@ const WidgetPicker = dynamic(
   { ssr: false },
 );
 
-const ignoreLayout = () => undefined;
-
 /**
  * The signed-in visitor's dashboards: the uplift's frame around the current page's grid,
  * widgets, menus and rules, which are used as they are.
@@ -34,6 +32,7 @@ export function Dashboards() {
   const desk = useDashboards();
   const { currentDashboard: current, widgets, variables } = desk;
 
+  if (desk.loadFailed) return <DashboardFailed onRetry={desk.tryAgain} />;
   if (!desk.ready) {
     return (
       <>
@@ -110,9 +109,7 @@ export function Dashboards() {
             widgets={widgets}
             variables={variables}
             isEditMode={desk.isEditMode}
-            // The grid also reports its own settling: it closes gaps on load, and a phone's narrow
-            // columns set it off again. Only a layout being edited is a change to save.
-            onLayoutChange={desk.isEditMode ? desk.handleLayoutChange : ignoreLayout}
+            onLayoutChange={desk.handleLayoutChange}
             onRemoveWidget={desk.handleRemoveWidget}
             onEditWidget={desk.handleEditWidget}
             onUpdateWidgetSettings={desk.handleUpdateWidgetSettings}

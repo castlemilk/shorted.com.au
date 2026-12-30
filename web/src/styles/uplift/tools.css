@@ -152,10 +152,6 @@
   border-color: var(--ink);
   background: color-mix(in srgb, var(--ink) 8%, var(--surface-raised));
 }
-:is(.sh-tools-chip, .sh-tools-remove, .sh-tools-cell):focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
 .sh-tools-sectors {
   display: flex;
   flex-direction: column;
@@ -289,6 +285,9 @@
 }
 .sh-tools-wait {
   min-height: 236px;
+}
+.sh-tools-wait--rest {
+  min-height: 100vh;
 }
 .sh-tools-panel,
 .sh-tools-pane {

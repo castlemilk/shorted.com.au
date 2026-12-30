@@ -24,6 +24,7 @@ export function Templates({ templates }: { templates: readonly DashboardTemplate
     categoryFilter,
     setCategoryFilter,
     copiedShareLink,
+    shareLabel,
     communityDesks,
     upvotedIds,
     handleUpvoteCommunityDesk,
@@ -34,6 +35,7 @@ export function Templates({ templates }: { templates: readonly DashboardTemplate
     activeName,
     activeDescription,
     activeWidgets,
+    handleTryWidgetSettings,
     cloneHref,
     handleCopyDeskShareLink,
   } = useTemplates(templates);
@@ -95,7 +97,7 @@ export function Templates({ templates }: { templates: readonly DashboardTemplate
               icon={copiedShareLink ? "check" : "share"}
               onClick={() => void handleCopyDeskShareLink()}
             >
-              {copiedShareLink ? "Link copied" : "Share desk"}
+              {shareLabel}
             </Button>
             <ButtonLink href={cloneHref} variant="primary" icon="copy">
               Clone to my dashboard
@@ -121,7 +123,7 @@ export function Templates({ templates }: { templates: readonly DashboardTemplate
             isEditMode={false}
             onLayoutChange={() => undefined}
             onRemoveWidget={() => undefined}
-            onEditWidget={() => undefined}
+            onUpdateWidgetSettings={handleTryWidgetSettings}
           />
         </div>
       </section>

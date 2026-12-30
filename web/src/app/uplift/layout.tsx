@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { Inter, Space_Grotesk } from "next/font/google";
+import localFont from "next/font/local";
 import "~/styles/uplift/base.css";
+import "~/styles/uplift/motion.css";
 import { UpliftFooter } from "~/@/components/uplift/footer";
 import { UpliftHeader } from "~/@/components/uplift/header";
 import { UpliftLookProvider } from "~/@/components/uplift/look";
@@ -17,14 +18,15 @@ import { UPLIFT_FLAG_KEY } from "~/@/lib/uplift/keys";
  * The faces load from this layout, so a page that is not the uplift never fetches them.
  * IBM Plex Mono, for figures, is already on every page (app/layout.tsx).
  */
-const text = Inter({
-  subsets: ["latin"],
+const text = localFont({
+  src: "../../fonts/inter/Inter-Latin-Variable.woff2",
+  weight: "100 900",
   variable: "--font-uplift-text",
   display: "swap",
 });
-const display = Space_Grotesk({
-  subsets: ["latin"],
-  weight: ["500", "600"],
+const display = localFont({
+  src: "../../fonts/space-grotesk/SpaceGrotesk-Latin-Variable.woff2",
+  weight: "500 600",
   variable: "--font-uplift-display",
   display: "swap",
 });

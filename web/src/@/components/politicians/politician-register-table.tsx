@@ -47,7 +47,7 @@ import { PoliticsIcon } from "@/components/politicians/politics-icon";
 import type { PoliticsIconName } from "@/components/politicians/politics-icons.generated";
 import { PoliticianAvatar } from "@/components/politicians/politician-avatar";
 import { PartyMark } from "@/components/politicians/party-mark";
-import { partyLabel } from "@/lib/politics/party-palette";
+import { partyLabel, partyOptionLabel } from "@/lib/politics/party-palette";
 import { SENATE_REGISTER_GAP_CORPUS } from "@/lib/politics/register-coverage";
 import {
   POLITICS_FILTER_BUTTON_CLASS,
@@ -391,7 +391,7 @@ export function PoliticianRegisterTable({
               <option value="">All parties</option>
               {partyOptions.map((ab) => (
                 <option key={ab} value={ab}>
-                  {partyLabel(ab)}
+                  {partyOptionLabel(ab)}
                 </option>
               ))}
             </select>

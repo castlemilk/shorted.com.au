@@ -1,15 +1,33 @@
+/**
+ * The industry groups as the ASX writes them. The search compares them letter by
+ * letter: "Mining" or "Healthcare" is no group, and found nothing.
+ */
 export const INDUSTRIES = [
+  "Automobiles & Components",
   "Banks",
-  "Mining",
-  "Healthcare",
-  "Technology",
+  "Capital Goods",
+  "Commercial & Professional Services",
+  "Consumer Discretionary Distribution & Retail",
+  "Consumer Durables & Apparel",
+  "Consumer Services",
+  "Consumer Staples Distribution & Retail",
   "Energy",
-  "Real Estate",
-  "Consumer Discretionary",
-  "Consumer Staples",
-  "Industrials",
-  "Utilities",
+  "Equity Real Estate Investment Trusts (REITs)",
+  "Financial Services",
+  "Food, Beverage & Tobacco",
+  "Health Care Equipment & Services",
+  "Household & Personal Products",
+  "Insurance",
+  "Materials",
+  "Media & Entertainment",
+  "Pharmaceuticals, Biotechnology & Life Sciences",
+  "Real Estate Management & Development",
+  "Semiconductors & Semiconductor Equipment",
+  "Software & Services",
+  "Technology Hardware & Equipment",
   "Telecommunication Services",
+  "Transportation",
+  "Utilities",
 ];
 
 export const MARKET_CAP_RANGES = [

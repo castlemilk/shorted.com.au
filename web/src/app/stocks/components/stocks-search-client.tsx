@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Button } from "~/@/components/ui/button";
 import { Input } from "~/@/components/ui/input";
 import { Search, Sparkles, X, ArrowRight, TrendingUp, TrendingDown } from "lucide-react";
 import {
@@ -31,6 +32,8 @@ export function StocksSearchClient({ popularStocks }: StocksSearchClientProps) {
     searchQuery,
     searchResults,
     isSearching,
+    failed,
+    retry,
     handleSearchChange,
     handleClearSearch,
   } = useStockSearch();
@@ -163,7 +166,9 @@ export function StocksSearchClient({ popularStocks }: StocksSearchClientProps) {
                     </span>
                   </>
                 ) : (
-                  <span className="text-muted-foreground">No results found</span>
+                  <span className="text-muted-foreground">
+                    {failed ? "The search did not answer" : "No results found"}
+                  </span>
                 )}
               </h2>
               {searchResults.length > 0 && (
@@ -199,6 +204,13 @@ export function StocksSearchClient({ popularStocks }: StocksSearchClientProps) {
                   />
                 </div>
               ))
+            ) : failed ? (
+              <div className="px-6 py-16 text-center" role="alert">
+                <p className="mb-4 text-sm text-muted-foreground">Your search is still in the box.</p>
+                <Button variant="outline" size="sm" onClick={retry}>
+                  Try again
+                </Button>
+              </div>
             ) : searchQuery.trim().length >= 2 ? (
               <div className="px-6 py-16 text-center">
                 <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-muted/40">

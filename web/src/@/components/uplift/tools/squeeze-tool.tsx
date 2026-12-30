@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { useCopied } from "~/@/hooks/use-copied";
 import {
   buildSqueezeScenarioMatrix,
   simulateShortSqueeze,
@@ -10,6 +11,7 @@ import {
 import { money, price, priceRises } from "~/@/lib/uplift/calculators";
 import { readCalculatorParams } from "~/app/calculators/calculator-inputs";
 import { useCalculatorTicker } from "~/app/calculators/use-calculator-ticker";
+import { squeezeSourceText, useSqueezeFigures } from "~/app/calculators/use-squeeze-figures";
 import { fixed } from "../format";
 import { BarList } from "../page/bar-list";
 import { AnswerCard, Panel, RangeField, Tool } from "../page/tool";
@@ -45,7 +47,18 @@ export function SqueezeTool({ initialCode, ticker }: { initialCode: string; tick
   const [volume, setVolume] = useState(START.volume);
   const [covering, setCovering] = useState(START.covering);
   const [rise, setRise] = useState(START.rise);
-  const [copied, setCopied] = useState(false);
+  const { copy, copied, failed } = useCopied();
+  const { source, load } = useSqueezeFigures(initialCode, (figures) => {
+    setSharesM(figures.sharesM);
+    setVolumeM(figures.volumeM);
+    setSharePrice(figures.price);
+    setShortPct(figures.shortPct);
+  });
+  const choose = (next: string) => {
+    setCode(next);
+    // Leaving the field with the same code in it must not undo typed figures.
+    if (next !== code) void load(next);
+  };
 
   const position = {
     reportedShortPositions: sharesM * 1e6,
@@ -65,13 +78,7 @@ export function SqueezeTool({ initialCode, ticker }: { initialCode: string; tick
 
   const share = async () => {
     const url = `${window.location.origin}/calculators?tab=squeeze&code=${encodeURIComponent(code)}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // The clipboard can be closed to the page.
-    }
+    await copy(url);
   };
 
   const reset = () => {
@@ -88,13 +95,19 @@ export function SqueezeTool({ initialCode, ticker }: { initialCode: string; tick
           title="Inputs"
           hint={<Usage gate={ticker.gate} />}
           note={
-            <>
-              The figures here are an example to start from, not {code}&apos;s own. Its reported short
-              position is on <TextLink href={`/shorts/${code}`}>the {code} page</TextLink>.
-            </>
+            <span role="status">
+              {squeezeSourceText(source, code)}{" "}
+              {source.state === "example" || source.state === "failed" ? (
+                <Button size="sm" variant="ghost" onClick={() => void load(code)}>
+                  {source.state === "failed" ? "Try again" : `Use ${code}’s latest figures`}
+                </Button>
+              ) : (
+                <TextLink href={`/shorts/${code}`}>The {code} page</TextLink>
+              )}
+            </span>
           }
         >
-          <TickerField code={code} ticker={ticker} onCode={setCode} />
+          <TickerField code={code} ticker={ticker} onCode={choose} />
           <div className="sh-tools-nums">
             <NumberField label="Shares short" value={sharesM} min={0.1} unit="M" onChange={setSharesM} />
             <NumberField
@@ -154,7 +167,7 @@ export function SqueezeTool({ initialCode, ticker }: { initialCode: string; tick
           />
           <div className="sh-actions">
             <Button size="sm" icon={copied ? "check" : "share"} onClick={() => void share()}>
-              {copied ? "Link copied" : "Share"}
+              {copied ? "Link copied" : failed ? "Copy failed" : "Share"}
             </Button>
             <Button size="sm" variant="ghost" icon="refresh" onClick={reset}>
               Reset the sliders

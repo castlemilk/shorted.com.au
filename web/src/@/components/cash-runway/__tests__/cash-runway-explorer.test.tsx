@@ -185,6 +185,12 @@ describe("CashRunwayExplorer", () => {
     expect(csv).not.toContain("Class Pend");
   });
 
+  it("says that the reports did not load, not that none were read yet", () => {
+    render(<CashRunwayExplorer rows={[]} failed />);
+    expect(screen.getByRole("status")).toHaveTextContent("The cash flow reports did not load");
+    expect(screen.queryByText(/extraction is pending/i)).toBeNull();
+  });
+
   it("renders a clean empty state when no filings have been extracted yet", () => {
     render(<CashRunwayExplorer rows={[]} />);
     expect(

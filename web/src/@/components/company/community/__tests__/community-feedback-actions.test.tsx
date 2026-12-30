@@ -103,4 +103,16 @@ describe("CommunityFeedbackActions", () => {
       await screen.findByRole("button", { name: "Upvote 5" }),
     ).toBeEnabled();
   });
+
+  it.each(["Upvote 5", "Report"])("says that %s did not go through, until the next try", async (name) => {
+    const user = userEvent.setup();
+    global.fetch = jest.fn().mockResolvedValueOnce({ ok: false }).mockResolvedValue({ ok: true });
+    render(
+      <CommunityFeedbackActions stockCode="BHP" targetType="thread" targetId="thread-1" initialScore={5} />,
+    );
+    await user.click(screen.getByRole("button", { name }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("That did not go through.");
+    await user.click(screen.getByRole("button", { name }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
 });

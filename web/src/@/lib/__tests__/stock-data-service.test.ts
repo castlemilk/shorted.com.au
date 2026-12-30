@@ -134,29 +134,26 @@ describe("stock-data-service client routing", () => {
       "/api/market-data/multiple-quotes",
       expect.objectContaining({
         body: JSON.stringify({ stockCodes: [
-          "CBA", "WBC", "ANZ", "NAB", "BHP", "RIO", "FMG", "NCM",
+          "CBA", "WBC", "ANZ", "NAB", "BHP", "RIO", "FMG", "NST",
           "CSL", "COH", "SHL", "RMD", "WOW", "COL", "WES", "TWE",
-          "WDS", "STO", "ORG", "OSH", "XRO", "WTC", "CPU", "APT",
+          "WDS", "STO", "ORG", "BPT", "XRO", "WTC", "CPU", "TNE",
         ] }),
       }),
     );
-    expect(result).toHaveLength(6);
+    // The sectors with no quote at all are left out: 0.00% would say that they stood still.
+    expect(result).toHaveLength(2);
     expect(result[0]).toEqual({
       sector: "Financials", performance: 0, volume: 1000,
       topGainers: ["CBA", "ANZ"], topLosers: ["WBC", "NAB"],
     });
-    // Keep the existing four-stock denominator when quotes are missing.
+    // One quote of four: the sector moved as that stock did, not a quarter as much.
     expect(result[1]).toEqual({
-      sector: "Materials", performance: 2, volume: 500,
+      sector: "Materials", performance: 8, volume: 500,
       topGainers: ["BHP"], topLosers: ["BHP"],
-    });
-    expect(result[2]).toEqual({
-      sector: "Healthcare", performance: 0, volume: 0,
-      topGainers: [], topLosers: [],
     });
   });
 
-  it("retains all six zero-valued sectors when the batch has no quotes", async () => {
+  it("reports no sector when the batch has no quotes", async () => {
     (global.fetch as jest.Mock).mockResolvedValueOnce({
       ok: true,
       json: async () => ({ prices: {} }),
@@ -165,12 +162,7 @@ describe("stock-data-service client routing", () => {
     const result = await getSectorPerformance();
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(result).toHaveLength(6);
-    for (const sector of result) {
-      expect(sector).toMatchObject({
-        performance: 0, volume: 0, topGainers: [], topLosers: [],
-      });
-    }
+    expect(result).toEqual([]);
   });
 });
 
@@ -207,7 +199,7 @@ describe("quote cancellation and retry policy", () => {
 
   it.each([400, 401, 403, 404, 422])("does not retry permanent HTTP %s", async (status) => {
     (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status, headers: new Headers() });
-    expect(await getMultipleStockQuotes(["CBA"])).toEqual(new Map());
+    await expect(getMultipleStockQuotes(["CBA"])).rejects.toThrow(String(status));
     await jest.advanceTimersByTimeAsync(10_000);
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
@@ -230,8 +222,18 @@ describe("quote cancellation and retry policy", () => {
     (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 429, headers: new Headers({
       "Retry-After": "3600", "X-RateLimit-Monthly-Limit": "100", "X-RateLimit-Monthly-Used": "100",
     }) });
-    expect(await getMultipleStockQuotes(["CBA"])).toEqual(new Map());
+    await expect(getMultipleStockQuotes(["CBA"])).rejects.toThrow("429");
     expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not pass a failed price read off as a stock without prices", async () => {
+    clearStockDataCache();
+    (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 503 });
+    const failed = expect(getHistoricalData("CBA", "1m")).rejects.toThrow("503");
+    await jest.advanceTimersByTimeAsync(30_000);
+    await failed;
+    (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ prices: [] }) });
+    expect(await getHistoricalData("CBA", "1m")).toEqual([]);
   });
 
   it("passes abort to fetch and never retries the canceled request", async () => {

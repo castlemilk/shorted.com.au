@@ -62,7 +62,11 @@ export default async function IndustryPage({ params }: { params: Promise<{ slug:
           crumbs={[{ label: "Industries", href: "/industry" }, { label: "Industry" }]}
           title="Industry short positions"
           mark={<SectorIcon industry="other" size={48} />}
-          lead="There are no figures to show for this industry right now."
+          lead={
+            reason === "unavailable"
+              ? "This industry’s figures did not load. Reload the page in a minute."
+              : "There are no figures to show for this industry right now."
+          }
           actions={
             <ButtonLink href="/industry" iconRight="arrow-right">
               All industries

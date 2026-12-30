@@ -19,13 +19,6 @@
  * Default play therefore hovers a cell and asserts the <title> payload that
  * the browser would display. If real controls are added later, replace the
  * hover with a stronger interaction.
- *
- * KNOWN GAP (widget bug, observed in Storybook): on first render ParentSize
- * reports 0×0, so `size = min(0-60, 0-60)` goes negative and the widget
- * briefly renders rects with width/height -15, logging
- * '<rect> attribute width: A negative value is not valid' to the console
- * before the real measurement lands. Harmless (no pageerror) but the widget
- * should clamp `size` to >= 0.
  */
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect, mocked, userEvent, waitFor, within } from "storybook/test";
@@ -137,14 +130,7 @@ export const Loading: Story = {
   },
 };
 
-/**
- * KNOWN GAP: the widget has no dedicated error UI. A rejected
- * getCorrelationMatrix is caught (console.error) and correlationData stays
- * {}, so every cell falls back to `?? 0` and the widget renders a fully
- * populated all-zero matrix ("0.00" × 16) — indistinguishable from
- * genuinely uncorrelated stocks. This story pins that current behavior; if
- * an error state is added later, update these assertions to match it.
- */
+/** A failed read says so. A matrix of zeros would read as stocks that have nothing in common. */
 export const Error: Story = {
   beforeEach: () => {
     // globalThis.Error: the exported story const shadows the Error
@@ -156,12 +142,10 @@ export const Error: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => {
-      expect(canvas.getByText("Correlation Matrix")).toBeInTheDocument();
+      expect(canvas.getByRole("alert")).toHaveTextContent("The correlations did not load.");
     });
-    await waitFor(() => {
-      expect(canvas.getAllByText("0.00")).toHaveLength(16);
-    });
-    expect(canvas.queryByText("1.00")).not.toBeInTheDocument();
+    expect(canvas.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(canvas.queryByText("0.00")).not.toBeInTheDocument();
   },
 };
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -84,6 +84,20 @@ export function DashboardSwitcher({
 
   const currentDashboard = dashboards.find((d) => d.id === currentDashboardId);
 
+  // The menu item that opened a dialog is gone when the dialog closes, so the keyboard goes
+  // back to the button of the menu.
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const backToMenuButton = (event: Event) => {
+    event.preventDefault();
+    menuButton.current?.focus();
+  };
+
+  const openCreate = () => {
+    // A name left from a rename that was cancelled is not the new one's.
+    setInputValue("");
+    setIsCreateOpen(true);
+  };
+
   const handleCreate = () => {
     if (inputValue.trim()) {
       onCreate(inputValue.trim());
@@ -145,9 +159,11 @@ export function DashboardSwitcher({
 
   return (
     <>
-      <DropdownMenu>
+      {/* Not modal: its dialogs come from a newer Radix, and the two together left the page unable to
+          be pressed once a dialog had closed. */}
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" className={cn("gap-2", className)}>
+          <Button ref={menuButton} variant="outline" className={cn("gap-2", className)}>
             <span className="truncate max-w-[150px]">
               {currentDashboard?.name ?? "My Dashboard"}
             </span>
@@ -170,10 +186,7 @@ export function DashboardSwitcher({
               <DropdownMenuItem
                 key={dashboard.id}
                 className="flex items-center justify-between p-2 cursor-pointer"
-                onSelect={(e) => {
-                  e.preventDefault();
-                  onSelect(dashboard.id);
-                }}
+                onSelect={() => onSelect(dashboard.id)}
               >
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   {dashboard.id === currentDashboardId && (
@@ -196,6 +209,7 @@ export function DashboardSwitcher({
                     variant="ghost"
                     size="icon"
                     className="h-6 w-6"
+                    aria-label={`Rename ${dashboard.name}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       openRename(dashboard);
@@ -207,6 +221,7 @@ export function DashboardSwitcher({
                     variant="ghost"
                     size="icon"
                     className="h-6 w-6"
+                    aria-label={`Duplicate ${dashboard.name}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       openDuplicate(dashboard);
@@ -219,6 +234,7 @@ export function DashboardSwitcher({
                       variant="ghost"
                       size="icon"
                       className="h-6 w-6"
+                      aria-label={`Make default: ${dashboard.name}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         onSetDefault(dashboard.id);
@@ -232,6 +248,7 @@ export function DashboardSwitcher({
                       variant="ghost"
                       size="icon"
                       className="h-6 w-6 text-destructive hover:text-destructive"
+                      aria-label={`Delete ${dashboard.name}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         openDelete(dashboard);
@@ -248,12 +265,45 @@ export function DashboardSwitcher({
           <DropdownMenuSeparator />
 
           <DropdownMenuItem
-            onSelect={() => setIsCreateOpen(true)}
+            onSelect={openCreate}
             className="cursor-pointer"
           >
             <Plus className="h-4 w-4 mr-2" />
             New Dashboard
           </DropdownMenuItem>
+
+          <DropdownMenuSeparator />
+
+          {/* The small buttons on each row are out of the keyboard's reach: in a menu it goes from item
+              to item. */}
+          <DropdownMenuItem
+            onSelect={() => currentDashboard && openRename(currentDashboard)}
+            className="cursor-pointer"
+            disabled={!currentDashboard}
+          >
+            <Pencil className="h-4 w-4 mr-2" />
+            Rename Current
+          </DropdownMenuItem>
+
+          <DropdownMenuItem
+            onSelect={() => currentDashboard && openDuplicate(currentDashboard)}
+            className="cursor-pointer"
+            disabled={!currentDashboard}
+          >
+            <Copy className="h-4 w-4 mr-2" />
+            Duplicate Current
+          </DropdownMenuItem>
+
+          {dashboards.length > 1 && (
+            <DropdownMenuItem
+              onSelect={() => currentDashboard && openDelete(currentDashboard)}
+              className="cursor-pointer"
+              disabled={!currentDashboard}
+            >
+              <Trash2 className="h-4 w-4 mr-2" />
+              Delete Current
+            </DropdownMenuItem>
+          )}
 
           <DropdownMenuSeparator />
 
@@ -278,7 +328,7 @@ export function DashboardSwitcher({
 
       {/* Create Dialog */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent>
+        <DialogContent onCloseAutoFocus={backToMenuButton}>
           <DialogHeader>
             <DialogTitle>Create New Dashboard</DialogTitle>
             <DialogDescription>
@@ -310,7 +360,7 @@ export function DashboardSwitcher({
 
       {/* Rename Dialog */}
       <Dialog open={isRenameOpen} onOpenChange={setIsRenameOpen}>
-        <DialogContent>
+        <DialogContent onCloseAutoFocus={backToMenuButton}>
           <DialogHeader>
             <DialogTitle>Rename Dashboard</DialogTitle>
             <DialogDescription>Enter a new name for the dashboard.</DialogDescription>
@@ -339,7 +389,7 @@ export function DashboardSwitcher({
 
       {/* Duplicate Dialog */}
       <Dialog open={isDuplicateOpen} onOpenChange={setIsDuplicateOpen}>
-        <DialogContent>
+        <DialogContent onCloseAutoFocus={backToMenuButton}>
           <DialogHeader>
             <DialogTitle>Duplicate Dashboard</DialogTitle>
             <DialogDescription>
@@ -370,7 +420,7 @@ export function DashboardSwitcher({
 
       {/* Delete Alert Dialog */}
       <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <AlertDialogContent>
+        <AlertDialogContent onCloseAutoFocus={backToMenuButton}>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Dashboard</AlertDialogTitle>
             <AlertDialogDescription>
@@ -392,7 +442,7 @@ export function DashboardSwitcher({
 
       {/* Import Dialog */}
       <Dialog open={isImportOpen} onOpenChange={setIsImportOpen}>
-        <DialogContent>
+        <DialogContent onCloseAutoFocus={backToMenuButton}>
           <DialogHeader>
             <DialogTitle>Import Dashboard</DialogTitle>
             <DialogDescription>

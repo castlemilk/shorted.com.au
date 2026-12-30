@@ -5,7 +5,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { signIn, getSession } from "next-auth/react";
+import { getProviders, signIn, getSession } from "next-auth/react";
 import { signInWithEmailAndPassword, type User } from "firebase/auth";
 import { restoreFirebaseUser, signInWithGoogle } from "@/lib/firebase-sign-in";
 import { clearFirebaseSession } from "@/lib/auth-session";
@@ -30,6 +30,7 @@ jest.mock("next/image", () => ({
   ),
 }));
 jest.mock("next-auth/react", () => ({
+  getProviders: jest.fn(async () => ({ credentials: {} })),
   signIn: jest.fn(),
   getSession: jest.fn(),
   useSession: () => ({ data: null, status: mockStatus }),
@@ -78,6 +79,39 @@ describe("returning login", () => {
       status: 200,
       url: "/portfolio",
     });
+  });
+
+  // next-auth's own signIn leaves for an error page when the site does not answer.
+  it("stays on the page, with what was typed, when the site does not answer", async () => {
+    await renderAfterIdleRestore();
+    jest.mocked(getProviders).mockResolvedValueOnce(null);
+    jest
+      .mocked(signInWithEmailAndPassword)
+      .mockRejectedValueOnce({ code: "auth/network-request-failed" });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "trader@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "secret123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await screen.findByText(/could not reach Shorted/);
+    expect(signIn).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Email")).toHaveValue("trader@example.com");
+    expect(screen.getByLabelText("Password")).toHaveValue("secret123");
+  });
+
+  it("keeps the saved account when the site does not answer", async () => {
+    rememberLogin({ email: "trader@example.com", name: "Trader", method: "google" });
+    const restored = user();
+    Object.assign(firebaseAuth!, { currentUser: restored });
+    jest.mocked(restoreFirebaseUser).mockResolvedValue(restored);
+    jest.mocked(getProviders).mockResolvedValueOnce(null);
+    await renderAfterIdleRestore();
+    fireEvent.click(screen.getByRole("button", { name: "Continue as Trader" }));
+    await screen.findByText(/could not reach Shorted/);
+    expect(screen.queryByText(/session has expired/)).toBeNull();
+    expect(signIn).not.toHaveBeenCalled();
   });
 
   it("restores the last account hint and supports forgetting it", async () => {

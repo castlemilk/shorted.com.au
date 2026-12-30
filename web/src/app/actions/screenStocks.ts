@@ -11,6 +11,8 @@ import { shortsLatestCacheTags } from "./stockPageCache";
 // route that renders this action from a SERVER component (CompanyDirectory).
 const SCREENER_ISR_REVALIDATE_SECONDS = 3600;
 
+const inBrowser = typeof window !== "undefined";
+
 // ISR-safe fetch. Without an explicit `next` (or `cache`) option,
 // serverFetchWithUserAgent forces `cache: "no-store"` on POSTs at Vercel
 // runtime, and a no-store fetch inside an ISR render THROWS
@@ -22,17 +24,18 @@ const SCREENER_ISR_REVALIDATE_SECONDS = 3600;
 // getEconomy.ts). The POST body is a byte array, so serverFetchWithUserAgent
 // keeps the response out of Next's data cache and applies the `next` policy to
 // the route instead (applyRoutePolicy, config.ts). The regeneration
-// COMPLETES instead of throwing. The `next` option is inert in the browser, so
-// the client callers (screener page, screener widget, /embed/top-shorts) are
-// unaffected.
+// COMPLETES instead of throwing. In a browser (screener page, screener widget,
+// /embed/top-shorts) the call is the page's own: see searchStocks.ts.
 const isrScreenerFetch: typeof fetch = (input, init) =>
-  serverFetchWithUserAgent(input, {
-    ...init,
-    next: {
-      revalidate: SCREENER_ISR_REVALIDATE_SECONDS,
-      tags: shortsLatestCacheTags(),
-    },
-  } as RequestInit);
+  inBrowser
+    ? fetch(input, init)
+    : serverFetchWithUserAgent(input, {
+        ...init,
+        next: {
+          revalidate: SCREENER_ISR_REVALIDATE_SECONDS,
+          tags: shortsLatestCacheTags(),
+        },
+      } as RequestInit);
 
 export const screenStocks = cache(
   withRetryAndNotFound(
@@ -45,7 +48,8 @@ export const screenStocks = cache(
     ): Promise<ScreenStocksResponse> => {
       const transport = createConnectTransport({
         fetch: isrScreenerFetch,
-        baseUrl: SHORTS_API_URL,
+        // From a page, ask our own address, as searchStocks.ts does and says why.
+        baseUrl: inBrowser ? "" : SHORTS_API_URL,
       });
       const client = createClient(ScreenerService, transport);
       return await client.screenStocks({

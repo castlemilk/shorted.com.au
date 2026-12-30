@@ -6,7 +6,7 @@ import { v4 as uuidv4 } from "uuid";
 import { useAutoSave } from "~/@/hooks/use-auto-save";
 import { useBreakpoint } from "~/@/hooks/use-breakpoint";
 import { useToast } from "~/@/hooks/use-toast";
-import { useUndoRedo } from "~/@/hooks/use-undo-redo";
+import { isTyping, useUndoRedo } from "~/@/hooks/use-undo-redo";
 import { dashboardService } from "~/@/lib/dashboard-service";
 import { freePlace } from "~/@/lib/dashboard-placement";
 import { getDashboardTemplate } from "~/@/lib/dashboard-templates";
@@ -73,6 +73,8 @@ export function useDashboards() {
   const [dashboards, setDashboards] = useState<DashboardConfig[]>([]);
   const [currentDashboardId, setCurrentDashboardId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   // Track if initial load is complete (prevents flash of default content)
   const [isInitialized, setIsInitialized] = useState(false);
 
@@ -89,8 +91,9 @@ export function useDashboards() {
 
   // Track last saved state to prevent save loops
   const lastSavedWidgetsRef = useRef<string>("");
-  // Track which dashboard we've synced to prevent re-syncing on save
-  const lastSyncedDashboardIdRef = useRef<string | null>(null);
+  // The dashboard that the page starts for someone who has none, until it is first saved
+  const starterIdRef = useRef<string | null>(null);
+  const beforeEditRef = useRef<WidgetConfig[]>([]);
   // Ref to access dashboards without adding to effect dependencies
   const dashboardsRef = useRef<DashboardConfig[]>([]);
 
@@ -116,14 +119,13 @@ export function useDashboards() {
     debounceMs: 500,
   });
 
-  // Memoized save callbacks to prevent useAutoSave from recreating markPending
+  // A save can wait behind a rename, a change of default or a delete: it takes the name and the
+  // default as they are now, and does not bring back a dashboard that is gone.
   const handleSave = useCallback(async (dashboard: DashboardConfig) => {
-    await dashboardService.saveDashboard(dashboard);
-  }, []);
-
-  const handleSaveSuccess = useCallback(() => {
-    // Note: We intentionally don't update dashboards state here to avoid
-    // triggering re-renders that could cause save loops
+    const now = dashboardsRef.current.find(({ id }) => id === dashboard.id);
+    if (!now) return;
+    await dashboardService.saveDashboard({ ...dashboard, name: now.name, isDefault: now.isDefault });
+    if (starterIdRef.current === dashboard.id) starterIdRef.current = null;
   }, []);
 
   const handleSaveError = useCallback((error: Error) => {
@@ -141,27 +143,56 @@ export function useDashboards() {
     error: saveError,
     markPending,
     saveNow,
+    flush,
     isOnline,
   } = useAutoSave({
     debounceMs: 5000,
     onSave: handleSave,
-    onSaveSuccess: handleSaveSuccess,
     onSaveError: handleSaveError,
   });
 
-  // Sync widgets with current dashboard when dashboard ID changes
-  useEffect(() => {
-    // Only sync when switching to a different dashboard
-    if (currentDashboardId && currentDashboardId !== lastSyncedDashboardIdRef.current) {
-      const dashboard = dashboards.find((d) => d.id === currentDashboardId);
-      if (dashboard) {
-        lastSyncedDashboardIdRef.current = currentDashboardId;
-        resetWidgets(dashboard.widgets);
-        setVariables(normalizeDashboardVariables(dashboard.variables));
-        lastSavedWidgetsRef.current = JSON.stringify(dashboard.widgets);
-      }
-    }
-  }, [currentDashboardId, dashboards, resetWidgets]);
+  /** The change goes into the list as well as to the server: a switch away and back reads the list. */
+  const change = useCallback(
+    (updated: DashboardConfig) => {
+      setDashboards((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      markPending(updated);
+    },
+    [markPending],
+  );
+
+  /** Puts a dashboard on the page, with its own widgets and no history. */
+  const open = useCallback(
+    (dashboard: DashboardConfig) => {
+      setCurrentDashboardId(dashboard.id);
+      beforeEditRef.current = dashboard.widgets;
+      resetWidgets(dashboard.widgets);
+      setVariables(normalizeDashboardVariables(dashboard.variables));
+      lastSavedWidgetsRef.current = JSON.stringify(dashboard.widgets);
+    },
+    [resetWidgets],
+  );
+
+  /** A dashboard of the page's own making, for someone who has none. */
+  const startOne = useCallback(() => {
+    const starter = createDefaultDashboard();
+    starterIdRef.current = starter.id;
+    setDashboards([starter]);
+    open(starter);
+  }, [open]);
+
+  /** Brings the server's copy up to date, before it is renamed, copied or exported. */
+  const settle = useCallback(
+    async (dashboardId: string) => {
+      const starter = dashboardsRef.current.find(({ id }) => id === starterIdRef.current);
+      await (starter?.id === dashboardId ? saveNow(starter) : flush());
+    },
+    [saveNow, flush],
+  );
+
+  /** The page's own dashboard is on the server only once it is saved: beside a second one it has to be. */
+  const keepStarter = useCallback(async () => {
+    if (starterIdRef.current) await settle(starterIdRef.current);
+  }, [settle]);
 
   // Auto-save when widgets change (with deduplication to prevent loops)
   useEffect(() => {
@@ -181,114 +212,80 @@ export function useDashboards() {
 
     // Update the ref and trigger save
     lastSavedWidgetsRef.current = currentWidgetsJson;
-    markPending({
-      ...dashboard,
-      widgets,
+    change({ ...dashboard, widgets, updatedAt: new Date() });
+  }, [widgets, currentDashboardId, session?.user?.id, change]);
+
+  // Load dashboards on mount, and again when a read that failed is tried again
+  useEffect(() => {
+    const copyOf = (
+      source: Pick<DashboardConfig, "name" | "description" | "widgets" | "variables">,
+      isDefault: boolean,
+    ): DashboardConfig => ({
+      id: `dashboard-${uuidv4()}`,
+      name: source.name,
+      description: source.description,
+      widgets: source.widgets.map((w, idx) => ({
+        ...w,
+        id: `widget-${uuidv4().slice(0, 8)}-${idx}`,
+      })),
+      variables: source.variables,
+      isDefault,
+      createdAt: new Date(),
       updatedAt: new Date(),
     });
-  }, [widgets, currentDashboardId, session?.user?.id, markPending]);
 
-  // Load dashboards on mount
-  useEffect(() => {
+    /** The dashboard that the address asks to copy: a shared one, or a template. */
+    const asked = async () => {
+      const params = new URLSearchParams(window.location.search);
+      const share = params.get("share");
+      if (share) {
+        const { decodeShareableDashboard } = await import("~/@/lib/dashboard-portability");
+        const shared = await decodeShareableDashboard(share);
+        if (!shared) throw new Error("This link does not hold a dashboard");
+        return { source: shared, said: `Cloned shared dashboard "${shared.name}"` };
+      }
+      const template = getDashboardTemplate(params.get("template"));
+      return template
+        ? {
+            source: { ...template, variables: template.defaultVariables },
+            said: `Cloned "${template.name}" template`,
+          }
+        : null;
+    };
+
     const loadDashboards = async () => {
       if (!session?.user?.id) return;
 
       setLoading(true);
+      setLoadFailed(false);
+      let found: DashboardConfig[];
       try {
-        const userDashboards = await dashboardService.getUserDashboards();
-        const urlParams =
-          typeof window !== "undefined"
-            ? new URLSearchParams(window.location.search)
-            : null;
-        const templateParam = urlParams?.get("template") ?? null;
-        const shareParam = urlParams?.get("share") ?? null;
-        const requestedTemplate = getDashboardTemplate(templateParam);
+        found = await dashboardService.getUserDashboards();
+      } catch (error) {
+        // Not a new dashboard in place of theirs: the first change would save it beside them.
+        console.error("Error loading dashboards:", error);
+        setLoadFailed(true);
+        setLoading(false);
+        return;
+      }
 
-        if (shareParam) {
-          const { decodeShareableDashboard } = await import(
-            "~/@/lib/dashboard-portability"
-          );
-          const shared = await decodeShareableDashboard(shareParam);
-          if (shared) {
-            const cloned: DashboardConfig = {
-              id: `dashboard-${uuidv4()}`,
-              name: shared.name,
-              description: shared.description,
-              widgets: shared.widgets.map((w, idx) => ({
-                ...w,
-                id: `widget-${uuidv4().slice(0, 8)}-${idx}`,
-              })),
-              variables: shared.variables,
-              isDefault: userDashboards.length === 0,
-              createdAt: new Date(),
-              updatedAt: new Date(),
-            };
-            await dashboardService.saveDashboard(cloned);
-            setDashboards([...userDashboards, cloned]);
-            setCurrentDashboardId(cloned.id);
-            lastSyncedDashboardIdRef.current = cloned.id;
-            resetWidgets(cloned.widgets);
-            setVariables(normalizeDashboardVariables(cloned.variables));
-            lastSavedWidgetsRef.current = JSON.stringify(cloned.widgets);
-            if (typeof window !== "undefined") {
-              window.history.replaceState({}, "", "/dashboards");
-            }
-            toast({ title: `Cloned shared dashboard "${shared.name}"` });
-          }
-        } else if (requestedTemplate) {
-          const cloned: DashboardConfig = {
-            id: `dashboard-${uuidv4()}`,
-            name: requestedTemplate.name,
-            description: requestedTemplate.description,
-            widgets: requestedTemplate.widgets.map((w, idx) => ({
-              ...w,
-              id: `widget-${uuidv4().slice(0, 8)}-${idx}`,
-            })),
-            variables: requestedTemplate.defaultVariables,
-            isDefault: userDashboards.length === 0,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          };
+      try {
+        const copy = await asked();
+        if (copy) {
+          const cloned = copyOf(copy.source, found.length === 0);
           await dashboardService.saveDashboard(cloned);
-          setDashboards([...userDashboards, cloned]);
-          setCurrentDashboardId(cloned.id);
-          lastSyncedDashboardIdRef.current = cloned.id;
-          resetWidgets(cloned.widgets);
-          setVariables(normalizeDashboardVariables(cloned.variables));
-          lastSavedWidgetsRef.current = JSON.stringify(cloned.widgets);
-          if (typeof window !== "undefined") {
-            window.history.replaceState({}, "", "/dashboards");
-          }
-          toast({ title: `Cloned "${requestedTemplate.name}" template` });
-        } else if (userDashboards.length > 0) {
-          setDashboards(userDashboards);
-          const defaultDashboard =
-            userDashboards.find((d) => d.isDefault) ?? userDashboards[0];
-          if (defaultDashboard) {
-            setCurrentDashboardId(defaultDashboard.id);
-            lastSyncedDashboardIdRef.current = defaultDashboard.id;
-            resetWidgets(defaultDashboard.widgets);
-            setVariables(normalizeDashboardVariables(defaultDashboard.variables));
-            lastSavedWidgetsRef.current = JSON.stringify(defaultDashboard.widgets);
-          }
-        } else {
-          // Create a new default dashboard
-          const newDashboard = createDefaultDashboard();
-          setDashboards([newDashboard]);
-          setCurrentDashboardId(newDashboard.id);
-          lastSyncedDashboardIdRef.current = newDashboard.id;
-          resetWidgets(newDashboard.widgets);
-          lastSavedWidgetsRef.current = JSON.stringify(newDashboard.widgets);
+          setDashboards([...found, cloned]);
+          open(cloned);
+          window.history.replaceState({}, "", "/dashboards");
+          toast({ title: copy.said });
+          return;
         }
       } catch (error) {
-        console.error("Error loading dashboards:", error);
-        // Use default widgets if loading fails
-        const newDashboard = createDefaultDashboard();
-        setDashboards([newDashboard]);
-        setCurrentDashboardId(newDashboard.id);
-        lastSyncedDashboardIdRef.current = newDashboard.id;
-        resetWidgets(newDashboard.widgets);
-        lastSavedWidgetsRef.current = JSON.stringify(newDashboard.widgets);
+        toast({
+          title: "The dashboard was not copied",
+          description: error instanceof Error ? error.message : "Unknown error",
+          variant: "destructive",
+        });
       } finally {
         setLoading(false);
         // Use requestAnimationFrame to ensure state updates are flushed before showing content
@@ -296,10 +293,15 @@ export function useDashboards() {
           setIsInitialized(true);
         });
       }
+
+      const first = found.find((d) => d.isDefault) ?? found[0];
+      if (!first) return startOne();
+      setDashboards(found);
+      open(first);
     };
 
     void loadDashboards();
-  }, [session?.user?.id]);
+  }, [session?.user?.id, attempt, open, startOne, toast]);
 
   // The place for a new widget may be below the window: bring it into view once it is drawn.
   const addedWidgetIdRef = useRef<string | null>(null);
@@ -310,6 +312,14 @@ export function useDashboards() {
     addedWidgetIdRef.current = null;
     drawn.scrollIntoView({ block: "nearest" });
   }, [widgets]);
+
+  // The widgets as they were when editing began, for a Cancel to go back to. Adding a widget
+  // starts editing by itself, in the same pass as the widget comes in.
+  if (!isEditMode) beforeEditRef.current = widgets;
+  const cancelEdit = useCallback(() => {
+    setWidgets(beforeEditRef.current);
+    setIsEditMode(false);
+  }, [setWidgets]);
 
   // Widget handlers
   const handleAddWidget = useCallback((type: WidgetType) => {
@@ -389,8 +399,9 @@ export function useDashboards() {
 
   // Dashboard management handlers
   const handleSelectDashboard = useCallback((dashboardId: string) => {
-    setCurrentDashboardId(dashboardId);
-  }, []);
+    const dashboard = dashboardsRef.current.find((d) => d.id === dashboardId);
+    if (dashboard) open(dashboard);
+  }, [open]);
 
   const handleCreateDashboard = useCallback(async (name: string) => {
     const newDashboard: DashboardConfig = {
@@ -404,10 +415,10 @@ export function useDashboards() {
     };
 
     try {
+      await keepStarter();
       await dashboardService.saveDashboard(newDashboard);
       setDashboards((prev) => [...prev, newDashboard]);
-      setCurrentDashboardId(newDashboard.id);
-      resetWidgets([]);
+      open(newDashboard);
       toast({ title: "Dashboard created" });
     } catch (error) {
       toast({
@@ -416,10 +427,11 @@ export function useDashboards() {
         variant: "destructive",
       });
     }
-  }, [toast, resetWidgets]);
+  }, [keepStarter, toast, open]);
 
   const handleRenameDashboard = useCallback(async (dashboardId: string, newName: string) => {
     try {
+      await settle(dashboardId);
       await dashboardService.renameDashboard(dashboardId, newName);
       setDashboards((prev) =>
         prev.map((d) => (d.id === dashboardId ? { ...d, name: newName } : d))
@@ -432,12 +444,13 @@ export function useDashboards() {
         variant: "destructive",
       });
     }
-  }, [toast]);
+  }, [settle, toast]);
 
   const handleDuplicateDashboard = useCallback(async (dashboardId: string, newName: string) => {
     try {
+      await settle(dashboardId);
       const newId = await dashboardService.duplicateDashboard(dashboardId, newName);
-      const sourceDashboard = dashboards.find((d) => d.id === dashboardId);
+      const sourceDashboard = dashboardsRef.current.find((d) => d.id === dashboardId);
       if (sourceDashboard) {
         const newDashboard: DashboardConfig = {
           ...sourceDashboard,
@@ -448,7 +461,7 @@ export function useDashboards() {
           updatedAt: new Date(),
         };
         setDashboards((prev) => [...prev, newDashboard]);
-        setCurrentDashboardId(newId);
+        open(newDashboard);
         toast({ title: "Dashboard duplicated" });
       }
     } catch (error) {
@@ -458,23 +471,21 @@ export function useDashboards() {
         variant: "destructive",
       });
     }
-  }, [dashboards, toast]);
+  }, [settle, open, toast]);
 
   const handleDeleteDashboard = useCallback(async (dashboardId: string) => {
     try {
-      await dashboardService.deleteDashboard(dashboardId);
+      // A save on its way would bring it back.
+      await flush();
+      if (starterIdRef.current !== dashboardId) await dashboardService.deleteDashboard(dashboardId);
       setDashboards((prev) => prev.filter((d) => d.id !== dashboardId));
 
       // Switch to another dashboard if we deleted the current one
       if (currentDashboardId === dashboardId) {
-        const remaining = dashboards.filter((d) => d.id !== dashboardId);
-        if (remaining.length > 0) {
-          const nextDashboard = remaining.find((d) => d.isDefault) ?? remaining[0];
-          if (nextDashboard) {
-            setCurrentDashboardId(nextDashboard.id);
-            resetWidgets(nextDashboard.widgets);
-          }
-        }
+        const remaining = dashboardsRef.current.filter((d) => d.id !== dashboardId);
+        const next = remaining.find((d) => d.isDefault) ?? remaining[0];
+        if (next) open(next);
+        else startOne();
       }
       toast({ title: "Dashboard deleted" });
     } catch (error) {
@@ -484,10 +495,11 @@ export function useDashboards() {
         variant: "destructive",
       });
     }
-  }, [currentDashboardId, dashboards, toast, resetWidgets]);
+  }, [currentDashboardId, flush, toast, open, startOne]);
 
   const handleSetDefaultDashboard = useCallback(async (dashboardId: string) => {
     try {
+      await settle(dashboardId);
       await dashboardService.setDefaultDashboard(dashboardId);
       setDashboards((prev) =>
         prev.map((d) => ({
@@ -503,10 +515,11 @@ export function useDashboards() {
         variant: "destructive",
       });
     }
-  }, [toast]);
+  }, [settle, toast]);
 
   const handleExportDashboard = useCallback(async (dashboardId: string) => {
     try {
+      await settle(dashboardId);
       const json = await dashboardService.exportDashboard(dashboardId);
       const blob = new Blob([json], { type: "application/json" });
       const url = URL.createObjectURL(blob);
@@ -525,7 +538,7 @@ export function useDashboards() {
         variant: "destructive",
       });
     }
-  }, [toast]);
+  }, [settle, toast]);
 
   const handleImportDashboard = useCallback(async (raw: string) => {
     try {
@@ -534,6 +547,7 @@ export function useDashboards() {
       );
       const parsed = await parsePortableDashboard(raw);
       const normalizedJson = serializeDashboardJson(parsed);
+      await keepStarter();
       const newId = await dashboardService.importDashboard(normalizedJson);
       const newDashboard: DashboardConfig = {
         id: newId,
@@ -549,9 +563,7 @@ export function useDashboards() {
         await dashboardService.saveDashboard(newDashboard);
       }
       setDashboards((prev) => [...prev, newDashboard]);
-      setCurrentDashboardId(newId);
-      resetWidgets(newDashboard.widgets);
-      setVariables(normalizeDashboardVariables(parsed.variables));
+      open(newDashboard);
       toast({ title: "Dashboard imported" });
     } catch (error) {
       toast({
@@ -560,7 +572,7 @@ export function useDashboards() {
         variant: "destructive",
       });
     }
-  }, [toast, resetWidgets]);
+  }, [keepStarter, toast, open]);
 
   const handleVariablesChange = useCallback(
     (next: DashboardVariables) => {
@@ -569,30 +581,15 @@ export function useDashboards() {
         (d) => d.id === currentDashboardId,
       );
       if (!dashboard) return;
-      const updated: DashboardConfig = {
-        ...dashboard,
-        variables: next,
-        widgets,
-        updatedAt: new Date(),
-      };
-      setDashboards((prev) =>
-        prev.map((d) => (d.id === updated.id ? updated : d)),
-      );
-      markPending(updated);
+      change({ ...dashboard, variables: next, widgets, updatedAt: new Date() });
     },
-    [currentDashboardId, widgets, markPending],
+    [currentDashboardId, widgets, change],
   );
 
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger if user is typing in an input
-      if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement
-      ) {
-        return;
-      }
+      if (isTyping(e)) return;
 
       // 'e' to toggle edit mode
       if (e.key === "e" && !e.metaKey && !e.ctrlKey) {
@@ -629,8 +626,12 @@ export function useDashboards() {
     currentDashboardId,
     currentDashboard,
     ready,
+    /** The read failed. Nothing is shown in its place, and `tryAgain` reads once more. */
+    loadFailed,
+    tryAgain: () => setAttempt((n) => n + 1),
     isEditMode,
     setIsEditMode,
+    cancelEdit,
     editingWidget,
     configDialogOpen,
     widgetPickerOpen,

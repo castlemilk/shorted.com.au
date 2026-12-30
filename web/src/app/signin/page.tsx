@@ -239,7 +239,7 @@ function SignInForm() {
                 ) : (
                   <GoogleLogo className="mr-2 h-5 w-5" />
                 )}
-                Continue with Google
+                <span>Continue with Google</span>
               </Button>
 
               {/* Divider */}

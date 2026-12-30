@@ -1,4 +1,3 @@
-import { IBM_Plex_Mono } from "next/font/google";
 import localFont from "next/font/local";
 import "~/styles/globals.css";
 import { criticalCSS } from "~/styles/critical-css";
@@ -36,10 +35,15 @@ import { JsonLd } from "~/@/components/seo/json-ld";
 // IBM Plex Mono is the app face (DESIGN.md): next/font sets it as --font-plex-mono on
 // <html>, preloaded, and the --font-sans stacks read it. adjustFontFallback is off: its
 // Arial face drew the triangles and arrows Plex lacks at about twice their width.
-const fontMono = IBM_Plex_Mono({
-  subsets: ["latin"],
+// The files are in the repo (OFL): a build that asks Google for them fails when it answers oddly.
+const fontMono = localFont({
+  src: [
+    { path: "../fonts/ibm-plex-mono/IBMPlexMono-Latin-400.woff2", weight: "400" },
+    { path: "../fonts/ibm-plex-mono/IBMPlexMono-Latin-500.woff2", weight: "500" },
+    { path: "../fonts/ibm-plex-mono/IBMPlexMono-Latin-600.woff2", weight: "600" },
+    { path: "../fonts/ibm-plex-mono/IBMPlexMono-Latin-700.woff2", weight: "700" },
+  ],
   variable: "--font-plex-mono",
-  weight: ["400", "500", "600", "700"],
   display: "swap",
   preload: true,
   adjustFontFallback: false,
@@ -296,11 +300,12 @@ export default function RootLayout({
                 {/* Snapshot the year with the HTML so hydration does not depend on the visitor's clock. */}
                 <ConditionalFooter copyrightYear={new Date().getFullYear()} />
                 <ThemeSwitcher />
-                <Toaster />
                 <WebVitalsReporter />
                 <ChatSidebar />
               </Fragment>
             </div>
+            {/* Outside the page's own layer, so that a message shows over an open dialog. */}
+            <Toaster />
           </ThemeProvider>
         </NextAuthProvider>
         {process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID && (

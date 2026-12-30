@@ -80,6 +80,38 @@ test("a chart stays until the next period is whole, and its name says which peri
   expect(chart().parentElement).not.toHaveAttribute("aria-busy");
 });
 
+test("a chart that did not load does not say that there is no data", () => {
+  mockData = { ...ready(0), failed: { short: true, price: false } };
+  const view = render(<UpliftStockChartPanel stockCode="BHP" defaultView="short" />);
+  expect(screen.getByText("Short interest did not load. Try again in a minute.")).toBeInTheDocument();
+  expect(screen.queryByText(/No chart data/)).toBeNull();
+  view.unmount();
+  // Half of it is drawn, and the other half is accounted for.
+  mockData = { ...ready(5), short: [], failed: { short: true, price: false } };
+  render(<UpliftStockChartPanel stockCode="BHP" />);
+  expect(screen.getByRole("status")).toHaveTextContent("Short interest did not load, so only the price is drawn.");
+});
+
+test("the chart's tools do not come and go with its figures", () => {
+  mockData = { ...ready(0), anyLoading: true };
+  const view = render(<UpliftStockChartPanel stockCode="BHP" />);
+  const again = (data: Record<string, unknown>) => {
+    mockData = data;
+    view.rerender(<UpliftStockChartPanel stockCode="BHP" />);
+  };
+  const style = () => screen.queryByRole("group", { name: "Price style" });
+  expect(style()).toBeInTheDocument();
+  again({ ...ready(5), correlation: 0.5 });
+  expect(style()).toBeInTheDocument();
+  mockData = { ...ready(0), anyLoading: true };
+  fireEvent.click(screen.getByRole("radio", { name: "3M" }));
+  expect(style()).toBeInTheDocument();
+  expect(screen.getByText("Correlation")).toHaveTextContent("+0.50");
+  // A stock with no prices has no price to style, once that is known.
+  again({ ...ready(5), price: [] });
+  expect(style()).not.toBeInTheDocument();
+});
+
 describe("a stock's page", () => {
   const scrollTo = jest.fn();
   beforeEach(() => {

@@ -9,7 +9,8 @@ export interface SearchResultStock {
   percentageShorted?: number;
 }
 
-export async function searchStocks(query: string): Promise<SearchResultStock[]> {
+/** The matches, or null when the search did not answer. That is not "nothing matched". */
+export async function searchStocks(query: string): Promise<SearchResultStock[] | null> {
   if (!query) return [];
   try {
     const transport = createConnectTransport({
@@ -27,7 +28,8 @@ export async function searchStocks(query: string): Promise<SearchResultStock[]> 
       name: s.name,
       percentageShorted: s.percentageShorted,
     }));
-  } catch {
-    return [];
+  } catch (error) {
+    console.error("The stock search failed:", error);
+    return null;
   }
 }

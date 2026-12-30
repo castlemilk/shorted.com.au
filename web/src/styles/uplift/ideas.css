@@ -45,7 +45,7 @@
   display: block;
   border-radius: 16px;
   background: color-mix(in srgb, var(--ink) 7%, transparent);
-  animation: sh-skel 1.6s ease-in-out infinite;
+  animation: sh-wait 1.6s ease-in-out infinite;
 }
 .sh-skel--title {
   width: min(100%, 420px);
@@ -62,11 +62,6 @@
 }
 .sh-skel--card {
   height: 360px;
-}
-@keyframes sh-skel {
-  50% {
-    opacity: 0.55;
-  }
 }
 
 .sh-fineprint {
@@ -202,7 +197,6 @@
   flex-direction: column;
   gap: 12px;
   overflow: hidden;
-  transition: border-color var(--dur-base) var(--ease-out);
 }
 .sh-idea:hover {
   border-color: var(--line-strong);
@@ -647,9 +641,6 @@
 @media (prefers-reduced-motion: reduce) {
   .sh-skel {
     animation: none;
-  }
-  .sh-idea {
-    transition: none;
   }
 }
 

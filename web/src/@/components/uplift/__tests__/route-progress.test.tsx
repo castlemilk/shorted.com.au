@@ -27,6 +27,9 @@ const Page = () => (
       </a>
       <a href="https://asic.gov.au/">ASIC</a>
       <a href="/pulse/rss.xml">RSS</a>
+      <a href="/search" aria-haspopup="dialog">
+        Search
+      </a>
       <Go />
     </div>
   </>
@@ -54,7 +57,7 @@ test("so does a choice that opens a page", () => {
   expect(line()).toBeInTheDocument();
 });
 
-test.each(["Favourite", "Questions", "New tab", "ASIC", "RSS"])("%s opens no page here, so no line", (name) => {
+test.each(["Favourite", "Questions", "New tab", "ASIC", "RSS", "Search"])("%s opens no page here, so no line", (name) => {
   render(<Page />);
   fireEvent.click(screen.getByText(name));
   expect(line()).not.toBeInTheDocument();
