@@ -109,8 +109,7 @@ jobs:
         if: steps.touched.outputs.run == 'true'
         working-directory: web
         run: |
-          timeout 15m node scripts/local/home.mjs "long periods|hundredth|does not load|own read|bead|jumps" || true
-          timeout 30m node scripts/local/critic.mjs --part acts --view phone-dark --view desktop-light --only "home and down" || true
+          timeout 15m node scripts/local/home.mjs "long periods|hundredth|does not load|own read|bead|jumps|film" || true
 
       - name: Stop it
         if: always() && steps.touched.outputs.run == 'true'
