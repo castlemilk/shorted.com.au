@@ -137,7 +137,9 @@ test("the list and the map take a new period together; one that fails leaves the
   expect(row("Alpha")).toHaveAccessibleName(/over 1 year/);
   mockLoad.mockRejectedValue(new Error("unavailable"));
   fireEvent.click(screen.getByRole("radio", { name: "5Y" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("That did not load");
+  expect(await screen.findByRole("alert")).toHaveTextContent("5Y did not load");
+  // Beside the picker, where the reader pressed, and not under ten rows.
+  expect(document.querySelector<HTMLElement>(".sh-rk-foot")).not.toContainElement(screen.getByRole("alert"));
   expect(screen.getByRole("radio", { name: "1Y" })).toBeChecked();
   expect(names()).toHaveLength(10);
 
@@ -147,6 +149,42 @@ test("the list and the map take a new period together; one that fails leaves the
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(screen.getByRole("radio", { name: "5Y" })).toBeChecked());
   expect(mockLoad.mock.calls[0]).toEqual(["5y", 10, 0, false, ["2026-12-08"]]);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("the button that shows more keeps a keyboard's place, and hands it on when it goes", async () => {
+  const hundred = Array.from({ length: 100 }, (_, i) => ({ ...all[0]!, code: `C${i}`, name: `Company ${i}`, rank: i + 1 }));
+  mockLoad.mockResolvedValueOnce(hundred.slice(80, 90)).mockResolvedValueOnce(hundred.slice(90));
+  render(<HomeRanking {...props} initialRows={hundred.slice(0, 80)} />);
+  const more = screen.getByRole("button", { name: "Show 10 more" });
+  more.focus();
+  fireEvent.click(more);
+  expect(screen.getByRole("button", { name: "Loading 10 more" })).toHaveFocus();
+  await waitFor(() => expect(names()).toHaveLength(90));
+  expect(screen.getByRole("button", { name: "Show 10 more" })).toHaveFocus();
+  fireEvent.click(more);
+  await waitFor(() => expect(names()).toHaveLength(100));
+  expect(screen.queryByRole("button", { name: /10 more/ })).not.toBeInTheDocument();
+  expect(row("Company 90")).toHaveFocus();
+});
+
+test("a map without the new period's figures goes on saying three months", async () => {
+  mockLoad.mockImplementation((_: string, limit: number) => (limit === 10 ? Promise.resolve(all.slice(0, 10)) : Promise.reject(new Error("unavailable"))));
+  render(<HomeRanking {...props} />);
+  fireEvent.click(screen.getByRole("radio", { name: "1Y" }));
+  await waitFor(() => expect(document.querySelector(".sh-rm-note")).toBeInTheDocument());
+  expect(document.querySelector('.sh-rm-tile[data-code="KIL"]')).toHaveAccessibleName(/over 3 months/);
+});
+
+test("over more than a year, a day says its year", async () => {
+  const early = { ...all[0]!, series: { ...all[0]!.series, days: [0, 400, 800] } };
+  render(<HomeRanking {...props} initialRows={[early, ...all.slice(1, 10)]} />);
+  const line = row("Alpha").querySelector<HTMLElement>(".sh-rk-line")!;
+  line.querySelector(".sh-rl-plot")!.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect;
+  const event = new MouseEvent("pointermove", { bubbles: true, clientX: 51, clientY: 5 });
+  Object.assign(event, { pointerType: "mouse", pointerId: 1 });
+  act(() => void line.dispatchEvent(event));
+  expect(document.querySelector(".sh-rl-say")).toHaveTextContent(/ 20\d\d /);
 });
 
 test("a mouse shows its day on every row; a finger's slide asks one row and does not open it", () => {

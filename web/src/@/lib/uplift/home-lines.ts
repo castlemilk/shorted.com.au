@@ -119,6 +119,11 @@ export function shortHistory(row: HomeRow, rows: readonly HomeRow[]): string | u
   return own - first > (end - first) / 10 ? row.series.start : undefined;
 }
 
+/** Whether the lines go back more than a year, so that a day and a month could be two days. */
+export function overAYear(rows: readonly HomeRow[]): boolean {
+  return rows.some(({ series }) => (series.days.at(-1) ?? 0) > 366);
+}
+
 /** `2100000000` as `$2.1b`. */
 export function dollars(value: number): string {
   if (value >= 1e9) return `$${(value / 1e9).toFixed(1)}b`;

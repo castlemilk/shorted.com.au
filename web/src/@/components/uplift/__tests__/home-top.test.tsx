@@ -30,6 +30,20 @@ test("the newest report's story, dated, over its industry's picture", () => {
   const climb = screen.getByRole("img", { name: /was 12th on 17 December and 9th on 18 December, passing 3 companies/ });
   fireEvent.pointerDown(climb.querySelectorAll(".sh-climb-bead")[2]!);
   expect(climb).toHaveTextContent("Passed VUL");
+  // A finger that lifts has left the bead; the answer stays until the next press elsewhere.
+  const lift = new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body });
+  Object.assign(lift, { pointerType: "touch" });
+  fireEvent(climb.querySelectorAll(".sh-climb-bead")[2]!, lift);
+  expect(climb).toHaveTextContent("Passed VUL");
+  fireEvent.pointerDown(document.body);
+  expect(climb).not.toHaveTextContent("Passed VUL");
+});
+
+test("a company that fell went below the others, not past them", () => {
+  render(<HomeTop story={{ ...story, lead: { ...story.lead!, change: -1.84, from: 9, to: 12 } }} />);
+  const climb = screen.getByRole("img", { name: /9th on 17 December and 12th on 18 December, falling below 3 companies/ });
+  fireEvent.pointerDown(climb.querySelectorAll(".sh-climb-bead")[0]!);
+  expect(climb).toHaveTextContent("Fell below BOE");
 });
 
 test("a quiet day says so, and dates the month's move at both ends", () => {
