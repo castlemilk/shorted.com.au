@@ -97,8 +97,9 @@ export const Default: Story = {
       canvas.getByRole("link", { name: /open full screener/i }),
     ).toHaveAttribute("href", "/screener");
 
-    // Primary interaction: clicking a row pushes its shorts page.
-    await userEvent.click(within(rows[1]!).getByText("PLS"));
+    // The code is a link, for the keyboard; the rest of the row opens the same page.
+    expect(within(rows[1]!).getByRole("link", { name: "PLS" })).toHaveAttribute("href", "/shorts/PLS");
+    await userEvent.click(within(rows[1]!).getByText("19.40%"));
     const router = getRouter();
     await waitFor(() => {
       expect(router.push).toHaveBeenCalled();
