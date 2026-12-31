@@ -76,6 +76,8 @@ jobs:
           SHORTED_RELEASE_SHA="$(git rev-parse HEAD)"
           export SHORTED_RELEASE_SHA
           echo "release-sha=$SHORTED_RELEASE_SHA" >> "$GITHUB_OUTPUT"
+          # With source maps, as a release makes them (web/src/config/source-maps.mjs).
+          export SHORTED_SOURCE_MAPS_DIR="$RUNNER_TEMP/source-maps"
           mkdir -p perf-results
           npx next build 2>&1 | tee perf-results/build.log
 
@@ -85,6 +87,10 @@ jobs:
         run: |
           node ../scripts/verify-web-release-artifact.mjs .next "$RELEASE_SOURCE_SHA"
           git diff --exit-code
+
+      # Source maps (blocking): all browser code has one, and no visitor can fetch one.
+      - name: Source maps are made and never served
+        run: node ../scripts/upload-source-maps.mjs check .next "$RUNNER_TEMP/source-maps"
 
       # Bundle budget (blocking)
       - name: Bundle budget vs baseline

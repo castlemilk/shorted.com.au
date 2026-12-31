@@ -1037,7 +1037,8 @@ test("deploy-deephost-prod builds again only when the rig was slow to list the f
           PATH: process.env.PATH, TMPDIR: directory, COUNT: count, FAILURES: String(failures), MESSAGE: message,
           BUILD_RETRY_SECONDS: "0", GITHUB_SHA: "a".repeat(40), GITHUB_ENV: githubEnv, SHORTED_RELEASE_SHA: "a".repeat(40),
           ...Object.fromEntries(Object.keys(step("deploy-deephost-prod", "Build shorted-web linux/amd64 image").env)
-            .filter((name) => name !== "SHORTED_RELEASE_SHA").map((name) => [name, "test"])),
+            .filter((name) => !["SHORTED_RELEASE_SHA", "SHORTED_SOURCE_MAPS_DIR"].includes(name)).map((name) => [name, "test"])),
+          SHORTED_SOURCE_MAPS_DIR: "",
         },
       });
       return { status: result.status, builds: readFileSync(count, "utf8").split("\n").length - 1, tagged: readFileSync(githubEnv, "utf8").includes("DEEPHOST_TAG=") };
