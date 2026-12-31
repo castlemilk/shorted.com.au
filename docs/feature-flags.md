@@ -149,6 +149,13 @@ Edit the source, never the block, then run it: the check fails when a Worker car
 - The Workers know who is signed in from a signed cookie that `auth-session.js` sets when the site
   asks for the session, so someone newly signed in is recognised from their second page.
 
+- `web-origin-router.js` and `worker.js` send Flaggr counts of their checks of the two origin flags,
+  with how many failed, for a rollout's error limit. Failed means the flag fell back because Flaggr
+  could not be read. A flag that is off or missing did not fail, nor did a check that a held answer
+  covered. Counts Flaggr could not take go with the next ones, unless Cloudflare stops that copy of
+  the Worker first. So an outage of Flaggr itself counts against a rollout that is running. The
+  switches, and the site's own flags, send no counts.
+
 **The chat service and the newsroom job** ask Flaggr to evaluate the flag, in `model_flag.go` and
 `scripts/take-writer/src/flaggr.ts`.
 
