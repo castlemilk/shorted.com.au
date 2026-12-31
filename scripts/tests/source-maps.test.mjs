@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { parse } from "yaml";
 import { filesUnder, takeSourceMaps } from "../../web/src/config/source-maps.mjs";
-import { checkSourceMaps, uploadSourceMaps } from "../upload-source-maps.mjs";
+import { checkSourceMaps, connectedProject, jobIdentity, uploadSourceMaps } from "../upload-source-maps.mjs";
 
 const SHA = "6f1d9392cada83e7e910e36a7526e8821db44d36";
 const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -70,8 +70,11 @@ test("the check names a map that would be served, code that points at one, and a
   assert.deepEqual(none.faults, ["the build made no source maps of the site's own code"]);
 });
 
+const MAPS = { id: "p 1", allows: ["sourcemaps"] };
+const identity = async () => "signed";
+
 /** A Flaggr that holds `files`, and answers what `reply` returns first. */
-function flaggr({ files = [], projects = [{ id: "p 1" }], reply = () => undefined } = {}) {
+function flaggr({ files = [], projects = [MAPS], trusted = true, reply = () => undefined } = {}) {
   const calls = [];
   const fetchImpl = async (url, { method, headers, body }) => {
     const { pathname, searchParams } = new URL(url);
@@ -79,23 +82,23 @@ function flaggr({ files = [], projects = [{ id: "p 1" }], reply = () => undefine
     const early = reply(calls.length, method);
     if (early instanceof Error) throw early;
     if (early) return early;
-    if (pathname === "/api/projects") return Response.json({ projects });
+    if (pathname === "/api/connections/cuttlefish/identity") return Response.json({ trusted, projects });
     return Response.json(method === "GET" ? { files: files.map((file) => ({ file })) } : {}, { status: method === "GET" ? 200 : 201 });
   };
   return { calls, fetchImpl };
 }
 
-test("sends what the release does not have yet, to the token's own project", async (t) => {
+test("sends what the release does not have yet, to the connected project", async (t) => {
   const dir = await tree(t, { "_next/static/chunks/[slug]-1.js.map": own, "_next/static/chunks/2.js.map": own });
   const { calls, fetchImpl } = flaggr({ files: ["/_next/static/chunks/2.js"] });
-  const result = await uploadSourceMaps({ dir, release: SHA, token: " secret\n", fetchImpl });
+  const result = await uploadSourceMaps({ dir, release: SHA, identity, fetchImpl });
   assert.deepEqual([result.sent, result.already, result.tooBig], [1, 1, []]);
   const [post, ...others] = calls.filter(({ method }) => method === "POST");
   assert.equal(others.length, 0);
   assert.equal(post.pathname, "/api/projects/p%201/sourcemaps");
   assert.deepEqual(post.query, { release: SHA });
   assert.deepEqual(post.maps, [{ file: "/_next/static/chunks/[slug]-1.js", map: JSON.parse(own) }]);
-  assert.equal(post.headers.Authorization, "Bearer secret");
+  assert.equal(post.headers.Authorization, "Bearer signed");
   assert.equal(post.headers["Content-Encoding"], "gzip");
 });
 
@@ -104,7 +107,7 @@ test("sends a big build in a few requests, each map once", async (t) => {
   const names = Array.from({ length: 450 }, (_, i) => `_next/static/chunks/${String(i).padStart(3, "0")}.js.map`);
   const dir = await tree(t, { ...Object.fromEntries(names.map((name) => [name, own])), "_next/static/chunks/a.js.map": large, "_next/static/chunks/b.js.map": large });
   const { calls, fetchImpl } = flaggr();
-  assert.equal((await uploadSourceMaps({ dir, release: SHA, token: "t", fetchImpl })).sent, 452);
+  assert.equal((await uploadSourceMaps({ dir, release: SHA, identity, fetchImpl })).sent, 452);
   const posts = calls.filter(({ method }) => method === "POST").map(({ maps }) => maps.map(({ file }) => file));
   assert.deepEqual(posts.map((files) => files.length), [200, 200, 51, 1], "the second large map would not fit beside the first");
   assert.equal(new Set(posts.flat()).size, 452);
@@ -117,36 +120,74 @@ test("waits as long as Flaggr asks, tries a lost connection again, and stops at 
   const slow = flaggr({
     reply: (call) => (call === 3 ? new Response("", { status: 429, headers: { "Retry-After": "17" } }) : call === 4 ? new Error("reset") : undefined),
   });
-  assert.equal((await uploadSourceMaps({ dir, release: SHA, token: "t", fetchImpl: slow.fetchImpl, sleepImpl })).sent, 1);
+  assert.equal((await uploadSourceMaps({ dir, release: SHA, identity, fetchImpl: slow.fetchImpl, sleepImpl })).sent, 1);
   assert.deepEqual(waits, [17_000, 4_000]);
 
-  const refused = flaggr({ reply: () => new Response("", { status: 403 }) });
-  await assert.rejects(uploadSourceMaps({ dir, release: SHA, token: "secret", fetchImpl: refused.fetchImpl, sleepImpl }), (error) => {
-    assert.match(error.message, /403/);
+  const refused = flaggr({ reply: () => Response.json({ error: "This isn't a valid Cuttlefish identity" }, { status: 403 }) });
+  await assert.rejects(uploadSourceMaps({ dir, release: SHA, identity: async () => "secret", fetchImpl: refused.fetchImpl, sleepImpl }), (error) => {
+    assert.match(error.message, /\(403\): This isn't a valid Cuttlefish identity$/);
     assert.doesNotMatch(error.message, /secret/);
     return true;
   });
   assert.equal(refused.calls.length, 1);
 });
 
-test("sends nothing without a commit, a token, or a single project to send to", async (t) => {
+test("sends nothing without a commit, a connection that takes maps, or a run Flaggr trusts", async (t) => {
   const dir = await tree(t, { "_next/static/chunks/1.js.map": own });
-  const { calls, fetchImpl } = flaggr({ projects: [{ id: "a" }, { id: "b" }] });
-  await assert.rejects(uploadSourceMaps({ dir, release: "local", token: "t", fetchImpl }), /full commit/);
-  await assert.rejects(uploadSourceMaps({ dir, release: SHA, token: " ", fetchImpl }), /not set/);
-  await assert.rejects(uploadSourceMaps({ dir, release: SHA, token: "t", fetchImpl }), /reaches 2 projects/);
-  assert.equal(calls.filter(({ method }) => method === "POST").length, 0);
+  const refuses = async (options, message, release = SHA) => {
+    const { calls, fetchImpl } = flaggr(options);
+    await assert.rejects(uploadSourceMaps({ dir, release, identity, fetchImpl }), message);
+    assert.equal(calls.filter(({ method }) => method === "POST").length, 0);
+  };
+  await refuses({}, /full commit/, "local");
+  await refuses({ projects: [] }, /not connected/);
+  await refuses({ projects: [{ id: "a", allows: ["something else"] }] }, /not connected/);
+  await refuses({ trusted: false }, /push to main/);
+  await refuses({ projects: [MAPS, { ...MAPS, id: "b" }] }, /2 Flaggr projects/);
 });
 
-test("a release makes maps only when it has the token, and never fails for want of them", async () => {
+test("asks Cuttlefish for an identity made out to Flaggr, and for another before it runs out", async () => {
+  let time = 0;
+  const asked = [];
+  const fetchImpl = async (url, { headers }) => {
+    asked.push({ url, headers });
+    return Response.json({ value: `signed ${asked.length}` });
+  };
+  const env = { ACTIONS_ID_TOKEN_REQUEST_URL: "https://ci.example/token?job=1", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "asks" };
+  const get = jobIdentity({ env, fetchImpl, now: () => time });
+  assert.deepEqual([await get(), await get()], ["signed 1", "signed 1"]);
+  assert.equal(asked[0].url, "https://ci.example/token?job=1&audience=https%3A%2F%2Fflaggr.dev");
+  assert.equal(asked[0].headers.Authorization, "Bearer asks");
+  time = 4 * 60_000;
+  assert.equal(await get(), "signed 2");
+  await assert.rejects(jobIdentity({ env: {}, fetchImpl })(), /id-token: write/);
+  await assert.rejects(jobIdentity({ env, fetchImpl: async () => Response.json({}) })(), /without an identity/);
+});
+
+test("a build learns whether to make maps, and never stops for the answer", async () => {
+  assert.deepEqual(await connectedProject({ identity, fetchImpl: flaggr().fetchImpl }), { id: "p 1" });
+  const { status, stdout, stderr } = spawnSync(process.execPath, ["scripts/upload-source-maps.mjs", "connected"], {
+    cwd: new URL("../..", import.meta.url), encoding: "utf8", env: { PATH: process.env.PATH },
+  });
+  assert.deepEqual([status, stdout], [0, "false\n"]);
+  assert.match(stderr, /no source maps: This job has no identity/);
+});
+
+test("a release makes maps only when Flaggr takes them, and never fails for want of them", async () => {
   const { jobs } = parse(await read(".github/workflows/terraform-deploy.yml"));
   const vercel = jobs["deploy-vercel-prod"].steps;
   const deephost = jobs["deploy-deephost-prod"].steps;
   const named = (steps, name) => steps.find((step) => step.name === name);
   for (const step of [named(vercel, "Build and upload production deployment"), named(deephost, "Build shorted-web linux/amd64 image")]) {
-    assert.match(step.env.SHORTED_SOURCE_MAPS_DIR, /^\$\{\{ secrets\.FLAGGR_SOURCEMAPS_TOKEN != '' && .+ \|\| '' \}\}$/);
-    assert.equal(step.env.FLAGGR_SOURCEMAPS_TOKEN, undefined, "a build needs to know that there is a token, not the token");
+    assert.match(step.env.SHORTED_SOURCE_MAPS_DIR, /^\$\{\{ steps\.source-maps\.outputs\.take == 'true' && .+ \|\| '' \}\}$/);
   }
+  for (const [steps, build] of [[vercel, "Build and upload production deployment"], [deephost, "Build shorted-web linux/amd64 image"]]) {
+    const asks = steps.findIndex(({ id }) => id === "source-maps");
+    assert.ok(asks >= 0 && asks < steps.indexOf(named(steps, build)), "asked before the build");
+    assert.equal(steps[asks]["continue-on-error"], true);
+  }
+  const container = named(deephost, "Send DeepHost's source maps to Flaggr").run;
+  assert.match(container, /-e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN /);
   for (const [steps, name] of [[vercel, "Send Vercel's source maps to Flaggr"], [deephost, "Send DeepHost's source maps to Flaggr"]]) {
     const step = named(steps, name);
     assert.equal(step["continue-on-error"], true);

@@ -1771,6 +1771,15 @@ jobs:
           fi
           echo "market_data_url=$MARKET_DATA_URL" >> $GITHUB_OUTPUT
 
+      # Flaggr knows this job by the identity Cuttlefish signs for it, so there is no token to keep.
+      # Asked before the build, which makes source maps only when Flaggr takes them.
+      - name: Ask Flaggr whether it takes this release's source maps
+        id: source-maps
+        continue-on-error: true
+        timeout-minutes: 3
+        if: ${{ success() && steps.release-check.outputs.promote == 'true' }}
+        run: echo "take=$(node scripts/upload-source-maps.mjs connected)" >> "$GITHUB_OUTPUT"
+
       # NOTE: AUTH_FIREBASE_PRIVATE_KEY must be set in the prod environment
       # or Vercel Dashboard because it contains special characters that break CLI parsing.
       # Environment secrets (prod) override repository secrets with same name.
@@ -1788,8 +1797,8 @@ jobs:
           # prebuild hook from rewriting tracked package.json during CI.
           SKIP_VERSION_BUMP: "1"
           # Where the build puts the browser code's source maps, outside what it uploads
-          # (docs/observability/flaggr-browser.md). Without the token it makes none.
-          SHORTED_SOURCE_MAPS_DIR: ${{ secrets.FLAGGR_SOURCEMAPS_TOKEN != '' && format('{0}/source-maps', runner.temp) || '' }}
+          # (docs/observability/flaggr-browser.md). Without Flaggr it makes none.
+          SHORTED_SOURCE_MAPS_DIR: ${{ steps.source-maps.outputs.take == 'true' && format('{0}/source-maps', runner.temp) || '' }}
           SHORTS_URL: ${{ steps.resolve-urls.outputs.shorts_url }}
           MARKET_DATA_URL: ${{ steps.resolve-urls.outputs.market_data_url }}
           CLOUDFLARE_TESTING_BYPASS_SECRET: ${{ secrets.CLOUDFLARE_TESTING_BYPASS_SECRET }}
@@ -2086,16 +2095,10 @@ jobs:
       - name: Send Vercel's source maps to Flaggr
         continue-on-error: true
         timeout-minutes: 5
-        if: ${{ !cancelled() && steps.vercel-promote.outputs.promoted == 'true' }}
+        if: ${{ !cancelled() && steps.vercel-promote.outputs.promoted == 'true' && steps.source-maps.outputs.take == 'true' }}
         env:
-          FLAGGR_SOURCEMAPS_TOKEN: ${{ secrets.FLAGGR_SOURCEMAPS_TOKEN }}
           SHORTED_RELEASE_SHA: ${{ github.sha }}
-        run: |
-          if [ -z "$FLAGGR_SOURCEMAPS_TOKEN" ]; then
-            echo "No FLAGGR_SOURCEMAPS_TOKEN, so this release has no source maps."
-            exit 0
-          fi
-          node scripts/upload-source-maps.mjs upload "$RUNNER_TEMP/source-maps"
+        run: node scripts/upload-source-maps.mjs upload "$RUNNER_TEMP/source-maps"
 
       - name: Production Deployment Summary
         if: ${{ success() && steps.release-check.outputs.promote == 'true' }}
@@ -2183,12 +2186,21 @@ jobs:
           FLAGGR_SERVICE_ID: ${{ secrets.FLAGGR_SERVICE_ID }}
         run: node scripts/deephost-deploy-web.mjs flaggr
 
+      # Flaggr knows this job by the identity Cuttlefish signs for it, so there is no token to keep.
+      # Asked before the build, which makes source maps only when Flaggr takes them.
+      - name: Ask Flaggr whether it takes this release's source maps
+        id: source-maps
+        continue-on-error: true
+        timeout-minutes: 3
+        if: steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true'
+        run: echo "take=$(node scripts/upload-source-maps.mjs connected)" >> "$GITHUB_OUTPUT"
+
       - name: Build shorted-web linux/amd64 image
         if: steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true'
         env:
           SHORTED_RELEASE_SHA: ${{ github.sha }}
-          # Inside the build, not on the rig. Without the token the build makes no source maps.
-          SHORTED_SOURCE_MAPS_DIR: ${{ secrets.FLAGGR_SOURCEMAPS_TOKEN != '' && '/source-maps' || '' }}
+          # Inside the build, not on the rig. Without Flaggr the build makes no source maps.
+          SHORTED_SOURCE_MAPS_DIR: ${{ steps.source-maps.outputs.take == 'true' && '/source-maps' || '' }}
           NEXT_PUBLIC_ALGOLIA_APP_ID: ${{ secrets.ALGOLIA_APP_ID }}
           NEXT_PUBLIC_ALGOLIA_SEARCH_KEY: ${{ secrets.ALGOLIA_SEARCH_KEY }}
           NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY_PROD }}
@@ -2280,11 +2292,11 @@ jobs:
         timeout-minutes: 5
         if: ${{ !cancelled() && steps.push.outcome == 'success' && env.SOURCE_MAPS_IMAGE != '' }}
         env:
-          FLAGGR_SOURCEMAPS_TOKEN: ${{ secrets.FLAGGR_SOURCEMAPS_TOKEN }}
           SHORTED_RELEASE_SHA: ${{ github.sha }}
+        # The container asks for the job's identity itself, so it gets the two variables that do that.
         run: |
           trap 'docker image rm "$SOURCE_MAPS_IMAGE" > /dev/null || true' EXIT
-          docker run --rm -e FLAGGR_SOURCEMAPS_TOKEN -e SHORTED_RELEASE_SHA "$SOURCE_MAPS_IMAGE"
+          docker run --rm -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN -e SHORTED_RELEASE_SHA "$SOURCE_MAPS_IMAGE"
 
   # The contract and golden gate. It runs on PRs AND on pushes to main, and
   # terraform-apply lists it in `needs`, so a red contract stops the deploy.

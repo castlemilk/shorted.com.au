@@ -53,15 +53,17 @@ both the URL and hash, and test. The main and embed CSPs in
 ## Source maps
 
 The browser gets minified code, so an error's stack names places like
-`page-17c9.js:1:20413`. A release that finds `FLAGGR_SOURCEMAPS_TOKEN` among
-Cuttlefish's secrets also makes source maps, and Flaggr's issue page then shows
-the file, the line and the code around it. Without that secret a release makes
-no maps and is otherwise the same.
+`page-17c9.js:1:20413`. While this Cuttlefish project is connected to the Flaggr
+project that holds this site, a release also makes source maps, and Flaggr's
+issue page then shows the file, the line and the code around it. Without the
+connection a release makes no maps and is otherwise the same.
 
-- **The secret** is a project API token that can write, for the Flaggr project
-  that holds this site (its settings, API tokens). Flaggr has no narrower kind
-  for maps, so this token can change that project's flags too: give it an expiry
-  and use it nowhere else.
+- **The connection** holds no token. A release job asks Cuttlefish for an
+  identity made out to Flaggr, which lasts five minutes, and Flaggr takes it for
+  source maps and nothing else: it can't read or change a flag. Only a push to
+  `main` counts, never a pull request or a manual run. Connect or disconnect it
+  in either product: Flaggr's project settings, Cuttlefish, or Cuttlefish's
+  project settings, Connections.
 - **Making them**: `web/next.config.mjs` moves each map out of the build before
   anything packs it (`web/src/config/source-maps.mjs`), so neither host can serve
   one, and the served files do not mention them. The Bundle budget check builds
