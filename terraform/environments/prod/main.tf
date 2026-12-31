@@ -1117,7 +1117,8 @@ module "shorted_job_ownership" {
 
   paused = contains(local.jobs_on_vke, "shorted-ownership")
 
-  args     = ["ownership", "-mode", "all", "-limit", "3000"]
+  # Same args as the chart job: its Telesis monitor counts only an exact match.
+  args     = ["ownership", "-mode", "all", "-limit", "3000", "-workers", "1"]
   schedule = "45 12 * * *" # daily 12:45 UTC, after the 11:00 UTC announcements ingest
 
   env = {
