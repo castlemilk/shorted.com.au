@@ -407,7 +407,7 @@
   color: var(--coral-ink);
   border-color: var(--coral-ink);
 }
-.sh-btn:disabled {
+.sh-btn:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.45;
   cursor: not-allowed;
 }

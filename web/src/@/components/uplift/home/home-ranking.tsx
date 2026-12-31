@@ -61,6 +61,8 @@ export function HomeRanking({
     "3m": initialStocks,
   });
   const [mapFailed, setMapFailed] = useState(false);
+  /** The period that did not load, said beside the picker that was pressed. */
+  const [missed, setMissed] = useState<HomePeriod | null>(null);
   const request = useRef(0);
   /** What "Try again" asks for: the very thing that did not load. */
   const asked = useRef<Parameters<typeof load> | null>(null);
@@ -85,6 +87,7 @@ export function HomeRanking({
     const id = ++request.current;
     asked.current = [next, count, offset, fresh];
     setWanted(next);
+    setMissed(null);
     setState(offset ? "more" : "period");
     try {
       const { loadRows } = await import("./load-rows");
@@ -101,6 +104,7 @@ export function HomeRanking({
     } catch {
       if (id !== request.current) return;
       setWanted(period);
+      if (!offset) setMissed(next);
       setState("failed");
     }
   };
@@ -112,6 +116,17 @@ export function HomeRanking({
     // Once, for the rows the page came with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The button goes with the last rows it fetched. A keyboard that was on it goes to the first of them.
+  const count = rows.length;
+  const before = useRef(count);
+  useEffect(() => {
+    const first = before.current;
+    before.current = count;
+    if (first && count >= HOME_RANKED && first < count && document.activeElement === document.body) {
+      list.current?.children[first]?.querySelector("a")?.focus({ preventScroll: true });
+    }
+  }, [count, list]);
 
   // The map follows the list's period, a moment behind it: the list is what was pressed.
   const missing = initialStocks.length > 0 && !everyone[period];
@@ -189,9 +204,18 @@ export function HomeRanking({
           />
         </header>
         <div className="sh-rk-head">
-          <span className="sh-rk-key" aria-hidden>
-            <i /> High and low
-          </span>
+          {missed && rows.length > 0 ? (
+            <span className="sh-rk-missed" role="alert">
+              {HOME_PERIODS.find(({ value }) => value === missed)!.label} did not load.{" "}
+              <button type="button" onClick={() => asked.current && void load(...asked.current)}>
+                Try again
+              </button>
+            </span>
+          ) : (
+            <span className="sh-rk-key" aria-hidden>
+              <i /> High and low
+            </span>
+          )}
           <span className="sh-rk-orders" role="group" aria-label="Order by">
             {ORDERS.map(({ value, label }) => (
               <button
@@ -225,7 +249,7 @@ export function HomeRanking({
           <WaitingRows />
         )}
         <footer className="sh-rk-foot">
-          {state === "failed" ? (
+          {state === "failed" && !(missed && rows.length > 0) ? (
             <>
               {rows.length > 0 && <span role="alert">That did not load.</span>}
               <Button
@@ -240,8 +264,9 @@ export function HomeRanking({
             rows.length > 0 && (
               <Button
                 className="sh-btn--ink"
-                disabled={loading}
-                onClick={() => void load(period, STEP, rows.length)}
+                // Not `disabled`: a keyboard would lose its place each time.
+                aria-disabled={loading}
+                onClick={() => !loading && void load(period, STEP, rows.length)}
               >
                 {state === "more" ? "Loading 10 more" : "Show 10 more"}
               </Button>
@@ -280,7 +305,8 @@ export function HomeRanking({
       {rest.length > 0 && (
         <RestMap
           stocks={rest}
-          periodName={periodName}
+          // Until a period's own figures are here the tiles hold three months, and say so.
+          periodName={missing ? HOME_PERIODS.find(({ value }) => value === "3m")!.name : periodName}
           stale={missing && !mapFailed}
           failed={missing && mapFailed}
         />

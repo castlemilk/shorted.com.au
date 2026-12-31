@@ -97,7 +97,7 @@ function Lead({ story }: { story: DayStory }) {
         passed={lead.passed}
         up={lead.change > 0}
         label={`${lead.name} was ${ordinal(lead.from)} on ${longDay(story.since)} and ${ordinal(lead.to)} on ${longDay(story.date)}${
-          passed ? `, passing ${passed} ${passed === 1 ? "company" : "companies"}` : ""
+          passed ? `, ${lead.change > 0 ? "passing" : "falling below"} ${passed} ${passed === 1 ? "company" : "companies"}` : ""
         }`}
       />
     </>
