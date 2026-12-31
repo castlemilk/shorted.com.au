@@ -241,6 +241,24 @@ test("every Cloud Run job the reporter watches has its run.viewer grant", () => 
   }
 });
 
+test("a job still on Cloud Run has the args its monitor expects", () => {
+  // The reporter ignores a Cloud Run execution whose args differ from the
+  // chart's. After shorted-ownership moved back on 2026-12-27, a missing
+  // `-workers 1` paged its successful runs as MISSED every day.
+  const live = new Set(chartEnabled());
+  const checked = [];
+  for (const name of chartJobs().filter((job) => !live.has(job))) {
+    const block = chartJobBlock(name);
+    const job = block.match(/^ {4}cloudRun:\s*\n {6}job:\s*(\S+)/m)?.[1];
+    // Jobs whose Cloud Run definition or schedule sits in a module aren't here.
+    const tfArgs = job && mainTf.match(new RegExp(`^  name\\s*=\\s*"${job}"$(?:(?!^\\})[\\s\\S])*?^  args\\s*=\\s*(\\[.*\\])$`, "m"))?.[1];
+    if (!tfArgs) continue;
+    const args = block.match(/^ {4}args: (\[.*\])$/m)?.[1];
+    assert.deepEqual(JSON.parse(tfArgs), JSON.parse(args), `${name}: Terraform args drifted from the chart`);
+    checked.push(name);
+  }
+  assert.ok(checked.length > 0, "no Cloud Run job's args were compared");
+});
 
 test("every scheduler monitor names a Cloud Scheduler trigger Terraform defines", () => {
   const tf = [mainTf, ...["stock-price-ingestion"].map((m) =>
