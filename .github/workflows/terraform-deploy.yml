@@ -2081,11 +2081,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      # Last, because Flaggr's limit on writes can make it take minutes. Without the maps an error
-      # shows as minified code, which is no reason to turn a release red.
+      # Last, because the release does not wait for it. Without the maps an error shows as minified
+      # code, which is no reason to turn a release red.
       - name: Send Vercel's source maps to Flaggr
         continue-on-error: true
-        timeout-minutes: 15
+        timeout-minutes: 5
         if: ${{ !cancelled() && steps.vercel-promote.outputs.promoted == 'true' }}
         env:
           FLAGGR_SOURCEMAPS_TOKEN: ${{ secrets.FLAGGR_SOURCEMAPS_TOKEN }}
@@ -2277,7 +2277,7 @@ jobs:
       # As for Vercel: last, and never a reason to turn a release red.
       - name: Send DeepHost's source maps to Flaggr
         continue-on-error: true
-        timeout-minutes: 15
+        timeout-minutes: 5
         if: ${{ !cancelled() && steps.push.outcome == 'success' && env.SOURCE_MAPS_IMAGE != '' }}
         env:
           FLAGGR_SOURCEMAPS_TOKEN: ${{ secrets.FLAGGR_SOURCEMAPS_TOKEN }}

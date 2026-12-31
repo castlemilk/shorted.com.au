@@ -10,7 +10,13 @@
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 
-const DEPENDENCY = /(^|\/)node_modules\//;
+/**
+ * Whether a source in a map is this site's own file. Next's own sources are also under a src/, as
+ * `webpack://_N_E/../../src/…`.
+ *
+ * @param {string | undefined} source
+ */
+export const isOwnSource = (source) => /^webpack:\/\/_N_E\/(\.\/)?src\//.test(source ?? "");
 
 /**
  * Every file under `dir`, as a path relative to it with forward slashes.
@@ -35,13 +41,14 @@ export function withoutDependencyText(map) {
   if (!Array.isArray(map.sourcesContent)) return map;
   return {
     ...map,
-    sourcesContent: map.sourcesContent.map((text, i) => (DEPENDENCY.test(map.sources[i] ?? "") ? null : text)),
+    sourcesContent: map.sourcesContent.map((text, i) => (isOwnSource(map.sources[i]) ? text : null)),
   };
 }
 
 /**
- * Moves the maps of the browser's JavaScript to `<outDir>/_next/static/…`, the path a browser names
- * in a stack. Every other map there (styles) is deleted: an error never points into one.
+ * Moves the maps of the site's own browser code to `<outDir>/_next/static/…`, the path a browser
+ * names in a stack. Every other map there is deleted: styles, which an error never points into, and
+ * chunks that hold only dependencies, which are half of them.
  *
  * @param {{ distDir: string, outDir: string }} input
  * @returns {Promise<number>} how many maps were kept
@@ -53,10 +60,11 @@ export async function takeSourceMaps({ distDir, outDir }) {
   let kept = 0;
   for (const file of (await filesUnder(served)).filter((name) => name.endsWith(".map"))) {
     const from = join(served, file);
-    if (file.endsWith(".js.map")) {
+    const map = file.endsWith(".js.map") ? JSON.parse(await readFile(from, "utf8")) : null;
+    if (map?.sources.some(isOwnSource)) {
       const to = join(outDir, "_next", "static", file);
       await mkdir(dirname(to), { recursive: true });
-      await writeFile(to, JSON.stringify(withoutDependencyText(JSON.parse(await readFile(from, "utf8")))));
+      await writeFile(to, JSON.stringify(withoutDependencyText(map)));
       kept += 1;
     }
     await rm(from);

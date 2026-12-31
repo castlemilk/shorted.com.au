@@ -65,8 +65,8 @@ no maps and is otherwise the same.
 - **Making them**: `web/next.config.mjs` moves each map out of the build before
   anything packs it (`web/src/config/source-maps.mjs`), so neither host can serve
   one, and the served files do not mention them. The Bundle budget check builds
-  this way on every pull request and fails when browser code has no map or a map
-  could be served.
+  this way on every pull request and fails when a map could be served or leads
+  back to no source. Chunks that hold only dependencies get no map.
 - **Sending them**: `scripts/upload-source-maps.mjs`, as the last step of each
   host's release job. Vercel and DeepHost build the same commit into different
   files, so each sends its own, under the release the page reports (the commit).

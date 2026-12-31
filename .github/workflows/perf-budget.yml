@@ -88,7 +88,7 @@ jobs:
           node ../scripts/verify-web-release-artifact.mjs .next "$RELEASE_SOURCE_SHA"
           git diff --exit-code
 
-      # Source maps (blocking): all browser code has one, and no visitor can fetch one.
+      # Source maps (blocking): they lead back to the source, and no visitor can fetch one.
       - name: Source maps are made and never served
         run: node ../scripts/upload-source-maps.mjs check .next "$RUNNER_TEMP/source-maps"
 

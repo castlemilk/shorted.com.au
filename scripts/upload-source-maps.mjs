@@ -3,7 +3,7 @@
  * Sends a release's source maps to Flaggr, or checks the ones a build made.
  *
  *   upload <maps>        sends each map that this release does not have yet
- *   check <.next> <maps> fails when a map could be served, or when browser code has no map
+ *   check <.next> <maps> fails when a map could be served, or when one leads back to no source
  *
  * upload reads $FLAGGR_SOURCEMAPS_TOKEN (a project API token that can write) and $SHORTED_RELEASE_SHA,
  * the release the page names (web/src/@/components/flaggr-analytics.tsx). Vercel and DeepHost each
@@ -14,22 +14,17 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { filesUnder } from "../web/src/config/source-maps.mjs";
+import { filesUnder, isOwnSource } from "../web/src/config/source-maps.mjs";
 
 export const FLAGGR = "https://flaggr.dev";
-/** What Flaggr takes for one map, gzipped. */
+/** What one request may hold: 4 MB gzipped and 64 MB unpacked is Flaggr's limit. */
 const MAX_BYTES = 4 * 1024 * 1024;
-const TIMEOUT_MS = 30_000;
-
-/** The path as a browser prints it in a stack: Next encodes each part, so [slug] arrives as %5Bslug%5D. */
-export const browserPath = (file) => `/${file.replace(/\.map$/, "").split("/").map(encodeURIComponent).join("/")}`;
+const BATCH = { maps: 200, bytes: 10 * 1024 * 1024 };
+const TIMEOUT_MS = 60_000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * Flaggr takes 120 writes a minute from one address, and both hosts release from the same one. So a
- * refusal for that waits as long as Flaggr says. A busy server or a lost connection is tried again.
- */
+/** Asks again after a busy server or a lost connection, and after a "too many" as late as Flaggr says. */
 async function ask(url, options, { fetchImpl, sleepImpl, attempts = 6 }) {
   for (let attempt = 1; ; attempt += 1) {
     const res = await fetchImpl(url, { ...options, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) }).catch((error) => ({ error }));
@@ -43,7 +38,24 @@ async function ask(url, options, { fetchImpl, sleepImpl, attempts = 6 }) {
   }
 }
 
-export async function uploadSourceMaps({ dir, release, token, flaggr = FLAGGR, fetchImpl = fetch, sleepImpl = sleep, workers = 3 }) {
+/** The maps in groups that fit one request. Maps gzip to about a third, so 10 MB of them fits in 4. */
+async function* batches(dir, files) {
+  let maps = [];
+  let bytes = 0;
+  for (const file of files) {
+    const text = await readFile(join(dir, file), "utf8");
+    if (maps.length > 0 && (maps.length >= BATCH.maps || bytes + text.length > BATCH.bytes)) {
+      yield maps;
+      maps = [];
+      bytes = 0;
+    }
+    maps.push({ file: `/${file.replace(/\.map$/, "")}`, map: JSON.parse(text) });
+    bytes += text.length;
+  }
+  if (maps.length > 0) yield maps;
+}
+
+export async function uploadSourceMaps({ dir, release, token, flaggr = FLAGGR, fetchImpl = fetch, sleepImpl = sleep }) {
   if (!/^[a-f0-9]{40}$/.test(release ?? "")) throw new Error("SHORTED_RELEASE_SHA must be the full commit the site was built from");
   if (!token?.trim()) throw new Error("FLAGGR_SOURCEMAPS_TOKEN is not set");
   const headers = { Authorization: `Bearer ${token.trim()}` };
@@ -52,33 +64,25 @@ export async function uploadSourceMaps({ dir, release, token, flaggr = FLAGGR, f
   // A project token sees its own project and no other, so the project needs no setting of its own.
   const { projects = [] } = await (await send(`${flaggr}/api/projects`)).json();
   if (projects.length !== 1) throw new Error(`FLAGGR_SOURCEMAPS_TOKEN must be a project API token: it reaches ${projects.length} projects`);
-  const maps = `${flaggr}/api/projects/${encodeURIComponent(projects[0].id)}/sourcemaps`;
+  const url = `${flaggr}/api/projects/${encodeURIComponent(projects[0].id)}/sourcemaps?${new URLSearchParams({ release })}`;
 
   // File names carry a hash of what is in them, so one that this release already has is the same file.
-  const { files = [] } = await (await send(`${maps}?${new URLSearchParams({ release })}`)).json();
+  const { files = [] } = await (await send(url)).json();
   const there = new Set(files.map(({ file }) => file));
   const all = (await filesUnder(dir)).filter((file) => file.endsWith(".js.map"));
-  const waiting = all.filter((file) => !there.has(browserPath(file)));
+  const waiting = all.filter((file) => !there.has(`/${file.replace(/\.map$/, "")}`));
   const result = { sent: 0, bytes: 0, already: all.length - waiting.length, tooBig: [] };
 
-  await Promise.all(
-    Array.from({ length: workers }, async () => {
-      for (let file = waiting.shift(); file; file = waiting.shift()) {
-        const body = gzipSync(await readFile(join(dir, file)), { level: 9 });
-        if (body.length > MAX_BYTES) {
-          result.tooBig.push(file);
-          continue;
-        }
-        await send(`${maps}?${new URLSearchParams({ release, file: browserPath(file) })}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json", "Content-Encoding": "gzip" },
-          body,
-        });
-        result.sent += 1;
-        result.bytes += body.length;
-      }
-    }),
-  );
+  for await (const maps of batches(dir, waiting)) {
+    const body = gzipSync(JSON.stringify({ maps }), { level: 9 });
+    if (body.length > MAX_BYTES) {
+      result.tooBig.push(...maps.map(({ file }) => file));
+      continue;
+    }
+    await send(url, { method: "POST", headers: { "Content-Type": "application/json", "Content-Encoding": "gzip" }, body });
+    result.sent += maps.length;
+    result.bytes += body.length;
+  }
   return result;
 }
 
@@ -86,28 +90,30 @@ export async function uploadSourceMaps({ dir, release, token, flaggr = FLAGGR, f
 export async function checkSourceMaps({ nextDir, dir }) {
   const faults = [];
   const served = (await filesUnder(nextDir)).filter((file) => /(^|\/)static\//.test(file) && !file.startsWith("cache/"));
-  for (const file of served.filter((name) => name.endsWith(".map"))) faults.push(`${file} would be served to visitors`);
+  for (const file of served) {
+    if (file.endsWith(".map")) faults.push(`${file} would be served to visitors`);
+    if (!file.endsWith(".js")) continue;
+    const end = (await readFile(join(nextDir, file), "utf8")).slice(-300);
+    if (/\/\/# sourceMappingURL=/.test(end)) faults.push(`${file} tells visitors where its map is`);
+  }
 
-  const maps = new Set(await filesUnder(dir));
-  let own = 0;
+  const there = new Set(served);
+  const maps = await filesUnder(dir);
+  if (maps.length === 0) faults.push("the build made no source maps of the site's own code");
   let bytes = 0;
   let gzipped = 0;
-  for (const file of served.filter((name) => name.startsWith("static/chunks/") && name.endsWith(".js"))) {
-    const code = await readFile(join(nextDir, file), "utf8");
-    if (/\/\/# sourceMappingURL=/.test(code.slice(-300))) faults.push(`${file} tells visitors where its map is`);
-    // Two kinds have none: the polyfills, which Next copies in as they are, and a chunk of a few
-    // hundred bytes with no code of its own, which only loads others.
-    if (!maps.has(`_next/${file}.map`) && code.length > 1024 && !/\/polyfills-/.test(file)) faults.push(`${file} has no map`);
-  }
   for (const file of maps) {
+    if (!there.has(file.replace(/^_next\//, "").replace(/\.map$/, ""))) faults.push(`${file} belongs to no file of the build`);
     const text = await readFile(join(dir, file));
     bytes += text.length;
     gzipped += gzipSync(text, { level: 9 }).length;
-    const { sources, sourcesContent = [] } = JSON.parse(text);
-    if (sources.some((source, i) => /\/src\//.test(source) && !/node_modules/.test(source) && sourcesContent[i])) own += 1;
+    const { mappings, sources, sourcesContent = [] } = JSON.parse(text);
+    if (!mappings || !sources.some((source, i) => isOwnSource(source) && sourcesContent[i])) faults.push(`${file} does not lead back to source code`);
   }
-  if (own === 0) faults.push("no map holds the site's own code");
-  return { faults, maps: maps.size, own, bytes, gzipped };
+  // Every page is a chunk that holds the page's own code, or that only loads others.
+  const pages = served.filter((file) => /^static\/chunks\/app\/.*\/page-[^/]+\.js$/.test(file));
+  const mapped = new Set(maps);
+  return { faults, maps: maps.length, bytes, gzipped, pages: pages.length, pagesMapped: pages.filter((file) => mapped.has(`_next/${file}.map`)).length };
 }
 
 const megabytes = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -119,12 +125,12 @@ const commands = {
       release: process.env.SHORTED_RELEASE_SHA,
       token: process.env.FLAGGR_SOURCEMAPS_TOKEN,
     });
-    for (const file of tooBig) console.log(`::warning::${file} is over 4 MB gzipped, so Flaggr cannot take it.`);
+    for (const file of tooBig) console.log(`::warning::${file} did not fit in one request to Flaggr.`);
     console.log(`Sent ${sent} source maps (${megabytes(bytes)} gzipped). Flaggr already had ${already}.`);
   },
   async check(nextDir, dir) {
-    const { faults, maps, own, bytes, gzipped } = await checkSourceMaps({ nextDir, dir });
-    console.log(`${maps} source maps, ${megabytes(bytes)}, ${megabytes(gzipped)} gzipped. ${own} hold the site's own code.`);
+    const { faults, maps, bytes, gzipped, pages, pagesMapped } = await checkSourceMaps({ nextDir, dir });
+    console.log(`${maps} source maps, ${megabytes(bytes)}, ${megabytes(gzipped)} gzipped. ${pagesMapped} of ${pages} page files have one.`);
     if (faults.length > 0) throw new Error(`${faults.length} faults:\n${faults.slice(0, 20).join("\n")}`);
   },
 };

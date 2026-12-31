@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { parse } from "yaml";
 import { filesUnder, takeSourceMaps } from "../../web/src/config/source-maps.mjs";
-import { browserPath, checkSourceMaps, uploadSourceMaps } from "../upload-source-maps.mjs";
+import { checkSourceMaps, uploadSourceMaps } from "../upload-source-maps.mjs";
 
 const SHA = "6f1d9392cada83e7e910e36a7526e8821db44d36";
 const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -28,43 +28,46 @@ async function tree(t, files) {
   return dir;
 }
 
+const theirs = JSON.stringify({ version: 3, mappings: "AAAA", sources: ["webpack://_N_E/../node_modules/x/src/index.js", "webpack://_N_E/../../src/client/link.tsx"], sourcesContent: ["a dependency", "a dependency"] });
+
 const build = (extra = {}) => ({
   "static/chunks/app/shorts/[stockCode]/page-1.js": "code",
   "static/chunks/app/shorts/[stockCode]/page-1.js.map": own,
-  "static/chunks/polyfills-1.js": "copied in".repeat(200),
-  "static/chunks/app/layout-1.js": "loads others",
+  "static/chunks/framework-1.js": "code",
+  "static/chunks/framework-1.js.map": theirs,
   "static/css/a.css": "a{}",
   "static/css/a.css.map": "{}",
   "server/chunks/1.js.map": "a server map, which nobody is served",
   ...extra,
 });
 
-test("takes every map out of what is served, and keeps the ones an error can name", async (t) => {
+test("takes every map out of what is served, and keeps the ones of the site's own code", async (t) => {
   const nextDir = await tree(t, build());
   const dir = join(await tree(t, { "out/left-from-the-last-build.js.map": "{}" }), "out");
   assert.equal(await takeSourceMaps({ distDir: nextDir, outDir: dir }), 1);
-  assert.deepEqual(await filesUnder(join(nextDir, "static")), ["chunks/app/layout-1.js", "chunks/app/shorts/[stockCode]/page-1.js", "chunks/polyfills-1.js", "css/a.css"]);
+  assert.deepEqual(await filesUnder(join(nextDir, "static")), ["chunks/app/shorts/[stockCode]/page-1.js", "chunks/framework-1.js", "css/a.css"]);
   assert.deepEqual(await filesUnder(dir), ["_next/static/chunks/app/shorts/[stockCode]/page-1.js.map"]);
   const map = JSON.parse(await readFile(join(dir, "_next/static/chunks/app/shorts/[stockCode]/page-1.js.map"), "utf8"));
   assert.deepEqual(map.sourcesContent, ["export default 1", null], "a dependency keeps its positions and loses its text");
   assert.equal(map.mappings, "AAAA");
-  assert.deepEqual((await checkSourceMaps({ nextDir, dir })).faults, []);
+  const { faults, pages, pagesMapped } = await checkSourceMaps({ nextDir, dir });
+  assert.deepEqual([faults, pages, pagesMapped], [[], 1, 1]);
 });
 
-test("the check names a map that would be served, code without a map, and code that points at one", async (t) => {
-  const nextDir = await tree(t, build({ "static/chunks/2.js": `${"code;".repeat(300)}\n//# sourceMappingURL=2.js.map`, "standalone/web/.next/static/chunks/3.js.map": "{}" }));
-  const { faults } = await checkSourceMaps({ nextDir, dir: await tree(t, { "_next/static/chunks/other.js.map": '{"sources":[]}' }) });
-  for (const fault of [
+test("the check names a map that would be served, code that points at one, and a map that leads nowhere", async (t) => {
+  const nextDir = await tree(t, build({ "static/chunks/2.js": "code\n//# sourceMappingURL=2.js.map", "standalone/web/.next/static/chunks/3.js.map": "{}" }));
+  const { faults } = await checkSourceMaps({ nextDir, dir: await tree(t, { "_next/static/chunks/2.js.map": theirs, "_next/static/chunks/other.js.map": own }) });
+  assert.deepEqual(faults.sort(), [
+    "_next/static/chunks/2.js.map does not lead back to source code",
+    "_next/static/chunks/other.js.map belongs to no file of the build",
     "standalone/web/.next/static/chunks/3.js.map would be served to visitors",
-    "static/chunks/app/shorts/[stockCode]/page-1.js.map would be served to visitors",
     "static/chunks/2.js tells visitors where its map is",
-    "static/chunks/2.js has no map",
-    "no map holds the site's own code",
-  ]) assert.ok(faults.includes(fault), `${fault} is missing from:\n${faults.join("\n")}`);
-});
-
-test("files a map under the path a browser prints", () => {
-  assert.equal(browserPath("_next/static/chunks/app/(site)/[slug]/@tab/page-1.js.map"), "/_next/static/chunks/app/(site)/%5Bslug%5D/%40tab/page-1.js");
+    "static/chunks/app/shorts/[stockCode]/page-1.js.map would be served to visitors",
+    "static/chunks/framework-1.js.map would be served to visitors",
+    "static/css/a.css.map would be served to visitors",
+  ]);
+  const none = await checkSourceMaps({ nextDir: await tree(t, { "static/chunks/1.js": "code" }), dir: await tree(t, {}) });
+  assert.deepEqual(none.faults, ["the build made no source maps of the site's own code"]);
 });
 
 /** A Flaggr that holds `files`, and answers what `reply` returns first. */
@@ -72,7 +75,7 @@ function flaggr({ files = [], projects = [{ id: "p 1" }], reply = () => undefine
   const calls = [];
   const fetchImpl = async (url, { method, headers, body }) => {
     const { pathname, searchParams } = new URL(url);
-    calls.push({ method, pathname, query: Object.fromEntries(searchParams), headers, body });
+    calls.push({ method, pathname, query: Object.fromEntries(searchParams), headers, maps: body && JSON.parse(gunzipSync(body)).maps });
     const early = reply(calls.length, method);
     if (early instanceof Error) throw early;
     if (early) return early;
@@ -87,13 +90,24 @@ test("sends what the release does not have yet, to the token's own project", asy
   const { calls, fetchImpl } = flaggr({ files: ["/_next/static/chunks/2.js"] });
   const result = await uploadSourceMaps({ dir, release: SHA, token: " secret\n", fetchImpl });
   assert.deepEqual([result.sent, result.already, result.tooBig], [1, 1, []]);
-  const [put, ...others] = calls.filter(({ method }) => method === "PUT");
+  const [post, ...others] = calls.filter(({ method }) => method === "POST");
   assert.equal(others.length, 0);
-  assert.equal(put.pathname, "/api/projects/p%201/sourcemaps");
-  assert.deepEqual(put.query, { release: SHA, file: "/_next/static/chunks/%5Bslug%5D-1.js" });
-  assert.equal(put.headers.Authorization, "Bearer secret");
-  assert.equal(put.headers["Content-Encoding"], "gzip");
-  assert.equal(gunzipSync(put.body).toString(), own);
+  assert.equal(post.pathname, "/api/projects/p%201/sourcemaps");
+  assert.deepEqual(post.query, { release: SHA });
+  assert.deepEqual(post.maps, [{ file: "/_next/static/chunks/[slug]-1.js", map: JSON.parse(own) }]);
+  assert.equal(post.headers.Authorization, "Bearer secret");
+  assert.equal(post.headers["Content-Encoding"], "gzip");
+});
+
+test("sends a big build in a few requests, each map once", async (t) => {
+  const large = JSON.stringify({ ...JSON.parse(own), sourcesContent: ["x".repeat(6 * 1024 * 1024), null] });
+  const names = Array.from({ length: 450 }, (_, i) => `_next/static/chunks/${String(i).padStart(3, "0")}.js.map`);
+  const dir = await tree(t, { ...Object.fromEntries(names.map((name) => [name, own])), "_next/static/chunks/a.js.map": large, "_next/static/chunks/b.js.map": large });
+  const { calls, fetchImpl } = flaggr();
+  assert.equal((await uploadSourceMaps({ dir, release: SHA, token: "t", fetchImpl })).sent, 452);
+  const posts = calls.filter(({ method }) => method === "POST").map(({ maps }) => maps.map(({ file }) => file));
+  assert.deepEqual(posts.map((files) => files.length), [200, 200, 51, 1], "the second large map would not fit beside the first");
+  assert.equal(new Set(posts.flat()).size, 452);
 });
 
 test("waits as long as Flaggr asks, tries a lost connection again, and stops at a refusal", async (t) => {
@@ -121,7 +135,7 @@ test("sends nothing without a commit, a token, or a single project to send to", 
   await assert.rejects(uploadSourceMaps({ dir, release: "local", token: "t", fetchImpl }), /full commit/);
   await assert.rejects(uploadSourceMaps({ dir, release: SHA, token: " ", fetchImpl }), /not set/);
   await assert.rejects(uploadSourceMaps({ dir, release: SHA, token: "t", fetchImpl }), /reaches 2 projects/);
-  assert.equal(calls.filter(({ method }) => method === "PUT").length, 0);
+  assert.equal(calls.filter(({ method }) => method === "POST").length, 0);
 });
 
 test("a release makes maps only when it has the token, and never fails for want of them", async () => {
