@@ -11,6 +11,7 @@ import { strategyRedirects } from "./src/config/strategy-redirects.mjs";
 import { discordActivityRedirect } from "./src/config/discord-activity.mjs";
 import { buildIdentityEnv } from "./src/config/build-identity.mjs";
 import { upliftRewrites } from "./src/config/uplift-rewrites.mjs";
+import { takeSourceMaps } from "./src/config/source-maps.mjs";
 import { execSync } from "child_process";
 
 // Version from git if available, fallback to package.json
@@ -37,6 +38,9 @@ const buildIdentityValues = buildIdentityEnv({
 
 // A production build on a machine with little memory (docs/web-ui-uplift.md, "Building it").
 const LEAN_BUILD = process.env.SHORTED_LEAN_BUILD === "1";
+
+// Where a release wants the browser code's source maps (src/config/source-maps.mjs). Unset: none.
+const SOURCE_MAPS_DIR = process.env.SHORTED_SOURCE_MAPS_DIR;
 
 // Bundle analyzer configuration (optional - only if installed)
 // Install with: npm install --save-dev @next/bundle-analyzer
@@ -694,8 +698,19 @@ export default withBundleAnalyzer(
         "@visx/responsive",
       ],
     },
+    ...(SOURCE_MAPS_DIR && {
+      compiler: {
+        runAfterProductionCompile: async ({ distDir }) => {
+          const kept = await takeSourceMaps({ distDir, outDir: SOURCE_MAPS_DIR });
+          console.log(`Took ${kept} source maps out of the build.`);
+        },
+      },
+    }),
     // Optimize bundle splitting
-    webpack: (config, { isServer }) => {
+    webpack: (config, { dev, isServer }) => {
+      // "hidden": the served files do not say that a map exists, so they stay as they were.
+      if (SOURCE_MAPS_DIR && !dev && !isServer) config.devtool = "hidden-source-map";
+
       // The build cache holds every compiled module in memory, and nothing reads
       // it when the machine starts empty each time.
       if (LEAN_BUILD) config.cache = false;

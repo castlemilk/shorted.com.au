@@ -22,7 +22,7 @@ test("capturing the production build preserves its failure and stderr", (t) => {
   writeFileSync(join(directory, "git"), `#!/bin/sh\nprintf '%s\\n' '${"a".repeat(40)}'\n`, { mode: 0o755 });
   const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-c", command], {
     cwd: directory,
-    env: { ...process.env, PATH: directory + delimiter + process.env.PATH, GITHUB_OUTPUT: join(directory, "outputs") },
+    env: { ...process.env, PATH: directory + delimiter + process.env.PATH, GITHUB_OUTPUT: join(directory, "outputs"), RUNNER_TEMP: directory },
     encoding: "utf8",
   });
   assert.equal(result.error, undefined);

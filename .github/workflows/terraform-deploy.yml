@@ -1787,6 +1787,9 @@ jobs:
           # Version identity comes from the checked-out commit. Keep the
           # prebuild hook from rewriting tracked package.json during CI.
           SKIP_VERSION_BUMP: "1"
+          # Where the build puts the browser code's source maps, outside what it uploads
+          # (docs/observability/flaggr-browser.md). Without the token it makes none.
+          SHORTED_SOURCE_MAPS_DIR: ${{ secrets.FLAGGR_SOURCEMAPS_TOKEN != '' && format('{0}/source-maps', runner.temp) || '' }}
           SHORTS_URL: ${{ steps.resolve-urls.outputs.shorts_url }}
           MARKET_DATA_URL: ${{ steps.resolve-urls.outputs.market_data_url }}
           CLOUDFLARE_TESTING_BYPASS_SECRET: ${{ secrets.CLOUDFLARE_TESTING_BYPASS_SECRET }}
@@ -2078,6 +2081,22 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+      # Last, because the release does not wait for it. Without the maps an error shows as minified
+      # code, which is no reason to turn a release red.
+      - name: Send Vercel's source maps to Flaggr
+        continue-on-error: true
+        timeout-minutes: 5
+        if: ${{ !cancelled() && steps.vercel-promote.outputs.promoted == 'true' }}
+        env:
+          FLAGGR_SOURCEMAPS_TOKEN: ${{ secrets.FLAGGR_SOURCEMAPS_TOKEN }}
+          SHORTED_RELEASE_SHA: ${{ github.sha }}
+        run: |
+          if [ -z "$FLAGGR_SOURCEMAPS_TOKEN" ]; then
+            echo "No FLAGGR_SOURCEMAPS_TOKEN, so this release has no source maps."
+            exit 0
+          fi
+          node scripts/upload-source-maps.mjs upload "$RUNNER_TEMP/source-maps"
+
       - name: Production Deployment Summary
         if: ${{ success() && steps.release-check.outputs.promote == 'true' }}
         run: |
@@ -2168,6 +2187,8 @@ jobs:
         if: steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true'
         env:
           SHORTED_RELEASE_SHA: ${{ github.sha }}
+          # Inside the build, not on the rig. Without the token the build makes no source maps.
+          SHORTED_SOURCE_MAPS_DIR: ${{ secrets.FLAGGR_SOURCEMAPS_TOKEN != '' && '/source-maps' || '' }}
           NEXT_PUBLIC_ALGOLIA_APP_ID: ${{ secrets.ALGOLIA_APP_ID }}
           NEXT_PUBLIC_ALGOLIA_SEARCH_KEY: ${{ secrets.ALGOLIA_SEARCH_KEY }}
           NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY_PROD }}
@@ -2180,12 +2201,16 @@ jobs:
           set -euo pipefail
           SHORT_SHA="${GITHUB_SHA:0:9}"
           IMAGE_REPO="registry.apps.deephost.benebsworth.com/gamma-systems-pty-ltd/shorted-web"
+          # build <tag> [docker build options]
           build() {
-            docker build \
+            local tag="$1"
+            shift
+            docker build "$@" \
               --platform linux/amd64 \
               -f web/Dockerfile \
-              -t "${IMAGE_REPO}:${SHORT_SHA}" \
+              -t "$tag" \
               --build-arg "SHORTED_RELEASE_SHA=${SHORTED_RELEASE_SHA}" \
+              --build-arg "SHORTED_SOURCE_MAPS_DIR=${SHORTED_SOURCE_MAPS_DIR}" \
               --build-arg "NEXT_PUBLIC_API_URL=https://api.shorted.com.au" \
               --build-arg "NEXT_PUBLIC_SITE_URL=https://shorted.com.au" \
               --build-arg "NEXT_PUBLIC_SHORTS_SERVICE_ENDPOINT=https://api.shorted.com.au" \
@@ -2204,7 +2229,7 @@ jobs:
           # misses that, with every layer built and cached, so build again. No other failure is tried again.
           log="$(mktemp)"
           for attempt in 1 2 3; do
-            if build 2>&1 | tee "$log"; then break; fi
+            if build "${IMAGE_REPO}:${SHORT_SHA}" 2>&1 | tee "$log"; then break; fi
             if [ "$attempt" = 3 ] || ! grep -q "published image is not yet visible in the runtime image index" "$log"; then
               exit 1
             fi
@@ -2212,6 +2237,15 @@ jobs:
             sleep "${BUILD_RETRY_SECONDS:-15}"
           done
           echo "DEEPHOST_TAG=${IMAGE_REPO}:${SHORT_SHA}" >> "$GITHUB_ENV"
+          # The same build's source maps, in a small image that stays on the rig. Every layer but the
+          # last few comes from the cache. The release goes on without them.
+          if [ -n "$SHORTED_SOURCE_MAPS_DIR" ]; then
+            if build "shorted-web-source-maps:${SHORT_SHA}" --target source-maps; then
+              echo "SOURCE_MAPS_IMAGE=shorted-web-source-maps:${SHORT_SHA}" >> "$GITHUB_ENV"
+            else
+              echo "::warning::DeepHost's source maps could not be packed. Its errors in this release stay minified."
+            fi
+          fi
 
       - name: Push the image to DeepHost's registry
         id: push
@@ -2239,6 +2273,18 @@ jobs:
           # Who else is on DeepHost is Flaggr's to say, so a release has no view on it.
           EXPECT_ANONYMOUS_ORIGIN: ""
         run: node scripts/smoke-deephost-web.mjs
+
+      # As for Vercel: last, and never a reason to turn a release red.
+      - name: Send DeepHost's source maps to Flaggr
+        continue-on-error: true
+        timeout-minutes: 5
+        if: ${{ !cancelled() && steps.push.outcome == 'success' && env.SOURCE_MAPS_IMAGE != '' }}
+        env:
+          FLAGGR_SOURCEMAPS_TOKEN: ${{ secrets.FLAGGR_SOURCEMAPS_TOKEN }}
+          SHORTED_RELEASE_SHA: ${{ github.sha }}
+        run: |
+          trap 'docker image rm "$SOURCE_MAPS_IMAGE" > /dev/null || true' EXIT
+          docker run --rm -e FLAGGR_SOURCEMAPS_TOKEN -e SHORTED_RELEASE_SHA "$SOURCE_MAPS_IMAGE"
 
   # The contract and golden gate. It runs on PRs AND on pushes to main, and
   # terraform-apply lists it in `needs`, so a red contract stops the deploy.
