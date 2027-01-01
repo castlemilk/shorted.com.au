@@ -249,6 +249,7 @@ def test_director_run_stops_admission_on_repeated_model_failures(monkeypatch):
     monkeypatch.setattr(job.sys, "argv", ["extract_director_trades.py", "--backend", "gemini",
                         "--workers", "1", "--limit", "20", "--retry-after-days", "0"])
     monkeypatch.setattr(job.extract, "get_db_connection", lambda: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(job, "fill_from_other_codes", lambda conn: 0)
     monkeypatch.setattr(job, "select_urls", lambda *a, **kw: list(range(20)))
     seen = []
 
@@ -313,3 +314,48 @@ def test_a_write_goes_to_one_row_per_stock(monkeypatch):
     assert "WHERE d.id = pick.id" in captured["sql"]
     assert captured["params"] == ("Gary Levin", "buy", 13000, 52045.5, 4.0035, "2026-07-15", "u")
     assert captured["committed"]
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_placeholders_are_filled_before_notices_are_picked(monkeypatch, dry_run):
+    # A renamed company's old notices arrive under its new code as placeholders
+    # the reader would skip: the notice was read under the old code.
+    from types import SimpleNamespace
+    monkeypatch.setattr(job.sys, "argv", ["extract_director_trades.py", "--backend", "gemini",
+                        "--limit", "20", "--retry-after-days", "0"]
+                        + (["--dry-run"] if dry_run else []))
+    monkeypatch.setattr(job.extract, "get_db_connection", lambda: SimpleNamespace(close=lambda: None))
+    steps = []
+    monkeypatch.setattr(job, "fill_from_other_codes", lambda conn: steps.append("fill") or 27)
+    monkeypatch.setattr(job, "select_urls", lambda *a, **kw: steps.append("select") or [])
+    job.main()
+    assert steps == (["select"] if dry_run else ["fill", "select"])
+
+
+def test_filling_from_another_code_commits_and_counts_the_rows():
+    captured = {}
+
+    class Cur:
+        rowcount = 27
+
+        def execute(self, sql):
+            captured["sql"] = sql
+
+        def close(self):
+            pass
+
+    class Conn:
+        def cursor(self):
+            return Cur()
+
+        def commit(self):
+            captured["committed"] = True
+
+    assert job.fill_from_other_codes(Conn()) == 27
+    assert captured["committed"]
+    sql = " ".join(captured["sql"].split())
+    # Only placeholders, one per stock and notice, and never a stock that has a reading.
+    assert "d.shares_traded = 0 AND d.total_value IS NULL AND d.price_per_share IS NULL" in sql
+    assert "SELECT DISTINCT ON (d.stock_code, d.announcement_url)" in sql
+    assert "AND NOT EXISTS ( SELECT 1 FROM director_trades r WHERE r.announcement_url = d.announcement_url AND r.stock_code = d.stock_code" in sql
+    assert "(reading.has_figures OR blank.director_name = 'Unknown Director')" in sql

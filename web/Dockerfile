@@ -34,6 +34,8 @@ ARG NEXT_PUBLIC_GA_MEASUREMENT_ID=""
 ARG NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN=""
 ARG NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_MANUAL_ENABLED=""
 ARG SHORTED_RELEASE_SHA=""
+# A directory for the browser code's source maps, or empty for none (the source-maps stage below).
+ARG SHORTED_SOURCE_MAPS_DIR=""
 
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
@@ -52,7 +54,8 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_PUBLIC_GA_MEASUREMENT_ID=$NEXT_PUBLIC_GA_MEASUREMENT_ID \
     NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN=$NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN \
     NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_MANUAL_ENABLED=$NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_MANUAL_ENABLED \
-    SHORTED_RELEASE_SHA=$SHORTED_RELEASE_SHA
+    SHORTED_RELEASE_SHA=$SHORTED_RELEASE_SHA \
+    SHORTED_SOURCE_MAPS_DIR=$SHORTED_SOURCE_MAPS_DIR
 
 WORKDIR /repo
 
@@ -91,6 +94,16 @@ RUN if [ "$TARGETARCH" = "amd64" ] && [ "$(uname -m)" != "x86_64" ]; then \
       done; \
       rm -rf /tmp/sharp-x64; \
     fi
+
+# ---- Source maps ----
+# Its own small image, for the release job alone: it sends this build's maps to Flaggr. It is never
+# pushed, and the runtime image below has no maps. Built only with `--target source-maps`.
+FROM --platform=$BUILDPLATFORM node:26.13.1-slim AS source-maps
+COPY --from=builder /repo/scripts/upload-source-maps.mjs /repo/scripts/
+COPY --from=builder /repo/web/src/config/source-maps.mjs /repo/web/src/config/
+COPY --from=builder /source-maps /source-maps
+USER node
+CMD ["node", "/repo/scripts/upload-source-maps.mjs", "upload", "/source-maps"]
 
 # ---- Runtime stage ----
 FROM node:26.13.1-slim AS runner

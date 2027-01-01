@@ -85,3 +85,17 @@ test("the top list finds a stock and turns into a map and back", async ({ page }
   await page.locator("main").getByText("Map", { exact: true }).click();
   await expect(rows).toHaveCount(0);
 });
+
+test("the home page's latest keeps to one kind, and Back finds it as it was left", async ({ page }) => {
+  await open(page, "/");
+  const latest = page.getByRole("region", { name: "The latest" });
+  const rows = latest.getByRole("listitem");
+  await expect(rows).toHaveCount(6);
+  await latest.getByRole("button", { name: "Articles" }).click();
+  await expect(rows).toHaveCount(3);
+  await expect(rows.filter({ hasText: /(Article|Guide) by/ })).toHaveCount(3);
+  await rows.nth(1).getByRole("link").click();
+  await expect(page).toHaveURL(/\/blog\//);
+  await page.goBack();
+  await expect(latest.getByRole("button", { name: "Articles" })).toHaveAttribute("aria-pressed", "true");
+});

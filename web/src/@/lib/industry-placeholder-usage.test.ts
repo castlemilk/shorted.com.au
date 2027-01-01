@@ -45,8 +45,6 @@ const PRINTS_NO_RAW_FIELD: Record<string, string> = {
     "the reader's own filter, chosen from the file's fixed INDUSTRIES list",
   [path.join("app", "statistics", "page.tsx")]:
     'getShortStatistics\'s groups, keyed by industryLabel(...) || "Other"',
-  [path.join("@", "components", "uplift", "home", "rankings-table.tsx")]:
-    "HomeStock.industry, set from industryLabel(...) in app/uplift/_home/home-data.ts",
   [path.join("@", "components", "uplift", "top", "ranking.tsx")]:
     "TopStock.industry, set from industryLabel(...) in app/uplift/(pages)/top/page.tsx",
   [path.join("@", "components", "uplift", "markets", "day-table.tsx")]:

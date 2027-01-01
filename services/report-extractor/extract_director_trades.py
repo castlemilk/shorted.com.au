@@ -249,6 +249,65 @@ ALREADY_READ = (
 )
 
 
+# ASX lists a renamed company's old notices under its new code too, so on the first
+# crawl of a new code every one of them arrives again as a headline placeholder.
+# The notice was read under the old code, and director_extract_attempts is keyed by
+# notice, so select_urls skips it and the placeholder stays (Haranga's HAR notices
+# under AWG and Australian Mines' AUZ notices under FSD, 27 rows on 2026-12-28;
+# 1,772 such rows in all). The PDF is the same, so its reading is too: all 3,241
+# notices read under several codes agreed on name, type and shares.
+#
+# One row per stock and notice is filled, and only where the stock has no reading of
+# that notice, so the write cannot repeat a row and break uq_director_trades_natural.
+# A reading without a number (a nil change) can only name an unnamed placeholder.
+FILL_FROM_OTHER_CODES = """
+    WITH blank AS (
+        SELECT DISTINCT ON (d.stock_code, d.announcement_url)
+               d.id, d.stock_code, d.announcement_url, d.director_name
+        FROM director_trades d
+        WHERE d.announcement_url ~ '^https?://'
+          AND d.shares_traded = 0 AND d.total_value IS NULL AND d.price_per_share IS NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM director_trades r
+              WHERE r.announcement_url = d.announcement_url AND r.stock_code = d.stock_code
+                AND (r.shares_traded > 0 OR r.total_value IS NOT NULL))
+        ORDER BY d.stock_code, d.announcement_url,
+                 (d.director_name <> 'Unknown Director') DESC, d.created_at, d.id
+    ), reading AS (
+        SELECT DISTINCT ON (r.announcement_url)
+               r.announcement_url, r.director_name, r.trade_type, r.shares_traded,
+               r.total_value, r.price_per_share, r.trade_date,
+               (r.shares_traded > 0 OR r.total_value IS NOT NULL) AS has_figures
+        FROM director_trades r
+        WHERE r.director_name <> 'Unknown Director'
+          AND r.announcement_url IN (SELECT announcement_url FROM blank)
+        ORDER BY r.announcement_url, (r.total_value IS NOT NULL) DESC,
+                 (r.shares_traded > 0) DESC, r.created_at, r.id
+    )
+    UPDATE director_trades d
+    SET director_name = reading.director_name,
+        trade_type = reading.trade_type,
+        shares_traded = reading.shares_traded,
+        total_value = reading.total_value,
+        price_per_share = reading.price_per_share,
+        trade_date = reading.trade_date
+    FROM blank JOIN reading USING (announcement_url)
+    WHERE d.id = blank.id
+      AND (reading.has_figures OR blank.director_name = 'Unknown Director')
+"""
+
+
+def fill_from_other_codes(conn) -> int:
+    """Copy a notice's reading onto the placeholders another code holds for it.
+    Returns the rows filled. No PDF is fetched and no model is called."""
+    cur = conn.cursor()
+    cur.execute(FILL_FROM_OTHER_CODES)
+    filled = cur.rowcount
+    conn.commit()
+    cur.close()
+    return filled
+
+
 def select_urls(conn, priority: str, limit: int, retry_after_days: int = 0,
                 retry_no_extract_between: Optional[tuple[str, str]] = None) -> list[dict]:
     cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
@@ -474,6 +533,8 @@ def main():
         )
 
     conn = extract.get_db_connection()
+    if not args.dry_run:
+        log.info("Filled %d placeholder rows from the same notice under another code", fill_from_other_codes(conn))
     rows = select_urls(conn, args.priority, args.limit, retry_after_days=args.retry_after_days,
                        retry_no_extract_between=window)
     record_attempts = args.retry_after_days > 0 and attempts_table_exists(conn)

@@ -22,8 +22,8 @@ jest.mock("@/lib/stock-data-service", () => ({
   QUOTE_REFRESH_INTERVAL_MS: 1800000,
 }));
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useHistoricalData, useShortTimeSeries } from "../use-stock-queries";
 
@@ -108,5 +108,51 @@ describe("windowed shorts", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(mockWindowShorts).toHaveBeenCalledWith("BHP", "3m", range);
     expect(mockLiveShorts).not.toHaveBeenCalled();
+  });
+});
+
+describe("a page left open over the day's load", () => {
+  const HOUR = 60 * 60 * 1000;
+  const comeBack = () =>
+    act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+
+  afterEach(() => {
+    focusManager.setFocused(undefined);
+    jest.restoreAllMocks();
+  });
+
+  it("draws the new day on the period already on show when its reader comes back", async () => {
+    // The app's own client: it does not ask again on focus unless a query says so.
+    const { getQueryClient } = await import("@/lib/query-client");
+    const opened = Date.now();
+    mockLiveShorts.mockResolvedValue({ points: [{ shortPosition: 4.23 }] });
+    const { result } = renderHook(() => useShortTimeSeries("WBT", "1y"), {
+      wrapper: wrapperFor(getQueryClient()),
+    });
+    await waitFor(() => expect(result.current.data?.points).toHaveLength(1));
+
+    mockLiveShorts.mockResolvedValue({ points: [{ shortPosition: 4.23 }, { shortPosition: 4.41 }] });
+    await comeBack();
+    expect(mockLiveShorts).toHaveBeenCalledTimes(1); // just opened: nothing to ask
+
+    jest.spyOn(Date, "now").mockReturnValue(opened + 14 * HOUR);
+    await comeBack();
+    await waitFor(() => expect(result.current.data?.points).toHaveLength(2));
+  });
+
+  it("leaves a chart kept as posted alone", async () => {
+    const { getQueryClient } = await import("@/lib/query-client");
+    const opened = Date.now();
+    mockWindowShorts.mockResolvedValue({ points: [] });
+    const { result } = renderHook(() => useShortTimeSeries("WBT", "1y", { window: range }), {
+      wrapper: wrapperFor(getQueryClient()),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    jest.spyOn(Date, "now").mockReturnValue(opened + 14 * HOUR);
+    await comeBack();
+    expect(mockWindowShorts).toHaveBeenCalledTimes(1);
   });
 });

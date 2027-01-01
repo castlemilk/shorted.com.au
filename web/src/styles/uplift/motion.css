@@ -73,7 +73,6 @@ body:has(.sh-root) :is(.sh-range-opt, .sh-seg-opt, .sh-tab):active {
 
 /* A tile that is one link darkens as one piece. */
 :is(
-    .sh-tile-card,
     .sh-idea,
     .sh-rd-card,
     .sh-mk-pair,
@@ -89,7 +88,6 @@ body:has(.sh-root) :is(.sh-range-opt, .sh-seg-opt, .sh-tab):active {
     box-shadow var(--dur-press) var(--ease-out);
 }
 :is(
-    .sh-tile-card,
     .sh-idea,
     .sh-rd-card,
     .sh-mk-pair,
@@ -229,6 +227,13 @@ a:is(.sh-menu-item, .sh-find-row, .sh-fig--link):active,
 }
 .sh-root details[open]::details-content {
   block-size: auto;
+}
+/* A phone's fold arrives open and is hidden until its script shuts it (view-disclosure.tsx). It has
+   no height until then, or it was seen to open and slide shut over the first chart. */
+@media (max-width: 639.98px) {
+  .sh-root details.view-fold:not([data-ready])::details-content {
+    block-size: 0;
+  }
 }
 .sh-docnav summary .sh-icon {
   transition: transform var(--dur-base) var(--ease-out);

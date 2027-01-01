@@ -210,9 +210,9 @@ export function ordinal(place: number): string {
 }
 
 const LONG = "January February March April May June July August September October November December".split(" ");
-/** `2026-12-18` as `18 December`. */
-export function longDay(iso: string): string {
-  const [, month, day] = iso.split("-");
+/** `2026-12-18` as `18 December`, or `18 December 2026`. */
+export function longDay(iso: string, withYear = false): string {
+  const [year, month, day] = iso.split("-");
   const name = LONG[Number(month) - 1];
-  return name && day ? `${Number(day)} ${name}` : iso;
+  return name && day ? `${Number(day)} ${name}${withYear ? ` ${year}` : ""}` : iso;
 }

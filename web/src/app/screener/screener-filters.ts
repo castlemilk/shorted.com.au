@@ -92,7 +92,8 @@ export function formatPercent(value: number, decimals = 2): string {
 }
 
 export function formatDollars(value: number): string {
-  if (value === 0) return "$0";
+  // A few cents of net buying is no "-$0".
+  if (Math.abs(value) < 0.5) return "$0";
   const prefix = value < 0 ? "-$" : "$";
   return `${prefix}${formatCompact(Math.abs(value))}`;
 }

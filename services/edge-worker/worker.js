@@ -462,7 +462,6 @@ const worker = {
       cacheTtlStockData: parseInt(env.CACHE_TTL_STOCK_DATA || "120", 10),
       cacheTtlNews: parseInt(env.CACHE_TTL_NEWS || "300", 10),
       cacheTtlPublicDaily: parseInt(env.CACHE_TTL_PUBLIC_DAILY || "3600", 10),
-      cacheTtlPublicStale: parseInt(env.CACHE_TTL_PUBLIC_STALE || "86400", 10),
     };
 
     const shortsApiOrigin = env.SHORTS_API_ORIGIN;
@@ -3035,7 +3034,6 @@ export function buildEdgeConfigEvent(env, request) {
       stock_data: parseInt(e.CACHE_TTL_STOCK_DATA || "120", 10),
       news: parseInt(e.CACHE_TTL_NEWS || "300", 10),
       public_daily: parseInt(e.CACHE_TTL_PUBLIC_DAILY || "3600", 10),
-      public_stale: parseInt(e.CACHE_TTL_PUBLIC_STALE || "86400", 10),
       hot_cache_ms: HOT_CACHE_TTL_MS,
     },
     sample_rate: 1,
@@ -3497,7 +3495,6 @@ async function handlePublicEdgeRead(request, url, env, ctx, defaults, shortsApiO
   });
 
   const ttl = positiveInt(defaults.cacheTtlPublicDaily, 3600);
-  const staleTtl = positiveInt(defaults.cacheTtlPublicStale, 86400);
   const cacheVersion = await getCacheVersion(env);
   const cacheBody = await readCacheBody(rpcRequest);
   const hotKey = `${cacheVersion}:${route.path}:${cacheBody.hash}`;
@@ -3509,7 +3506,7 @@ async function handlePublicEdgeRead(request, url, env, ctx, defaults, shortsApiO
     });
     stampEdgeHeaders(response, "HOT");
     stampCachedFlagHeaders(response, env, request, hot);
-    promotePublicEdgeReadResponse(response, ttl, staleTtl);
+    promotePublicEdgeReadResponse(response, ttl);
     return response;
   }
 
@@ -3532,7 +3529,7 @@ async function handlePublicEdgeRead(request, url, env, ctx, defaults, shortsApiO
       // Non-fatal — hot cache population is best-effort.
     }
   }
-  promotePublicEdgeReadResponse(response, ttl, staleTtl);
+  promotePublicEdgeReadResponse(response, ttl);
   return response;
 }
 
@@ -3584,12 +3581,21 @@ export function buildPublicEdgeReadHeaders(request) {
   return headers;
 }
 
-function promotePublicEdgeReadResponse(response, ttl, staleTtl) {
+/**
+ * How long a browser may reuse a public read without asking. The purge after a sync cannot
+ * reach a browser, so this is how far behind the site one can be. Each address is kept by
+ * itself: with an hour and `stale-while-revalidate` for a day, a reader who had opened a
+ * stock's 1y chart yesterday was drawn yesterday's answer again, while its 3m chart, not
+ * opened before, had the new day.
+ */
+const PUBLIC_READ_BROWSER_SECONDS = 300;
+
+function promotePublicEdgeReadResponse(response, ttl) {
   if (response.ok) {
     response.headers.delete("Set-Cookie");
     response.headers.set(
       "Cache-Control",
-      `public, max-age=${ttl}, s-maxage=${ttl}, stale-while-revalidate=${staleTtl}`
+      `public, max-age=${Math.min(PUBLIC_READ_BROWSER_SECONDS, ttl)}, s-maxage=${ttl}`
     );
   } else {
     response.headers.set("Cache-Control", "no-store");

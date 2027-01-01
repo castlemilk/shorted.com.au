@@ -2,9 +2,13 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import UpliftLayout from "./layout";
 import { SessionProvider } from "next-auth/react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { HomeQuestions } from "~/@/components/uplift/home/home-questions";
 import { HomeRanking } from "~/@/components/uplift/home/home-ranking";
+import { HomeStory } from "~/@/components/uplift/home/home-story";
 import { HomeTop } from "~/@/components/uplift/home/home-top";
+import { LatestList } from "~/@/components/uplift/home/latest-list";
 import type { DayStory } from "~/@/lib/uplift/home-day";
+import { latestRows, type LatestItem } from "~/@/lib/uplift/home-latest";
 import {
   UPLIFT_HOME_AS_OF,
   upliftHomeRows,
@@ -13,6 +17,7 @@ import {
 import "~/styles/uplift/lists.css";
 import "~/styles/uplift/home.css";
 import "~/styles/uplift/landing.css";
+import "~/styles/uplift/landing-rest.css";
 import { figures, settled } from "./_story-frame";
 
 /**
@@ -172,6 +177,25 @@ export const MapDark: Story = {
     await settled(context.canvasElement.ownerDocument);
   },
 };
+
+const latest: LatestItem[] = [
+  { key: "1", kind: "News", day: "2026-12-30", title: "How is WiseTech Global expanding digital export certification?", href: "https://example.com/1", external: true, from: "News from Kalkine", code: "WTC", picture: "dishes" },
+  { key: "2", kind: "News", day: "2026-12-30", title: "How could Lynas Rare Earths extend its feedstock strategy through Meteoric?", href: "https://example.com/2", external: true, from: "News from Kalkine", code: "LYC", picture: "ponds" },
+  { key: "3", kind: "News", day: "2026-12-29", title: "Telix: change in substantial holding", href: "https://example.com/3", external: true, from: "ASX announcement", priceSensitive: true, code: "TLX" },
+  { key: "4", kind: "Articles", day: "2026-12-24", title: "ASX Short Positioning Heading Into 2027: Five Crowded Themes and What Changes Next", href: "/blog/asx-short-interest-going-into-2027", from: "Article by Ben Ebsworth", picture: "suburb" },
+  { key: "5", kind: "Articles", day: "2026-12-24", title: "How Shorted Verifies ASX Short Interest", href: "/blog/asx-short-interest-methodology-and-data-pipeline", from: "Guide by Ben Ebsworth", picture: "port" },
+  { key: "6", kind: "Reports", day: "2026-12-14", title: "Lynas’s ninth week of building shorts", href: "/reports/weekly/2026-W51", from: "Weekly report", picture: "mill" },
+];
+const Latest = () => (
+  <div className="sh-page sh-home-rest">
+    <LatestList rows={latestRows(latest, new Set(["WTC", "LYC"]), "2026-12-31")} />
+    <HomeQuestions />
+  </div>
+);
+/** The same in both themes, but for the page around it. */
+export const Investigation: Story = { render: () => <HomeStory />, beforeEach: still };
+export const LatestLight: Story = { render: () => <Latest />, beforeEach: still };
+export const LatestDark: Story = { render: () => <Latest />, beforeEach: stillInDark };
 
 /** The end of the page: the links and the picture under them. */
 const atTheEnd: Story["play"] = async ({ canvasElement }) => {

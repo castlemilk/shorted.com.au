@@ -13,7 +13,9 @@ const MARKET_DATA_API_URL = getServerMarketDataApiUrl();
 const HISTORICAL_MARKET_DATA_CACHE_SECONDS = 86400;
 const BROWSER_CACHE_SECONDS = 300;
 const CACHE_HEADERS = {
-  "Cache-Control": `public, max-age=${BROWSER_CACHE_SECONDS}, s-maxage=${HISTORICAL_MARKET_DATA_CACHE_SECONDS}, stale-while-revalidate=${HISTORICAL_MARKET_DATA_CACHE_SECONDS}`,
+  // No stale-while-revalidate: a browser obeys it too, and would draw yesterday's prices
+  // for each period it had asked for before.
+  "Cache-Control": `public, max-age=${BROWSER_CACHE_SECONDS}, s-maxage=${HISTORICAL_MARKET_DATA_CACHE_SECONDS}`,
   "X-Shorted-Market-Cache": "HITABLE",
 };
 

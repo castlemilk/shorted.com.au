@@ -22,8 +22,8 @@ const anchor: ChartAnchor = {
 };
 
 beforeEach(() => {
-  mockShort.mockReset().mockReturnValue({ data: undefined, isLoading: false, isError: false });
-  mockHistorical.mockReset().mockReturnValue({ data: undefined, isLoading: false, isError: false });
+  mockShort.mockReset().mockReturnValue({ data: undefined, isLoading: false, isLoadingError: false });
+  mockHistorical.mockReset().mockReturnValue({ data: undefined, isLoading: false, isLoadingError: false });
 });
 
 describe("useStockChartData", () => {
@@ -50,5 +50,15 @@ describe("useStockChartData", () => {
     rerender({ a: null });
     expect(mockShort).toHaveBeenLastCalledWith("BHP", "1y", { window: undefined });
     expect(mockHistorical).toHaveBeenLastCalledWith("BHP", "1y", { window: undefined });
+  });
+
+  it("keeps a drawn series that could not be read again, and says so of one that never came", () => {
+    const drawn = { points: [{ shortPosition: 4.23, timestamp: { seconds: 1797552000n } }] };
+    mockShort.mockReturnValue({ data: drawn, isLoading: false, isError: true, isLoadingError: false });
+    mockHistorical.mockReturnValue({ data: undefined, isLoading: false, isError: true, isLoadingError: true });
+    const { result } = renderHook(() => useStockChartData("WBT", "1y"));
+    expect(result.current.failed).toEqual({ short: false, price: true });
+    expect(result.current.isError).toBe(false);
+    expect(result.current.short).toHaveLength(1);
   });
 });

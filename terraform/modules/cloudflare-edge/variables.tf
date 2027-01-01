@@ -75,15 +75,9 @@ variable "news_cache_ttl" {
 }
 
 variable "public_daily_cache_ttl" {
-  description = "Public GET edge-read max-age/s-maxage for daily-updated API data"
+  description = "Public GET edge-read s-maxage for daily-updated API data (browsers keep it for 5 minutes at most)"
   type        = number
   default     = 3600
-}
-
-variable "public_stale_cache_ttl" {
-  description = "Public GET edge-read stale-while-revalidate window for daily-updated API data"
-  type        = number
-  default     = 86400
 }
 
 variable "static_cache_ttl" {

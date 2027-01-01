@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ordinal } from "~/@/lib/uplift/home-day";
 import { cx } from "../format";
 import { StockLogo } from "../stock-logo";
@@ -14,7 +14,7 @@ const rise = (t: number) => t * t * (3 - 2 * t) * 0.55 + t * 0.45;
 
 /**
  * The way a company went from its place in one report to its place in the next, with a bead for
- * each company it passed. Drawn in shares of its box, so it needs no measuring.
+ * each company it passed or fell below. Drawn in shares of its box, so it needs no measuring.
  */
 export function Climb({
   from,
@@ -31,6 +31,15 @@ export function Climb({
   label: string;
 }) {
   const [at, setAt] = useState(-1);
+  // A finger that lifts has left the bead. What it asked for stays until it presses elsewhere.
+  useEffect(() => {
+    if (at < 0) return;
+    const away = (event: Event) => {
+      if (!(event.target as Element).closest(".sh-climb-bead")) setAt(-1);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [at]);
   const height = (t: number) => (up ? 1 - rise(t) : rise(t)) * 100;
   const path = Array.from({ length: STEPS + 1 }, (_, i) => {
     const t = i / STEPS;
@@ -44,7 +53,7 @@ export function Climb({
       className={cx("sh-climb", up ? "is-up" : "is-down")}
       role="img"
       aria-label={label}
-      onPointerLeave={() => setAt(-1)}
+      onPointerLeave={(event) => event.pointerType !== "touch" && setAt(-1)}
     >
       <div className="sh-climb-draw">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
@@ -76,7 +85,7 @@ export function Climb({
           }}
         >
           <StockLogo key={met} code={met} size={26} />
-          Passed {met}
+          {up ? `Passed ${met}` : `Fell below ${met}`}
         </span>
       )}
     </div>

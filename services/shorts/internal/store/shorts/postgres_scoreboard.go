@@ -69,6 +69,9 @@ func (s *postgresStore) GetShortCampaignScoreboard(industry string, limit, offse
 				FILTER (WHERE shorts_won_6m IS NOT NULL) OVER())::numeric, 1), 0)::double precision AS win_rate_6m
 		FROM mv_short_campaigns
 		WHERE ($1 = '' OR industry = $1)
+		  -- A new fund is reported against one unit on issue for its first days:
+		  -- VDAL's peak read 171,800%. That is no campaign.
+		  AND peak_short_pct <= 100
 		ORDER BY peak_short_pct DESC
 		LIMIT $2 OFFSET $3
 	`

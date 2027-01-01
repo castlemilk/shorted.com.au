@@ -10,6 +10,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// smallestChangeBase is the short interest, in percent of issue, that a change is
+// measured from. From next to nothing any change is a huge percentage: a stock that
+// went from 0.0000001% to 0.05% stood first in its industry, up 47,667,766%.
+const smallestChangeBase = 0.5
+
 // Fallback queries for when mv_treemap_data doesn't exist (dev/test environments)
 var (
 	fallbackPercentageChangeQuery = `
@@ -46,7 +51,7 @@ var (
 		SELECT
 			ld."PRODUCT_CODE",
 			CASE
-				WHEN ed.earliest_short_position = 0 THEN NULL
+				WHEN ed.earliest_short_position < $2 THEN NULL
 				ELSE ((ld.latest_short_position - ed.earliest_short_position) / ed.earliest_short_position) * 100
 			END AS percentage_change
 		FROM latest_data ld
@@ -61,6 +66,7 @@ var (
 		FROM percentage_change pc
 		JOIN public."company-metadata" cm ON pc."PRODUCT_CODE" = cm.stock_code
 		WHERE cm.industry IS NOT NULL
+			AND pc.percentage_change IS NOT NULL
 	)
 	SELECT industry, "PRODUCT_CODE", percentage_change
 	FROM ranked_stocks
@@ -171,6 +177,7 @@ func FetchTreeMapData(db *pgxpool.Pool, limit int32, period string, viewMode str
 			WHERE period_name = $1
 				AND industry IS NOT NULL
 				AND percentage_change IS NOT NULL
+				AND earliest_short_position >= $3
 		)
 		SELECT industry, product_code, short_position
 		FROM ranked_stocks
@@ -198,18 +205,24 @@ func FetchTreeMapData(db *pgxpool.Pool, limit int32, period string, viewMode str
 
 	log.Debugf("FetchTreeMapData: period=%s, mvPeriod=%s, interval=%s, viewMode=%s, limit=%d", period, mvPeriod, interval, viewMode, limit)
 
-	rows, err := db.Query(ctx, query, mvPeriod, limit)
+	args := []any{mvPeriod, limit}
+	if viewMode == shortsv1alpha1.ViewMode_PERCENTAGE_CHANGE.String() {
+		args = append(args, smallestChangeBase)
+	}
+	rows, err := db.Query(ctx, query, args...)
 	if err != nil {
 		// Fallback to raw query if MV doesn't exist (dev/test environments)
 		log.Warnf("mv_treemap_data query failed (period=%s, viewMode=%s): %v. Trying fallback query...", mvPeriod, viewMode, err)
 		useMV = false
+		args = []any{limit}
 		switch viewMode {
 		case shortsv1alpha1.ViewMode_PERCENTAGE_CHANGE.String():
 			query = fmt.Sprintf(fallbackPercentageChangeQuery, interval)
+			args = append(args, smallestChangeBase)
 		default:
 			query = fmt.Sprintf(fallbackCurrentShortsQuery, interval)
 		}
-		rows, err = db.Query(ctx, query, limit)
+		rows, err = db.Query(ctx, query, args...)
 		if err != nil {
 			log.Errorf("Fallback query also failed (interval=%s, viewMode=%s, limit=%d): %v", interval, viewMode, limit, err)
 			return nil, fmt.Errorf("error querying database (MV and fallback failed): %v", err)

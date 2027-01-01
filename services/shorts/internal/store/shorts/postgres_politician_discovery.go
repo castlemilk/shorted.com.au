@@ -95,7 +95,7 @@ func (f RegisterActivityFilter) conditions(args []any) ([]string, []any) {
 		add("slug = $%d", f.Slug)
 	}
 	if f.PartyAb != "" {
-		add("upper(party_ab) = $%d", f.PartyAb)
+		add("upper(party_ab) = ANY($%d)", partyCodes(f.PartyAb))
 	}
 	if f.Chamber != "" {
 		add("lower(chamber) = $%d", f.Chamber)

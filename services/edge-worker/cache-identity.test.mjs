@@ -188,6 +188,29 @@ test("anonymous website charts reuse the API's public cache without a Vercel req
   });
 });
 
+/** Whether a browser draws a kept answer of this age (RFC 9111 max-age, RFC 5861 stale-while-revalidate). */
+function browserDraws(response, ageSeconds) {
+  const seconds = (name) =>
+    Number(new RegExp(`(?:^|[\\s,])${name}=(\\d+)`).exec(response.headers.get("cache-control") ?? "")?.[1] ?? 0);
+  return ageSeconds < seconds("max-age") + seconds("stale-while-revalidate");
+}
+
+test("a browser asks again for a chart it kept before the day's load, at every period", async () => {
+  // Reported on 30 Dec 2026: WBT's 1y chart ended on 18 Dec, its 3m chart on 21 Dec. The purge
+  // after a load cannot reach a browser, and it keeps each period by its own address.
+  await withEdge(jsonOrigin, async ({ send }) => {
+    for (const period of ["1m", "3m", "6m", "1y", "2y", "max"]) {
+      const address = `https://shorted.com.au/edge/v1/stock/WBT/data?period=${period}`;
+      // The second read comes from the worker's own copy, which has a header of its own.
+      for (const response of [await send(new Request(address)), await send(new Request(address))]) {
+        assert.equal(response.status, 200);
+        assert.equal(browserDraws(response, 60), true, `${period}: asked for on every press`);
+        assert.equal(browserDraws(response, 6 * 60), false, `${period}: kept for over five minutes`);
+      }
+    }
+  });
+});
+
 test("website chart reads enforce browser and API limits before reading the cache", async () => {
   await withEdge(jsonOrigin, async ({ send, state, env }) => {
     const checks = [];
