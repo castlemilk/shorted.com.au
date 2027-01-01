@@ -136,7 +136,7 @@ test("declined publication returns the original request and suppresses repeat fi
     "shell": { html: '<html><main data-isr-shell="empty"></main></html>' },
     "wrong data": { html: body("ownership-connections-v1") },
     "nonce": { headers: { "content-security-policy": "script-src 'nonce-123'" } },
-    "large": { html: body("housing-state-v1") + "x".repeat(2 * 1024 * 1024) },
+    "large": { html: body("housing-state-v1") + "x".repeat(4 * 1024 * 1024) },
     "error": { status: 503 }, "redirect": { status: 307 },
   })) await t.test(reason, async t => {
     const h = harness(t, r => r.url.endsWith("/nsw") ?
@@ -442,4 +442,16 @@ test("routes targeted signed-in user (ben.ebsworth@gmail.com) on / to DeepHost w
   assert.equal(anonRes.headers.get("x-shorted-document-cache"), "MISS");
   assert.equal(anonRes.headers.get("x-shorted-web-origin"), "vercel");
   assert.ok(seen.includes("https://shorted.com.au/"));
+});
+
+test("caches large (~2.8 MiB) /ownership public HTML under the 4 MiB cap", async t => {
+  const bigOwnershipHtml = body("ownership-hub-v1").replace("</body>", "<!--" + "a".repeat(2_800_000) + "--></body>");
+  const h = harness(t, () => new Response(bigOwnershipHtml, {
+    headers: { ...publicHeaders, "cache-control": "public, s-maxage=21600, stale-while-revalidate=60" },
+  }));
+  const r1 = await h.run(page("/ownership"));
+  const r2 = await h.run(page("/ownership?window=91"));
+  assert.equal(r1.headers.get("x-shorted-document-cache"), "MISS");
+  assert.equal(r2.headers.get("x-shorted-document-cache"), "HIT");
+  assert.equal(h.calls.length, 1);
 });
