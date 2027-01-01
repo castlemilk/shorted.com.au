@@ -6,10 +6,10 @@ const NEWS = [
   ["LYC", "livewire", "Three miners that fund managers bought while everyone else was betting against them", 12],
   ["ZZZ", "stockhead", "Small caps: a quiet start to the year", 3],
   ["DMP", "afr", "Domino's Pizza franchisees ask for longer leases as store closures spread to Japan and France", 30],
-  ["PLS", "market_index", "Evening wrap", 33],
+  ["PLS", "marketindex", "Evening wrap", 33],
   ["BOE", "asx", "Quarterly Activities Report", 40],
   ["GYG", "motleyfool", "Why Guzman y Gomez shares are sinking 7% today", 52],
-  ["CBA", "google_news", "Commonwealth Bank trims fixed home loan rates for the second time in a month", 55],
+  ["CBA", "googlenews", "Commonwealth Bank trims fixed home loan rates for the second time in a month", 55],
   ["IEL", "stockhead", "IDP Education counts the cost of fewer student visas", 74],
   ["TLX", "kalkine", "Telix gets a date with the US regulator", 90],
 ];
