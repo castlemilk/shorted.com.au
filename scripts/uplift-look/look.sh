@@ -29,6 +29,13 @@ if [ -n "${ROUGH:-}" ]; then
   for mode in good fail slow empty long partial; do "$here/rough.sh" $mode $((3101 + n)) $((9201 + n)) & pids+=($!); n=$((n + 1)); done
   node "$here/journeys.mjs" "$out"; exit
 fi
+if [ -n "${DAYS:-}" ]; then
+  # The home page on several days, each on a server of its own, and the page that visitors get now.
+  export LOOK_TMP="$out/../tmp"; n=0; mkdir -p "$LOOK_TMP"
+  for mode in good other quiet broken fail; do "$here/rough.sh" $mode $((3101 + n)) $((9201 + n)) & pids+=($!); n=$((n + 1)); done
+  node_modules/.bin/next start -p 3021 > "$out/server-today.log" 2>&1 & pids+=($!)
+  node "$here/atlas.mjs" "$out"; exit
+fi
 FLAGGR_API_KEY=stand-in FLAGGR_SERVICE_ID=stand-in FLAGGR_API_URL=http://localhost:9093 FLAGGR_ENVIRONMENT=production \
   node_modules/.bin/next start -p 3020 > "$out/server.log" 2>&1 & pids+=($!)
 node -e '
