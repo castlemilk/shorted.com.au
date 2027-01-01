@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { FeaturedStory } from "~/@/components/news/masthead/featured-story";
 import { FEATURED, type FeaturedItem } from "~/@/components/news/masthead/featured";
-import { Sway } from "./sway";
+import { SwayingPicture } from "./swaying-picture";
 
 /**
  * The investigation the site leads with. One with a picture of its own for this place runs across
@@ -33,15 +33,7 @@ export function HomeStory({ item = FEATURED[0] }: { item?: FeaturedItem }) {
           {wide.action}
         </Link>
       </div>
-      <div className="sh-wm-art" aria-hidden>
-        {/* Cut to size and compressed by hand: the optimizer would shift its edges off the ground. */}
-        <picture>
-          <source media="(max-width: 699px)" srcSet={wide.artSmall} />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={wide.art} alt="" width={1672} height={941} loading="lazy" decoding="async" />
-        </picture>
-        <Sway src={wide.sway} />
-      </div>
+      <SwayingPicture art={wide.art} artSmall={wide.artSmall} sway={wide.sway} />
     </section>
   );
 }

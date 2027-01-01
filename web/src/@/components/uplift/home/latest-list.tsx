@@ -130,7 +130,10 @@ function Pending({ onLong }: { onLong: (long: boolean) => void }) {
   return null;
 }
 
-/** The article's own picture, or the landscape of a company's industry, with its logo on it. */
+/**
+ * The article's own picture, or the landscape of a company's industry, with its logo on it. The
+ * landscapes are the dark ones in both looks: the pale ones fade away beside the articles' own.
+ */
 function Picture({ row: { image, picture, code } }: { row: LatestRow }) {
   return (
     <span className="sh-lt-pic" aria-hidden>
@@ -141,10 +144,7 @@ function Picture({ row: { image, picture, code } }: { row: LatestRow }) {
             srcSet={image.startsWith("/") ? `${optimized(image, 256)} 1x, ${optimized(image, 640)} 2x` : undefined}
           />
         ) : picture ? (
-          <>
-            <Art className="sh-art-night" src={`${HOME_ART}/thumbs/${picture}-night.webp`} />
-            <Art className="sh-art-dawn" src={`${HOME_ART}/thumbs/${picture}-dawn.webp`} />
-          </>
+          <Art src={`${HOME_ART}/thumbs/${picture}.webp`} />
         ) : (
           !code && <Icon name="news" size={24} />
         )}
@@ -157,7 +157,7 @@ function Picture({ row: { image, picture, code } }: { row: LatestRow }) {
 const optimized = (image: string, width: 256 | 640) =>
   image.startsWith("/") ? `/_next/image?url=${encodeURIComponent(image)}&w=${width}&q=70` : image;
 
-function Art(props: { src: string; srcSet?: string; className?: string }) {
+function Art(props: { src: string; srcSet?: string }) {
   return (
     // Cut to size already, or by the optimizer above: next/image would only add its code here.
     // eslint-disable-next-line @next/next/no-img-element

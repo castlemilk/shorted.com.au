@@ -101,6 +101,7 @@ export function cleanHeadline(headline: string, source: string): string {
 /** An ASX title names no company: "Bannerman Energy: change in substantial holding". */
 export function asxHeadline(title: string, company: string | undefined): string {
   if (!company || title.toLowerCase().includes(company.toLowerCase())) return title;
-  // "Change in …" goes on in small letters, "FY27 guidance" and "AGM results" as they are.
-  return `${company}: ${/^[A-Z][a-z]+\b/.test(title) ? title[0]!.toLowerCase() + title.slice(1) : title}`;
+  // "Change in substantial holding" goes on in small letters; "FY27 guidance" and "Quarterly
+  // Activities Report" as they are.
+  return `${company}: ${/^[A-Z][a-z]+\b(?!.*\s[A-Z][a-z])/.test(title) ? title[0]!.toLowerCase() + title.slice(1) : title}`;
 }

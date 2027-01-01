@@ -12,8 +12,9 @@
   margin-top: 6.5rem;
   color: var(--cream);
 }
+/* On the page's own edges. */
 .sh-wm-words {
-  padding: 3rem 24px 0;
+  padding: 3rem max(24px, calc(50% - 616px)) 0;
 }
 .sh-wm h2 {
   color: inherit;
@@ -81,6 +82,9 @@
   height: 23.38%;
   transform-origin: 1% 14%;
 }
+.sh-wm-sway.is-waiting {
+  visibility: hidden;
+}
 .sh-wm-sway.is-moving {
   animation: sh-sway 11.2s ease-in-out infinite;
 }
@@ -140,6 +144,12 @@
     mask-image: linear-gradient(90deg, transparent, #000 2.2%);
   }
 }
+@media (max-width: 900px) {
+  .sh-wm-words {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+}
 @media (max-width: 699px) {
   .sh-wm {
     display: flex;
@@ -156,7 +166,7 @@
     padding: 1.125rem var(--edge) 0;
   }
   .sh-wm h2 {
-    font-size: min(3.5rem, 15vw);
+    font-size: min(3.5rem, 14vw);
   }
   .sh-wm h2 span {
     display: block;
@@ -269,6 +279,7 @@
   padding-top: 12px;
 }
 .sh-lt-words a {
+  display: block;
   color: var(--ink);
   font: 500 1.4375rem/1.22 var(--sh-display);
   letter-spacing: -0.03em;
@@ -356,6 +367,7 @@
 }
 :is(.sh-lt-more, .sh-ask-more) {
   padding-top: 1.625rem;
+  font-size: 1rem;
   line-height: 1.6;
 }
 .sh-lt-more {
@@ -374,6 +386,7 @@
   display: flex;
   gap: 12px;
   max-width: 21em;
+  font-size: 1rem;
   line-height: 1.45;
 }
 .sh-lt-offer .sh-icon {
