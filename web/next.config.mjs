@@ -13,6 +13,10 @@ import { buildIdentityEnv } from "./src/config/build-identity.mjs";
 import { upliftRewrites } from "./src/config/uplift-rewrites.mjs";
 import { takeSourceMaps } from "./src/config/source-maps.mjs";
 import { execSync } from "child_process";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Version from git if available, fallback to package.json
 let gitVersion;
@@ -101,6 +105,17 @@ const firebaseAuthHelperOrigin = `https://${
 
 const config = {
   output: "standalone", // Enable standalone mode for Docker
+  // On non-Vercel standalone deployments (DeepHost on Omega VKE), share ISR
+  // pages across replicas via Redis L2 while keeping Vercel's native ISR
+  // cache untouched.
+  ...(process.env.VERCEL !== "1" &&
+  process.env.NODE_ENV === "production" &&
+  process.env.DISABLE_REDIS_CACHE_HANDLER !== "1"
+    ? {
+        cacheHandler: path.join(__dirname, "cache-handler.cjs"),
+        cacheMaxMemorySize: 64 * 1024 * 1024,
+      }
+    : {}),
   poweredByHeader: false,
   // Prebuilt Vercel releases must carry the same ID in the framework and
   // Build Output API so a browser stays on the deployment that served it.
