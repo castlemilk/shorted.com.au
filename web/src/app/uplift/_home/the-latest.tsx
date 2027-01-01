@@ -10,7 +10,7 @@ import { weeklyReportPath } from "~/@/lib/reports/weekly-slug";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { isLinkableStockCode } from "~/@/lib/stock-code";
 import { asxHeadline, cleanHeadline, latestRows, type LatestItem } from "~/@/lib/uplift/home-latest";
-import { pictureFor } from "~/@/lib/uplift/home-pictures";
+import { pictureFor, type HomePicture } from "~/@/lib/uplift/home-pictures";
 import type { HomeStock } from "~/@/lib/uplift/home-shorts";
 
 /** Enough to find a story about a shorted company on a busy day. */
@@ -90,6 +90,13 @@ const reportName = (type: string, slug: string) =>
       ? `Yearly report, ${slug}`
       : "Weekly report";
 
+const REPORT_PICTURES: readonly HomePicture[] = ["mill", "port", "dishes", "coast"];
+/** By the week it describes, so that reports under each other differ and each keeps its own. */
+function reportPicture(type: string, day: string): HomePicture {
+  const week = Math.floor(Date.parse(day) / (7 * 86_400_000)) + (type === "weekly" ? 0 : 2);
+  return REPORT_PICTURES[week % REPORT_PICTURES.length] ?? "mill";
+}
+
 async function reports(): Promise<LatestItem[]> {
   const list = (await getReportsList("", 8)).filter(({ headline, reportDate }) => headline && reportDate);
   return list.map(({ slug, reportType, headline, reportDate }) => ({
@@ -99,7 +106,7 @@ async function reports(): Promise<LatestItem[]> {
     title: headline,
     href: reportType === "weekly" ? weeklyReportPath(slug) : `/reports/${reportType}/${slug}`,
     from: reportName(reportType, slug),
-    picture: "mill",
+    picture: reportPicture(reportType, reportDate.slice(0, 10)),
   }));
 }
 

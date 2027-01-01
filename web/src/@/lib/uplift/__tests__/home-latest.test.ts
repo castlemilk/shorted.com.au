@@ -68,6 +68,7 @@ test("a headline leaves out what the row says beside it", () => {
 test("an ASX title gets its company in front", () => {
   expect(asxHeadline("Change in substantial holding", "Bannerman Energy")).toBe("Bannerman Energy: change in substantial holding");
   expect(asxHeadline("FY27 guidance", "Telix")).toBe("Telix: FY27 guidance");
+  expect(asxHeadline("Quarterly Activities Report", "Boss Energy")).toBe("Boss Energy: Quarterly Activities Report");
   expect(asxHeadline("Lynas Rare Earths update", "Lynas Rare Earths")).toBe("Lynas Rare Earths update");
   expect(asxHeadline("Trading halt", undefined)).toBe("Trading halt");
 });
