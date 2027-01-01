@@ -17,6 +17,17 @@
  *   - ShapBot: 40k, 2k of them on /signin and the session endpoint.
  *   - Bytespider, PetalBot, MJ12bot, SemrushBot, AhrefsBot, DotBot,
  *     DataForSeoBot: training or SEO scrapers that send no readers.
+ *   - RiverBot (River AI), Epochal-Search (Epochal): background crawlers that
+ *     build an index for another company's AI product. Neither is a search
+ *     engine readers use to reach this site.
+ *   - meta-webindexer: fills the index behind Meta AI's answers. Steering it
+ *     means Meta AI stops citing these pages. It is not the link-preview
+ *     fetcher: facebookexternalhit stays off this list so that shared links
+ *     keep their cards, as do meta-externalfetcher and Epochal-User, which
+ *     fetch a page because a person asked for it.
+ *
+ * Write each name exactly as the crawler sends it: Cloudflare's `contains` is
+ * case-sensitive, so a different capital letter never matches.
  * The Cloudflare redirect rule (`crawler_redirect_user_agents`) carries the
  * same list and steers them to /docs/data-licence at the edge, so one that
  * ignores robots.txt still never reaches the origin. A Terraform test holds
@@ -39,6 +50,9 @@ export const STEERED_CRAWLERS = [
   "BLEXBot",
   "Amazonbot",
   "Meta-ExternalAgent",
+  "RiverBot",
+  "meta-webindexer",
+  "Epochal-Search",
 ];
 
 /** Where a steered crawler is sent, and the one page it may read. */
