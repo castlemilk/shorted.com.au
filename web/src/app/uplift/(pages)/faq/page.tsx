@@ -38,7 +38,7 @@ export default function FaqPage() {
           <PageHead
             kicker="Help"
             title="Frequently asked questions"
-            lead="Everything you need to know about short selling and Shorted.com.au. Find answers to common questions about ASX short selling, ASIC short position data, and how to use our platform effectively."
+            lead="Short answers on short selling, ASIC’s figures and how this site works."
           />
         }
       >

@@ -47,7 +47,7 @@ export default function ScreenerPage() {
       <PageHead
         kicker="Screener"
         title="ASX short interest screener"
-        lead="Filter ASX-listed stocks by short interest, price moves, director trades and news sentiment. Start from a preset to find short squeeze candidates, dividend stocks under pressure or hard to cover positions. The data is from official ASIC short position reports, updated daily, four trading days behind."
+        lead="Find stocks by how heavily they are shorted, and by price, director trades and news. Start from a preset, such as short squeeze candidates, or set your own limits."
         actions={
           <>
             <ButtonLink href="/alerts" icon="alert">

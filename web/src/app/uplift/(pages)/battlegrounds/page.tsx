@@ -71,15 +71,17 @@ export default async function BattlegroundsPage() {
         title="ASX short squeeze candidates"
         lead={
           <>
-            Scored daily from official ASIC short position reports
+            Heavily shorted stocks whose short sellers could be forced to buy back, scored every day from
+            ASIC’s reports.
             {asicDate && (
               <>
                 {" "}
-                (positions as of <time dateTime={asicDate}>{shortDate(asicDate, true)}</time>)
+                Positions as of <time dateTime={asicDate}>{shortDate(asicDate, true)}</time>.
               </>
-            )}
-            , with a T+4 trading day delay. <a className="sh-lnk" href="#methodology">Read the methodology</a>{" "}
-            or the <TextLink href="/disclaimer#report-corrections">corrections and disclaimer</TextLink>.
+            )}{" "}
+            <a className="sh-lnk" href="#methodology">
+              How the score works
+            </a>
           </>
         }
         actions={
@@ -190,7 +192,8 @@ export default async function BattlegroundsPage() {
             <strong>A caveat on timing:</strong> ASIC publishes aggregate short positions with a T+4
             trading-day delay, so the short interest behind these scores reflects positions from four
             trading days ago while prices are more recent. A fast-moving squeeze can be partially covered
-            before it shows up in the data.
+            before it shows up in the data. See also the{" "}
+            <TextLink href="/disclaimer#report-corrections">corrections and disclaimer</TextLink>.
           </p>
         </div>
       </Section>

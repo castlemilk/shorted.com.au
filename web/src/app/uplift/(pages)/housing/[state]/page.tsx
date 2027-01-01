@@ -7,7 +7,7 @@ import { fmtAUD } from "~/app/housing/hub";
 import { generateMetadata as current } from "~/app/housing/[state]/page";
 import { StateSuburbExplorer } from "~/@/components/housing/state-suburb-explorer-loader";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
-import { signed } from "~/@/components/uplift/format";
+import { cx, signed } from "~/@/components/uplift/format";
 import { PageHead } from "~/@/components/uplift/page/page-head";
 import { HousingLines, SuburbDrops } from "~/@/components/uplift/places/lazy";
 import { Change, LinkTiles } from "~/@/components/uplift/places/parts";
@@ -150,7 +150,8 @@ export default async function StatePage({ params }: Params) {
       {figures.length > 0 && <FigureStrip label={`${name} at a glance`} items={figures} />}
 
       <Section id="suburb-map" title="Every suburb on the map">
-        <div className="sh-kept">
+        {/* The prices stand above the map already, so the map's own row of them is left out. */}
+        <div className={cx("sh-kept", !!directory?.averageOfMedians && "sh-suburbs")}>
           <StateSuburbExplorer stateCode={code} />
         </div>
       </Section>

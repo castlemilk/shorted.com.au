@@ -110,3 +110,15 @@
     transition: none;
   }
 }
+
+/* What is chosen looks as it does on the redrawn pages. On these it was solid coral, which is the
+   colour of the button that does something. */
+.sh-kept [aria-pressed="true"].bg-primary {
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.sh-kept .border:has(> [aria-pressed="true"].bg-primary) {
+  background-color: var(--surface-sunken);
+}
