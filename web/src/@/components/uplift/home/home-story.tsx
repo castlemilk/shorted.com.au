@@ -1,48 +1,52 @@
 import Link from "next/link";
-import { FEATURED, type FeaturedItem } from "~/@/components/news/masthead/featured";
+import { longDay } from "~/@/lib/uplift/home-day";
+import { coverRoom, splitTitle, type Story } from "~/@/lib/uplift/home-story";
 import { cx } from "../format";
 
-/** A title past this many letters is set smaller. */
+/** Titles past these many letters are set smaller, and smaller again. */
 const LONG = 32;
+const LONGER = 90;
 
 /**
- * The story the site leads with: whichever stands first in FEATURED. One with a picture drawn
- * for the width of the page runs across it, on the picture's own ground. One with an ordinary
- * picture has it beside the words, and one without has the words alone.
+ * The place for one story. The tile, its type and its colours are the page's; the story brings
+ * its words and, if it has one, its cover, which keeps to its frame.
  */
-export function HomeStory({ item = FEATURED[0] }: { item?: FeaturedItem }) {
-  if (!item) return null;
-  const { headline, href, image, wide } = item;
+export function HomeStory({ story }: { story: Story }) {
+  const { title, href, date, kind, standfirst, cover } = story;
+  const { main, rest = standfirst } = splitTitle(title);
+  const room = coverRoom(cover);
   return (
-    <section
-      className={cx("sh-story", wide ? "is-wide" : image && "has-picture", headline.length > LONG && "is-long")}
-      style={wide && { background: wide.ground }}
-      aria-labelledby="home-story"
-    >
-      <div className="sh-story-words">
-        <h2 id="home-story">{headline}</h2>
-        {(wide?.standfirst ?? item.standfirst) && <p>{wide?.standfirst ?? item.standfirst}</p>}
-        <Link href={href} prefetch={false}>
-          {wide?.action ?? "Read the story"}
-        </Link>
-      </div>
-      {wide ? (
-        // Cut to size and compressed by hand: the optimizer would shift its edges off the ground.
-        <picture className="sh-story-art">
-          <source media="(max-width: 699px)" srcSet={wide.artSmall} />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={wide.art} alt="" width={1672} height={941} loading="lazy" />
-        </picture>
-      ) : (
-        image && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img className="sh-story-pic" src={optimized(image)} alt="" width={1200} height={675} loading="lazy" />
-        )
+    <Link
+      href={href}
+      prefetch={false}
+      className={cx(
+        "sh-at-tile sh-story",
+        `is-${room}`,
+        main.length > LONGER ? "is-longer" : main.length > LONG && "is-long",
       )}
-    </section>
+    >
+      {cover && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img {...sized(cover.src)} alt="" width={1600} height={900} loading="lazy" decoding="async" />
+      )}
+      <div>
+        <small>
+          {kind}, {longDay(date.slice(0, 10))}
+        </small>
+        <h2>{main}</h2>
+        {rest && <p>{rest}</p>}
+      </div>
+    </Link>
   );
 }
 
 /** The optimizer takes only the site's own pictures. */
-const optimized = (image: string) =>
-  image.startsWith("/") ? `/_next/image?url=${encodeURIComponent(image)}&w=1200&q=75` : image;
+function sized(src: string) {
+  if (!src.startsWith("/")) return { src };
+  const at = (width: number) => `/_next/image?url=${encodeURIComponent(src)}&w=${width}&q=75`;
+  return {
+    src: at(1200),
+    srcSet: [640, 828, 1200].map((width) => `${at(width)} ${width}w`).join(", "),
+    sizes: "(min-width: 1200px) 572px, (min-width: 700px) 40vw, 100vw",
+  };
+}

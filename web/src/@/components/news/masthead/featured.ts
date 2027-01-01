@@ -17,19 +17,8 @@ export interface FeaturedItem {
   image?: string;
   /** Short meta facts, joined with dots under the standfirst. */
   meta?: string[];
-  /** For a story with a picture drawn to run the width of the redesign's home page. */
-  wide?: {
-    /**
-     * 1672 by 941, and the same 1000 wide for a phone. Its subject stands in the left two
-     * thirds, clear of the words, and its edges end in `ground`, a dark colour.
-     */
-    art: string;
-    artSmall: string;
-    ground: string;
-    /** Shorter than the one on the news page. */
-    standfirst?: string;
-    action?: string;
-  };
+  /** The day it came out, YYYY-MM-DD. */
+  date: string;
 }
 
 export const FEATURED: FeaturedItem[] = [
@@ -41,13 +30,6 @@ export const FEATURED: FeaturedItem[] = [
       "Why betting against Australian housing keeps failing — negative gearing, the 1999 CGT switch, the buying power of four banks, and what Japan and China teach about the day it breaks.",
     image: "/assets/features/the-widow-maker/thumbnail-editorial-v2.webp",
     meta: ["4 interactive dashboards", "27 sources", "23 June 2026"],
-    wide: {
-      art: "/assets/features/the-widow-maker/wide.webp",
-      artSmall: "/assets/features/the-widow-maker/wide-1000.webp",
-      ground: "#6b0e0e",
-      standfirst:
-        "Why betting against Australian housing keeps failing, and what Japan and China teach about the day it breaks.",
-      action: "Read the investigation",
-    },
+    date: "2026-06-23",
   },
 ];

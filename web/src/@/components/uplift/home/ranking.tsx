@@ -23,16 +23,15 @@ import {
   widest,
   type LineShape,
 } from "~/@/lib/uplift/home-lines";
-import { HOME_PICTURES, pictureFor } from "~/@/lib/uplift/home-pictures";
 import type { HomeFacts, HomeRow } from "~/@/lib/uplift/home-shorts";
 import { alertHref } from "~/@/lib/stocks/alert-href";
 import { cx, fixed, shortDate, signed } from "../format";
-import { Delta, Icon, NotComparable } from "../primitives";
+import { Delta, NotComparable } from "../primitives";
 import { StockActions } from "../stock/stock-actions";
 import { StockLogo } from "../stock-logo";
 import { createCursor, useCursor, useTouched, type Cursor } from "./cursor";
 import { OpenStock } from "./open-stock";
-import { lessMotion, NoLine, RangeLine, Strip } from "./range-line";
+import { lessMotion, NoLine, RangeLine } from "./range-line";
 
 const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 const GLIDE = { duration: 460, easing: "cubic-bezier(.22,.8,.24,1)" };
@@ -42,6 +41,17 @@ const SLIDE_PX = 6;
 const LAST = -1e9;
 
 export type HomeOrder = "short" | "change";
+
+/** Where a row stands. Its box is its button's: the list item has none of its own. */
+export type Places = Map<string, { left: number; top: number }>;
+const button = (item: Element) => item.firstElementChild as HTMLElement;
+export const placesOf = (list: HTMLElement | null): Places =>
+  new Map(
+    [...(list?.children ?? [])].map((item) => {
+      const { offsetLeft: left, offsetTop: top } = button(item);
+      return [(item as HTMLElement).dataset.code ?? "", { left, top }];
+    }),
+  );
 
 /** The rows of the ranking, in the order that was picked. */
 export function RankingRows({
@@ -57,7 +67,7 @@ export function RankingRows({
   order: HomeOrder;
   list: RefObject<HTMLOListElement | null>;
   /** Where each row stood when another order was picked. Taken up by the glide. */
-  places: RefObject<Map<string, number> | null>;
+  places: RefObject<Places | null>;
   /** The period's name, for a screen reader. */
   period: string;
   facts: Record<string, HomeFacts>;
@@ -65,8 +75,6 @@ export function RankingRows({
 }) {
   const [cursor] = useState(createCursor);
   const [open, setOpen] = useState<string | null>(null);
-  /** The coral landscapes load when the list is first touched. */
-  const [warm, setWarm] = useState(false);
   const span = useMemo(() => widest(rows), [rows]);
   const dated = useMemo(() => overAYear(rows), [rows]);
   const ordered = useMemo(
@@ -82,27 +90,25 @@ export function RankingRows({
     const before = places.current;
     places.current = null;
     if (!before || lessMotion()) return;
-    for (const item of [...(list.current?.children ?? [])] as HTMLElement[]) {
-      const from = before.get(item.dataset.code ?? "");
-      const by = from === undefined ? 0 : from - item.offsetTop;
-      if (!by || !item.animate) continue;
-      item.style.zIndex = by > 0 ? "2" : "1";
-      item.animate([{ translate: `0 ${by}px` }, { translate: "0 0" }], GLIDE).onfinish = () => {
-        item.style.zIndex = "";
+    const now = placesOf(list.current);
+    for (const item of list.current?.children ?? []) {
+      const code = (item as HTMLElement).dataset.code ?? "";
+      const [from, to, row] = [before.get(code), now.get(code)!, button(item)];
+      const [x, y] = from ? [from.left - to.left, from.top - to.top] : [0, 0];
+      if ((!x && !y) || !row.animate) continue;
+      row.style.zIndex = y > 0 || (!y && x > 0) ? "2" : "1";
+      row.animate([{ translate: `${x}px ${y}px` }, { translate: "0 0" }], GLIDE).onfinish = () => {
+        row.style.zIndex = "";
       };
     }
   }, [order, list, places]);
 
   const toggle = useCallback((code: string) => setOpen((now) => (now === code ? null : code)), []);
-  const touch = () => setWarm(true);
   return (
     <ol
       ref={list}
-      className={cx("sh-rk-rows", warm && "is-warm", busy && "is-stale")}
+      className={cx("sh-rk-rows", busy && "is-stale")}
       aria-busy={busy}
-      onPointerEnter={touch}
-      onPointerDown={touch}
-      onFocus={touch}
     >
       {ordered.map((row, place) => (
         <Row
@@ -147,11 +153,10 @@ const Row = memo(function Row({
   onToggle: (code: string) => void;
   cursor: Cursor;
 }) {
-  const { rank, code, name, pct, change, industry, series } = row;
+  const { rank, code, name, pct, change, series } = row;
   const shape = useMemo(() => shapeOf(row, span), [row, span]);
   const touched = useTouched(cursor, code);
   const press = useRef<{ x: number; y: number; slid: boolean } | null>(null);
-  const picture = pictureFor(industry);
 
   const follow = (event: PointerEvent<HTMLElement>) => {
     if (!shape) return;
@@ -204,13 +209,12 @@ const Row = memo(function Row({
           onToggle(code);
         }}
       >
-        <span className="sh-rk-n sh-num">{rank}</span>
-        <StockLogo code={code} size={38} />
+        <StockLogo code={code} size={40} />
         <span className="sh-rk-id">
-          <b>{name}</b>
+          <b title={name}>{name}</b>
           <span className="sh-rk-sub">
-            {code}
-            {since ? ` · Since ${longDay(since, dated)}` : industry ? ` · ${industry}` : ""}
+            <Change row={row} cursor={cursor} />
+            {since && ` since ${longDay(since, dated)}`}
           </span>
           {touched && <Day row={row} cursor={cursor} dated={dated} />}
         </span>
@@ -225,14 +229,13 @@ const Row = memo(function Row({
           onPointerLeave={rest}
         >
           {shape ? (
-            <RangeLine shape={shape} values={series.values} picture={picture} place={place} />
+            <RangeLine shape={shape} values={series.values} place={place} />
           ) : (
             <NoLine />
           )}
           {shape && <Pointed row={row} shape={shape} cursor={cursor} dated={dated} />}
         </span>
-        <Figures row={row} cursor={cursor} />
-        <Icon name="chevron-down" size={18} className="sh-rk-chev" />
+        <Short row={row} cursor={cursor} />
       </a>
       <Opened row={row} fact={fact} open={open} />
     </li>
@@ -297,23 +300,18 @@ function Pointed({
   );
 }
 
-function Figures({ row, cursor }: { row: HomeRow; cursor: Cursor }) {
-  const { at, moved } = useDay(row, cursor);
-  return (
-    <>
-      <span className="sh-rk-ch">
-        {moved === null ? (
-          <NotComparable note={row.note ?? "No comparable figure"} />
-        ) : (
-          <Delta value={moved} unit="" />
-        )}
-      </span>
-      <span className="sh-rk-si sh-num">
-        {fixed(at ?? row.pct, 2)}
-        <small>%</small>
-      </span>
-    </>
+function Change({ row, cursor }: { row: HomeRow; cursor: Cursor }) {
+  const { moved } = useDay(row, cursor);
+  return moved === null ? (
+    <NotComparable note={row.note ?? "No comparable figure"} />
+  ) : (
+    <Delta value={moved} unit="" />
   );
+}
+
+function Short({ row, cursor }: { row: HomeRow; cursor: Cursor }) {
+  const { at } = useDay(row, cursor);
+  return <span className="sh-rk-si sh-num">{fixed(at ?? row.pct, 2)}</span>;
 }
 
 /** What a row opens to: three things its line cannot say, and what to do next. */
@@ -321,7 +319,6 @@ function Opened({ row, fact, open }: { row: HomeRow; fact?: HomeFacts; open: boo
   const [here, setHere] = useState(open);
   if (open && !here) setHere(true);
   if (!here) return null;
-  const picture = pictureFor(row.industry);
   const all: (false | { value: string; label: string })[] = [
     fact?.days !== undefined && {
       value: fact.days < 1 ? "Under 1 day" : fact.days < 1.5 ? "1 day" : `${Math.round(fact.days)} days`,
@@ -345,11 +342,13 @@ function Opened({ row, fact, open }: { row: HomeRow; fact?: HomeFacts; open: boo
     >
       <div className="sh-rk-more-clip">
         <div className="sh-rk-more-in">
-          {picture && (
-            <span className="sh-rk-more-pic" aria-hidden>
-              <Strip lit at={HOME_PICTURES.indexOf(picture) / (HOME_PICTURES.length - 1)} />
+          <p>
+            {row.name}
+            <span>
+              {row.code}
+              {row.industry ? ` · ${row.industry}` : ""}
             </span>
-          )}
+          </p>
           {figures.length > 0 && (
             <dl>
               {figures.map(({ value, label }) => (

@@ -44,6 +44,8 @@ export interface ThemeDefinition {
   slug: string;
   /** Short display name (nav, chips, cross-links). */
   name: string;
+  /** As a sentence says it: "Short sellers are crowded into data centres." */
+  word: string;
   /** <title> without the "| Shorted" suffix (layout template appends it). */
   title: string;
   h1: string;
@@ -66,6 +68,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
   "rare-earths": {
     slug: "rare-earths",
     name: "Rare Earths",
+    word: "rare earths",
     title: "ASX Rare Earth Stocks — Short Interest in the Magnet Stocks",
     h1: "ASX Rare Earth Stocks",
     description:
@@ -103,6 +106,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
   lithium: {
     slug: "lithium",
     name: "Lithium",
+    word: "lithium",
     title: "ASX Lithium Stocks — Short Interest Tracker",
     h1: "ASX Lithium Stocks",
     description:
@@ -141,6 +145,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
   uranium: {
     slug: "uranium",
     name: "Uranium",
+    word: "uranium",
     title: "ASX Uranium Stocks — Short Interest Tracker",
     h1: "ASX Uranium Stocks",
     description:
@@ -176,6 +181,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
   gold: {
     slug: "gold",
     name: "Gold",
+    word: "gold",
     title: "ASX Gold Stocks — Short Interest Tracker",
     h1: "ASX Gold Stocks",
     description:
@@ -213,6 +219,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
   "iron-ore": {
     slug: "iron-ore",
     name: "Iron Ore",
+    word: "iron ore",
     title: "ASX Iron Ore Stocks — Short Interest Tracker",
     h1: "ASX Iron Ore Stocks",
     description:
@@ -235,6 +242,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
   "battery-metals": {
     slug: "battery-metals",
     name: "Battery Metals",
+    word: "battery metals",
     title: "ASX Battery Metals Stocks — Short Interest Tracker",
     h1: "ASX Battery Metals Stocks",
     description:
@@ -272,6 +280,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
   "tech-software": {
     slug: "tech-software",
     name: "Tech & Software",
+    word: "software",
     title: "ASX Tech and Software Stocks — Short Interest Tracker",
     h1: "ASX Tech & Software Stocks",
     description:
@@ -310,6 +319,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
   "ai-data-centres": {
     slug: "ai-data-centres",
     name: "AI & Data Centres",
+    word: "data centres",
     title: "ASX AI and Data Centre Stocks — Short Interest Tracker",
     h1: "ASX AI & Data Centre Stocks",
     description:
@@ -332,6 +342,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
   banks: {
     slug: "banks",
     name: "Banks",
+    word: "banks",
     title: "Shorting Australian Banking Stocks — ASX Bank Short Interest",
     h1: "ASX Bank Stocks",
     description:
@@ -355,6 +366,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
   biotech: {
     slug: "biotech",
     name: "Biotech",
+    word: "biotech",
     title: "ASX Biotech Stocks — Short Interest Tracker",
     h1: "ASX Biotech Stocks",
     description:
@@ -393,6 +405,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
   "retail-consumer": {
     slug: "retail-consumer",
     name: "Retail & Consumer",
+    word: "retail",
     title: "ASX Retail & Consumer Stocks — Short Interest Tracker",
     h1: "ASX Retail & Consumer Stocks",
     description:
@@ -426,6 +439,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
   "energy-oil-gas": {
     slug: "energy-oil-gas",
     name: "Energy & Oil/Gas",
+    word: "oil and gas",
     title: "ASX Energy, Oil & Gas Stocks — Short Interest Tracker",
     h1: "ASX Energy, Oil & Gas Stocks",
     description:
@@ -457,6 +471,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
   "reits-property": {
     slug: "reits-property",
     name: "A-REITs & Property",
+    word: "property",
     title: "ASX REITs & Property Stocks — Short Interest Tracker",
     h1: "ASX REITs & Property Stocks",
     description:
@@ -490,6 +505,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
   "defence-aerospace": {
     slug: "defence-aerospace",
     name: "Defence & Aerospace",
+    word: "defence",
     title: "ASX Defence & Aerospace Stocks — Short Interest Tracker",
     h1: "ASX Defence & Aerospace Stocks",
     description:
@@ -519,6 +535,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
   copper: {
     slug: "copper",
     name: "Copper",
+    word: "copper",
     title: "ASX Copper Stocks — Short Interest Tracker",
     h1: "ASX Copper Stocks",
     description:

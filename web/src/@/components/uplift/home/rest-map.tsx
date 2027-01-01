@@ -6,7 +6,6 @@ import { EmbedDialog } from "~/@/components/ui/embed-dialog";
 import { industryLabel } from "~/@/lib/industry-placeholder";
 import { createSlug } from "~/@/lib/industry-slug";
 import { isPlainLeftClick } from "~/@/lib/utils";
-import { HOME_ART } from "~/@/lib/uplift/home-pictures";
 import type { HomeStock } from "~/@/lib/uplift/home-shorts";
 import { SHORT_NAMES } from "~/@/lib/uplift/industry-short-names";
 import { useKept } from "../page/use-kept";
@@ -22,7 +21,8 @@ const VIEWS = [
 ] as const;
 type View = (typeof VIEWS)[number]["value"];
 
-const CHANGE_STEPS = [0.25, 1.5, 4] as const;
+/** In points. Less than the first is no change worth a colour, and its figure waits for a hover. */
+const CHANGE_STEPS = [1, 2, 4] as const;
 const LEVEL_STEPS = [2, 4, 7, 10] as const;
 const PHONE = 700;
 const PHONE_TILES = 30;
@@ -156,90 +156,74 @@ export function RestMap({
       : `How much of each one is sold short, by industry. The stronger the colour, the more, up to ${LEVEL_STEPS.at(-1)}% and over.`;
 
   return (
-    <section className="sh-rm" aria-labelledby="shorts-map">
-      <div className="sh-rm-band" aria-hidden>
-        {(["night", "dawn"] as const).map((time) => (
-          // Cut to size and compressed by hand. CSS shows one; a lazy hidden image never loads.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={time}
-            className={`sh-art-${time}`}
-            src={`${HOME_ART}/map-band-${time}.webp`}
-            alt=""
-            loading="lazy"
-            decoding="async"
-          />
-        ))}
-      </div>
-      <div className="sh-wide">
-        <header className="sh-rm-head">
-          <div>
-            <h2 id="shorts-map">
-              <span className="sh-rm-wide">The rest of the top 100</span>
-              <span className="sh-rm-phone">The next {Math.min(PHONE_TILES, stocks.length)}</span>
-            </h2>
-            <p>{words}</p>
-          </div>
-          <div className="sh-rm-tools">
-            <RangePicker label="Colour by" options={VIEWS} value={view} onChange={setView} />
-            <EmbedDialog target={{ kind: "treemap", period: "3m" }} />
-          </div>
-        </header>
-        {failed && (
-          <p role="alert" className="sh-rm-note">
-            The map still shows three months: that period did not load.
-          </p>
-        )}
-        <div
-          ref={box}
-          className={cx("sh-rm-map", stale && "is-stale")}
-          role="group"
-          aria-label="Short interest by industry"
-          aria-busy={stale}
-        >
-          {groups.map(({ item, x, y, width, height, tiles }) => (
-            <div
-              key={item.name}
-              className="sh-rm-group"
-              role="group"
-              aria-label={item.name}
-              style={{ left: x, top: y, width, height }}
-            >
-              <GroupName name={item.name} width={width - GAP} />
-              {tiles.map((tile) => (
-                <Tile
-                  key={tile.item.code}
-                  stock={tile.item}
-                  view={view}
-                  periodName={periodName}
-                  open={picked?.stock.code === tile.item.code}
-                  style={{
-                    left: tile.x,
-                    top: tile.y,
-                    width: tile.width - GAP,
-                    height: tile.height - GAP,
-                  }}
-                  onPick={() =>
-                    setPicked((now) =>
-                      now?.stock.code === tile.item.code
-                        ? null
-                        : {
-                            stock: tile.item,
-                            x: x + tile.x,
-                            y: y + tile.y,
-                            width: tile.width - GAP,
-                            height: tile.height - GAP,
-                          },
-                    )
-                  }
-                />
-              ))}
-            </div>
-          ))}
-          {picked && (
-            <Card key={picked.stock.code} picked={picked} within={size.width} periodName={periodName} />
-          )}
+    <section className="sh-at-tile sh-rm" aria-labelledby="shorts-map">
+      <header className="sh-at-head">
+        <div>
+          <h2 id="shorts-map">
+            <span className="sh-rm-wide">The rest of the top 100</span>
+            <span className="sh-rm-phone">The next {Math.min(PHONE_TILES, stocks.length)}</span>
+          </h2>
+          <p>{words}</p>
         </div>
+        <div className="sh-rm-tools">
+          <RangePicker label="Colour by" options={VIEWS} value={view} onChange={setView} />
+          <EmbedDialog target={{ kind: "treemap", period: "3m" }} />
+        </div>
+      </header>
+      {failed && (
+        <p role="alert" className="sh-rm-note">
+          The map still shows three months: that period did not load.
+        </p>
+      )}
+      <div
+        ref={box}
+        className={cx("sh-rm-map", stale && "is-stale")}
+        role="group"
+        aria-label="Short interest by industry"
+        aria-busy={stale}
+      >
+        {groups.map(({ item, x, y, width, height, tiles }) => (
+          <div
+            key={item.name}
+            className="sh-rm-group"
+            role="group"
+            aria-label={item.name}
+            style={{ left: x, top: y, width, height }}
+          >
+            <GroupName name={item.name} width={width - GAP} />
+            {tiles.map((tile) => (
+              <Tile
+                key={tile.item.code}
+                stock={tile.item}
+                view={view}
+                periodName={periodName}
+                open={picked?.stock.code === tile.item.code}
+                style={{
+                  left: tile.x,
+                  top: tile.y,
+                  width: tile.width - GAP,
+                  height: tile.height - GAP,
+                }}
+                onPick={() =>
+                  setPicked((now) =>
+                    now?.stock.code === tile.item.code
+                      ? null
+                      : {
+                          stock: tile.item,
+                          x: x + tile.x,
+                          y: y + tile.y,
+                          width: tile.width - GAP,
+                          height: tile.height - GAP,
+                        },
+                  )
+                }
+              />
+            ))}
+          </div>
+        ))}
+        {picked && (
+          <Card key={picked.stock.code} picked={picked} within={size.width} periodName={periodName} />
+        )}
       </div>
     </section>
   );
@@ -278,7 +262,8 @@ function Tile({
   const value =
     view === "level" ? `${fixed(pct, 1)}%` : change === null ? "n/c" : signed(change, 2);
   const showCode = width > code.length * 9 + 16 && height > 20;
-  const showValue = height > 40 && width > 44 && value.length * (big ? 12 : 8.8) + 14 < width;
+  const worth = big || view === "level" || change === null || Math.abs(change) >= CHANGE_STEPS[1];
+  const showValue = worth && height > 40 && width > 44 && value.length * (big ? 12 : 8.8) + 14 < width;
   const showLogo = width > 84 && height > 46;
   const spoken = [
     `${name}, ${code}`,
