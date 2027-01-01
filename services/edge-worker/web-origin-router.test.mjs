@@ -704,3 +704,75 @@ test("POST /api/revalidate mirrors 2xx invalidations across Vercel and DeepHost,
   assert.equal(calls.filter((c) => c.url.startsWith(DEEPHOST)).length, 0);
   assert.equal(popStore.has("https://shorted-deephost-edge.internal/ownership"), true);
 });
+
+test("caches DeepHost x-nextjs-cache: STALE HTML with 60s TTL cap, caches 2.8 MiB /ownership HTML, and strips fill server-timing on edge hits", async (t) => {
+  resetWebOriginRouterState();
+  const popStore = new Map();
+  const prevCaches = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      match: async (key) => popStore.get(typeof key === "string" ? key : key.url)?.clone(),
+      put: async (key, resp) => popStore.set(typeof key === "string" ? key : key.url, resp.clone()),
+      delete: async (key) => popStore.delete(typeof key === "string" ? key : key.url),
+    },
+  };
+  t.after(() => {
+    globalThis.caches = prevCaches;
+  });
+
+  const bigOwnershipHtml = "<!doctype html><html><body>" + "x".repeat(2_800_000) + "</body></html>";
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.startsWith(FLAGGR_URL)) {
+      return new Response(
+        JSON.stringify({
+          flags: [{ key: "shorted-web-deephost-primary", enabled: true, defaultValue: true, overrides: [], targeting: [] }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url.endsWith("/ownership")) {
+      return new Response(bigOwnershipHtml, {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "s-maxage=21600, stale-while-revalidate=31514400",
+          "x-nextjs-cache": "HIT",
+          "x-shorted-document": "public-isr-v1",
+        },
+      });
+    }
+    return new Response("<!doctype html><html><body>stale-but-valid</body></html>", {
+      status: 200,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "s-maxage=3600, stale-while-revalidate=31532400",
+        "x-nextjs-cache": "STALE",
+        "x-shorted-document": "public-stock-isr-v1",
+      },
+    });
+  });
+
+  // 1. STALE response caches with capped max-age=60 and strips fill server-timing
+  const ctx1 = makeCtx();
+  const r1 = await worker.fetch(new Request("https://shorted.com.au/shorts/BHP"), baseEnv(), ctx1);
+  assert.equal(r1.headers.get("x-shorted-web-origin"), "deephost");
+  await ctx1.flush();
+  const storedStale = popStore.get("https://shorted-deephost-edge.internal/shorts/BHP");
+  assert.ok(storedStale, "STALE DeepHost HTML should populate PoP cache");
+  assert.equal(storedStale.headers.get("cache-control"), "public, max-age=60");
+  assert.equal(storedStale.headers.get("server-timing"), null);
+
+  // Subsequent request hits PoP cache with clean server-timing (no stale fill metric)
+  const ctx2 = makeCtx();
+  const r2 = await worker.fetch(new Request("https://shorted.com.au/shorts/BHP"), baseEnv(), ctx2);
+  assert.equal(r2.headers.get("x-shorted-web-origin"), "deephost-edge-hit");
+  assert.match(r2.headers.get("server-timing") ?? "", /^web;desc="deephost-edge-hit";dur=\d+$/);
+
+  // 2. 2.8 MiB /ownership HTML fits under the 4 MiB cap
+  const ctx3 = makeCtx();
+  const r3 = await worker.fetch(new Request("https://shorted.com.au/ownership"), baseEnv(), ctx3);
+  assert.equal(r3.headers.get("x-shorted-web-origin"), "deephost");
+  await ctx3.flush();
+  assert.ok(popStore.has("https://shorted-deephost-edge.internal/ownership"), "2.8 MiB /ownership HTML should cache");
+});

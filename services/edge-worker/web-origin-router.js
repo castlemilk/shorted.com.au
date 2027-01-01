@@ -195,10 +195,11 @@ function recordDeepHostSuccess() {
 const STATIC_IMMUTABLE_PATH_RE = /^\/(?:_next\/static\/|assets\/|housing-banners\/|favicon\.|icon-\d+\.png$|logo(?:-small)?\.png$|manifest\.json$|robots\.txt$|sitemap.*\.xml$)/i;
 const OG_CARD_PATH_RE = /\/(?:opengraph-image|twitter-image)$/;
 const PUBLISHED_DOC_MARKERS = new Set(["public-stock-isr-v1", "public-isr-v1"]);
-const PUBLISHED_CACHE_STATES = new Set(["HIT", "REVALIDATED", "PRERENDER", "MISS"]);
+const PUBLISHED_CACHE_STATES = new Set(["HIT", "REVALIDATED", "PRERENDER", "MISS", "STALE"]);
+const STALE_EDGE_TTL_CAP_SEC = 60;
 const PUBLIC_OR_SMAXAGE_RE = /(?:^|,)\s*(?:public|s-maxage=[1-9]\d*)\b/i;
 const UNCACHEABLE_HTML_BODY_RE = /data-isr-shell="empty"|__CF\$cv\$?params|\/cdn-cgi\/challenge-platform|\snonce=["']/i;
-const MAX_EDGE_HTML_BYTES = 2 * 1024 * 1024;
+const MAX_EDGE_HTML_BYTES = 4 * 1024 * 1024;
 
 function isCacheableDeepHostHtmlBody(html) {
   return html.includes("</html>") && !UNCACHEABLE_HTML_BODY_RE.test(html);
@@ -490,11 +491,17 @@ export default {
       if (popCache && cachePolicy && isCacheableDeepHostResponse(decorated, cachePolicy)) {
         const toStore = decorated.clone();
         const storeHeaders = new Headers(toStore.headers);
-        const edgeTtl = cachePolicy.kind === "html"
+        let edgeTtl = cachePolicy.kind === "html"
           ? resolveOriginEdgeTtl(decorated, cachePolicy.ttlSec)
           : cachePolicy.ttlSec;
+        const originCacheState = decorated.headers.get("x-nextjs-cache") ?? decorated.headers.get("x-vercel-cache") ?? "";
+        if (cachePolicy.kind === "html" && originCacheState === "STALE") {
+          edgeTtl = Math.min(edgeTtl, STALE_EDGE_TTL_CAP_SEC);
+        }
         storeHeaders.set("cache-control", `public, max-age=${edgeTtl}`);
         storeHeaders.delete("vary");
+        // Drop the fill's server-timing so subsequent PoP hits report only their own hit latency.
+        storeHeaders.delete("server-timing");
         if (cachePolicy.kind === "html") {
           safeWaitUntil(
             ctx,
