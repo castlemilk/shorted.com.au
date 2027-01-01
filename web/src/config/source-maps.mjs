@@ -46,6 +46,24 @@ export function withoutDependencyText(map) {
 }
 
 /**
+ * @param {string} raw
+ * @returns {{ sources: string[], sourcesContent?: (string | null)[] } | null}
+ */
+function parseSourceMap(raw) {
+  /** @type {unknown} */
+  const parsed = JSON.parse(raw);
+  if (
+    parsed &&
+    typeof parsed === "object" &&
+    "sources" in parsed &&
+    Array.isArray(parsed.sources)
+  ) {
+    return /** @type {{ sources: string[], sourcesContent?: (string | null)[] }} */ (parsed);
+  }
+  return null;
+}
+
+/**
  * Moves the maps of the site's own browser code to `<outDir>/_next/static/…`, the path a browser
  * names in a stack. Every other map there is deleted: styles, which an error never points into, and
  * chunks that hold only dependencies, which are half of them.
@@ -60,7 +78,7 @@ export async function takeSourceMaps({ distDir, outDir }) {
   let kept = 0;
   for (const file of (await filesUnder(served)).filter((name) => name.endsWith(".map"))) {
     const from = join(served, file);
-    const map = file.endsWith(".js.map") ? JSON.parse(await readFile(from, "utf8")) : null;
+    const map = file.endsWith(".js.map") ? parseSourceMap(await readFile(from, "utf8")) : null;
     if (map?.sources.some(isOwnSource)) {
       const to = join(outDir, "_next", "static", file);
       await mkdir(dirname(to), { recursive: true });

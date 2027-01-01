@@ -21,6 +21,7 @@ import {
 import { Badge } from "~/@/components/ui/badge";
 import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
 import { getIndustryData } from "../actions/industry/getIndustryData";
+import { bailOnEmptyRender } from "../actions/config";
 import { getSectorImagePath, getSectorImageAlt } from "~/@/lib/sector-images";
 import { JsonLd } from "~/@/components/seo/json-ld";
 import { industryCollection } from "./collection";
@@ -60,14 +61,10 @@ export const metadata: Metadata = {
   },
 };
 
-// Force dynamic rendering: this page requires a live backend for data.
-// There is no `revalidate`: beside force-dynamic it was inert (the page
-// renders per request either way; app/__tests__/isr-hubs.test.ts). Making
-// /industry ISR is a separate change: getIndustryData returns [] at build
-// (skipForBuild), so the build shell would be an empty industry list for the
-// whole revalidate unless the page caps an empty render and the post-deploy
-// sweep (config/isr-pages.json) regenerates it.
-export const dynamic = "force-dynamic";
+// Static ISR (6h, busted immediately on ASIC sync via shorts-latest tags and
+// primed by the post-deploy warm sweep). Build skips live data (`skipForBuild`)
+// and emits the empty-shell marker capped at 60s via `bailOnEmptyRender`.
+export const revalidate = 21600;
 
 const breadcrumbs = [
   { name: "Home", url: siteConfig.url },
@@ -76,12 +73,14 @@ const breadcrumbs = [
 
 export default async function IndustryIndexPage() {
   const industryData = await getIndustryData();
+  if (industryData.length === 0) await bailOnEmptyRender();
   const topIndustries = [...industryData]
     .sort((a, b) => b.avgShortPercent - a.avgShortPercent)
     .slice(0, 5);
 
   return (
     <DashboardLayout>
+      {industryData.length === 0 && <span hidden data-isr-shell="empty" />}
       <JsonLd data={industryCollection(industryData)} />
       <BreadcrumbListSchema items={breadcrumbs} />
 

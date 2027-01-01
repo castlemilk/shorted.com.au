@@ -379,7 +379,34 @@ describe("the stock Overview's own blocks: the chart, the About card and the sig
     expect(critical).toContain("loadStockOrFail");
     expect(critical).not.toContain("getStockDetails");
     expect(critical).not.toContain("getShortInterestDeltas");
+    expect(critical).not.toContain("getStockEditorialTakes");
     expect(source).toMatch(/getStockDetails\(stockCode\)\.catch\(/);
     expect(source).toContain("getShortInterestDeltas(stockCode)");
+  });
+
+  it("links published Shorted editorial takes for this stock and degrades silently when the read fails", async () => {
+    const { getStockEditorialTakes } = jest.requireMock<{ getStockEditorialTakes: jest.Mock }>(
+      "~/app/actions/getEditorialTake",
+    );
+    getStockEditorialTakes.mockResolvedValueOnce([
+      {
+        slug: "bhp-iron-ore-shorts-test",
+        headline: "BHP short interest builds into iron ore reset",
+        wordCount: 840,
+        publishedAtSeconds: 1798070400,
+      },
+    ]);
+    const { unmount } = await renderOverview();
+    const editorial = screen.getByRole("region", { name: "Shorted editorial analysis on BHP" });
+    const link = within(editorial).getByRole("link", {
+      name: "BHP short interest builds into iron ore reset",
+    });
+    expect(link).toHaveAttribute("href", "/news/bhp-iron-ore-shorts-test");
+    unmount();
+
+    // Soft-fail: an unavailable news desk never fails the stock Overview.
+    getStockEditorialTakes.mockRejectedValueOnce(new Error("news down"));
+    await renderOverview();
+    expect(screen.queryByRole("region", { name: "Shorted editorial analysis on BHP" })).toBeNull();
   });
 });

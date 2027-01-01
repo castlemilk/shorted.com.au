@@ -379,6 +379,8 @@ tasks:
           -H "x-admin-actor: task news:publish:remote ($(git config user.email || whoami))" \
           -d "$body")
         echo "$resp"
+        err=$(printf '%s' "$resp" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("error",""))' 2>/dev/null || true)
+        [ -z "$err" ] || { echo "refused: $err"; exit 1; }
         exec_name=$(printf '%s' "$resp" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("executionName",""))' 2>/dev/null || true)
         [ -n "$exec_name" ] || { echo "not started"; exit 1; }
         for _ in $(seq 1 140); do

@@ -44,6 +44,12 @@ import { generateMetadata as strategyMetadata } from "../shorts/[stockCode]/stra
 import { generateMetadata as marketMetadata } from "../market/[date]/page";
 import { generateMetadata as monthlyMetadata } from "../reports/monthly/[slug]/page";
 import { metadata as seasonalityMetadata } from "../seasonality/page";
+import { metadata as calculatorsMetadata } from "../calculators/page";
+import { metadata as marketMovesMetadata } from "../market-moves/page";
+import { metadata as battlegroundsMetadata } from "../battlegrounds/page";
+import { metadata as pulseMetadata } from "../pulse/page";
+import { TITLE as politiciansTitle, DESCRIPTION as politiciansDesc } from "~/@/lib/politics/hub-data";
+import { TITLE as ownershipTitle, DESCRIPTION as ownershipDesc } from "../ownership/hub-data";
 
 const mockStock = getStock as jest.Mock;
 
@@ -125,5 +131,23 @@ describe("templated titles", () => {
       "ASX Short Interest Seasonality: Earnings, Dividends & EOFY",
     );
     expectWithinBudget(seasonalityMetadata.title);
+  });
+
+  it("keeps high-traffic SEO hub titles inside the SERP width budget", () => {
+    for (const title of [
+      calculatorsMetadata.title,
+      marketMovesMetadata.title,
+      battlegroundsMetadata.title,
+      pulseMetadata.title,
+      politiciansTitle,
+      ownershipTitle,
+    ]) {
+      expectWithinBudget(title);
+    }
+    expect(String(calculatorsMetadata.description).length).toBeLessThanOrEqual(165);
+    expect(String(seasonalityMetadata.description).length).toBeLessThanOrEqual(165);
+    expect(String(battlegroundsMetadata.description).length).toBeLessThanOrEqual(165);
+    expect(String(politiciansDesc).length).toBeLessThanOrEqual(165);
+    expect(String(ownershipDesc).length).toBeLessThanOrEqual(165);
   });
 });
