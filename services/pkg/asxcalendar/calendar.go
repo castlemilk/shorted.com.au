@@ -51,10 +51,19 @@ var Holidays = map[string]bool{
 	"2027-06-14": true, // King's Birthday
 	"2027-12-27": true, // Christmas Day (observed)
 	"2027-12-28": true, // Boxing Day (observed)
+	// 2028
+	"2028-01-03": true, // New Year's Day (observed)
+	"2028-01-26": true, // Australia Day
+	"2028-04-14": true, // Good Friday
+	"2028-04-17": true, // Easter Monday
+	"2028-04-25": true, // Anzac Day
+	"2028-06-12": true, // King's Birthday
+	"2028-12-25": true, // Christmas Day
+	"2028-12-26": true, // Boxing Day
 }
 
 // HolidayCoverageEndYear is the last year Holidays is complete for.
-const HolidayCoverageEndYear = 2027
+const HolidayCoverageEndYear = 2028
 
 // HolidayCoverageStartYear is the first year Holidays is complete for. A
 // report dated before it has a publication date that counts a holiday as a
