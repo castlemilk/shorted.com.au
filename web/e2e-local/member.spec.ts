@@ -77,7 +77,8 @@ test.describe("what a member keeps", { tag: "@alone" }, () => {
     await expect(page.locator("main")).toContainText("Tell me when PLS goes above");
     await page.getByRole("button", { name: "Save alert" }).click();
     await expect(page.getByText("Stock alert saved")).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Pause .*PLS/ })).toBeVisible();
+    // The test member already has an alert on PLS, above 15%, so the new one is told by its level.
+    await expect(page.getByRole("button", { name: "Pause Short interest above 5%, PLS" })).toBeVisible();
   });
 
   test("the portfolio shows what is held, and lets go of a stock", async ({ page }) => {
