@@ -788,6 +788,12 @@
 .sh-industrydesk dl.rounded-md {
   border-radius: 16px;
 }
+@media (max-width: 639px) {
+  /* Five figures in rows of two: the last takes the whole row, not half of it beside a blank. */
+  .sh-industrydesk dl.grid-cols-2 > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
 .sh-industrydesk dd.text-primary {
   color: var(--ink);
 }

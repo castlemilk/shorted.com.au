@@ -203,7 +203,9 @@ function HolderBrowserView({
             />
           </div>
           <div className="-mx-1 max-w-full overflow-x-auto px-1">
+            {/* As wide as its words: the row scrolls. Held to a phone's width, they ran over each other. */}
             <SegmentedControl
+              className="!max-w-none"
               label="Holder kind"
               size="sm"
               value={chip}
