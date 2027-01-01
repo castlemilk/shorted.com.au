@@ -1,10 +1,6 @@
 import { homeRankings } from "~/app/actions/homeRankings";
 import { getTopShortsData, getTopShortsSummary } from "~/app/actions/getTopShorts";
 import { getMarketByDate } from "~/app/actions/market/getMarketByDate";
-import {
-  getAvailableWeekSlugs,
-  getEnhancedWeeklyReportData,
-} from "~/app/actions/reports/getReportData";
 import { latestAsicDataDate } from "~/@/components/home/asic-data-freshness";
 import { formatCompanyName } from "~/@/lib/company-name";
 import { industryLabel } from "~/@/lib/industry-placeholder";
@@ -184,17 +180,6 @@ async function reportBefore(date: string, leaveOut: readonly string[]): Promise<
     const report = await readReport(at);
     if (!report || !leaveOut.includes(at)) return report;
     at = report.previous;
-  }
-  return null;
-}
-
-/** The newest weekly report that has been written, of the last three weeks. */
-export async function latestWeeklyReport() {
-  const slugs = (await getAvailableWeekSlugs()).slice(0, 3);
-  const reports = await Promise.all(slugs.map((slug) => getEnhancedWeeklyReportData(slug)));
-  for (const [index, report] of reports.entries()) {
-    const slug = slugs[index];
-    if (slug && report?.headline) return { slug, report };
   }
   return null;
 }

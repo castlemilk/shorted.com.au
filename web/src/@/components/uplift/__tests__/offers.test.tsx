@@ -4,7 +4,9 @@ import "@testing-library/jest-dom";
 import { act, render as draw, screen } from "@testing-library/react";
 import { ChartShareView } from "~/app/chart/[code]/chart-share-view";
 import FeaturesPage from "~/app/features/page";
+import type { LatestRow } from "~/@/lib/uplift/home-latest";
 import { Welcome } from "../accounts/welcome";
+import { LatestList } from "../home/latest-list";
 import { UpliftLookProvider } from "../look";
 
 let mockSession: { user: { id: string } } | null = null;
@@ -76,12 +78,22 @@ test("a member whose plan could not be read is neither offered Premium nor told 
   expect(screen.queryByText("Included in your plan")).toBeNull();
 });
 
-// The home page needs the API to draw, so this reads its source.
-test("the home page makes its offer in one that a Premium member does not see", () => {
+test("the home page makes its offer in one that a Premium member does not see", async () => {
+  const rows: LatestRow[] = [
+    { key: "a", kind: "Reports", day: "2027-01-01", title: "A week of shorts", href: "/reports/a", from: "Weekly report", mixed: true },
+  ];
+  visit("free");
+  const { unmount } = await render(uplift(<LatestList rows={rows} />));
+  // Beside the list on a computer and under it on a phone: CSS shows one.
+  expect(screen.getAllByRole("link", { name: "See Premium" })[0]).toHaveAttribute("href", "/pricing");
+  unmount();
+  visit("premium");
+  await render(uplift(<LatestList rows={rows} />));
+  expect(link("A week of shorts")).toBeInTheDocument();
+  expect(link("See Premium")).toBeNull();
+  // And no other on the page, which needs the API to draw.
   const home = readFileSync(join(__dirname, "../../../../app/uplift/page.tsx"), "utf8");
-  const [, offer] = /<PremiumOffer>([^]*)<\/PremiumOffer>/.exec(home) ?? [];
-  expect(offer).toContain("See Premium");
-  expect(home.replace(offer!, "")).not.toContain('href="/pricing"');
+  expect(home).not.toContain("/pricing");
 });
 
 test("today's look keeps its links", async () => {

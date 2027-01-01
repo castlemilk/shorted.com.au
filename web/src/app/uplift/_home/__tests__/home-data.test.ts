@@ -16,7 +16,6 @@ jest.mock("~/app/actions/homeRankings", () => ({
       series ? { positionDate: "2026-12-18T00:00:00Z", lastGood: false, rows: series.slice(0, 10) } : null,
     ),
 }));
-jest.mock("~/app/actions/reports/getReportData", () => ({}));
 
 const DAY = 86_400_000;
 /** Trading days back from the last report. */

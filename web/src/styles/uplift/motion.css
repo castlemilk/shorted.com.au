@@ -73,7 +73,6 @@ body:has(.sh-root) :is(.sh-range-opt, .sh-seg-opt, .sh-tab):active {
 
 /* A tile that is one link darkens as one piece. */
 :is(
-    .sh-tile-card,
     .sh-idea,
     .sh-rd-card,
     .sh-mk-pair,
@@ -89,7 +88,6 @@ body:has(.sh-root) :is(.sh-range-opt, .sh-seg-opt, .sh-tab):active {
     box-shadow var(--dur-press) var(--ease-out);
 }
 :is(
-    .sh-tile-card,
     .sh-idea,
     .sh-rd-card,
     .sh-mk-pair,
