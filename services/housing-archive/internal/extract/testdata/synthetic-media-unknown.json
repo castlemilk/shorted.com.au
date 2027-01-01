@@ -1,0 +1,44 @@
+{
+  "fixtureProvenance": "synthetic",
+  "props": {
+    "pageProps": {
+      "componentProps": {
+        "source": "domain",
+        "listingId": "202002",
+        "listingSummary": {
+          "description": "Synthetic unknown-media derivative; not captured portal content.",
+          "propertyType": "Unit"
+        },
+        "address": {
+          "displayAddress": "Synthetic Parade, Nowhere ZZ 0000",
+          "suburb": "Nowhere",
+          "state": "ZZ",
+          "postcode": "0000"
+        },
+        "bedrooms": 2,
+        "media": [
+          {
+            "category": "photo",
+            "url": "https://domain-media.invalid/example-understood.jpg",
+            "caption": "Understood synthetic photo",
+            "variant": "large",
+            "width": 800,
+            "height": 600
+          },
+          {
+            "category": "hologram",
+            "url": "https://domain-media.invalid/example-unknown-entry",
+            "caption": "Unknown synthetic media kind"
+          }
+        ],
+        "floorplans": {
+          "items": [
+            {
+              "url": "https://domain-media.invalid/example-unknown-container.jpg"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

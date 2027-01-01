@@ -161,6 +161,16 @@ jobs:
       - name: Configure private Go module access
         run: git config --global url."https://x-access-token:${{ secrets.STEALTH_PAT }}@github.com/skunkworq/".insteadOf "https://github.com/skunkworq/"
 
+      - name: Install archive protobuf tools
+        env:
+          GOBIN: ${{ runner.temp }}/archive-proto-bin
+          GOWORK: off
+        run: |
+          mkdir -p "$GOBIN"
+          go install github.com/bufbuild/buf/cmd/buf@v1.64.0
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+          echo "$GOBIN" >> "$GITHUB_PATH"
+
       # The integration job's image prefetcher (make test-integration-ci). Its
       # tests fake Docker, so they need no daemon or registry.
       - name: Integration image prefetch tests

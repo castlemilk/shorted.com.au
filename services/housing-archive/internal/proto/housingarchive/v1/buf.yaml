@@ -1,0 +1,11 @@
+version: v2
+modules:
+  - path: .
+lint:
+  use:
+    - STANDARD
+  # This internal Go-only module intentionally keeps its sole proto beside the
+  # generator config and source_relative Go output, not in a public package tree.
+  ignore_only:
+    PACKAGE_DIRECTORY_MATCH:
+      - archive.proto

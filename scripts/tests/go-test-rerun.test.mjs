@@ -57,6 +57,28 @@ test("the Go unit-test steps run through the rerun wrapper", () => {
   }
 });
 
+test("the services tests install the pinned archive protobuf tools", () => {
+  for (const [workflow, jobName, servicesName] of [
+    [".github/workflows/go-quality.yml", "unit-tests", "services module"],
+    [".github/workflows/terraform-deploy.yml", "run-tests", "Run services unit tests (gates the deploy)"],
+  ]) {
+    const job = YAML.parse(read(workflow)).jobs[jobName];
+    const install = step(workflow, jobName, "Install archive protobuf tools");
+    const services = step(workflow, jobName, servicesName);
+    assert.equal(install.env.GOBIN, "${{ runner.temp }}/archive-proto-bin");
+    assert.equal(install.env.GOWORK, "off");
+    assert.match(install.run, /go install github\.com\/bufbuild\/buf\/cmd\/buf@v1\.64\.0/);
+    assert.match(install.run, /go install google\.golang\.org\/protobuf\/cmd\/protoc-gen-go@v1\.36\.12/);
+    assert.match(install.run, /echo "\$GOBIN" >> "\$GITHUB_PATH"/);
+    const installIndex = job.steps.findIndex(({ name }) => name === install.name);
+    const servicesIndex = job.steps.findIndex(({ name }) => name === services.name);
+    assert.ok(
+      installIndex >= 0 && installIndex < servicesIndex,
+      `${workflow}: the archive generators must be on PATH before the services tests`,
+    );
+  }
+});
+
 test("main pushes exercise services once with PR, nightly and manual quality checks preserved", () => {
   const quality = YAML.parse(read(".github/workflows/go-quality.yml"));
   const deploy = YAML.parse(read(".github/workflows/terraform-deploy.yml"));
