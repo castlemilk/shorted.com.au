@@ -11,6 +11,7 @@ import {
   type PointerEvent,
   type RefObject,
 } from "react";
+import { industryLabel } from "~/@/lib/industry-placeholder";
 import { isPlainLeftClick } from "~/@/lib/utils";
 import { longDay } from "~/@/lib/uplift/home-day";
 import {
@@ -344,10 +345,7 @@ function Opened({ row, fact, open }: { row: HomeRow; fact?: HomeFacts; open: boo
         <div className="sh-rk-more-in">
           <p>
             {row.name}
-            <span>
-              {row.code}
-              {row.industry ? ` · ${row.industry}` : ""}
-            </span>
+            <span>{[row.code, industryLabel(row.industry)].filter(Boolean).join(" · ")}</span>
           </p>
           {figures.length > 0 && (
             <dl>
