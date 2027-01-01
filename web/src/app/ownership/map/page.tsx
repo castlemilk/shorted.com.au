@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { OwnershipMap } from "~/@/components/ownership/desk/ownership-map";
+import { trimMapForClient } from "~/@/components/ownership/desk/trim-desk-payload";
 import { MapLede } from "~/@/components/ownership/desk/map-lede";
 import { Inspector } from "~/@/components/ownership/workspace/inspector";
 import { WorkspacePage } from "~/@/components/workspace/workspace-page";
@@ -49,7 +50,7 @@ export default async function OwnershipMapPage() {
             <MapLede />
           </header>
           <OwnershipMap
-            initial={map}
+            initial={trimMapForClient(map)}
             loadMap={loadOwnershipMap}
             loadPanel={loadStockPanel}
             basePath="/ownership/map"
