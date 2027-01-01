@@ -112,7 +112,8 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     HOSTNAME=0.0.0.0 \
     PORT=8080 \
-    NODE_OPTIONS="--max-old-space-size=384"
+    KEEP_ALIVE_TIMEOUT=65000 \
+    NODE_OPTIONS="--max-old-space-size=768"
 
 WORKDIR /app
 
