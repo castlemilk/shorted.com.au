@@ -11,7 +11,7 @@ import { GATEWAY, SITE } from "./ports.mjs";
 import { WEB } from "./services.mjs";
 
 const { values } = parseArgs({ options: { part: { type: "string", multiple: true }, only: { type: "string" } } });
-const parts = values.part ?? ["home", "search", "pages"];
+const parts = values.part ?? ["home", "alerts", "search", "pages"];
 const out = path.join(WEB, "test-results/hard/look"); mkdirSync(out, { recursive: true });
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const short = (e) => String(e?.message ?? e).replace(/\u001b\[\d+m/g, "").split("\n").slice(0, 2).join(" ").slice(0, 240);
@@ -80,12 +80,13 @@ function read() {
 if (parts.includes("home")) for (const screen of ["desktop", "phone"]) for (const theme of ["light", "dark"]) try {
   const { context, page } = await open(screen, theme, { motion: "reduce" }); await page.goto("/"); await quiet(page); await wait(1_500);
   for (const name of ["ponds", "cave", "dishes", "mill", "suburb", "port", "coast"]) {
-    await page.evaluate(async (name) => { for (const p of document.querySelectorAll(".sh-top-media picture")) for (const n of p.children) for (const key of ["src", "srcset"]) if (n.getAttribute(key)) n.setAttribute(key, n.getAttribute(key).replace(/home\/[a-z]+-/, `home/${name}-`)); await Promise.all([...document.querySelectorAll(".sh-top-media img")].map((i) => i.decode().catch(() => 0))); }, name);
+    await page.evaluate(async (name) => { for (const p of document.querySelectorAll(".sh-top-media picture")) for (const n of p.children) for (const key of ["src", "srcset"]) if (n.getAttribute(key)) n.setAttribute(key, n.getAttribute(key).replace(/home\/[a-z]+-/, `home/${name}-`)); // A hidden picture never loads, and would be waited for without end.
+      await Promise.race([new Promise((r) => setTimeout(r, 2_500)), Promise.all([...document.querySelectorAll(".sh-top-media img")].filter((i) => i.offsetWidth).map((i) => i.decode().catch(() => 0)))]); }, name);
     await wait(250); await shot(page, `home-${screen}-${theme}-${name}`);
   }
   await page.addStyleTag({ content: ".sh-top-side,.sh-top-shade{opacity:0!important}" }); await wait(200); await shot(page, `home-${screen}-${theme}-coast-no-wash`);
   await page.evaluate(() => scrollTo({ top: 0 })); await context.close();
-  const again = await open(screen, theme, { motion: "reduce" }); await again.page.goto("/"); await quiet(again.page); await again.page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 700) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 120)); } scrollTo(0, 0); }); await wait(600); await shot(again.page, `home-${screen}-${theme}-whole`, { fullPage: true }); await again.context.close();
+  const again = await open(screen, theme, { motion: "reduce" }); await again.page.goto("/"); await quiet(again.page); await again.page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 700) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 120)); } scrollTo(0, 0); }); await wait(600); await shot(again.page, `home-${screen}-${theme}-whole`, { fullPage: true }); await again.context.close(); say("home", [screen, theme]);
 } catch (e) { say("home stopped", [screen, theme, short(e)]); }
 
 // ---- The search, from the press to the page, frame by frame.
@@ -103,6 +104,25 @@ if (parts.includes("search")) for (const as of [undefined, "member"]) for (const
     await context.close();
   } catch (e) { line.problem = short(e); }
   say("search", line);
+}
+
+// ---- Alerts: the stock search in the form, and the page for each kind of visitor.
+if (parts.includes("alerts")) for (const screen of ["desktop", "phone"]) for (const theme of ["light", "dark"]) for (const as of ["member", ...(theme === "light" ? ["free", undefined] : [])]) {
+  const key = `alerts-${as ?? "visitor"}-${screen}-${theme}`; const line = { key };
+  try {
+    const { context, page } = await open(screen, theme, { as }); await page.goto("/alerts"); await quiet(page); await wait(900);
+    await shot(page, `${key}-0-first`); await shot(page, `${key}-1-whole`, { fullPage: true }); line.height = await page.evaluate(() => document.documentElement.scrollHeight);
+    if (as === "member") {
+      const field = page.getByRole("combobox", { name: "Stock" }); await field.scrollIntoViewIfNeeded(); line.formAt = await field.evaluate((n) => Math.round(n.getBoundingClientRect().top + scrollY));
+      if (screen === "phone") await field.tap(); else await field.click(); await wait(500);
+      for (const words of ["minerals", "pls", "zzqq", "bank"]) { await page.keyboard.press("Control+A"); await page.keyboard.type(words, { delay: 50 }); await wait(900); const box = await page.locator(".sh-stockfield-list").boundingBox().catch(() => null); line[words] = { found: await page.locator(".sh-stockfield-list [role=option]").allInnerTexts().then((all) => all.map((t) => t.replace(/\s+/g, " "))), box: box && [box.x, box.y, box.width, box.height].map(Math.round), field: await field.evaluate((n) => Math.round(n.getBoundingClientRect().top)), hint: await page.locator(".sh-stockfield .sh-field-hint").innerText() }; await shot(page, `${key}-2-${words}`); }
+      await page.keyboard.press("ArrowDown"); await wait(150); await shot(page, `${key}-3-down`);
+      if (screen === "phone") await page.getByRole("option").first().tap(); else await page.keyboard.press("Enter"); await wait(500); line.taken = await field.inputValue(); await shot(page, `${key}-4-taken`);
+      await page.getByRole("button", { name: "An industry" }).click(); await wait(300); await shot(page, `${key}-5-industry`);
+    }
+    await context.close();
+  } catch (e) { line.problem = short(e); }
+  say("alerts", line);
 }
 
 // ---- Every page, as it is first seen.
