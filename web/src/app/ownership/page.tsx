@@ -33,6 +33,8 @@ import { OwnershipMap } from "~/@/components/ownership/desk/ownership-map";
 import { Inspector } from "~/@/components/ownership/workspace/inspector";
 import { WorkspacePage } from "~/@/components/workspace/workspace-page";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
+import { siteConfig } from "~/@/config/site";
 import {
   DESCRIPTION,
   HUB_URL as URL,
@@ -156,6 +158,12 @@ export default async function OwnershipPage() {
   return (
     <>
       <JsonLd data={jsonLd} />
+      <BreadcrumbListSchema
+        items={[
+          { name: "Home", url: siteConfig.url },
+          { name: "Ownership", url: URL },
+        ]}
+      />
       <LLMMeta
         title={TITLE}
         description={DESCRIPTION}

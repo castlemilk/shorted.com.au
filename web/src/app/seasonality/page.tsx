@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   // below is not templated and keeps the long form.
   title: "ASX Short Interest Seasonality: Earnings, Dividends & EOFY",
   description:
-    "Seasonal patterns in ASX short interest explained: earnings season spikes, dividend-date dislocations, commodity cycles, tax-loss selling, and end-of-financial-year effects. Reference guide with ASIC data context.",
+    "Seasonal patterns in ASX short interest: earnings spikes, dividend dates, commodity cycles, tax-loss selling, and EOFY effects with official ASIC context.",
   keywords: [
     "ASX short interest seasonality",
     "seasonal short selling ASX",

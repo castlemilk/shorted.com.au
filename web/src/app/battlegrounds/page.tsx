@@ -31,9 +31,9 @@ const BattlegroundsClient = dynamic(
 );
 
 // No "| Shorted" suffix — the root layout's title template appends it.
-const TITLE = "ASX Short Squeeze Candidates — Battlegrounds Squeeze Radar";
+const TITLE = "ASX Short Squeeze Candidates & Squeeze Radar";
 const DESCRIPTION =
-  "ASX short squeeze candidates scored daily: short interest, days to cover, price momentum, and short-position crowding combined into a 0-100 squeeze score. Official ASIC data, transparent methodology.";
+  "ASX short squeeze candidates scored 0–100 daily from official ASIC short interest, days to cover, price momentum, and crowding. Transparent methodology.";
 
 export const metadata: Metadata = {
   title: TITLE,

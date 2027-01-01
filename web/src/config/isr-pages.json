@@ -127,6 +127,7 @@
   "/housing/act",
   "/housing/[state]/[suburb]",
   "/housing/[state]/council/[slug]",
+  "/industry",
   "/industry-intelligence",
   "/industry/[slug]",
   "/blog",

@@ -4,6 +4,7 @@ import { Activity } from "lucide-react";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
 import { Breadcrumbs } from "~/@/components/seo/breadcrumbs";
+import { JsonLd } from "~/@/components/seo/json-ld";
 import { MarketMovesList } from "~/@/components/market-moves/market-moves-list";
 import { siteConfig } from "~/@/config/site";
 import { formatMarketDate } from "~/@/lib/market-moves/format";
@@ -12,15 +13,16 @@ import { pageTitle } from "~/@/lib/typography";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { getMarketMovesFeed } from "~/app/actions/market-moves/getMarketMoves";
 
+const title = "ASX Market Moves — Daily Stock & Sector Movers";
 const description =
-  "What moved on the ASX and why: stocks, indices and sectors, each with its move, the time it was observed and its sources. Written by an AI market-moves workflow; not financial advice.";
+  "What moved on the ASX today and why: daily stock, index and sector movers with observed times, short-interest context, and cited sources. Not financial advice.";
 
 export const metadata: Metadata = {
   // No brand: the root layout's `%s | Shorted` template appends it.
-  title: "ASX Market Moves",
+  title,
   description,
   openGraph: {
-    title: "ASX Market Moves",
+    title,
     description,
     url: `${siteConfig.url}/market-moves`,
     siteName: siteConfig.name,
@@ -31,7 +33,7 @@ export const metadata: Metadata = {
     site: "@shorted___",
     creator: "@shorted___",
     card: "summary_large_image",
-    title: "ASX Market Moves",
+    title,
     description,
   },
   alternates: {
@@ -56,11 +58,40 @@ export default async function MarketMovesPage() {
   // for the post-deploy warm sweep. An empty list is a real answer.
   if (moves === undefined) await bailOnEmptyRender();
   const groups = moves ? groupMarketMovesByDate(moves) : [];
+  const listedMoves = (moves ?? []).slice(0, 20);
+  const collectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: title,
+    description,
+    url: `${siteConfig.url}/market-moves`,
+    inLanguage: "en-AU",
+    isPartOf: {
+      "@type": "WebSite",
+      name: siteConfig.name,
+      url: siteConfig.url,
+    },
+    ...(listedMoves.length > 0
+      ? {
+          mainEntity: {
+            "@type": "ItemList",
+            numberOfItems: listedMoves.length,
+            itemListElement: listedMoves.map((move, index) => ({
+              "@type": "ListItem",
+              position: index + 1,
+              name: move.headline,
+              url: `${siteConfig.url}/market-moves#move-${move.moveKey}`,
+            })),
+          },
+        }
+      : {}),
+  };
 
   return (
     <DashboardLayout>
       {moves === undefined && <span hidden data-isr-shell="empty" />}
       <BreadcrumbListSchema items={breadcrumbs} />
+      <JsonLd data={collectionSchema} />
 
       <div className="mx-auto w-full max-w-4xl space-y-8">
         <div className="mb-4">

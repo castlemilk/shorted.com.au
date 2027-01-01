@@ -1,5 +1,6 @@
 import "~/styles/uplift/markets.css";
 import { getIndustryData } from "~/app/actions/industry/getIndustryData";
+import { bailOnEmptyRender } from "~/app/actions/config";
 import { industryCollection } from "~/app/industry/collection";
 import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
 import { JsonLd } from "~/@/components/seo/json-ld";
@@ -11,13 +12,15 @@ import { siteConfig } from "~/@/config/site";
 /** `/industry` in the uplift: every industry by average short interest. */
 export { metadata } from "~/app/industry/page";
 
-// As app/industry/page.tsx, which says why.
-export const dynamic = "force-dynamic";
+// Static ISR matching app/industry/page.tsx.
+export const revalidate = 21600;
 
 export default async function IndustriesPage() {
   const industries = await getIndustryData();
+  if (industries.length === 0) await bailOnEmptyRender();
   return (
     <main id="content" className="sh-page sh-page--flat sh-markets">
+      {industries.length === 0 && <span hidden data-isr-shell="empty" />}
       <JsonLd data={industryCollection(industries)} />
       <BreadcrumbListSchema
         items={[
