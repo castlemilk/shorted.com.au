@@ -11,10 +11,13 @@ test.describe("when the API is in trouble", { tag: "@alone" }, () => {
     await stack({ conditions: [{ where: "api", status: 503 }] });
     const list = page.getByRole("region", { name: "The ranking" });
     await list.getByText("2Y", { exact: true }).click();
-    await expect(list.getByText("That did not load.")).toBeVisible({ timeout: 30_000 });
+    const missed = list.getByText("2Y did not load.");
+    await expect(missed).toBeVisible({ timeout: 30_000 });
+    // Beside the picker that was pressed, and not under the last row.
+    await expect(missed).toBeInViewport();
     await stack({ conditions: [] });
     await list.getByRole("button", { name: "Try again" }).click();
-    await expect(list.getByText("That did not load.")).toHaveCount(0);
+    await expect(missed).toHaveCount(0);
     await expect(list.locator("ol > li").first()).toBeVisible();
   });
 

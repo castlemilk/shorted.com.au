@@ -38,7 +38,7 @@
 .sh-btn--ink:hover {
   background: color-mix(in srgb, var(--ink) 88%, var(--surface));
 }
-.sh-btn--ink:active:not(:disabled) {
+.sh-btn--ink:active:not(:disabled, [aria-disabled="true"]) {
   background: color-mix(in srgb, var(--ink) 72%, var(--surface)) !important;
   scale: var(--press);
 }

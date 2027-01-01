@@ -50,6 +50,35 @@ both the URL and hash, and test. The main and embed CSPs in
 `web/next.config.mjs` allow the script; `connect-src https:` already permits
 `https://ingest.flaggr.dev`.
 
+## Source maps
+
+The browser gets minified code, so an error's stack names places like
+`page-17c9.js:1:20413`. A release that finds `FLAGGR_SOURCEMAPS_TOKEN` among
+Cuttlefish's secrets also makes source maps, and Flaggr's issue page then shows
+the file, the line and the code around it. Without that secret a release makes
+no maps and is otherwise the same.
+
+- **The secret** is a project API token that can write, for the Flaggr project
+  that holds this site (its settings, API tokens). Flaggr has no narrower kind
+  for maps, so this token can change that project's flags too: give it an expiry
+  and use it nowhere else.
+- **Making them**: `web/next.config.mjs` moves each map out of the build before
+  anything packs it (`web/src/config/source-maps.mjs`), so neither host can serve
+  one, and the served files do not mention them. The Bundle budget check builds
+  this way on every pull request and fails when a map could be served or leads
+  back to no source. Chunks that hold only dependencies get no map.
+- **Sending them**: `scripts/upload-source-maps.mjs`, as the last step of each
+  host's release job. Vercel and DeepHost build the same commit into different
+  files, so each sends its own, under the release the page reports (the commit).
+  A failed upload never fails the release: that release's errors stay minified.
+- **Keeping them**: Flaggr keeps the maps of a project's last 20 releases. An
+  error from an older one shows as minified code.
+
+The text of dependencies is left out of the maps. This repository is public, so
+they hold nothing that is not already here.
+
+## After a deployment
+
 After deployment, inspect the browser's network requests for a successful POST
 to `https://ingest.flaggr.dev/e`, then use the Flaggr MCP with this site ID:
 
