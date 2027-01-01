@@ -1,6 +1,7 @@
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { loadInspector, loadOwnershipFlows } from "~/app/actions/ownershipDesk";
 import { OwnershipFlows } from "~/@/components/ownership/desk/ownership-flows";
+import { trimFlowsForClient } from "~/@/components/ownership/desk/trim-desk-payload";
 import { Inspector } from "~/@/components/ownership/workspace/inspector";
 import { MethodDisclosure } from "~/@/components/ownership/workspace/method-disclosure";
 import { PageHead } from "~/@/components/uplift/page/page-head";
@@ -39,7 +40,7 @@ export default async function OwnershipConnectionsPage() {
       <ShellMark when={!flows.ok} />
       <Bench inspector={<Inspector resolve={loadInspector} emptyText="Select a connection to inspect its holders." />}>
         <OwnershipFlows
-          initial={flows}
+          initial={trimFlowsForClient(flows)}
           loadFlows={loadOwnershipFlows}
           basePath="/ownership/connections"
           variant="full"

@@ -30,6 +30,11 @@ import { FundPositions } from "~/@/components/ownership/desk/fund-positions";
 import { MovementHeatmap } from "~/@/components/ownership/desk/movement-heatmap";
 import { OwnershipFlows } from "~/@/components/ownership/desk/ownership-flows";
 import { OwnershipMap } from "~/@/components/ownership/desk/ownership-map";
+import {
+  trimActivityForClient,
+  trimFlowsForClient,
+  trimMapForClient,
+} from "~/@/components/ownership/desk/trim-desk-payload";
 import { Inspector } from "~/@/components/ownership/workspace/inspector";
 import { WorkspacePage } from "~/@/components/workspace/workspace-page";
 import { JsonLd } from "~/@/components/seo/json-ld";
@@ -278,7 +283,7 @@ export default async function OwnershipPage() {
               </h2>
               {/* The pane's sort is "Changed" when the link names none (backlog C3); the hub has no sort control. */}
               <OwnershipMap
-                initial={map}
+                initial={trimMapForClient(map)}
                 loadMap={loadOwnershipMap}
                 loadPanel={loadStockPanel}
                 basePath="/ownership"
@@ -292,7 +297,12 @@ export default async function OwnershipPage() {
                   Disclosed exposure
                 </Link>
               </h2>
-              <OwnershipFlows initial={flows} loadFlows={loadOwnershipFlows} basePath="/ownership" variant="compact" />
+              <OwnershipFlows
+                initial={trimFlowsForClient(flows, { compact: true })}
+                loadFlows={loadOwnershipFlows}
+                basePath="/ownership"
+                variant="compact"
+              />
             </section>
           </div>
 
@@ -305,7 +315,7 @@ export default async function OwnershipPage() {
                 </Link>
               </h2>
               <MovementHeatmap
-                initial={activity}
+                initial={trimActivityForClient(activity, { compact: true })}
                 loadActivity={loadOwnershipActivity}
                 basePath="/ownership"
                 variant="compact"

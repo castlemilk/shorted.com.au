@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { OwnershipFlows } from "~/@/components/ownership/desk/ownership-flows";
+import { trimFlowsForClient } from "~/@/components/ownership/desk/trim-desk-payload";
 import { Inspector } from "~/@/components/ownership/workspace/inspector";
 import { WorkspacePage } from "~/@/components/workspace/workspace-page";
 import { MethodDisclosure } from "~/@/components/ownership/workspace/method-disclosure";
@@ -45,7 +46,7 @@ export default async function OwnershipConnectionsPage() {
             <p className={lede}>Disclosed interests by holder type and sector</p>
             <Link href={GRAPH_PATH} prefetch={false} className="inline-flex min-h-10 items-center text-sm text-primary underline underline-offset-4">Explore the company and investor graph →</Link>
           </header>
-          <OwnershipFlows initial={flows} loadFlows={loadOwnershipFlows} basePath="/ownership/connections" variant="full" />
+          <OwnershipFlows initial={trimFlowsForClient(flows)} loadFlows={loadOwnershipFlows} basePath="/ownership/connections" variant="full" />
           <p className="text-sm">
             <Link href="/ownership/notices" prefetch={false} className="text-primary underline-offset-4 hover:underline">
               All substantial notices →

@@ -21,6 +21,7 @@ import type { OwnershipFlowsPage } from "~/app/actions/ownershipDesk";
 import { Toolbar, type ToolbarFold } from "~/@/components/workspace/toolbar";
 import { WindowPhrase, deskParamHref, hrefWithParams, type NoticeWindow } from "./window-chips";
 import { WindowSelect } from "../workspace/window-select";
+import { roundSvg, roundSvgPath } from "./trim-desk-payload";
 
 // The flows as drawn (spec 13.3): a sankey from the holder kinds on the left to
 // the industries on the right, its bands the disclosed exposure, estimated. The
@@ -298,6 +299,7 @@ function FlowsDrawing({ page, mode, variant, fill = false, basePath, params, mea
       preserveAspectRatio={fill ? "xMidYMid meet" : undefined}
       className={cn("block h-auto w-full", variant === "phone" ? "sm:hidden" : "hidden sm:block", fill && "lg:h-full")}
     >
+      <g transform={`translate(${roundSvg(layout.left)} 0)`}>
       {layout.bands.map((item, index) => {
         const source = layout.nodes[item.source]!;
         const target = layout.nodes[item.target]!;
@@ -357,8 +359,7 @@ function FlowsDrawing({ page, mode, variant, fill = false, basePath, params, mea
             data-selected={selected || undefined}
           >
             <path
-              transform={`translate(${layout.left} 0)`}
-              d={item.path}
+              d={roundSvgPath(item.path)}
               fill={fill}
               fillOpacity={opacity}
               stroke={selected ? "hsl(var(--foreground))" : "none"}
@@ -368,6 +369,7 @@ function FlowsDrawing({ page, mode, variant, fill = false, basePath, params, mea
           </Link>
         );
       })}
+      </g>
       {layout.nodes.map((node) => {
         const isHolder = node.kind === "holder";
         const x = layout.left + node.x0;
@@ -429,10 +431,10 @@ function FlowsDrawing({ page, mode, variant, fill = false, basePath, params, mea
             {/* The body is the band colour the sector nodes use, so both columns read as one instrument; the unclassified
                 remainder keeps its muted ink (spec B6). */}
             <rect
-              x={x}
-              y={node.y0}
-              width={width}
-              height={height}
+              x={roundSvg(x)}
+              y={roundSvg(node.y0)}
+              width={roundSvg(width)}
+              height={roundSvg(height)}
               fill={isHolder ? holderBodyFill(kindOfNode(node)) : "hsl(var(--foreground))"}
               className={unclassified ? "fill-muted-foreground" : undefined}
             >
@@ -443,10 +445,10 @@ function FlowsDrawing({ page, mode, variant, fill = false, basePath, params, mea
                 a pointer over the edge must read that title too, not fall through to nothing. */}
             {isHolder ? (
               <rect
-                x={x + width - KIND_EDGE_WIDTH}
-                y={node.y0}
+                x={roundSvg(x + width - KIND_EDGE_WIDTH)}
+                y={roundSvg(node.y0)}
                 width={KIND_EDGE_WIDTH}
-                height={height}
+                height={roundSvg(height)}
                 className={kindEdgeClass(kindOfNode(node))}
                 data-kind-edge={kindOfNode(node)}
                 pointerEvents="none"
@@ -454,8 +456,8 @@ function FlowsDrawing({ page, mode, variant, fill = false, basePath, params, mea
             ) : null}
             {labelFits ? (
               <text
-                x={labelX}
-                y={textY}
+                x={roundSvg(labelX)}
+                y={roundSvg(textY)}
                 dominantBaseline="middle"
                 textAnchor={isHolder ? "end" : "start"}
                 fontSize={size.font}
@@ -464,7 +466,7 @@ function FlowsDrawing({ page, mode, variant, fill = false, basePath, params, mea
               >
                 {lines.map((line, index) => (
                   // Two lines are centred on the node's middle: the first rises by half a line, the second falls by it.
-                  <tspan key={index} x={labelX} dy={index === 0 ? -((lines.length - 1) * lineHeight) / 2 : lineHeight}>
+                  <tspan key={index} x={roundSvg(labelX)} dy={roundSvg(index === 0 ? -((lines.length - 1) * lineHeight) / 2 : lineHeight)}>
                     {index < lines.length - 1 ? `${line} ` : line}
                   </tspan>
                 ))}
