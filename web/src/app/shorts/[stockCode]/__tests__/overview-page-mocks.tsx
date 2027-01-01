@@ -75,6 +75,7 @@ jest.mock("~/app/actions/getStockNews", () => ({
   getStockHeadlines: jest.fn(async () => []),
 }));
 jest.mock("~/app/actions/getEditorialTake", () => ({
+  getStockEditorialTakes: jest.fn(async () => []),
   listEditorialTakes: jest.fn(async () => ({ takes: [] })),
 }));
 // The register strip reads the ownership service, which this connect stub does

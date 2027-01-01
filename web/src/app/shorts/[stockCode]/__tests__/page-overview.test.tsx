@@ -379,42 +379,33 @@ describe("the stock Overview's own blocks: the chart, the About card and the sig
     expect(critical).toContain("loadStockOrFail");
     expect(critical).not.toContain("getStockDetails");
     expect(critical).not.toContain("getShortInterestDeltas");
-    expect(critical).not.toContain("listEditorialTakes");
+    expect(critical).not.toContain("getStockEditorialTakes");
     expect(source).toMatch(/getStockDetails\(stockCode\)\.catch\(/);
     expect(source).toContain("getShortInterestDeltas(stockCode)");
   });
 
   it("links published Shorted editorial takes for this stock and degrades silently when the read fails", async () => {
-    const { listEditorialTakes } = jest.requireMock<{ listEditorialTakes: jest.Mock }>(
+    const { getStockEditorialTakes } = jest.requireMock<{ getStockEditorialTakes: jest.Mock }>(
       "~/app/actions/getEditorialTake",
     );
-    listEditorialTakes.mockResolvedValueOnce({
-      takes: [
-        {
-          slug: "bhp-iron-ore-shorts-test",
-          headline: "BHP short interest builds into iron ore reset",
-          wordCount: 840,
-          publishedAt: { seconds: BigInt(1798070400) },
-        },
-        {
-          slug: "unpublished-draft-should-not-link",
-          headline: "Unpublished draft",
-          wordCount: 400,
-          publishedAt: undefined,
-        },
-      ],
-    });
+    getStockEditorialTakes.mockResolvedValueOnce([
+      {
+        slug: "bhp-iron-ore-shorts-test",
+        headline: "BHP short interest builds into iron ore reset",
+        wordCount: 840,
+        publishedAtSeconds: 1798070400,
+      },
+    ]);
     const { unmount } = await renderOverview();
     const editorial = screen.getByRole("region", { name: "Shorted editorial analysis on BHP" });
     const link = within(editorial).getByRole("link", {
       name: "BHP short interest builds into iron ore reset",
     });
     expect(link).toHaveAttribute("href", "/news/bhp-iron-ore-shorts-test");
-    expect(within(editorial).queryByText("Unpublished draft")).toBeNull();
     unmount();
 
     // Soft-fail: an unavailable news desk never fails the stock Overview.
-    listEditorialTakes.mockRejectedValueOnce(new Error("news down"));
+    getStockEditorialTakes.mockRejectedValueOnce(new Error("news down"));
     await renderOverview();
     expect(screen.queryByRole("region", { name: "Shorted editorial analysis on BHP" })).toBeNull();
   });

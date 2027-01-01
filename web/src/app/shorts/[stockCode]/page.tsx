@@ -44,7 +44,10 @@ import { shortPercentFigure, statedShortPercent } from "~/@/lib/stocks/short-per
 import { type StockDetails } from "~/gen/stocks/v1alpha1/stocks_pb";
 import { getRelatedStocks } from "~/app/actions/getRelatedStocks";
 import { getStockHeadlines } from "~/app/actions/getStockNews";
-import { listEditorialTakes } from "~/app/actions/getEditorialTake";
+import {
+  getStockEditorialTakes,
+  type StockEditorialTakeSummary,
+} from "~/app/actions/getEditorialTake";
 import { fmtDate } from "~/@/components/news/take-related-data";
 import { fetchLatestGrossShortSales } from "~/server/gross-short-sales";
 import { fetchCashRunwayFeed } from "~/server/cash-runway";
@@ -266,15 +269,11 @@ const Page = async ({ params }: PageProps) => {
   // Three headlines for the digest; the full feed is the News tab.
   const stockNewsPromise = getStockHeadlines(stockCode, 3);
   // Original Shorted editorial analysis (/news/<slug>) tagged to this stock.
-  // Kept outside the critical Promise.all so a transient news-service error
-  // hides the card rather than failing the ISR render.
-  const editorialTakesPromise = listEditorialTakes(3, 0, stockCode)
-    .then((res) =>
-      (res?.takes ?? []).filter(
-        (t) => Boolean(t.slug && t.headline && t.publishedAt),
-      ),
-    )
-    .catch(() => []);
+  // Fast-failing (1.5s timeout, no retry) and kept outside the critical
+  // Promise.all so a slow or unavailable news service never delays stock navigation.
+  const editorialTakesPromise = getStockEditorialTakes(stockCode, 3).catch(
+    (): StockEditorialTakeSummary[] => [],
+  );
   // Date of the latest ASIC report containing this stock — the schema's
   // "as of". Never `new Date()`: ASIC publishes T+4.
   const latestShortDatePromise = getLatestShortDate(stockCode).catch(
@@ -647,7 +646,7 @@ const Page = async ({ params }: PageProps) => {
               </div>
               <ul className="divide-y border-t">
                 {editorialTakes.map((take) => {
-                  const published = fmtDate(take.publishedAt);
+                  const published = fmtDate({ seconds: take.publishedAtSeconds });
                   return (
                     <li key={take.slug} className="px-4 py-2.5">
                       <Link
