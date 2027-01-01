@@ -1,7 +1,7 @@
 export function StateSuburbExplorerSkeleton() {
   return (
     <div className="space-y-5" aria-hidden="true">
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-4">
+      <div data-part="summary" className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => (
           <div key={index} className="bg-card p-3 sm:p-4">
             <div className="h-3 w-24 animate-pulse rounded bg-muted" />

@@ -54,14 +54,7 @@ export default function TemplatesPage() {
       <PageHead
         kicker="Workspace"
         title="ASX short interest dashboard templates"
-        lead={
-          <>
-            Pre-built interactive desks powered by official ASIC short-position data. Hover any chart to
-            synchronize crosshairs across sibling panels, switch global{" "}
-            <code className="sh-mono">$ticker</code> or <code className="sh-mono">$period</code>{" "}
-            variables, export portable YAML, or clone a template straight into your personal workspace.
-          </>
-        }
+        lead="Ready-made dashboards built on ASIC’s short position figures. Try one here, then copy it to your own and change it."
         actions={
           <ButtonLink href="/calculators?tab=portfolio" icon="shield">
             Stress-test your portfolio

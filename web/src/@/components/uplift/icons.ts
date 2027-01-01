@@ -74,6 +74,7 @@ export const ICONS = {
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
   sort: '<path d="M7 4v16M3.5 16.5L7 20l3.5-3.5"/><path d="M17 20V4M13.5 7.5L17 4l3.5 3.5"/>',
   "arrow-up-right": '<path d="M7 17L17 7M8 7h9v9"/>',
+  "arrow-down": '<path d="M12 5v14M6 13l6 6 6-6"/>',
   "arrow-left": '<path d="M19 12H5M11 6l-6 6 6 6"/>',
 } as const;
 

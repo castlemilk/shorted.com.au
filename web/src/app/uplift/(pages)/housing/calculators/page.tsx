@@ -64,10 +64,7 @@ export default async function HousingCalculatorsPage() {
         title="Home loan calculators"
         lead={
           <>
-            Four calculators for Australian buyers: simulate mortgage repayments (with extra
-            payments, a lump sum and an offset account), work out how long a deposit will take to
-            save, estimate stamp duty in every state and territory, and compare whether buying or
-            renting leaves you better off.
+            Four calculators for Australian buyers, on one page.
             <Suspense fallback={<PrefillNote prefill={unprefilled} />}>
               <QueryPrefillNote liveDefault={liveDefault} />
             </Suspense>
@@ -83,6 +80,7 @@ export default async function HousingCalculatorsPage() {
               <b>{title}</b>
               <span>{body}</span>
             </span>
+            <Icon name="arrow-down" size={16} />
           </a>
         ))}
       </nav>
