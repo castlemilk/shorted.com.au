@@ -6,7 +6,8 @@ const dir = join(OUT, "rest"); mkdirSync(dir, { recursive: true });
 const notes = {}; const note = (name, value) => { notes[name] = value; console.log(name, JSON.stringify(value)); writeFileSync(join(dir, "notes.json"), JSON.stringify(notes, null, 1)); };
 const open = async (...args) => { const context = await plain(...args); if (args[0].browserType().name() === "chromium") await context.route(/\/v1\/home\/[\w-]+\.mp4$/, (route) => { const file = new URL(`./clips/${route.request().url().split("/").pop().replace("mp4", "webm")}`, import.meta.url); return existsSync(file) ? route.fulfill({ status: 200, contentType: "video/webm", body: readFileSync(file) }) : route.continue(); }); return context; };
 const go = async (page) => { await page.goto(SITE + "/", { waitUntil: "load", timeout: 60000 }); await settle(page); await pause(600); };
-const shot = (page, name, options = {}) => page.screenshot({ path: join(dir, `${name}.png`), animations: "allow", ...options });
+const settled = (page) => page.evaluate(() => Promise.all([...document.images].filter((i) => i.complete && i.naturalWidth).map((i) => i.decode().catch(() => {}))));
+const shot = async (page, name, options = {}) => { await settled(page); if (options.fullPage) { await page.screenshot(options); await settled(page); await pause(500); } return page.screenshot({ path: join(dir, `${name}.png`), animations: "allow", ...options }); };
 async function scene(name, run) { try { await run(); } catch (e) { note(name, { broke: String(e.message).slice(0, 300) }); } }
 /** Everything from a little above the story to a little into the footer. */
 const lower = (page) => page.evaluate(() => { const at = (s) => document.querySelector(s).getBoundingClientRect(); const top = at(".sh-wm").top + scrollY - 140; return { x: 0, y: top, width: innerWidth, height: at(".sh-footer").top + scrollY - top + 160 }; });
@@ -41,7 +42,7 @@ for (const theme of ["dark", "light"]) for (const [width, height] of [[320, 640]
     const context = await open(browser, { size: phone ? "phone" : "desktop", theme, sharp: phone ? 2 : 1 }); const page = await context.newPage(); const seen = watch(page); page.setDefaultTimeout(8000); await page.setViewportSize({ width, height });
     await go(page); note(name, { ...(await facts(page)), ...(await measure(page)), ...seen });
     await shot(page, name, { fullPage: true, clip: await lower(page) });
-    if ([390, 1440, 1920].includes(width)) { await to(page, ".sh-wm", 64); await pause(900); await shot(page, `${name}-story`); }
+    { await to(page, ".sh-wm", 64); await pause(900); await shot(page, `${name}-story`); }
     await context.close();
   });
 }
@@ -67,7 +68,7 @@ await scene("tap", async () => {
   await context.close();
 });
 await scene("moves", async () => {
-  for (const [size, theme] of [["desktop", "light"], ["phone", "dark"], ["desktop", "dark"]]) {
+  for (const [size, theme] of [["desktop", "light"], ["phone", "light"]]) {
     const context = await open(browser, { size, theme, sharp: size === "phone" ? 2 : 1 }); const page = await context.newPage(); page.setDefaultTimeout(8000); await go(page);
     await to(page, ".sh-wm", size === "phone" ? 64 : 120); await pause(300);
     await film(page, `story-${size}-${theme}`, () => pause(11600));
@@ -75,9 +76,15 @@ await scene("moves", async () => {
     await to(page, ".sh-wm", 60); await frames(page, `rest-${size}-${theme}`, () => pause(2500), 4);
     await to(page, ".sh-lt"); await pause(300); note(`away-${size}-${theme}`, { moving: await page.locator(".sh-wm-sway.is-moving").count() });
     if (size === "desktop") await film(page, `list-${theme}`, async () => { const rows = page.locator(".sh-lt-list li:not([hidden])"); for (const i of [0, 1, 2, 3]) { const b = await rows.nth(i).boundingBox(); await page.mouse.move(b.x + 420, b.y + 60, { steps: 16 }); await pause(650); } for (const kind of ["Reports", "Articles", "All"]) { const b = await page.getByRole("button", { name: kind, exact: true }).boundingBox(); await page.mouse.move(b.x + 20, b.y + 20, { steps: 24 }); await pause(150); await page.mouse.down(); await pause(60); await page.mouse.up(); await pause(900); } });
+    else await film(page, `list-${theme}`, async () => { await pause(500); for (const kind of ["News", "Reports", "Articles", "All"]) { await page.getByRole("button", { name: kind, exact: true }).tap(); await pause(1000); } });
     await context.close();
   }
   const context = await open(browser, { size: "desktop", theme: "dark" }); const page = await context.newPage(); await page.emulateMedia({ reducedMotion: "reduce" }); await go(page); await to(page, ".sh-wm"); await pause(700); note("less-motion", { moving: await page.locator(".sh-wm-sway.is-moving").count() }); await context.close();
+});
+await scene("late", async () => {
+  const context = await open(browser, { size: "desktop", theme: "light" }); const page = await context.newPage(); let let_go; const held = new Promise((r) => (let_go = r));
+  await context.route(/widow-maker(-1000)?\.webp/, async (route) => { await held; await route.continue(); });
+  await page.goto(SITE + "/", { waitUntil: "domcontentloaded" }); await pause(2500); await to(page, ".sh-wm", 64); await pause(1500); await page.screenshot({ path: join(dir, "late-before.png") }); let_go(); await pause(1500); await page.screenshot({ path: join(dir, "late-after.png") }); await context.close();
 });
 await scene("shifts", async () => {
   for (const size of ["phone", "desktop"]) { const context = await open(browser, { size, theme: "light" }); const page = await context.newPage(); await page.addInitScript(() => { window.__s = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__s.push([+e.value.toFixed(4), ...e.sources.slice(0, 2).map((s) => `${s.node?.nodeName}.${String(s.node?.className ?? "").slice(0, 40)}`)]); }).observe({ type: "layout-shift", buffered: true }); }); await page.goto(SITE + "/", { waitUntil: "load" }); await pause(1500); for (let i = 0; i < 24; i++) { await scrollBy(page, 260, 8); await pause(90); } note(`shifts-${size}`, await page.evaluate(() => window.__s)); await context.close(); }
@@ -93,6 +100,6 @@ for (const px of [24, 32]) await scene(`letters-${px}`, async () => {
 });
 await scene("webkit", async () => {
   const safari = await webkit.launch();
-  for (const [size, theme] of [["desktop", "light"], ["phone", "dark"]]) { const context = await open(safari, { size, theme, sharp: size === "phone" ? 2 : 1 }); const page = await context.newPage(); const seen = watch(page); await go(page); note(`webkit-${size}`, { ...(await facts(page)), ...seen }); await shot(page, `webkit-${size}-${theme}`, { fullPage: true, clip: await lower(page) }); await context.close(); }
+  for (const [size, theme] of [["desktop", "light"], ["phone", "dark"]]) { const context = await open(safari, { size, theme, sharp: size === "phone" ? 2 : 1 }); const page = await context.newPage(); const seen = watch(page); await go(page); note(`webkit-${size}`, { ...(await facts(page)), ...seen }); for (const [part, at] of [["story", ".sh-wm"], ["list", ".sh-lt"], ["ask", ".sh-ask"]]) { await to(page, at, 70); await pause(900); await shot(page, `webkit-${size}-${theme}-${part}`); } await context.close(); }
   await safari.close();
 });
