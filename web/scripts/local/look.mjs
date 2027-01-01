@@ -111,7 +111,8 @@ if (parts.includes("alerts")) for (const screen of ["desktop", "phone"]) for (co
   const key = `alerts-${as ?? "visitor"}-${screen}-${theme}`; const line = { key };
   try {
     const { context, page } = await open(screen, theme, { as }); await page.goto("/alerts"); await quiet(page); await wait(900);
-    await shot(page, `${key}-0-first`); await shot(page, `${key}-1-whole`, { fullPage: true }); line.height = await page.evaluate(() => document.documentElement.scrollHeight);
+    await shot(page, `${key}-0-first`); // Drawing the whole page drops the touch screen the phone has, so there it waits for a new page.
+    if (screen !== "phone") await shot(page, `${key}-1-whole`, { fullPage: true }); line.height = await page.evaluate(() => document.documentElement.scrollHeight);
     if (as === "member") {
       const field = page.getByRole("combobox", { name: "Stock" }); await field.scrollIntoViewIfNeeded(); line.formAt = await field.evaluate((n) => Math.round(n.getBoundingClientRect().top + scrollY));
       if (screen === "phone") await field.tap(); else await field.click(); await wait(500);
@@ -123,6 +124,24 @@ if (parts.includes("alerts")) for (const screen of ["desktop", "phone"]) for (co
     await context.close();
   } catch (e) { line.problem = short(e); }
   say("alerts", line);
+}
+
+// ---- The clear faults of round 5, as a member, where they were.
+if (parts.includes("faults")) for (const screen of ["phone", "desktop"]) for (const theme of ["light", "dark"]) {
+  const key = `faults-${screen}-${theme}`; const line = { key };
+  try {
+    const { context, page } = await open(screen, theme, { as: "member" });
+    await page.goto("/ownership/holders"); await quiet(page); await wait(600);
+    const view = page.getByText("Adjust view"); if (await view.isVisible().catch(() => false)) { await view.click(); await wait(400); }
+    const kinds = page.getByRole("radiogroup", { name: "Holder kind" }); await kinds.scrollIntoViewIfNeeded();
+    const boxes = await kinds.locator(".segmented-control-label").evaluateAll((all) => all.map((n) => { const b = n.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), n.textContent]; }));
+    line.kinds = boxes; line.overlaps = boxes.filter((b, i) => i && b[0] < boxes[i - 1][1]).length; line.wider = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); await shot(page, `${key}-holders`);
+    await kinds.getByText("Banks").click(); await wait(500); line.picked = await kinds.locator("input:checked").getAttribute("value"); await shot(page, `${key}-holders-banks`);
+    for (const address of ["/industry-intelligence", "/industry-intelligence?industry=Materials", "/chart/BHP", "/housing", "/screener", "/templates", "/faq"]) { await page.goto(address); await quiet(page); await wait(800); const name = address.replace(/\W+/g, "_"); line[address] = await page.evaluate(() => [...document.querySelectorAll('[aria-pressed="true"], [aria-checked="true"]')].slice(0, 12).map((n) => [n.textContent.trim().slice(0, 20), getComputedStyle(n).backgroundColor])); await shot(page, `${key}${name}`); const on = page.locator('[aria-pressed="true"]').first(); if (await on.isVisible().catch(() => false)) { await on.scrollIntoViewIfNeeded(); await wait(200); await shot(page, `${key}${name}-chosen`); } }
+    await page.goto("/housing/calculators"); await quiet(page); await wait(500); await page.getByRole("link", { name: /Stamp duty/ }).first().click(); await wait(900); line.jumped = await page.evaluate(() => [location.hash, Math.round(scrollY)]); await shot(page, `${key}-calculators-jumped`);
+    await context.close();
+  } catch (e) { line.problem = short(e); }
+  say("faults", line);
 }
 
 // ---- Every page, as it is first seen.

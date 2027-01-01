@@ -109,7 +109,7 @@ jobs:
         if: steps.touched.outputs.run == 'true'
         working-directory: web
         run: |
-          timeout 40m node scripts/local/look.mjs || true
+          timeout 40m node scripts/local/look.mjs --part alerts --part faults || true
 
       - name: Stop it
         if: always() && steps.touched.outputs.run == 'true'
