@@ -122,6 +122,7 @@ RUN groupadd --gid 10001 deephost && \
 
 # Copy Next.js standalone bundle (preserves monorepo web/ layout when traced from /repo).
 COPY --from=builder --chown=10001:10001 /repo/web/.next/standalone ./
+COPY --from=builder --chown=10001:10001 /repo/web/cache-handler.cjs ./web/cache-handler.cjs
 COPY --from=builder --chown=10001:10001 /repo/web/.next/static ./web/.next/static
 COPY --from=builder --chown=10001:10001 /repo/web/public ./web/public
 

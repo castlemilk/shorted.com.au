@@ -2274,6 +2274,26 @@ jobs:
           EXPECT_ANONYMOUS_ORIGIN: ""
         run: node scripts/smoke-deephost-web.mjs
 
+      # Prime DeepHost's 26 static ISR shells into its shared Redis L2 cache so
+      # all replicas serve warm hits immediately after deploy (best-effort).
+      - name: Prime DeepHost static pages after deploy
+        continue-on-error: true
+        timeout-minutes: 4
+        if: ${{ !cancelled() && steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true' }}
+        env:
+          CACHE_WARM_SECRET: ${{ secrets.CACHE_WARM_SECRET }}
+          REVALIDATION_SECRET: ${{ secrets.REVALIDATION_SECRET }}
+        run: |
+          CURL_ARGS=(-A "Mozilla/5.0 Shorted-E2E/1.0")
+          if [ -n "${REVALIDATION_SECRET:-}" ]; then
+            CURL_ARGS+=(-H "Authorization: Bearer ${REVALIDATION_SECRET}")
+          fi
+          if [ -n "${CACHE_WARM_SECRET:-}" ]; then
+            CURL_ARGS+=(-H "X-Cache-Warm-Secret: ${CACHE_WARM_SECRET}")
+          fi
+          curl --fail --silent --show-error --max-time 145 "${CURL_ARGS[@]}" \
+            "https://gamma-systems-pty-ltd-shorted-web.apps.deephost.benebsworth.com/api/static-pages/warm-cache?mode=deploy"
+
       # As for Vercel: last, and never a reason to turn a release red.
       - name: Send DeepHost's source maps to Flaggr
         continue-on-error: true
