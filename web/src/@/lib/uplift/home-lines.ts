@@ -62,10 +62,18 @@ export function linePath(xs: readonly number[], ys: readonly number[]): string {
   return xs.map((x, index) => `${index ? "L" : "M"}${x} ${ys[index]}`).join("");
 }
 
-/** The ground under a line, for `clip-path`. */
-export function groundUnder(xs: readonly number[], ys: readonly number[], bottom: number): string {
-  const points = xs.map((x, index) => `${x}% ${ys[index]}%`);
-  return `polygon(${points.join(",")},100% ${bottom}%,0% ${bottom}%)`;
+/** A line that stands alone: it takes the whole height of its box. Spaced by day where days are given. */
+export function lineUp(values: readonly number[], days?: readonly number[]) {
+  const last = values.length - 1;
+  const [most, least] = [Math.max(...values), Math.min(...values)];
+  const place = (index: number) =>
+    days && days[last]! > days[0]! ? (days[index]! - days[0]!) / (days[last]! - days[0]!) : index / (last || 1);
+  return {
+    xs: values.map((_, index) => round(place(index) * 100)),
+    ys: values.map((value) => (most > least ? round((1 - (value - least) / (most - least)) * 100) : 50)),
+    high: values.indexOf(most),
+    low: values.indexOf(least),
+  };
 }
 
 /** The height of a line at each of `xs`, for one line to bend into another. */
@@ -78,11 +86,6 @@ export function heightsAt(shape: Pick<LineShape, "xs" | "ys">, xs: readonly numb
     const share = x1 > x0 ? Math.max(0, Math.min(1, (x - x0) / (x1 - x0))) : 1;
     return y0 + (y1 - y0) * share;
   });
-}
-
-/** How strong the landscape is: a low line gets a faint one, so it never argues with the line. */
-export function landStrength({ top, bottom }: LineShape): number {
-  return Math.round(100 * (0.42 + 0.52 * Math.max(0, Math.min(1, (bottom - top - 26) / 34)))) / 100;
 }
 
 const DAY = 86_400_000;

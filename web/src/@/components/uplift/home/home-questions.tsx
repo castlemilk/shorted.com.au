@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { HOMEPAGE_FAQS } from "~/@/components/home/homepage-faq";
 import { FAQStructuredData } from "~/@/components/seo/enhanced-structured-data";
+import { cx } from "../format";
 import { Disclosure, TextLink } from "../primitives";
 
 /** Where an answer goes on, by its question in HOMEPAGE_FAQS. */
@@ -19,13 +20,13 @@ const MORE: Record<string, ReactNode> = {
 };
 
 /** The questions of the current home page, in its words, and where its data comes from. */
-export function HomeQuestions() {
+export function HomeQuestions({ wide }: { wide?: boolean }) {
   return (
-    <section className="sh-ask" aria-labelledby="questions">
+    <section className={cx("sh-at-tile sh-ask", wide && "is-wide")} aria-labelledby="questions">
       <FAQStructuredData
         faqs={HOMEPAGE_FAQS.map(({ question, answer }) => ({ question, answer }))}
       />
-      <h2 id="questions">Short selling, in five questions</h2>
+      <h2 id="questions">Common questions</h2>
       <div>
         {HOMEPAGE_FAQS.map(({ question, answer, guide }) => (
           <Disclosure key={question} title={<h3>{question}</h3>}>
@@ -49,7 +50,7 @@ export function HomeQuestions() {
             <TextLink href="/statistics">short selling statistics</TextLink>.
           </p>
         </Disclosure>
-        <p className="sh-ask-more">
+        <p className="sh-at-more">
           <TextLink href="/learn">Learn how short selling works</TextLink>. Also here:{" "}
           <TextLink href="/strategies">strategies</TextLink>,{" "}
           <TextLink href="/economy">the economy</TextLink> and{" "}

@@ -200,7 +200,7 @@ test("a mouse shows its day on every row; a finger's slide asks one row and does
   move("pointermove", 51, "mouse");
   expect(document.querySelectorAll(".sh-rl--at")).toHaveLength(10);
   expect(within(line("Alpha")).getByText(/10 Nov/)).toBeInTheDocument();
-  expect(row("Bravo").querySelector(".sh-rk-si")).toHaveTextContent("20.00%");
+  expect(row("Bravo").querySelector(".sh-rk-si")).toHaveTextContent("20.00");
   move("pointerout", 51, "mouse");
   expect(document.querySelectorAll(".sh-rl--at")).toHaveLength(0);
 
@@ -228,10 +228,28 @@ test("a list that came without its history reads it, and every row gets its line
 test("a list whose ranking did not load asks again, then says so and offers another try", async () => {
   mockLoad.mockRejectedValue(new Error("unavailable"));
   render(<HomeRanking {...props} initialRows={[]} initialStocks={[]} />);
-  expect(document.querySelectorAll(".sh-rk-li.is-waiting")).toHaveLength(10);
+  expect(document.querySelectorAll(".sh-rk-rows[aria-hidden] > li")).toHaveLength(9);
   expect(await screen.findByRole("alert")).toHaveTextContent("The ranking did not load");
   mockLoad.mockResolvedValue(all.slice(0, 1));
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(names()).toEqual(["Alpha"]));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("the company that has a tile of its own is in neither the list nor the map", () => {
+  render(<HomeRanking {...props} lead="ALP" />);
+  expect(names()).toEqual(NAMES.slice(1, 10));
+  expect(screen.queryByRole("link", { name: /^Alpha,/ })).not.toBeInTheDocument();
+  expect(screen.getByText("10 of 100 shown")).toBeInTheDocument();
+});
+
+test("after an incomplete report, rows read later take the last full one's figures and places", async () => {
+  // The newest report has Lima first and lost most of the others.
+  const broken = [...all].reverse().map((row, i) => ({ ...row, rank: i + 1, pct: 3 }));
+  mockLoad.mockResolvedValue(broken);
+  render(<HomeRanking {...props} incomplete />);
+  fireEvent.click(screen.getByRole("button", { name: "Show 10 more" }));
+  await waitFor(() => expect(names()).toEqual(NAMES));
+  expect(mockLoad).toHaveBeenCalledWith("3m", 100, 0, false, ["2026-12-08"]);
+  expect(row("Mike")).toHaveAccessibleName(/rank 13, 8\.00% sold short/);
 });

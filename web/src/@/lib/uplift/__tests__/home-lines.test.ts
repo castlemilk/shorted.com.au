@@ -2,10 +2,9 @@ import type { HomeRow } from "../home-shorts";
 import {
   dayAt,
   dollars,
-  groundUnder,
   heightsAt,
-  landStrength,
   linePath,
+  lineUp,
   pointAlong,
   pointAt,
   shapeOf,
@@ -44,13 +43,13 @@ describe("a line in the list", () => {
     expect(shape.ys[1]).toBe(shape.top);
     expect(shape.ys[2]).toBe(shape.bottom);
     expect(linePath([0, 100], [8, 92])).toBe("M0 8L100 92");
-    expect(groundUnder([0, 100], [8, 20], 92)).toBe("polygon(0% 8%,100% 20%,100% 92%,0% 92%)");
     expect(shapeOf(row([5]), 7)).toBeNull();
   });
 
-  it("gives a low line a faint landscape", () => {
-    expect(landStrength({ top: 40, bottom: 62 } as never)).toBe(0.42);
-    expect(landStrength({ top: 8, bottom: 92 } as never)).toBe(0.94);
+  it("fills its box when it stands alone, by day where days are given", () => {
+    expect(lineUp([5, 9, 2, 6], [0, 1, 5, 10])).toEqual({ xs: [0, 10, 50, 100], ys: [57.1, 0, 100, 42.9], high: 1, low: 2 });
+    expect(lineUp([1, 2, 3]).xs).toEqual([0, 50, 100]);
+    expect(lineUp([4, 4])).toMatchObject({ ys: [50, 50] });
   });
 
   it("reads one line's height where another has its points", () => {

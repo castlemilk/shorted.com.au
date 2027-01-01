@@ -11,17 +11,15 @@ const item = (kind: LatestItem["kind"], day: string, title: string, more: Partia
   ...more,
 });
 const ranked = new Set(["LYC", "WTC", "BMN"]);
-const titles = (items: LatestItem[], only: "mixed" | LatestItem["kind"]) =>
-  latestRows(items, ranked, TODAY)
-    .filter((row) => (only === "mixed" ? row.mixed : row.kind === only))
-    .map(({ title }) => title);
+const titles = (items: LatestItem[], count: number) =>
+  latestRows(items, ranked, TODAY, count).map(({ title }) => title);
 
 test("a company has one story, its newest", () => {
   const news = [
     item("News", "2026-12-28", "Lynas, older", { code: "LYC" }),
     item("News", "2026-12-30", "Lynas, newest", { code: "LYC" }),
   ];
-  expect(titles(news, "News")).toEqual(["Lynas, newest"]);
+  expect(titles(news, 6)).toEqual(["Lynas, newest"]);
 });
 
 test("a busy news day leaves room for the site's own work, and the days run down", () => {
@@ -33,9 +31,20 @@ test("a busy news day leaves room for the site's own work, and the days run down
     item("Reports", "2026-12-25", "Week 52"),
     item("Reports", "2026-12-18", "Week 51"),
   ];
-  expect(titles([...own, ...news], "mixed")).toEqual(["News 0", "News 1", "News 2", "Newest article", "Week 52", "Five themes"]);
-  expect(titles([...own, ...news], "News")).toHaveLength(6);
-  expect(titles([...own, ...news], "Articles")).toEqual(["Newest article", "Five themes", "Older article"]);
+  expect(titles([...own, ...news], 6)).toEqual(["News 0", "News 1", "News 2", "Newest article", "Week 52", "Five themes"]);
+  // Beside the questions there is room for four: the articles have a tile of their own.
+  expect(titles([...own, ...news], 4)).toEqual(["News 0", "News 1", "News 2", "Week 52"]);
+});
+
+test("where one kind could not be read, the others take its places", () => {
+  const own = [
+    item("Articles", "2026-12-24", "Five themes"),
+    item("Articles", "2026-12-20", "Older article"),
+    item("Articles", "2026-12-10", "Oldest article"),
+    item("Reports", "2026-12-25", "Week 52"),
+  ];
+  expect(titles(own, 4)).toEqual(["Week 52", "Five themes", "Older article", "Oldest article"]);
+  expect(titles([], 4)).toEqual([]);
 });
 
 test("a shorted company's fresh news comes before newer news of anyone; its stale news does not", () => {
@@ -46,17 +55,16 @@ test("a shorted company's fresh news comes before newer news of anyone; its stal
     item("News", "2026-12-28", "WiseTech", { code: "WTC" }),
     item("News", "2026-12-01", "Bannerman, weeks ago", { code: "BMN" }),
   ];
-  expect(titles(news, "mixed")).toEqual(["A fund's notice", "A warrant's terms", "WiseTech"]);
+  expect(titles(news, 3)).toEqual(["A fund's notice", "A warrant's terms", "WiseTech"]);
 });
 
-test("a new market move and new price sensitive news keep their places; old ones are only news", () => {
+test("a new market move and new price sensitive news keep their places; old ones do not", () => {
   const crowd = ["LYC", "WTC", "BMN"].map((code) => item("News", TODAY, code, { code }));
   const move = item("News", "2026-12-29", "BHP falls", { code: "BHP", move: true });
   const told = item("News", "2026-12-28", "Trading halt", { code: "TLX", priceSensitive: true });
-  expect(titles([...crowd, move, told], "mixed")).toEqual(["LYC", "BHP falls", "Trading halt"]);
+  expect(titles([...crowd, move, told], 3)).toEqual(["LYC", "BHP falls", "Trading halt"]);
   const old = { ...move, day: "2026-11-06" };
-  expect(titles([...crowd, old], "mixed")).toEqual(["LYC", "WTC", "BMN"]);
-  expect(titles([...crowd, old], "News")).toEqual(["LYC", "WTC", "BMN", "BHP falls"]);
+  expect(titles([...crowd, old], 4)).toEqual(["LYC", "WTC", "BMN"]);
 });
 
 test("a headline leaves out what the row says beside it", () => {

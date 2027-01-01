@@ -1,39 +1,52 @@
 import Link from "next/link";
-import { FeaturedStory } from "~/@/components/news/masthead/featured-story";
-import { FEATURED, type FeaturedItem } from "~/@/components/news/masthead/featured";
-import { SwayingPicture } from "./swaying-picture";
+import { longDay } from "~/@/lib/uplift/home-day";
+import { coverRoom, splitTitle, type Story } from "~/@/lib/uplift/home-story";
+import { cx } from "../format";
+
+/** Titles past these many letters are set smaller, and smaller again. */
+const LONG = 32;
+const LONGER = 90;
 
 /**
- * The investigation the site leads with. One with a picture of its own for this place runs across
- * the whole page, on the picture's own ground. Any other has the card it has on the news page.
+ * The place for one story. The tile, its type and its colours are the page's; the story brings
+ * its words and, if it has one, its cover, which keeps to its frame.
  */
-export function HomeStory({ item = FEATURED[0] }: { item?: FeaturedItem }) {
-  if (!item) return null;
-  const { wide, headline, href } = item;
-  if (!wide) {
-    return (
-      <div className="sh-wide sh-wm-other">
-        <div className="sh-reuse">
-          <FeaturedStory item={item} />
-        </div>
-      </div>
-    );
-  }
-  // The last word stands on a line of its own where there is room for two, and never breaks.
-  const last = headline.lastIndexOf(" ") + 1;
+export function HomeStory({ story }: { story: Story }) {
+  const { title, href, date, kind, standfirst, cover } = story;
+  const { main, rest = standfirst } = splitTitle(title);
+  const room = coverRoom(cover);
   return (
-    <section className="sh-wm" style={{ background: wide.ground }} aria-labelledby="home-story">
-      <div className="sh-wm-words">
-        <h2 id="home-story">
-          {headline.slice(0, last)}
-          <span>{headline.slice(last)}</span>
-        </h2>
-        <p>{wide.standfirst}</p>
-        <Link href={href} prefetch={false}>
-          {wide.action}
-        </Link>
+    <Link
+      href={href}
+      prefetch={false}
+      className={cx(
+        "sh-at-tile sh-story",
+        `is-${room}`,
+        main.length > LONGER ? "is-longer" : main.length > LONG && "is-long",
+      )}
+    >
+      {cover && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img {...sized(cover.src)} alt="" width={1600} height={900} loading="lazy" decoding="async" />
+      )}
+      <div>
+        <small>
+          {kind}, {longDay(date.slice(0, 10))}
+        </small>
+        <h2>{main}</h2>
+        {rest && <p>{rest}</p>}
       </div>
-      <SwayingPicture art={wide.art} artSmall={wide.artSmall} sway={wide.sway} />
-    </section>
+    </Link>
   );
+}
+
+/** The optimizer takes only the site's own pictures. */
+function sized(src: string) {
+  if (!src.startsWith("/")) return { src };
+  const at = (width: number) => `/_next/image?url=${encodeURIComponent(src)}&w=${width}&q=75`;
+  return {
+    src: at(1200),
+    srcSet: [640, 828, 1200].map((width) => `${at(width)} ${width}w`).join(", "),
+    sizes: "(min-width: 1200px) 572px, (min-width: 700px) 40vw, 100vw",
+  };
 }

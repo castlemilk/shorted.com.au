@@ -14,24 +14,24 @@ import {
   type HomeStock,
 } from "~/@/lib/uplift/home-shorts";
 import { useKept } from "../page/use-kept";
-import { cx } from "../format";
 import { Button, TextLink } from "../primitives";
 import { RangePicker } from "../range-picker";
-import { RankingRows, type HomeOrder } from "./ranking";
+import { placesOf, RankingRows, type HomeOrder, type Places } from "./ranking";
 
 /** Under the list, so its code comes after the page's own. Its words are in the page from the start. */
 const RestMap = dynamic(() => import("./rest-map").then((module) => module.RestMap));
 
 const STEP = 10;
-const WAITING_ROWS = 10;
+const WAITING_ROWS = 9;
 const ORDERS = [
-  { value: "change", label: "Change" },
   { value: "short", label: "Sold short" },
+  { value: "change", label: "Change" },
 ] as const;
 
 /**
  * The ranking and the map of the companies after it. One period for both, and no company in
- * both: showing ten more takes ten tiles off the map and puts them in the list.
+ * both: showing ten more takes ten tiles off the map and puts them in the list. The company that
+ * has a tile of its own over them is in neither.
  */
 export function HomeRanking({
   initialRows,
@@ -40,6 +40,8 @@ export function HomeRanking({
   leaveOut,
   reported,
   asOf,
+  lead = null,
+  incomplete = false,
 }: {
   initialRows: HomeRow[];
   /** All that are ranked, over three months. */
@@ -50,6 +52,10 @@ export function HomeRanking({
   reported: number | null;
   /** The report's day, YYYY-MM-DD. */
   asOf: string | null;
+  /** The code that the lead tile shows. */
+  lead?: string | null;
+  /** The newest report was left out: rows read later take their places and figures from `initialStocks`. */
+  incomplete?: boolean;
 }) {
   const [rows, setRows] = useKept("list rows", initialRows);
   /** The period the rows on screen are for; `wanted` runs ahead of it while one loads. */
@@ -67,20 +73,30 @@ export function HomeRanking({
   /** What "Try again" asks for: the very thing that did not load. */
   const asked = useRef<Parameters<typeof load> | null>(null);
   const list = useRef<HTMLOListElement>(null);
-  const places = useRef<Map<string, number> | null>(null);
+  const places = useRef<Places | null>(null);
   const ended = rows.length >= HOME_RANKED;
   const periodName = HOME_PERIODS.find(({ value }) => value === period)!.name;
-  const industries = useMemo(
-    () => new Map(initialStocks.map(({ code, industry }) => [code, industry])),
-    [initialStocks],
-  );
-  const known = useCallback(
-    (loaded: HomeRow[]) =>
-      loaded.map((row) => {
-        const industry = industries.get(row.code);
+  const known = useMemo(() => new Map(initialStocks.map((stock) => [stock.code, stock])), [initialStocks]);
+  /** The ranked rows of a period, from `offset` on, with what the page already knows of each. */
+  const read = useCallback(
+    async (of: HomePeriod, count: number, offset: number, fresh: boolean): Promise<HomeRow[]> => {
+      const { loadRows } = await import("./load-rows");
+      if (incomplete) {
+        const all = await loadRows(of, HOME_RANKED, 0, fresh, leaveOut);
+        return all
+          .flatMap((row) => {
+            const stock = known.get(row.code);
+            return stock ? [{ ...row, rank: stock.rank, pct: stock.pct, industry: stock.industry }] : [];
+          })
+          .sort((a, b) => a.rank - b.rank)
+          .slice(offset, offset + count);
+      }
+      return (await loadRows(of, count, offset, fresh, leaveOut)).map((row) => {
+        const industry = known.get(row.code)?.industry;
         return industry ? { ...row, industry } : row;
-      }),
-    [industries],
+      });
+    },
+    [incomplete, known, leaveOut],
   );
 
   const load = async (next: HomePeriod, count: number, offset: number, fresh = false) => {
@@ -90,8 +106,7 @@ export function HomeRanking({
     setMissed(null);
     setState(offset ? "more" : "period");
     try {
-      const { loadRows } = await import("./load-rows");
-      const loaded = known(await loadRows(next, count, offset, fresh, leaveOut));
+      const loaded = await read(next, count, offset, fresh);
       if (id !== request.current) return;
       if (loaded.length === 0) throw new Error("no rows");
       setRows((current) => {
@@ -118,15 +133,16 @@ export function HomeRanking({
   }, []);
 
   // The button goes with the last rows it fetched. A keyboard that was on it goes to the first of them.
-  const count = rows.length;
+  const shown = useMemo(() => rows.filter(({ code }) => code !== lead), [rows, lead]);
+  const count = shown.length;
   const before = useRef(count);
   useEffect(() => {
     const first = before.current;
     before.current = count;
-    if (first && count >= HOME_RANKED && first < count && document.activeElement === document.body) {
+    if (first && ended && first < count && document.activeElement === document.body) {
       list.current?.children[first]?.querySelector("a")?.focus({ preventScroll: true });
     }
-  }, [count, list]);
+  }, [count, ended, list]);
 
   // The map follows the list's period, a moment behind it: the list is what was pressed.
   const missing = initialStocks.length > 0 && !everyone[period];
@@ -136,8 +152,7 @@ export function HomeRanking({
     setMapFailed(false);
     void (async () => {
       try {
-        const { loadRows } = await import("./load-rows");
-        const loaded = known(await loadRows(period, HOME_RANKED, 0, false, leaveOut));
+        const loaded = await read(period, HOME_RANKED, 0, false);
         if (gone) return;
         if (loaded.length === 0) throw new Error("no rows");
         setEveryone((current) => ({ ...current, [period]: loaded.map(toHomeStock) }));
@@ -148,16 +163,11 @@ export function HomeRanking({
     return () => {
       gone = true;
     };
-  }, [missing, period, known, leaveOut, setEveryone]);
+  }, [missing, period, read, setEveryone]);
 
   const arrange = (next: HomeOrder) => {
     if (next === order) return;
-    places.current = new Map(
-      ([...(list.current?.children ?? [])] as HTMLElement[]).map((item) => [
-        item.dataset.code ?? "",
-        item.offsetTop,
-      ]),
-    );
+    places.current = placesOf(list.current);
     setOrder(next);
   };
 
@@ -182,58 +192,58 @@ export function HomeRanking({
 
   const listed = useMemo(() => new Set(rows.map(({ code }) => code)), [rows]);
   const rest = useMemo(
-    () => (everyone[period] ?? initialStocks).filter(({ code }) => !listed.has(code)),
-    [everyone, period, initialStocks, listed],
+    () => (everyone[period] ?? initialStocks).filter(({ code }) => code !== lead && !listed.has(code)),
+    [everyone, period, initialStocks, lead, listed],
   );
   const loading = state === "more" || state === "period";
 
   return (
     <>
-      <section className="sh-wide sh-rk" aria-labelledby="most-shorted">
-        <header className="sh-rk-bar">
-          <h2 id="most-shorted">The ranking</h2>
-          <RangePicker
-            label="Period"
-            options={HOME_PERIODS}
-            value={wanted}
-            onChange={(next) => {
-              if (next !== wanted || state === "failed") {
-                void load(next, Math.max(STEP, rows.length), 0);
-              }
-            }}
-          />
-        </header>
-        <div className="sh-rk-head">
-          {missed && rows.length > 0 ? (
-            <span className="sh-rk-missed" role="alert">
+      <section className="sh-at-tile sh-rk" aria-labelledby="most-shorted">
+        <header className="sh-at-head">
+          <div>
+            <h2 id="most-shorted">The ranking</h2>
+            <p>
+              Percent of shares sold short
+              {asOf && ` on ${longDay(asOf)}`}, reported by ASIC
+            </p>
+          </div>
+          <div className="sh-rk-pick">
+            <span className="sh-rk-orders" role="group" aria-label="Order by">
+              {ORDERS.map(({ value, label }) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={order === value}
+                  onClick={() => arrange(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </span>
+            <RangePicker
+              label="Period"
+              options={HOME_PERIODS}
+              value={wanted}
+              onChange={(next) => {
+                if (next !== wanted || state === "failed") {
+                  void load(next, Math.max(STEP, rows.length), 0);
+                }
+              }}
+            />
+          </div>
+          {missed && rows.length > 0 && (
+            <p className="sh-rk-missed" role="alert">
               {HOME_PERIODS.find(({ value }) => value === missed)!.label} did not load.{" "}
               <button type="button" onClick={() => asked.current && void load(...asked.current)}>
                 Try again
               </button>
-            </span>
-          ) : (
-            <span className="sh-rk-key" aria-hidden>
-              <i /> High and low
-            </span>
+            </p>
           )}
-          <span className="sh-rk-orders" role="group" aria-label="Order by">
-            {ORDERS.map(({ value, label }) => (
-              <button
-                key={value}
-                type="button"
-                className={cx("sh-rk-order", order === value && "is-on")}
-                aria-pressed={order === value}
-                onClick={() => arrange(value)}
-              >
-                {label}
-                <span aria-hidden>↓</span>
-              </button>
-            ))}
-          </span>
-        </div>
+        </header>
         {rows.length > 0 ? (
           <RankingRows
-            rows={rows}
+            rows={shown}
             order={order}
             period={periodName}
             facts={facts}
@@ -297,10 +307,6 @@ export function HomeRanking({
             />
           </span>
         </footer>
-        <p className="sh-rk-note">
-          {asOf && `ASIC’s report for ${longDay(asOf)}. `}Positions are published four trading days
-          after the trade. <TextLink href="/methodology">How the data works</TextLink>
-        </p>
       </section>
       {rest.length > 0 && (
         <RestMap
@@ -320,22 +326,16 @@ function WaitingRows() {
   return (
     <ol className="sh-rk-rows" aria-hidden>
       {Array.from({ length: WAITING_ROWS }, (_, index) => (
-        <li
-          key={index}
-          className="sh-rk-li is-waiting"
-          style={{ "--i": index } as React.CSSProperties}
-        >
+        <li key={index} style={{ "--i": index } as React.CSSProperties}>
           <span className="sh-rk-row">
-            <span className="sh-rk-n" />
-            <span className="sh-wait" style={{ width: 38, height: 38, borderRadius: 9 }} />
+            <span className="sh-wait" style={{ width: 40, height: 40, borderRadius: 9 }} />
             <span className="sh-rk-id">
-              <span className="sh-wait" style={{ width: "72%" }} />
-              <span className="sh-wait" style={{ width: "48%" }} />
+              <span className="sh-wait" style={{ width: "88%" }} />
+              <span className="sh-wait" style={{ width: "54%" }} />
             </span>
             <span className="sh-rk-line">
               <span className="sh-wait" />
             </span>
-            <span className="sh-rk-ch" />
             <span className="sh-rk-si">
               <span className="sh-wait" style={{ width: "4ch" }} />
             </span>

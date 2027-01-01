@@ -1,7 +1,4 @@
-import type { HomePicture } from "./home-pictures";
-
-export const LATEST_KINDS = ["News", "Reports", "Articles"] as const;
-export type LatestKind = (typeof LATEST_KINDS)[number];
+export type LatestKind = "News" | "Reports" | "Articles";
 
 /** One line of the home page's list: a news story, a report or an article. */
 export interface LatestItem {
@@ -15,27 +12,21 @@ export interface LatestItem {
   external?: boolean;
   /** What it is and who it is from. */
   from: string;
+  /** What must be said beside it. */
+  note?: string;
   priceSensitive?: boolean;
   /** One that the market-moves workflow posted. */
   move?: boolean;
   /** The company it is about. */
   code?: string;
-  /** The landscape of that company's industry. */
-  picture?: HomePicture;
-  /** The article's own picture. */
-  image?: string;
 }
-/** With `mixed`, whether it stands in the list of everything, as first drawn. */
-export type LatestRow = LatestItem & { mixed: boolean };
 
 /** A move, or what a company must tell the market, is news for this long. */
 const URGENT_DAYS = 3;
 /** And a shorted company's story for this long, before newer ones about anyone. */
 const FRESH_DAYS = 4;
-/** In the list of everything. Places held, or a normal day's news would push the site's own work out. */
-const MIX: Record<LatestKind, number> = { News: 3, Reports: 1, Articles: 2 };
-/** Of one kind, when only that kind is asked for. */
-const MOST: Record<LatestKind, number> = { News: 6, Reports: 4, Articles: 3 };
+/** Places held for each kind: a normal day's news would push the site's own work out. */
+const HELD: Record<LatestKind, number> = { News: 3, Reports: 1, Articles: 2 };
 const ON_ONE_DAY: readonly LatestKind[] = ["News", "Articles", "Reports"];
 
 const newestFirst = (a: LatestItem, b: LatestItem) =>
@@ -68,24 +59,30 @@ function newsByPlace(news: LatestItem[], ranked: ReadonlySet<string>, today: str
   return onePerCompany([...first.filter((item): item is LatestItem => item !== undefined), ...shorted, ...rest]);
 }
 
-/** Every row the list can show, newest first. The page draws them all; its buttons hide some. */
+/**
+ * The rows of the list, newest first: the site's own report and the news first, then its
+ * articles. Where one kind has nothing, the others take its places.
+ */
 export function latestRows(
   items: readonly LatestItem[],
   ranked: ReadonlySet<string>,
   today: string,
-): LatestRow[] {
+  count: number,
+): LatestItem[] {
   const sorted = [...items].sort(newestFirst);
   const of = (kind: LatestKind) => sorted.filter((item) => item.kind === kind);
-  const picked: Record<LatestKind, LatestItem[]> = {
-    News: newsByPlace(of("News"), ranked, today).slice(0, MOST.News),
-    Reports: of("Reports").slice(0, MOST.Reports),
-    Articles: of("Articles").slice(0, MOST.Articles),
+  const placed = {
+    Reports: of("Reports"),
+    News: newsByPlace(of("News"), ranked, today),
+    Articles: of("Articles"),
   };
-  const mixed = new Set(LATEST_KINDS.flatMap((kind) => picked[kind].slice(0, MIX[kind])));
-  const moves = sorted.filter((item) => item.move && !picked.News.includes(item));
-  return [...LATEST_KINDS.flatMap((kind) => picked[kind]), ...moves]
-    .sort(newestFirst)
-    .map((item) => ({ ...item, mixed: mixed.has(item) }));
+  const kinds = ["Reports", "News", "Articles"] as const;
+  return [
+    ...kinds.flatMap((kind) => placed[kind].slice(0, HELD[kind])),
+    ...(["News", "Articles", "Reports"] as const).flatMap((kind) => placed[kind].slice(HELD[kind])),
+  ]
+    .slice(0, count)
+    .sort(newestFirst);
 }
 
 /** A publisher's headline without what the row already says: the code, and who published it. */
