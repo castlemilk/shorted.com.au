@@ -1,39 +1,48 @@
 import Link from "next/link";
-import { FeaturedStory } from "~/@/components/news/masthead/featured-story";
 import { FEATURED, type FeaturedItem } from "~/@/components/news/masthead/featured";
-import { SwayingPicture } from "./swaying-picture";
+import { cx } from "../format";
+
+/** A title past this many letters is set smaller. */
+const LONG = 32;
 
 /**
- * The investigation the site leads with. One with a picture of its own for this place runs across
- * the whole page, on the picture's own ground. Any other has the card it has on the news page.
+ * The story the site leads with: whichever stands first in FEATURED. One with a picture drawn
+ * for the width of the page runs across it, on the picture's own ground. One with an ordinary
+ * picture has it beside the words, and one without has the words alone.
  */
 export function HomeStory({ item = FEATURED[0] }: { item?: FeaturedItem }) {
   if (!item) return null;
-  const { wide, headline, href } = item;
-  if (!wide) {
-    return (
-      <div className="sh-wide sh-wm-other">
-        <div className="sh-reuse">
-          <FeaturedStory item={item} />
-        </div>
-      </div>
-    );
-  }
-  // The last word stands on a line of its own where there is room for two, and never breaks.
-  const last = headline.lastIndexOf(" ") + 1;
+  const { headline, href, image, wide } = item;
   return (
-    <section className="sh-wm" style={{ background: wide.ground }} aria-labelledby="home-story">
-      <div className="sh-wm-words">
-        <h2 id="home-story">
-          {headline.slice(0, last)}
-          <span>{headline.slice(last)}</span>
-        </h2>
-        <p>{wide.standfirst}</p>
+    <section
+      className={cx("sh-story", wide ? "is-wide" : image && "has-picture", headline.length > LONG && "is-long")}
+      style={wide && { background: wide.ground }}
+      aria-labelledby="home-story"
+    >
+      <div className="sh-story-words">
+        <h2 id="home-story">{headline}</h2>
+        {(wide?.standfirst ?? item.standfirst) && <p>{wide?.standfirst ?? item.standfirst}</p>}
         <Link href={href} prefetch={false}>
-          {wide.action}
+          {wide?.action ?? "Read the story"}
         </Link>
       </div>
-      <SwayingPicture art={wide.art} artSmall={wide.artSmall} sway={wide.sway} />
+      {wide ? (
+        // Cut to size and compressed by hand: the optimizer would shift its edges off the ground.
+        <picture className="sh-story-art">
+          <source media="(max-width: 699px)" srcSet={wide.artSmall} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={wide.art} alt="" width={1672} height={941} loading="lazy" />
+        </picture>
+      ) : (
+        image && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="sh-story-pic" src={optimized(image)} alt="" width={1200} height={675} loading="lazy" />
+        )
+      )}
     </section>
   );
 }
+
+/** The optimizer takes only the site's own pictures. */
+const optimized = (image: string) =>
+  image.startsWith("/") ? `/_next/image?url=${encodeURIComponent(image)}&w=1200&q=75` : image;

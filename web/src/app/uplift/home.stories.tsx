@@ -193,7 +193,24 @@ const Latest = () => (
   </div>
 );
 /** The same in both themes, but for the page around it. */
-export const Investigation: Story = { render: () => <HomeStory />, beforeEach: still };
+export const StoryWide: Story = { render: () => <HomeStory />, beforeEach: still };
+/** Any other story: an ordinary picture, and a long title with no picture at all. */
+const OTHER = {
+  href: "/features/sample",
+  kicker: "Investigation",
+  headline: "Who lends the shares",
+  standfirst: "Follow one parcel of borrowed shares from a super fund to a short seller and back.",
+};
+export const StoryPicture: Story = {
+  render: () => <HomeStory item={{ ...OTHER, image: "/assets/uplift/v1/home/thumbs/port.webp" }} />,
+  beforeEach: still,
+};
+export const StoryWords: Story = {
+  render: () => (
+    <HomeStory item={{ ...OTHER, headline: "How one quiet change to the margin rules moved a billion dollars of short positions" }} />
+  ),
+  beforeEach: stillInDark,
+};
 export const LatestLight: Story = { render: () => <Latest />, beforeEach: still };
 export const LatestDark: Story = { render: () => <Latest />, beforeEach: stillInDark };
 

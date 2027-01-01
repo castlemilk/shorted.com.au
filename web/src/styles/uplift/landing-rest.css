@@ -4,27 +4,45 @@
  */
 
 /* ---- The story ---- */
-.sh-wm {
-  --cream: #fbf1dc;
+/* Whichever the site leads with: with a wide picture, an ordinary one or none. */
+.sh-story {
+  --on: var(--ink);
+  --button: var(--ink);
+  --button-held: color-mix(in srgb, var(--ink) 82%, var(--surface));
+  --on-button: var(--surface);
   position: relative;
   isolation: isolate;
   overflow: hidden;
   margin-top: 6.5rem;
-  color: var(--cream);
+  padding-bottom: 3rem;
+  background: color-mix(in srgb, var(--ink) 7%, var(--surface));
+  color: var(--on);
+}
+.sh-story.is-wide {
+  --on: #fbf1dc;
+  --button: #fbf1dc;
+  --button-held: #e9d9b8;
+  --on-button: #1c1210;
+  padding-bottom: 0;
 }
 /* On the page's own edges. */
-.sh-wm-words {
+.sh-story-words {
   padding: 3rem max(24px, calc(50% - 616px)) 0;
 }
-.sh-wm h2 {
+.sh-story h2 {
+  max-width: 15em;
   color: inherit;
-  font: 500 4rem/0.96 var(--sh-display);
+  font: 500 4rem/0.98 var(--sh-display);
   letter-spacing: -0.055em;
+  text-wrap: balance;
+  overflow-wrap: break-word;
 }
-.sh-wm h2 span {
-  white-space: nowrap;
+.sh-story.is-long h2 {
+  font-size: 2.75rem;
+  line-height: 1.04;
+  letter-spacing: -0.045em;
 }
-.sh-wm-words p {
+.sh-story-words p {
   max-width: 34em;
   margin-top: 1.25rem;
   font-size: 1.1875rem;
@@ -32,77 +50,81 @@
   text-wrap: pretty;
 }
 /* The button is the link, and the link covers the whole story. */
-.sh-wm-words a {
+.sh-story-words a {
   display: inline-flex;
   align-items: center;
   min-height: 3.25rem;
   margin-top: 1.625rem;
   padding: 0 1.625rem;
   border-radius: 999px;
-  background: var(--cream);
-  color: #4a0908;
+  background: var(--button);
+  color: var(--on-button);
   font: 500 1.0625rem/1.2 var(--sh-text);
   text-decoration: none;
   transition: background-color var(--dur-press) ease-out;
 }
-.sh-wm-words a::after {
+.sh-story-words a::after {
   content: "";
   position: absolute;
   z-index: 1;
   inset: 0;
 }
-.sh-wm:hover .sh-wm-words a {
-  background: #ffffff;
-}
-.sh-wm-words a:active {
-  background: #e9d9b8;
+.sh-story-words a:active {
+  background: var(--button-held);
   transition-duration: 0s;
 }
-.sh-wm-words a:focus-visible {
+.sh-story:hover h2 {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.12em;
+}
+.sh-story-words a:focus-visible {
   outline: 0;
 }
-.sh-wm-words a:focus-visible::after {
-  outline: 3px solid var(--cream);
+.sh-story-words a:focus-visible::after {
+  outline: 3px solid var(--on);
   outline-offset: -8px;
 }
-.sh-wm-art {
+.sh-story-art {
+  display: block;
   position: relative;
   aspect-ratio: 1672 / 941;
 }
-.sh-wm-art img {
+.sh-story-art img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-/* Cut out of the picture where it is tied, and hung back from there. */
-.sh-wm-art .sh-wm-sway {
-  inset: 55.26% auto auto 64.952%;
-  width: 13.756%;
-  height: 23.38%;
-  transform-origin: 1% 14%;
-}
-.sh-wm-sway.is-waiting {
-  visibility: hidden;
-}
-.sh-wm-sway.is-moving {
-  animation: sh-sway 11.2s ease-in-out infinite;
-}
-/* From where it hangs and back, so that it starts and stops without a jump. */
-@keyframes sh-sway {
-  25% {
-    transform: rotate(2.6deg);
-  }
-  75% {
-    transform: rotate(-1.8deg);
-  }
+.sh-story-pic {
+  display: block;
+  width: calc(100% - 2 * max(24px, calc(50% - 616px)));
+  height: auto;
+  margin: 2.5rem auto 0;
+  aspect-ratio: 16 / 9;
+  border-radius: 20px;
+  object-fit: cover;
 }
 /* Beside each other. In em as well: letters made large need the whole width. */
 @media (min-width: 1200px) and (min-width: 75em) {
-  .sh-wm {
+  .sh-story.has-picture {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4rem;
+    align-items: center;
+    padding: 4rem max(24px, calc(50% - 616px));
+  }
+  .sh-story.has-picture .sh-story-words {
+    padding: 0;
+  }
+  .sh-story-pic {
+    width: 100%;
+    margin: 0;
+  }
+  .sh-story.is-wide {
     height: min(50vw, 45rem);
   }
-  .sh-wm-words {
+  .is-wide .sh-story-words {
     position: absolute;
     z-index: 1;
     left: calc(50% + min(136px, 9.45vw));
@@ -110,74 +132,83 @@
     width: min(32.5rem, 38vw);
     padding: 0;
   }
-  .sh-wm h2 {
+  .sh-story:is(.is-wide, .has-picture) h2 {
     font-size: min(5rem, 5.5vw);
   }
-  .sh-wm h2 span {
-    display: block;
+  .sh-story.is-long:is(.is-wide, .has-picture) h2 {
+    font-size: min(3.25rem, 3.6vw);
   }
-  .sh-wm-words p {
+  .is-wide .sh-story-words p {
     max-width: 23em;
     font-size: clamp(1.0625rem, 1.39vw, 1.25rem);
   }
   /* Now the words are positioned, so the link goes past them on every side. */
-  .sh-wm-words a::after {
+  .is-wide .sh-story-words a::after {
     inset: -100vw;
   }
-  .sh-wm-words a:focus-visible {
-    outline: 3px solid var(--cream);
+  .is-wide .sh-story-words a:focus-visible {
+    outline: 3px solid var(--on);
     outline-offset: 4px;
   }
-  .sh-wm-words a:focus-visible::after {
+  .is-wide .sh-story-words a:focus-visible::after {
     outline: 0;
   }
-  .sh-wm-art {
+  .sh-story-art {
     position: absolute;
     left: max(0px, calc(50% - 720px));
     bottom: 0;
     width: min(1240px, 86.1vw);
   }
 }
-/* On a page wider than the picture, the floor under the house fades out instead of ending. */
+/* On a page wider than the picture, its left edge fades out instead of ending. */
 @media (min-width: 1441px) {
-  .sh-wm-art {
+  .sh-story-art {
     mask-image: linear-gradient(90deg, transparent, #000 2.2%);
   }
 }
 @media (max-width: 900px) {
-  .sh-wm-words {
+  .sh-story-words {
     padding-right: 16px;
     padding-left: 16px;
   }
+  .sh-story-pic {
+    width: calc(100% - 32px);
+  }
 }
 @media (max-width: 699px) {
-  .sh-wm {
+  .sh-story {
     display: flex;
     flex-direction: column;
     margin-top: 4.5rem;
     padding-bottom: 2.5rem;
   }
-  .sh-wm-art {
+  .sh-story.is-wide {
+    padding-bottom: 2.5rem;
+  }
+  .sh-story-art {
     order: -1;
     left: -10px;
     width: 600px;
   }
-  .sh-wm-words {
-    padding: 1.125rem var(--edge) 0;
+  .sh-story-pic {
+    order: -1;
+    width: calc(100% - 2 * var(--edge));
+    margin-top: var(--edge);
+    border-radius: 16px;
   }
-  .sh-wm h2 {
+  .sh-story-words {
+    padding: 1.5rem var(--edge) 0;
+  }
+  .sh-story h2 {
     font-size: min(3.5rem, 14vw);
   }
-  .sh-wm h2 span {
-    display: block;
+  .sh-story.is-long h2 {
+    font-size: min(2.25rem, 9.5vw);
   }
-  .sh-wm-words p {
+  .sh-story-words p {
     margin-top: 1rem;
     font-size: 1.125rem;
   }
-}
-.sh-wm-other {
-  margin-top: 6.5rem;
 }
 
 /* ---- The list and the questions ---- */

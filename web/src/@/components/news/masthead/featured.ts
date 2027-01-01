@@ -19,14 +19,16 @@ export interface FeaturedItem {
   meta?: string[];
   /** For a story with a picture drawn to run the width of the redesign's home page. */
   wide?: {
-    /** 1672 by 941, and the same 1000 wide for a phone. Its edges end in `ground`. */
+    /**
+     * 1672 by 941, and the same 1000 wide for a phone. Its subject stands in the left two
+     * thirds, clear of the words, and its edges end in `ground`, a dark colour.
+     */
     art: string;
     artSmall: string;
-    /** A piece cut out of the picture, which sways where it hangs (.sh-wm-sway). */
-    sway: string;
     ground: string;
-    standfirst: string;
-    action: string;
+    /** Shorter than the one on the news page. */
+    standfirst?: string;
+    action?: string;
   };
 }
 
@@ -40,9 +42,8 @@ export const FEATURED: FeaturedItem[] = [
     image: "/assets/features/the-widow-maker/thumbnail-editorial-v2.webp",
     meta: ["4 interactive dashboards", "27 sources", "23 June 2026"],
     wide: {
-      art: "/assets/uplift/v1/home/widow-maker.webp",
-      artSmall: "/assets/uplift/v1/home/widow-maker-1000.webp",
-      sway: "/assets/uplift/v1/home/widow-maker-rope.webp",
+      art: "/assets/features/the-widow-maker/wide.webp",
+      artSmall: "/assets/features/the-widow-maker/wide-1000.webp",
       ground: "#6b0e0e",
       standfirst:
         "Why betting against Australian housing keeps failing, and what Japan and China teach about the day it breaks.",
