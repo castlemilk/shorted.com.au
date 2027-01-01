@@ -624,3 +624,7 @@
   border-radius: 4px;
   background: color-mix(in srgb, var(--ink) 40%, transparent);
 }
+/* The page has said the suburb prices above its map. */
+.sh-suburbs [data-part="summary"] {
+  display: none;
+}

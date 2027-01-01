@@ -128,7 +128,7 @@ export function StateSuburbExplorer({ stateCode }: StateSuburbExplorerProps) {
   return (
     <div className="space-y-5">
       {/* state summary stat-strip */}
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-4">
+      <div data-part="summary" className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-4">
         <Stat icon="dwellings" label="Suburbs priced" value={isLoading ? "…" : `${stats.pricedCount.toLocaleString()} / ${stats.total.toLocaleString()}`} />
         <Stat icon="median-price" label="Median (priced)" value={isLoading ? "…" : stats.median > 0 ? fmtPriceShort(stats.median) : "—"} />
         <Stat icon="price-index" label="Price range" value={isLoading ? "…" : stats.max > 0 ? `${fmtPriceShort(stats.min)}–${fmtPriceShort(stats.max)}` : "—"} />

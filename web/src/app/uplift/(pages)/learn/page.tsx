@@ -39,13 +39,7 @@ export default function LearnPage() {
       <PageHead
         kicker="Learn"
         title="Learn short selling"
-        lead={
-          <>
-            Free educational guides for ASX investors. Whether you&apos;re new to short selling or
-            looking to deepen your understanding, our educational content covers everything from
-            basics to advanced strategies.
-          </>
-        }
+        lead="Free guides to short selling for ASX investors, from the basics to advanced strategies."
         art="learn"
       />
 
