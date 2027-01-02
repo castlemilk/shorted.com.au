@@ -1124,6 +1124,11 @@
     padding-left: 0;
     font-size: 0.9375rem;
   }
+  /* A hundred keeps clear of the logo. */
+  .sh-ex-row em.is-long {
+    font-size: 0.75rem;
+    letter-spacing: -0.03em;
+  }
   .sh-ex-row .sh-slogo {
     scale: 0.9;
     transform-origin: left;

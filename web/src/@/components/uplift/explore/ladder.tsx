@@ -140,7 +140,7 @@ const Row = memo(function Row({
         onPick(code);
       }}
     >
-      <em className="sh-num">{rank}</em>
+      <em className={cx("sh-num", rank > 99 && "is-long")}>{rank}</em>
       <StockLogo code={code} size={40} />
       <span className="sh-ex-name">
         <b title={name}>{name}</b>
