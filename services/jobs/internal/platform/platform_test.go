@@ -388,3 +388,32 @@ func TestConnectRejectsEmptyURL(t *testing.T) {
 		t.Fatalf("want empty-url error, got %v", err)
 	}
 }
+
+func TestPingWarmCacheUsesWarmAndBearerHeaders(t *testing.T) {
+	var gotPath, gotMode, gotWarm, gotAuth string
+	usePlatformTransport(t, func(r *http.Request) (*http.Response, error) {
+		gotPath = r.URL.Path
+		gotMode = r.URL.Query().Get("mode")
+		gotWarm = r.Header.Get("X-Cache-Warm-Secret")
+		gotAuth = r.Header.Get("Authorization")
+		return platformResponse(http.StatusOK, `{"success":true}`), nil
+	})
+
+	t.Setenv("CACHE_WARM_URL", "")
+	t.Setenv("REVALIDATION_URL", "https://shorted.invalid/api/revalidate")
+	t.Setenv("CACHE_WARM_SECRET", "warm-token")
+	t.Setenv("REVALIDATION_SECRET", testSecret)
+
+	if ok := PingWarmCache("short-data-sync", "shorts"); !ok {
+		t.Fatal("PingWarmCache returned false on 200 OK")
+	}
+	if gotPath != "/api/static-pages/warm-cache" || gotMode != "shorts" {
+		t.Errorf("request = %s?mode=%s, want /api/static-pages/warm-cache?mode=shorts", gotPath, gotMode)
+	}
+	if gotWarm != "warm-token" {
+		t.Errorf("X-Cache-Warm-Secret = %q, want warm-token", gotWarm)
+	}
+	if gotAuth != "Bearer "+testSecret {
+		t.Errorf("Authorization = %q, want Bearer <reval-secret>", gotAuth)
+	}
+}

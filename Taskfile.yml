@@ -245,6 +245,19 @@ tasks:
         msg: "refusing: prod psql runs on the SESSION pooler (5432), got a non-5432 DSN"
     cmds: ['scripts/prod-psql.sh read-only {{.CLI_ARGS}}']
 
+  data:health:
+    desc: Read-only freshness, job-run, and anomaly audit across all Shorted prod datasets
+    env:
+      PGURL: "{{.DB_PROD_SESSION}}"
+    preconditions:
+      - sh: '[ -n "{{.DB_PROD_SESSION}}" ]'
+        msg: "no prod DSN found in services/.env"
+      - sh: 'echo "{{.DB_PROD_SESSION}}" | grep -q ":5432/"'
+        msg: "refusing: prod psql runs on the SESSION pooler (5432), got a non-5432 DSN"
+    cmds:
+      - scripts/prod-psql.sh read-only -f scripts/data-health-audit.sql
+      - node .github/workflows/shorts-data-freshness.mjs
+
   db:prod:apply:
     desc: "Hand-apply ONE migration to prod (FILE=..., CONFIRM=prod)"
     summary: |

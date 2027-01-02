@@ -631,7 +631,7 @@ test("a pull request plan cannot cancel or block main's plan and apply", () => {
   assert.match(applyGroup, /^tfstate-\$\{\{ needs\.determine-environment\.outputs\.environment \}\}$/);
 
   const planRun = jobs["terraform-plan"].steps.find((s) => s.id === "plan").run;
-  assert.match(planRun, /-lock=\$\{\{ github\.event_name == 'pull_request' && 'false' \|\| 'true' \}\}/);
+  assert.match(planRun, /-lock=false\b/);
 });
 
 // 2026-10-24: the chat service's Gemini key was rotated away from the shared

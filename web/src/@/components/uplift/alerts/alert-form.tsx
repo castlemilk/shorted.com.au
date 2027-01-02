@@ -13,6 +13,7 @@ import type { useAlertBuilder } from "~/app/alerts/use-alert-builder";
 import { CONDITION_OPTIONS, LEVELS, alertSentence } from "~/@/lib/uplift/alert-copy";
 import { cx } from "../format";
 import type { IconName } from "../icons";
+import { StockField } from "../page/stock-field";
 import { Panel, PresetRow, RangeField } from "../page/tool";
 import { Button, ButtonLink, Icon, TextLink } from "../primitives";
 
@@ -93,7 +94,7 @@ export function AlertForm({
             <Choice
               on={scope === "stock"}
               title="One stock"
-              body="Follow a single ASX code"
+              body="Follow a single company"
               onClick={() => {
                 builder.setScope("stock");
                 if (condition === "new-top-ten-entry") builder.setCondition("short-interest-above");
@@ -131,20 +132,7 @@ export function AlertForm({
                 </datalist>
               </div>
             ) : (
-              <div className="sh-field">
-                <label className="sh-field-label" htmlFor={`${id}-code`}>
-                  ASX code
-                </label>
-                <input
-                  id={`${id}-code`}
-                  className="sh-input sh-mon-code"
-                  placeholder="BHP"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={builder.stockCode}
-                  onChange={(event) => builder.setStockCode(event.currentTarget.value)}
-                />
-              </div>
+              <StockField value={builder.stockCode} onChange={builder.setStockCode} />
             )}
             <div className="sh-field">
               <label className="sh-field-label" htmlFor={`${id}-when`}>
@@ -241,7 +229,7 @@ export function AlertForm({
           </div>
           {!builder.canCreate && (
             <p className="sh-field-hint">
-              Choose {scope === "industry" ? "an industry" : "an ASX code"}, set the trigger, then save the
+              Choose {scope === "industry" ? "an industry" : "a stock"}, set the trigger, then save the
               alert.
             </p>
           )}

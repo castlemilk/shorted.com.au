@@ -132,11 +132,9 @@ func PingWarmCache(reason, mode string) bool {
 		}
 		endpoint = strings.Replace(reval, "/api/revalidate", "/api/static-pages/warm-cache", 1)
 	}
-	secret := os.Getenv("CACHE_WARM_SECRET")
-	if secret == "" {
-		secret = os.Getenv("REVALIDATION_SECRET")
-	}
-	if secret == "" {
+	warmSecret := os.Getenv("CACHE_WARM_SECRET")
+	revalSecret := os.Getenv("REVALIDATION_SECRET")
+	if warmSecret == "" && revalSecret == "" {
 		log.Printf("[warm-cache:%s] CACHE_WARM_SECRET/REVALIDATION_SECRET not set; skipping warm", reason)
 		return true
 	}
@@ -153,7 +151,12 @@ func PingWarmCache(reason, mode string) bool {
 		log.Printf("[warm-cache:%s] WARNING: build request failed: %v", reason, redactURLError(err))
 		return false
 	}
-	httpReq.Header.Set("Authorization", "Bearer "+secret)
+	if warmSecret != "" {
+		httpReq.Header.Set("X-Cache-Warm-Secret", warmSecret)
+	}
+	if revalSecret != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+revalSecret)
+	}
 
 	resp, err := http.DefaultClient.Do(httpReq)
 	if err != nil {

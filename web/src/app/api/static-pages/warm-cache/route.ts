@@ -4,6 +4,7 @@ import isrShellPages from "~/config/isr-shell-pages.json";
 import { isCacheWarmAuthorized } from "~/@/lib/cache-warm-auth";
 import { isrShellPageRoute } from "~/@/lib/isr-shell-page-route";
 import { revalidateUpliftTwin } from "~/@/lib/uplift/revalidate";
+import { resolveWarmOrigin } from "~/@/lib/warm-origin";
 
 export const maxDuration = 150;
 export const dynamic = "force-dynamic";
@@ -59,9 +60,7 @@ export async function GET(request: NextRequest) {
 
   // Direct deployment origin avoids Cloudflare challenges. Existing deployment
   // protection credentials stay server-side and are only sent to this origin.
-  const origin = process.env.VERCEL_URL
-    ? `https://${process.env.VERCEL_URL}`
-    : request.nextUrl.origin;
+  const origin = resolveWarmOrigin(request);
   const headers: Record<string, string> = { "User-Agent": BROWSER_UA };
   if (process.env.VERCEL_URL && process.env.VERCEL_AUTOMATION_BYPASS_SECRET) {
     headers["x-vercel-protection-bypass"] = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
@@ -85,6 +84,12 @@ export async function GET(request: NextRequest) {
       paths: isrShellPages,
       message: "Build shells invalidated; call repair after this response to prime them",
     }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (!origin) {
+    return NextResponse.json(
+      { success: false, mode, error: "Unable to resolve safe warm origin" },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
   }
   const results: Record<string, {
     success: boolean;
