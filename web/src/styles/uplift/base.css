@@ -2814,13 +2814,16 @@ a.sh-fig--link:hover {
   display: flex;
   flex-direction: column;
   width: min(640px, 100%);
-  max-height: min(640px, 100%);
+  max-height: min(680px, 100%);
   margin: 0 auto;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 26px;
   background: var(--surface-raised);
   box-shadow: 0 40px 80px -32px rgba(0, 0, 0, 0.55);
   overflow: hidden;
+}
+.sh-find-box.is-wide {
+  width: min(980px, 100%);
 }
 .sh-find[open] .sh-find-box {
   animation: sh-menu-in var(--dur-base) var(--ease-out);
@@ -2830,9 +2833,9 @@ a.sh-fig--link:hover {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 12px;
-  height: 60px;
-  padding: 0 12px 0 20px;
+  gap: 14px;
+  height: 64px;
+  padding: 0 14px 0 24px;
   border-bottom: 1px solid var(--line-subtle);
   color: var(--ink-muted);
 }
@@ -2844,7 +2847,8 @@ a.sh-fig--link:hover {
   outline: 0;
   background: transparent;
   color: var(--ink);
-  font: 400 17px var(--sh-text);
+  font: 400 18px var(--sh-text);
+  letter-spacing: -0.01em;
 }
 .sh-find-head input::placeholder {
   color: var(--ink-muted);
@@ -2855,13 +2859,13 @@ a.sh-fig--link:hover {
 .sh-find-close {
   display: inline-flex;
   align-items: center;
-  height: 40px;
-  padding: 0 8px;
+  height: 44px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 12px;
   background: none;
   color: var(--ink-muted);
-  font: 500 14px var(--sh-text);
+  font: 500 15px var(--sh-text);
   cursor: pointer;
 }
 .sh-find-close:hover {
@@ -2894,29 +2898,45 @@ a.sh-fig--link:hover {
   transform-origin: left;
   animation: sh-wait-line 0.9s var(--ease-out) infinite alternate;
 }
+.sh-find-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
 .sh-find-list {
   flex: 1;
-  min-height: 0;
-  padding: 4px 8px 12px;
+  min-width: 0;
+  padding: 8px 12px 16px;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.is-wide .sh-find-list {
+  flex: none;
+  width: 47%;
+}
+/* With nothing beside it the list has the whole window. */
+.is-wide .sh-find-list:last-child {
+  width: 100%;
 }
 .sh-find-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 36px;
-  padding: 8px 12px 0;
+  min-height: 40px;
+  padding: 10px 12px 2px;
   color: var(--ink-muted);
-  font: 500 12px/20px var(--sh-text);
+  font: 400 14px/1.4 var(--sh-text);
 }
 .sh-find-clear {
-  padding: 4px 6px;
+  margin-right: -8px;
+  padding: 6px 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: none;
   color: var(--ink-muted);
   font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 .sh-find-clear:hover {
@@ -2925,10 +2945,10 @@ a.sh-fig--link:hover {
 .sh-find-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 52px;
+  gap: 14px;
+  min-height: 60px;
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: 16px;
   color: var(--ink);
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
@@ -2938,32 +2958,35 @@ a.sh-fig--link:hover {
 }
 .sh-find-row--wait > .sh-pending:first-child {
   flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
 }
-.sh-find-row.is-on,
-.sh-find-code.is-on {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+.sh-find-row--wait .sh-find-name {
+  gap: 7px;
+}
+.sh-find-row.is-on {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
 .sh-find-icon {
   flex: none;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: var(--surface-sunken);
-  color: var(--ink-muted);
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
 }
 .sh-find-name {
   flex: 1;
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
-  font-size: 13px;
-  line-height: 18px;
   color: var(--ink-muted);
+  font-size: 14px;
+  line-height: 1.35;
 }
 .sh-find-name > * {
   overflow: hidden;
@@ -2972,35 +2995,28 @@ a.sh-fig--link:hover {
 }
 .sh-find-name > b {
   color: var(--ink);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
 }
+/* What is typed already steps back, and what it became stands out. */
 .sh-find mark {
   background: none;
-  color: var(--coral-ink);
+  color: inherit;
+  font-weight: 400;
 }
-.sh-find-side {
+.sh-find-fig {
   flex: none;
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ink-muted);
-  font-size: 13px;
-}
-.sh-find-pct {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  color: var(--ink-muted);
-  font-size: 11px;
-  line-height: 16px;
-}
-.sh-find-pct b {
   color: var(--ink);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 500;
+}
+.sh-find-fig.is-up {
+  color: var(--loss);
+}
+.sh-find-fig.is-down {
+  color: var(--gain);
 }
 .sh-find-go {
   flex: none;
@@ -3012,52 +3028,213 @@ a.sh-fig--link:hover {
 }
 .sh-find-spin {
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border: 2px solid var(--line);
-  border-top-color: var(--coral);
+  border-top-color: var(--ink);
   border-radius: 50%;
   animation: sh-spin 0.8s linear infinite;
 }
-.sh-find-list[aria-busy="true"] .is-opening {
-  background: color-mix(in srgb, var(--coral) 12%, transparent);
-}
-.sh-find-codes {
+.sh-find-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 4px 12px 8px;
+  padding: 4px 12px 6px;
 }
-.sh-find-code {
+.sh-find-chip {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 40px;
-  padding: 0 14px 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
+  height: 44px;
+  padding: 0 17px;
+  border: 0;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
   color: var(--ink);
-  font: 500 13px var(--sh-mono);
+  font: 500 15px/1 var(--sh-text);
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.sh-find-chip:is(.is-on, :hover) {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.sh-find-msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 18px 12px 10px;
+  color: var(--ink-muted);
+  font-size: 16px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.sh-find-msg b {
+  color: var(--ink);
+  font: 500 21px/1.25 var(--sh-display);
+  letter-spacing: -0.03em;
+}
+.sh-find-msg .sh-find-chip {
+  margin-top: 10px;
+}
+
+/* ---- Beside the list: what the chosen row leads to ---- */
+.sh-find-look {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  /* It holds its height while the rows change under the pointer. */
+  min-height: 480px;
+  padding: 28px 32px;
+  border-left: 1px solid var(--line-subtle);
+  font-size: 17px;
+  line-height: 1.45;
+  overflow-y: auto;
+}
+.sh-find-look p {
+  margin: 0;
+}
+.sh-find-look h3 {
+  margin: 0;
+  font: 500 34px/1.08 var(--sh-display);
+  letter-spacing: -0.045em;
+}
+.sh-find-look h3 + p {
+  margin-top: 10px;
+}
+.sh-find-look > .sh-find-icon {
+  margin-bottom: 18px;
+}
+.sh-find-who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 100%;
+}
+.sh-find-who > div {
+  min-width: 0;
+}
+.sh-find-who h3 {
+  font-size: 22px;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+.sh-find-who h3 + p {
+  margin-top: 3px;
+}
+.sh-find-who p,
+.sh-find-over {
+  color: var(--ink-muted);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.sh-find-look .sh-find-big {
+  margin: 20px 0 6px -3px;
+  font: 500 72px/1 var(--sh-display);
+  letter-spacing: -0.06em;
+}
+.sh-find-big i {
+  font-size: 0.5em;
+  font-style: normal;
+}
+.sh-find-look .sh-find-nothing {
+  margin-top: 20px;
+}
+.sh-find-line {
+  width: 100%;
+  height: 128px;
+  margin: 18px 0 12px;
+  padding: 8px 8px 8px 0;
+}
+.sh-find-line[data-wait] {
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.sh-find-months {
+  position: relative;
+  height: 100%;
+}
+.sh-find-months svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sh-find-months path {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.sh-find-months i {
+  position: absolute;
+  left: 100%;
+  width: 10px;
+  height: 10px;
+  margin: -5px;
+  border-radius: 50%;
+  background: var(--coral);
+}
+.sh-find-bars {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-find-bars li {
+  display: grid;
+  grid-template-columns: 28px 44px minmax(0, 1fr) 62px;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+.sh-find-bars b {
+  font-weight: 600;
+}
+.sh-find-bars i {
+  height: 14px;
+  border-radius: 3px;
+  background: var(--ink);
+}
+.sh-find-bars span:last-child {
+  text-align: right;
+}
+.sh-find-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 20px;
+}
+.sh-find-openit {
+  display: inline-flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 24px;
+  background: var(--ink);
+  color: var(--surface-raised);
+  font: 500 16px/1 var(--sh-text);
   text-decoration: none;
 }
-.sh-find-note,
-.sh-find-join {
-  margin: 0;
-  padding: 14px 12px 6px;
-  color: var(--ink-muted);
-  font-size: 14px;
-  line-height: 20px;
+.sh-find-openit:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
 }
-.sh-find-join a {
-  color: var(--ink);
-  text-underline-offset: 3px;
-}
+
 .sh-find-keys {
   flex: none;
   display: flex;
   gap: 20px;
   margin: 0;
-  padding: 10px 20px;
+  padding: 10px 24px;
   border-top: 1px solid var(--line-subtle);
   color: var(--ink-muted);
   font-size: 12px;
@@ -3093,7 +3270,19 @@ a.sh-fig--link:hover {
     border-radius: 0;
     box-shadow: none;
   }
-  .sh-find-side {
+  .sh-find-head {
+    gap: 12px;
+    padding: 0 8px 0 18px;
+  }
+  .sh-find-list {
+    padding: 6px 8px 16px;
+  }
+  .sh-find-row {
+    gap: 12px;
+    padding: 8px 10px;
+  }
+  /* A finger needs no arrow to know that a row can be pressed. */
+  .sh-find-go {
     display: none;
   }
 }

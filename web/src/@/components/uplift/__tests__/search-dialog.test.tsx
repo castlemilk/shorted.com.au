@@ -8,8 +8,9 @@ import { SearchDialog } from "../search/search-dialog";
 // The shared mock of this module has no click helper.
 jest.mock("~/@/lib/utils", () => jest.requireActual("~/@/lib/utils") as unknown);
 const push = jest.fn();
+let mockPath = "/about";
 let session: { user: { id: string } } | null = { user: { id: "u1" } };
-jest.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+jest.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => mockPath }));
 jest.mock("next-auth/react", () => ({
   useSession: () => ({
     data: session,
@@ -21,6 +22,24 @@ jest.mock("~/app/actions/favourites", () => ({
   listFavourites: () => Promise.resolve(["CSL"]),
   setFavourite: jest.fn(),
 }));
+
+// The panel beside the list, and what it reads.
+jest.mock("next/dynamic", () => () => jest.requireActual<typeof import("../search/look")>("../search/look").Look);
+const mockRows = jest.fn();
+jest.mock("../home/load-rows", () => ({ loadRows: () => mockRows() as unknown }));
+const mockNamed = jest.fn();
+jest.mock("../search/named", () => ({ namedStocks: (codes: string[]) => mockNamed(codes) as unknown }));
+const mockMonths = jest.fn();
+jest.mock("~/@/lib/client-api", () => ({ fetchStockDataClient: (code: string) => mockMonths(code) as unknown }));
+
+const row = (rank: number, code: string, name: string, pct: number, change: number | null = 0) => ({ rank, code, name, pct, change });
+const RANKED = [
+  row(1, "LOT", "Lotus Resources", 16.95, 0.1),
+  row(2, "LYC", "Lynas Rare Earths", 16.9, 1.2),
+  row(3, "PDN", "Paladin Energy", 14.24, -3.1),
+  row(4, "LTR", "Liontown", 14.53, 4.4),
+];
+let wide = false;
 
 const STOCKS = [
   { productCode: "BHPX", name: "Another", percentageShorted: 2 },
@@ -36,6 +55,17 @@ beforeEach(() => {
   ask.mockImplementation(() => answer(STOCKS));
   global.fetch = ask as unknown as typeof fetch;
   session = { user: { id: "u1" } };
+  wide = false;
+  window.matchMedia = ((query: string) => ({
+    matches: wide && query.includes("min-width"),
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia;
+  mockRows.mockReset().mockResolvedValue(RANKED);
+  mockNamed.mockReset().mockImplementation((codes: string[]) =>
+    Promise.resolve(codes.map((code) => ({ productCode: code, name: `${code} LIMITED`, percentageShorted: 1.1 }))),
+  );
+  mockMonths.mockReset().mockResolvedValue(undefined);
   window.localStorage.clear();
   // jsdom has no modal dialog.
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
@@ -57,8 +87,11 @@ const show = (page?: ReactNode) => {
     </>,
   );
   fireEvent.click(screen.getByRole("link", { name: "Search" }));
-  return screen.getByRole("combobox", { name: "Search stocks and pages" });
+  return screen.getByRole("combobox", { name: "Search companies, industries and pages" });
 };
+
+/** A row by where it leads: what is typed is marked inside its name. */
+const optionTo = (href: string) => document.querySelector(`[role=option][href="${href}"]`);
 
 describe("the redesign's search", () => {
   test("a press on a stock opens it, and the search closes once it is there", async () => {
@@ -112,47 +145,117 @@ describe("the redesign's search", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith("/shorts/BHP"));
   });
 
-  test("when suggestions fail, the full list is still one press away", async () => {
+  test("when the service is down it says so, the rest still works, and it can be asked again", async () => {
     ask.mockImplementation(() => Promise.resolve({ ok: false, status: 503 }));
     const box = show();
-    await userEvent.type(box, "zip");
-    expect(await screen.findByText(/Suggestions did not load/)).toBeVisible();
+    await userEvent.type(box, "lyn");
+    expect(await screen.findByText("Company search isn’t answering.", { selector: "b" })).toBeVisible();
+    // Already here, so it is offered all the same.
+    expect(optionTo("/shorts/LYC")).toHaveTextContent("Lynas Rare Earths");
+    ask.mockImplementation(() => answer([{ productCode: "LYN", name: "LYN CO", percentageShorted: 1 }]));
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(optionTo("/shorts/LYN")).toBeInTheDocument());
+    expect(screen.queryByText("Company search isn’t answering.", { selector: "b" })).toBeNull();
+  });
+
+  test("Enter with nothing found leads to the full search", async () => {
+    ask.mockImplementation(() => answer([]));
+    const box = show();
+    await userEvent.type(box, "zzqq");
+    expect(await screen.findByText("Nothing matches “zzqq”.", { selector: "b" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Ask shorted" })).toHaveAttribute("href", "/chat");
     await userEvent.keyboard("{Enter}");
-    expect(push).toHaveBeenCalledWith("/search?q=zip");
+    expect(push).toHaveBeenCalledWith("/search?q=zzqq");
   });
 
   // Seen in a film: the window shut to one row at the first letter, and opened again.
-  test("until the first answer the stocks have their room, and no row in it can be picked", async () => {
+  test("until the first answer the companies have their room, and no row in it can be picked", async () => {
     ask.mockImplementation(() => new Promise(() => undefined));
     const box = show();
     await userEvent.type(box, "zi");
-    expect(document.querySelectorAll(".sh-find-row--wait")).toHaveLength(4);
+    expect(document.querySelectorAll(".sh-find-row--wait")).toHaveLength(3);
     expect(document.querySelector(".sh-find-row--wait")!.closest("[role=listbox]")).toBeNull();
   });
 
-  test("before typing it offers recent stocks, favourites and pages", async () => {
+  test("the most shorted answer before the service does", async () => {
+    ask.mockImplementation(() => new Promise(() => undefined));
+    const box = show();
+    await screen.findByRole("option", { name: "Uranium" });
+    await userEvent.type(box, "pal");
+    expect(optionTo("/shorts/PDN")).toHaveTextContent(/Paladin Energy.*14.24%/);
+    expect(document.querySelector(".sh-find-row--wait")).toBeNull();
+  });
+
+  test("an industry is found by its name, with its most shorted", async () => {
+    ask.mockImplementation(() => answer([]));
+    const box = show();
+    await screen.findByRole("option", { name: "Uranium" });
+    await userEvent.type(box, "uran");
+    const options = screen.getAllByRole("option");
+    expect(options[0]).toHaveAttribute("href", "/themes/uranium");
+    expect(options[0]).toHaveTextContent("Two of the 20 most shorted");
+    expect(screen.getByRole("group", { name: "Most shorted in uranium" })).toHaveTextContent(/Lotus.*Paladin/);
+  });
+
+  test("before typing a member has their own stocks, with what each did", async () => {
     window.localStorage.setItem(
       "shorted:recent-stocks",
       JSON.stringify([{ productCode: "ZIP", name: "Zip" }, { productCode: "<b>", name: "x" }, 4]),
     );
     show();
-    expect(await screen.findByRole("option", { name: "CSL" })).toHaveAttribute(
-      "href",
-      "/shorts/CSL",
-    );
-    expect(screen.getByRole("option", { name: /ZIP/ })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: /Most shorted/ })).toHaveAttribute("href", "/top");
+    const mine = await screen.findByRole("group", { name: "Your stocks, over three months" });
+    await waitFor(() => expect(mine).toHaveTextContent(/CSL.*1.10%/));
+    expect(mockNamed).toHaveBeenCalledWith(["CSL"]);
+    expect(screen.getByRole("option", { name: "Most shorted" })).toHaveAttribute("href", "/top");
     await userEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(screen.queryByRole("option", { name: /ZIP/ })).not.toBeInTheDocument();
   });
 
-  test("a signed-out visitor searches the list, and no suggestion is asked for", async () => {
+  test("of a stock among the most shorted it says what it did", async () => {
+    jest.spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_000);
+    mockRows.mockResolvedValue([...RANKED, row(5, "CSL", "CSL", 9, -3.1)]);
+    show();
+    const mine = await screen.findByRole("group", { name: "Your stocks, over three months" });
+    await waitFor(() => expect(mine).toHaveTextContent(/CSL.*−3.10/));
+    jest.restoreAllMocks();
+  });
+
+  test("a visitor is suggested companies too, and what moved most", async () => {
     session = null;
     const box = show();
-    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/signin");
+    const moved = await screen.findByRole("group", { name: "Moved most in three months" });
+    expect(moved).toHaveTextContent(/Liontown.*Up 4.40 points, to 14.53%.*Paladin Energy.*Down 3.10 points, to 14.24%/);
     await userEvent.type(box, "bhp{Enter}");
-    expect(push).toHaveBeenCalledWith("/search?q=bhp");
-    expect(ask).not.toHaveBeenCalled();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/shorts/BHP"));
+  });
+
+  test("on a wide screen the chosen row shows what it leads to", async () => {
+    wide = true;
+    session = null;
+    const at = (day: number) => ({ timestamp: { seconds: BigInt(Date.UTC(2026, 10, day) / 1000) } });
+    mockMonths.mockResolvedValue({
+      productCode: "LTR",
+      latestShortPosition: 14.53,
+      points: [{ ...at(2), shortPosition: 10 }, { ...at(20), shortPosition: 14.53 }],
+    });
+    const box = show();
+    expect(await screen.findByText(/4th most shorted on the ASX/)).toBeVisible();
+    expect(await screen.findByText("Three months, up 4.53 points")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Set an alert for LTR" })).toHaveAttribute("href", "/alerts?stock=LTR");
+    await userEvent.type(box, "uranium");
+    expect(screen.getByRole("heading", { name: "Uranium" })).toBeVisible();
+    await userEvent.click(screen.getByRole("link", { name: "Open Uranium" }));
+    expect(push).toHaveBeenCalledWith("/themes/uranium");
+  });
+
+  test("a way on that is not in the list closes it once its page is there", () => {
+    const { rerender } = render(<SearchDialog />);
+    act(() => void fireEvent.keyDown(document.body, { key: "/" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    mockPath = "/alerts";
+    rerender(<SearchDialog />);
+    mockPath = "/about";
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   test("/ and Command K open it, except while typing somewhere else", () => {

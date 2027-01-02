@@ -7,9 +7,8 @@ const wayIn = (page: Page, part = "header") =>
 /** The field being typed in: the search's own, once it is open. */
 const field = (page: Page) => page.locator('dialog[open] input, header input, main input[placeholder^="Search a ticker"]').filter({ visible: true }).first();
 
-/** A stock in the answer, by its code. "All results for CSL" is there before it, and is not one. */
-const stock = (page: Page, code: string) =>
-  page.getByRole("option").filter({ has: page.locator("b, .sh-ticker-code").getByText(code, { exact: true }) }).first();
+/** A stock in the answer, by its code. */
+const stock = (page: Page, code: string) => page.locator(`[role="option"][href="/shorts/${code}"]`);
 
 async function type(page: Page, text: string, part?: string) {
   await wayIn(page, part).click();
@@ -73,7 +72,7 @@ test.describe("search", () => {
   test("words that match nothing say so, and lead to the full search", async ({ page }) => {
     await open(page, "/about");
     await type(page, "zzzzqq");
-    await expect(page.getByText(/no stock matches/i)).toBeVisible();
+    await expect(page.getByText(/nothing matches/i).filter({ visible: true }).last()).toBeVisible();
     await page.getByRole("option", { name: /all results/i }).click();
     await expect(page).toHaveURL(/\/search\?q=zzzzqq/);
   });
