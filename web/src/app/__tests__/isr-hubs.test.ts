@@ -29,6 +29,9 @@ const APP_DIR = path.resolve(__dirname, "..");
 /** Pages this partition keeps ISR. Paths are relative to app/. */
 const HUBS = [
   "shorts/page.tsx",
+  "industry/page.tsx",
+  "uplift/(pages)/industry/page.tsx",
+  "screener/page.tsx",
   "scans/page.tsx",
   "scans/[slug]/page.tsx",
   "battlegrounds/page.tsx",

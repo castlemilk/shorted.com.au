@@ -90,7 +90,7 @@ describe("/market-moves", () => {
   });
 
   it("states its title and canonical", () => {
-    expect(metadata.title).toBe("ASX Market Moves");
+    expect(metadata.title).toBe("ASX Market Moves — Daily Stock & Sector Movers");
     expect(metadata.alternates?.canonical).toBe(
       "https://shorted.com.au/market-moves",
     );

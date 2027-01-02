@@ -57,9 +57,18 @@ export const ASX_HOLIDAYS = new Set([
   "2027-06-14", // King's Birthday
   "2027-12-27", // Christmas Day (observed)
   "2027-12-28", // Boxing Day (observed)
+  // 2028
+  "2028-01-03", // New Year's Day (observed)
+  "2028-01-26", // Australia Day
+  "2028-04-14", // Good Friday
+  "2028-04-17", // Easter Monday
+  "2028-04-25", // Anzac Day
+  "2028-06-12", // King's Birthday
+  "2028-12-25", // Christmas Day
+  "2028-12-26", // Boxing Day
 ]);
 
-export const HOLIDAY_COVERAGE_END_YEAR = 2027;
+export const HOLIDAY_COVERAGE_END_YEAR = 2028;
 
 // The rendered /top page, read as a customer sees it. Deliberately the Vercel
 // deployment hostname rather than shorted.com.au: it skips the Cloudflare zone

@@ -24,6 +24,7 @@ failed call as no_extract and then skipped those notices for 30 days.
 """
 from __future__ import annotations
 
+import datetime
 import logging
 import re
 import threading
@@ -276,9 +277,23 @@ def validate_trade(answer: dict, text: str, model: str) -> tuple[Optional[Trade]
             seen_boxes.add(box)
         value += v
     have_value = bool(priced)
-    date = min(dates) if dates and all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) for d in dates) else None
+    date = min(dates) if dates and all(_plausible_trade_date(d) for d in dates) else None
     total = round(value, 2) if have_value and not valueless else None
     return Trade(title_case(name), trade_type, int(shares), total, date, model), "kept"
+
+
+def _plausible_trade_date(raw: str, today: Optional[datetime.date] = None) -> bool:
+    """True when raw is a real YYYY-MM-DD date within [1990-01-01, today + 7d].
+    Drops OCR/model century typos such as 2205-04-10 so the caller falls back
+    to the ASX announcement date instead of storing an impossible future date."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw or ""):
+        return False
+    try:
+        parsed = datetime.date.fromisoformat(raw)
+    except ValueError:
+        return False
+    ref = today or datetime.date.today()
+    return datetime.date(1990, 1, 1) <= parsed <= ref + datetime.timedelta(days=7)
 
 
 def same_trade(a: Trade, b: Trade) -> bool:

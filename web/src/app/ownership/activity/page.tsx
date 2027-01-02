@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
 import { MovementHeatmap } from "~/@/components/ownership/desk/movement-heatmap";
+import { trimActivityForClient } from "~/@/components/ownership/desk/trim-desk-payload";
 import { Inspector } from "~/@/components/ownership/workspace/inspector";
 import { WorkspacePage } from "~/@/components/workspace/workspace-page";
 import { MethodDisclosure } from "~/@/components/ownership/workspace/method-disclosure";
@@ -62,7 +63,7 @@ export default async function OwnershipActivityPage() {
             <p className={lede}>Explore notices across sectors and time</p>
           </header>
           <MovementHeatmap
-            initial={activity}
+            initial={trimActivityForClient(activity)}
             loadActivity={loadOwnershipActivity}
             basePath="/ownership/activity"
             variant="full"

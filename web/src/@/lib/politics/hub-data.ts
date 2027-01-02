@@ -23,9 +23,9 @@ import { REPORT_ERROR_EMAIL } from "@/lib/report-error";
  */
 
 export const HUB_URL = "https://shorted.com.au/politicians";
-export const TITLE = "Parliament's Portfolio — What Federal MPs and Senators Declare";
+export const TITLE = "Parliament's Portfolio — MP & Senator Interests";
 export const DESCRIPTION =
-  "What Australian federal parliamentarians declare in the Registers of Members' and Senators' Interests: ASX-listed companies, real estate by suburb, and how those declarations change over time. The registers record what is held, never quantity or value.";
+  "What Australian federal MPs and senators declare in Parliament's Registers of Interests: ASX shares, property by suburb, and changes. What is held, never value.";
 
 /**
  * The APH landing page for the House register.

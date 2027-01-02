@@ -27,6 +27,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -76,11 +77,47 @@ const (
 var (
 	grantConnectDownloadHrefRe = regexp.MustCompile(`href="([^"]*GaPublishedDownload[^"]*)"`)
 	grantConnectReportCountRe  = regexp.MustCompile(`(?s)>\s*Count\s*:\s*(?:<[^>]+>\s*)*([\d,]+)<`)
+	grantConnectShutdownBoldRe = regexp.MustCompile(`(?is)<b>\s*([^<]*\d{4}[^<]*)\s*</b>`)
 	// Portal reports cap downloads at 50,000 records; split above 45,000.
 	grantConnectMaxDownloadRows = 45000
 	grantConnectRetryDelays     = []time.Duration{3 * time.Second, 10 * time.Second}
 	grantConnectWindowDelay     = 500 * time.Millisecond
 )
+
+// grantConnectPlannedShutdownError reports an explicit Department of Finance
+// planned maintenance/shutdown page (e.g. the annual Christmas/New Year
+// shutdown served with HTTP 403 and <title>Planned Shutdown</title>).
+type grantConnectPlannedShutdownError struct {
+	StatusCode int
+	Window     string
+}
+
+func (e *grantConnectPlannedShutdownError) Error() string {
+	if e.Window != "" {
+		return fmt.Sprintf("GrantConnect planned shutdown (HTTP %d): %s", e.StatusCode, e.Window)
+	}
+	return fmt.Sprintf("GrantConnect planned shutdown (HTTP %d)", e.StatusCode)
+}
+
+func detectGrantConnectPlannedShutdown(statusCode int, body []byte) *grantConnectPlannedShutdownError {
+	lower := strings.ToLower(string(body))
+	if !strings.Contains(lower, "planned shutdown") {
+		return nil
+	}
+	if !strings.Contains(lower, "department of finance") &&
+		!strings.Contains(lower, "offline from") &&
+		!strings.Contains(lower, "shutdown period") {
+		return nil
+	}
+	window := ""
+	if m := grantConnectShutdownBoldRe.FindSubmatch(body); len(m) >= 2 {
+		window = strings.Join(strings.Fields(html.UnescapeString(string(m[1]))), " ")
+	}
+	return &grantConnectPlannedShutdownError{
+		StatusCode: statusCode,
+		Window:     window,
+	}
+}
 
 // GrantAwardRow is one parsed and spine-resolved GrantConnect grant award row.
 type GrantAwardRow struct {
@@ -505,9 +542,13 @@ func prepareGrantConnectDownload(ctx context.Context, client *http.Client, baseU
 	if err != nil {
 		return "", 0, false, fmt.Errorf("get report form: %w", err)
 	}
+	getBody, _ := io.ReadAll(io.LimitReader(getResp.Body, 64<<10))
 	_, _ = io.Copy(io.Discard, io.LimitReader(getResp.Body, 2<<20))
 	_ = getResp.Body.Close()
 	if getResp.StatusCode != http.StatusOK {
+		if shutdownErr := detectGrantConnectPlannedShutdown(getResp.StatusCode, getBody); shutdownErr != nil {
+			return "", 0, false, shutdownErr
+		}
 		return "", 0, false, fmt.Errorf("get report form: HTTP %d", getResp.StatusCode)
 	}
 
@@ -541,6 +582,9 @@ func prepareGrantConnectDownload(ctx context.Context, client *http.Client, baseU
 		return "", 0, false, fmt.Errorf("report result page exceeds %d bytes", maxShowHTML)
 	}
 	if postResp.StatusCode != http.StatusOK {
+		if shutdownErr := detectGrantConnectPlannedShutdown(postResp.StatusCode, showBody); shutdownErr != nil {
+			return "", 0, false, shutdownErr
+		}
 		return "", 0, false, fmt.Errorf("post report form: HTTP %d", postResp.StatusCode)
 	}
 
@@ -623,6 +667,11 @@ func collectGrantConnectRange(ctx context.Context, baseURL string, start, end ti
 		}
 		dlURL, count, countOK, err := prepareGrantConnectDownload(ctx, client, baseURL, start, end)
 		if err != nil {
+			var shutdownErr *grantConnectPlannedShutdownError
+			if errors.As(err, &shutdownErr) {
+				// Do not retry against an announced Department of Finance shutdown.
+				return nil, baseURL + grantConnectFormPath, err
+			}
 			lastErr = err
 			continue
 		}
@@ -947,6 +996,20 @@ func runGrantsMode(ctx context.Context, pool *pgxpool.Pool, sourceLimit int) err
 
 	rawRows, resources, sourceURL, err := ingestGrantConnect(ctx, sourceLimit)
 	if err != nil {
+		var shutdownErr *grantConnectPlannedShutdownError
+		if errors.As(err, &shutdownErr) {
+			log.Printf("⏸️  [grants] %v — skipping run cleanly until portal reopens", shutdownErr)
+			if finishErr := finishIndustryCollectionRun(ctx, pool, runID, "partial", 0, 0, 0, compactError(shutdownErr), map[string]any{
+				"source_url":       sourceURL,
+				"resource_limit":   sourceLimit,
+				"planned_shutdown": true,
+				"shutdown_window":  shutdownErr.Window,
+				"skipped":          true,
+			}); finishErr != nil {
+				return fmt.Errorf("[grants] finish planned-shutdown collection run: %w", finishErr)
+			}
+			return nil
+		}
 		finishCollectionRunAfterFailure(ctx, pool, runID, "[grants]", err, map[string]any{
 			"source_url":     sourceURL,
 			"resource_limit": sourceLimit,

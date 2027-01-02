@@ -95,6 +95,7 @@ import (
 
 	"github.com/castlemilk/shorted.com.au/services/jobs/internal/platform"
 	"github.com/castlemilk/shorted.com.au/services/jobs/internal/runner"
+	"github.com/castlemilk/shorted.com.au/services/pkg/asxcalendar"
 )
 
 // maxConns keeps the pool tiny: this job is a single writer against the
@@ -484,10 +485,12 @@ func runSync(ctx context.Context, cfg config, store *pgStore, client *http.Clien
 	recordCount, err := syncShorts(ctx, cfg, store, client, now, nil, changes)
 	var noIndex *indexUnavailableError
 	if errors.As(err, &noIndex) {
-		// Nothing was synced, but the tail still runs so the health report,
-		// the MV refresh and the sync_status row happen as before.
-		finishRun(ctx, cfg, store, client, rec, 0, changes)
-		return fmt.Errorf("could not read the ASIC file list, so no short data was synced: %w", noIndex.err)
+		// Nothing was synced, but the tail still runs so the health report and
+		// MV refresh happen as before; sync_status records the failure truthfully
+		// instead of marking the run completed.
+		outErr := fmt.Errorf("could not read the ASIC file list, so no short data was synced: %w", noIndex.err)
+		finishRun(ctx, cfg, store, client, rec, 0, changes, outErr)
+		return outErr
 	}
 	if err != nil {
 		return fail(err)
@@ -505,8 +508,9 @@ func runSync(ctx context.Context, cfg config, store *pgStore, client *http.Clien
 		changes.merge(rep.changed)
 	}
 
-	finishRun(ctx, cfg, store, client, rec, recordCount, changes)
-	return checkFreshness(ctx, store, now)
+	freshErr := checkFreshness(ctx, store, now)
+	finishRun(ctx, cfg, store, client, rec, recordCount, changes, freshErr)
+	return freshErr
 }
 
 // indexUnavailableError is a sync that could not read the ASIC index. The
@@ -516,18 +520,18 @@ type indexUnavailableError struct{ err error }
 func (e *indexUnavailableError) Error() string { return "asic index unavailable: " + e.err.Error() }
 func (e *indexUnavailableError) Unwrap() error { return e.err }
 
-// maxWeekdaysBehind is how far the newest ingested date may trail today, in
-// weekdays, before the daily run fails. ASIC publishes four business days
-// after the trading day, so a healthy table trails by four; public holidays
-// (Christmas and New Year together skip three) can add a few more.
-const maxWeekdaysBehind = 8
+// maxTradingDaysBehind is how far the newest ingested date may trail today, in
+// ASX trading days, before the daily run fails. ASIC publishes four trading
+// days after the trading day (T+4); six leaves two trading days of slack and
+// matches .github/workflows/shorts-data-freshness.mjs (STALE_TRADING_DAYS = 6).
+const maxTradingDaysBehind = 6
 
-// weekdaysBetween counts the Monday-to-Friday days after from, up to and
+// tradingDaysBetween counts the ASX trading days strictly after from, up to and
 // including to. It is 0 when to is not after from.
-func weekdaysBetween(from, to time.Time) int {
+func tradingDaysBetween(from, to time.Time) int {
 	n := 0
 	for d := truncateDay(from).AddDate(0, 0, 1); !d.After(truncateDay(to)); d = d.AddDate(0, 0, 1) {
-		if wd := d.Weekday(); wd != time.Saturday && wd != time.Sunday {
+		if asxcalendar.IsTradingDay(d) {
 			n++
 		}
 	}
@@ -547,9 +551,9 @@ func checkFreshness(ctx context.Context, store *pgStore, now time.Time) error {
 
 // staleError is checkFreshness's decision as a pure function.
 func staleError(last, now time.Time) error {
-	if behind := weekdaysBetween(last, now); behind > maxWeekdaysBehind {
-		return fmt.Errorf("short data is stale: the newest date is %s, %d weekdays ago (at most %d is expected)",
-			last.Format("2006-01-02"), behind, maxWeekdaysBehind)
+	if behind := tradingDaysBetween(last, now); behind > maxTradingDaysBehind {
+		return fmt.Errorf("short data is stale: the newest date is %s, %d trading days ago (at most %d is expected)",
+			last.Format("2006-01-02"), behind, maxTradingDaysBehind)
 	}
 	return nil
 }
@@ -557,9 +561,10 @@ func staleError(last, now time.Time) error {
 // finishRun is every write run's tail, shared by runSync and runPoll: the
 // health report, then (live runs only) the MV refresh, the revalidation ping
 // when rows changed, the optional Algolia trigger and the sync_status
-// completion. Nothing in it can fail the run. changes is what the run wrote,
-// which the ping names so the web tier expires only those stocks and dates.
-func finishRun(ctx context.Context, cfg config, store *pgStore, client *http.Client, rec *recorder, recordCount int, changes *changeSet) {
+// finalization. When runErr is non-nil (for example a freshness breach or an
+// unavailable ASIC index), sync_status is marked failed with the error message
+// so the admin dashboard reflects the real run outcome.
+func finishRun(ctx context.Context, cfg config, store *pgStore, client *http.Client, rec *recorder, recordCount int, changes *changeSet, runErr error) {
 	logHealth(ctx, store)
 
 	if cfg.dryRun {
@@ -598,7 +603,18 @@ func finishRun(ctx context.Context, cfg config, store *pgStore, client *http.Cli
 		log.Printf("🔍 Algolia sync not enabled, skipping")
 	}
 
+	finalizeSyncStatus(ctx, rec, recordCount, runErr)
+}
+
+func finalizeSyncStatus(ctx context.Context, rec *recorder, recordCount int, runErr error) {
+	if rec == nil {
+		return
+	}
 	rec.shortsRecordsUpdated = recordCount
+	if runErr != nil {
+		rec.Fail(ctx, truncateBytes([]byte(runErr.Error()), 1000))
+		return
+	}
 	if err := rec.Complete(ctx, true); err != nil {
 		// The data is committed; a status-write failure must not fail the run
 		// (the Python logged and exited cleanly here too).
@@ -650,19 +666,19 @@ func runPoll(ctx context.Context, cfg config, store *pgStore, client *http.Clien
 	last := lastDate.Format("2006-01-02")
 	log.Printf("🔭 POLL: last ingested shorts date %s; probing the ASIC index for anything newer", last)
 
-	if _, upToDate := syncFileWindow(cfg.days, today, lastDate, true); upToDate {
+	cutoffDate, upToDate := syncFileWindow(cfg.days, today, lastDate, true)
+	if upToDate {
 		log.Printf("📭 Poll: the table already holds today's date (%s); nothing to do", last)
 		return nil
 	}
-	index, err := fetchIndex(ctx, client)
+	files, err := discoverSyncFiles(ctx, client, asicIndexURL, asicBaseURL, cutoffDate, today, true)
 	if err != nil {
-		// The sync's tolerance: no index is "no files", not a failed run. The
-		// next poll (minutes later near publication, an hour in the tail) or the
-		// daily run will try again.
-		log.Printf("❌ Poll: failed to fetch ASIC file list: %v; nothing to do", err)
+		// The sync's tolerance: an unreachable source is "no files" on a poll,
+		// not a failed run. The next poll (minutes later near publication, an
+		// hour in the tail) or the daily run will try again.
+		log.Printf("❌ Poll: failed to discover ASIC files: %v; nothing to do", err)
 		return nil
 	}
-	files, cutoffDate := pollPlan(index, cfg.days, today, lastDate)
 	if len(files) == 0 {
 		log.Printf("📭 Poll: ASIC has published nothing after %s; nothing to do", last)
 		return nil
@@ -684,7 +700,7 @@ func runPoll(ctx context.Context, cfg config, store *pgStore, client *http.Clien
 	log.Printf("✅ Shorts update complete: %d total records updated", recordCount)
 	log.Printf("⏭️  Poll: skipping the reconcile pass; the daily run owns it")
 
-	finishRun(ctx, cfg, store, client, rec, recordCount, changes)
+	finishRun(ctx, cfg, store, client, rec, recordCount, changes, nil)
 	return nil
 }
 
@@ -808,16 +824,10 @@ func syncShorts(ctx context.Context, cfg config, store *pgStore, client *http.Cl
 		sum.cutoff = cutoffDate
 	}
 
-	index, err := fetchIndex(ctx, client)
+	files, err := discoverSyncFiles(ctx, client, asicIndexURL, asicBaseURL, cutoffDate, today, haveData)
 	if err != nil {
-		// The run still finishes its tail (health report, MV refresh,
-		// sync_status), but runSync fails the job afterwards: a run that could
-		// not read the index has not synced anything, and reporting it as a
-		// success hid ten days of missing data in Dec 2026.
-		log.Printf("❌ Failed to fetch ASIC file list: %v", err)
-		return 0, &indexUnavailableError{err: err}
+		return 0, err
 	}
-	files := selectFiles(index, cutoff)
 	log.Printf("📊 Found %d shorts data files to process", len(files))
 	if sum != nil {
 		sum.FilesSelected = len(files)
@@ -827,6 +837,60 @@ func syncShorts(ctx context.Context, cfg config, store *pgStore, client *http.Cl
 		return 0, nil
 	}
 	return processFiles(ctx, cfg, store, client, files, cutoffDate, sum, modeDaily, changes)
+}
+
+// discoverSyncFiles selects every ASIC CSV in [cutoffDate, today] by combining
+// short-selling-data.json with direct trading-day CSV HEAD probes.
+//
+// When the JSON index lags behind published CSVs (as observed in late Dec 2026)
+// or returns 403/5xx, the direct probe still discovers newly published trading
+// days. Only when the index fails AND direct probing either cannot be used
+// (initial load on an empty table) or encounters non-404 HTTP/network errors
+// does this return indexUnavailableError.
+func discoverSyncFiles(
+	ctx context.Context,
+	client *http.Client,
+	indexURL, baseURL string,
+	cutoffDate, today time.Time,
+	haveData bool,
+) ([]asicFile, error) {
+	cutoff := yyyymmdd(cutoffDate)
+	index, indexErr := fetchIndexAt(ctx, client, indexURL)
+	var files []asicFile
+	if indexErr != nil {
+		log.Printf("⚠️  Failed to fetch ASIC file list (%v); falling back to direct trading-day CSV probe", indexErr)
+	} else {
+		files = selectFiles(index, cutoff)
+	}
+
+	probed, probeErr := probeMissingTradingDays(ctx, client, baseURL, cutoffDate, today, files)
+	if len(probed) > 0 {
+		names := make([]string, len(probed))
+		for i, f := range probed {
+			names[i] = f.fileName()
+		}
+		if indexErr != nil {
+			log.Printf("🔎 Direct ASIC CSV probe discovered %d published file(s) despite unavailable index: %s",
+				len(probed), strings.Join(names, ", "))
+		} else {
+			log.Printf("🔎 ASIC index did not list %d published trading-day CSV(s) from %s; discovered directly: %s",
+				len(probed), cutoffDate.Format("2006-01-02"), strings.Join(names, ", "))
+		}
+		return mergeProbedFiles(files, probed), nil
+	}
+
+	if indexErr != nil {
+		if !haveData || probeErr != nil {
+			log.Printf("❌ Failed to fetch ASIC file list (%v) and direct CSV probe could not recover (probeErr=%v)", indexErr, probeErr)
+			return nil, &indexUnavailableError{err: indexErr}
+		}
+		log.Printf("⚠️  ASIC index unavailable (%v), but direct CSV probe confirmed no newer trading-day files yet", indexErr)
+		return nil, nil
+	}
+	if probeErr != nil {
+		log.Printf("⚠️  Direct ASIC CSV probe encountered an error (continuing with index entries): %v", probeErr)
+	}
+	return files, nil
 }
 
 // validationScan is the `-stocks` window, and the ONE place the pipeline

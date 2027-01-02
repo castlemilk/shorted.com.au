@@ -76,6 +76,7 @@
     "src/app/lib/firestore.ts",
     "src/gen/**/*",
     "test-*.cjs",
+    "cache-handler.cjs",
     "**/__tests__/**",
     "**/__mocks__/**",
     "**/*.spec.ts",

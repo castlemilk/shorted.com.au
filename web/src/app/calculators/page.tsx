@@ -14,9 +14,9 @@ import { CalculatorsClient } from "./calculators-client";
 import { loadCalculatorData } from "./calculator-data";
 
 export const metadata: Metadata = {
-  title: "ASX Short Squeeze, Reverse-DCF, Portfolio Stress & Dislocation Calculators",
+  title: "ASX Short Squeeze, DCF & Stress Calculators",
   description:
-    "Free interactive ASX investing calculators: Days-to-Cover Short Squeeze Simulator, 10-year Reverse-DCF anchored to the RBA cash rate, Portfolio Short-Exposure Stress-Tester, and Sector Dislocation Matrix.",
+    "Free ASX investing calculators: Days-to-Cover Short Squeeze Simulator, RBA-anchored Reverse-DCF, Portfolio Short-Exposure Stress-Tester, and Sector Matrix.",
   keywords: [
     "ASX short squeeze calculator",
     "days to cover calculator",

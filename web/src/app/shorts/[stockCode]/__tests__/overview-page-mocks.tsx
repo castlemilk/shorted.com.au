@@ -74,6 +74,10 @@ jest.mock("~/app/actions/getRelatedStocks", () => ({
 jest.mock("~/app/actions/getStockNews", () => ({
   getStockHeadlines: jest.fn(async () => []),
 }));
+jest.mock("~/app/actions/getEditorialTake", () => ({
+  getStockEditorialTakes: jest.fn(async () => []),
+  listEditorialTakes: jest.fn(async () => ({ takes: [] })),
+}));
 // The register strip reads the ownership service, which this connect stub does
 // not have. A stock with no current holder answers null, so the strip is left out.
 jest.mock("~/app/actions/getStockRegisterStrip", () => ({

@@ -576,8 +576,12 @@ jobs:
           TF_VAR_rate_limit_testing_bypass_secret: ${{ secrets.CLOUDFLARE_TESTING_BYPASS_SECRET }}
           TF_VAR_rate_limit_ssr_bypass_secret: ${{ secrets.CLOUDFLARE_SSR_BYPASS_SECRET }}
         run: |
+          # The standalone plan job is strictly read-only and its tfplan artifact
+          # is never applied (terraform-apply generates and guards its own fresh
+          # locked plan). Passing -lock=false avoids stranding an OperationTypePlan
+          # GCS lock if a Cuttlefish runner is preempted mid-plan.
           terraform plan \
-            -lock=${{ github.event_name == 'pull_request' && 'false' || 'true' }} \
+            -lock=false \
             -var="stock_price_ingestion_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/stock-price-ingestion:${{ needs.determine-environment.outputs.image-tag }}" \
             -var="shorts_api_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/shorts:${{ needs.determine-environment.outputs.image-tag }}" \
             -var="chat_service_image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/shorted/chat-service:${{ needs.determine-environment.outputs.image-tag }}" \
@@ -2273,6 +2277,46 @@ jobs:
           # Who else is on DeepHost is Flaggr's to say, so a release has no view on it.
           EXPECT_ANONYMOUS_ORIGIN: ""
         run: node scripts/smoke-deephost-web.mjs
+
+      # Prime DeepHost's static ISR pages and top ASX stock pages into its shared
+      # Redis L2 cache so all replicas serve warm hits immediately after deploy (best-effort).
+      - name: Prime DeepHost static pages after deploy
+        continue-on-error: true
+        timeout-minutes: 6
+        if: ${{ !cancelled() && steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true' }}
+        env:
+          CACHE_WARM_SECRET: ${{ secrets.CACHE_WARM_SECRET }}
+          REVALIDATION_SECRET: ${{ secrets.REVALIDATION_SECRET }}
+        run: |
+          DEEPHOST_ORIGIN="https://gamma-systems-pty-ltd-shorted-web.apps.deephost.benebsworth.com"
+          CURL_ARGS=(-A "Mozilla/5.0 Shorted-E2E/1.0")
+          if [ -n "${REVALIDATION_SECRET:-}" ]; then
+            CURL_ARGS+=(-H "Authorization: Bearer ${REVALIDATION_SECRET}")
+          fi
+          if [ -n "${CACHE_WARM_SECRET:-}" ]; then
+            CURL_ARGS+=(-H "X-Cache-Warm-Secret: ${CACHE_WARM_SECRET}")
+          fi
+          curl --fail --silent --show-error --max-time 145 "${CURL_ARGS[@]}" \
+            "${DEEPHOST_ORIGIN}/api/static-pages/warm-cache?mode=deploy"
+          echo ""
+          # mode=deploy invalidates build shells; mode=repair renders and primes them into Redis L2.
+          status=000
+          for attempt in 1 2; do
+            status=$(curl --silent --show-error --output /dev/null --write-out "%{http_code}" \
+              --max-time 145 "${CURL_ARGS[@]}" \
+              "${DEEPHOST_ORIGIN}/api/static-pages/warm-cache?mode=repair") || status=000
+            echo "DeepHost shell repair attempt ${attempt}: HTTP ${status}"
+            if [ "$status" = "200" ]; then
+              break
+            fi
+            if [ "$attempt" = "1" ]; then
+              sleep 15
+            fi
+          done
+          # Prime core routes and top 20 ASX stock pages into shared Redis L2.
+          curl --silent --show-error --max-time 90 "${CURL_ARGS[@]}" \
+            "${DEEPHOST_ORIGIN}/api/warm-pages" || true
+          echo ""
 
       # As for Vercel: last, and never a reason to turn a release red.
       - name: Send DeepHost's source maps to Flaggr

@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
+import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
 import { LLMMeta } from "@/components/seo/llm-meta";
+import { siteConfig } from "~/@/config/site";
 import { GrossShortFlowExplorer } from "@/components/short-flow/gross-short-flow-explorer";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { fetchLatestGrossShortSales } from "~/server/gross-short-sales";
@@ -41,6 +43,12 @@ export default async function ShortFlowPage() {
 
   return (
     <>
+      <BreadcrumbListSchema
+        items={[
+          { name: "Home", url: siteConfig.url },
+          { name: "Short Flow", url: URL },
+        ]}
+      />
       <LLMMeta
         title={TITLE}
         description={DESCRIPTION}

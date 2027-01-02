@@ -42,6 +42,7 @@ describe("isr-shell-pages.json", () => {
       "/housing",
       "/economy",
       "/compare",
+      "/industry",
       "/price-drops",
       "/themes",
       "/strategies",

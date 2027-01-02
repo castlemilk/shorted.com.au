@@ -29,6 +29,7 @@ const SHORTS_WARM_PAGES = [
   "/screener",
   "/market",
   "/market-moves",
+  "/industry",
   "/industry-intelligence",
   "/press",
 ] as const;
