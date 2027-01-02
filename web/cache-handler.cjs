@@ -17,7 +17,7 @@
  * - Broadcasts `revalidateTag` timestamps via a Redis hash (`tags`) with a
  *   5s in-process refresh cache so L1 hits add 0ms Redis RTT while cross-pod
  *   invalidations propagate within <=5s.
- * - 100% fail-open: any Redis error or 300ms timeout falls back to L1 silently.
+ * - 100% fail-open: any Redis error or 600ms timeout falls back to L1 silently.
  */
 
 const fs = require("node:fs");
@@ -32,7 +32,7 @@ const REDIS_TTL_SECONDS = 21_600; // 6 hours
 const TAGS_TTL_SECONDS = 86_400; // 24 hours
 const TAGS_REFRESH_MS = 5_000;
 const MAX_COMPRESSED_BYTES = 512 * 1024; // 512 KiB compressed
-const REDIS_COMMAND_TIMEOUT_MS = 300;
+const REDIS_COMMAND_TIMEOUT_MS = 600;
 const REDIS_CONNECT_TIMEOUT_MS = 2_000;
 const WARN_THROTTLE_MS = 60_000;
 const EMPTY_SHELL_RE = /data-isr-shell="empty"|Ownership data is not available yet/i;

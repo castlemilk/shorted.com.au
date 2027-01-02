@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { isCacheWarmAuthorized } from "~/@/lib/cache-warm-auth";
+import { resolveWarmOrigin } from "~/@/lib/warm-origin";
 
 /**
  * ISR page warming endpoint.
@@ -54,8 +55,23 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Resolve origin from the incoming request (works on Vercel and locally)
-  const origin = request.nextUrl.origin;
+  // Resolve safe internal origin (Vercel deployment host, standalone loopback, or localhost).
+  const origin = resolveWarmOrigin(request);
+  if (!origin) {
+    return NextResponse.json(
+      { success: false, error: "Unable to resolve safe warm origin" },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  const fetchHeaders: Record<string, string> = {
+    // Identify warming requests in logs
+    "User-Agent": "Shorted-CacheWarmer/1.0",
+    // Prevent this request from being served from Next.js internal cache
+    "x-no-cache": "1",
+  };
+  if (process.env.VERCEL_URL && process.env.VERCEL_AUTOMATION_BYPASS_SECRET) {
+    fetchHeaders["x-vercel-protection-bypass"] = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+  }
   const startTime = Date.now();
   const results: Array<{ path: string; status: number; ms: number; cache?: string }> = [];
 
@@ -70,12 +86,7 @@ export async function GET(request: NextRequest) {
         const fetchStart = Date.now();
         try {
           const res = await fetch(`${origin}${path}`, {
-            headers: {
-              // Identify warming requests in logs
-              "User-Agent": "Shorted-CacheWarmer/1.0",
-              // Prevent this request from being served from Next.js internal cache
-              "x-no-cache": "1",
-            },
+            headers: fetchHeaders,
             // Don't follow redirects — just warm the exact path
             redirect: "manual",
           });
