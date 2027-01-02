@@ -3,6 +3,7 @@ import { loadPulse } from "~/app/pulse/load-pulse";
 import { metadata as current } from "~/app/pulse/page";
 import { PulseCommunityStrip } from "~/app/pulse/pulse-community-strip";
 import { pulseView } from "~/app/pulse/pulse-view";
+import { ShortFlowNarrative } from "~/app/short-flow-narrative";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import {
   BreadcrumbListSchema,
@@ -238,6 +239,10 @@ export default async function PulsePage() {
           />
         </Section>
       )}
+
+      <div className="sh-kept">
+        <ShortFlowNarrative />
+      </div>
 
       {hasAnyLiveData && communityCandidates.length > 0 && (
         <div className="sh-kept">
