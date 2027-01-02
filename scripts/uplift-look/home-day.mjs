@@ -35,7 +35,7 @@ const value = (stock, i) => { const v = line(stock, i); return v === undefined ?
 const ISSUED = 1.2e9, point = (stock, i) => ({ timestamp: DATES[i] + "T00:00:00Z", shortPosition: value(stock, i), reportedShortPositions: Math.round((ISSUED * value(stock, i)) / 100), totalProductInIssue: ISSUED });
 const SPANS = { "1m": 22, "3m": 65, "6m": 128, "1y": 250, "2y": 500, "5y": 1250, max: 2600 };
 export function topShorts({ period = "3m", limit = 10, offset = 0, summaryOnly, summary_only }) {
-  const span = SPANS[String(period).toLowerCase()] ?? 65, step = Math.max(1, Math.ceil(span / 60));
+  const span = SPANS[String(period).toLowerCase()] ?? 65, step = Math.max(1, Math.ceil(span / 66));
   const ranked = [...upliftHomeStocks].sort((a, b) => value(b, 0) - value(a, 0)).slice(+offset, +offset + +limit);
   return { offset: +offset + ranked.length, timeSeries: ranked.map((stock) => {
     const points = []; if (!summaryOnly && !summary_only) for (let i = 0; i < span; i += step) if (value(stock, i) !== undefined) points.push(point(stock, i)); points.reverse();
