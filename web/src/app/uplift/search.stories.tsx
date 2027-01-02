@@ -6,7 +6,7 @@ import { upliftAlertHistory } from "~/@/mocks/fixtures/uplift-alerts";
 import { UPLIFT_HOME_AS_OF, upliftHomeStocks } from "~/@/mocks/fixtures/uplift-home";
 import type { TimeSeriesData } from "~/gen/stocks/v1alpha1/stocks_pb";
 import UpliftLayout from "./layout";
-import { figures, settled } from "./_story-frame";
+import { figures, holdThePicture, settled, takeThePicture } from "./_story-frame";
 
 /** The search over a page. The short positions are ASIC's of 11 December 2026. */
 const DAY = 86_400_000;
@@ -82,10 +82,11 @@ const typed =
     if (text) await userEvent.type(page.getByRole("combobox"), text);
     await waitFor(() => expect(page.getByRole("dialog")).toHaveTextContent(shows), { timeout: 8000 });
     await settled(canvasElement.ownerDocument);
+    takeThePicture(canvasElement.ownerDocument);
   };
 
-export const OpenLight: Story = { play: typed("", /Moved most/) };
-export const OpenDark: Story = { play: typed("", /Moved most/), beforeEach: inDark };
-export const CompanyLight: Story = { play: typed("lyn", /Three months/) };
-export const IndustryDark: Story = { play: typed("uranium", /This site follows/), beforeEach: inDark };
-export const NothingLight: Story = { play: typed("qantas frequent", /Nothing matches/) };
+export const OpenLight: Story = { play: typed("", /Moved most/), beforeEach: holdThePicture };
+export const OpenDark: Story = { play: typed("", /Moved most/), beforeEach: [holdThePicture, inDark] };
+export const CompanyLight: Story = { play: typed("lyn", /Three months/), beforeEach: holdThePicture };
+export const IndustryDark: Story = { play: typed("uranium", /This site follows/), beforeEach: [holdThePicture, inDark] };
+export const NothingLight: Story = { play: typed("qantas frequent", /Nothing matches/), beforeEach: holdThePicture };
