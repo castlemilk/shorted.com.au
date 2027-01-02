@@ -16,6 +16,7 @@ const meta: Meta = {
         () => {
           const inside = frame.contentDocument;
           if (!inside?.querySelector(".sh-root")) throw new Error(`${frame.title} is still loading`);
+          if (inside.querySelector('[data-visual-ready="false"]')) throw new Error(`${frame.title} is still pressing`);
           return inside;
         },
         { timeout: 15_000 },

@@ -17,7 +17,7 @@ import type { TimeSeriesData } from "~/gen/stocks/v1alpha1/stocks_pb";
 import RedrawnLayout from "./(pages)/layout";
 import UpliftLayout from "./layout";
 import "~/styles/uplift/alerts.css";
-import { figures, settled } from "./_story-frame";
+import { figures, holdThePicture, settled, takeThePicture } from "./_story-frame";
 
 const wide = localFont({
   src: "../../fonts/archivo/Archivo-Latin-Wide-600.woff2",
@@ -106,20 +106,22 @@ const lynas: Story["play"] = async ({ canvasElement }) => {
   await page.findByRole("slider");
   (canvasElement.ownerDocument.activeElement as HTMLElement | null)?.blur();
   await settled(canvasElement.ownerDocument);
+  takeThePicture(canvasElement.ownerDocument);
 };
 const mine: Story["play"] = async ({ canvasElement }) => {
   const heading = await within(canvasElement).findByText("3 of 50");
   heading.closest("section")!.scrollIntoView({ block: "start" });
   await settled(canvasElement.ownerDocument);
+  takeThePicture(canvasElement.ownerDocument);
 };
 const signedIn = { session: member };
 
 export const VisitorLight: Story = {};
 export const VisitorDark: Story = { beforeEach: inDark };
-export const ChoosingLight: Story = { parameters: signedIn, play: lynas };
-export const ChoosingDark: Story = { parameters: signedIn, play: lynas, beforeEach: inDark };
-export const YoursLight: Story = { parameters: signedIn, play: mine };
-export const YoursDark: Story = { parameters: signedIn, play: mine, beforeEach: inDark };
+export const ChoosingLight: Story = { parameters: signedIn, play: lynas, beforeEach: holdThePicture };
+export const ChoosingDark: Story = { parameters: signedIn, play: lynas, beforeEach: [holdThePicture, inDark] };
+export const YoursLight: Story = { parameters: signedIn, play: mine, beforeEach: holdThePicture };
+export const YoursDark: Story = { parameters: signedIn, play: mine, beforeEach: [holdThePicture, inDark] };
 export const Work: Story = {
   parameters: signedIn,
   tags: ["no-visual"],
