@@ -5,7 +5,11 @@ import type { BillingInterval } from "~/@/config/pricing";
 import { checkoutProblem } from "~/@/lib/billing-problem";
 import { trackCheckoutStart } from "~/@/lib/funnel/funnel-analytics";
 
-/** Starts Stripe's checkout for Premium from a gate, and comes back to `returnUrl` after it. */
+/**
+ * Starts Stripe's checkout for Premium from a gate, and comes back to `returnUrl` after it. Only
+ * the redesign uses it: `PremiumGate` keeps its own copy, so that today's checkout is untouched
+ * until the redesign is the site.
+ */
 export function usePremiumCheckout(feature: string, pathname?: string | null) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
