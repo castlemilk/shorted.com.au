@@ -187,6 +187,18 @@ remain specified and unbuilt).
   13.8: kinds and short interest never share a panel); it links the Short
   interest tab. The map's short lens is the one place the chart's short colour
   is used; a notice flow is drawn ink/paper/amber, never red or green.
+- **The uplift's flow chart** (`/ownership/connections` behind `web-ui-uplift`;
+  `components/uplift/people/ownership-flow.tsx` over the pure
+  `lib/uplift/flow-chart.ts`, drawn by `lib/uplift/flow-layout.ts` and
+  `components/uplift/flow/`) follows ten institutions from their type to the
+  companies they declared 5% or more of. A stake is valued at the votes in its
+  latest notice times the last close, and at the disclosed percent of today's
+  market cap where the two disagree (a split, a merger). The type's colour
+  (`--hue` in `uplift/flow.css`) runs through to the company; none is the
+  red or green of shorting. A box's height comes from its words first, so
+  names wrap and are never cut by the chart.
+  Its data, `/api/ownership-flow`, is not found without the flag
+  (`lib/uplift/api.ts`).
 - **Exposure is an estimate**: voting power x market cap, labelled "disclosed
   exposure, estimated" wherever it is drawn; a stock without a market cap has
   none (has_ false, never 0), and in the map its area is the universe's median,
