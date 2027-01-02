@@ -2,7 +2,7 @@ import { getAvailableDates, getMarketByDate } from "~/app/actions/market/getMark
 import { sharedRead } from "~/app/actions/shared-read";
 import { shortsLatestCacheTags } from "~/app/actions/stockPageCache";
 import { isEligibleTopShortsInstrument } from "~/@/lib/top-shorts-filter";
-import { KNOWN_INCOMPLETE, movedTogether } from "~/@/lib/uplift/home-day";
+import { incompleteReports, KNOWN_INCOMPLETE } from "~/@/lib/uplift/home-day";
 import { layOutGlobe, type IndustryGlobeData, type SizedReport } from "~/@/lib/uplift/industry-globe";
 
 /** The API's most for one call, and more than a report has held. */
@@ -36,12 +36,12 @@ async function readReport(date: string): Promise<SizedReport | null> {
 /** Whether nearly all of the most shorted fell at once: filings missing, not a market that moved. */
 function looksIncomplete(now: SizedReport, before: SizedReport | null): boolean {
   if (!before) return false;
-  const earlier = new Map(before.stocks.map(({ productCode, percentageShorted }) => [productCode, percentageShorted]));
-  const top = before.stocks.slice(0, TOP).map(({ productCode }) => productCode);
-  const rows = now.stocks
-    .filter(({ productCode }) => top.includes(productCode))
-    .map(({ productCode, percentageShorted }) => ({ code: productCode, pct: percentageShorted }));
-  return movedTogether(earlier, rows)?.way === "fell";
+  const after = new Map(now.stocks.map(({ productCode, percentageShorted }) => [productCode, percentageShorted]));
+  const histories = before.stocks.slice(0, TOP).flatMap(({ productCode: code, percentageShorted }) => {
+    const pct = after.get(code);
+    return pct === undefined ? [] : [{ code, dates: [before.date, now.date], values: [percentageShorted, pct] }];
+  });
+  return incompleteReports(histories).includes(now.date);
 }
 
 async function readGlobe(): Promise<IndustryGlobeData> {
