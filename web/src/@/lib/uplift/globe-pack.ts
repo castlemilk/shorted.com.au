@@ -77,31 +77,47 @@ export function clip(cell: Cell, normal: Vec, depth: number, by: number): Cell {
   return { corners, across };
 }
 
-/** One cell, cut by its neighbours, nearest first. `near` holds who could touch it. */
-function cellOf(sites: readonly Site[], index: number, near: readonly number[]): Cell {
+/** Eight directions round a site, from which its cell is cut. */
+const WIDEST = 1.35;
+const ROUND = Array.from({ length: 8 }, (_, k) => {
+  const turn = (k * Math.PI) / 4;
+  return [Math.sin(WIDEST) * Math.cos(turn), Math.sin(WIDEST) * Math.sin(turn)] as const;
+});
+
+/** What is left of a cell once its neighbour across has taken its side. */
+function cut(cell: Cell, me: Site, other: Site, by: number): Cell {
+  const x = me.p[0] * me.weight - other.p[0] * other.weight;
+  const y = me.p[1] * me.weight - other.p[1] * other.weight;
+  const z = me.p[2] * me.weight - other.p[2] * other.weight;
+  if (x === 0 && y === 0 && z === 0) return cell;
+  if (cell.corners.every((corner) => corner[0] * x + corner[1] * y + corner[2] * z >= 0)) return cell;
+  const left = clip(cell, unit(x, y, z), 0, by);
+  return left.corners.length < 3 ? { corners: [], across: [] } : left;
+}
+
+/** One cell, cut by the walls and then by its neighbours, nearest first. */
+function cellOf(sites: readonly Site[], index: number, near: readonly number[], walls: readonly Vec[]): Cell {
   const me = sites[index]!;
-  const order = near
-    .map((j) => [dot(sites[j]!.p, me.p), j] as const)
-    .sort((a, b) => b[0] - a[0]);
+  const { p } = me;
+  const x = unit(...cross(Math.abs(p[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], p));
+  const y = cross(p, x);
+  const deep = Math.cos(WIDEST);
   let cell: Cell = {
-    corners: Array.from({ length: 8 }, (_, k) => away(me.p, 1.35, (k * Math.PI) / 4)),
+    corners: ROUND.map(([u, v]) => [
+      p[0] * deep + x[0] * u + y[0] * v,
+      p[1] * deep + x[1] * u + y[1] * v,
+      p[2] * deep + x[2] * u + y[2] * v,
+    ]),
     across: Array<number>(8).fill(-1),
   };
+  for (const wall of walls) cell = clip(cell, wall, 0, -1);
+  const order = near.map((j) => [dot(sites[j]!.p, p), j] as const).sort((a, b) => b[0] - a[0]);
   for (const [, j] of order) {
-    const other = sites[j]!;
-    const x = me.p[0] * me.weight - other.p[0] * other.weight;
-    const y = me.p[1] * me.weight - other.p[1] * other.weight;
-    const z = me.p[2] * me.weight - other.p[2] * other.weight;
-    if (x === 0 && y === 0 && z === 0) continue;
-    const normal = unit(x, y, z);
-    if (cell.corners.every((corner) => dot(corner, normal) >= 0)) continue;
-    cell = clip(cell, normal, 0, j);
-    if (cell.corners.length < 3) return { corners: [], across: [] };
+    if (cell.corners.length === 0) break;
+    cell = cut(cell, me, sites[j]!, j);
   }
   return cell;
 }
-
-const score = (site: Site, { p }: Site) => dot(site.p, p) * site.weight;
 
 /** `times` the way from `a` to `b`, which may be past it. */
 function along(a: Vec, b: Vec, times: number): Vec {
@@ -110,21 +126,6 @@ function along(a: Vec, b: Vec, times: number): Vec {
   const side = unit(b[0] - a[0] * c, b[1] - a[1] * c, b[2] - a[2] * c);
   const [cos, sin] = [Math.cos(whole * times), Math.sin(whole * times)];
   return unit(a[0] * cos + side[0] * sin, a[1] * cos + side[1] * sin, a[2] * cos + side[2] * sin);
-}
-
-/** Who could touch whom, from how far each cell reaches. Generous, because a miss is a hole. */
-function neighbours(sites: readonly Site[], reach: readonly number[]): number[][] {
-  const near: number[][] = sites.map(() => []);
-  for (let i = 0; i < sites.length; i += 1) {
-    for (let j = i + 1; j < sites.length; j += 1) {
-      const limit = reach[i]! + reach[j]!;
-      if (limit >= Math.PI || dot(sites[i]!.p, sites[j]!.p) > Math.cos(limit)) {
-        near[i]!.push(j);
-        near[j]!.push(i);
-      }
-    }
-  }
-  return near;
 }
 
 const triangle = (a: Vec, b: Vec, c: Vec) =>
@@ -146,15 +147,59 @@ export function measure({ corners }: Pick<Cell, "corners">): { area: number; mid
 const reachOf = (site: Site, cell: Cell) =>
   cell.corners.reduce((most, corner) => Math.max(most, angle(corner, site.p)), 0);
 
-/** Every cell's outline. Together they cover the sphere. */
-export function cellsOf(sites: readonly Site[]): Cell[] {
-  // The first look takes in everyone within a wide ring; the second only those that can touch.
-  const wide = Math.min(Math.PI, 7 / Math.sqrt(sites.length));
-  const rough = neighbours(sites, sites.map(() => wide / 2));
-  const reach = sites.map((site, i) => reachOf(site, cellOf(sites, i, rough[i]!)) || 0.05);
-  const near = neighbours(sites, reach.map((r) => r * 1.02 + 1e-4));
-  return sites.map((_, i) => cellOf(sites, i, near[i]!));
+/**
+ * Every cell's outline, cut first by a guess at its neighbours. A cell cut by too few is too
+ * large, never too small, so how far those cells reach says who else could touch them, and
+ * those are cut too: no guess leaves a hole or an overlap.
+ */
+function tile(sites: readonly Site[], walls: readonly Vec[], guess: readonly number[][]): Cell[] {
+  const cells = sites.map((_, i) => cellOf(sites, i, guess[i]!, walls));
+  const reach = cells.map((cell, i) => reachOf(sites[i]!, cell) + 1e-4);
+  const [cos, sin] = [reach.map(Math.cos), reach.map(Math.sin)];
+  const known = new Int32Array(sites.length).fill(-1);
+  for (let i = 0; i < sites.length; i += 1) {
+    for (const j of guess[i]!) known[j] = i;
+    const a = sites[i]!;
+    for (let j = i + 1; j < sites.length; j += 1) {
+      const b = sites[j]!;
+      if (known[j] === i) continue;
+      if (dot(a.p, b.p) <= cos[i]! * cos[j]! - sin[i]! * sin[j]! && reach[i]! + reach[j]! < Math.PI) continue;
+      cells[i] = cut(cells[i]!, a, b, j);
+      cells[j] = cut(cells[j]!, b, a, i);
+    }
+  }
+  return cells;
 }
+
+/** A first guess: everyone within a ring that holds about a dozen. */
+function ring(sites: readonly Site[]): number[][] {
+  const edge = Math.cos(Math.min(Math.PI, 7 / Math.sqrt(sites.length)));
+  const near: number[][] = sites.map(() => []);
+  for (let i = 0; i < sites.length; i += 1) {
+    for (let j = i + 1; j < sites.length; j += 1) {
+      if (dot(sites[i]!.p, sites[j]!.p) < edge) continue;
+      near[i]!.push(j);
+      near[j]!.push(i);
+    }
+  }
+  return near;
+}
+
+/** The next guess once there are cells: the ones each touches, and the ones those touch. */
+const around = (cells: readonly Cell[]): number[][] =>
+  cells.map(({ across }, i) => {
+    const near = new Set<number>();
+    for (const j of across) {
+      if (j < 0) continue;
+      near.add(j);
+      for (const k of cells[j]!.across) if (k >= 0) near.add(k);
+    }
+    near.delete(i);
+    return [...near];
+  });
+
+/** Every cell's outline. Together they cover the sphere. */
+export const cellsOf = (sites: readonly Site[]): Cell[] => tile(sites, [], ring(sites));
 
 interface Moving extends Site {
   want: number;
@@ -193,58 +238,112 @@ function spread(sites: Moving[], walls: readonly Vec[], rounds: number): void {
   }
 }
 
-/** Moves sites to the middle of their cells and weights towards the areas asked for. */
+/**
+ * How much to change the logarithm of each weight so that every area comes out as asked, were the
+ * areas to follow in a straight line (a Newton step). Widening a cell moves each of its sides,
+ * and what one cell gains its neighbours lose, so the steps solve one linear system together:
+ * here by conjugate gradients.
+ */
+function stepFor(sites: readonly Moving[], cells: readonly Cell[], short: readonly number[]): number[] {
+  const count = sites.length;
+  const own = Array<number>(count).fill(1e-12);
+  const links = cells.map((cell, i) =>
+    cell.corners.flatMap((corner, k) => {
+      const j = cell.across[k]!;
+      if (j < 0) return [];
+      const next = cell.corners[(k + 1) % cell.corners.length]!;
+      const [a, b] = [sites[i]!, sites[j]!];
+      const score = dot(between(corner, next, 0.5), a.p) * a.weight;
+      const steep = Math.hypot(
+        a.p[0] * a.weight - b.p[0] * b.weight,
+        a.p[1] * a.weight - b.p[1] * b.weight,
+        a.p[2] * a.weight - b.p[2] * b.weight,
+      );
+      const gain = (angle(corner, next) * score) / Math.max(steep, 1e-9);
+      own[i] += gain;
+      return [[j, gain] as const];
+    }),
+  );
+  const change = Array<number>(count).fill(0);
+  const left = [...short];
+  let ready = left.map((value, i) => value / own[i]!);
+  let along = [...ready];
+  let size = left.reduce((sum, value, i) => sum + value * ready[i]!, 0);
+  const enough = size * 1e-8;
+  for (let round = 0; round < 200 && size > enough; round += 1) {
+    const moved = along.map((value, i) => links[i]!.reduce((sum, [j, gain]) => sum - gain * along[j]!, own[i]! * value));
+    const far = size / along.reduce((sum, value, i) => sum + value * moved[i]!, 0);
+    for (let i = 0; i < count; i += 1) {
+      change[i] += far * along[i]!;
+      left[i] -= far * moved[i]!;
+    }
+    ready = left.map((value, i) => value / own[i]!);
+    const next = left.reduce((sum, value, i) => sum + value * ready[i]!, 0);
+    along = ready.map((value, i) => value + (next / size) * along[i]!);
+    size = next;
+  }
+  return change;
+}
+
+/**
+ * Moves sites to the middle of their cells, and weights until the areas are the ones asked for.
+ * A step is halved until no cell is lost and the areas are nearer than before, which makes the
+ * weights sure to arrive wherever the sites are. `pull` is how far to move, 0 to leave them.
+ */
 function* settle(
   sites: Moving[],
   rounds: number,
   pull: number,
   { hold = 0, walls = [] as readonly Vec[] } = {},
 ): Generator<void, void> {
-  let near: number[][] = [];
-  const radius = sites.map(({ want }) => Math.sqrt(want / Math.PI));
-  const mean = sites.reduce((sum, { want }) => sum + want, 0) / sites.length;
-  const reach = sites.map(({ want }) => Math.sqrt(Math.max(want, mean) / Math.PI) * 2.5 + 0.04);
+  const least = Math.min(...sites.map(({ want }) => want));
+  const look = (guess: readonly number[][]) => {
+    const cells = tile(sites, walls, guess);
+    const seen = cells.map(measure);
+    return {
+      cells,
+      near: around(cells),
+      seen,
+      smallest: Math.min(...seen.map(({ area }) => area)),
+      off: Math.sqrt(seen.reduce((sum, { area }, i) => sum + (area - sites[i]!.want) ** 2, 0)),
+    };
+  };
+  let now = look(ring(sites));
   for (let round = 0; round < rounds; round += 1) {
-    if (round % 6 === 0) near = neighbours(sites, reach);
-    const seen = sites.map((site, i) => {
-      const cell = walls.reduce((left, wall) => clip(left, wall, 0, -1), cellOf(sites, i, near[i]!));
-      // `gain`: how much area a little more weight would win, as each side moves by that over its
-      // neighbour's distance. `most`: the change that moves no side by more than a sixth of a cell.
-      let gain = 0;
-      let most = Infinity;
-      cell.corners.forEach((corner, k) => {
-        const j = cell.across[k]!;
-        const other = sites[j];
-        if (!other) return;
-        const apart = angle(site.p, other.p) + 1e-6;
-        gain += angle(corner, cell.corners[(k + 1) % cell.corners.length]!) / apart;
-        most = Math.min(most, 0.16 * apart * Math.min(radius[i]!, radius[j]!));
-      });
-      return { ...measure(cell), gain, most };
-    });
-    let total = 0;
-    sites.forEach((site, i) => {
-      const { area, middle, gain, most } = seen[i]!;
-      if (area > 0) {
-        const change = (0.5 * (site.want - area)) / Math.max(gain, 1);
-        if (gain > 0) site.weight += Math.max(-most, Math.min(most, change));
+    if (pull > 0 && round > 0) {
+      sites.forEach((site, i) => {
+        const { area, middle } = now.seen[i]!;
+        if (area <= 0) return;
+        // As strong at its own middle as it was.
+        const was = dot(site.p, middle);
         site.p = between(site.p, middle, pull);
-      } else {
-        // Covered by a heavier neighbour: stepped out to its rim, with its own weight again.
-        const cover = near[i]!.reduce((most, j) => (score(sites[j]!, site) > score(sites[most]!, site) ? j : most), i);
-        if (cover !== i) {
-          const over = sites[cover]!;
-          const ahead = angle(over.p, site.p) || 1e-3;
-          const out = (radius[cover]! + radius[i]!) / ahead;
-          site.p = ahead < 1e-3 ? away(over.p, radius[cover]! + radius[i]!, i) : along(over.p, site.p, out);
-          site.weight = (over.weight * Math.cos(radius[cover]!)) / Math.cos(radius[i]!);
-        }
+        site.weight *= was / dot(site.p, middle);
+      });
+      if (hold > 0 && round % 5 === 4) gather(sites, hold);
+      now = look(now.near);
+    }
+    if (now.smallest <= 0) {
+      // With equal weights every company has a cell, and the steps start again from there.
+      for (const site of sites) site.weight = 1;
+      now = look(ring(sites));
+    }
+    const change = stepFor(sites, now.cells, sites.map(({ want }, i) => want - now.seen[i]!.area));
+    const weights = sites.map(({ weight }) => weight);
+    const floor = 0.3 * Math.min(now.smallest, least);
+    const was = now;
+    for (let part = 1; part > 1e-3; part /= 2) {
+      sites.forEach((site, i) => (site.weight = weights[i]! * Math.exp(Math.max(-1, Math.min(1, part * change[i]!)))));
+      now = look(was.near);
+      if (now.smallest > floor && now.off < was.off * (1 - part / 4)) break;
+      if (part / 2 <= 1e-3) {
+        sites.forEach((site, i) => (site.weight = weights[i]!));
+        now = was;
       }
-      total += site.weight;
-    });
-    for (const site of sites) site.weight /= total / sites.length;
-    if (hold > 0 && round % 5 === 4) gather(sites, hold);
+    }
+    const mean = sites.reduce((sum, { weight }) => sum + weight, 0) / sites.length;
+    for (const site of sites) site.weight /= mean;
     yield;
+    if (pull === 0 && now.off < least * 0.01) return;
   }
 }
 
@@ -267,9 +366,12 @@ export function share(text: string): number {
   return ((hash ^ (hash >>> 13)) >>> 0) / 4294967296;
 }
 
+/** The most of the ball that one industry is given to start with. */
+const LARGEST = 0.25;
+
 /**
  * Where each company goes. `homes` gives each group its place to start from. Returned in the
- * order of `items`. About two seconds of work for 800 companies, so it stops between rounds and
+ * order of `items`. About three seconds of work for 800 companies, so it stops between rounds and
  * a server can answer others in the gaps.
  */
 export function* packing(
@@ -281,17 +383,25 @@ export function* packing(
   const wants = items.map(({ size }) => (size / all) * 4 * Math.PI);
 
   const used = [...new Set(items.map(({ group }) => group))].sort((a, b) => a - b);
+  // No one cell can reach round half a ball, so an industry larger than this starts smaller and
+  // grows into the rest once all the companies settle together.
   const regions: Moving[] = used.map((group) => {
-    const want = items.reduce((sum, item, i) => (item.group === group ? sum + wants[i]! : sum), 0);
+    const whole = items.reduce((sum, item, i) => (item.group === group ? sum + wants[i]! : sum), 0);
+    const want = Math.min(whole, LARGEST * 4 * Math.PI);
     return { p: homes[group]!, weight: 1 + want / (2 * Math.PI), want, group };
   });
-  if (regions.length > 1) yield* settle(regions, 200, 0.35);
+  if (regions.length > 1) {
+    const given = regions.reduce((sum, { want }) => sum + want, 0);
+    for (const region of regions) region.want *= (4 * Math.PI) / given;
+    yield* settle(regions, 80, 0.35);
+    yield* settle(regions, 40, 0);
+  }
   const outlines = cellsOf(regions);
 
   const sites: Moving[] = items.map(({ group }, i) => ({ p: homes[group]!, weight: 1 + wants[i]! / (2 * Math.PI), want: wants[i]!, group }));
   for (const [at, group] of used.entries()) {
     const { corners } = outlines[at]!;
-    const { middle } = measure(outlines[at]!);
+    const { area, middle } = measure(outlines[at]!);
     const walls = corners.map((a, i) => {
       const normal = unit(...cross(a, corners[(i + 1) % corners.length]!));
       return dot(normal, middle) < 0 ? unit(-normal[0], -normal[1], -normal[2]) : normal;
@@ -313,9 +423,13 @@ export function* packing(
         return site;
       });
     if (own.length < 2) continue;
+    // Exactly as much as there is room for, or the areas could not all be met.
+    const fits = area / own.reduce((sum, { want }) => sum + want, 0);
+    for (const site of own) site.want *= fits;
     spread(own, walls, 60);
     yield;
     yield* settle(own, rounds, 0.35, { walls });
+    for (const site of own) site.want /= fits;
   }
   if (used.length < 2) return sites.map(({ p, weight }) => ({ p, weight }));
 
@@ -328,7 +442,7 @@ export function* packing(
   for (const hold of [0.02, 0.05, 0.1, 0.2]) {
     sites.forEach((site, i) => Object.assign(site, start[i]));
     yield* settle(sites, rounds / 2, 0.3, { hold });
-    yield* settle(sites, 90, 0);
+    yield* settle(sites, 40, 0);
     const pieces = [...piecesOf(cellsOf(sites), groups).values()].reduce((sum, count) => sum + count, 0);
     if (pieces < fewest) [fewest, best] = [pieces, sites.map(({ p, weight }) => ({ p, weight }))];
     if (pieces === used.length) break;

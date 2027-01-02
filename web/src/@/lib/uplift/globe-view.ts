@@ -211,6 +211,51 @@ function within(outline: readonly Point[], x: number, y: number): boolean {
   return inside;
 }
 
+/** How far an outline reaches to each side at a height, or null when it is not there. */
+function spanAt(outline: readonly Point[], y: number): Point | null {
+  let [left, right] = [Infinity, -Infinity];
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i, i += 1) {
+    const [ax, ay] = outline[i]!;
+    const [bx, by] = outline[j]!;
+    if (ay > y === by > y) continue;
+    const x = ((bx - ax) * (y - ay)) / (by - ay) + ax;
+    [left, right] = [Math.min(left, x), Math.max(right, x)];
+  }
+  return left < right ? [left, right] : null;
+}
+
+/** The highest place where a label lies wholly on touching shapes, as its middle. */
+function roomFor(shapes: readonly Point[][], width: number, height: number, px: number): Point | null {
+  const tall = shapes.map((shape) => {
+    const heights = shape.map(([, y]) => y);
+    return { shape, top: Math.min(...heights), bottom: Math.max(...heights) };
+  });
+  const highest = Math.min(...tall.map(({ top }) => top));
+  const lowest = Math.max(...tall.map(({ bottom }) => bottom));
+  // The widest unbroken stretch at a height.
+  const stretch = (y: number): Point => {
+    const spans = tall.flatMap(({ shape, top, bottom }) => {
+      const span = y < top || y > bottom ? null : spanAt(shape, y);
+      return span ? [span] : [];
+    });
+    spans.sort((a, b) => a[0] - b[0]);
+    let best: Point = [0, 0];
+    let open: Point | null = null;
+    for (const [left, right] of spans) {
+      open = open && left <= open[1] + px ? [open[0], Math.max(open[1], right)] : [left, right];
+      if (open[1] - open[0] > best[1] - best[0]) best = open;
+    }
+    return best;
+  };
+  for (let y = highest + height / 2; y <= lowest - height / 2; y += px) {
+    const lines = [-0.45, 0, 0.45].map((part) => stretch(y + part * height));
+    const left = Math.max(...lines.map(([from]) => from));
+    const right = Math.min(...lines.map(([, to]) => to));
+    if (right - left >= width) return [(left + right) / 2, y];
+  }
+  return null;
+}
+
 /** Draws one frame and says where the industries' tags are. */
 export function drawGlobe(ctx: CanvasRenderingContext2D, globe: Globe, view: GlobeView, state: GlobeState): GlobeTag[] {
   const { radius: R, x: cx, y: cy } = view;
@@ -246,14 +291,17 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, globe: Globe, view: Glo
   ctx.arc(cx, cy, R, 0, 2 * Math.PI);
   ctx.clip();
   ctx.lineJoin = "round";
+  const wholes = new Map<GlobeRegion, Point[][]>();
   // Each industry's own colour first, whole. The companies go on top and leave a band of it round them.
   for (const region of globe.regions) {
     const on = !chosen || region === chosen;
     const hue = look.hue[region.hue % look.hue.length]!;
     ctx.fillStyle = ctx.strokeStyle = on ? hue : mix(hue, look.dim, 0.72);
     ctx.lineWidth = 0.8 * px;
+    const shapes = near.flatMap(({ tile }) => (tile.industry === region.index ? [outline(tile.whole)] : []));
+    wholes.set(region, shapes);
     ctx.beginPath();
-    for (const { tile } of near) if (tile.industry === region.index) trace(outline(tile.whole));
+    for (const shape of shapes) trace(shape);
     ctx.fill();
     ctx.stroke();
   }
@@ -287,48 +335,27 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, globe: Globe, view: Glo
   }
   ctx.restore();
 
-  // A tag sits at the top of its region. One that would hide another, or nearly all of a small
-  // region, waits for a closer look.
+  // A tag sits in its own region, as near the top as it fits, so that it never lies over another
+  // industry's companies. A region too small to hold its tag waits for a closer look.
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const size = Math.max(10.5, Math.min(13, R / px / 24)) * px;
   const atPicked = state.picked ? turn(state.picked.middle) : null;
   const tags: GlobeTag[] = [];
-  const order = [...globe.regions].sort((a, b) => Number(b === chosen) - Number(a === chosen) || b.reach - a.reach);
-  for (const region of order) {
-    if (chosen && region !== chosen) continue;
-    const middle = turn(region.middle);
-    if (middle[2] < 0.3) continue;
-    let [top, at, left, right] = [-2, 0, 2, -2];
-    for (const { corners } of region.own) {
-      for (const corner of corners) {
-        const [x, y, z] = turn(corner);
-        if (z < 0.1) continue;
-        left = Math.min(left, x);
-        right = Math.max(right, x);
-        if (y > top) [top, at] = [y, x];
-      }
-    }
+  for (const region of globe.regions) {
+    if ((chosen ?? region) !== region || turn(region.middle)[2] < 0.3) continue;
     ctx.font = `600 ${size}px ${look.font}`;
     const width = ctx.measureText(region.short).width + size * 1.3;
     const height = size * 1.75;
-    const x = cx + ((at + middle[0]) / 2) * R;
-    const y = cy - top * R + height * 0.1;
-    if (region !== chosen && (right - left) * R < width * 1.05) continue;
+    const spot = roomFor(wholes.get(region) ?? [], width, height, px);
+    if (!spot) continue;
+    const [x, y] = spot;
     if (x - width / 2 < 4 || x + width / 2 > W - 4 || y < height || y > H - height) continue;
     // Never over the company that was picked.
     if (
       atPicked &&
       Math.abs(cx + atPicked[0] * R - x) < width / 2 + 8 * px &&
       Math.abs(cy - atPicked[1] * R - y) < height / 2 + 8 * px
-    )
-      continue;
-    if (
-      tags.some(
-        (tag) =>
-          Math.abs(tag.x - x) < (tag.width + width) / 2 + 4 * px &&
-          Math.abs(tag.y - y) < (tag.height + height) / 2 + 3 * px,
-      )
     )
       continue;
     tags.push({ region, x, y, width, height });

@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { upliftIndustryGlobe } from "~/@/mocks/fixtures/uplift-industry-globe";
-import { buildGlobe, fillOf, findOnGlobe, inkOn, type GlobeLook } from "../globe-view";
+import { buildGlobe, drawGlobe, fillOf, findOnGlobe, inkOn, type GlobeLook } from "../globe-view";
 import { companiesOf } from "../industry-globe";
 
 const globe = buildGlobe(upliftIndustryGlobe.industries, companiesOf(upliftIndustryGlobe));
@@ -38,6 +38,34 @@ it("gives an industry's tag before the company beneath it", () => {
   const region = globe.regions[0]!;
   const tags = [{ region, x: 200, y: 200, width: 60, height: 20 }];
   expect(findOnGlobe(globe, tags, view, 215, 205)).toEqual({ region });
+});
+
+it("keeps an industry's tag on its own companies, whichever way the globe faces", () => {
+  const ctx = new Proxy({ canvas: { width: 400, height: 400 } } as Record<string, unknown>, {
+    get: (own, key: string) =>
+      own[key] ??
+      (key === "measureText"
+        ? (text: string) => ({ width: text.length * 6 })
+        : () => ({ addColorStop: () => undefined })),
+  }) as unknown as CanvasRenderingContext2D;
+  const plain = "#808080";
+  const colours = {
+    ...look, ground: plain, ring: plain, dim: plain, flat: plain, none: plain, hue: [plain],
+    rose: [plain, plain, plain], fell: [plain, plain, plain], level: [plain, plain, plain, plain, plain],
+  };
+  let shown = 0;
+  for (let yaw = 0; yaw < 6.3; yaw += 0.3) {
+    const view = { yaw, pitch: 0.3, radius: 190, x: 200, y: 200 };
+    const state = { look: colours, by: "change", lit: () => true, region: null, picked: null, over: null, scale: 1 } as const;
+    for (const { region, x, y, width, height } of drawGlobe(ctx, globe, view, state)) {
+      shown += 1;
+      for (const [dx, dy] of [[0, 0], [-0.42, -0.4], [0.42, -0.4], [-0.42, 0.4], [0.42, 0.4]] as const) {
+        const under = findOnGlobe(globe, [], view, x + dx * width, y + dy * height);
+        expect(under && "tile" in under && under.tile.industry).toBe(region.index);
+      }
+    }
+  }
+  expect(shown).toBeGreaterThan(40);
 });
 
 it("is red for a rise, green for a fall, and its own grey when two reports cannot be compared", () => {

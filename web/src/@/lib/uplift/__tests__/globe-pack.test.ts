@@ -19,19 +19,25 @@ const homes = Array.from({ length: GROUPS }, (_, i): Vec => {
   const r = Math.sqrt(1 - y * y);
   return [r * Math.cos(turn), y, r * Math.sin(turn)];
 });
-/** A few large companies, many small ones, and industries of very different sizes, as on the ASX. */
-const market = (count: number): PackItem[] =>
+/**
+ * A few large companies, many small ones, and industries of very different sizes, as on the ASX.
+ * `first` is the share of them in one industry: there, nearly half are miners.
+ */
+const market = (count: number, first = 0): PackItem[] =>
   Array.from({ length: count }, (_, i) => {
     const code = `C${i}`;
     return {
       code,
-      group: Math.min(i, Math.floor(share(`${code} group`) ** 1.6 * GROUPS)),
+      group: share(`${code} first`) < first ? 0 : Math.min(i, Math.floor(share(`${code} group`) ** 1.6 * GROUPS)),
       size: Math.sqrt(15 + 200_000 * share(code) ** 9),
     };
   });
 
-describe.each([60, 500])("%i companies", (count) => {
-  const items = market(count);
+describe.each([
+  [60, 0],
+  [800, 0.45],
+])("%i companies, %d of them in one industry", (count, first) => {
+  const items = market(count, first);
   const sites = packGlobe(items, homes);
   const cells = cellsOf(sites);
   const groups = items.map(({ group }) => group);
@@ -47,8 +53,7 @@ describe.each([60, 500])("%i companies", (count) => {
     const off = items
       .map(({ size }, i) => Math.abs(areas[i]! / ((size / all) * 4 * Math.PI) - 1))
       .sort((a, b) => a - b);
-    expect(off[Math.floor(count * 0.5)]).toBeLessThan(0.08);
-    expect(off[Math.floor(count * 0.9)]).toBeLessThan(0.3);
+    expect(off.at(-1)).toBeLessThan(0.05);
   });
 
   it("keeps each industry in one piece, and tells neighbours apart with four colours", () => {

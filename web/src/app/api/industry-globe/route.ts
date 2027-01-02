@@ -4,6 +4,8 @@ import { BROWSER_READ_RATE_LIMIT, rateLimit } from "~/@/lib/rate-limit";
 
 // Never at build time, where there is no API to read. getIndustryGlobe holds the answer.
 export const dynamic = "force-dynamic";
+/** The first read of a new report packs 800 companies, several seconds' work, and the default is 15. */
+export const maxDuration = 60;
 
 /**
  * The industry globe's companies and where each one sits. The Industries page asks for it only
