@@ -6,9 +6,9 @@ import { Icon, SectorIcon } from "../primitives";
 import { findStocks, type StockMatch } from "../search/data";
 import { Marked } from "../search/marked";
 import { StockLogo } from "../stock-logo";
-import { formatCompanyName } from "~/@/lib/company-name";
 import { alertsOf } from "~/@/lib/uplift/alert-copy";
 import type { Watched } from "./use-alert-setup";
+import { watchedStock } from "./watched-stock";
 
 const LOOKS_LIKE_A_CODE = /^[A-Z0-9]{3,6}$/;
 
@@ -17,14 +17,6 @@ interface Answer {
   stocks: StockMatch[];
   failed?: boolean;
 }
-
-export const watchedStock = (stock: StockMatch): Watched => ({
-  scope: "stock",
-  target: stock.productCode,
-  name: formatCompanyName(stock.name, stock.productCode) || stock.productCode,
-  pct: stock.percentageShorted,
-  industry: stock.industry,
-});
 
 /** Industries with a word that starts with what is typed. */
 function findIndustries(term: string, names: readonly string[]): string[] {

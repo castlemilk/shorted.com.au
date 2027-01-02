@@ -43,7 +43,17 @@ jest.mock("../search/data", () => ({
   findStocks: (term: string) => mockStocks(term) as unknown,
 }));
 jest.mock("~/@/components/pulse/digest-subscribe-strip", () => ({ DigestSubscribeStrip: () => null }));
-jest.mock("next/dynamic", () => () => () => <p>The way to confirm</p>);
+// The parts that come later are here at once. They are read when drawn, after the other mocks.
+jest.mock("next/dynamic", () => (load: () => Promise<unknown>) => {
+  const from = load.toString();
+  return function Later(props: Record<string, unknown>) {
+    if (from.includes("email-verification")) return <p>The way to confirm</p>;
+    const Part = from.includes("alert-mine")
+      ? jest.requireActual<Record<string, React.ComponentType<Record<string, unknown>>>>("../alerts/alert-mine").Mine!
+      : jest.requireActual<Record<string, React.ComponentType<Record<string, unknown>>>>("../alerts/alert-set-up").SetUp!;
+    return <Part {...props} />;
+  };
+});
 
 import { AlertsPanels } from "../alerts/alerts-panels";
 

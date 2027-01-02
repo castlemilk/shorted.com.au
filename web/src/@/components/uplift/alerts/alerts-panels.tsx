@@ -1,26 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { useQuery } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { longDate } from "~/@/lib/uplift/alert-levels";
 import { readAlertStart } from "~/@/lib/uplift/alert-start";
-import { useAlertEvents, useAlertMonitors } from "~/app/alerts/use-alert-lists";
+import { useAlertMonitors } from "~/app/alerts/use-alert-lists";
 import { fixed } from "../format";
 import { SectorIcon, TextLink } from "../primitives";
-import { findStocks } from "../search/data";
 import { StockLogo } from "../stock-logo";
 import { useFavourites } from "../stock/favourites";
-import { AlertChoices } from "./alert-choices";
-import { AlertEmails } from "./alert-emails";
-import { AlertLevel, SaveLevel } from "./alert-level";
-import { AlertList } from "./alert-list";
-import { AlertPicker, watchedStock } from "./alert-picker";
-import { AlertSaved, LevelMoved } from "./alert-saved";
-import { Say } from "./parts";
+import { AlertPicker } from "./alert-picker";
+import { Say, Waiting } from "./parts";
 import { useAlertSetup, type Watched } from "./use-alert-setup";
+import { useStocks } from "./use-stocks";
 
 // Only an account with an unverified address asks for it.
 const EmailVerificationPrompt = dynamic(
@@ -28,31 +22,22 @@ const EmailVerificationPrompt = dynamic(
   { ssr: false, loading: () => null },
 );
 
+// Nobody needs these before a choice, or before signing in, so the page comes without them.
+const loadSetUp = () => import("./alert-set-up");
+const SetUp = dynamic(() => loadSetUp().then((m) => m.SetUp), {
+  loading: () => <section className="sh-al-tile sh-al-level" aria-busy />,
+});
+const Mine = dynamic(() => import("./alert-mine").then((m) => m.Mine), {
+  ssr: false,
+  loading: () => (
+    <>
+      <Waiting id="your-alerts" title="Your alerts" className="sh-al-mine" />
+      <Waiting title="Emails sent" className="sh-al-sent" />
+    </>
+  ),
+});
+
 const QUICK = 5;
-/** The page asks the search for names, one stock at a time, so a long list shows some codes. */
-const NAMED = 12;
-
-/** Stocks by their codes, as the search knows them. One that it does not answer is left out. */
-function useStocks(codes: readonly string[]): readonly Watched[] {
-  const wanted = [...new Set(codes)].slice(0, NAMED);
-  const { data } = useQuery({
-    queryKey: ["alert-stocks", ...wanted],
-    enabled: wanted.length > 0,
-    staleTime: 30 * 60 * 1000,
-    queryFn: async ({ signal }) => {
-      const found = await Promise.all(
-        wanted.map((code) =>
-          findStocks(code, signal)
-            .then((stocks) => stocks.find(({ productCode }) => productCode === code))
-            .catch(() => undefined),
-        ),
-      );
-      return found.flatMap((stock) => (stock ? [watchedStock(stock)] : []));
-    },
-  });
-  return data ?? [];
-}
-
 /** The alerts page. The address can choose for the reader (`readAlertStart`). */
 export function AlertsPanels({
   industryNames,
@@ -99,7 +84,8 @@ export function AlertsPanels({
 
   return (
     <div className="sh-al">
-      <div className="sh-al-grid">
+      {/* A reader on the way to a choice will want what follows it. */}
+      <div className="sh-al-grid" onFocusCapture={() => void loadSetUp()} onPointerEnter={() => void loadSetUp()}>
         <section className="sh-al-tile sh-al-open">
           {watch ? (
             <Picked setup={setup} moved={moved} onChange={() => { setMoved(true); setup.leave(); }} />
@@ -116,11 +102,8 @@ export function AlertsPanels({
             </>
           )}
         </section>
-        {setup.result && <AlertSaved setup={setup} result={setup.result} />}
-        {setup.moved && !watch && !setup.result && <LevelMoved {...setup.moved} />}
+        {(watch ?? setup.result ?? setup.moved) && <SetUp setup={setup} />}
         {!watch && <QuickPicks most={most} onPick={pick} />}
-        {watch?.scope === "stock" && !setup.unlevelled && <AlertLevel setup={setup} />}
-        {watch && (setup.editing ? <SaveLevel setup={setup} /> : <AlertChoices setup={setup} />)}
         <ConfirmAddress />
         {list.signedIn ? (
           <Mine
@@ -214,90 +197,6 @@ function QuickPicks({ most, onPick }: { most: readonly Watched[]; onPick: (watch
                 <small>{stock.pct ? `${fixed(stock.pct, 2)}% sold short` : stock.target}</small>
               </span>
             </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** The account's own alerts and the emails they have sent. */
-function Mine({
-  list,
-  names: known,
-  onChange,
-}: {
-  list: ReturnType<typeof useAlertMonitors>;
-  names: readonly Watched[];
-  onChange: ComponentProps<typeof AlertList>["onChange"];
-}) {
-  const sent = useAlertEvents().query;
-  const mine = list.query.data;
-  const events = sent.data;
-  const targets =
-    mine?.ok ? mine.monitors.filter(({ scope }) => scope === "stock").map(({ target }) => target) : [];
-  const stocks = useStocks(targets);
-  const names = new Map([...known, ...stocks].map(({ target, name }) => [target, name]));
-
-  return (
-    <>
-      {list.query.isPending ? (
-        <Waiting id="your-alerts" title="Your alerts" className="sh-al-mine" />
-      ) : mine?.ok ? (
-        <AlertList monitors={mine.monitors} names={names} verified={list.verified} onChange={onChange} />
-      ) : (
-        <section id="your-alerts" className="sh-al-tile sh-al-mine">
-          <h2>Your alerts</h2>
-          <Say
-            alert
-            title="We couldn’t show your alerts."
-            action={
-              <button type="button" className="sh-al-plain" onClick={() => void list.query.refetch()}>
-                Try again
-              </button>
-            }
-          >
-            They’re still on, and emails still go out.
-          </Say>
-        </section>
-      )}
-      {sent.isPending ? (
-        <Waiting title="Emails sent" className="sh-al-sent" />
-      ) : events?.ok ? (
-        <AlertEmails events={events.events} names={names} checked={mine?.ok ? mine.checkedThroughReportDate : null} />
-      ) : (
-        <section className="sh-al-tile sh-al-sent">
-          <h2>Emails sent</h2>
-          <Say
-            alert
-            title="We couldn’t show these."
-            action={
-              <button type="button" className="sh-al-plain" onClick={() => void sent.refetch()}>
-                Try again
-              </button>
-            }
-          >
-            The emails themselves still go out.
-          </Say>
-        </section>
-      )}
-    </>
-  );
-}
-
-/** Each alert has its place before it is here, so nothing jumps. */
-function Waiting({ id, title, className }: { id?: string; title: string; className: string }) {
-  return (
-    <section id={id} className={`sh-al-tile ${className}`} aria-busy>
-      <h2>{title}</h2>
-      <ul className="sh-al-rows" role="status" aria-label={`Loading: ${title.toLowerCase()}`}>
-        {[0, 1, 2].map((row) => (
-          <li key={row} aria-hidden>
-            <span className="sh-al-wait" />
-            <span>
-              <span className="sh-al-wait" />
-              <span className="sh-al-wait" />
-            </span>
           </li>
         ))}
       </ul>
