@@ -22,6 +22,13 @@ export function toLevel(value: number): number {
   return Math.min(LEVEL_MOST, Math.max(LEVEL_LEAST, stepped));
 }
 
+/** The round levels that fall inside a chart, six at most. */
+export function levelTicks(low: number, high: number): number[] {
+  const step = [0.5, 1, 2, 5, 10].find((size) => (high - low) / size <= 6) ?? 20;
+  const first = Math.ceil(low / step);
+  return Array.from({ length: Math.floor(high / step) - first + 1 }, (_, index) => (first + index) * step);
+}
+
 /** Where the level starts: the first whole percent clear of where the stock is. */
 export function firstLevel(now: number | undefined): number {
   return now === undefined ? 10 : toLevel(Math.ceil(now + 0.25));

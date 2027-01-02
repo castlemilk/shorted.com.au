@@ -36,11 +36,10 @@ const stocks = upliftHomeStocks.map(({ code, name, industry, pct }) => ({
   industry,
   percentageShorted: pct,
 }));
-const most = upliftHomeStocks.slice(0, 5).map(({ code, name, industry, pct }) => ({
+const most = upliftHomeStocks.slice(0, 5).map(({ code, name, pct }) => ({
   scope: "stock" as const,
   target: code,
   name,
-  industry,
   pct,
 }));
 

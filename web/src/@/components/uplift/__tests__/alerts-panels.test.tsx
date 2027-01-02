@@ -63,7 +63,7 @@ function open(search = "") {
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <AlertsPanels
         industryNames={["Energy", "Materials"]}
-        most={[{ scope: "stock", target: "LYC", name: "Lynas Rare Earths", pct: 16.9, industry: "Materials" }]}
+        most={[{ scope: "stock", target: "LYC", name: "Lynas Rare Earths", pct: 16.9 }]}
       />
     </QueryClientProvider>,
   );
@@ -145,6 +145,9 @@ describe("the level", () => {
   it("starts clear of where the stock is, and says what it means", async () => {
     const slider = await pick();
     expect(slider).toHaveAttribute("aria-valuenow", "18");
+    // The level that is set stands in the place of the figure it would cover.
+    expect(screen.getByText("14%")).toBeInTheDocument();
+    expect(screen.getAllByText("18%")).toHaveLength(1);
     expect(screen.getByText("It hasn’t been this high since September. It’s 1.10 points away.")).toBeInTheDocument();
     fireEvent.click(button("Lower"));
     fireEvent.keyDown(slider, { key: "PageDown" });

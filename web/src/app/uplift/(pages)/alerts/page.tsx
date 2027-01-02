@@ -2,7 +2,6 @@ import localFont from "next/font/local";
 import "~/styles/uplift/alerts.css";
 import { formatCompanyName } from "~/@/lib/company-name";
 import { AlertsPanels } from "~/@/components/uplift/alerts/alerts-panels";
-import { industryLabel } from "~/@/lib/industry-placeholder";
 import { isEligibleTopShortsInstrument } from "~/@/lib/top-shorts-filter";
 import { getTopShortsSummary } from "~/app/actions/getTopShorts";
 import { loadIndustryNames } from "~/app/alerts/industry-names";
@@ -27,12 +26,11 @@ async function mostShorted() {
   return (summary?.timeSeries ?? [])
     .filter((item) => item != null && isEligibleTopShortsInstrument(item) && item.latestShortPosition > 0)
     .slice(0, 5)
-    .map(({ productCode, name, latestShortPosition, industry }) => ({
+    .map(({ productCode, name, latestShortPosition }) => ({
       scope: "stock" as const,
       target: productCode,
       name: formatCompanyName(name, productCode) || productCode,
       pct: Math.round(latestShortPosition * 100) / 100,
-      industry: industryLabel(industry),
     }));
 }
 

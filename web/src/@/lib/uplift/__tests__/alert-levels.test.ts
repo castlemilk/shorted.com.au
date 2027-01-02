@@ -1,4 +1,4 @@
-import { biggestJump, crossings, firstLevel, levelSentence, toLevel, weekly } from "../alert-levels";
+import { biggestJump, crossings, firstLevel, levelSentence, levelTicks, toLevel, weekly } from "../alert-levels";
 
 const series = (...values: number[]) =>
   // Weekdays from Monday 5 October 2026.
@@ -45,5 +45,11 @@ describe("what an alert on a level would have done", () => {
     expect([12.3, 0, 90].map(toLevel)).toEqual([12.5, 0.5, 50]);
     expect(biggestJump(series(9, 10.43, 10))).toBe(1.43);
     expect(biggestJump(series(9, 8))).toBeNull();
+  });
+
+  it("marks six round levels at most, inside the chart", () => {
+    expect(levelTicks(2.1, 18.4)).toEqual([5, 10, 15]);
+    expect(levelTicks(9.2, 10.6)).toEqual([9.5, 10, 10.5]);
+    expect(levelTicks(0, 1)).toEqual([0, 0.5, 1]);
   });
 });
