@@ -102,6 +102,6 @@ variable "extractor_models" {
   default = {
     primary = "deepseek/deepseek-v4-flash"
     checker = "google/gemini-2.5-flash-lite"
-    arbiter = "google/gemini-2.5-flash"
+    arbiter = "google/gemini-3.7-flash"
   }
 }

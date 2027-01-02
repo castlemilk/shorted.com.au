@@ -485,10 +485,12 @@ func runSync(ctx context.Context, cfg config, store *pgStore, client *http.Clien
 	recordCount, err := syncShorts(ctx, cfg, store, client, now, nil, changes)
 	var noIndex *indexUnavailableError
 	if errors.As(err, &noIndex) {
-		// Nothing was synced, but the tail still runs so the health report,
-		// the MV refresh and the sync_status row happen as before.
-		finishRun(ctx, cfg, store, client, rec, 0, changes)
-		return fmt.Errorf("could not read the ASIC file list, so no short data was synced: %w", noIndex.err)
+		// Nothing was synced, but the tail still runs so the health report and
+		// MV refresh happen as before; sync_status records the failure truthfully
+		// instead of marking the run completed.
+		outErr := fmt.Errorf("could not read the ASIC file list, so no short data was synced: %w", noIndex.err)
+		finishRun(ctx, cfg, store, client, rec, 0, changes, outErr)
+		return outErr
 	}
 	if err != nil {
 		return fail(err)
@@ -506,8 +508,9 @@ func runSync(ctx context.Context, cfg config, store *pgStore, client *http.Clien
 		changes.merge(rep.changed)
 	}
 
-	finishRun(ctx, cfg, store, client, rec, recordCount, changes)
-	return checkFreshness(ctx, store, now)
+	freshErr := checkFreshness(ctx, store, now)
+	finishRun(ctx, cfg, store, client, rec, recordCount, changes, freshErr)
+	return freshErr
 }
 
 // indexUnavailableError is a sync that could not read the ASIC index. The
@@ -558,9 +561,10 @@ func staleError(last, now time.Time) error {
 // finishRun is every write run's tail, shared by runSync and runPoll: the
 // health report, then (live runs only) the MV refresh, the revalidation ping
 // when rows changed, the optional Algolia trigger and the sync_status
-// completion. Nothing in it can fail the run. changes is what the run wrote,
-// which the ping names so the web tier expires only those stocks and dates.
-func finishRun(ctx context.Context, cfg config, store *pgStore, client *http.Client, rec *recorder, recordCount int, changes *changeSet) {
+// finalization. When runErr is non-nil (for example a freshness breach or an
+// unavailable ASIC index), sync_status is marked failed with the error message
+// so the admin dashboard reflects the real run outcome.
+func finishRun(ctx context.Context, cfg config, store *pgStore, client *http.Client, rec *recorder, recordCount int, changes *changeSet, runErr error) {
 	logHealth(ctx, store)
 
 	if cfg.dryRun {
@@ -599,7 +603,18 @@ func finishRun(ctx context.Context, cfg config, store *pgStore, client *http.Cli
 		log.Printf("🔍 Algolia sync not enabled, skipping")
 	}
 
+	finalizeSyncStatus(ctx, rec, recordCount, runErr)
+}
+
+func finalizeSyncStatus(ctx context.Context, rec *recorder, recordCount int, runErr error) {
+	if rec == nil {
+		return
+	}
 	rec.shortsRecordsUpdated = recordCount
+	if runErr != nil {
+		rec.Fail(ctx, truncateBytes([]byte(runErr.Error()), 1000))
+		return
+	}
 	if err := rec.Complete(ctx, true); err != nil {
 		// The data is committed; a status-write failure must not fail the run
 		// (the Python logged and exited cleanly here too).
@@ -685,7 +700,7 @@ func runPoll(ctx context.Context, cfg config, store *pgStore, client *http.Clien
 	log.Printf("✅ Shorts update complete: %d total records updated", recordCount)
 	log.Printf("⏭️  Poll: skipping the reconcile pass; the daily run owns it")
 
-	finishRun(ctx, cfg, store, client, rec, recordCount, changes)
+	finishRun(ctx, cfg, store, client, rec, recordCount, changes, nil)
 	return nil
 }
 

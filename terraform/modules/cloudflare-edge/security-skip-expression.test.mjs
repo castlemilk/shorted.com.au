@@ -454,6 +454,7 @@ test("app API skip still covers the RPC paths it always did", () => {
     "/api/auth/session",
     "/api/market-data/historical",
     "/api/revalidate",
+    "/api/static-pages/warm-cache",
   ]) {
     for (const host of FRONTEND_HOSTS) {
       assert.equal(appApiSkips({ host, path }), true, path);

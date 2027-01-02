@@ -452,3 +452,47 @@ func TestSweepHonoursRunWorkerCeiling(t *testing.T) {
 		t.Fatalf("peak %d, completed %d/%d", r.peak, len(st.stored), len(stocks))
 	}
 }
+
+func TestResolveBrandbrainURL(t *testing.T) {
+	const wantRPC = "https://api.brandbrain.dev/brandbrain.v1.DiscoveryService/ResolveBusinessSignals"
+	for _, tc := range []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"empty uses default", "", wantRPC},
+		{"bare origin appends RPC path", "https://api.brandbrain.dev", wantRPC},
+		{"trailing slash appends RPC path", "https://api.brandbrain.dev/", wantRPC},
+		{"full RPC URL preserved", wantRPC, wantRPC},
+		{"custom path preserved", "http://127.0.0.1:8080/custom/rpc", "http://127.0.0.1:8080/custom/rpc"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := resolveBrandbrainURL(tc.in); got != tc.want {
+				t.Errorf("resolveBrandbrainURL(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSweepFailsWhenEveryStockFails(t *testing.T) {
+	stocks := []stock{
+		{Code: "AAA", CompanyName: "Alpha Ltd"},
+		{Code: "BBB", CompanyName: "Beta Ltd"},
+	}
+	cause := errors.New("brandbrain HTTP 404: 404 page not found")
+	res := &fakeResolver{
+		failFor: map[string]error{
+			"Alpha Ltd": cause,
+			"Beta Ltd":  cause,
+		},
+	}
+	store := &fakeStore{}
+
+	err := sweep(context.Background(), res, store, stocks, config{workers: 2})
+	if err == nil {
+		t.Fatal("expected an error when 0/N stocks succeed")
+	}
+	if !errors.Is(err, cause) || !strings.Contains(err.Error(), "0/2") {
+		t.Errorf("sweep() error = %v, want 0/2 wrapping cause", err)
+	}
+}

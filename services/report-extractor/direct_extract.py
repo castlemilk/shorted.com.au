@@ -62,7 +62,7 @@ log = logging.getLogger(__name__)
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 PRIMARY_MODEL = "deepseek/deepseek-v4-flash"
 CHECKER_MODEL = "google/gemini-2.5-flash-lite"
-ARBITER_MODEL = "google/gemini-2.5-flash"
+ARBITER_MODEL = "google/gemini-3.7-flash"
 
 # Same text window the langextract path used (extract.EXTRACTION_TEXT_CHARS).
 TEXT_CHARS = 50000
