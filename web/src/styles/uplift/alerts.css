@@ -949,11 +949,14 @@
     font-size: 2.75rem;
   }
   .sh-al-field {
+    gap: 12px;
     min-height: 60px;
-    padding: 0 20px;
+    padding: 0 18px;
   }
+  /* What it asks for is whole on the narrowest phone; 16px is the least that does not zoom in. */
   .sh-al-field input {
     height: 60px;
+    font-size: 1rem;
   }
   .sh-al-who {
     gap: 1rem;
@@ -994,6 +997,10 @@
   }
   .sh-al-group {
     gap: 0.75rem;
+  }
+  /* Only the name stands beside the logo. What is under it has the whole width. */
+  .sh-al-group ul {
+    margin-left: calc(-44px - 0.75rem);
   }
   .sh-al .sh-al-links {
     padding: 8px 32px;

@@ -2501,6 +2501,16 @@ a.sh-fig--link:hover {
     display: none;
   }
 }
+/* The narrowest bars give up a little of each space, so that the last button keeps its own. */
+@media (max-width: 374px) {
+  .sh-header-inner {
+    gap: 4px;
+    padding: 0 4px 0 12px;
+  }
+  .sh-header-cta {
+    padding: 0 10px;
+  }
+}
 
 .sh-nav-group {
   display: contents;
