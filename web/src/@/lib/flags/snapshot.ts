@@ -29,6 +29,7 @@ type Snapshot = { flags: Map<string, FlaggrFlag>; etag: string | null; at: numbe
 let snapshot: Snapshot | null = null;
 let refreshing: { read: Promise<Snapshot | null>; since: number } | null = null;
 let failedAt = -Infinity;
+let keepFreshTimer: ReturnType<typeof setInterval> | null = null;
 
 const said = new Set<string>();
 
@@ -44,10 +45,57 @@ export function sayOnce(line: string): void {
 
 /** For tests: forget everything held in memory. */
 export function resetFlaggrSnapshot(): void {
+  if (keepFreshTimer) {
+    clearInterval(keepFreshTimer);
+    keepFreshTimer = null;
+  }
   said.clear();
   snapshot = null;
   refreshing = null;
   failedAt = -Infinity;
+}
+
+function isStandaloneNodeProduction(): boolean {
+  return (
+    process.env.NODE_ENV === "production" &&
+    process.env.VERCEL !== "1" &&
+    process.env.NEXT_RUNTIME !== "edge"
+  );
+}
+
+function startBackgroundRefresh(
+  config: NonNullable<ReturnType<typeof flaggrConfig>>,
+  now: number,
+): Promise<Snapshot | null> {
+  if (!refreshing || now - refreshing.since >= GIVE_UP_AFTER_MS) {
+    const started = { read: fetchSnapshot(config), since: now };
+    refreshing = started;
+    void started.read.finally(() => {
+      if (refreshing === started) refreshing = null;
+    });
+  }
+  return refreshing.read;
+}
+
+/**
+ * On long-lived standalone Node servers (DeepHost on Omega VKE), keep the
+ * Flaggr snapshot warm in the background with conditional If-None-Match 304
+ * checks so no visitor blocks on a 150-500ms Flaggr RTT after idle periods.
+ * Inert on Vercel serverless/Edge Runtime and in test/dev environments.
+ */
+function ensureStandaloneKeepFresh(): void {
+  if (keepFreshTimer !== null || !isStandaloneNodeProduction()) return;
+  const timer = setInterval(() => {
+    const cfg = flaggrConfig();
+    if (!cfg) return;
+    const now = Date.now();
+    const age = snapshot ? now - snapshot.at : Infinity;
+    if (age >= FRESH_MS && now - failedAt >= RETRY_AFTER_MS) {
+      void startBackgroundRefresh(cfg, now);
+    }
+  }, FRESH_MS);
+  if (typeof timer.unref === "function") timer.unref();
+  keepFreshTimer = timer;
 }
 
 /** Frees the connection of a response whose body nobody reads. */
@@ -142,18 +190,14 @@ export async function flagSnapshot(
     return null;
   }
 
+  ensureStandaloneKeepFresh();
+
   const now = Date.now();
   const age = snapshot ? now - snapshot.at : Infinity;
   if (age >= FRESH_MS && now - failedAt >= RETRY_AFTER_MS) {
-    if (!refreshing || now - refreshing.since >= GIVE_UP_AFTER_MS) {
-      const started = { read: fetchSnapshot(config), since: now };
-      refreshing = started;
-      void started.read.finally(() => {
-        if (refreshing === started) refreshing = null;
-      });
-    }
-    defer?.(refreshing.read);
-    if (age >= MAX_STALE_MS) await atMost(waitMs, refreshing.read);
+    const pending = startBackgroundRefresh(config, now);
+    defer?.(pending);
+    if (age >= MAX_STALE_MS) await atMost(waitMs, pending);
   }
   if (!snapshot || Date.now() - snapshot.at >= MAX_STALE_MS) return null;
   return snapshot.flags;

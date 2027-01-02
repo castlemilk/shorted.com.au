@@ -241,6 +241,14 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
     return NextResponse.redirect(url, 301);
   }
 
+  // Memoize NextAuth JWE token decryption once per request so protected pages
+  // that also evaluate the uplift flag never decrypt the session cookie twice.
+  let sessionTokenPromise: ReturnType<typeof readSessionToken> | undefined;
+  const getSessionToken = () => {
+    sessionTokenPromise ??= readSessionToken(request);
+    return sessionTokenPromise;
+  };
+
   // Check if this is a protected route
   const requiresApiAuth = AUTH_REQUIRED_API_PATHS.some(
     (route) => pathname === route || pathname.startsWith(`${route}/`),
@@ -248,7 +256,7 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
 
   if (requiresApiAuth) {
     try {
-      const token = await readSessionToken(request);
+      const token = await getSessionToken();
 
       if (!token?.sub) {
         return NextResponse.json(
@@ -275,7 +283,7 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
       ? `${pathname}${request.nextUrl.search}`
       : pathname;
     try {
-      const token = await readSessionToken(request);
+      const token = await getSessionToken();
 
       // If no valid session, redirect to signin
       if (!token?.sub) {
@@ -314,7 +322,7 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
   // (@/lib/uplift). Returns null, and changes nothing, for a visitor without the flag.
   const uplift = await upliftResponse(request, {
     hasSession: hasSessionCookie(request),
-    identify: async () => visitorFrom(await readSessionToken(request).catch(() => null)),
+    identify: async () => visitorFrom(await getSessionToken().catch(() => null)),
     defer,
   });
   return uplift ?? NextResponse.next();

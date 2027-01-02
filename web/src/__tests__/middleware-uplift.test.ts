@@ -81,6 +81,18 @@ describe("with the flag off", () => {
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toContain("/signin");
   });
+
+  it("decrypts the session token only once on signed-in protected uplift routes", async () => {
+    token.mockResolvedValue({ id: "u1", sub: "s1", email: "a@example.com" });
+    const response = await visit("/dashboards", SESSION);
+    expect(response.status).toBe(200);
+    expect(token).toHaveBeenCalledTimes(1);
+    expect(readFlag).toHaveBeenCalledWith(
+      "web-ui-uplift",
+      expect.objectContaining({ email: "a@example.com" }),
+      undefined,
+    );
+  });
 });
 
 describe("with the flag on", () => {
