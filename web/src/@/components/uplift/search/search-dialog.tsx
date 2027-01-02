@@ -25,12 +25,12 @@ import {
   keepRecent,
   PAGES,
   readRecent,
-  splitMatch,
   START_PAGES,
   type PageMatch,
   type RecentStock,
   type StockMatch,
 } from "./data";
+import { Marked } from "./marked";
 import { onOpenSearch } from "./open";
 
 interface Row {
@@ -47,18 +47,6 @@ interface Group {
 }
 
 const stockHref = (code: string) => `/shorts/${encodeURIComponent(code)}`;
-
-function Marked({ text, term }: { text: string; term: string }) {
-  const [before, match, after] = splitMatch(text, term);
-  if (!match) return <>{text}</>;
-  return (
-    <>
-      {before}
-      <mark>{match}</mark>
-      {after}
-    </>
-  );
-}
 
 function stockRow(stock: StockMatch, term: string): Row {
   const { productCode: code, name, percentageShorted: pct, industry } = stock;

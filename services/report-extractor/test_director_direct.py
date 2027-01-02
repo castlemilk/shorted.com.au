@@ -113,6 +113,19 @@ def test_a_nil_change_is_a_zero_share_record():
     assert why == "kept" and t.shares == 0 and t.total_value is None
 
 
+def test_implausible_future_trade_date_is_dropped():
+    bad = ch("acquired", "13,000", "$4.0035 per ordinary share", "On-market trade")
+    bad["date"] = "2205-04-10"
+    t, why = v(ans("Gary Levin", bad), TEXT)
+    assert why == "kept" and t is not None
+    assert t.trade_date is None
+
+    old = ch("acquired", "13,000", "$4.0035 per ordinary share", "On-market trade")
+    old["date"] = "1899-01-01"
+    t2, why2 = v(ans("Gary Levin", old), TEXT)
+    assert why2 == "kept" and t2 is not None and t2.trade_date is None
+
+
 # --- names --------------------------------------------------------------------------
 
 def test_same_person_tolerates_middle_names_and_honorifics():

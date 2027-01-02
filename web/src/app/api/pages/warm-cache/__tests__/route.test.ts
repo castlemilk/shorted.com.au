@@ -16,7 +16,7 @@ describe("homepage page warmer", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    for (const name of ["CACHE_WARM_SECRET", "CRON_SECRET", "REVALIDATION_SECRET", "VERCEL", "VERCEL_ENV", "VERCEL_REGION", "VERCEL_URL", "VERCEL_AUTOMATION_BYPASS_SECRET"]) {
+    for (const name of ["CACHE_WARM_SECRET", "CRON_SECRET", "REVALIDATION_SECRET", "VERCEL", "VERCEL_ENV", "VERCEL_REGION", "VERCEL_URL", "VERCEL_AUTOMATION_BYPASS_SECRET", "HOSTNAME", "PORT"]) {
       delete process.env[name];
     }
     fetchMock = jest.fn();
@@ -74,6 +74,22 @@ describe("homepage page warmer", () => {
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ success: false, stage: "origin" });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("uses local HTTP loopback on standalone containers without trusting request host", async () => {
+    process.env.CRON_SECRET = "cron-test";
+    process.env.HOSTNAME = "0.0.0.0";
+    process.env.PORT = "8080";
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ invalidated: true }) });
+    fetchMock.mockResolvedValueOnce({ ok: true, text: async () => "<main>Ready</main>" });
+    const external = {
+      nextUrl: new URL("https://gamma-systems-pty-ltd-shorted-web.apps.deephost.benebsworth.com/api/pages/warm-cache"),
+      headers: new Headers({ Authorization: "Bearer cron-test" }),
+    } as NextRequest;
+    const response = await GET(external);
+    expect(response.status).toBe(200);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("http://127.0.0.1:8080/api/pages/warm-cache");
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("http://127.0.0.1:8080/");
   });
 
   it("does not warm the homepage if invalidation fails", async () => {

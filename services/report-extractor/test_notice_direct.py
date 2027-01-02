@@ -393,7 +393,7 @@ def test_the_scan_readers_are_vision_models_on_openrouter():
     # becomes a model error on every notice, so the pinned pair must differ from it.
     assert dx.PRIMARY_MODEL not in (nd.SCAN_PRIMARY_MODEL, nd.SCAN_CHECKER_MODEL)
     assert nd.SCAN_PRIMARY_MODEL == "google/gemini-2.5-flash-lite"
-    assert nd.SCAN_CHECKER_MODEL == "google/gemini-2.5-flash"
+    assert nd.SCAN_CHECKER_MODEL == "google/gemini-3.7-flash"
 
 
 def test_a_scan_disagreement_is_withheld_without_an_arbiter():

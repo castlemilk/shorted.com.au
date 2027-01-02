@@ -254,3 +254,29 @@ func TestProbeFileExistsFallbackOn405AndRejectsHTML(t *testing.T) {
 		}
 	})
 }
+
+func TestFinalizeSyncStatusMarksFailureOnRunError(t *testing.T) {
+	db := &fakeDB{}
+	rec := newRecorder(&pgStore{db: db}, "run-stale")
+
+	finalizeSyncStatus(context.Background(), rec, 0, errors.New("short data is stale: newest 2026-12-21"))
+	if len(db.calls) != 1 {
+		t.Fatalf("exec calls = %d, want 1", len(db.calls))
+	}
+	if !strings.Contains(db.calls[0].SQL, "status = 'failed'") {
+		t.Errorf("want failed status update on run error, got SQL: %s", db.calls[0].SQL)
+	}
+	if got := db.calls[0].Args[1]; got != "short data is stale: newest 2026-12-21" {
+		t.Errorf("error_message arg = %v, want staleness error", got)
+	}
+
+	db2 := &fakeDB{}
+	rec2 := newRecorder(&pgStore{db: db2}, "run-ok")
+	finalizeSyncStatus(context.Background(), rec2, 749, nil)
+	if len(db2.calls) != 1 || !strings.Contains(db2.calls[0].SQL, "status = $2") {
+		t.Fatalf("expected Complete update on nil runErr, got %+v", db2.calls)
+	}
+	if got := db2.calls[0].Args[1]; got != statusCompleted {
+		t.Errorf("status arg = %v, want %q", got, statusCompleted)
+	}
+}

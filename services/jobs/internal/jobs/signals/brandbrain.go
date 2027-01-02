@@ -9,15 +9,20 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/castlemilk/shorted.com.au/services/jobs/internal/platform"
 )
 
+// defaultBrandbrainPath is the Connect RPC path for ResolveBusinessSignals.
+const defaultBrandbrainPath = "/brandbrain.v1.DiscoveryService/ResolveBusinessSignals"
+
 // defaultBrandbrainURL is collect.py's BRANDBRAIN_URL default; the deployed job
-// overrides it with the same env var.
-const defaultBrandbrainURL = "https://api.brandbrain.dev/brandbrain.v1.DiscoveryService/ResolveBusinessSignals"
+// overrides it with the same env var (often as a bare origin such as
+// "https://api.brandbrain.dev", which resolveBrandbrainURL expands to the RPC path).
+const defaultBrandbrainURL = "https://api.brandbrain.dev" + defaultBrandbrainPath
 
 // resolveTimeout matches collect.py's per-request timeout: these are grounded
 // Gemini research calls and are genuinely slow.
@@ -67,10 +72,29 @@ type brandbrainClient struct {
 
 func newBrandbrainClient() *brandbrainClient {
 	return &brandbrainClient{
-		url:     platform.GetEnv("BRANDBRAIN_URL", defaultBrandbrainURL),
+		url:     resolveBrandbrainURL(platform.GetEnv("BRANDBRAIN_URL", defaultBrandbrainURL)),
 		http:    &http.Client{Timeout: resolveTimeout},
 		retries: resolveRetries,
 	}
+}
+
+// resolveBrandbrainURL normalizes BRANDBRAIN_URL so callers may pass either a
+// bare origin ("https://api.brandbrain.dev") or a full RPC URL. Previously, a
+// bare origin POSTed to "/" and 404'd every stock silently.
+func resolveBrandbrainURL(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return defaultBrandbrainURL
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return trimmed
+	}
+	if u.Path == "" || u.Path == "/" {
+		u.Path = defaultBrandbrainPath
+		return u.String()
+	}
+	return trimmed
 }
 
 // Resolve calls brandbrain for one company name.
