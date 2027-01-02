@@ -37,7 +37,7 @@ export async function follow(element: HTMLElement, names: readonly RegExp[]) {
   await settled(element.ownerDocument);
 }
 
-/** What is wrong with the words of a chart: past an edge, off the middle of a button, or wider than the page. */
+/** What is wrong with the words of a chart: broken in two, past an edge, off the middle of a button, or wider than the page. */
 function misfits(room: HTMLElement): string[] {
   const at = `in ${Math.round(room.clientWidth)}px`;
   const found = room.scrollWidth > room.clientWidth + 1 ? [`The chart runs over its room ${at}`] : [];
@@ -55,7 +55,20 @@ function misfits(room: HTMLElement): string[] {
     // A box holds its words at its top, and a button in its middle.
     else if (!part.matches(".sh-flow-mark, .sh-flow-box:not(.is-line)") && Math.abs(top + bottom - edge.top - edge.bottom) > 3) found.push(`${name} is off its middle`);
   }
-  return found;
+  for (const part of room.querySelectorAll<HTMLElement>(".sh-flow-side :is(a, h3, p, li), .sh-flow-name")) {
+    const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode as Text;
+      for (const word of text.data.matchAll(/[\p{L}\d]+/gu)) {
+        const from = word.index ?? 0;
+        const range = document.createRange();
+        range.setStart(text, from);
+        range.setEnd(text, from + word[0].length);
+        if (new Set(Array.from(range.getClientRects(), ({ top }) => Math.round(top))).size > 1) found.push(`"${word[0]}" is broken in two ${at}`);
+      }
+    }
+  }
+  return [...new Set(found)];
 }
 
 /** The widths a chart has on phones from 320px, on a tablet, and on a desktop. */

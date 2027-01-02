@@ -220,6 +220,8 @@
   cursor: pointer;
 }
 .sh-flow-crumbs .is-plain {
+  /* In line with the names above it where it has a row to itself. */
+  padding-inline: 4px;
   background: transparent;
   color: var(--ink);
   text-decoration: underline;
@@ -518,6 +520,16 @@ button.sh-flow-box:hover {
   .sh-flow-crumbs button {
     padding-block: 10px;
     border-radius: 20px;
+  }
+}
+@container (max-width: 340px) {
+  /* A word as long as "Pharmaceuticals" stays whole beside two figures on a 320px phone. */
+  .sh-flow-side.sh-card {
+    padding-inline: 16px;
+  }
+  .sh-flow-side li {
+    grid-template-columns: minmax(0, 1fr) auto 54px;
+    gap: 8px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
