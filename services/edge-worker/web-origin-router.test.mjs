@@ -923,3 +923,73 @@ test("caches /_next/image by negotiated Accept format and OG cards even for sign
   assert.equal(html2.headers.get("x-shorted-web-origin"), "deephost");
   assert.equal(htmlOriginCalls, 2);
 });
+
+test("strips tracking query params (utm_*, fbclid, gclid) for DeepHost HTML PoP caching while bypassing unknown params", async (t) => {
+  resetWebOriginRouterState();
+  const popStore = new Map();
+  const prevCaches = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      match: async (key) => popStore.get(typeof key === "string" ? key : key.url)?.clone(),
+      put: async (key, resp) => popStore.set(typeof key === "string" ? key : key.url, resp.clone()),
+      delete: async (key) => popStore.delete(typeof key === "string" ? key : key.url),
+    },
+  };
+  t.after(() => {
+    globalThis.caches = prevCaches;
+  });
+
+  let originCalls = 0;
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.startsWith(FLAGGR_URL)) {
+      return new Response(
+        JSON.stringify({
+          flags: [{ key: "shorted-web-deephost-primary", enabled: true, defaultValue: true, overrides: [], targeting: [] }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    originCalls += 1;
+    return new Response("<!doctype html><html><body>BHP shorts</body></html>", {
+      status: 200,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "public, s-maxage=3600",
+        "x-nextjs-cache": "HIT",
+        "x-shorted-document": "public-stock-isr-v1",
+      },
+    });
+  });
+
+  // First visit with utm_source fills the canonical /shorts/BHP PoP entry.
+  const ctx1 = makeCtx();
+  const r1 = await worker.fetch(
+    new Request("https://shorted.com.au/shorts/BHP?utm_source=twitter&utm_medium=social"),
+    baseEnv(),
+    ctx1,
+  );
+  assert.equal(r1.headers.get("x-shorted-web-origin"), "deephost");
+  await ctx1.flush();
+
+  // Subsequent visits with different tracking params or bare path hit the same PoP entry.
+  for (const hitUrl of [
+    "https://shorted.com.au/shorts/BHP",
+    "https://shorted.com.au/shorts/BHP?fbclid=abc123&gclid=xyz",
+  ]) {
+    const ctxHit = makeCtx();
+    const hit = await worker.fetch(new Request(hitUrl), baseEnv(), ctxHit);
+    assert.equal(hit.headers.get("x-shorted-web-origin"), "deephost-edge-hit");
+  }
+  assert.equal(originCalls, 1);
+
+  // Unknown functional query parameters still bypass PoP HTML cache.
+  const ctxBypass = makeCtx();
+  const bypass = await worker.fetch(
+    new Request("https://shorted.com.au/shorts/BHP?period=1y"),
+    baseEnv(),
+    ctxBypass,
+  );
+  assert.equal(bypass.headers.get("x-shorted-web-origin"), "deephost");
+  assert.equal(originCalls, 2);
+});

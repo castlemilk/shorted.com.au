@@ -83,9 +83,36 @@ const staticDocumentRoutes = {
   "/top": { marker: "top-shorts-v1", filters: new Set(["period", "limit"]), ttlCap: 86400 },
 };
 const maxEdgeTtl = 21600;
+// Cap DeepHost standalone x-nextjs-cache: STALE at 55s (below KV's 60s floor)
+// so a revalidating ISR page hits local PoP cache without polluting global KV.
+const staleEdgeTtlCap = 55;
 const publishedVercelCache = new Set(["HIT", "REVALIDATED", "PRERENDER", "MISS"]);
 const publicOrSMaxAgeRe = /(?:^|,)\s*(?:public|s-maxage=[1-9]\d*)\b/i;
 const deephostFailoverStatuses = new Set([500, 502, 503, 504, 521, 522, 523, 524, 530]);
+const deephostBreakerThreshold = 3;
+const deephostBreakerCooldownMs = 30_000;
+
+const deephostBreaker = {
+  failures: 0,
+  openUntil: 0,
+};
+
+export function resetPublicDocumentsDeepHostBreaker() {
+  deephostBreaker.failures = 0;
+  deephostBreaker.openUntil = 0;
+}
+
+function recordDeepHostBreakerFailure(now) {
+  deephostBreaker.failures += 1;
+  if (deephostBreaker.failures >= deephostBreakerThreshold) {
+    deephostBreaker.openUntil = now + deephostBreakerCooldownMs;
+  }
+}
+
+function recordDeepHostBreakerSuccess() {
+  deephostBreaker.failures = 0;
+  deephostBreaker.openUntil = 0;
+}
 
 /** DeepHost's address when it serves this request, or "". shared/deephost-choice.js decides. */
 async function isDeepHostPrimaryEnabled(env, request, ctx) {
@@ -106,6 +133,10 @@ function withOriginHeader(response, label) {
 async function fetchOriginWithDeepHostFallback(request, env, ctx) {
   const deephostOrigin = await isDeepHostPrimaryEnabled(env, request, ctx);
   if (!deephostOrigin) return withOriginHeader(await fetch(request), "vercel");
+  const now = Date.now();
+  if (deephostBreaker.openUntil > now) {
+    return withOriginHeader(await fetch(request), "vercel-circuit-open");
+  }
   const reqUrl = new URL(request.url);
   const targetUrl = `${deephostOrigin}${reqUrl.pathname}${reqUrl.search}`;
   const headers = new Headers(request.headers);
@@ -122,11 +153,14 @@ async function fetchOriginWithDeepHostFallback(request, env, ctx) {
       signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(8_000) : undefined,
     });
     if (isSafe && deephostFailoverStatuses.has(resp.status)) {
+      recordDeepHostBreakerFailure(Date.now());
       resp.body?.cancel?.().catch(() => {});
       return withOriginHeader(await fetch(request), "vercel-fallback");
     }
+    recordDeepHostBreakerSuccess();
     return withOriginHeader(resp, "deephost");
   } catch {
+    recordDeepHostBreakerFailure(Date.now());
     if (isSafe) return withOriginHeader(await fetch(request), "vercel-fallback");
     throw new Error("DeepHost upstream fetch failed");
   }
@@ -187,9 +221,13 @@ function bypassReason(request, url, filters) {
 
 function publishedTTL(response, ttlCap) {
   const h = response.headers;
-  const originCache = h.get("x-vercel-cache") ?? h.get("x-nextjs-cache");
+  const vercelCache = h.get("x-vercel-cache");
+  const nextjsCache = h.get("x-nextjs-cache");
+  const originCache = vercelCache ?? nextjsCache;
+  const isDeepHostStale = !vercelCache && nextjsCache === "STALE";
   if (response.status !== 200 || h.has("set-cookie") || h.has("cf-mitigated") || h.has("content-range") ||
-      !/^text\/html(?:;|$)/i.test(h.get("content-type") ?? "") || !publishedVercelCache.has(originCache)) return 0;
+      !/^text\/html(?:;|$)/i.test(h.get("content-type") ?? "") ||
+      (!publishedVercelCache.has(originCache) && !isDeepHostStale)) return 0;
   if (!publicOrSMaxAgeRe.test(h.get("cache-control") ?? "")) return 0;
   let freshness = ttlCap;
   for (const name of ["cache-control", "cdn-cache-control", "cloudflare-cdn-cache-control", "vercel-cdn-cache-control"]) {
@@ -205,7 +243,9 @@ function publishedTTL(response, ttlCap) {
   if ((h.get("vary") ?? "").split(",").some(name => name.trim() && !nextVary.has(name.trim().toLowerCase()))) return 0;
   if (/nonce-/i.test(h.get("content-security-policy") ?? "")) return 0;
   const age = Number(h.get("age") ?? 0);
-  return Number.isSafeInteger(age) && age >= 0 ? Math.max(0, Math.min(maxEdgeTtl, freshness - age)) : 0;
+  if (!Number.isSafeInteger(age) || age < 0) return 0;
+  const ttl = Math.max(0, Math.min(maxEdgeTtl, freshness - age));
+  return isDeepHostStale ? Math.min(ttl, staleEdgeTtlCap) : ttl;
 }
 
 async function publishedBody(response, marker) {
