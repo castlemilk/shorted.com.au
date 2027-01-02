@@ -19,7 +19,6 @@ jest.mock("next-auth/react", () => ({
 jest.mock("~/@/hooks/use-flag", () => ({ useFlag: () => true }));
 jest.mock("~/app/actions/favourites", () => ({
   listFavourites: () => Promise.resolve(["CSL"]),
-  setFavourite: jest.fn(),
 }));
 
 const STOCKS = [

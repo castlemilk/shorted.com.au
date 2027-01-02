@@ -1,36 +1,38 @@
 import { UPLIFT_ASSETS } from "~/@/components/uplift/assets";
 
-/** The home page's landscapes, in the order they stand in the strip under the list's lines. */
-export const HOME_PICTURES = ["ponds", "cave", "dishes", "mill", "suburb", "port", "coast"] as const;
-export type HomePicture = (typeof HOME_PICTURES)[number];
+/** The home page's pictures: `{name}.webp`, and `{name}-900.webp` for a phone. */
+export type HomePicture =
+  | "desert"
+  | "pit"
+  | "ponds"
+  | "cave"
+  | "dishes"
+  | "mill"
+  | "port"
+  | "coast"
+  | "suburb";
 
-export const HOME_ART = `${UPLIFT_ASSETS}/home`;
+export const HOME_ART = `${UPLIFT_ASSETS}/atlas`;
 
-const BY_INDUSTRY: Record<string, HomePicture> = {
-  Materials: "ponds",
-  Energy: "cave",
-  "Software & Services": "dishes",
-  "Semiconductors & Semiconductor Equipment": "dishes",
-  "Telecommunication Services": "dishes",
-  "Media & Entertainment": "dishes",
-  "Technology Hardware & Equipment": "dishes",
-  "Capital Goods": "mill",
-  "Commercial & Professional Services": "mill",
-  "Automobiles & Components": "mill",
-  "Real Estate Management & Development": "suburb",
-  "Equity Real Estate Investment Trusts (REITs)": "suburb",
-  Banks: "suburb",
-  "Food, Beverage & Tobacco": "port",
-  "Consumer Discretionary Distribution & Retail": "port",
-  "Consumer Staples Distribution & Retail": "port",
-  "Consumer Durables & Apparel": "port",
-  "Household & Personal Products": "port",
-  "Consumer Services": "coast",
-  Insurance: "coast",
-  "Financial Services": "coast",
+/** Those with a clip: `{name}.mp4`, and `{name}-800.mp4` for a phone. */
+const CLIPS: ReadonlySet<HomePicture> = new Set(["desert", "pit"]);
+export const hasClip = (picture: HomePicture) => CLIPS.has(picture);
+
+/** By the slug of a theme in lib/themes/registry.ts. Banks and biotech have none. */
+const BY_THEME: Record<string, HomePicture> = {
+  uranium: "desert",
+  lithium: "pit",
+  "battery-metals": "pit",
+  "rare-earths": "ponds",
+  gold: "cave",
+  "iron-ore": "cave",
+  copper: "cave",
+  "tech-software": "dishes",
+  "ai-data-centres": "dishes",
+  "defence-aerospace": "mill",
+  "retail-consumer": "port",
+  "energy-oil-gas": "coast",
+  "reits-property": "suburb",
 };
 
-/** The picture that stands for an industry, or null: health, utilities and transport have none. */
-export function pictureFor(industry: string | undefined): HomePicture | null {
-  return (industry ? BY_INDUSTRY[industry] : null) ?? null;
-}
+export const themePicture = (slug: string): HomePicture | null => BY_THEME[slug] ?? null;

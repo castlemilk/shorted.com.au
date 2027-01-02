@@ -41,14 +41,12 @@ describe("the uplift home page", () => {
   });
 
   it("keeps every link in the current page's own copy", () => {
-    const hrefs = (...files: string[]) =>
-      files.flatMap((file) =>
-        [...readFileSync(path.join(APP_DIR, file), "utf8").matchAll(/href(?:=|: )"(\/[^"]*)"/g)].map(
-          ([, href]) => href!,
-        ),
+    const hrefs = (file: string) =>
+      [...readFileSync(path.join(APP_DIR, file), "utf8").matchAll(/href(?:=|: )"(\/[^"]*)"/g)].map(
+        ([, href]) => href!,
       );
     const current = hrefs("page.tsx");
-    const uplift = hrefs("uplift/page.tsx", "uplift/_home/product-tiles.tsx");
+    const uplift = hrefs("../@/components/uplift/home/home-questions.tsx");
     expect(current.length).toBeGreaterThan(5);
     expect(current.filter((href) => !uplift.includes(href))).toEqual([]);
   });

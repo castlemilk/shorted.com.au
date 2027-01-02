@@ -155,6 +155,17 @@ export function rowsOfRanking<T extends RawSeries>(
   return series && saved.length > 0 && same ? series : saved;
 }
 
+/**
+ * The ranking as its last kept report has it, for a day whose newest report is incomplete: each
+ * figure from the end of its own history, and the places worked out again.
+ */
+export function rankedAgain(rows: readonly HomeRow[]): HomeRow[] {
+  return rows
+    .map((row) => ({ ...row, pct: row.series.values.at(-1) ?? row.pct }))
+    .sort((a, b) => b.pct - a.pct)
+    .map((row, index) => ({ ...row, rank: index + 1 }));
+}
+
 /** The dates of a packed series, YYYY-MM-DD. */
 export function seriesDates({ start, days }: PackedSeries): string[] {
   const from = Date.parse(start);

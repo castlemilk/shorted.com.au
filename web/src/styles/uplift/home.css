@@ -18,123 +18,22 @@
   height: 520px;
 }
 
-.sh-story-title {
-  font-size: 32px;
-  line-height: 38px;
-}
-.sh-story-title a,
-.sh-tile-card h3 a {
-  color: inherit;
-  text-decoration: none;
-}
-.sh-story-title a:hover,
-.sh-tile-card h3 a:hover {
-  color: var(--coral-ink);
-}
 .sh-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
 }
-.sh-tiles {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-.sh-tiles--4 {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.sh-tile-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.sh-tile-card:hover {
-  border-color: var(--line-strong);
-}
-.sh-tile-card h3 {
-  font-size: 20px;
-  line-height: 26px;
-}
-.sh-tile-card h3 a {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.sh-tile-card h3 a::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-.sh-tile-card > p:last-child {
-  font-size: 15px;
-  line-height: 23px;
-}
-
 .sh-disc-title h3 {
   font: inherit;
   letter-spacing: 0;
 }
-.sh-plain-table {
-  overflow-x: auto;
-}
-.sh-plain-table table {
-  width: 100%;
-  min-width: 560px;
-  border-collapse: collapse;
-  font-size: 14px;
-  color: var(--ink);
-}
-.sh-plain-table caption {
-  padding: 0 0 12px;
-  text-align: left;
-  font-size: 13px;
-  color: var(--ink-muted);
-}
-.sh-plain-table th,
-.sh-plain-table td {
-  padding: 9px 12px 9px 0;
-  border-bottom: 1px solid var(--line-subtle);
-  text-align: left;
-  font-weight: 400;
-}
-.sh-plain-table thead th {
-  font: 600 11px/1.2 var(--sh-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-muted);
-}
-.sh-plain-table a {
-  color: inherit;
-  text-decoration: none;
-}
-.sh-plain-table a:hover {
-  color: var(--coral-ink);
-}
 
 /* Parts of the current home page used as they are: they take the uplift's colours from the
    tokens; this takes away the page margins they bring. */
-.sh-reuse:empty {
-  display: none;
-}
-.sh-reuse:not(.sh-reuse--prose) {
+.sh-reuse {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-.sh-reuse .bg-amber-50 {
-  padding: 16px 18px;
-  border-color: var(--line);
-  border-radius: 12px;
-  background: var(--surface-raised);
-}
-.sh-reuse .bg-amber-50 [class*="text-amber-"] {
-  color: var(--warn-ink);
 }
 .sh-reuse > section,
 .sh-reuse > div {
@@ -146,24 +45,9 @@
   font: 600 24px/30px var(--sh-display);
   letter-spacing: -0.02em;
 }
-.sh-reuse--prose h2 {
-  font-size: 18px;
-  line-height: 24px;
-  letter-spacing: -0.01em;
-}
 
-@media (max-width: 900px) {
-  .sh-tiles,
-  .sh-tiles--4 {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 @media (max-width: 640px) {
   .sh-treemap--home {
     height: 440px;
-  }
-  .sh-story-title {
-    font-size: 26px;
-    line-height: 32px;
   }
 }

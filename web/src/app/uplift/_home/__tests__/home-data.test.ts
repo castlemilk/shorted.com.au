@@ -16,7 +16,6 @@ jest.mock("~/app/actions/homeRankings", () => ({
       series ? { positionDate: "2026-12-18T00:00:00Z", lastGood: false, rows: series.slice(0, 10) } : null,
     ),
 }));
-jest.mock("~/app/actions/reports/getReportData", () => ({}));
 
 const DAY = 86_400_000;
 /** Trading days back from the last report. */
@@ -25,10 +24,12 @@ const days = Array.from({ length: 60 }, (_, i) => new Date(Date.parse("2026-12-1
   .map((date) => date.toISOString().slice(0, 10));
 const codes = Array.from({ length: 30 }, (_, i) => `C${String(i + 1).padStart(2, "0")}`);
 const HOLE = "2026-12-14";
+/** A second day like it, for one test. */
+let hole = "";
 /** C25 jumps on the last day, and on one day most filings are missing. */
 const pctOn = (i: number, day: string) => {
   const usual = 20 - i * 0.5 + (i % 2 ? 0.01 : -0.01) * days.indexOf(day);
-  if (day === HOLE && i !== 4) return usual / 2;
+  if ([HOLE, hole].includes(day) && i !== 4) return usual / 2;
   return i === 24 && day === "2026-12-18" ? usual + 5 : usual;
 };
 const byRank = (day: string) =>
@@ -37,7 +38,8 @@ const byRank = (day: string) =>
     .sort((a, b) => b.pct - a.pct);
 
 beforeEach(() => {
-  mockSeries.mockResolvedValue({
+  mockReport.mockReset();
+  mockSeries.mockImplementation(async () => ({
     timeSeries: byRank("2026-12-18").map(({ code, i, pct }) => ({
       productCode: code,
       name: `${code} LIMITED`,
@@ -46,7 +48,7 @@ beforeEach(() => {
         .map((day) => ({ timestamp: `${day}T00:00:00Z`, shortPosition: pctOn(i, day) }))
         .reverse(),
     })),
-  });
+  }));
   mockReport.mockImplementation((date: string) => {
     const stocks = byRank(date).map(({ code, i, pct }) => ({
       productCode: code,
@@ -63,28 +65,37 @@ beforeEach(() => {
   });
 });
 
-test("tells the newest report's story, with funds out of the places", async () => {
-  const { story, reported, rows, stocks } = await homeShorts();
-  expect(story).toMatchObject({ kind: "move", date: "2026-12-18", since: "2026-12-17", lead: { code: "C25", from: 25, to: 16 } });
-  // The place in the story is the place in the list.
+test("reads the day from the newest report, with funds out of the places", async () => {
+  const { day, lead, reported, rows, stocks, asOf, incomplete } = await homeShorts();
+  // No industry of made-up companies is crowded, so the week's moves take the tiles.
+  expect(day).toMatchObject({
+    headline: "Short sellers are spread across the market.",
+    slots: [{ kind: "move", move: { row: { code: "C25" } } }, { kind: "move" }],
+  });
+  expect(lead).toMatchObject({ code: "C01" });
   expect(stocks.find(({ code }) => code === "C25")!.rank).toBe(16);
-  expect(reported).toBe(781);
+  expect({ asOf, incomplete, reported }).toEqual({ asOf: "2026-12-18", incomplete: false, reported: 781 });
   expect(rows).toHaveLength(10);
+});
+
+test("an incomplete newest report drives nothing: the page is the last full one's, and says its date", async () => {
+  const real = pctOn;
+  hole = "2026-12-18";
+  const { asOf, incomplete, leaveOut, rows, lead, facts } = await homeShorts();
+  hole = "";
+  expect({ asOf, incomplete }).toEqual({ asOf: "2026-12-17", incomplete: true });
+  expect(leaveOut).toContain("2026-12-18");
+  expect(mockReport.mock.calls[0]![0]).toBe("2026-12-17");
+  expect(rows.map(({ rank }) => rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  expect(lead!.code).toBe("C01");
+  expect(rows[0]!.pct).toBeCloseTo(real(0, "2026-12-17"), 1);
+  expect(Object.keys(facts)).toHaveLength(30);
 });
 
 test("leaves an incomplete report out of every line, high and low", async () => {
   const { leaveOut, rows } = await homeShorts();
   expect(leaveOut).toContain(HOLE);
   expect(Math.min(...rows.map(({ low }) => low))).toBeGreaterThan(14);
-});
-
-test("compares with the last good report when the one before was incomplete", async () => {
-  const real = mockReport.getMockImplementation()!;
-  mockReport.mockImplementation(async (date: string) => {
-    const answer = (await real(date)) as { previousDate: string };
-    return date === "2026-12-18" ? { ...answer, previousDate: HOLE } : answer;
-  });
-  expect((await homeShorts()).story).toMatchObject({ kind: "move", since: "2026-12-11", lead: { code: "C25" } });
 });
 
 test("a row's facts are only those that are known", async () => {
@@ -94,9 +105,16 @@ test("a row's facts are only those that are known", async () => {
   expect(facts).not.toHaveProperty("GEAR");
 });
 
-test("a failed report leaves the list as it is, without a story", async () => {
+test("a failed report leaves the list and the day as they are", async () => {
   mockReport.mockRejectedValue(new Error("unavailable"));
-  const { story, facts, reported, rows } = await homeShorts();
-  expect({ story, facts, reported }).toEqual({ story: null, facts: {}, reported: null });
+  const { day, facts, reported, rows } = await homeShorts();
+  expect(day!.slots).toHaveLength(2);
+  expect({ facts, reported }).toEqual({ facts: {}, reported: null });
   expect(rows).toHaveLength(10);
+});
+
+test("no ranking at all leaves no day and no lead", async () => {
+  mockSeries.mockResolvedValue(undefined);
+  const { day, lead, rows, asOf } = await homeShorts();
+  expect({ day, lead, rows, asOf }).toEqual({ day: null, lead: null, rows: [], asOf: null });
 });

@@ -6,20 +6,22 @@ const LISTS = {
   "/": (page: Page) => ranking(page).locator("ol > li"),
   "/top": (page: Page) => page.getByRole("tabpanel").locator("tbody tr"),
 };
+/** On the home page the first of the ten has a tile of its own over the list. */
+const FIRST = { "/": 9, "/top": 10 };
 const chartOf = (row: Locator) => row.locator("svg.sh-spark, .sh-rl-plot svg").first();
 
 // These run twice: on the usual data, and with ASIC's last report ten days old (@late), which is
 // when the home page falls back to its saved ranking. On 27 December 2026 that copy had no
 // history, and every chart and change in the list went with it.
 test.describe("the most shorted lists", { tag: "@late" }, () => {
-  for (const [address, rowsOf] of Object.entries(LISTS)) {
+  for (const [address, rowsOf] of Object.entries(LISTS) as [keyof typeof LISTS, (page: Page) => Locator][]) {
     test(`${address} draws a trend for every stock`, async ({ page }) => {
       await open(page, address);
       const rows = rowsOf(page);
-      await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(10);
-      for (let i = 0; i < 10; i++) {
+      await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(FIRST[address]);
+      for (let i = 0; i < FIRST[address]; i++) {
         const row = rows.nth(i);
-        await row.scrollIntoViewIfNeeded();
+        await chartOf(row).scrollIntoViewIfNeeded();
         await expectChart(chartOf(row), `row ${i + 1}`);
       }
     });
@@ -27,7 +29,7 @@ test.describe("the most shorted lists", { tag: "@late" }, () => {
     test(`${address} says how far each stock moved`, async ({ page }) => {
       await open(page, address);
       const rows = rowsOf(page);
-      await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(10);
+      await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(FIRST[address]);
       // A placement or a consolidation leaves a few with no fair comparison, never most.
       await expect.poll(async () => (await rows.allInnerTexts()).slice(0, 10).filter((text) => /[+−-]\d/.test(text)).length).toBeGreaterThanOrEqual(7);
     });
@@ -47,9 +49,9 @@ test.describe("the most shorted lists", { tag: "@late" }, () => {
     const rows = LISTS["/"](page);
     await page.getByRole("button", { name: "Show 10 more" }).click();
     await expect(ranking(page).getByRole("status").filter({ hasText: "20 of 100" })).toBeAttached();
-    await expect(rows).toHaveCount(20);
-    await rows.nth(19).scrollIntoViewIfNeeded();
-    await expectChart(chartOf(rows.nth(19)), "row 20");
+    await expect(rows).toHaveCount(19);
+    await chartOf(rows.nth(18)).scrollIntoViewIfNeeded();
+    await expectChart(chartOf(rows.nth(18)), "row 20");
   });
 });
 
@@ -84,4 +86,18 @@ test("the top list finds a stock and turns into a map and back", async ({ page }
   await page.getByPlaceholder("Code or company").fill("");
   await page.locator("main").getByText("Map", { exact: true }).click();
   await expect(rows).toHaveCount(0);
+});
+
+test("the top of the home page says what the newest report does, and leads on", async ({ page }) => {
+  await open(page, "/");
+  const main = page.locator("main");
+  await expect(main.getByText(/^Short sellers are (crowded into .+|spread across the market)\.$/)).toBeVisible();
+  const lead = main.getByRole("link", { name: /the most shorted company in Australia/ });
+  await expect(lead.getByText(/^High \d/)).toBeVisible();
+  const code = (await lead.getAttribute("href"))!.split("/").pop()!;
+  // It has a tile of its own, and so no row.
+  await expect(ranking(page).locator(`li[data-code="${code}"]`)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "The latest" }).getByRole("listitem").first()).toBeVisible();
+  await lead.click();
+  await expect(page).toHaveURL(new RegExp(`/shorts/${code}$`));
 });

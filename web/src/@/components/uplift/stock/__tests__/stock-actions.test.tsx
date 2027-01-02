@@ -12,11 +12,11 @@ jest.mock("next-auth/react", () => ({
     status: session ? "authenticated" : "unauthenticated",
   }),
 }));
-const mockSet = jest.fn();
-jest.mock("~/app/actions/favourites", () => ({
-  listFavourites: () => Promise.resolve(["CSL"]),
-  setFavourite: (...args: unknown[]) => mockSet(...args) as unknown,
-}));
+jest.mock("~/app/actions/favourites", () => ({ listFavourites: () => Promise.resolve(["CSL"]) }));
+const save = jest.fn<Promise<unknown>, [string, RequestInit]>();
+global.fetch = save as never;
+const saved = (codes: string[]) => ({ ok: true, json: () => Promise.resolve({ codes }) });
+const sent = () => save.mock.calls.map(([, { body }]) => JSON.parse(body as string) as unknown);
 
 const show = () =>
   render(<StockActions code="GMD" name="Genesis Minerals" alertHref="/alerts?stock=GMD" />);
@@ -31,20 +31,37 @@ test("the three actions are icons with names, and a visitor's star leads to sign
   expect(screen.getByRole("button", { name: "Share GMD" })).toBeInTheDocument();
   await userEvent.click(star());
   expect(push).toHaveBeenCalledWith("/signin?callbackUrl=%2Fshorts%2FGMD");
-  expect(mockSet).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
 });
 
 test("a member's star fills at once, and empties again when it did not save", async () => {
   session = { user: { id: "u1" } };
-  mockSet.mockResolvedValueOnce(["CSL", "GMD"]).mockResolvedValueOnce(null);
+  save.mockResolvedValueOnce(saved(["CSL", "GMD"])).mockResolvedValueOnce({ ok: false });
   show();
   await userEvent.click(star());
   expect(star()).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("status")).toHaveTextContent("Added to favourites");
-  expect(mockSet).toHaveBeenCalledWith("GMD", true);
+  expect(sent()).toEqual([{ code: "GMD", on: true }]);
+  // Leaving the page at once must not lose it.
+  expect(save).toHaveBeenCalledWith("/api/favourites", expect.objectContaining({ method: "PUT", keepalive: true }));
 
   await userEvent.click(star());
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("did not save"));
+  expect(star()).toHaveAttribute("aria-pressed", "true");
+});
+
+test("two quick presses are saved one after the other", async () => {
+  session = { user: { id: "u1" } };
+  save.mockReset();
+  let finish: (value: unknown) => void = () => undefined;
+  save.mockReturnValueOnce(new Promise((resolve) => (finish = resolve))).mockResolvedValueOnce(saved(["CSL", "GMD"]));
+  show();
+  await waitFor(() => expect(star()).toHaveAttribute("aria-pressed", "true"));
+  await userEvent.click(star());
+  await userEvent.click(star());
+  expect(sent()).toEqual([{ code: "GMD", on: false }]);
+  finish(saved(["CSL"]));
+  await waitFor(() => expect(sent()).toEqual([{ code: "GMD", on: false }, { code: "GMD", on: true }]));
   expect(star()).toHaveAttribute("aria-pressed", "true");
 });
 

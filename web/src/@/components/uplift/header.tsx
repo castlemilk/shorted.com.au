@@ -215,7 +215,7 @@ export function UpliftHeader() {
 function HeaderSearch({ home }: { home: boolean }) {
   const [past, setPast] = useState(false);
   useEffect(() => {
-    const big = home ? document.querySelector(".sh-top-search") : null;
+    const big = home ? document.querySelector(".sh-at-search") : null;
     if (!big || typeof IntersectionObserver === "undefined") {
       // Without the big one, this is the only one.
       setPast(home);
