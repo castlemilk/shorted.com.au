@@ -2,11 +2,11 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import { usePremiumCheckout } from "~/@/hooks/use-premium-checkout";
 import { useSubscription } from "~/@/hooks/use-subscription";
 import { ArrowRight, Lock, LoaderCircle } from "lucide-react";
 import { Button } from "~/@/components/ui/button";
 import Link from "next/link";
+import { checkoutProblem } from "~/@/lib/billing-problem";
 import { usePublicPathname } from "~/@/lib/uplift/use-public-pathname";
 import { cn } from "~/@/lib/utils";
 import {
@@ -18,6 +18,7 @@ import {
 } from "~/@/config/pricing";
 import { usePricingContext } from "~/@/hooks/use-pricing-context";
 import {
+  trackCheckoutStart,
   trackGateCtaClick,
   trackGateHit,
 } from "~/@/lib/funnel/funnel-analytics";
@@ -47,11 +48,8 @@ export function PremiumGate({
   const pricingCtx = usePricingContext();
   const annualReady = pricingCtx.annualAvailable.premium;
   const [interval, setInterval] = useState<BillingInterval>("month");
-  const {
-    checkout,
-    loading: checkoutLoading,
-    error: checkoutError,
-  } = usePremiumCheckout(feature, pathname);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const trackedGateRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -81,9 +79,40 @@ export function PremiumGate({
     trackGateHit(feature, activeGate, pathname);
   }, [activeGate, feature, pathname]);
 
-  const handleDirectCheckout = () => {
+  const handleDirectCheckout = async () => {
     trackGateCtaClick(feature, "premium", "checkout", pathname);
-    return checkout(activeInterval, callbackUrl);
+    trackCheckoutStart({
+      tier: "premium",
+      interval: activeInterval,
+      source: "premium_gate",
+      feature,
+      pathname,
+    });
+    setCheckoutLoading(true);
+    setCheckoutError(null);
+    try {
+      const response = await fetch("/api/stripe/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tier: "premium",
+          interval: activeInterval,
+          source: "premium_gate",
+          feature,
+          returnUrl: callbackUrl,
+        }),
+      });
+      const data = (await response.json()) as { url?: string; error?: string; message?: string };
+      if (response.ok && data.url) {
+        window.location.href = data.url;
+        return;
+      }
+      setCheckoutError(checkoutProblem(response.status, data));
+      setCheckoutLoading(false);
+    } catch {
+      setCheckoutError(checkoutProblem(0, {}));
+      setCheckoutLoading(false);
+    }
   };
 
   // Loading state
