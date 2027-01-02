@@ -77,7 +77,7 @@ NOTICE_PARSER_VERSION = 5
 # it: its readers are these two vision models, and a disagreement is withheld, with no arbiter
 # (a third read by one of the two would not be independent). test_notice_direct pins this.
 SCAN_PRIMARY_MODEL = "google/gemini-2.5-flash-lite"
-SCAN_CHECKER_MODEL = "google/gemini-2.5-flash"
+SCAN_CHECKER_MODEL = "google/gemini-3.7-flash"
 
 FORMS = ("603", "604", "605")
 TEXT_PAGES = 4

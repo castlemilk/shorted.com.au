@@ -126,6 +126,7 @@ type tally struct {
 	failed      int
 	done        int
 	totalAdvers int
+	firstErr    error
 }
 
 func (t *tally) record(total int, adverse int, err error) {
@@ -134,6 +135,9 @@ func (t *tally) record(total int, adverse int, err error) {
 	t.done++
 	if err != nil {
 		t.failed++
+		if t.firstErr == nil {
+			t.firstErr = err
+		}
 	} else {
 		t.ok++
 		t.totalAdvers += adverse
@@ -191,6 +195,12 @@ func sweep(ctx context.Context, client resolver, store signalStore, stocks []sto
 		counters.ok, counters.failed, len(stocks), counters.totalAdvers)
 	if err != nil {
 		return fmt.Errorf("signal sweep interrupted: %w", err)
+	}
+	// A per-stock failure is tolerated when some stocks succeed, but 0/N
+	// succeeding indicates a systemic outage or misconfiguration (e.g. wrong
+	// BrandBrain route returning 404) and must fail the job loudly.
+	if len(stocks) > 0 && counters.ok == 0 && counters.failed > 0 {
+		return fmt.Errorf("signal sweep failed: 0/%d stocks succeeded (first error: %w)", len(stocks), counters.firstErr)
 	}
 	return nil
 }

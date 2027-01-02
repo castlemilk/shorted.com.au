@@ -1435,6 +1435,7 @@ resource "cloudflare_ruleset" "app_api_security_skip" {
               or starts_with(http.request.uri.path, "/api/community/")
               or starts_with(http.request.uri.path, "/api/algolia/")
               or starts_with(http.request.uri.path, "/api/revalidate")
+              or starts_with(http.request.uri.path, "/api/static-pages/warm-cache")
               or starts_with(http.request.uri.path, "/api/discord/")
               or (http.request.uri.path eq "/api/alerts/unsubscribe" and http.request.method eq "POST")
               or (http.request.uri.path eq "/api/unsubscribe" and http.request.method eq "POST")
