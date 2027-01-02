@@ -31,6 +31,7 @@ import { BreadcrumbStructuredData } from "~/@/components/seo/breadcrumbs";
 import { JsonLd } from "~/@/components/seo/json-ld";
 import { PageHead } from "~/@/components/uplift/page/page-head";
 import { NoticesTable } from "~/@/components/uplift/people/ownership-tables";
+import { RegisterFlow } from "~/@/components/uplift/people/register-flow";
 import { StockFunds } from "~/@/components/uplift/people/stock-funds";
 import { ButtonLink, FigureStrip, Section, TextLink } from "~/@/components/uplift/primitives";
 import { StockLogo } from "~/@/components/uplift/stock-logo";
@@ -43,6 +44,7 @@ import { noticeRow } from "~/@/lib/ownership/rows";
 import { buildHolderLanes } from "~/@/lib/ownership/trace";
 import { ASX_CODE, directorHref, traderHref, tradersForHolder } from "~/@/lib/ownership/traders";
 import { stockTabHref } from "~/@/lib/stocks/stock-tabs";
+import { registerFlow } from "~/@/lib/uplift/register-flow";
 import { withShareImage } from "~/@/lib/uplift/share-image";
 
 /** `/ownership/stocks/[code]` in the uplift: one company's register. The current one is app/ownership/stocks/[code]/page.tsx. */
@@ -79,6 +81,7 @@ export default async function RegisterPage({ params }: { params: Promise<{ code:
     asOf: data.asOf,
     historyTotal: data.historyTotal,
   });
+  const flow = registerFlow(code, company, data.holders, data.asOf, summary.disclosedPct);
   const investors = issuerInvestors(code);
   const managers = [...new Set(data.holders.flatMap((holder) => tradersForHolder(holder.institutionSlug)))];
   const superDates = asAtRange(superSpan.from, superSpan.to);
@@ -168,6 +171,14 @@ export default async function RegisterPage({ params }: { params: Promise<{ code:
           <OwnershipPlate items={plateItems(data, indexFiles, superSpan)} />
         </div>
       </Section>
+
+      {flow && (
+        <RegisterFlow
+          data={flow}
+          short={summary.hasShortPct && summary.shortAsOf ? { pct: summary.shortPct, asOf: summary.shortAsOf } : undefined}
+          notices={{ total: data.historyTotal, href: allNoticesHref(code) }}
+        />
+      )}
 
       <Section id="holders" title="Substantial holders">
         {holders === 0 && drawn.lanes.length > 0 && (
