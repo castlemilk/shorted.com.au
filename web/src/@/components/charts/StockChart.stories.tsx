@@ -60,6 +60,10 @@ type Story = StoryObj<typeof meta>;
 
 const capture = (canvasElement: HTMLElement) =>
   canvasElement.querySelector<SVGRectElement>('rect[fill="transparent"]')!;
+// The chart draws only once it has been measured, and a busy CI machine can take
+// longer than waitFor's one second over that.
+const drawn = (el: HTMLElement) =>
+  waitFor(() => expect(capture(el)).toBeTruthy(), { timeout: 10_000 });
 
 export const SingleSeries: Story = {
   args: {
@@ -79,7 +83,7 @@ export const DualAxis: Story = {
   },
   play: async ({ canvasElement }) => {
     // Wait for ParentSize to size the chart (the capture rect exists).
-    await waitFor(() => expect(capture(canvasElement)).toBeTruthy());
+    await drawn(canvasElement);
     const rect = capture(canvasElement);
     const box = rect.getBoundingClientRect();
     fireEvent.mouseMove(rect, {
@@ -122,7 +126,7 @@ export const WithDivergenceRegions: Story = {
     height: 400,
   },
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(capture(canvasElement)).toBeTruthy());
+    await drawn(canvasElement);
     // One bearish (red) + one bullish (green) band rendered under the series.
     expect(canvasElement.querySelector('rect[fill="#ef4444"]')).toBeTruthy();
     expect(canvasElement.querySelector('rect[fill="#22c55e"]')).toBeTruthy();
@@ -142,7 +146,7 @@ export const TooltipTracksCursor: Story = {
     readout: "tooltip", // the floating card is what this story is about
   },
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(capture(canvasElement)).toBeTruthy());
+    await drawn(canvasElement);
     const rect = capture(canvasElement);
     const box = rect.getBoundingClientRect();
     const tipTop = () =>
@@ -287,7 +291,7 @@ export const MeasureAndZoom: Story = {
     ),
   ],
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(capture(canvasElement)).toBeTruthy());
+    await drawn(canvasElement);
     const rect = capture(canvasElement);
     const points = () =>
       Number(canvasElement.querySelector("svg")!.getAttribute("data-points"));
@@ -380,7 +384,7 @@ export const MobileTouchPinned: Story = {
     ),
   ],
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(capture(canvasElement)).toBeTruthy());
+    await drawn(canvasElement);
     const rect = capture(canvasElement);
     const box = rect.getBoundingClientRect();
     // A real browser's TouchEvent constructor insists on real Touch objects
@@ -423,7 +427,7 @@ async function playReadoutStrip(
   total: number,
   oneRow: boolean,
 ) {
-  await waitFor(() => expect(capture(canvasElement)).toBeTruthy());
+  await drawn(canvasElement);
   const rect = capture(canvasElement);
   const strip = () => canvasElement.querySelector<HTMLElement>("[data-chart-readout]")!;
   const svg = () => canvasElement.querySelector("svg")!;
@@ -659,7 +663,7 @@ export const ReadoutStripClick: Story = {
     height: 400,
   },
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(capture(canvasElement)).toBeTruthy());
+    await drawn(canvasElement);
     const rect = capture(canvasElement);
     const plot = rect.getBoundingClientRect();
     const strip = () => canvasElement.querySelector<HTMLElement>("[data-chart-readout]")!;
@@ -758,7 +762,7 @@ export const ReadoutStripDigitBoundary: Story = {
   },
   // The default decorator makes the chart 854px wide: one row.
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(capture(canvasElement)).toBeTruthy());
+    await drawn(canvasElement);
     const rect = capture(canvasElement);
     const strip = () => canvasElement.querySelector<HTMLElement>("[data-chart-readout]")!;
     const priceText = () =>
@@ -845,7 +849,7 @@ function labelsOutside(canvasElement: HTMLElement): string[] {
  * mean anything: a six-character one by default, "$40.00" or "12.00%".
  */
 async function playLabelsWhole(canvasElement: HTMLElement, wide = /^\$?\d\d\.\d\d%?$/) {
-  await waitFor(() => expect(capture(canvasElement)).toBeTruthy());
+  await drawn(canvasElement);
   const svg = () => canvasElement.querySelector<SVGSVGElement>("[data-chart-container] svg")!;
   // The decorator's frame pads 8px and borders 1px on each side: 18px in all.
   const frame = svg().closest<HTMLElement>(".rounded-lg")!;
