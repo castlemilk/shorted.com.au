@@ -1,0 +1,12 @@
+ M web/tests/visual/__screenshots__/uplift-phone--lists.png
+?? web/tests/visual/__screenshots__/uplift-alerts--choosing-dark.png
+?? web/tests/visual/__screenshots__/uplift-alerts--choosing-light.png
+?? web/tests/visual/__screenshots__/uplift-alerts--visitor-dark.png
+?? web/tests/visual/__screenshots__/uplift-alerts--visitor-light.png
+?? web/tests/visual/__screenshots__/uplift-alerts--yours-dark.png
+?? web/tests/visual/__screenshots__/uplift-alerts--yours-light.png
+?? web/tests/visual/__screenshots__/uplift-search--company-light.png
+?? web/tests/visual/__screenshots__/uplift-search--industry-dark.png
+?? web/tests/visual/__screenshots__/uplift-search--nothing-light.png
+?? web/tests/visual/__screenshots__/uplift-search--open-dark.png
+?? web/tests/visual/__screenshots__/uplift-search--open-light.png
