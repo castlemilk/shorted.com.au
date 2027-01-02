@@ -1,4 +1,4 @@
-import { cutOff, WIDTHS } from "./fits";
+import { cutOff, unevenButtons, WIDTHS } from "./fits";
 import { busy, expect, holdPages, open, test } from "./kit";
 import type { Page } from "@playwright/test";
 
@@ -78,8 +78,9 @@ test.describe("search", () => {
     await expect(page).toHaveURL(/\/search\?q=zzzzqq/);
   });
 
-  // Ben, 2 January 2027: "make sure all elements are nicely formatted, i see text cut off".
-  test("no words of it are cut off, whatever is typed", async ({ page }, { project }) => {
+  // Ben, 2 January 2027: "make sure all elements are nicely formatted, i see text cut off", and
+  // "also on any buttons".
+  test("no words of it are cut off and no button is uneven, whatever is typed", async ({ page }, { project }) => {
     await open(page, "/about");
     await wayIn(page).click();
     const search = page.locator("dialog[open]");
@@ -89,6 +90,7 @@ test.describe("search", () => {
       for (const width of WIDTHS[project.name as keyof typeof WIDTHS]) {
         await page.setViewportSize({ width, height: 900 });
         await expect.poll(() => cutOff(search), { message: `“${text}” at ${width}` }).toEqual([]);
+        await expect.poll(() => unevenButtons(search), { message: `buttons, “${text}” at ${width}` }).toEqual([]);
       }
     }
   });

@@ -2940,7 +2940,14 @@ a.sh-fig--link:hover {
   font: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
+  position: relative;
   cursor: pointer;
+}
+/* A finger needs 44px. */
+.sh-find-clear::after {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
 }
 .sh-find-clear:hover {
   color: var(--ink);
@@ -3047,13 +3054,14 @@ a.sh-fig--link:hover {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 44px;
-  padding: 0 17px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 17px;
   border: 0;
   border-radius: 22px;
   background: color-mix(in srgb, var(--ink) 7%, transparent);
   color: var(--ink);
-  font: 500 15px/1 var(--sh-text);
+  font: 500 15px/1.2 var(--sh-text);
   text-decoration: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -3221,13 +3229,27 @@ a.sh-fig--link:hover {
 .sh-find-openit {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-height: 48px;
   padding: 8px 22px;
   border-radius: 24px;
   background: var(--ink);
   color: var(--surface-raised);
-  font: 500 16px/1 var(--sh-text);
+  font: 500 16px/1.2 var(--sh-text);
+  text-align: center;
   text-decoration: none;
+}
+.sh-find-openit:hover {
+  background: color-mix(in srgb, var(--ink) 86%, var(--surface-raised));
+}
+/* As tall as the button they stand beside, and what they say goes above: below is the window's edge. */
+.sh-find-acts .sh-stockacts .sh-btn {
+  width: 48px;
+  height: 48px;
+}
+.sh-find-acts .sh-stockacts-note {
+  top: auto;
+  bottom: calc(100% + 8px);
 }
 .sh-find-openit:focus-visible {
   outline: 2px solid var(--focus-ring);
