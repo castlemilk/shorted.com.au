@@ -14,7 +14,10 @@ export const SIDE = 340 + 24;
 /** Wider than any of the site's faces sets it, for where nothing can measure. */
 const guess: Ruler = (text) => text.length * 8.6;
 
-/** Measures words in the face the boxes use, and again once that face has loaded. */
+/**
+ * Measures words in the face the boxes use, and again once that face has loaded. The boxes set
+ * every digit as wide as a 0, in a name as in a figure ("12 others"), and a canvas does not.
+ */
 export function useRuler(host: HTMLElement | null): Ruler {
   const [loaded, setLoaded] = useState(0);
   useEffect(() => {
@@ -32,7 +35,7 @@ export function useRuler(host: HTMLElement | null): Ruler {
     const known = new Map<string, number>();
     return (text) => {
       let width = known.get(text);
-      if (width === undefined) known.set(text, (width = Math.ceil(pen.measureText(text).width) + 1));
+      if (width === undefined) known.set(text, (width = Math.ceil(pen.measureText(text.replace(/\d/g, "0")).width) + 1));
       return width;
     };
   }, [host, loaded]);
