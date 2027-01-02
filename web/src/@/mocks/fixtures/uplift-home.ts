@@ -177,5 +177,11 @@ export const upliftHomeStocks: HomeStock[] = RANKED.map(([code, name, industry, 
 
 export const upliftHomeRows: HomeRow[] = upliftHomeStocks.slice(0, 10).map((stock) => {
   const series = HISTORY[stock.code]!;
-  return { ...stock, series, high: Math.max(...series.values), low: Math.min(...series.values) };
+  return {
+    ...stock,
+    ...(stock.change === null ? {} : { was: series.values[0]! }),
+    series,
+    high: Math.max(...series.values),
+    low: Math.min(...series.values),
+  };
 });

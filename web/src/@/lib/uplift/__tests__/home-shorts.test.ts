@@ -74,7 +74,7 @@ describe("toHomeRow", () => {
 
   it("leaves the history out of the light row", () => {
     const row = toHomeRow(raw([at("2026-10-01", 4), at("2026-10-08", 5)]), 1);
-    expect(Object.keys(toHomeStock(row)).sort()).toEqual(["change", "code", "name", "pct", "rank"]);
+    expect(Object.keys(toHomeStock(row)).sort()).toEqual(["change", "code", "name", "pct", "rank", "was"]);
   });
 });
 
