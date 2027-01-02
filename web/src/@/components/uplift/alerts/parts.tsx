@@ -95,3 +95,23 @@ export function Mark({ done }: { done: boolean }) {
     </span>
   );
 }
+
+/** Each alert has its place before it is here, so nothing jumps. */
+export function Waiting({ id, title, className }: { id?: string; title: string; className: string }) {
+  return (
+    <section id={id} className={`sh-al-tile ${className}`} aria-busy>
+      <h2>{title}</h2>
+      <ul className="sh-al-rows" role="status" aria-label={`Loading: ${title.toLowerCase()}`}>
+        {[0, 1, 2].map((row) => (
+          <li key={row} aria-hidden>
+            <span className="sh-al-wait" />
+            <span>
+              <span className="sh-al-wait" />
+              <span className="sh-al-wait" />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

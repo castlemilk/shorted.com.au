@@ -29,13 +29,17 @@ const meta: Meta = {
 export default meta;
 type Story = StoryObj;
 
+/** A story of `file`, or of another file when the id names one: `alerts--choosing-light`. */
+const address = (file: string, id: string) =>
+  `/iframe.html?id=uplift-${id.includes("--") ? id : `${file}--${id}`}&viewMode=story`;
+
 const frames = (ids: string[], file = "home") => (
   <div data-visual-ready="false" style={{ display: "flex", gap: 16, height: "100vh" }}>
     {ids.map((id) => (
       <iframe
         key={id}
         title={id}
-        src={`/iframe.html?id=uplift-${file}--${id}&viewMode=story`}
+        src={address(file, id)}
         width={390}
         style={{ border: 0, height: "100%" }}
       />
@@ -50,7 +54,7 @@ const whole = (ids: string[], file: string) => (
       <div key={id} style={{ width: 632, overflow: "hidden" }}>
         <iframe
           title={id}
-          src={`/iframe.html?id=uplift-${file}--${id}&viewMode=story`}
+          src={address(file, id)}
           width={1280}
           height={1620}
           style={{ border: 0, transform: "scale(0.494)", transformOrigin: "0 0" }}
@@ -71,7 +75,7 @@ export const Kept: Story = { render: () => frames(["reading", "form"], "kept") }
 export const KeptDark: Story = { render: () => frames(["cards-dark", "table-dark"], "kept") };
 export const Pages: Story = { render: () => frames(["top-light"], "pages") };
 export const PagesDark: Story = { render: () => frames(["top-dark"], "pages") };
-export const Lists: Story = { render: () => frames(["shorts-light", "screener-light", "alerts-light"], "lists") };
+export const Lists: Story = { render: () => frames(["shorts-light", "screener-light", "alerts--choosing-light"], "lists") };
 export const Tools: Story = { render: () => frames(["squeeze-light", "dislocation-light", "backtest-light"], "tools") };
 export const Markets: Story = { render: () => frames(["market-light", "industry-light", "pair-light"], "markets") };
 export const Ideas: Story = { render: () => frames(["strategies-light", "portfolio-light", "dashboards-light"], "ideas") };

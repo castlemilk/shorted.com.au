@@ -51,14 +51,14 @@ test.describe("what a member keeps", { tag: "@alone" }, () => {
     await expect(page.getByText(/^One alert is on for /)).toBeVisible();
 
     const mine = page.locator("#your-alerts");
-    const row = mine.getByRole("switch", { name: /WiseTech|WTC/i }).first();
+    // By code until the search has answered with the company's name, so either one.
+    const row = mine.getByRole("switch", { name: /^(WTC|WiseTech.*): A director buys or sells$/ });
     await expect(row).toBeChecked();
-    const name = (await row.getAttribute("aria-label"))!;
     await row.click();
-    await expect(mine.getByRole("switch", { name, exact: true })).not.toBeChecked();
-    await mine.getByRole("button", { name: `Stop watching ${name}` }).click();
+    await expect(row).not.toBeChecked();
+    await mine.getByRole("button", { name: /^Stop watching (WTC|WiseTech.*): A director buys or sells$/ }).click();
     await mine.getByRole("button", { name: "Stop watching", exact: true }).click();
-    await expect(mine.getByRole("switch", { name, exact: true })).toHaveCount(0);
+    await expect(row).toHaveCount(0);
   });
 
   // Ben, 1 January 2027: alerts should have "search for stockcodes". The field took a code only, and
