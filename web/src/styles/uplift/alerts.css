@@ -508,19 +508,21 @@
   flex-direction: column;
   flex: 1;
   min-height: 380px;
-  margin: 1.5rem calc(var(--pad) * -1) 0;
+  margin-top: 1.5rem;
 }
 .sh-al-chart.is-waiting {
-  border-top: 1px solid var(--line);
+  border-radius: 20px;
   background: color-mix(in srgb, var(--ink) 4%, transparent);
-  margin-bottom: calc(var(--pad) * -1);
   animation: sh-al-wait 1.8s ease-in-out infinite alternate;
 }
 .sh-al-frame {
+  /* The levels have a column of their own, and the one that is set stands in it. */
+  --levels: 76px;
   position: relative;
   flex: 1;
+  margin-right: var(--levels);
 }
-.sh-al-frame > :is(svg, .sh-al-ground) {
+.sh-al-frame > svg {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -529,12 +531,31 @@
 .sh-al-frame > svg {
   overflow: visible;
 }
-.sh-al-ground {
-  background-position: center;
-  background-size: cover;
+.sh-al-tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--line);
+  color: var(--ink-muted);
+  font-size: 0.9375rem;
 }
-.dark .sh-al-ground {
-  filter: brightness(0.72);
+.sh-al-tick b {
+  position: absolute;
+  top: -0.6em;
+  left: calc(100% + 14px);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.sh-al-now {
+  position: absolute;
+  left: 100%;
+  width: 11px;
+  height: 11px;
+  margin: -5.5px;
+  border-radius: 50%;
+  background: var(--ink);
 }
 .sh-al-dot {
   position: absolute;
@@ -551,7 +572,7 @@
 .sh-al-line {
   position: absolute;
   left: 0;
-  right: 0;
+  right: calc(var(--levels) * -1);
   height: 48px;
   translate: 0 -50%;
   cursor: ns-resize;
@@ -562,7 +583,7 @@
   position: absolute;
   top: 50%;
   left: 0;
-  right: 0;
+  right: var(--levels);
   height: 3px;
   margin-top: -1.5px;
   background: var(--say);
@@ -570,10 +591,10 @@
 .sh-al-line b {
   position: absolute;
   top: 50%;
-  right: var(--pad);
+  right: 0;
   translate: 0 -50%;
-  min-width: 72px;
-  padding: 0.5rem 0.875rem;
+  min-width: 68px;
+  padding: 0.5rem 0.625rem;
   border-radius: 20px;
   background: var(--say);
   color: var(--on-say);
@@ -592,8 +613,7 @@
 .sh-al-months {
   position: relative;
   height: 2.5rem;
-  margin-bottom: calc(var(--pad) * -1);
-  background: var(--tile);
+  margin: 0 76px -0.75rem 0;
   color: var(--ink-muted);
   font-size: 0.9375rem;
   line-height: 2.5rem;
@@ -919,9 +939,6 @@
   }
   .sh-al-chart {
     min-height: 260px;
-  }
-  .sh-al-months {
-    margin-bottom: -24px;
   }
   .sh-al-also.is-wide > ul {
     grid-template-columns: minmax(0, 1fr);

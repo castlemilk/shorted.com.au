@@ -8,12 +8,12 @@ import {
   biggestJump,
   crossings,
   levelSentence,
+  levelTicks,
   monthOf,
   toLevel,
   weekly,
   type LevelPoint,
 } from "~/@/lib/uplift/alert-levels";
-import { alertPicture } from "~/@/lib/uplift/alert-pictures";
 import { cx } from "../format";
 import { GoButton, Say, Switch, reasonOf } from "./parts";
 import type { AlertSetup } from "./use-alert-setup";
@@ -61,7 +61,6 @@ export function AlertLevel({ setup }: { setup: AlertSetup }) {
           points={points.length > 1 ? points : history.points}
           level={level}
           name={watch.name}
-          picture={alertPicture(watch.industry)}
           onLevel={setLevel}
           says={says}
         />
@@ -101,19 +100,17 @@ function Step({
   );
 }
 
-/** The line, with the level across it to drag. The industry's landscape lies under the line. */
+/** The line on its axes, with the level across it to drag. */
 export function LevelChart({
   points,
   level,
   name,
-  picture,
   onLevel,
   says,
 }: {
   points: readonly LevelPoint[];
   level: number;
   name: string;
-  picture: string | null;
   onLevel: (level: number) => void;
   /** What the level means, for a reader who hears it. */
   says: string;
@@ -162,15 +159,12 @@ export function LevelChart({
   return (
     <div className="sh-al-chart">
       <div className="sh-al-frame" ref={box}>
-        {picture && (
-          <div
-            className="sh-al-ground"
-            style={{
-              backgroundImage: `url(${picture})`,
-              clipPath: `polygon(${line.map(([left, down]) => `${at(left)} ${at(down)}`).join(",")},100% 100%,0 100%)`,
-            }}
-          />
-        )}
+        {levelTicks(bottom, top).map((tick) => (
+          <span key={tick} className="sh-al-tick" style={{ top: at(y(tick)) }} aria-hidden>
+            {/* The level that is set takes the place of a figure it would cover. */}
+            {Math.abs(y(tick) - across) > 9 && <b>{tick}%</b>}
+          </span>
+        ))}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           <path
             d={`M${line.map(([left, down]) => `${left.toFixed(2)} ${down.toFixed(2)}`).join("L")}`}
@@ -181,6 +175,7 @@ export function LevelChart({
             vectorEffect="non-scaling-stroke"
           />
         </svg>
+        <i className="sh-al-now" style={{ top: at(line.at(-1)![1]) }} />
         {crossings(points, level).map(({ date, value }) => (
           <i key={date} className="sh-al-dot" style={{ left: at(x(date)), top: at(y(value)) }} />
         ))}

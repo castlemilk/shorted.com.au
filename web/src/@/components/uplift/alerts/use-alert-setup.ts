@@ -31,7 +31,6 @@ export interface Watched {
   name: string;
   /** Percent of shares sold short, where it is known already. */
   pct?: number;
-  industry?: string;
 }
 
 /** One alert that was asked for, and what came of it. */

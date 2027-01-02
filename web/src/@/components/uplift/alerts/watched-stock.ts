@@ -7,5 +7,4 @@ export const watchedStock = (stock: StockMatch): Watched => ({
   target: stock.productCode,
   name: formatCompanyName(stock.name, stock.productCode) || stock.productCode,
   pct: stock.percentageShorted,
-  industry: stock.industry,
 });
