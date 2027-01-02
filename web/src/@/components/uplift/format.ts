@@ -12,6 +12,9 @@ export function fixed(value: number | null | undefined, decimals = 1): string {
   return isNumber(value) ? value.toFixed(decimals) : "–";
 }
 
+/** A figure of two decimals with one: `16.95` as `17.0`, which `toFixed` alone makes `16.9`. */
+export const tenth = (value: number) => (Math.round(value * 10 + 1e-6) / 10).toFixed(1);
+
 /** `+1.20` or `−0.40`, with a true minus sign. A change that rounds to zero carries no sign. */
 export function signed(value: number | null | undefined, decimals = 1): string {
   if (!isNumber(value)) return "–";
