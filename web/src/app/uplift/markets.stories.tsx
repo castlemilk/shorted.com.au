@@ -4,6 +4,7 @@ import { expect, userEvent, within } from "storybook/test";
 import { DayMoves, DayTable } from "~/@/components/uplift/markets/day-table";
 import { DivergenceBoard } from "~/@/components/uplift/markets/divergence-board";
 import { GoDeeper } from "~/@/components/uplift/markets/go-deeper";
+import { IndustryGlobe } from "~/@/components/uplift/markets/industry-globe";
 import { IndustryMap } from "~/@/components/uplift/markets/industry-map";
 import { IndustryRanking } from "~/@/components/uplift/markets/industry-ranking";
 import {
@@ -27,10 +28,11 @@ import { seriesDates } from "~/@/lib/uplift/home-shorts";
 import { dayRows } from "~/@/lib/uplift/markets";
 import { byIndustry } from "~/@/lib/uplift/top-stocks";
 import { upliftHomeRows } from "~/@/mocks/fixtures/uplift-home";
+import { upliftIndustryGlobe } from "~/@/mocks/fixtures/uplift-industry-globe";
 import RedrawnLayout from "./(pages)/layout";
 import UpliftLayout from "./layout";
 import "~/styles/uplift/markets.css";
-import { figures, settled } from "./_story-frame";
+import { figures, settled, still } from "./_story-frame";
 
 /**
  * The market, industry, compare and pulse pages, by the parts that need no server. Short
@@ -184,6 +186,34 @@ const Industries = () => (
 );
 export const IndustriesLight: Story = { render: Industries };
 export const IndustriesDark: Story = { render: Industries, beforeEach: inDark };
+
+const Globe = () => (
+  <>
+    <PageHead kicker="Industries" title="Short interest by industry" />
+    <IndustryGlobe data={upliftIndustryGlobe} />
+  </>
+);
+export const GlobeLight: Story = { render: Globe, beforeEach: still };
+export const GlobeDark: Story = {
+  render: Globe,
+  beforeEach: () => {
+    const [light, moving] = [inDark(), still()];
+    return () => {
+      light();
+      moving();
+    };
+  },
+};
+export const GlobeOpens: Story = {
+  render: Globe,
+  tags: ["no-visual"],
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await userEvent.click(page.getByRole("button", { name: /^Energy/ }));
+    await userEvent.click(page.getByRole("button", { name: /^Paladin Energy/ }));
+    await expect(page.getByRole("link", { name: "Open PDN" })).toBeVisible();
+  },
+};
 
 const Industry = () => (
   <>
