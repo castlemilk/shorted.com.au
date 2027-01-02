@@ -54,14 +54,23 @@ describe("the globe", () => {
       .getAllByRole("button")
       .filter((button) => button.textContent !== "Show more");
 
-  it("lists the most shorted first, forty at a time", () => {
+  it("lists the most shorted first, a few at a time", () => {
     render(<IndustryGlobe data={upliftIndustryGlobe} />);
-    expect(rows()).toHaveLength(40);
+    expect(rows()).toHaveLength(10);
     expect(rows()[0]).toHaveTextContent("Lynas Rare EarthsLYC, $17.3B17.38%+1.76");
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
-    expect(rows()).toHaveLength(80);
+    expect(rows()).toHaveLength(30);
     fireEvent.change(screen.getByRole("combobox", { name: "Order" }), { target: { value: "cap" } });
     expect(rows()[0]).toHaveTextContent("BHP Group");
+  });
+
+  it("offers the industries as a menu too, which is what a phone shows", () => {
+    render(<IndustryGlobe data={upliftIndustryGlobe} />);
+    const menu = screen.getByRole("combobox", { name: "Industry" });
+    expect(within(menu).getAllByRole("option")[0]).toHaveTextContent("All industries (171)");
+    fireEvent.change(menu, { target: { value: "energy" } });
+    expect(rows()).toHaveLength(11);
+    expect(screen.getByRole("button", { name: "Energy 11" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("shows one industry when it is pressed, and everything again with Escape", () => {
@@ -69,7 +78,7 @@ describe("the globe", () => {
     fireEvent.click(screen.getByRole("button", { name: "Energy 11" }));
     expect(rows()).toHaveLength(11);
     fireEvent.keyDown(screen.getByRole("application"), { key: "Escape" });
-    expect(rows()).toHaveLength(40);
+    expect(rows()).toHaveLength(10);
   });
 
   it("opens a company's figures from the list, with the way to its page", () => {

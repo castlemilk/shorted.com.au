@@ -211,6 +211,43 @@ function within(outline: readonly Point[], x: number, y: number): boolean {
   return inside;
 }
 
+/** The part of an outline inside a box, which a closer look may leave only a corner of. */
+function inBox(outline: readonly Point[], [left, top, right, bottom]: readonly [number, number, number, number]): Point[] {
+  const sides = [
+    ([x]: Point) => x - left,
+    ([x]: Point) => right - x,
+    ([, y]: Point) => y - top,
+    ([, y]: Point) => bottom - y,
+  ];
+  let points = [...outline];
+  for (const depth of sides) {
+    points = points.flatMap((a, i) => {
+      const b = points[(i + 1) % points.length]!;
+      const [da, db] = [depth(a), depth(b)];
+      const kept: Point[] = da >= 0 ? [a] : [];
+      if (da >= 0 !== db >= 0) {
+        const t = da / (da - db);
+        kept.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+      return kept;
+    });
+  }
+  return points;
+}
+
+/** An outline's middle, by area. */
+function centre(outline: readonly Point[]): Point | null {
+  let [area, x, y] = [0, 0, 0];
+  outline.forEach(([ax, ay], i) => {
+    const [bx, by] = outline[(i + 1) % outline.length]!;
+    const part = ax * by - bx * ay;
+    area += part;
+    x += (ax + bx) * part;
+    y += (ay + by) * part;
+  });
+  return Math.abs(area) < 1 ? null : [x / (3 * area), y / (3 * area)];
+}
+
 /** How far an outline reaches to each side at a height, or null when it is not there. */
 function spanAt(outline: readonly Point[], y: number): Point | null {
   let [left, right] = [Infinity, -Infinity];
@@ -361,9 +398,17 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, globe: Globe, view: Glo
     tags.push({ region, x, y, width, height });
   }
 
-  // Codes as large as fits the cell as it is seen, clear of the tags, with the percent when there is room.
-  for (const { tile, z, x, y, fill, lit, points } of drawn) {
-    if (z < 0.16) continue;
+  // Codes as large as fits the cell as it is seen, clear of the tags, with the percent when there
+  // is room. One that the edge of the picture cuts has its code in the part that shows, whole.
+  const edge = 6 * px;
+  const frame = [edge, edge, W - edge, H - edge] as const;
+  const gap = 3 * px;
+  for (const { tile, z, fill, lit, ...seen } of drawn) {
+    const crossed = seen.points.some(([a, b]) => a < frame[0] || a > frame[2] || b < frame[1] || b > frame[3]);
+    const points = crossed ? inBox(seen.points, frame) : seen.points;
+    const middle = crossed ? centre(points) : ([seen.x, seen.y] as const);
+    if (!middle || (!crossed && z < 0.16)) continue;
+    const [x, y] = middle;
     const wide = tile.code.length * 0.36;
     const most = Math.min(30 * px, (2 * tile.room * R) / (wide * 1.7));
     let put: { size: number; y: number; two: boolean } | null = null;
@@ -372,7 +417,12 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, globe: Globe, view: Glo
         for (const lift of [0, 0.5, -0.5, 1]) {
           const at = y + lift * s;
           const [w, h] = [s * (wide + 0.1), s * (two ? 0.88 : 0.46)];
-          if (tags.some((tag) => Math.abs(tag.x - x) < tag.width / 2 + w && Math.abs(tag.y - at) < tag.height / 2 + h))
+          if (
+            tags.some(
+              (tag) =>
+                Math.abs(tag.x - x) < tag.width / 2 + w + gap && Math.abs(tag.y - at) < tag.height / 2 + h + gap,
+            )
+          )
             continue;
           const low = two ? w * 0.8 : w;
           if (

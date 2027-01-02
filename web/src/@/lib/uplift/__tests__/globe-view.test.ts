@@ -40,24 +40,54 @@ it("gives an industry's tag before the company beneath it", () => {
   expect(findOnGlobe(globe, tags, view, 215, 205)).toEqual({ region });
 });
 
-it("keeps an industry's tag on its own companies, whichever way the globe faces", () => {
+const plain = "#808080";
+const colours = {
+  ...look, ground: plain, ring: plain, dim: plain, flat: plain, none: plain, hue: [plain],
+  rose: [plain, plain, plain], fell: [plain, plain, plain], level: [plain, plain, plain, plain, plain],
+};
+const all = { look: colours, by: "change", lit: () => true, region: null, picked: null, over: null, scale: 1 } as const;
+/** A canvas that draws nothing and keeps the words it was given. */
+function paper() {
+  const words: { text: string; x: number; y: number; size: number }[] = [];
+  let size = 0;
   const ctx = new Proxy({ canvas: { width: 400, height: 400 } } as Record<string, unknown>, {
     get: (own, key: string) =>
       own[key] ??
       (key === "measureText"
         ? (text: string) => ({ width: text.length * 6 })
-        : () => ({ addColorStop: () => undefined })),
+        : key === "fillText"
+          ? (text: string, x: number, y: number) => words.push({ text, x, y, size })
+          : () => ({ addColorStop: () => undefined })),
+    set: (_, key, value) => {
+      if (key === "font") size = parseFloat(String(value).split(" ")[1]!);
+      return true;
+    },
   }) as unknown as CanvasRenderingContext2D;
-  const plain = "#808080";
-  const colours = {
-    ...look, ground: plain, ring: plain, dim: plain, flat: plain, none: plain, hue: [plain],
-    rose: [plain, plain, plain], fell: [plain, plain, plain], level: [plain, plain, plain, plain, plain],
-  };
+  return { ctx, words };
+}
+
+it("never cuts a name at the edge of the picture, however close the look", () => {
+  let codes = 0;
+  for (const zoom of [1, 1.7, 3, 5, 7]) {
+    for (let yaw = 0; yaw < 6.3; yaw += 0.5) {
+      const { ctx, words } = paper();
+      drawGlobe(ctx, globe, { yaw, pitch: 0.2, radius: 190 * zoom, x: 200, y: 200 }, all);
+      for (const { text, x, y, size } of words) {
+        codes += 1;
+        const half = text.length * 0.34 * size;
+        expect([x - half, 400 - x - half, y - size / 2, 400 - y - size / 2].every((room) => room > 0)).toBe(true);
+      }
+    }
+  }
+  expect(codes).toBeGreaterThan(500);
+});
+
+it("keeps an industry's tag on its own companies, whichever way the globe faces", () => {
+  const { ctx } = paper();
   let shown = 0;
   for (let yaw = 0; yaw < 6.3; yaw += 0.3) {
     const view = { yaw, pitch: 0.3, radius: 190, x: 200, y: 200 };
-    const state = { look: colours, by: "change", lit: () => true, region: null, picked: null, over: null, scale: 1 } as const;
-    for (const { region, x, y, width, height } of drawGlobe(ctx, globe, view, state)) {
+    for (const { region, x, y, width, height } of drawGlobe(ctx, globe, view, all)) {
       shown += 1;
       for (const [dx, dy] of [[0, 0], [-0.42, -0.4], [0.42, -0.4], [-0.42, 0.4], [0.42, 0.4]] as const) {
         const under = findOnGlobe(globe, [], view, x + dx * width, y + dy * height);

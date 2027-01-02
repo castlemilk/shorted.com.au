@@ -49,8 +49,9 @@ interface Facing {
 }
 const CLOSEST = 7;
 const STEEPEST = 1.35;
-/** Rows drawn at first, and added each time. All of them would be 800 buttons. */
-const ROWS = 40;
+/** Rows at first, about as tall as the globe beside them, and added each time. All would be 800 buttons. */
+const ROWS = 10;
+const MORE = 20;
 
 const level = (value: number) => Math.max(-STEEPEST, Math.min(STEEPEST, value));
 const inZoom = (value: number) => Math.max(1, Math.min(CLOSEST, value));
@@ -112,6 +113,9 @@ export function IndustryGlobe({ data }: { data: IndustryGlobeData }) {
   );
   const listed = useMemo(() => globe.tiles.filter(matches).sort(ORDERS[order].sort), [globe, matches, order]);
 
+  // A last few are shown with the rest: no one presses "Show more" for one company.
+  const drawn = listed.length <= rows + 4 ? listed : listed.slice(0, rows);
+
   const start = towards(regions[0]?.middle ?? [0, 0, 1]);
   // What moves lives outside React: a turn is a new frame, not a new render.
   const motion = useRef({
@@ -142,7 +146,7 @@ export function IndustryGlobe({ data }: { data: IndustryGlobeData }) {
       const ctx = canvas.current?.getContext("2d");
       const { look: colours, ...state } = scene.current;
       if (!ctx || !colours || m.size.width === 0) return;
-      const passed = Math.min(50, now - m.last) / 1000;
+      const passed = Math.max(0, Math.min(50, now - m.last)) / 1000;
       m.last = now;
       if (m.fly) {
         const along = Math.min(1, (now - m.fly.at) / 850);
@@ -378,9 +382,29 @@ export function IndustryGlobe({ data }: { data: IndustryGlobeData }) {
       id="industry-globe"
       title="Every shorted company, by industry"
       sub={`${globe.tiles.length} companies in ${globe.regions.length} industries. A bigger company has a bigger cell.`}
-      tools={<RangePicker label="Colour by" options={COLOURS} value={by} onChange={setBy} />}
+      tools={
+        <div className="sh-globe-by">
+          <RangePicker label="Colour by" options={COLOURS} value={by} onChange={setBy} />
+        </div>
+      }
       foot={`Source: ASIC short position report for ${shortDate(data.asOf, true)}${data.since ? `, against ${shortDate(data.since, true)}` : ""}. Market cap is the last close times the shares on issue in ASIC’s report.`}
     >
+      {/* A phone has no room for 25 names: there they are a menu. */}
+      <label className="sh-globe-menu">
+        Industry
+        <select
+          className="sh-input"
+          value={region?.slug ?? ""}
+          onChange={(event) => chooseRegion(regions.find(({ slug }) => slug === event.target.value) ?? null)}
+        >
+          <option value="">All industries ({globe.tiles.length})</option>
+          {regions.map((item) => (
+            <option key={item.slug} value={item.slug}>
+              {item.short} ({item.own.length})
+            </option>
+          ))}
+        </select>
+      </label>
       <ul className="sh-globe-pills" aria-label="Industries">
         <li>
           <button type="button" aria-pressed={!region} onClick={() => chooseRegion(null)}>
@@ -480,32 +504,39 @@ export function IndustryGlobe({ data }: { data: IndustryGlobeData }) {
           </div>
           {hidden.length > 0 && (
             <p className="sh-globe-far">
-              On the far side:{" "}
-              {hidden.map((item) => (
-                <button key={item.slug} type="button" onClick={() => chooseRegion(item)}>
-                  {item.short}
-                </button>
-              ))}
+              <span className="is-brief">
+                {hidden.length} of {regions.length} industries are on the far side.
+              </span>
+              <span className="is-full">
+                On the far side:{" "}
+                {hidden.map((item) => (
+                  <button key={item.slug} type="button" onClick={() => chooseRegion(item)}>
+                    {item.short}
+                  </button>
+                ))}
+              </span>
             </p>
           )}
           <p className="sh-globe-key">
-            {by === "change" ? "Less shorted" : `Under ${LEVEL_STEPS[0]}%`}
-            <span aria-hidden>
-              {keyOf.map((tone) => (
-                <i key={tone} data-tone={tone} />
-              ))}
+            <span>
+              <b>{by === "change" ? "Less shorted" : `Under ${LEVEL_STEPS[0]}%`}</b>
+              <span aria-hidden>
+                {keyOf.map((tone) => (
+                  <i key={tone} data-tone={tone} />
+                ))}
+              </span>
+              {by === "change" ? "More" : `${LEVEL_STEPS.at(-1)}% or more`}
             </span>
-            {by === "change" ? "More shorted" : `${LEVEL_STEPS.at(-1)}% or more`}{" "}
             <span className="sh-num">
               {by === "change" ? `±${CHANGE_STEPS.join(" / ±")} pp` : LEVEL_STEPS.map((step) => `${step}%`).join(" / ")}
             </span>
             {by === "change" && (
-              <>
+              <span>
                 <span aria-hidden>
                   <i data-tone="none" />
                 </span>
                 No comparable change
-              </>
+              </span>
             )}
             <span className="sh-globe-says">
               Four times the market cap is twice the area. The edge colours tell one industry from the next: two that
@@ -576,7 +607,7 @@ export function IndustryGlobe({ data }: { data: IndustryGlobeData }) {
             {listed.length} {listed.length === 1 ? "company" : "companies"}
           </p>
           <ul className="sh-globe-list">
-            {listed.slice(0, rows).map((tile) => (
+            {drawn.map((tile) => (
               <li key={tile.code}>
                 <button type="button" aria-pressed={tile === picked} onClick={() => choose(tile)}>
                   <i style={look ? { background: fillOf(tile, by, look) } : undefined} aria-hidden />
@@ -592,9 +623,9 @@ export function IndustryGlobe({ data }: { data: IndustryGlobeData }) {
               </li>
             ))}
             {listed.length === 0 && <li className="is-none">No company here matches that.</li>}
-            {listed.length > rows && (
+            {listed.length > drawn.length && (
               <li>
-                <button type="button" className="is-more" onClick={() => setRows(rows + ROWS)}>
+                <button type="button" className="is-more" onClick={() => setRows(rows + MORE)}>
                   Show more
                 </button>
               </li>

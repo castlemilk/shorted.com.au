@@ -593,28 +593,48 @@ a.sh-mk-tile:hover {
   --globe-edge-3: #dda21c;
 }
 .sh-globe-wait {
-  min-height: 860px;
+  min-height: 1180px;
   background: color-mix(in srgb, var(--ink) 4%, var(--surface-raised));
+}
+.sh-globe select.sh-input,
+.sh-globe-menu select.sh-input {
+  appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E");
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+}
+.sh-globe-menu {
+  display: none;
+  font: 500 14px/20px var(--sh-text);
+}
+.sh-globe-menu .sh-input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
 }
 .sh-globe-pills {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 2px;
   list-style: none;
   margin: 0;
   padding: 0;
 }
+.sh-globe-pills li {
+  flex: none;
+  margin-right: 2px;
+}
+/* Margins and not a gap: every engine counts those in a button's own width. */
 .sh-globe-pills button {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  height: 36px;
+  min-height: 36px;
   padding: 0 11px;
   border: 0;
   border-radius: 18px;
   background: transparent;
   color: var(--ink);
-  font: 500 14px/1 var(--sh-text);
+  font: 500 14px/20px var(--sh-text);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -626,13 +646,16 @@ a.sh-mk-tile:hover {
   color: var(--surface);
 }
 .sh-globe-pills span {
+  margin-left: 6px;
   color: var(--ink-muted);
 }
 .sh-globe-pills [aria-pressed="true"] span {
   color: inherit;
 }
 .sh-globe-pills i {
+  display: block;
   flex: none;
+  margin-right: 7px;
   width: 9px;
   height: 9px;
   border-radius: 50%;
@@ -661,6 +684,7 @@ a.sh-mk-tile:hover {
   height: min(680px, 78vh);
   min-height: 440px;
   overflow: hidden;
+  border-radius: 12px;
 }
 .sh-globe-stage canvas {
   position: absolute;
@@ -698,7 +722,7 @@ a.sh-mk-tile:hover {
   position: absolute;
   z-index: 1;
   width: max-content;
-  max-width: 240px;
+  max-width: min(240px, 50% - 16px);
   padding: 9px 12px;
   border-radius: 10px;
   background: var(--ink);
@@ -719,6 +743,7 @@ a.sh-mk-tile:hover {
   margin-top: 8px;
 }
 .sh-globe-under p {
+  flex: 1;
   min-width: 0;
   font-size: 14px;
   line-height: 20px;
@@ -726,21 +751,23 @@ a.sh-mk-tile:hover {
 }
 .sh-globe-under b {
   display: block;
-  overflow: hidden;
   color: var(--ink);
   font-size: 15px;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .sh-globe-under > div {
   display: flex;
   flex: none;
-  gap: 8px;
+}
+.sh-globe-under button + button {
+  margin-left: 8px;
 }
 .sh-globe-under button {
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
   width: 44px;
   height: 44px;
   border: 1px solid var(--line-strong);
@@ -764,9 +791,13 @@ a.sh-mk-tile:hover {
   line-height: 28px;
   color: var(--ink-muted);
 }
+.sh-globe-far .is-brief {
+  display: none;
+}
 .sh-globe-far button {
-  margin-right: 10px;
-  padding: 0;
+  display: inline-block;
+  margin-right: 12px;
+  padding: 2px 0;
   border: 0;
   background: none;
   color: var(--ink);
@@ -780,19 +811,32 @@ a.sh-mk-tile:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: 6px 20px;
   margin-top: 12px;
   font-size: 13px;
   line-height: 20px;
   color: var(--ink-muted);
 }
-.sh-globe-key > span[aria-hidden] {
+/* A swatch never parts from its words. */
+.sh-globe-key > span {
   display: flex;
+  flex: none;
+  align-items: center;
+}
+.sh-globe-key span[aria-hidden] {
+  display: flex;
+  flex: none;
+  margin-right: 10px;
+}
+.sh-globe-key b {
+  margin-right: 10px;
+  font-weight: inherit;
 }
 .sh-globe-key .sh-num {
   white-space: nowrap;
 }
 .sh-globe-key i {
+  display: block;
   width: 20px;
   height: 12px;
 }
@@ -806,7 +850,7 @@ a.sh-mk-tile:hover {
   border-radius: 3px;
 }
 .sh-globe-key .sh-globe-says {
-  flex-basis: 100%;
+  flex: 1 1 100%;
   max-width: 640px;
 }
 .sh-globe-key [data-tone="flat"] {
@@ -895,7 +939,7 @@ a.sh-mk-tile:hover {
 }
 .sh-globe-find {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 140px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   padding: 14px 14px 0;
 }
@@ -909,12 +953,10 @@ a.sh-mk-tile:hover {
   line-height: 18px;
   color: var(--ink-muted);
 }
+/* No scrolling of its own: a row is never cut, and a thumb on it moves the page. */
 .sh-globe-list {
-  max-height: 560px;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   list-style: none;
 }
 .sh-globe-list li {
@@ -943,23 +985,20 @@ a.sh-mk-tile:hover {
   outline-offset: -3px;
 }
 .sh-globe-list i {
+  display: block;
   width: 12px;
   height: 14px;
   border-radius: 3px;
 }
 .sh-globe-list button > span:nth-child(2) {
-  overflow: hidden;
   color: var(--ink-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .sh-globe-list b {
   display: block;
-  overflow: hidden;
   color: var(--ink);
   font-size: 14px;
   font-weight: 600;
-  text-overflow: ellipsis;
 }
 .sh-globe-list .sh-num {
   font-size: 13px;
@@ -967,6 +1006,7 @@ a.sh-mk-tile:hover {
 }
 .sh-globe-list .is-more {
   display: block;
+  line-height: 40px;
   font-weight: 600;
   text-align: center;
 }
@@ -979,38 +1019,82 @@ a.sh-mk-tile:hover {
   .sh-globe {
     grid-template-columns: minmax(0, 1fr);
   }
-  .sh-globe-list {
-    max-height: 420px;
+  .sh-globe-wait {
+    min-height: 1900px;
+  }
+}
+@media (pointer: coarse) {
+  .sh-globe-pills button {
+    min-height: 44px;
+    border-radius: 22px;
   }
 }
 @media (max-width: 640px) {
+  .sh-globe-by .sh-range-opt {
+    height: 38px;
+    padding: 0 16px;
+    font-size: 14px;
+  }
   .sh-globe-wait {
-    min-height: 1180px;
+    min-height: 1720px;
   }
-  /* One row of industries, pushed sideways, and the globe as wide as the card. */
+  .sh-globe-menu {
+    display: block;
+  }
   .sh-globe-pills {
-    flex-wrap: nowrap;
-    margin-inline: -20px;
-    padding-inline: 20px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    display: none;
   }
-  .sh-globe-pills button {
+  .sh-globe-find {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* 16px, or an iPhone zooms the whole page in when the field is pressed. */
+  .sh-globe-menu .sh-input,
+  .sh-globe-find .sh-input {
     height: 44px;
+    font-size: 16px;
   }
+  /* The globe as wide as the card. */
   .sh-globe-stage {
     height: calc(100vw - 32px);
     min-height: 0;
     margin-inline: -20px;
+    border-radius: 0;
+  }
+  .sh-globe-under {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .sh-globe-under p {
+    flex: 1 1 100%;
   }
   .sh-globe-key i {
-    width: 15px;
+    width: 14px;
   }
   .sh-globe-far {
-    margin-inline: -20px;
-    padding-inline: 20px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    white-space: nowrap;
+    line-height: 20px;
+  }
+  /* The change goes under the percent, which leaves a name its own line. */
+  .sh-globe-list button {
+    grid-template-columns: 12px minmax(0, 1fr) 58px;
+    gap: 0 10px;
+  }
+  .sh-globe-list i {
+    grid-area: 1 / 1 / 3 / 2;
+  }
+  .sh-globe-list button > span:nth-child(2) {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+  .sh-globe-list button > span:nth-child(3) {
+    grid-area: 1 / 3 / 2 / 4;
+  }
+  .sh-globe-list button > span:nth-child(4) {
+    grid-area: 2 / 3 / 3 / 4;
+    color: var(--ink-muted);
+  }
+  .sh-globe-far .is-brief {
+    display: inline;
+  }
+  .sh-globe-far .is-full {
+    display: none;
   }
 }
