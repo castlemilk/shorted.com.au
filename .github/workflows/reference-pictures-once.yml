@@ -1,0 +1,67 @@
+name: Reference pictures, once
+
+# Temporary. Draws the picture check's references with the command in web/tests/visual/README.md
+# and saves the new or changed ones to a branch of their own. Never merged.
+on:
+  push:
+    branches: ["pictures-job/**"]
+
+permissions: {}
+
+jobs:
+  draw:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Draw
+        env:
+          ONLY: "Uplift"
+        run: |
+          docker run --rm --volume "$GITHUB_WORKSPACE:/work" --workdir /work/web \
+            --env CI=true --env SKIP_ENV_VALIDATION=1 --env ONLY \
+            node:26.13.1-bookworm-slim \
+            bash -c 'npm ci --legacy-peer-deps && node scripts/playwright.mjs install --with-deps chromium && npm run test:visual:update -- --grep "$ONLY"'
+      - name: Keep the new and changed ones
+        if: always()
+        run: |
+          sudo chown -R "$(id -u)" web/tests/visual
+          mkdir -p "$RUNNER_TEMP/new"
+          git status --porcelain --untracked-files=all -- web/tests/visual/__screenshots__ | tee "$RUNNER_TEMP/new/list.txt"
+          cut -c4- "$RUNNER_TEMP/new/list.txt" | while read -r file; do cp "$file" "$RUNNER_TEMP/new/"; done
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/new
+          retention-days: 1
+
+  save:
+    needs: draw
+    if: always() && needs.draw.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: pictures
+          path: pictures
+      - name: Save them to a branch of their own
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TO: pictures-made/pr-1336
+        run: |
+          cd pictures
+          git init -q -b "$TO"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Pictures for $GITHUB_SHA"
+          git -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' \
+            push --force "https://github.com/$GITHUB_REPOSITORY" "$TO"
