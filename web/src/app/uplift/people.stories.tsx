@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { SessionProvider } from "next-auth/react";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import type { DirectorExplorerRow } from "~/@/components/ownership/director-trades-explorer";
 import type {
   PoliticianTablePage,
@@ -13,6 +13,7 @@ import { ChangeFeed } from "~/@/components/uplift/people/change-feed";
 import { DirectorTrades } from "~/@/components/uplift/people/director-trades";
 import { EntriesOverTime } from "~/@/components/uplift/people/entries-over-time";
 import { FinePrint } from "~/@/components/uplift/people/fine-print";
+import { OwnershipFlow } from "~/@/components/uplift/people/ownership-flow";
 import { MemberTable } from "~/@/components/uplift/people/member-table";
 import { HoldingsTable, NoticesTable } from "~/@/components/uplift/people/ownership-tables";
 import { PartyIndustry } from "~/@/components/uplift/people/party-industry";
@@ -20,6 +21,7 @@ import { PoliticsNav } from "~/@/components/uplift/people/politics-nav";
 import { FigureStrip, Section } from "~/@/components/uplift/primitives";
 import { normalizeDirectorTrades } from "~/@/lib/ownership/director-holder-events";
 import { upliftHomeRows } from "~/@/mocks/fixtures/uplift-home";
+import { upliftOwnershipFlow } from "~/@/mocks/fixtures/uplift-ownership-flow";
 import RedrawnLayout from "./(pages)/layout";
 import UpliftLayout from "./layout";
 import "~/styles/uplift/ideas.css";
@@ -29,7 +31,7 @@ import { figures, settled } from "./_story-frame";
 /**
  * The ownership, director and politician pages, by the parts that need no server. Everything in
  * them is made up: the people, the holders, the seats and every figure. Only the stock codes and
- * company names are real, from the home page's fixture.
+ * company names are real, from the home page's fixture, and the flow chart's ten institutions.
  */
 const meta: Meta = {
   title: "Uplift/People",
@@ -305,3 +307,73 @@ const Ownership = () => (
 );
 export const OwnershipLight: Story = { render: Ownership };
 export const OwnershipDark: Story = { render: Ownership, beforeEach: inDark };
+
+const Flow = () => (
+  <div className="sh-own">
+    <OwnershipFlow data={upliftOwnershipFlow} />
+  </div>
+);
+const chartOf = (element: HTMLElement) => within(within(element).getByRole("group", { name: /^Flow chart/ }));
+const follow = async (element: HTMLElement, names: readonly RegExp[]) => {
+  for (const name of names) await userEvent.click(chartOf(element).getByRole("button", { name }));
+  // Nothing under the pointer, and nothing held by the keys.
+  await userEvent.unhover(element);
+  (element.ownerDocument.activeElement as HTMLElement | null)?.blur();
+  await settled(element.ownerDocument);
+};
+export const FlowLight: Story = { render: Flow };
+export const FlowDark: Story = {
+  render: Flow,
+  beforeEach: inDark,
+  play: ({ canvasElement }) => follow(canvasElement, [/^AustralianSuper,/, /^Materials,/]),
+};
+
+/** What is wrong with the words of a button or a box: past its edge, or off its middle. */
+function misfits(root: HTMLElement): string[] {
+  return Array.from(root.querySelectorAll<HTMLElement>("button, a.sh-btn, .sh-flow-box")).flatMap((part) => {
+    const edge = part.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(part);
+    const words = Array.from(range.getClientRects()).filter(({ width, height }) => width > 0 && height > 0);
+    const name = `"${part.textContent}" in ${Math.round(root.clientWidth)}px`;
+    if (!words.length || edge.width === 0) return [];
+    const [left, right] = [Math.min(...words.map((at) => at.left)), Math.max(...words.map((at) => at.right))];
+    const [top, bottom] = [Math.min(...words.map((at) => at.top)), Math.max(...words.map((at) => at.bottom))];
+    if (left < edge.left - 0.5 || right > edge.right + 0.5 || top < edge.top - 0.5 || bottom > edge.bottom + 0.5) return [`${name} is cut`];
+    if (part.scrollWidth > part.clientWidth + 1) return [`${name} runs over`];
+    if (part.matches(".sh-flow-box:not(.is-line)")) return [];
+    return Math.abs(top + bottom - edge.top - edge.bottom) > 3 ? [`${name} is off its middle`] : [];
+  });
+}
+/** Not a picture: every button and box holds its words, at every width, whatever is chosen. */
+export const FlowFits: Story = {
+  render: () => (
+    <div data-room>
+      <Flow />
+    </div>
+  ),
+  tags: ["no-visual"],
+  play: async ({ canvasElement }) => {
+    await settled(canvasElement.ownerDocument);
+    const room = canvasElement.querySelector<HTMLElement>("[data-room]")!;
+    const page = within(canvasElement);
+    for (const width of [288, 328, 358, 398, 736, 900, 1232]) {
+      room.style.width = `${width}px`;
+      const ready = () => expect(Math.round(chartOf(canvasElement).getAllByRole("button")[0]!.parentElement!.clientWidth)).toBe(width);
+      await waitFor(ready);
+      await expect(misfits(room)).toEqual([]);
+      for (const step of ["Holder", "Industry", "Type"]) {
+        const button = page.queryByRole("button", { name: step });
+        if (button) await userEvent.click(button);
+        await expect(misfits(room)).toEqual([]);
+      }
+      await userEvent.click(page.getByRole("button", { name: "Number of stakes" }));
+      await expect(misfits(room)).toEqual([]);
+      await userEvent.click(page.getByRole("button", { name: "Estimated value" }));
+      await userEvent.click(chartOf(canvasElement).getByRole("button", { name: /^Super funds,/ }));
+      await expect(misfits(room)).toEqual([]);
+      await userEvent.click(page.getByRole("button", { name: "Show everything" }));
+      await waitFor(ready);
+    }
+  },
+};
