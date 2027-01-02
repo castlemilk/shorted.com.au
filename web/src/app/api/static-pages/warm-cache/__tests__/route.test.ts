@@ -29,6 +29,8 @@ describe("static page warming", () => {
     delete process.env.VERCEL_REGION;
     delete process.env.VERCEL_URL;
     delete process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+    delete process.env.HOSTNAME;
+    delete process.env.PORT;
     fetchMock = jest.fn().mockResolvedValue(html());
     global.fetch = fetchMock;
   });
@@ -175,6 +177,21 @@ describe("static page warming", () => {
     expect(fetchMock).toHaveBeenCalledWith("https://preview.vercel.app/market", expect.objectContaining({
       redirect: "error", signal: expect.anything(),
       headers: expect.objectContaining({ "x-vercel-protection-bypass": "existing-test-bypass" }),
+    }));
+  });
+
+  it("uses local HTTP loopback on standalone DeepHost containers instead of https://0.0.0.0", async () => {
+    process.env.HOSTNAME = "0.0.0.0";
+    process.env.PORT = "8080";
+    const external = {
+      nextUrl: new URL("https://0.0.0.0:8080/api/static-pages/warm-cache?mode=repair"),
+      headers: new Headers(),
+    } as NextRequest;
+    const response = await GET(external);
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:8080/market", expect.objectContaining({
+      redirect: "error",
+      signal: expect.anything(),
     }));
   });
 
