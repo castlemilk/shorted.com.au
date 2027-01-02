@@ -613,6 +613,7 @@
   line-height: 1.25;
   text-align: center;
   white-space: normal;
+  text-wrap: balance;
 }
 .sh-ex-go .sh-stockacts .sh-btn {
   width: 48px;
