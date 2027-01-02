@@ -16,6 +16,7 @@ import { SearchButton } from "../search/search-button";
 import { CompanyCard } from "./company-card";
 import { Ladder } from "./ladder";
 import { useCompanies } from "./use-companies";
+import { useMoreRows } from "./use-more-rows";
 import { ViewPicker, type View } from "./view-picker";
 
 // The page opens on the ladder. The other three come when they are wanted.
@@ -91,20 +92,29 @@ export function Explorer({
   }, [lacks, companies.length, complete]);
 
   const body = useRef<HTMLDivElement>(null);
-  const shown = useRef(rows.length);
-  // The button that shows more goes with the last rows. A keyboard that was on it goes to the first of them.
+  const end = useRef<HTMLElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  // The first ten wait for a press. After it, the others come as the reader scrolls to them.
+  const scrolled = count > STEP;
+  const more = useLatest(() => setCount(Math.min(rows.length + STEP, list.length)));
+  useMoreRows(view === "ladder" && scrolled && rows.length < list.length, end, button, more);
+  // A keyboard that pressed for more goes on to the first of them.
+  const next = useRef<number | null>(null);
   useEffect(() => {
-    const first = shown.current;
-    shown.current = rows.length;
-    if (first && first < rows.length && rows.length === list.length && document.activeElement === document.body) {
-      body.current?.querySelectorAll<HTMLElement>(".sh-ex-row")[first]?.focus({ preventScroll: true });
-    }
-  }, [rows.length, list.length]);
+    if (next.current === null) return;
+    body.current?.querySelectorAll<HTMLElement>(".sh-ex-row")[next.current]?.focus({ preventScroll: true });
+    next.current = null;
+  }, [rows.length]);
 
   /** Another question: its answer is the first company, and the list starts again. */
   const ask = (change: () => void) => {
     change();
     setChosen(null);
+    setCount(STEP);
+  };
+  /** The same companies another way, or over another time: the list starts again, and the company stays. */
+  const turn = (change: () => void) => {
+    change();
     setCount(STEP);
   };
   const pick = useLatest((code: string) => setChosen(!wide && code === chosen ? null : code));
@@ -147,10 +157,10 @@ export function Explorer({
       </header>
 
       <div className="sh-ex-controls">
-        <ViewPicker value={view} onChange={setView} />
+        <ViewPicker value={view} onChange={(next) => next !== view && turn(() => setView(next))} />
         <div className="sh-ex-pills">
           <RangePicker label="Order" options={ORDERS} value={order} onChange={(next) => ask(() => setOrder(next))} />
-          <RangePicker label="Period" options={HOME_PERIODS} value={read.wanted} onChange={read.choose} />
+          <RangePicker label="Period" options={HOME_PERIODS} value={read.wanted} onChange={(next) => turn(() => read.choose(next))} />
         </div>
         <div className="sh-ex-menus">
           <Menu label="Order" value={order} onChange={(next) => ask(() => setOrder(next as Order))}>
@@ -168,7 +178,7 @@ export function Explorer({
               </option>
             ))}
           </Menu>
-          <Menu label="Period" value={read.wanted} onChange={(next) => read.choose(next as HomePeriod)}>
+          <Menu label="Period" value={read.wanted} onChange={(next) => turn(() => read.choose(next as HomePeriod))}>
             {HOME_PERIODS.map(({ value, label }) => (
               <option key={value} value={value}>
                 {label}
@@ -220,6 +230,7 @@ export function Explorer({
           ) : (
             <Ladder
               companies={rows}
+              among={scrolled ? list : rows}
               order={order}
               picked={drawing.picked}
               whole={whole || !!read.missed}
@@ -229,7 +240,7 @@ export function Explorer({
             />
           )}
           {!wide && view !== "ladder" && card}
-          <footer className="sh-ex-foot">
+          <footer className="sh-ex-foot" ref={end}>
             <p className="sh-ex-key">
               <Key view={view} periodName={periodName} since={sinceOf(companies)} />
             </p>
@@ -237,7 +248,16 @@ export function Explorer({
           </footer>
           <div className="sh-ex-more">
             {view === "ladder" && rows.length < list.length && (
-              <Button className="sh-btn--ink" onClick={() => setCount(rows.length + STEP)}>
+              <Button
+                ref={button}
+                className="sh-btn--ink"
+                onClick={(event) => {
+                  // A keyboard's press has no clicks to count. A mouse or a finger is done with the button.
+                  if (event.detail === 0) next.current = rows.length;
+                  else event.currentTarget.blur();
+                  more();
+                }}
+              >
                 Show {Math.min(STEP, list.length - rows.length)} more
               </Button>
             )}

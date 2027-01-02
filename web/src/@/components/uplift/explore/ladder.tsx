@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 import { isPlainLeftClick } from "~/@/lib/utils";
 import { along, before, scaleOf, type Company, type Order, type Scale } from "~/@/lib/uplift/explore";
 import { longDay } from "~/@/lib/uplift/home-day";
@@ -28,6 +28,7 @@ export const spoken = ({ name, code, rank, pct, change, note }: Company, periodN
  */
 export function Ladder({
   companies,
+  among,
   order,
   picked,
   whole,
@@ -36,6 +37,8 @@ export function Ladder({
   onPick,
 }: {
   companies: Company[];
+  /** All that may still come, so that the bars keep their scale as rows are added. */
+  among: Company[];
   order: Order;
   picked: string | null;
   whole: boolean;
@@ -44,8 +47,8 @@ export function Ladder({
   below: ReactNode;
   onPick: (code: string) => void;
 }) {
-  const scale = scaleOf(companies.flatMap((company) => [company.pct, before(company) ?? 0]), 4, true);
-  const histories = companies.filter((company): company is Company & HomeRow => !!company.series);
+  const scale = useMemo(() => scaleOf(among.flatMap((company) => [company.pct, before(company) ?? 0]), 4, true), [among]);
+  const histories = useMemo(() => among.filter((company): company is Company & HomeRow => !!company.series), [among]);
   const list = useRef<HTMLOListElement>(null);
   const stood = useRef<Map<string, number>>(new Map());
 

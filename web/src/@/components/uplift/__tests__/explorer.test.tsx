@@ -188,6 +188,75 @@ test("ten more are there at once, and a keyboard goes on to the first of them", 
   await waitFor(() => expect(row("Kilo").querySelector(".sh-ex-spark path")).not.toBeNull());
 });
 
+describe("as the reader scrolls", () => {
+  const many = Array.from({ length: 45 }, (_, i): Company => ({ ...initial[i % 10]!, code: `C${i}`, name: `Company ${i + 1}`, rank: i + 1, pct: 20 - i / 5 }));
+  let end = 0;
+  const scroll = (to: number, top: number) => {
+    end = top;
+    Object.defineProperty(window, "scrollY", { value: to, configurable: true });
+    fireEvent.scroll(window);
+  };
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }), { detail: 1 });
+  beforeEach(() => {
+    mockLoad.mockResolvedValue(many);
+    Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+    jest.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => ({ top: end }) as DOMRect);
+  });
+  afterEach(() => jest.restoreAllMocks());
+  const opened = () => render(<Explorer {...props} initial={many} />);
+
+  test("rows come by themselves after the first press, up to the last", () => {
+    opened();
+    scroll(100, 500);
+    expect(names()).toHaveLength(10);
+    press("Show 10 more");
+    expect(names()).toHaveLength(20);
+    // The end of the list is far away, then near, then over.
+    scroll(200, 5000);
+    expect(names()).toHaveLength(20);
+    scroll(300, 1000);
+    expect(names()).toHaveLength(30);
+    expect(screen.getByText("30 of 45 shown")).toBeInTheDocument();
+    scroll(400, 1000);
+    scroll(500, 1000);
+    expect(names()).toHaveLength(45);
+    expect(screen.queryByRole("button", { name: /^Show/ })).not.toBeInTheDocument();
+    expect(document.body).toHaveFocus();
+  });
+
+  test("none come on the way up, past the list, or from under a keyboard on the button", () => {
+    opened();
+    press("Show 10 more");
+    scroll(900, 5000);
+    scroll(800, 300);
+    scroll(900, -40);
+    expect(names()).toHaveLength(20);
+    const more = screen.getByRole("button", { name: "Show 10 more" });
+    more.focus();
+    scroll(1000, 300);
+    expect(names()).toHaveLength(20);
+    fireEvent.click(more);
+    expect(names()).toHaveLength(30);
+    expect(row("Company 21")).toHaveFocus();
+  });
+
+  test.each([
+    ["order", () => order("Added most")],
+    ["industry", () => fireEvent.click(screen.getByRole("button", { name: /^Uranium/ }))],
+    ["view", () => (view("Treemap"), view("Ladder"))],
+    ["period", () => order("1Y")],
+  ])("another %s starts the list again", async (_, change) => {
+    opened();
+    press("Show 10 more");
+    scroll(100, 300);
+    expect(names()).toHaveLength(30);
+    change();
+    await waitFor(() => expect(names()).toHaveLength(10));
+    scroll(200, 300);
+    expect(names()).toHaveLength(10);
+  });
+});
+
 test("another period is read once; one that fails leaves the old one, and offers another try", async () => {
   render(<Explorer {...props} />);
   order("1Y");

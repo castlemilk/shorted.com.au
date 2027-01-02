@@ -64,6 +64,48 @@ test.describe("the most shorted lists", { tag: "@late" }, () => {
   });
 });
 
+// Ben, 2 January 2027: "make it an infinite scroll effect on the rows after the first click".
+test("after the first press more stocks come with the scrolling, to the end of the list", async ({ page }) => {
+  await open(page, "/");
+  const rows = LISTS["/"](page);
+  const main = explorer(page);
+  const more = main.getByRole("button", { name: /^Show \d+ more$/ });
+  const down = (by: number) => page.evaluate((top) => window.scrollBy({ top, behavior: "instant" }), by);
+  await expect(rows).toHaveCount(FIRST);
+  // Before the press, the end of the list is the end of it.
+  await more.scrollIntoViewIfNeeded();
+  await down(200);
+  await down(-200);
+  await expect(rows).toHaveCount(FIRST);
+  await more.click();
+  await expect(rows).toHaveCount(20);
+  // A row stays where it is as others come under it.
+  await rows.nth(18).scrollIntoViewIfNeeded();
+  await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(30);
+  const before = (await rows.nth(18).boundingBox())!.y;
+  await down(40);
+  await expect.poll(async () => Math.round(before - (await rows.nth(18).boundingBox())!.y)).toBe(40);
+  await expect
+    .poll(
+      async () => {
+        await down(500);
+        return more.count();
+      },
+      { intervals: [60], timeout: 20_000 },
+    )
+    .toBe(0);
+  const all = await rows.count();
+  expect(all).toBeGreaterThan(50);
+  await expect(main.getByText(`${all} of ${all} shown`)).toBeAttached();
+  await chartOf(rows.last()).scrollIntoViewIfNeeded();
+  await expectChart(chartOf(rows.last()), "the last row");
+  // What follows the list can be reached, and another order starts it again.
+  await page.getByRole("contentinfo").scrollIntoViewIfNeeded();
+  await expect(rows).toHaveCount(all);
+  await choose(page, "Order", "Added most");
+  await expect(rows).toHaveCount(FIRST);
+});
+
 test("a company is chosen in the list, then its page opens", async ({ page }) => {
   await open(page, "/");
   const row = LISTS["/"](page).nth(2);
