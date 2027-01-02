@@ -3,7 +3,7 @@
 import { useMemo, type CSSProperties } from "react";
 import { along, dateMarks, closeScale, spread, type Company, type Order } from "~/@/lib/uplift/explore";
 import { linePath } from "~/@/lib/uplift/home-lines";
-import { fixed } from "../format";
+import { cx, fixed } from "../format";
 import { Mark } from "./mark";
 import type { DrawingProps } from "./treemap";
 import { useSize } from "./use-size";
@@ -12,6 +12,9 @@ const DRAWN = 10;
 /** How many take the colour when the order is by change. */
 const LED = 3;
 const LABEL = { wide: 30, narrow: 25 };
+/** Letters that the names' column holds: with room to spare, and beside the card on a smaller screen. */
+const LONG = 24;
+const MID = 16;
 const PHONE = 700;
 const DAY = 86_400_000;
 
@@ -111,7 +114,16 @@ export function Lines({
                 <path d={`M6 ${from(end, place)}L24 0`} />
               </svg>
               <i />
-              <b>{narrow ? company.code : company.name}</b>
+              <b>
+                {narrow ? (
+                  company.code
+                ) : (
+                  <>
+                    <span className={cx(company.name.length > LONG && "is-long", company.name.length > MID && "is-mid")}>{company.name}</span>
+                    <span className="is-code">{company.code}</span>
+                  </>
+                )}
+              </b>
               <span className="sh-num">{fixed(company.pct, 2)}%</span>
             </Mark>
           ))}

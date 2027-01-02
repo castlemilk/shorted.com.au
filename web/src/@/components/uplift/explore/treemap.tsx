@@ -14,7 +14,14 @@ const GAP = 3;
 /** Under this width half the companies are drawn, the rest being too small to press. */
 const PHONE = 700;
 const PHONE_TILES = 50;
-const LETTER = 7.6;
+/** An industry's name at 13px, near enough: some letters are half as wide as others. */
+const nameWidth = (name: string) =>
+  [...name].reduce((sum, letter) => sum + (/[ Iijlrtf]/.test(letter) ? 4.4 : /[mw]/.test(letter) ? 11.6 : 8), 4);
+/** How wide words are for the size of their letters: a code in capitals, and a figure. */
+const CAPITAL = 0.82;
+const DIGIT = 0.56;
+/** What a tile keeps clear at its two sides. */
+const SIDES = 10;
 
 export interface DrawingProps {
   companies: Company[];
@@ -44,8 +51,8 @@ export function Treemap({ companies, only, order, picked, periodName, onPick }: 
       return { id, name, members, weight: members.reduce((sum, { pct }) => sum + pct, 0) };
     }).sort((a, b) => b.weight - a.weight);
     return squarify(weighed, ({ weight }) => weight, { x: 0, y: 0, width, height }).map((group) => {
-      // A group too low for its name has its companies all the same.
-      const head = group.height > HEAD * 2 ? HEAD : 0;
+      // A group too small for its name has its companies all the same.
+      const head = group.height > HEAD * 2 && nameWidth(group.item.name) <= group.width ? HEAD : 0;
       return {
         ...group,
         head,
@@ -70,11 +77,14 @@ export function Treemap({ companies, only, order, picked, periodName, onPick }: 
           aria-label={item.name}
           style={{ left: x, top: y, width, height }}
         >
-          {head > 0 && <p aria-hidden>{item.name.length * LETTER > width ? item.name.split(" ").at(-1) : item.name}</p>}
+          {head > 0 && <p aria-hidden>{item.name}</p>}
           {tiles.map(({ item: company, ...tile }) => {
             const [wide, tall] = [tile.width - GAP, tile.height - GAP];
-            const slim = wide < 38;
-            const size = slim ? 10 : Math.min(19, Math.max(11, Math.min(wide / 3.4, tall / 1.9)));
+            const size = Math.min(19, Math.max(11, Math.min(wide / 3.4, tall / 1.9)));
+            const long = company.code.length * size * CAPITAL;
+            const slim = long + SIDES > wide;
+            const change = company.change === null ? "n/c" : signed(company.change, 2);
+            const holds = (text: string) => !slim && text.length * Math.max(11, size * 0.82) * DIGIT + SIDES <= wide;
             return (
               <Mark
                 key={company.code}
@@ -87,16 +97,14 @@ export function Treemap({ companies, only, order, picked, periodName, onPick }: 
                 style={{ left: tile.x, top: tile.y, width: wide, height: tall, fontSize: size }}
                 onPick={onPick}
               >
-                {wide > 26 && tall > 16 && (
+                {(slim ? wide > 15 && tall > long + SIDES : tall > size + 8) && (
                   <b>
                     {wide > 96 && tall > 74 && <StockLogo code={company.code} size={24} />}
                     {company.code}
                   </b>
                 )}
-                {wide > 44 && tall > size * 2 + 16 && (
-                  <span className="sh-num">{company.change === null ? "n/c" : signed(company.change, 2)}</span>
-                )}
-                {wide > 64 && tall > size * 3 + 24 && <span className="sh-num">{tenth(company.pct)}%</span>}
+                {holds(change) && tall > size * 2 + 16 && <span className="sh-num">{change}</span>}
+                {wide > 64 && holds(change) && tall > size * 3 + 24 && <span className="sh-num">{tenth(company.pct)}%</span>}
               </Mark>
             );
           })}

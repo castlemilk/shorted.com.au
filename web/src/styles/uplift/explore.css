@@ -275,13 +275,14 @@
 .sh-ex-scale,
 .sh-ex-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 36.5%) 124px 72px 74px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 32%) 124px 72px 74px;
   align-items: center;
 }
 .sh-ex-scale {
   height: 28px;
   color: var(--ink-muted);
   font-size: 0.875rem;
+  white-space: nowrap;
 }
 .sh-ex-scale > span:nth-child(2) {
   position: relative;
@@ -310,8 +311,8 @@
   border-top: 1px solid var(--line);
 }
 .sh-ex .sh-ex-row {
-  grid-template-columns: 34px 40px minmax(0, 1fr) minmax(0, 36.5%) 124px 72px 74px;
-  height: 64px;
+  grid-template-columns: 38px 40px minmax(0, 1fr) minmax(0, 32%) 124px 72px 74px;
+  min-height: 64px;
   color: inherit;
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
@@ -337,16 +338,15 @@
   color: var(--ink-muted);
   font-style: normal;
 }
+/* A long name takes a second line, and the row grows with it. */
 .sh-ex-name {
   min-width: 0;
-  padding: 0 12px 0 14px;
+  padding: 8px 12px 8px 14px;
 }
 .sh-ex-name :is(b, small) {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  line-height: 1.3;
+  line-height: 1.25;
+  overflow-wrap: break-word;
 }
 .sh-ex-name b {
   font-size: 1.0625rem;
@@ -560,6 +560,7 @@
 .sh-ex-card dl {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
   gap: 14px 12px;
   margin: 1.125rem 0 1.5rem;
 }
@@ -642,13 +643,11 @@
   position: absolute;
 }
 .sh-ex-group > p {
-  overflow: hidden;
   height: 24px;
   padding-left: 2px;
-  font-size: 0.8125rem;
+  font-size: 13px;
   font-weight: 600;
   line-height: 22px;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .sh-ex .sh-ex-tile {
@@ -658,8 +657,12 @@
   background: var(--cell);
   line-height: 1.25;
 }
+/* Too narrow for its code, which then reads down the tile. */
 .sh-ex .sh-ex-tile.is-slim {
-  padding: 5px 0 0 4px;
+  display: flex;
+  align-items: center;
+  padding: 7px 0 0;
+  writing-mode: vertical-rl;
 }
 .sh-ex-tile > * {
   display: flex;
@@ -671,6 +674,7 @@
 }
 .sh-ex-tile span {
   font-size: max(0.82em, 11px);
+  white-space: nowrap;
 }
 :is(.sh-ex-tile, .sh-ex-depths i).is-0 {
   background: var(--cell);
@@ -768,7 +772,9 @@
 
 /* ---- The lines ---- */
 .sh-ex-lines {
-  --names: 214px;
+  /* A column for the names at the end of the lines, and one for the levels before them. */
+  --names: 280px;
+  --levels: 46px;
   position: relative;
   height: 690px;
 }
@@ -781,16 +787,11 @@
   width: 100%;
 }
 .sh-ex-lines .sh-ex-draw {
-  inset: 24px var(--names) 34px 0;
+  inset: 24px var(--names) 34px var(--levels);
   cursor: auto;
 }
 .sh-ex-lines .sh-ex-level b {
-  top: auto;
-  bottom: 2px;
-  left: 0;
-  z-index: 1;
-  padding: 2px 5px 2px 0;
-  background: var(--surface);
+  left: calc(var(--levels) * -1);
 }
 .sh-ex-lines .sh-ex-date {
   bottom: -34px;
@@ -822,9 +823,14 @@
   translate: 0 -50%;
 }
 .sh-ex-end b {
-  overflow: hidden;
   font-weight: 400;
-  text-overflow: ellipsis;
+}
+/* A name that the column cannot hold gives way to its code. */
+.sh-ex-end :is(.is-long, .is-code) {
+  display: none;
+}
+.sh-ex-end .is-long ~ .is-code {
+  display: inline;
 }
 /* Where the line really ends; its name may have moved to make room. */
 .sh-ex-end svg {
@@ -865,6 +871,16 @@
   background: var(--ink);
 }
 
+/* The views, the order and the period stay on one line. */
+@media (max-width: 1379px) {
+  .sh-ex-views button {
+    padding: 0 12px;
+  }
+  .sh-home .sh-ex-pills .sh-range-opt {
+    padding: 0 11px;
+  }
+}
+
 @media (max-width: 1279px) {
   .sh-ex-body {
     grid-template-columns: minmax(0, 1fr) 340px;
@@ -880,7 +896,10 @@
     font-size: 2.875rem;
   }
   .sh-ex .sh-ex-row {
-    grid-template-columns: 34px 40px minmax(0, 1fr) minmax(0, 28%) 84px 68px 70px;
+    grid-template-columns: 38px 40px minmax(0, 1fr) minmax(0, 28%) 84px 68px 70px;
+  }
+  .sh-ex-name b {
+    font-size: 1rem;
   }
   .sh-ex-scale {
     grid-template-columns: minmax(0, 1fr) minmax(0, 28%) 84px 68px 70px;
@@ -889,12 +908,29 @@
     margin-left: 14px;
   }
   .sh-ex-scale > span:nth-child(3) {
-    overflow: hidden;
     padding-left: 14px;
-    white-space: nowrap;
   }
   .sh-ex-lines {
-    --names: 190px;
+    --names: 226px;
+  }
+  .sh-ex-end .is-mid {
+    display: none;
+  }
+  .sh-ex-end .is-mid ~ .is-code {
+    display: inline;
+  }
+}
+/* With the card beside it the list is at its narrowest: the small charts make way. */
+@media (min-width: 1000px) and (max-width: 1099px) {
+  .sh-ex .sh-ex-row {
+    grid-template-columns: 38px 40px minmax(0, 1fr) minmax(0, 28%) 68px 70px;
+  }
+  .sh-ex-scale {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 28%) 68px 70px;
+  }
+  .sh-ex-spark,
+  .sh-ex-scale > span:nth-child(3) {
+    display: none;
   }
 }
 
@@ -960,6 +996,9 @@
 }
 
 @media (max-width: 699px) {
+  .sh-home {
+    --edge: 16px;
+  }
   .sh-ex {
     padding-top: 12px;
     padding-bottom: 48px;
@@ -994,13 +1033,16 @@
   .sh-ex-views svg {
     display: none;
   }
-  .sh-ex-menus select {
-    flex: 1 1 0;
-    padding: 0 26px 0 13px;
-    background-position: right 10px center;
+  /* Each as wide as its own longest choice, and what is left over is shared. */
+  .sh-ex-menus {
+    gap: 4px;
   }
-  .sh-ex-menus select:last-child {
-    flex: 0 0 4.75rem;
+  .sh-ex-menus select {
+    flex: 1 1 auto;
+    padding: 0 21px 0 12px;
+    background-position: right 8px center;
+    background-size: 11px;
+    text-overflow: clip;
   }
   .sh-ex-scale {
     display: none;
@@ -1010,13 +1052,14 @@
     grid-template-areas:
       "rank logo name line now change"
       "bar bar bar bar bar bar";
-    grid-template-rows: 46px 14px;
-    grid-template-columns: 26px 36px minmax(0, 1fr) 56px 54px 48px;
-    height: 80px;
+    grid-template-rows: minmax(46px, auto) 14px;
+    grid-template-columns: 28px 36px minmax(0, 1fr) 50px 50px 48px;
+    min-height: 80px;
     padding: 8px 0 12px;
   }
   .sh-ex-row em {
-    padding-left: 2px;
+    padding-left: 0;
+    font-size: 0.9375rem;
   }
   .sh-ex-row .sh-slogo {
     scale: 0.9;
@@ -1030,10 +1073,11 @@
     height: 14px;
   }
   .sh-ex-name {
-    padding: 0 6px 0 10px;
+    padding: 2px 4px 4px 8px;
   }
   .sh-ex-name b {
-    font-size: 1rem;
+    font-size: 0.9375rem;
+    line-height: 1.2;
   }
   .sh-ex-name small {
     display: none;
@@ -1094,6 +1138,7 @@
   }
   .sh-ex-lines {
     --names: 106px;
+    --levels: 36px;
     height: 440px;
   }
   .sh-ex-end svg {
@@ -1112,7 +1157,7 @@
 /* For a reader with large letters: a width in em counts in those. */
 @media (max-width: 23em) {
   .sh-ex .sh-ex-row {
-    grid-template-columns: 26px 36px minmax(0, 1fr) 0 auto auto;
+    grid-template-columns: 28px 36px minmax(0, 1fr) 0 auto auto;
   }
   .sh-ex-row .sh-ex-spark {
     display: none;
@@ -1126,6 +1171,12 @@
   }
   .sh-ex-menus {
     flex-wrap: wrap;
+  }
+}
+/* Below 16px a phone zooms in on a menu that is pressed, so only the narrowest get it. */
+@media (max-width: 374px) {
+  .sh-ex-menus select {
+    font-size: 0.9375rem;
   }
 }
 

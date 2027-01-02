@@ -1,3 +1,4 @@
+import { cutOff, WIDTHS } from "./fits";
 import { expect, expectChart, open, test } from "./kit";
 import type { Locator, Page } from "@playwright/test";
 
@@ -90,6 +91,21 @@ test("the headline answers what is asked, and the same companies are seen four w
   await main.getByRole("button", { name: "Ladder", exact: true }).click();
   await expect(LISTS["/"](page)).toHaveCount(FIRST);
   await expect(page.getByRole("region", { name: "The latest" }).getByRole("listitem").first()).toBeVisible();
+});
+
+// Ben, 2 January 2027: "make sure all elements are nicely formatted, i see text cut off".
+test("no words of the explorer are cut off, in any view or width", async ({ page }, { project }) => {
+  await open(page, "/");
+  await page.getByRole("button", { name: "Show 10 more" }).click();
+  await expect(LISTS["/"](page)).toHaveCount(20);
+  for (const width of WIDTHS[project.name as keyof typeof WIDTHS]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const view of ["Ladder", "Treemap", "Field", "Lines"]) {
+      await explorer(page).getByRole("button", { name: view, exact: true }).click();
+      await expect(explorer(page).locator(".sh-ex-row, .sh-ex-tile, .sh-ex-dot, .sh-ex-end").first()).toBeVisible();
+      await expect.poll(() => cutOff(explorer(page)), { message: `${view} at ${width}` }).toEqual([]);
+    }
+  }
 });
 
 test("the top list finds a stock and turns into a map and back", async ({ page }) => {

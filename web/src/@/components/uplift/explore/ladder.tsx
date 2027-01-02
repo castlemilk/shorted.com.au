@@ -75,7 +75,7 @@ export function Ladder({
             </i>
           ))}
         </span>
-        <span>{periodName}</span>
+        <span>{periodName.startsWith("the") ? "All years" : periodName}</span>
         <span>Now</span>
         <span>Change</span>
       </div>

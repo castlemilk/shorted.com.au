@@ -161,10 +161,10 @@ export function Explorer({
             ))}
           </Menu>
           <Menu label="Industry" value={only} onChange={(next) => ask(() => setOnly(next as Only))}>
-            <option value="all">All industries</option>
-            {sectors.map(({ id, name, size }) => (
+            <option value="all">Any industry</option>
+            {sectors.map(({ id, name }) => (
               <option key={id} value={id}>
-                {name} ({size})
+                {name}
               </option>
             ))}
           </Menu>
