@@ -55,6 +55,7 @@ function misfits(room: HTMLElement): string[] {
     // A box holds its words at its top, and a button in its middle.
     else if (!part.matches(".sh-flow-mark, .sh-flow-box:not(.is-line)") && Math.abs(top + bottom - edge.top - edge.bottom) > 3) found.push(`${name} is off its middle`);
   }
+  for (const row of room.querySelectorAll<HTMLElement>(".sh-flow-side li")) if (row.scrollWidth > row.clientWidth + 1) found.push(`"${row.textContent}" runs over ${at}`);
   for (const part of room.querySelectorAll<HTMLElement>(".sh-flow-side :is(a, h3, p, li), .sh-flow-name")) {
     const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
     while (texts.nextNode()) {
