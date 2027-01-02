@@ -776,3 +776,150 @@ test("caches DeepHost x-nextjs-cache: STALE HTML with 60s TTL cap, caches 2.8 Mi
   await ctx3.flush();
   assert.ok(popStore.has("https://shorted-deephost-edge.internal/ownership"), "2.8 MiB /ownership HTML should cache");
 });
+
+test("caches /_next/image by negotiated Accept format and OG cards even for signed-in visitors, without caching signed-in HTML", async (t) => {
+  resetWebOriginRouterState();
+  const popStore = new Map();
+  const prevCaches = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      match: async (key) => popStore.get(typeof key === "string" ? key : key.url)?.clone(),
+      put: async (key, resp) => popStore.set(typeof key === "string" ? key : key.url, resp.clone()),
+      delete: async (key) => popStore.delete(typeof key === "string" ? key : key.url),
+    },
+  };
+  t.after(() => {
+    globalThis.caches = prevCaches;
+  });
+
+  let imageOriginCalls = 0;
+  let ogOriginCalls = 0;
+  let htmlOriginCalls = 0;
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.startsWith(FLAGGR_URL)) {
+      return new Response(
+        JSON.stringify({
+          flags: [{ key: "shorted-web-deephost-primary", enabled: true, defaultValue: true, overrides: [], targeting: [] }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url.includes("/_next/image")) {
+      imageOriginCalls += 1;
+      const accept = new Headers(init?.headers).get("accept") ?? "";
+      const isAvif = accept.includes("image/avif");
+      return new Response(isAvif ? "avif-bytes" : "webp-bytes", {
+        status: 200,
+        headers: {
+          "content-type": isAvif ? "image/avif" : "image/webp",
+          "cache-control": "public, max-age=2592000, must-revalidate",
+          vary: "Accept",
+          "server-timing": "dh-upstream;dur=42.1",
+        },
+      });
+    }
+    if (url.endsWith("/opengraph-image")) {
+      ogOriginCalls += 1;
+      return new Response("png-bytes", {
+        status: 200,
+        headers: {
+          "content-type": "image/png",
+          "cache-control": "public, max-age=86400",
+        },
+      });
+    }
+    htmlOriginCalls += 1;
+    return new Response("<!doctype html><html><body>signed-in-html</body></html>", {
+      status: 200,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "public, s-maxage=3600",
+        "x-nextjs-cache": "HIT",
+        "x-shorted-document": "public-stock-isr-v1",
+      },
+    });
+  });
+
+  const signedInCookie = "__Secure-authjs.session-token=secret-session-jwt";
+
+  // 1. Signed-in AVIF request populates AVIF cache key
+  const ctx1 = makeCtx();
+  const imgAvif1 = await worker.fetch(
+    new Request("https://shorted.com.au/_next/image?url=%2Flogos%2FBHP.png&w=64&q=75", {
+      headers: { cookie: signedInCookie, accept: "image/avif,image/webp,*/*" },
+    }),
+    baseEnv(),
+    ctx1,
+  );
+  assert.equal(imgAvif1.headers.get("x-shorted-web-origin"), "deephost");
+  assert.equal(await imgAvif1.text(), "avif-bytes");
+  await ctx1.flush();
+
+  // 2. Second signed-in AVIF request hits PoP edge cache with Vary: Accept and clean Server-Timing
+  const ctx2 = makeCtx();
+  const imgAvif2 = await worker.fetch(
+    new Request("https://shorted.com.au/_next/image?url=%2Flogos%2FBHP.png&w=64&q=75", {
+      headers: { cookie: signedInCookie, accept: "image/avif,image/webp,*/*" },
+    }),
+    baseEnv(),
+    ctx2,
+  );
+  assert.equal(imgAvif2.headers.get("x-shorted-web-origin"), "deephost-edge-hit");
+  assert.equal(imgAvif2.headers.get("content-type"), "image/avif");
+  assert.equal(imgAvif2.headers.get("vary"), "Accept");
+  assert.match(imgAvif2.headers.get("server-timing") ?? "", /^web;desc="deephost-edge-hit";dur=\d+$/);
+  assert.equal(await imgAvif2.text(), "avif-bytes");
+  assert.equal(imageOriginCalls, 1);
+
+  // 3. WebP-only browser gets its own cache key (no AVIF poisoning)
+  const ctx3 = makeCtx();
+  const imgWebp = await worker.fetch(
+    new Request("https://shorted.com.au/_next/image?url=%2Flogos%2FBHP.png&w=64&q=75", {
+      headers: { cookie: signedInCookie, accept: "image/webp,image/png,*/*" },
+    }),
+    baseEnv(),
+    ctx3,
+  );
+  assert.equal(imgWebp.headers.get("x-shorted-web-origin"), "deephost");
+  assert.equal(imgWebp.headers.get("content-type"), "image/webp");
+  assert.equal(await imgWebp.text(), "webp-bytes");
+  assert.equal(imageOriginCalls, 2);
+  await ctx3.flush();
+
+  // 4. Signed-in OG card caches at PoP
+  const ctx4 = makeCtx();
+  const og1 = await worker.fetch(
+    new Request("https://shorted.com.au/shorts/BHP/opengraph-image", { headers: { cookie: signedInCookie } }),
+    baseEnv(),
+    ctx4,
+  );
+  assert.equal(og1.headers.get("x-shorted-web-origin"), "deephost");
+  await ctx4.flush();
+  const ctx5 = makeCtx();
+  const og2 = await worker.fetch(
+    new Request("https://shorted.com.au/shorts/BHP/opengraph-image", { headers: { cookie: signedInCookie } }),
+    baseEnv(),
+    ctx5,
+  );
+  assert.equal(og2.headers.get("x-shorted-web-origin"), "deephost-edge-hit");
+  assert.equal(ogOriginCalls, 1);
+
+  // 5. Signed-in HTML STILL never caches at PoP
+  const ctx6 = makeCtx();
+  const html1 = await worker.fetch(
+    new Request("https://shorted.com.au/shorts/BHP", { headers: { cookie: signedInCookie } }),
+    baseEnv(),
+    ctx6,
+  );
+  assert.equal(html1.headers.get("x-shorted-web-origin"), "deephost");
+  await ctx6.flush();
+  const ctx7 = makeCtx();
+  const html2 = await worker.fetch(
+    new Request("https://shorted.com.au/shorts/BHP", { headers: { cookie: signedInCookie } }),
+    baseEnv(),
+    ctx7,
+  );
+  assert.equal(html2.headers.get("x-shorted-web-origin"), "deephost");
+  assert.equal(htmlOriginCalls, 2);
+});
