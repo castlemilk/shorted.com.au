@@ -142,6 +142,13 @@ describe("the level", () => {
     expect(screen.getByText(/already above 15.5%.*as it did on 25 Nov/)).toBeInTheDocument();
   });
 
+  it("keeps the exact one that a link asked for, and moves by halves from there", async () => {
+    open("?stock=LYC&threshold=17.1");
+    expect(await screen.findByRole("slider")).toHaveAttribute("aria-valuenow", "17.1");
+    fireEvent.click(button("Higher"));
+    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "17.5");
+  });
+
   it("is saved as it stands, with the director's trades beside it", async () => {
     await pick();
     fireEvent.click(button("Once a week"));

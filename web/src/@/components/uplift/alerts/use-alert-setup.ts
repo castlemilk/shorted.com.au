@@ -92,7 +92,8 @@ export function useAlertSetup(monitors: readonly AlertMonitorView[]) {
   // A stock that nobody has sold short has a figure of zero, which is no place to start from.
   const now = [watch?.pct, history.points.at(-1)?.value].find((pct) => !!pct);
   const unlevelled = watch?.scope === "stock" && !now && !history.waiting && !history.failed;
-  const level = numbers[LEVEL] === undefined ? firstLevel(now) : toLevel(numbers[LEVEL]);
+  // One that was asked for stays as it was, 17.1% included. Moving it goes by halves.
+  const level = numbers[LEVEL] ?? firstLevel(now);
   /** Until the stock's own figure is here, the first level would be a guess that then jumps. */
   const levelKnown = numbers[LEVEL] !== undefined || !!now || !history.waiting;
 
