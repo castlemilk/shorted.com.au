@@ -2122,6 +2122,21 @@ func (mr *MockShortsStoreMockRecorder) UpdateAlertMonitorStatus(userID, monitorI
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateAlertMonitorStatus", reflect.TypeOf((*MockShortsStore)(nil).UpdateAlertMonitorStatus), userID, monitorID, status, userEmail)
 }
 
+// UpdateAlertMonitorThreshold mocks base method.
+func (m *MockShortsStore) UpdateAlertMonitorThreshold(userID, monitorID string, threshold float64, userEmail string) (*shorts.AlertMonitor, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateAlertMonitorThreshold", userID, monitorID, threshold, userEmail)
+	ret0, _ := ret[0].(*shorts.AlertMonitor)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UpdateAlertMonitorThreshold indicates an expected call of UpdateAlertMonitorThreshold.
+func (mr *MockShortsStoreMockRecorder) UpdateAlertMonitorThreshold(userID, monitorID, threshold, userEmail any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateAlertMonitorThreshold", reflect.TypeOf((*MockShortsStore)(nil).UpdateAlertMonitorThreshold), userID, monitorID, threshold, userEmail)
+}
+
 // UpdateEditorialTake mocks base method.
 func (m *MockShortsStore) UpdateEditorialTake(slug string, fields shorts.EditorialTakeUpdate) (*shorts.EditorialTake, error) {
 	m.ctrl.T.Helper()

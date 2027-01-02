@@ -152,6 +152,28 @@ func (s *ShortsServer) UpdateAlertMonitorStatus(
 	}), nil
 }
 
+// UpdateAlertMonitorThreshold changes the level of one of the current user's monitors.
+func (s *ShortsServer) UpdateAlertMonitorThreshold(
+	ctx context.Context,
+	req *connect.Request[shortsv1alpha1.UpdateAlertMonitorThresholdRequest],
+) (*connect.Response[shortsv1alpha1.UpdateAlertMonitorThresholdResponse], error) {
+	userClaims, ok := UserFromContext(ctx)
+	if !ok {
+		return nil, connect.NewError(connect.CodeUnauthenticated, fmt.Errorf("user not authenticated"))
+	}
+	if !isAlertMonitorID(req.Msg.Id) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid monitor id"))
+	}
+
+	monitor, err := s.alertsCore().setMonitorThreshold(ctx, userClaims.UserID, alertEmailFor(userClaims), req.Msg.Id, req.Msg.Threshold)
+	if err != nil {
+		return nil, alertsConnectError(err)
+	}
+	return connect.NewResponse(&shortsv1alpha1.UpdateAlertMonitorThresholdResponse{
+		Monitor: alertMonitorToProto(monitor),
+	}), nil
+}
+
 // DeleteAlertMonitor removes one of the current user's monitors, and its events.
 func (s *ShortsServer) DeleteAlertMonitor(
 	ctx context.Context,

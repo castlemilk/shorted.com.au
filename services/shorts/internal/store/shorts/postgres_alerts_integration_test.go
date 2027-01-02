@@ -153,6 +153,41 @@ func TestDeleteAlertMonitorCascadesItsEvents(t *testing.T) {
 	assert.ErrorIs(t, s.DeleteAlertMonitor("user-a", monitor.ID), ErrAlertMonitorNotFound, "a second delete finds nothing")
 }
 
+func TestChangingAnAlertsLevel(t *testing.T) {
+	s := alertsTestStore(t)
+	monitor := alertsTestMonitor(t, s, "user-a", "BHP")
+	insertAlertEvent(t, s, monitor.ID, "2026-10-15", "2026-10-14", "sent")
+	before, _, err := s.ListAlertEvents("user-a", "", 20, 0)
+	require.NoError(t, err)
+	require.Len(t, before, 1)
+
+	changed, err := s.UpdateAlertMonitorThreshold("user-a", monitor.ID, 17.5, "")
+	require.NoError(t, err)
+	require.NotNil(t, changed.Threshold)
+	assert.InDelta(t, 17.5, *changed.Threshold, 0)
+	assert.Equal(t, monitor.Status, changed.Status)
+	assert.Equal(t, monitor.UserEmail, changed.UserEmail, "no address given keeps the stored one")
+
+	after, _, err := s.ListAlertEvents("user-a", "", 20, 0)
+	require.NoError(t, err)
+	assert.Equal(t, before[0].Threshold, after[0].Threshold, "what was sent keeps the level it was sent for")
+
+	_, err = s.UpdateAlertMonitorThreshold("user-b", monitor.ID, 20, "")
+	assert.ErrorIs(t, err, ErrAlertMonitorNotFound, "another user cannot change it")
+
+	// A second alert on the old level, which then cannot be moved onto the first.
+	second := alertsTestMonitor(t, s, "user-a", "BHP")
+	_, err = s.UpdateAlertMonitorThreshold("user-a", second.ID, 17.5, "")
+	assert.ErrorIs(t, err, ErrAlertMonitorExists)
+
+	entry, err := s.CreateAlertMonitor(CreateAlertMonitorInput{
+		UserID: "user-a", Scope: "industry", Target: "Materials", Condition: "new_top_ten_entry", Cadence: "daily",
+	})
+	require.NoError(t, err)
+	_, err = s.UpdateAlertMonitorThreshold("user-a", entry.ID, 5, "")
+	assert.ErrorIs(t, err, ErrAlertMonitorNoThreshold)
+}
+
 func TestResumingADuplicateMapsToExists(t *testing.T) {
 	s := alertsTestStore(t)
 	first := alertsTestMonitor(t, s, "user-a", "BHP")

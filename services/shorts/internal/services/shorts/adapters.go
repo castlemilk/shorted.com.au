@@ -195,6 +195,10 @@ func (s *StoreAdapter) UpdateAlertMonitorStatus(userID, monitorID, status, userE
 	return s.store.UpdateAlertMonitorStatus(userID, monitorID, status, userEmail)
 }
 
+func (s *StoreAdapter) UpdateAlertMonitorThreshold(userID, monitorID string, threshold float64, userEmail string) (*shorts.AlertMonitor, error) {
+	return s.store.UpdateAlertMonitorThreshold(userID, monitorID, threshold, userEmail)
+}
+
 func (s *StoreAdapter) RefreshAlertMonitorEmail(userID, userEmail string) error {
 	return s.store.RefreshAlertMonitorEmail(userID, userEmail)
 }

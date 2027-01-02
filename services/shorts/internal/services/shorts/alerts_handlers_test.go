@@ -3,6 +3,7 @@ package shorts
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -358,6 +359,71 @@ func TestUpdateAlertMonitorStatus_RejectsBadIDAndUnspecifiedStatus(t *testing.T)
 			}))
 			require.Error(t, err)
 			assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+		})
+	}
+}
+
+// --- another level ----------------------------------------------------------
+
+func TestUpdateAlertMonitorThreshold_ChangesTheLevelAndNothingElse(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	level := 17.5
+	mockStore := mocks.NewMockShortsStore(ctrl)
+	expectSubscriptionRow(mockStore, activeRow("premium"))
+	mockStore.EXPECT().
+		UpdateAlertMonitorThreshold("user_1", alertTestMonitorID, level, "ben@shorted.com.au").
+		Return(&shortsstore.AlertMonitor{ID: alertTestMonitorID, UserID: "user_1", Status: "paused", Scope: "stock", Target: "BHP", Condition: "short_interest_above", Cadence: "daily", Threshold: &level}, nil)
+
+	resp, err := newTestServer(t, mockStore).UpdateAlertMonitorThreshold(premiumUserContext(), connect.NewRequest(&shortsv1alpha1.UpdateAlertMonitorThresholdRequest{
+		Id:        alertTestMonitorID,
+		Threshold: level,
+	}))
+	require.NoError(t, err)
+	assert.InDelta(t, level, resp.Msg.Monitor.Threshold, 0)
+	assert.Equal(t, shortsv1alpha1.AlertMonitorStatus_ALERT_MONITOR_STATUS_PAUSED, resp.Msg.Monitor.Status)
+}
+
+func TestUpdateAlertMonitorThreshold_Refusals(t *testing.T) {
+	tests := []struct {
+		name  string
+		id    string
+		level float64
+		sub   *shortsstore.APISubscription
+		// asked is whether the refusal comes from the store, and with what.
+		asked error
+		want  connect.Code
+	}{
+		{"not a uuid", "mon-1", 10, nil, nil, connect.CodeInvalidArgument},
+		{"free tier", alertTestMonitorID, 10, activeRow("free"), nil, connect.CodePermissionDenied},
+		{"zero", alertTestMonitorID, 0, activeRow("premium"), nil, connect.CodeInvalidArgument},
+		{"over a hundred", alertTestMonitorID, 100.5, activeRow("premium"), nil, connect.CodeInvalidArgument},
+		{"not a number", alertTestMonitorID, math.NaN(), activeRow("premium"), nil, connect.CodeInvalidArgument},
+		{"another user's", alertTestMonitorID, 10, activeRow("premium"), shortsstore.ErrAlertMonitorNotFound, connect.CodeNotFound},
+		{"a rule without a level", alertTestMonitorID, 10, activeRow("premium"), shortsstore.ErrAlertMonitorNoThreshold, connect.CodeInvalidArgument},
+		{"the same as another", alertTestMonitorID, 10, activeRow("premium"), shortsstore.ErrAlertMonitorExists, connect.CodeAlreadyExists},
+		{"the database", alertTestMonitorID, 10, activeRow("premium"), errors.New("connection reset"), connect.CodeInternal},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			mockStore := mocks.NewMockShortsStore(ctrl)
+			if tc.sub != nil {
+				expectSubscriptionRow(mockStore, tc.sub)
+			}
+			if tc.asked != nil {
+				mockStore.EXPECT().UpdateAlertMonitorThreshold("user_1", alertTestMonitorID, tc.level, gomock.Any()).Return(nil, tc.asked)
+			}
+			_, err := newTestServer(t, mockStore).UpdateAlertMonitorThreshold(premiumUserContext(), connect.NewRequest(&shortsv1alpha1.UpdateAlertMonitorThresholdRequest{
+				Id:        tc.id,
+				Threshold: tc.level,
+			}))
+			require.Error(t, err)
+			assert.Equal(t, tc.want, connect.CodeOf(err))
+			assert.NotContains(t, err.Error(), "connection reset", "the database's own words stay in the log")
 		})
 	}
 }

@@ -14,7 +14,8 @@ import {
   weekly,
   type LevelPoint,
 } from "~/@/lib/uplift/alert-levels";
-import { Switch } from "./parts";
+import { cx } from "../format";
+import { GoButton, Say, Switch, reasonOf } from "./parts";
 import type { AlertSetup } from "./use-alert-setup";
 
 /** How high, in the words of the last six months: a figure, what it would have done, and the line. */
@@ -24,15 +25,19 @@ export function AlertLevel({ setup }: { setup: AlertSetup }) {
   const on = setup.wants("short-interest-above");
   // A weekly alert compares weeks, so it would have gone off on other days.
   const points = cadence === "Weekly" ? weekly(history.points) : history.points;
-  const says = setup.isOn("short-interest-above")
-    ? "This one is on already."
-    : levelSentence(points, level);
+  const { editing } = setup;
+  const says =
+    !editing && setup.isOn("short-interest-above")
+      ? "This one is on already."
+      : levelSentence(points, level);
 
   return (
-    <section className="sh-al-tile sh-al-level" aria-labelledby="alert-level" data-off={!on || undefined}>
+    <section className={cx("sh-al-tile sh-al-level", editing && "is-wide")} aria-labelledby="alert-level" data-off={!on || undefined}>
       <div className="sh-al-head">
         <h2 id="alert-level">Tell me when it goes above</h2>
-        <Switch on={on} label="Tell me when it goes above this" onChange={() => setup.toggle("short-interest-above")} />
+        {!editing && (
+          <Switch on={on} label="Tell me when it goes above this" onChange={() => setup.toggle("short-interest-above")} />
+        )}
       </div>
       <div className="sh-al-num">
         <p>
@@ -204,6 +209,34 @@ export function LevelChart({
         ))}
       </div>
     </div>
+  );
+}
+
+/** What a changed level is saved with. The alert stays on, or paused, as it was. */
+export function SaveLevel({ setup }: { setup: AlertSetup }) {
+  const { editing, problem, saving, level } = setup;
+  if (!editing) return null;
+  return (
+    <section className="sh-al-tile sh-al-save" aria-label="Save the level">
+      {problem && (
+        <Say
+          alert
+          title={problem.reason === "exists" ? "You’re already watching this." : "That didn’t save. Nothing has changed."}
+        >
+          {problem.reason === "exists"
+            ? `Another of your alerts is on ${level}%.`
+            : (reasonOf(problem.error) ?? "It still has its old level.")}
+        </Say>
+      )}
+      <div className="sh-al-acts">
+        <GoButton busy={saving > 0} disabled={level === editing.threshold} onClick={() => void setup.saveLevel()}>
+          {saving > 0 ? "Saving" : level === editing.threshold ? `It’s on ${level}% now` : "Save changes"}
+        </GoButton>
+        <button type="button" className="sh-al-link" onClick={setup.leave}>
+          Leave it as it is
+        </button>
+      </div>
+    </section>
   );
 }
 

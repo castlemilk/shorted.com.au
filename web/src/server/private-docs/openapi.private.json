@@ -3510,6 +3510,38 @@
         "title": "UpdateAlertMonitorStatusResponse",
         "type": "object"
       },
+      "shorts.v1alpha1.UpdateAlertMonitorThresholdRequest": {
+        "additionalProperties": false,
+        "description": "Request for UpdateAlertMonitorThreshold RPC. Uses auth context for ownership.",
+        "properties": {
+          "id": {
+            "description": "(proto string)",
+            "title": "id",
+            "type": "string"
+          },
+          "threshold": {
+            "description": "Above 0 and at most 100, in the unit of the monitor's condition. (proto double)",
+            "format": "double",
+            "title": "threshold",
+            "type": "number"
+          }
+        },
+        "title": "UpdateAlertMonitorThresholdRequest",
+        "type": "object"
+      },
+      "shorts.v1alpha1.UpdateAlertMonitorThresholdResponse": {
+        "additionalProperties": false,
+        "description": "Response for UpdateAlertMonitorThreshold RPC.",
+        "properties": {
+          "monitor": {
+            "$ref": "#/components/schemas/shorts.v1alpha1.AlertMonitor",
+            "description": "(proto shorts.v1alpha1.AlertMonitor)",
+            "title": "monitor"
+          }
+        },
+        "title": "UpdateAlertMonitorThresholdResponse",
+        "type": "object"
+      },
       "shorts.v1alpha1.UpdateEditorialTakeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4230,6 +4262,66 @@
           }
         },
         "summary": "UpdateAlertMonitorStatus",
+        "tags": [
+          "shorts.v1alpha1.AlertsService"
+        ],
+        "x-shorted-access": "signed-in"
+      }
+    },
+    "/shorts.v1alpha1.AlertsService/UpdateAlertMonitorThreshold": {
+      "post": {
+        "description": "Change the level of one of the current user's monitors: its percentage, points or quarters.\n What it has sent keeps the level it was sent for. Requires Premium.",
+        "operationId": "AlertsService_UpdateAlertMonitorThreshold",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Connect-Protocol-Version",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Connect-Timeout-Ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/shorts.v1alpha1.UpdateAlertMonitorThresholdRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/shorts.v1alpha1.UpdateAlertMonitorThresholdResponse"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "UpdateAlertMonitorThreshold",
         "tags": [
           "shorts.v1alpha1.AlertsService"
         ],

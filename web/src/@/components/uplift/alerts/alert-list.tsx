@@ -25,11 +25,14 @@ export function AlertList({
   monitors,
   names,
   verified,
+  onChange,
 }: {
   monitors: readonly AlertMonitorView[];
   /** Company names by code, where they are known. */
   names: ReadonlyMap<string, string>;
   verified: boolean;
+  /** Opens an alert to change its level. */
+  onChange: (monitor: AlertMonitorView, name: string) => void;
 }) {
   const { isPremium, isLoading, failed } = useSubscription();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -86,6 +89,7 @@ export function AlertList({
                       monitor={monitor}
                       name={name}
                       verified={verified}
+                      onChange={() => onChange(monitor, name)}
                       // The row takes the keyboard's place with it when it goes.
                       onGone={() => heading.current?.focus()}
                     />
@@ -104,11 +108,13 @@ function AlertRow({
   monitor,
   name,
   verified,
+  onChange,
   onGone,
 }: {
   monitor: AlertMonitorView;
   name: string;
   verified: boolean;
+  onChange: () => void;
   onGone: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -176,7 +182,13 @@ function AlertRow({
   return (
     <li ref={row} className={cx(!active && "is-off")}>
       <span>
-        <b>{rule}</b>
+        {monitor.scope === "stock" && monitor.condition === "short-interest-above" ? (
+          <button type="button" className="sh-al-link" aria-label={`Change ${name}: ${rule}`} onClick={onChange}>
+            {rule}
+          </button>
+        ) : (
+          <b>{rule}</b>
+        )}
         <small role={wrong ? "alert" : undefined}>
           {wrong ?? last}
           {!wrong && monitor.cadence === "Weekly" && active && ", once a week"}

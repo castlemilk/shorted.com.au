@@ -115,6 +115,7 @@ type Store interface {
 	CreateAlertMonitor(input CreateAlertMonitorInput) (*AlertMonitor, error)
 	ListAlertMonitors(userID string, limit, offset int32) ([]*AlertMonitor, int32, error)
 	UpdateAlertMonitorStatus(userID, monitorID, status, userEmail string) (*AlertMonitor, error)
+	UpdateAlertMonitorThreshold(userID, monitorID string, threshold float64, userEmail string) (*AlertMonitor, error)
 	RefreshAlertMonitorEmail(userID, userEmail string) error
 	DeleteAlertMonitor(userID, monitorID string) error
 	PauseAlertMonitorByID(monitorID string) (*AlertMonitor, bool, error)
@@ -400,6 +401,10 @@ var ErrAlertMonitorLimit = errors.New("alert monitor limit reached")
 // monitor that belongs to someone else is reported the same way, so its existence
 // is not revealed.
 var ErrAlertMonitorNotFound = errors.New("alert monitor not found")
+
+// ErrAlertMonitorNoThreshold is returned when a level is given to a monitor whose
+// condition takes none, such as a director trade.
+var ErrAlertMonitorNoThreshold = errors.New("alert monitor takes no threshold")
 
 // AlertMonitor represents a persisted short-interest monitor.
 type AlertMonitor struct {

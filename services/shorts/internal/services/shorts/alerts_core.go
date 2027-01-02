@@ -35,6 +35,7 @@ type alertsMonitorStore interface {
 	CreateAlertMonitor(input shortsstore.CreateAlertMonitorInput) (*shortsstore.AlertMonitor, error)
 	ListAlertMonitors(userID string, limit, offset int32) ([]*shortsstore.AlertMonitor, int32, error)
 	UpdateAlertMonitorStatus(userID, monitorID, status, userEmail string) (*shortsstore.AlertMonitor, error)
+	UpdateAlertMonitorThreshold(userID, monitorID string, threshold float64, userEmail string) (*shortsstore.AlertMonitor, error)
 	RefreshAlertMonitorEmail(userID, userEmail string) error
 	DeleteAlertMonitor(userID, monitorID string) error
 	CanonicalIndustry(target string) (string, bool, error)
@@ -86,6 +87,14 @@ func kindOf(err error) alertsErrorKind {
 	return alertsKindInternal
 }
 
+// validateAlertThreshold is the one rule for a level, whoever sets it and whenever.
+func validateAlertThreshold(threshold float64) error {
+	if math.IsNaN(threshold) || math.IsInf(threshold, 0) || threshold <= 0 || threshold > 100 {
+		return errors.New("threshold must be greater than 0 and at most 100")
+	}
+	return nil
+}
+
 // validateAlertMonitorInput turns the request into the store's input. It is the
 // whole request-shape rule: scope, condition, cadence, target and threshold.
 func validateAlertMonitorInput(userID, verifiedEmail string, msg *shortsv1alpha1.CreateAlertMonitorRequest) (shortsstore.CreateAlertMonitorInput, error) {
@@ -115,8 +124,8 @@ func validateAlertMonitorInput(userID, verifiedEmail string, msg *shortsv1alpha1
 		if !msg.HasThreshold {
 			return shortsstore.CreateAlertMonitorInput{}, fmt.Errorf("threshold is required")
 		}
-		if math.IsNaN(msg.Threshold) || math.IsInf(msg.Threshold, 0) || msg.Threshold <= 0 || msg.Threshold > 100 {
-			return shortsstore.CreateAlertMonitorInput{}, fmt.Errorf("threshold must be greater than 0 and at most 100")
+		if err := validateAlertThreshold(msg.Threshold); err != nil {
+			return shortsstore.CreateAlertMonitorInput{}, err
 		}
 		value := msg.Threshold
 		threshold = &value
@@ -244,6 +253,32 @@ func (c alertsCore) setMonitorStatus(_ context.Context, userID, verifiedEmail, m
 			return nil, alertsFail(alertsKindLimit, errAlertMonitorResumeLimit)
 		}
 		c.logger.Errorf("failed to update alert monitor %s for user %s: %v", monitorID, userID, err)
+		return nil, alertsFail(alertsKindInternal, errors.New("failed to update monitor"))
+	}
+	return monitor, nil
+}
+
+// setMonitorThreshold gives one of userID's monitors another level. It needs Premium, as
+// saving the alert did, and it changes neither its status nor what it has sent.
+func (c alertsCore) setMonitorThreshold(_ context.Context, userID, verifiedEmail, monitorID string, threshold float64) (*shortsstore.AlertMonitor, error) {
+	if err := c.requirePremium(userID); err != nil {
+		return nil, err
+	}
+	if err := validateAlertThreshold(threshold); err != nil {
+		return nil, alertsFail(alertsKindInvalid, err)
+	}
+
+	monitor, err := c.store.UpdateAlertMonitorThreshold(userID, monitorID, threshold, verifiedEmail)
+	if err != nil {
+		switch {
+		case errors.Is(err, shortsstore.ErrAlertMonitorNotFound):
+			return nil, alertsFail(alertsKindNotFound, errAlertMonitorNotFound)
+		case errors.Is(err, shortsstore.ErrAlertMonitorNoThreshold):
+			return nil, alertsFail(alertsKindInvalid, errors.New("this alert has no level to change"))
+		case errors.Is(err, shortsstore.ErrAlertMonitorExists):
+			return nil, alertsFail(alertsKindExists, errAlertMonitorDuplicate)
+		}
+		c.logger.Errorf("failed to change the level of alert monitor %s for user %s: %v", monitorID, userID, err)
 		return nil, alertsFail(alertsKindInternal, errors.New("failed to update monitor"))
 	}
 	return monitor, nil
