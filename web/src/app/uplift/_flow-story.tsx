@@ -37,15 +37,29 @@ export async function follow(element: HTMLElement, names: readonly RegExp[]) {
   await settled(element.ownerDocument);
 }
 
+/** The words alone: a box also holds the marks of its colours, which are no taller than a hair at times. */
+function textsIn(part: HTMLElement): Text[] {
+  const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+  const texts: Text[] = [];
+  while (walker.nextNode()) texts.push(walker.currentNode as Text);
+  return texts;
+}
+function rectsOf(text: Text, from = 0, to = text.length): DOMRect[] {
+  const range = document.createRange();
+  range.setStart(text, from);
+  range.setEnd(text, to);
+  return Array.from(range.getClientRects());
+}
+
 /** What is wrong with the words of a chart: broken in two, past an edge, off the middle of a button, or wider than the page. */
 function misfits(room: HTMLElement): string[] {
   const at = `in ${Math.round(room.clientWidth)}px`;
   const found = room.scrollWidth > room.clientWidth + 1 ? [`The chart runs over its room ${at}`] : [];
   for (const part of room.querySelectorAll<HTMLElement>("button, a.sh-btn, .sh-flow-box, .sh-flow-mark")) {
     const edge = part.getBoundingClientRect();
-    const range = document.createRange();
-    range.selectNodeContents(part);
-    const words = Array.from(range.getClientRects()).filter(({ width, height }) => width > 0 && height > 0);
+    const words = textsIn(part)
+      .flatMap((text) => rectsOf(text))
+      .filter(({ width, height }) => width > 0 && height > 0);
     if (!words.length || edge.width === 0) continue;
     const name = `"${part.textContent}" ${at}`;
     const [left, right] = [Math.min(...words.map((word) => word.left)), Math.max(...words.map((word) => word.right))];
@@ -57,15 +71,10 @@ function misfits(room: HTMLElement): string[] {
   }
   for (const row of room.querySelectorAll<HTMLElement>(".sh-flow-side li")) if (row.scrollWidth > row.clientWidth + 1) found.push(`"${row.textContent}" runs over ${at}`);
   for (const part of room.querySelectorAll<HTMLElement>(".sh-flow-side :is(a, h3, p, li), .sh-flow-name")) {
-    const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) {
-      const text = texts.currentNode as Text;
+    for (const text of textsIn(part)) {
       for (const word of text.data.matchAll(/[\p{L}\d]+/gu)) {
         const from = word.index ?? 0;
-        const range = document.createRange();
-        range.setStart(text, from);
-        range.setEnd(text, from + word[0].length);
-        if (new Set(Array.from(range.getClientRects(), ({ top }) => Math.round(top))).size > 1) found.push(`"${word[0]}" is broken in two ${at}`);
+        if (new Set(rectsOf(text, from, from + word[0].length).map(({ top }) => Math.round(top))).size > 1) found.push(`"${word[0]}" is broken in two ${at}`);
       }
     }
   }
