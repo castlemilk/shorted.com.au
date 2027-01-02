@@ -44,18 +44,22 @@ export const cutOff = (part: Locator) =>
         }
       }
     }
-    for (const menu of root.querySelectorAll("select")) {
-      if (menu.checkVisibility() && menu.scrollWidth > menu.clientWidth + 1) faults.push(`The menu ${menu.ariaLabel} is too narrow`);
-      const { fontSize, lineHeight } = getComputedStyle(menu);
-      if (menu.checkVisibility() && parseFloat(lineHeight) < parseFloat(fontSize) * 1.2) faults.push(`The menu ${menu.ariaLabel} cuts its letters below the line`);
-    }
     const ruler = document.createElement("canvas").getContext("2d")!;
+    /** What a field or a menu says in it is not text on the page, so it is measured beside it. */
+    const holds = (box: HTMLElement, words: string) => {
+      const look = getComputedStyle(box);
+      ruler.font = `${look.fontWeight} ${look.fontSize} ${look.fontFamily}`;
+      return ruler.measureText(words).width <= box.clientWidth - parseFloat(look.paddingLeft) - parseFloat(look.paddingRight) + 0.5;
+    };
+    for (const menu of root.querySelectorAll("select")) {
+      if (!menu.checkVisibility()) continue;
+      const { fontSize, lineHeight } = getComputedStyle(menu);
+      if ([...menu.options].some(({ text }) => !holds(menu, text))) faults.push(`The menu ${menu.ariaLabel} is too narrow`);
+      if (parseFloat(lineHeight) < parseFloat(fontSize) * 1.2) faults.push(`The menu ${menu.ariaLabel} cuts its letters below the line`);
+    }
     for (const field of root.querySelectorAll("input")) {
       if (!field.placeholder || field.value || !field.checkVisibility()) continue;
-      const look = getComputedStyle(field);
-      ruler.font = `${look.fontWeight} ${look.fontSize} ${look.fontFamily}`;
-      const room = field.clientWidth - parseFloat(look.paddingLeft) - parseFloat(look.paddingRight);
-      if (ruler.measureText(field.placeholder).width > room) faults.push(`The field’s “${field.placeholder}” is cut`);
+      if (!holds(field, field.placeholder)) faults.push(`The field’s “${field.placeholder}” is cut`);
     }
     return faults;
   });
