@@ -120,7 +120,12 @@ function Lines({ years }: { years: readonly StatementYear[] }) {
   const order = ["revenue", "sales", "running", "other", "interest", "tax", "after", "net"];
   const ids = order.filter((id) => years.some(({ lines }) => lines.some((line) => line.id === id)));
   const lineOf = (year: StatementYear, id: string) => year.lines.find((line) => line.id === id);
-  const names: Readonly<Record<string, string>> = { net: "Net profit or loss", after: "After tax items" };
+  // A row is named for every year in it, so a credit in one year does not name the tax of the others.
+  const names: Readonly<Record<string, string>> = { net: "Net profit or loss", after: "After tax items", tax: "Tax" };
+  const nameOf = (id: string) => {
+    const lines = [...years].reverse().flatMap((year) => lineOf(year, id) ?? []);
+    return names[id] ?? (lines.find((line) => line.amount < 0) ?? lines[0]!).name;
+  };
   return (
     <details className="sh-disc">
       <summary className="sh-disc-sum">
@@ -145,7 +150,7 @@ function Lines({ years }: { years: readonly StatementYear[] }) {
             <tbody>
               {ids.map((id) => (
                 <tr key={id}>
-                  <th scope="row">{names[id] ?? [...years].reverse().map((year) => lineOf(year, id)?.name).find(Boolean)}</th>
+                  <th scope="row">{nameOf(id)}</th>
                   {years.map((year) => {
                     const line = lineOf(year, id);
                     return (

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { upliftStatementYears } from "~/@/mocks/fixtures/uplift-statement-flow";
+import { PLS_FY25, PLS_FY26, annual, fundamentalsOf, upliftStatementYears } from "~/@/mocks/fixtures/uplift-statement-flow";
+import { statementYears } from "~/@/lib/uplift/statement-flow";
 import { interWidth } from "~/@/mocks/inter-widths";
 import { StatementFlow } from "../stock/statement-flow";
 
@@ -36,4 +37,20 @@ it("gives every year as a table, each cost with a minus", () => {
   const table = screen.getByRole("table", { hidden: true });
   expect(within(table).getByRole("row", { name: /^Cost of sales/, hidden: true })).toHaveTextContent("Cost of sales−$437M−$1.05B");
   expect(within(table).getByRole("row", { name: /^Net profit or loss/, hidden: true })).toHaveTextContent("−$196M$526M");
+});
+
+it("names a row for every year in it, and keeps the years in order whichever is open", () => {
+  // The newest year is the one with the tax credit.
+  const years = statementYears(fundamentalsOf([{ ...PLS_FY25, fiscalYear: 2027, periodEnd: "2027-06-30" }, PLS_FY26, annual(2025, { revenue: 900, ebit: 100, pretaxIncome: 120, taxProvision: 30, netIncome: 90 })]));
+  render(<StatementFlow company="PLS" years={years} />);
+  const table = within(screen.getByRole("table", { hidden: true }));
+  const heads = () => table.getAllByRole("columnheader", { hidden: true }).map((head) => head.textContent);
+  const switches = () => within(screen.getByRole("group", { name: "Financial year" })).getAllByRole("button").map((button) => button.textContent);
+  expect(table.getByRole("row", { name: /^Tax /, hidden: true })).toHaveTextContent("Tax−$30M−$268M$25M");
+  expect(table.getByRole("row", { name: /^Interest /, hidden: true })).toHaveTextContent("Interest$20M−$85M−$75M");
+  for (const label of ["FY25", "FY26", "FY27"]) {
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    expect(heads()).toEqual(["Line", "FY25", "FY26", "FY27"]);
+    expect(switches()).toEqual(["FY25", "FY26", "FY27"]);
+  }
 });
