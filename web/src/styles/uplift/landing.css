@@ -9,6 +9,8 @@
   --surface-sunken: #dddcd7;
   --tile: #ffffff;
   --bare: #ffffff;
+  /* A company in a drawing that has no colour of its own. */
+  --cell: #ffffff;
   --ink: #111111;
   --ink-muted: #5a5a58;
   --line: rgb(0 0 0 / 14%);
@@ -22,6 +24,7 @@
   --surface-sunken: #0a0a0a;
   --tile: #141414;
   --bare: #1f1f1f;
+  --cell: #2a2a2a;
   --ink: #ffffff;
   --ink-muted: #b4b4b4;
   --line: rgb(255 255 255 / 16%);

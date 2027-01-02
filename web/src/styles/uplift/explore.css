@@ -226,7 +226,7 @@
   background: var(--say);
 }
 .sh-ex-key [data-key="still"]::before {
-  background: var(--tile);
+  background: var(--cell);
 }
 .sh-ex-key [data-key="down"]::before {
   background: none;
@@ -652,7 +652,7 @@
   overflow: hidden;
   padding: 6px 0 0 7px;
   border-radius: 5px;
-  background: var(--tile);
+  background: var(--cell);
   line-height: 1.25;
 }
 .sh-ex .sh-ex-tile.is-slim {
@@ -670,7 +670,7 @@
   font-size: max(0.82em, 11px);
 }
 :is(.sh-ex-tile, .sh-ex-depths i).is-0 {
-  background: var(--tile);
+  background: var(--cell);
 }
 :is(.sh-ex-tile, .sh-ex-depths i).is-1 {
   background: var(--tm-loss-1);
@@ -743,7 +743,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: var(--tile);
+  background: var(--cell);
   font-size: 0.71875rem;
   line-height: 1.15;
 }
@@ -783,8 +783,11 @@
 }
 .sh-ex-lines .sh-ex-level b {
   top: auto;
-  bottom: 4px;
+  bottom: 2px;
   left: 0;
+  z-index: 1;
+  padding: 2px 5px 2px 0;
+  background: var(--surface);
 }
 .sh-ex-lines .sh-ex-date {
   bottom: -34px;
@@ -925,6 +928,10 @@
   .sh-ex-body {
     padding-top: 12px;
   }
+  /* The line under the choices is the list's first. */
+  .sh-ex-scale + ol > li:first-child {
+    border-top-color: transparent;
+  }
   .sh-ex-menus {
     display: flex;
     gap: 6px;
@@ -993,12 +1000,11 @@
   }
   /* The bar goes under the words, as wide as the screen. */
   .sh-ex .sh-ex-row {
-    grid-template:
-      "rank logo name line now change" 46px "bar bar bar bar bar bar" 14px / 26px 36px minmax(
-        0,
-        1fr
-      )
-      64px 58px 54px;
+    grid-template-areas:
+      "rank logo name line now change"
+      "bar bar bar bar bar bar";
+    grid-template-rows: 46px 14px;
+    grid-template-columns: 26px 36px minmax(0, 1fr) 56px 54px 48px;
     height: 80px;
     padding: 8px 0 12px;
   }
