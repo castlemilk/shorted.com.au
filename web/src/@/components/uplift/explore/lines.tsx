@@ -15,7 +15,6 @@ const LABEL = { wide: 30, narrow: 25 };
 /** Letters that the names' column holds: with room to spare, and beside the card on a smaller screen. */
 const LONG = 24;
 const MID = 16;
-const PHONE = 700;
 const DAY = 86_400_000;
 
 type Drawn = Company & { series: NonNullable<Company["series"]> };
@@ -36,7 +35,7 @@ export function Lines({
   /** Those that the headline speaks of. */
   named: readonly string[];
 }) {
-  const [box, { width, height }] = useSize<HTMLDivElement>();
+  const [box, { height, phone: narrow }] = useSize<HTMLDivElement>();
   const ten = useMemo(() => list.filter(hasLine).slice(0, DRAWN), [list]);
   const waiting = !whole && list.slice(0, DRAWN).some((company) => !hasLine(company));
   const { start, length, scale, lines } = useMemo(() => {
@@ -62,7 +61,6 @@ export function Lines({
       }),
     };
   }, [ten]);
-  const narrow = width < PHONE;
   const places = spread(
     lines.map(({ end }) => (end / 100) * height),
     narrow ? LABEL.narrow : LABEL.wide,

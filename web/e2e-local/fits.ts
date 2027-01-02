@@ -38,6 +38,8 @@ export const cutOff = (part: Locator) =>
     }
     for (const menu of root.querySelectorAll("select")) {
       if (menu.checkVisibility() && menu.scrollWidth > menu.clientWidth + 1) faults.push(`The menu ${menu.ariaLabel} is too narrow`);
+      const { fontSize, lineHeight } = getComputedStyle(menu);
+      if (menu.checkVisibility() && parseFloat(lineHeight) < parseFloat(fontSize) * 1.2) faults.push(`The menu ${menu.ariaLabel} cuts its letters below the line`);
     }
     return faults;
   });

@@ -8,7 +8,6 @@ import { Mark } from "./mark";
 import type { DrawingProps } from "./treemap";
 import { useSize } from "./use-size";
 
-const PHONE = 700;
 /** Dot, names' column, and room at the right, in pixels. */
 const WIDE = { radius: 17, names: 168, right: 8, least: 40, head: 0 };
 const NARROW = { radius: 7, names: 0, right: 34, least: 14, head: 26 };
@@ -19,13 +18,12 @@ const BETWEEN = 20;
 
 /** Every company where its short position puts it, in a lane for each industry. */
 export function Field({ companies, only, order, picked, periodName, onPick }: DrawingProps) {
-  const [box, { width }] = useSize<HTMLDivElement>();
-  const narrow = width < PHONE;
+  const [box, { width, phone: narrow }] = useSize<HTMLDivElement>();
   const { lanes, scale, place, radius, tall } = useMemo(() => {
-    const look = width < PHONE ? NARROW : WIDE;
+    const look = narrow ? NARROW : WIDE;
     const alone = only !== "all";
-    const radius = alone ? ALONE[width < PHONE ? "narrow" : "wide"] : look.radius;
-    const scale = closeScale(companies.map(({ pct }) => pct), width < PHONE ? 5 : 9);
+    const radius = alone ? ALONE[narrow ? "narrow" : "wide"] : look.radius;
+    const scale = closeScale(companies.map(({ pct }) => pct), narrow ? 5 : 9);
     const room = width - look.names - radius * 2 - look.right;
     const place = (pct: number) => look.names + radius + (room * along(scale, pct)) / 100;
     let y = TOP_ROOM;
@@ -47,7 +45,7 @@ export function Field({ companies, only, order, picked, periodName, onPick }: Dr
       return [lane];
     });
     return { lanes, scale, place, radius, tall: y };
-  }, [companies, only, width]);
+  }, [companies, only, width, narrow]);
   const big = only !== "all" && !narrow;
   const stop = picked && lanes.some(({ dots }) => dots.some(({ company }) => company.code === picked)) ? picked : lanes[0]?.dots[0]?.company.code;
 

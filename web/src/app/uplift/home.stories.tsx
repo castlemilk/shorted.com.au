@@ -172,7 +172,10 @@ const Latest = ({ alone }: { alone?: boolean }) => (
     <HomeQuestions wide={alone} />
   </div>
 );
-/** Whatever was published last. The tile is the same for each; only what is in it changes. */
+/**
+ * Whatever was published last. The tile is the same for each; only what is in it changes. The
+ * covers' addresses have no leading slash, as Storybook has no image optimizer to ask for a size.
+ */
 const ANY: HomeStoryItem = {
   title: "Who lends the shares",
   href: "/features/sample",
@@ -184,8 +187,8 @@ const LONG_TITLE = "What it means when a company’s short position climbs for n
 export const Stories: Story = {
   render: () => (
     <div className="sh-at">
-      <HomeStory story={{ ...ANY, cover: { src: "/assets/uplift/v1/atlas/port.webp" } }} />
-      <HomeStory story={{ ...ANY, cover: { src: "/assets/uplift/v1/atlas/suburb-900.webp", width: 500, height: 500 } }} />
+      <HomeStory story={{ ...ANY, cover: { src: "assets/uplift/v1/atlas/port.webp" } }} />
+      <HomeStory story={{ ...ANY, cover: { src: "assets/uplift/v1/atlas/suburb-900.webp", width: 500, height: 500 } }} />
       <HomeStory story={ANY} />
       <HomeStory story={{ ...ANY, title: LONG_TITLE, standfirst: undefined }} />
     </div>

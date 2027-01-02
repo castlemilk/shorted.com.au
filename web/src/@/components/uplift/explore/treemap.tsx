@@ -19,9 +19,10 @@ const nameWidth = (name: string) =>
   [...name].reduce((sum, letter) => sum + (/[ Iijlrtf]/.test(letter) ? 4.4 : /[mw]/.test(letter) ? 11.6 : 8), 4);
 /** How wide words are for the size of their letters: a code in capitals, and a figure. */
 const CAPITAL = 0.82;
-const DIGIT = 0.56;
-/** What a tile keeps clear at its two sides. */
+const DIGIT = 0.63;
+/** What a tile keeps clear at its two sides: a code comes closer to them than a figure. */
 const SIDES = 10;
+const FIGURE_SIDES = 14;
 
 export interface DrawingProps {
   companies: Company[];
@@ -84,7 +85,7 @@ export function Treemap({ companies, only, order, picked, periodName, onPick }: 
             const long = company.code.length * size * CAPITAL;
             const slim = long + SIDES > wide;
             const change = company.change === null ? "n/c" : signed(company.change, 2);
-            const holds = (text: string) => !slim && text.length * Math.max(11, size * 0.82) * DIGIT + SIDES <= wide;
+            const holds = (text: string) => !slim && text.length * Math.max(11, size * 0.82) * DIGIT + FIGURE_SIDES <= wide;
             return (
               <Mark
                 key={company.code}
