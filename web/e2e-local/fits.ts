@@ -7,6 +7,14 @@ import type { Locator } from "@playwright/test";
 export const cutOff = (part: Locator) =>
   part.evaluate((root) => {
     const faults: string[] = [];
+    /** Kept to one pixel, for those who hear the page. */
+    const onlyHeard = (element: Element | null): boolean => {
+      for (let box = element; box && box !== root; box = box.parentElement) {
+        const { width, height } = box.getBoundingClientRect();
+        if (width <= 1 && height <= 1 && getComputedStyle(box).position === "absolute") return true;
+      }
+      return false;
+    };
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const words = node.textContent!.trim();
@@ -16,7 +24,7 @@ export const cutOff = (part: Locator) =>
       const range = document.createRange();
       range.selectNodeContents(node);
       const at = range.getBoundingClientRect();
-      if (at.width === 0) continue;
+      if (at.width === 0 || onlyHeard(holder)) continue;
       const say = (why: string) => faults.push(`“${words.slice(0, 60)}” ${why}`);
       if (at.left < -1 || at.right > document.documentElement.clientWidth + 1) {
         say("is past the side of the window");
@@ -38,13 +46,23 @@ export const cutOff = (part: Locator) =>
     }
     for (const menu of root.querySelectorAll("select")) {
       if (menu.checkVisibility() && menu.scrollWidth > menu.clientWidth + 1) faults.push(`The menu ${menu.ariaLabel} is too narrow`);
+      const { fontSize, lineHeight } = getComputedStyle(menu);
+      if (menu.checkVisibility() && parseFloat(lineHeight) < parseFloat(fontSize) * 1.2) faults.push(`The menu ${menu.ariaLabel} cuts its letters below the line`);
+    }
+    const ruler = document.createElement("canvas").getContext("2d")!;
+    for (const field of root.querySelectorAll("input")) {
+      if (!field.placeholder || field.value || !field.checkVisibility()) continue;
+      const look = getComputedStyle(field);
+      ruler.font = `${look.fontWeight} ${look.fontSize} ${look.fontFamily}`;
+      const room = field.clientWidth - parseFloat(look.paddingLeft) - parseFloat(look.paddingRight);
+      if (ruler.measureText(field.placeholder).width > room) faults.push(`The field’s “${field.placeholder}” is cut`);
     }
     return faults;
   });
 
 /** What looks like a button and holds a label. A row or a tile that can be pressed is not one. */
 const BUTTONS =
-  "button:not([role=switch], .sh-ex-row, .sh-ex-mark, .sh-al-quick button), a.sh-btn, a.sh-al-go, a.sh-al-plain, a.sh-find-openit, .sh-find-chip";
+  "button:not([role=switch], .sh-ex-row, .sh-ex-mark, .sh-al-quick button, .sh-al-group li .sh-al-link), a.sh-btn, a.sh-al-go, a.sh-al-plain, a.sh-find-openit, .sh-find-chip";
 
 /**
  * The buttons in a part of a page that are not well made: a label that is off its middle, close
