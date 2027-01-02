@@ -28,6 +28,12 @@ service AlertsService {
     option (shortedapi.options.v1.visibility) = VISIBILITY_PRIVATE;
   }
 
+  // Change the level of one of the current user's monitors: its percentage, points or quarters.
+  // What it has sent keeps the level it was sent for. Requires Premium.
+  rpc UpdateAlertMonitorThreshold (UpdateAlertMonitorThresholdRequest) returns (UpdateAlertMonitorThresholdResponse) {
+    option (shortedapi.options.v1.visibility) = VISIBILITY_PRIVATE;
+  }
+
   // Delete one of the current user's monitors and its event history.
   rpc DeleteAlertMonitor (DeleteAlertMonitorRequest) returns (DeleteAlertMonitorResponse) {
     option (shortedapi.options.v1.visibility) = VISIBILITY_PRIVATE;
@@ -198,6 +204,18 @@ message UpdateAlertMonitorStatusRequest {
 
 // Response for UpdateAlertMonitorStatus RPC.
 message UpdateAlertMonitorStatusResponse {
+  AlertMonitor monitor = 1;
+}
+
+// Request for UpdateAlertMonitorThreshold RPC. Uses auth context for ownership.
+message UpdateAlertMonitorThresholdRequest {
+  string id = 1;
+  // Above 0 and at most 100, in the unit of the monitor's condition.
+  double threshold = 2;
+}
+
+// Response for UpdateAlertMonitorThreshold RPC.
+message UpdateAlertMonitorThresholdResponse {
   AlertMonitor monitor = 1;
 }
 

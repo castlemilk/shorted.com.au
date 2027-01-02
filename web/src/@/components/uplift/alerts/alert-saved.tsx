@@ -81,3 +81,16 @@ export function AlertSaved({ setup, result }: { setup: AlertSetup; result: Alert
     </section>
   );
 }
+
+/** An alert has another level. */
+export function LevelMoved({ name, level }: { name: string; level: number }) {
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => box.current?.focus(), []);
+  return (
+    <section ref={box} tabIndex={-1} className="sh-al-tile sh-al-saved" role="status" aria-label="The changed alert">
+      <Say title={`You’ll hear when ${name} goes above ${level}%.`}>
+        What it has already sent you stays in the list.
+      </Say>
+    </section>
+  );
+}

@@ -1189,6 +1189,105 @@ func (x *UpdateAlertMonitorStatusResponse) GetMonitor() *AlertMonitor {
 	return nil
 }
 
+// Request for UpdateAlertMonitorThreshold RPC. Uses auth context for ownership.
+type UpdateAlertMonitorThresholdRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Above 0 and at most 100, in the unit of the monitor's condition.
+	Threshold     float64 `protobuf:"fixed64,2,opt,name=threshold,proto3" json:"threshold,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateAlertMonitorThresholdRequest) Reset() {
+	*x = UpdateAlertMonitorThresholdRequest{}
+	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateAlertMonitorThresholdRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateAlertMonitorThresholdRequest) ProtoMessage() {}
+
+func (x *UpdateAlertMonitorThresholdRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateAlertMonitorThresholdRequest.ProtoReflect.Descriptor instead.
+func (*UpdateAlertMonitorThresholdRequest) Descriptor() ([]byte, []int) {
+	return file_shorts_v1alpha1_alerts_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *UpdateAlertMonitorThresholdRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *UpdateAlertMonitorThresholdRequest) GetThreshold() float64 {
+	if x != nil {
+		return x.Threshold
+	}
+	return 0
+}
+
+// Response for UpdateAlertMonitorThreshold RPC.
+type UpdateAlertMonitorThresholdResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Monitor       *AlertMonitor          `protobuf:"bytes,1,opt,name=monitor,proto3" json:"monitor,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateAlertMonitorThresholdResponse) Reset() {
+	*x = UpdateAlertMonitorThresholdResponse{}
+	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateAlertMonitorThresholdResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateAlertMonitorThresholdResponse) ProtoMessage() {}
+
+func (x *UpdateAlertMonitorThresholdResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateAlertMonitorThresholdResponse.ProtoReflect.Descriptor instead.
+func (*UpdateAlertMonitorThresholdResponse) Descriptor() ([]byte, []int) {
+	return file_shorts_v1alpha1_alerts_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *UpdateAlertMonitorThresholdResponse) GetMonitor() *AlertMonitor {
+	if x != nil {
+		return x.Monitor
+	}
+	return nil
+}
+
 // Request for DeleteAlertMonitor RPC. Uses auth context for ownership.
 type DeleteAlertMonitorRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1199,7 +1298,7 @@ type DeleteAlertMonitorRequest struct {
 
 func (x *DeleteAlertMonitorRequest) Reset() {
 	*x = DeleteAlertMonitorRequest{}
-	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[11]
+	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1211,7 +1310,7 @@ func (x *DeleteAlertMonitorRequest) String() string {
 func (*DeleteAlertMonitorRequest) ProtoMessage() {}
 
 func (x *DeleteAlertMonitorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[11]
+	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1224,7 +1323,7 @@ func (x *DeleteAlertMonitorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAlertMonitorRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAlertMonitorRequest) Descriptor() ([]byte, []int) {
-	return file_shorts_v1alpha1_alerts_proto_rawDescGZIP(), []int{11}
+	return file_shorts_v1alpha1_alerts_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DeleteAlertMonitorRequest) GetId() string {
@@ -1243,7 +1342,7 @@ type DeleteAlertMonitorResponse struct {
 
 func (x *DeleteAlertMonitorResponse) Reset() {
 	*x = DeleteAlertMonitorResponse{}
-	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[12]
+	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1255,7 +1354,7 @@ func (x *DeleteAlertMonitorResponse) String() string {
 func (*DeleteAlertMonitorResponse) ProtoMessage() {}
 
 func (x *DeleteAlertMonitorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[12]
+	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1268,7 +1367,7 @@ func (x *DeleteAlertMonitorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAlertMonitorResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAlertMonitorResponse) Descriptor() ([]byte, []int) {
-	return file_shorts_v1alpha1_alerts_proto_rawDescGZIP(), []int{12}
+	return file_shorts_v1alpha1_alerts_proto_rawDescGZIP(), []int{14}
 }
 
 // Request for PauseAlertMonitorByToken RPC. The token is the one in an alert email.
@@ -1281,7 +1380,7 @@ type PauseAlertMonitorByTokenRequest struct {
 
 func (x *PauseAlertMonitorByTokenRequest) Reset() {
 	*x = PauseAlertMonitorByTokenRequest{}
-	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[13]
+	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1293,7 +1392,7 @@ func (x *PauseAlertMonitorByTokenRequest) String() string {
 func (*PauseAlertMonitorByTokenRequest) ProtoMessage() {}
 
 func (x *PauseAlertMonitorByTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[13]
+	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1306,7 +1405,7 @@ func (x *PauseAlertMonitorByTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseAlertMonitorByTokenRequest.ProtoReflect.Descriptor instead.
 func (*PauseAlertMonitorByTokenRequest) Descriptor() ([]byte, []int) {
-	return file_shorts_v1alpha1_alerts_proto_rawDescGZIP(), []int{13}
+	return file_shorts_v1alpha1_alerts_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *PauseAlertMonitorByTokenRequest) GetToken() string {
@@ -1333,7 +1432,7 @@ type PauseAlertMonitorByTokenResponse struct {
 
 func (x *PauseAlertMonitorByTokenResponse) Reset() {
 	*x = PauseAlertMonitorByTokenResponse{}
-	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[14]
+	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1345,7 +1444,7 @@ func (x *PauseAlertMonitorByTokenResponse) String() string {
 func (*PauseAlertMonitorByTokenResponse) ProtoMessage() {}
 
 func (x *PauseAlertMonitorByTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[14]
+	mi := &file_shorts_v1alpha1_alerts_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1358,7 +1457,7 @@ func (x *PauseAlertMonitorByTokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseAlertMonitorByTokenResponse.ProtoReflect.Descriptor instead.
 func (*PauseAlertMonitorByTokenResponse) Descriptor() ([]byte, []int) {
-	return file_shorts_v1alpha1_alerts_proto_rawDescGZIP(), []int{14}
+	return file_shorts_v1alpha1_alerts_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *PauseAlertMonitorByTokenResponse) GetScope() AlertMonitorScope {
@@ -1496,6 +1595,11 @@ const file_shorts_v1alpha1_alerts_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12;\n" +
 	"\x06status\x18\x02 \x01(\x0e2#.shorts.v1alpha1.AlertMonitorStatusR\x06status\"[\n" +
 	" UpdateAlertMonitorStatusResponse\x127\n" +
+	"\amonitor\x18\x01 \x01(\v2\x1d.shorts.v1alpha1.AlertMonitorR\amonitor\"R\n" +
+	"\"UpdateAlertMonitorThresholdRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
+	"\tthreshold\x18\x02 \x01(\x01R\tthreshold\"^\n" +
+	"#UpdateAlertMonitorThresholdResponse\x127\n" +
 	"\amonitor\x18\x01 \x01(\v2\x1d.shorts.v1alpha1.AlertMonitorR\amonitor\"+\n" +
 	"\x19DeleteAlertMonitorRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x1c\n" +
@@ -1539,12 +1643,13 @@ const file_shorts_v1alpha1_alerts_proto_rawDesc = "" +
 	"\x1cALERT_DELIVERY_STATUS_FAILED\x10\x03\x12,\n" +
 	"(ALERT_DELIVERY_STATUS_SKIPPED_UNENTITLED\x10\x04\x12*\n" +
 	"&ALERT_DELIVERY_STATUS_SKIPPED_NO_EMAIL\x10\x05\x12(\n" +
-	"$ALERT_DELIVERY_STATUS_SKIPPED_PAUSED\x10\x062\xe7\x05\n" +
+	"$ALERT_DELIVERY_STATUS_SKIPPED_PAUSED\x10\x062\xf8\x06\n" +
 	"\rAlertsService\x12s\n" +
 	"\x12CreateAlertMonitor\x12*.shorts.v1alpha1.CreateAlertMonitorRequest\x1a+.shorts.v1alpha1.CreateAlertMonitorResponse\"\x04\x80\xb5\x18\x02\x12p\n" +
 	"\x11ListAlertMonitors\x12).shorts.v1alpha1.ListAlertMonitorsRequest\x1a*.shorts.v1alpha1.ListAlertMonitorsResponse\"\x04\x80\xb5\x18\x02\x12j\n" +
 	"\x0fListAlertEvents\x12'.shorts.v1alpha1.ListAlertEventsRequest\x1a(.shorts.v1alpha1.ListAlertEventsResponse\"\x04\x80\xb5\x18\x02\x12\x85\x01\n" +
-	"\x18UpdateAlertMonitorStatus\x120.shorts.v1alpha1.UpdateAlertMonitorStatusRequest\x1a1.shorts.v1alpha1.UpdateAlertMonitorStatusResponse\"\x04\x80\xb5\x18\x02\x12s\n" +
+	"\x18UpdateAlertMonitorStatus\x120.shorts.v1alpha1.UpdateAlertMonitorStatusRequest\x1a1.shorts.v1alpha1.UpdateAlertMonitorStatusResponse\"\x04\x80\xb5\x18\x02\x12\x8e\x01\n" +
+	"\x1bUpdateAlertMonitorThreshold\x123.shorts.v1alpha1.UpdateAlertMonitorThresholdRequest\x1a4.shorts.v1alpha1.UpdateAlertMonitorThresholdResponse\"\x04\x80\xb5\x18\x02\x12s\n" +
 	"\x12DeleteAlertMonitor\x12*.shorts.v1alpha1.DeleteAlertMonitorRequest\x1a+.shorts.v1alpha1.DeleteAlertMonitorResponse\"\x04\x80\xb5\x18\x02\x12\x85\x01\n" +
 	"\x18PauseAlertMonitorByToken\x120.shorts.v1alpha1.PauseAlertMonitorByTokenRequest\x1a1.shorts.v1alpha1.PauseAlertMonitorByTokenResponse\"\x04\x80\xb5\x18\x01B\xda\x01\n" +
 	"\x13com.shorts.v1alpha1B\vAlertsProtoP\x01ZYgithub.com/castlemilk/shorted.com.au/services/gen/proto/go/shorts/v1alpha1;shortsv1alpha1\xa2\x02\x03SXX\xaa\x02\x0fShorts.V1alpha1\xca\x02\x0fShorts\\V1alpha1\xe2\x02\x1bShorts\\V1alpha1\\GPBMetadata\xea\x02\x10Shorts::V1alpha1b\x06proto3"
@@ -1562,39 +1667,41 @@ func file_shorts_v1alpha1_alerts_proto_rawDescGZIP() []byte {
 }
 
 var file_shorts_v1alpha1_alerts_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_shorts_v1alpha1_alerts_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_shorts_v1alpha1_alerts_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_shorts_v1alpha1_alerts_proto_goTypes = []any{
-	(AlertMonitorScope)(0),                   // 0: shorts.v1alpha1.AlertMonitorScope
-	(AlertMonitorCondition)(0),               // 1: shorts.v1alpha1.AlertMonitorCondition
-	(AlertMonitorCadence)(0),                 // 2: shorts.v1alpha1.AlertMonitorCadence
-	(AlertMonitorStatus)(0),                  // 3: shorts.v1alpha1.AlertMonitorStatus
-	(AlertDeliveryStatus)(0),                 // 4: shorts.v1alpha1.AlertDeliveryStatus
-	(*AlertMonitor)(nil),                     // 5: shorts.v1alpha1.AlertMonitor
-	(*CreateAlertMonitorRequest)(nil),        // 6: shorts.v1alpha1.CreateAlertMonitorRequest
-	(*CreateAlertMonitorResponse)(nil),       // 7: shorts.v1alpha1.CreateAlertMonitorResponse
-	(*ListAlertMonitorsRequest)(nil),         // 8: shorts.v1alpha1.ListAlertMonitorsRequest
-	(*ListAlertMonitorsResponse)(nil),        // 9: shorts.v1alpha1.ListAlertMonitorsResponse
-	(*AlertEventCompany)(nil),                // 10: shorts.v1alpha1.AlertEventCompany
-	(*AlertEvent)(nil),                       // 11: shorts.v1alpha1.AlertEvent
-	(*ListAlertEventsRequest)(nil),           // 12: shorts.v1alpha1.ListAlertEventsRequest
-	(*ListAlertEventsResponse)(nil),          // 13: shorts.v1alpha1.ListAlertEventsResponse
-	(*UpdateAlertMonitorStatusRequest)(nil),  // 14: shorts.v1alpha1.UpdateAlertMonitorStatusRequest
-	(*UpdateAlertMonitorStatusResponse)(nil), // 15: shorts.v1alpha1.UpdateAlertMonitorStatusResponse
-	(*DeleteAlertMonitorRequest)(nil),        // 16: shorts.v1alpha1.DeleteAlertMonitorRequest
-	(*DeleteAlertMonitorResponse)(nil),       // 17: shorts.v1alpha1.DeleteAlertMonitorResponse
-	(*PauseAlertMonitorByTokenRequest)(nil),  // 18: shorts.v1alpha1.PauseAlertMonitorByTokenRequest
-	(*PauseAlertMonitorByTokenResponse)(nil), // 19: shorts.v1alpha1.PauseAlertMonitorByTokenResponse
-	(*timestamppb.Timestamp)(nil),            // 20: google.protobuf.Timestamp
+	(AlertMonitorScope)(0),                      // 0: shorts.v1alpha1.AlertMonitorScope
+	(AlertMonitorCondition)(0),                  // 1: shorts.v1alpha1.AlertMonitorCondition
+	(AlertMonitorCadence)(0),                    // 2: shorts.v1alpha1.AlertMonitorCadence
+	(AlertMonitorStatus)(0),                     // 3: shorts.v1alpha1.AlertMonitorStatus
+	(AlertDeliveryStatus)(0),                    // 4: shorts.v1alpha1.AlertDeliveryStatus
+	(*AlertMonitor)(nil),                        // 5: shorts.v1alpha1.AlertMonitor
+	(*CreateAlertMonitorRequest)(nil),           // 6: shorts.v1alpha1.CreateAlertMonitorRequest
+	(*CreateAlertMonitorResponse)(nil),          // 7: shorts.v1alpha1.CreateAlertMonitorResponse
+	(*ListAlertMonitorsRequest)(nil),            // 8: shorts.v1alpha1.ListAlertMonitorsRequest
+	(*ListAlertMonitorsResponse)(nil),           // 9: shorts.v1alpha1.ListAlertMonitorsResponse
+	(*AlertEventCompany)(nil),                   // 10: shorts.v1alpha1.AlertEventCompany
+	(*AlertEvent)(nil),                          // 11: shorts.v1alpha1.AlertEvent
+	(*ListAlertEventsRequest)(nil),              // 12: shorts.v1alpha1.ListAlertEventsRequest
+	(*ListAlertEventsResponse)(nil),             // 13: shorts.v1alpha1.ListAlertEventsResponse
+	(*UpdateAlertMonitorStatusRequest)(nil),     // 14: shorts.v1alpha1.UpdateAlertMonitorStatusRequest
+	(*UpdateAlertMonitorStatusResponse)(nil),    // 15: shorts.v1alpha1.UpdateAlertMonitorStatusResponse
+	(*UpdateAlertMonitorThresholdRequest)(nil),  // 16: shorts.v1alpha1.UpdateAlertMonitorThresholdRequest
+	(*UpdateAlertMonitorThresholdResponse)(nil), // 17: shorts.v1alpha1.UpdateAlertMonitorThresholdResponse
+	(*DeleteAlertMonitorRequest)(nil),           // 18: shorts.v1alpha1.DeleteAlertMonitorRequest
+	(*DeleteAlertMonitorResponse)(nil),          // 19: shorts.v1alpha1.DeleteAlertMonitorResponse
+	(*PauseAlertMonitorByTokenRequest)(nil),     // 20: shorts.v1alpha1.PauseAlertMonitorByTokenRequest
+	(*PauseAlertMonitorByTokenResponse)(nil),    // 21: shorts.v1alpha1.PauseAlertMonitorByTokenResponse
+	(*timestamppb.Timestamp)(nil),               // 22: google.protobuf.Timestamp
 }
 var file_shorts_v1alpha1_alerts_proto_depIdxs = []int32{
 	0,  // 0: shorts.v1alpha1.AlertMonitor.scope:type_name -> shorts.v1alpha1.AlertMonitorScope
 	1,  // 1: shorts.v1alpha1.AlertMonitor.condition:type_name -> shorts.v1alpha1.AlertMonitorCondition
 	2,  // 2: shorts.v1alpha1.AlertMonitor.cadence:type_name -> shorts.v1alpha1.AlertMonitorCadence
 	3,  // 3: shorts.v1alpha1.AlertMonitor.status:type_name -> shorts.v1alpha1.AlertMonitorStatus
-	20, // 4: shorts.v1alpha1.AlertMonitor.created_at:type_name -> google.protobuf.Timestamp
-	20, // 5: shorts.v1alpha1.AlertMonitor.updated_at:type_name -> google.protobuf.Timestamp
+	22, // 4: shorts.v1alpha1.AlertMonitor.created_at:type_name -> google.protobuf.Timestamp
+	22, // 5: shorts.v1alpha1.AlertMonitor.updated_at:type_name -> google.protobuf.Timestamp
 	4,  // 6: shorts.v1alpha1.AlertMonitor.last_delivery_status:type_name -> shorts.v1alpha1.AlertDeliveryStatus
-	20, // 7: shorts.v1alpha1.AlertMonitor.last_event_at:type_name -> google.protobuf.Timestamp
+	22, // 7: shorts.v1alpha1.AlertMonitor.last_event_at:type_name -> google.protobuf.Timestamp
 	0,  // 8: shorts.v1alpha1.CreateAlertMonitorRequest.scope:type_name -> shorts.v1alpha1.AlertMonitorScope
 	1,  // 9: shorts.v1alpha1.CreateAlertMonitorRequest.condition:type_name -> shorts.v1alpha1.AlertMonitorCondition
 	2,  // 10: shorts.v1alpha1.CreateAlertMonitorRequest.cadence:type_name -> shorts.v1alpha1.AlertMonitorCadence
@@ -1605,31 +1712,34 @@ var file_shorts_v1alpha1_alerts_proto_depIdxs = []int32{
 	2,  // 15: shorts.v1alpha1.AlertEvent.cadence:type_name -> shorts.v1alpha1.AlertMonitorCadence
 	10, // 16: shorts.v1alpha1.AlertEvent.companies:type_name -> shorts.v1alpha1.AlertEventCompany
 	4,  // 17: shorts.v1alpha1.AlertEvent.delivery_status:type_name -> shorts.v1alpha1.AlertDeliveryStatus
-	20, // 18: shorts.v1alpha1.AlertEvent.sent_at:type_name -> google.protobuf.Timestamp
-	20, // 19: shorts.v1alpha1.AlertEvent.created_at:type_name -> google.protobuf.Timestamp
+	22, // 18: shorts.v1alpha1.AlertEvent.sent_at:type_name -> google.protobuf.Timestamp
+	22, // 19: shorts.v1alpha1.AlertEvent.created_at:type_name -> google.protobuf.Timestamp
 	11, // 20: shorts.v1alpha1.ListAlertEventsResponse.events:type_name -> shorts.v1alpha1.AlertEvent
 	3,  // 21: shorts.v1alpha1.UpdateAlertMonitorStatusRequest.status:type_name -> shorts.v1alpha1.AlertMonitorStatus
 	5,  // 22: shorts.v1alpha1.UpdateAlertMonitorStatusResponse.monitor:type_name -> shorts.v1alpha1.AlertMonitor
-	0,  // 23: shorts.v1alpha1.PauseAlertMonitorByTokenResponse.scope:type_name -> shorts.v1alpha1.AlertMonitorScope
-	1,  // 24: shorts.v1alpha1.PauseAlertMonitorByTokenResponse.condition:type_name -> shorts.v1alpha1.AlertMonitorCondition
-	2,  // 25: shorts.v1alpha1.PauseAlertMonitorByTokenResponse.cadence:type_name -> shorts.v1alpha1.AlertMonitorCadence
-	6,  // 26: shorts.v1alpha1.AlertsService.CreateAlertMonitor:input_type -> shorts.v1alpha1.CreateAlertMonitorRequest
-	8,  // 27: shorts.v1alpha1.AlertsService.ListAlertMonitors:input_type -> shorts.v1alpha1.ListAlertMonitorsRequest
-	12, // 28: shorts.v1alpha1.AlertsService.ListAlertEvents:input_type -> shorts.v1alpha1.ListAlertEventsRequest
-	14, // 29: shorts.v1alpha1.AlertsService.UpdateAlertMonitorStatus:input_type -> shorts.v1alpha1.UpdateAlertMonitorStatusRequest
-	16, // 30: shorts.v1alpha1.AlertsService.DeleteAlertMonitor:input_type -> shorts.v1alpha1.DeleteAlertMonitorRequest
-	18, // 31: shorts.v1alpha1.AlertsService.PauseAlertMonitorByToken:input_type -> shorts.v1alpha1.PauseAlertMonitorByTokenRequest
-	7,  // 32: shorts.v1alpha1.AlertsService.CreateAlertMonitor:output_type -> shorts.v1alpha1.CreateAlertMonitorResponse
-	9,  // 33: shorts.v1alpha1.AlertsService.ListAlertMonitors:output_type -> shorts.v1alpha1.ListAlertMonitorsResponse
-	13, // 34: shorts.v1alpha1.AlertsService.ListAlertEvents:output_type -> shorts.v1alpha1.ListAlertEventsResponse
-	15, // 35: shorts.v1alpha1.AlertsService.UpdateAlertMonitorStatus:output_type -> shorts.v1alpha1.UpdateAlertMonitorStatusResponse
-	17, // 36: shorts.v1alpha1.AlertsService.DeleteAlertMonitor:output_type -> shorts.v1alpha1.DeleteAlertMonitorResponse
-	19, // 37: shorts.v1alpha1.AlertsService.PauseAlertMonitorByToken:output_type -> shorts.v1alpha1.PauseAlertMonitorByTokenResponse
-	32, // [32:38] is the sub-list for method output_type
-	26, // [26:32] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	5,  // 23: shorts.v1alpha1.UpdateAlertMonitorThresholdResponse.monitor:type_name -> shorts.v1alpha1.AlertMonitor
+	0,  // 24: shorts.v1alpha1.PauseAlertMonitorByTokenResponse.scope:type_name -> shorts.v1alpha1.AlertMonitorScope
+	1,  // 25: shorts.v1alpha1.PauseAlertMonitorByTokenResponse.condition:type_name -> shorts.v1alpha1.AlertMonitorCondition
+	2,  // 26: shorts.v1alpha1.PauseAlertMonitorByTokenResponse.cadence:type_name -> shorts.v1alpha1.AlertMonitorCadence
+	6,  // 27: shorts.v1alpha1.AlertsService.CreateAlertMonitor:input_type -> shorts.v1alpha1.CreateAlertMonitorRequest
+	8,  // 28: shorts.v1alpha1.AlertsService.ListAlertMonitors:input_type -> shorts.v1alpha1.ListAlertMonitorsRequest
+	12, // 29: shorts.v1alpha1.AlertsService.ListAlertEvents:input_type -> shorts.v1alpha1.ListAlertEventsRequest
+	14, // 30: shorts.v1alpha1.AlertsService.UpdateAlertMonitorStatus:input_type -> shorts.v1alpha1.UpdateAlertMonitorStatusRequest
+	16, // 31: shorts.v1alpha1.AlertsService.UpdateAlertMonitorThreshold:input_type -> shorts.v1alpha1.UpdateAlertMonitorThresholdRequest
+	18, // 32: shorts.v1alpha1.AlertsService.DeleteAlertMonitor:input_type -> shorts.v1alpha1.DeleteAlertMonitorRequest
+	20, // 33: shorts.v1alpha1.AlertsService.PauseAlertMonitorByToken:input_type -> shorts.v1alpha1.PauseAlertMonitorByTokenRequest
+	7,  // 34: shorts.v1alpha1.AlertsService.CreateAlertMonitor:output_type -> shorts.v1alpha1.CreateAlertMonitorResponse
+	9,  // 35: shorts.v1alpha1.AlertsService.ListAlertMonitors:output_type -> shorts.v1alpha1.ListAlertMonitorsResponse
+	13, // 36: shorts.v1alpha1.AlertsService.ListAlertEvents:output_type -> shorts.v1alpha1.ListAlertEventsResponse
+	15, // 37: shorts.v1alpha1.AlertsService.UpdateAlertMonitorStatus:output_type -> shorts.v1alpha1.UpdateAlertMonitorStatusResponse
+	17, // 38: shorts.v1alpha1.AlertsService.UpdateAlertMonitorThreshold:output_type -> shorts.v1alpha1.UpdateAlertMonitorThresholdResponse
+	19, // 39: shorts.v1alpha1.AlertsService.DeleteAlertMonitor:output_type -> shorts.v1alpha1.DeleteAlertMonitorResponse
+	21, // 40: shorts.v1alpha1.AlertsService.PauseAlertMonitorByToken:output_type -> shorts.v1alpha1.PauseAlertMonitorByTokenResponse
+	34, // [34:41] is the sub-list for method output_type
+	27, // [27:34] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_shorts_v1alpha1_alerts_proto_init() }
@@ -1643,7 +1753,7 @@ func file_shorts_v1alpha1_alerts_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shorts_v1alpha1_alerts_proto_rawDesc), len(file_shorts_v1alpha1_alerts_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   15,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

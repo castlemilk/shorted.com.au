@@ -82,6 +82,16 @@ public final class AlertsProto extends com.google.protobuf.GeneratedFile {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_shorts_v1alpha1_UpdateAlertMonitorStatusResponse_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_shorts_v1alpha1_UpdateAlertMonitorThresholdRequest_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_shorts_v1alpha1_UpdateAlertMonitorThresholdRequest_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_shorts_v1alpha1_UpdateAlertMonitorThresholdResponse_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_shorts_v1alpha1_UpdateAlertMonitorThresholdResponse_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_shorts_v1alpha1_DeleteAlertMonitorRequest_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -184,72 +194,80 @@ public final class AlertsProto extends com.google.protobuf.GeneratedFile {
       "#.shorts.v1alpha1.AlertMonitorStatusR\006st" +
       "atus\"[\n UpdateAlertMonitorStatusResponse" +
       "\0227\n\007monitor\030\001 \001(\0132\035.shorts.v1alpha1.Aler" +
-      "tMonitorR\007monitor\"+\n\031DeleteAlertMonitorR" +
-      "equest\022\016\n\002id\030\001 \001(\tR\002id\"\034\n\032DeleteAlertMon" +
-      "itorResponse\"7\n\037PauseAlertMonitorByToken" +
-      "Request\022\024\n\005token\030\001 \001(\tR\005token\"\344\002\n PauseA" +
-      "lertMonitorByTokenResponse\0228\n\005scope\030\001 \001(" +
-      "\0162\".shorts.v1alpha1.AlertMonitorScopeR\005s" +
-      "cope\022\026\n\006target\030\002 \001(\tR\006target\022D\n\tconditio" +
-      "n\030\003 \001(\0162&.shorts.v1alpha1.AlertMonitorCo" +
-      "nditionR\tcondition\022\034\n\tthreshold\030\004 \001(\001R\tt" +
-      "hreshold\022#\n\rhas_threshold\030\005 \001(\010R\014hasThre" +
-      "shold\022>\n\007cadence\030\006 \001(\0162$.shorts.v1alpha1" +
-      ".AlertMonitorCadenceR\007cadence\022%\n\016already" +
-      "_paused\030\007 \001(\010R\ralreadyPaused*y\n\021AlertMon" +
-      "itorScope\022#\n\037ALERT_MONITOR_SCOPE_UNSPECI" +
-      "FIED\020\000\022 \n\034ALERT_MONITOR_SCOPE_INDUSTRY\020\001" +
-      "\022\035\n\031ALERT_MONITOR_SCOPE_STOCK\020\002*\272\003\n\025Aler" +
-      "tMonitorCondition\022\'\n#ALERT_MONITOR_CONDI" +
-      "TION_UNSPECIFIED\020\000\0220\n,ALERT_MONITOR_COND" +
-      "ITION_SHORT_INTEREST_ABOVE\020\001\0220\n,ALERT_MO" +
-      "NITOR_CONDITION_SHORT_INTEREST_RISES\020\002\022-" +
-      "\n)ALERT_MONITOR_CONDITION_NEW_TOP_TEN_EN" +
-      "TRY\020\003\022*\n&ALERT_MONITOR_CONDITION_DIRECTO" +
-      "R_TRADE\020\004\022.\n*ALERT_MONITOR_CONDITION_SUB" +
-      "STANTIAL_HOLDER\020\005\022+\n\'ALERT_MONITOR_CONDI" +
-      "TION_CAPITAL_RAISING\020\006\022-\n)ALERT_MONITOR_" +
-      "CONDITION_GROSS_SHORT_SPIKE\020\007\022-\n)ALERT_M" +
-      "ONITOR_CONDITION_CASH_RUNWAY_BELOW\020\010*\177\n\023" +
-      "AlertMonitorCadence\022%\n!ALERT_MONITOR_CAD" +
-      "ENCE_UNSPECIFIED\020\000\022\037\n\033ALERT_MONITOR_CADE" +
-      "NCE_DAILY\020\001\022 \n\034ALERT_MONITOR_CADENCE_WEE" +
-      "KLY\020\002*|\n\022AlertMonitorStatus\022$\n ALERT_MON" +
-      "ITOR_STATUS_UNSPECIFIED\020\000\022\037\n\033ALERT_MONIT" +
-      "OR_STATUS_ACTIVE\020\001\022\037\n\033ALERT_MONITOR_STAT" +
-      "US_PAUSED\020\002*\245\002\n\023AlertDeliveryStatus\022%\n!A" +
-      "LERT_DELIVERY_STATUS_UNSPECIFIED\020\000\022!\n\035AL" +
-      "ERT_DELIVERY_STATUS_PENDING\020\001\022\036\n\032ALERT_D" +
-      "ELIVERY_STATUS_SENT\020\002\022 \n\034ALERT_DELIVERY_" +
-      "STATUS_FAILED\020\003\022,\n(ALERT_DELIVERY_STATUS" +
-      "_SKIPPED_UNENTITLED\020\004\022*\n&ALERT_DELIVERY_" +
-      "STATUS_SKIPPED_NO_EMAIL\020\005\022(\n$ALERT_DELIV" +
-      "ERY_STATUS_SKIPPED_PAUSED\020\0062\347\005\n\rAlertsSe" +
-      "rvice\022s\n\022CreateAlertMonitor\022*.shorts.v1a" +
-      "lpha1.CreateAlertMonitorRequest\032+.shorts" +
-      ".v1alpha1.CreateAlertMonitorResponse\"\004\200\265" +
-      "\030\002\022p\n\021ListAlertMonitors\022).shorts.v1alpha" +
-      "1.ListAlertMonitorsRequest\032*.shorts.v1al" +
-      "pha1.ListAlertMonitorsResponse\"\004\200\265\030\002\022j\n\017" +
-      "ListAlertEvents\022\'.shorts.v1alpha1.ListAl" +
-      "ertEventsRequest\032(.shorts.v1alpha1.ListA" +
-      "lertEventsResponse\"\004\200\265\030\002\022\205\001\n\030UpdateAlert" +
-      "MonitorStatus\0220.shorts.v1alpha1.UpdateAl" +
-      "ertMonitorStatusRequest\0321.shorts.v1alpha" +
-      "1.UpdateAlertMonitorStatusResponse\"\004\200\265\030\002" +
-      "\022s\n\022DeleteAlertMonitor\022*.shorts.v1alpha1" +
-      ".DeleteAlertMonitorRequest\032+.shorts.v1al" +
-      "pha1.DeleteAlertMonitorResponse\"\004\200\265\030\002\022\205\001" +
-      "\n\030PauseAlertMonitorByToken\0220.shorts.v1al" +
-      "pha1.PauseAlertMonitorByTokenRequest\0321.s" +
-      "horts.v1alpha1.PauseAlertMonitorByTokenR" +
-      "esponse\"\004\200\265\030\001B\332\001\n\023com.shorts.v1alpha1B\013A" +
-      "lertsProtoP\001ZYgithub.com/castlemilk/shor" +
-      "ted.com.au/services/gen/proto/go/shorts/" +
-      "v1alpha1;shortsv1alpha1\242\002\003SXX\252\002\017Shorts.V" +
-      "1alpha1\312\002\017Shorts\\V1alpha1\342\002\033Shorts\\V1alp" +
-      "ha1\\GPBMetadata\352\002\020Shorts::V1alpha1b\006prot" +
-      "o3"
+      "tMonitorR\007monitor\"R\n\"UpdateAlertMonitorT" +
+      "hresholdRequest\022\016\n\002id\030\001 \001(\tR\002id\022\034\n\tthres" +
+      "hold\030\002 \001(\001R\tthreshold\"^\n#UpdateAlertMoni" +
+      "torThresholdResponse\0227\n\007monitor\030\001 \001(\0132\035." +
+      "shorts.v1alpha1.AlertMonitorR\007monitor\"+\n" +
+      "\031DeleteAlertMonitorRequest\022\016\n\002id\030\001 \001(\tR\002" +
+      "id\"\034\n\032DeleteAlertMonitorResponse\"7\n\037Paus" +
+      "eAlertMonitorByTokenRequest\022\024\n\005token\030\001 \001" +
+      "(\tR\005token\"\344\002\n PauseAlertMonitorByTokenRe" +
+      "sponse\0228\n\005scope\030\001 \001(\0162\".shorts.v1alpha1." +
+      "AlertMonitorScopeR\005scope\022\026\n\006target\030\002 \001(\t" +
+      "R\006target\022D\n\tcondition\030\003 \001(\0162&.shorts.v1a" +
+      "lpha1.AlertMonitorConditionR\tcondition\022\034" +
+      "\n\tthreshold\030\004 \001(\001R\tthreshold\022#\n\rhas_thre" +
+      "shold\030\005 \001(\010R\014hasThreshold\022>\n\007cadence\030\006 \001" +
+      "(\0162$.shorts.v1alpha1.AlertMonitorCadence" +
+      "R\007cadence\022%\n\016already_paused\030\007 \001(\010R\ralrea" +
+      "dyPaused*y\n\021AlertMonitorScope\022#\n\037ALERT_M" +
+      "ONITOR_SCOPE_UNSPECIFIED\020\000\022 \n\034ALERT_MONI" +
+      "TOR_SCOPE_INDUSTRY\020\001\022\035\n\031ALERT_MONITOR_SC" +
+      "OPE_STOCK\020\002*\272\003\n\025AlertMonitorCondition\022\'\n" +
+      "#ALERT_MONITOR_CONDITION_UNSPECIFIED\020\000\0220" +
+      "\n,ALERT_MONITOR_CONDITION_SHORT_INTEREST" +
+      "_ABOVE\020\001\0220\n,ALERT_MONITOR_CONDITION_SHOR" +
+      "T_INTEREST_RISES\020\002\022-\n)ALERT_MONITOR_COND" +
+      "ITION_NEW_TOP_TEN_ENTRY\020\003\022*\n&ALERT_MONIT" +
+      "OR_CONDITION_DIRECTOR_TRADE\020\004\022.\n*ALERT_M" +
+      "ONITOR_CONDITION_SUBSTANTIAL_HOLDER\020\005\022+\n" +
+      "\'ALERT_MONITOR_CONDITION_CAPITAL_RAISING" +
+      "\020\006\022-\n)ALERT_MONITOR_CONDITION_GROSS_SHOR" +
+      "T_SPIKE\020\007\022-\n)ALERT_MONITOR_CONDITION_CAS" +
+      "H_RUNWAY_BELOW\020\010*\177\n\023AlertMonitorCadence\022" +
+      "%\n!ALERT_MONITOR_CADENCE_UNSPECIFIED\020\000\022\037" +
+      "\n\033ALERT_MONITOR_CADENCE_DAILY\020\001\022 \n\034ALERT" +
+      "_MONITOR_CADENCE_WEEKLY\020\002*|\n\022AlertMonito" +
+      "rStatus\022$\n ALERT_MONITOR_STATUS_UNSPECIF" +
+      "IED\020\000\022\037\n\033ALERT_MONITOR_STATUS_ACTIVE\020\001\022\037" +
+      "\n\033ALERT_MONITOR_STATUS_PAUSED\020\002*\245\002\n\023Aler" +
+      "tDeliveryStatus\022%\n!ALERT_DELIVERY_STATUS" +
+      "_UNSPECIFIED\020\000\022!\n\035ALERT_DELIVERY_STATUS_" +
+      "PENDING\020\001\022\036\n\032ALERT_DELIVERY_STATUS_SENT\020" +
+      "\002\022 \n\034ALERT_DELIVERY_STATUS_FAILED\020\003\022,\n(A" +
+      "LERT_DELIVERY_STATUS_SKIPPED_UNENTITLED\020" +
+      "\004\022*\n&ALERT_DELIVERY_STATUS_SKIPPED_NO_EM" +
+      "AIL\020\005\022(\n$ALERT_DELIVERY_STATUS_SKIPPED_P" +
+      "AUSED\020\0062\370\006\n\rAlertsService\022s\n\022CreateAlert" +
+      "Monitor\022*.shorts.v1alpha1.CreateAlertMon" +
+      "itorRequest\032+.shorts.v1alpha1.CreateAler" +
+      "tMonitorResponse\"\004\200\265\030\002\022p\n\021ListAlertMonit" +
+      "ors\022).shorts.v1alpha1.ListAlertMonitorsR" +
+      "equest\032*.shorts.v1alpha1.ListAlertMonito" +
+      "rsResponse\"\004\200\265\030\002\022j\n\017ListAlertEvents\022\'.sh" +
+      "orts.v1alpha1.ListAlertEventsRequest\032(.s" +
+      "horts.v1alpha1.ListAlertEventsResponse\"\004" +
+      "\200\265\030\002\022\205\001\n\030UpdateAlertMonitorStatus\0220.shor" +
+      "ts.v1alpha1.UpdateAlertMonitorStatusRequ" +
+      "est\0321.shorts.v1alpha1.UpdateAlertMonitor" +
+      "StatusResponse\"\004\200\265\030\002\022\216\001\n\033UpdateAlertMoni" +
+      "torThreshold\0223.shorts.v1alpha1.UpdateAle" +
+      "rtMonitorThresholdRequest\0324.shorts.v1alp" +
+      "ha1.UpdateAlertMonitorThresholdResponse\"" +
+      "\004\200\265\030\002\022s\n\022DeleteAlertMonitor\022*.shorts.v1a" +
+      "lpha1.DeleteAlertMonitorRequest\032+.shorts" +
+      ".v1alpha1.DeleteAlertMonitorResponse\"\004\200\265" +
+      "\030\002\022\205\001\n\030PauseAlertMonitorByToken\0220.shorts" +
+      ".v1alpha1.PauseAlertMonitorByTokenReques" +
+      "t\0321.shorts.v1alpha1.PauseAlertMonitorByT" +
+      "okenResponse\"\004\200\265\030\001B\332\001\n\023com.shorts.v1alph" +
+      "a1B\013AlertsProtoP\001ZYgithub.com/castlemilk" +
+      "/shorted.com.au/services/gen/proto/go/sh" +
+      "orts/v1alpha1;shortsv1alpha1\242\002\003SXX\252\002\017Sho" +
+      "rts.V1alpha1\312\002\017Shorts\\V1alpha1\342\002\033Shorts\\" +
+      "V1alpha1\\GPBMetadata\352\002\020Shorts::V1alpha1b" +
+      "\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -323,26 +341,38 @@ public final class AlertsProto extends com.google.protobuf.GeneratedFile {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_shorts_v1alpha1_UpdateAlertMonitorStatusResponse_descriptor,
         new java.lang.String[] { "Monitor", });
-    internal_static_shorts_v1alpha1_DeleteAlertMonitorRequest_descriptor =
+    internal_static_shorts_v1alpha1_UpdateAlertMonitorThresholdRequest_descriptor =
       getDescriptor().getMessageType(11);
+    internal_static_shorts_v1alpha1_UpdateAlertMonitorThresholdRequest_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_shorts_v1alpha1_UpdateAlertMonitorThresholdRequest_descriptor,
+        new java.lang.String[] { "Id", "Threshold", });
+    internal_static_shorts_v1alpha1_UpdateAlertMonitorThresholdResponse_descriptor =
+      getDescriptor().getMessageType(12);
+    internal_static_shorts_v1alpha1_UpdateAlertMonitorThresholdResponse_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_shorts_v1alpha1_UpdateAlertMonitorThresholdResponse_descriptor,
+        new java.lang.String[] { "Monitor", });
+    internal_static_shorts_v1alpha1_DeleteAlertMonitorRequest_descriptor =
+      getDescriptor().getMessageType(13);
     internal_static_shorts_v1alpha1_DeleteAlertMonitorRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_shorts_v1alpha1_DeleteAlertMonitorRequest_descriptor,
         new java.lang.String[] { "Id", });
     internal_static_shorts_v1alpha1_DeleteAlertMonitorResponse_descriptor =
-      getDescriptor().getMessageType(12);
+      getDescriptor().getMessageType(14);
     internal_static_shorts_v1alpha1_DeleteAlertMonitorResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_shorts_v1alpha1_DeleteAlertMonitorResponse_descriptor,
         new java.lang.String[] { });
     internal_static_shorts_v1alpha1_PauseAlertMonitorByTokenRequest_descriptor =
-      getDescriptor().getMessageType(13);
+      getDescriptor().getMessageType(15);
     internal_static_shorts_v1alpha1_PauseAlertMonitorByTokenRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_shorts_v1alpha1_PauseAlertMonitorByTokenRequest_descriptor,
         new java.lang.String[] { "Token", });
     internal_static_shorts_v1alpha1_PauseAlertMonitorByTokenResponse_descriptor =
-      getDescriptor().getMessageType(14);
+      getDescriptor().getMessageType(16);
     internal_static_shorts_v1alpha1_PauseAlertMonitorByTokenResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_shorts_v1alpha1_PauseAlertMonitorByTokenResponse_descriptor,
