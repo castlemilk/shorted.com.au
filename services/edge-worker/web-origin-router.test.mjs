@@ -993,3 +993,80 @@ test("strips tracking query params (utm_*, fbclid, gclid) for DeepHost HTML PoP 
   assert.equal(bypass.headers.get("x-shorted-web-origin"), "deephost");
   assert.equal(originCalls, 2);
 });
+
+test("proactively refreshes near-expiry DeepHost HTML in background with singleflight deduplication", async (t) => {
+  resetWebOriginRouterState();
+  const popStore = new Map();
+  const prevCaches = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      match: async (key) => popStore.get(typeof key === "string" ? key : key.url)?.clone(),
+      put: async (key, resp) => popStore.set(typeof key === "string" ? key : key.url, resp.clone()),
+      delete: async (key) => popStore.delete(typeof key === "string" ? key : key.url),
+    },
+  };
+  t.after(() => {
+    globalThis.caches = prevCaches;
+  });
+
+  // Seed a near-expiry cached HTML entry (x-dh-refresh-after in the past).
+  popStore.set(
+    "https://shorted-deephost-edge.internal/reports",
+    new Response("<!doctype html><html><body>v1</body></html>", {
+      status: 200,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "public, max-age=3600",
+        "x-dh-refresh-after": String(Date.now() - 1000),
+      },
+    }),
+  );
+
+  let originFills = 0;
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.startsWith(FLAGGR_URL)) {
+      return new Response(
+        JSON.stringify({
+          flags: [{ key: "shorted-web-deephost-primary", enabled: true, defaultValue: true, overrides: [], targeting: [] }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    originFills += 1;
+    await new Promise((r) => setTimeout(r, 15));
+    return new Response("<!doctype html><html><body>v2-fresh</body></html>", {
+      status: 200,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "public, s-maxage=3600",
+        "x-nextjs-cache": "HIT",
+        "x-shorted-document": "public-isr-v1",
+      },
+    });
+  });
+
+  // Two concurrent requests hit the near-expiry entry -> both return v1 immediately,
+  // internal header is stripped, and only ONE background origin fill runs.
+  const ctxA = makeCtx();
+  const ctxB = makeCtx();
+  const [resA, resB] = await Promise.all([
+    worker.fetch(new Request("https://shorted.com.au/reports"), baseEnv(), ctxA),
+    worker.fetch(new Request("https://shorted.com.au/reports"), baseEnv(), ctxB),
+  ]);
+  assert.equal(resA.headers.get("x-shorted-web-origin"), "deephost-edge-hit");
+  assert.equal(resB.headers.get("x-shorted-web-origin"), "deephost-edge-hit");
+  assert.equal(resA.headers.get("x-dh-refresh-after"), null);
+  assert.equal(await resA.text(), "<!doctype html><html><body>v1</body></html>");
+  assert.equal(await resB.text(), "<!doctype html><html><body>v1</body></html>");
+
+  await Promise.all([ctxA.flush(), ctxB.flush()]);
+  assert.equal(originFills, 1);
+
+  // Next request immediately gets the refreshed v2-fresh HTML from PoP cache!
+  const ctxC = makeCtx();
+  const resC = await worker.fetch(new Request("https://shorted.com.au/reports"), baseEnv(), ctxC);
+  assert.equal(resC.headers.get("x-shorted-web-origin"), "deephost-edge-hit");
+  assert.equal(await resC.text(), "<!doctype html><html><body>v2-fresh</body></html>");
+  assert.equal(originFills, 1);
+});

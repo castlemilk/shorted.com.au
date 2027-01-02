@@ -31,6 +31,7 @@ const NEXT_STATIC_PREFIX = "/_next/static/";
 
 const localEvalCounts = new Map();
 let localEvalLastFlush = 0;
+const swrRefreshInflight = new Set();
 
 const circuitBreaker = {
   failures: 0,
@@ -41,6 +42,7 @@ export function resetWebOriginRouterState() {
   resetDeepHostChoice();
   localEvalCounts.clear();
   localEvalLastFlush = 0;
+  swrRefreshInflight.clear();
   circuitBreaker.failures = 0;
   circuitBreaker.openUntil = 0;
 }
@@ -213,12 +215,80 @@ function onlyTrackingQueryParams(searchParams) {
 const PUBLISHED_DOC_MARKERS = new Set(["public-stock-isr-v1", "public-isr-v1"]);
 const PUBLISHED_CACHE_STATES = new Set(["HIT", "REVALIDATED", "PRERENDER", "MISS", "STALE"]);
 const STALE_EDGE_TTL_CAP_SEC = 60;
+const PROACTIVE_REFRESH_MAX_LEAD_MS = 120_000;
 const PUBLIC_OR_SMAXAGE_RE = /(?:^|,)\s*(?:public|s-maxage=[1-9]\d*)\b/i;
 const UNCACHEABLE_HTML_BODY_RE = /data-isr-shell="empty"|__CF\$cv\$?params|\/cdn-cgi\/challenge-platform|\snonce=["']/i;
 const MAX_EDGE_HTML_BYTES = 4 * 1024 * 1024;
 
 function isCacheableDeepHostHtmlBody(html) {
   return html.includes("</html>") && !UNCACHEABLE_HTML_BODY_RE.test(html);
+}
+
+async function storeDeepHostHtmlInPopCache(popCache, cachePolicy, decorated, now = Date.now()) {
+  const storeHeaders = new Headers(decorated.headers);
+  let edgeTtl = resolveOriginEdgeTtl(decorated, cachePolicy.ttlSec);
+  const originCacheState = decorated.headers.get("x-nextjs-cache") ?? decorated.headers.get("x-vercel-cache") ?? "";
+  if (originCacheState === "STALE") {
+    edgeTtl = Math.min(edgeTtl, STALE_EDGE_TTL_CAP_SEC);
+  }
+  storeHeaders.set("cache-control", `public, max-age=${edgeTtl}`);
+  const leadMs = Math.min(PROACTIVE_REFRESH_MAX_LEAD_MS, Math.floor((edgeTtl * 1000) / 10));
+  if (leadMs >= 10_000) {
+    storeHeaders.set("x-dh-refresh-after", String(now + edgeTtl * 1000 - leadMs));
+  }
+  storeHeaders.delete("vary");
+  // Drop the fill's server-timing so subsequent PoP hits report only their own hit latency.
+  storeHeaders.delete("server-timing");
+  const buf = await decorated.arrayBuffer();
+  if (buf.byteLength > MAX_EDGE_HTML_BYTES) return;
+  const html = new TextDecoder().decode(buf);
+  if (!isCacheableDeepHostHtmlBody(html)) return;
+  await popCache.put(
+    cachePolicy.cacheKeyUrl,
+    new Response(buf, { status: decorated.status, headers: storeHeaders }),
+  );
+}
+
+function maybeScheduleProactiveHtmlRefresh(ctx, popCache, cachePolicy, cached, upstreamUrl, publicOrigin, deephostOrigin, flagKey, now) {
+  if (cachePolicy.kind !== "html" || !ctx?.waitUntil) return;
+  if (circuitBreaker.openUntil > now) return;
+  const refreshAfter = Number(cached.headers.get("x-dh-refresh-after") ?? 0);
+  if (!Number.isFinite(refreshAfter) || refreshAfter <= 0 || now < refreshAfter) return;
+  if (swrRefreshInflight.has(cachePolicy.cacheKeyUrl)) return;
+  swrRefreshInflight.add(cachePolicy.cacheKeyUrl);
+  safeWaitUntil(
+    ctx,
+    (async () => {
+      try {
+        const parsedPublic = new URL(publicOrigin);
+        const resp = await fetch(upstreamUrl, {
+          method: "GET",
+          headers: {
+            accept: "text/html,application/xhtml+xml,*/*;q=0.8",
+            "user-agent": "Shorted-EdgeRefresh/1.0",
+            "x-forwarded-host": parsedPublic.host,
+            "x-forwarded-proto": parsedPublic.protocol.replace(":", ""),
+          },
+          redirect: "manual",
+          signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+            ? AbortSignal.timeout(WEB_DEEPHOST_READ_TIMEOUT_MS)
+            : undefined,
+        });
+        if (!resp.ok) {
+          resp.body?.cancel?.().catch(() => {});
+          return;
+        }
+        const decorated = decorateResponse(resp, "deephost", flagKey, true, now, publicOrigin, deephostOrigin);
+        if (!isCacheableDeepHostResponse(decorated, cachePolicy)) {
+          decorated.body?.cancel?.().catch(() => {});
+          return;
+        }
+        await storeDeepHostHtmlInPopCache(popCache, cachePolicy, decorated, Date.now());
+      } finally {
+        swrRefreshInflight.delete(cachePolicy.cacheKeyUrl);
+      }
+    })(),
+  );
 }
 
 const REVALIDATE_PATHNAME = "/api/revalidate";
@@ -449,7 +519,19 @@ export default {
       try {
         const cached = await popCache.match(cachePolicy.cacheKeyUrl);
         if (cached) {
+          maybeScheduleProactiveHtmlRefresh(
+            ctx,
+            popCache,
+            cachePolicy,
+            cached,
+            `${deephostOrigin}${url.pathname}`,
+            url.origin,
+            deephostOrigin,
+            flagKey,
+            started,
+          );
           const hitResp = decorateResponse(cached, "deephost-edge-hit", flagKey, true, started, url.origin, deephostOrigin);
+          hitResp.headers.delete("x-dh-refresh-after");
           if (cachePolicy.kind === "image") {
             hitResp.headers.set("vary", "Accept");
           }
@@ -538,33 +620,17 @@ export default {
 
       if (popCache && cachePolicy && isCacheableDeepHostResponse(decorated, cachePolicy)) {
         const toStore = decorated.clone();
-        const storeHeaders = new Headers(toStore.headers);
-        let edgeTtl = cachePolicy.kind === "html"
-          ? resolveOriginEdgeTtl(decorated, cachePolicy.ttlSec)
-          : cachePolicy.ttlSec;
-        const originCacheState = decorated.headers.get("x-nextjs-cache") ?? decorated.headers.get("x-vercel-cache") ?? "";
-        if (cachePolicy.kind === "html" && originCacheState === "STALE") {
-          edgeTtl = Math.min(edgeTtl, STALE_EDGE_TTL_CAP_SEC);
-        }
-        storeHeaders.set("cache-control", `public, max-age=${edgeTtl}`);
-        storeHeaders.delete("vary");
-        // Drop the fill's server-timing so subsequent PoP hits report only their own hit latency.
-        storeHeaders.delete("server-timing");
         if (cachePolicy.kind === "html") {
           safeWaitUntil(
             ctx,
-            (async () => {
-              const buf = await toStore.arrayBuffer();
-              if (buf.byteLength > MAX_EDGE_HTML_BYTES) return;
-              const html = new TextDecoder().decode(buf);
-              if (!isCacheableDeepHostHtmlBody(html)) return;
-              await popCache.put(
-                cachePolicy.cacheKeyUrl,
-                new Response(buf, { status: toStore.status, headers: storeHeaders }),
-              );
-            })(),
+            storeDeepHostHtmlInPopCache(popCache, cachePolicy, toStore, started),
           );
         } else {
+          const storeHeaders = new Headers(toStore.headers);
+          storeHeaders.set("cache-control", `public, max-age=${cachePolicy.ttlSec}`);
+          storeHeaders.delete("vary");
+          // Drop the fill's server-timing so subsequent PoP hits report only their own hit latency.
+          storeHeaders.delete("server-timing");
           safeWaitUntil(
             ctx,
             popCache.put(

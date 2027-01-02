@@ -15,12 +15,22 @@ import { resolveWarmOrigin } from "~/@/lib/warm-origin";
  * CACHE_WARM_SECRET as X-Cache-Warm-Secret. A query-string secret is refused.
  */
 
-// Core pages that should always be warm
+// Core pages that should always be warm (includes primary public ISR hubs so
+// post-deploy warming eliminates cold SSR misses across all top routes).
 const CORE_PAGES = [
   "/",
   "/top",
+  "/shorts",
   "/industry",
   "/market",
+  "/reports",
+  "/screener",
+  "/battlegrounds",
+  "/statistics",
+  "/pulse",
+  "/scans",
+  "/press",
+  "/blog",
   "/about",
 ];
 
