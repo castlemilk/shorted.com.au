@@ -810,7 +810,7 @@
 /* ---- The lines ---- */
 .sh-ex-lines {
   /* A column for the names at the end of the lines, and one for the levels before them. */
-  --names: 280px;
+  --names: 294px;
   --levels: 46px;
   position: relative;
   height: 690px;
@@ -1159,7 +1159,7 @@
     padding-top: 6px;
   }
   .sh-ex-lane :is(b, small) {
-    display: inline;
+    display: inline-block;
   }
   /* The levels run behind the words, not through them. */
   .sh-ex-lane :is(b, small) {

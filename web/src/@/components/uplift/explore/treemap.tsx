@@ -19,7 +19,7 @@ const nameWidth = (name: string) =>
   [...name].reduce((sum, letter) => sum + (/[ Iijlrtf]/.test(letter) ? 4.4 : /[mw]/.test(letter) ? 11.6 : 8), 4);
 /** How wide words are for the size of their letters: a code in capitals, and a figure. */
 const CAPITAL = 0.82;
-const DIGIT = 0.63;
+const DIGIT = 0.58;
 /** What a tile keeps clear at its two sides: a code comes closer to them than a figure. */
 const SIDES = 10;
 const FIGURE_SIDES = 14;
