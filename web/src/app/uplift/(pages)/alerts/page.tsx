@@ -7,7 +7,7 @@ import { getTopShortsSummary } from "~/app/actions/getTopShorts";
 import { loadIndustryNames } from "~/app/alerts/industry-names";
 
 /** `/alerts` in the uplift. The current one is app/alerts/page.tsx. */
-export { metadata } from "~/app/alerts/page";
+export { metadata } from "~/app/alerts/metadata";
 
 // As app/alerts/page.tsx.
 export const revalidate = 21600;
