@@ -1,0 +1,5 @@
+start 10
+before the press, scrolled: 10
+pressed: 20
+scrolled to the foot: 100, rows that jumped 1, times the end showed before more came 0, button left 0
+foot of the page in sight: true

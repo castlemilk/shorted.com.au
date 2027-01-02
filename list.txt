@@ -1,0 +1,8 @@
+?? web/tests/visual/__screenshots__/scroll-1440-keys-end.png
+?? web/tests/visual/__screenshots__/scroll-1440-keys.txt
+?? web/tests/visual/__screenshots__/scroll-1440-wheel-end.png
+?? web/tests/visual/__screenshots__/scroll-1440-wheel-middle.png
+?? web/tests/visual/__screenshots__/scroll-1440-wheel.txt
+?? web/tests/visual/__screenshots__/scroll-390-wheel-end.png
+?? web/tests/visual/__screenshots__/scroll-390-wheel-middle.png
+?? web/tests/visual/__screenshots__/scroll-390-wheel.txt
