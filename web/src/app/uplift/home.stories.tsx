@@ -52,6 +52,16 @@ const Explore = ({ initial = companies, headline = today.headline }: { initial?:
   />
 );
 
+/** For a story that presses something: the visual run and the phone frames wait until `acted` says it has. */
+const Pressed = () => (
+  <>
+    <Explore />
+    <i hidden data-visual-ready="false" />
+  </>
+);
+const acted = (canvasElement: HTMLElement) =>
+  canvasElement.querySelector("[data-visual-ready]")?.setAttribute("data-visual-ready", "true");
+
 const meta: Meta = {
   title: "Uplift/Home",
   parameters: { nextjs: { appDirectory: true, navigation: { pathname: "/", segments: [] } } },
@@ -116,25 +126,27 @@ const drawn =
     await press("button", view)(context);
     await waitFor(() => expect(context.canvasElement.querySelector(mark)).not.toBeNull(), { timeout: 8000 });
     await settled(context.canvasElement.ownerDocument);
+    acted(context.canvasElement);
   };
 
 export const Light: Story = { render: () => <Explore />, beforeEach: still };
 export const Dark: Story = { render: () => <Explore />, beforeEach: stillInDark };
-export const TreemapLight: Story = { render: () => <Explore />, beforeEach: still, play: drawn("Treemap", ".sh-ex-tile") };
-export const TreemapDark: Story = { render: () => <Explore />, beforeEach: stillInDark, play: drawn("Treemap", ".sh-ex-tile") };
-export const FieldLight: Story = { render: () => <Explore />, beforeEach: still, play: drawn("Field", ".sh-ex-dot") };
-export const FieldDark: Story = { render: () => <Explore />, beforeEach: stillInDark, play: drawn("Field", ".sh-ex-dot") };
-export const LinesLight: Story = { render: () => <Explore />, beforeEach: still, play: drawn("Lines", ".sh-ex-end") };
-export const LinesDark: Story = { render: () => <Explore />, beforeEach: stillInDark, play: drawn("Lines", ".sh-ex-end") };
+export const TreemapLight: Story = { render: () => <Pressed />, beforeEach: still, play: drawn("Treemap", ".sh-ex-tile") };
+export const TreemapDark: Story = { render: () => <Pressed />, beforeEach: stillInDark, play: drawn("Treemap", ".sh-ex-tile") };
+export const FieldLight: Story = { render: () => <Pressed />, beforeEach: still, play: drawn("Field", ".sh-ex-dot") };
+export const FieldDark: Story = { render: () => <Pressed />, beforeEach: stillInDark, play: drawn("Field", ".sh-ex-dot") };
+export const LinesLight: Story = { render: () => <Pressed />, beforeEach: still, play: drawn("Lines", ".sh-ex-end") };
+export const LinesDark: Story = { render: () => <Pressed />, beforeEach: stillInDark, play: drawn("Lines", ".sh-ex-end") };
 
 /** Another question, and a company chosen in its answer. */
 export const AddedMost: Story = {
-  render: () => <Explore />,
+  render: () => <Pressed />,
   beforeEach: stillInDark,
   play: async (context) => {
     await press("radio", "Added most")(context);
     await expect(within(context.canvasElement).getByText(/^Liontown added most, from 4.95% to 14.53%\.$/)).toBeVisible();
     await press("button", /^Electro Optic/)(context);
+    acted(context.canvasElement);
   },
 };
 /** Without a report there is still the title and the search. */
