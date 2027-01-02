@@ -70,6 +70,14 @@ func (s *StoreAdapter) CrawlLatestAcceptedReceipt(ctx context.Context) (time.Tim
 	return c.CrawlLatestAcceptedReceipt(ctx)
 }
 
+func (s *StoreAdapter) ReadDataFreshnessSnapshot(ctx context.Context) (*shorts.DataFreshnessSnapshot, error) {
+	c, ok := s.store.(shorts.DataFreshnessAdminStore)
+	if !ok {
+		return nil, fmt.Errorf("the store backend (%T) does not provide data freshness snapshots", s.store)
+	}
+	return c.ReadDataFreshnessSnapshot(ctx)
+}
+
 func (s *StoreAdapter) CrawlReceiptGroups(ctx context.Context, since time.Time, rigSubject string, statuses []string) ([]shorts.CrawlReceiptGroup, error) {
 	c, err := s.crawlOpsStoreOf()
 	if err != nil {

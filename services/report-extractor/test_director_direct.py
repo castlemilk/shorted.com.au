@@ -188,6 +188,29 @@ def test_the_primary_failing_raises_so_the_job_records_model_error():
         run(dx.ModelCallError("p: HTTP 401"), GOOD)
 
 
+def test_secondary_model_errors_fail_run_catches_retired_arbiter_or_checker():
+    from collections import Counter
+
+    # Exact incident shape: retired arbiter model 404s on every disagreement.
+    ex = dd.DirectorExtractor(
+        client=Stub({"p": GOOD, "c": OTHER, "a": dx.ModelCallError("a: HTTP 404")}),
+        primary="p", checker="c", arbiter="a",
+    )
+    for _ in range(3):
+        ex.extract(TEXT)
+    assert ex.stats["arbiter_attempted"] == 3 and ex.stats["arbiter_failed"] == 3
+    reason = dx.secondary_model_errors_fail_run(ex.stats)
+    assert reason is not None and "arbiter" in reason
+
+    # Transient single arbiter error does not fail the run.
+    assert dx.secondary_model_errors_fail_run(Counter(arbiter_attempted=10, arbiter_failed=1)) is None
+    assert dx.secondary_model_errors_fail_run(Counter(arbiter_attempted=2, arbiter_failed=2)) is None
+
+    # Systemic >=50% checker failure fails the run.
+    reason = dx.secondary_model_errors_fail_run(Counter(checker_attempted=10, checker_failed=5))
+    assert reason is not None and "checker" in reason
+
+
 # --- the job ------------------------------------------------------------------------------
 
 

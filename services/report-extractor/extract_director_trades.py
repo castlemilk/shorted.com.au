@@ -561,11 +561,22 @@ def main():
     log.info("Model tokens this run: %s", run_usage.summary())
     if direct is not None:
         log.info("Consensus: %s", dict(direct.stats))
+    failed_systemic = False
     if counts[extract.MODEL_ERROR]:
         log.error("%d model errors: those notices were not recorded and the next run retries them",
                   counts[extract.MODEL_ERROR])
         if model_errors_fail_run(counts, extract.MAX_CONSECUTIVE_MODEL_ERRORS):
-            sys.exit(1)
+            failed_systemic = True
+    if direct is not None:
+        import direct_extract
+
+        secondary_reason = direct_extract.secondary_model_errors_fail_run(direct.stats)
+        if secondary_reason:
+            log.error("Systemic secondary-model failure: %s (check EXTRACTOR_CHECKER_MODEL / EXTRACTOR_ARBITER_MODEL)",
+                      secondary_reason)
+            failed_systemic = True
+    if failed_systemic:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

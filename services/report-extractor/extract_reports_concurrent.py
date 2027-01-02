@@ -1123,6 +1123,7 @@ def main():
     log.info("Gemini tokens this run: %s", run_usage.summary())
     if direct is not None:
         log.info("Direct extraction: %s", dict(direct.stats))
+    failed_systemic = False
     if counts[extract.MODEL_ERROR]:
         # Nothing was stored for these documents; the next run retries them.
         log.error(
@@ -1132,7 +1133,19 @@ def main():
         if model_errors_fail_run(counts, args.max_model_errors):
             # Systemic: a run whose model calls failed must not read as a
             # success.
-            sys.exit(1)
+            failed_systemic = True
+    if direct is not None:
+        import direct_extract
+
+        secondary_reason = direct_extract.secondary_model_errors_fail_run(direct.stats)
+        if secondary_reason:
+            log.error(
+                "Systemic secondary-model failure: %s (check EXTRACTOR_CHECKER_MODEL / EXTRACTOR_ARBITER_MODEL)",
+                secondary_reason,
+            )
+            failed_systemic = True
+    if failed_systemic:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

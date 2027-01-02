@@ -301,3 +301,29 @@ test("helm renders the core-large selector onto both designated pod specs", (t) 
   }
   assert.deepEqual(pinned.sort(), largeWorkerJobs);
 });
+
+const revalidatingGoJobs = [
+  "shorts-data-sync",
+  "shorts-data-sync-poll",
+  "shorts-data-sync-poll-late",
+  "shorted-price-sync",
+  "shorted-picks",
+  "shorted-picks-fundamentals",
+  "shorted-ownership",
+  "shorted-strategies-daily",
+  "shorted-strategies-backtest",
+  "shorted-weekly-report",
+  "shorted-weekly-report-monthly",
+];
+
+test("every CronJob whose job calls PingRevalidate carries the revalidate profile", () => {
+  for (const name of revalidatingGoJobs) {
+    const block = chartJobBlock(name);
+    const profiles = block.match(/^ {4}profiles:\s*\[([^\]]*)\]/m)?.[1] ?? "";
+    const list = profiles.split(",").map((s) => s.trim()).filter(Boolean);
+    assert.ok(
+      list.includes("revalidate"),
+      `${name} calls platform.PingRevalidate but is missing the revalidate profile in values.yaml (found: [${list.join(", ")}])`,
+    );
+  }
+});

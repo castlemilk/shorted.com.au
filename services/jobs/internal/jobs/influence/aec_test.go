@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 )
 
 const aecDonationsFixture = "\xef\xbb\xbf" + `"Financial Year","Donor Name","Donation Made To","Date","Value"
@@ -129,6 +130,43 @@ func TestParseAECFinancialYear(t *testing.T) {
 		if ok != tc.wantOK || got != tc.want {
 			t.Fatalf("parseAECFinancialYear(%q) = %d, %v; want %d, %v", tc.in, got, ok, tc.want, tc.wantOK)
 		}
+	}
+}
+
+func TestParseAECDateAtRejectsImplausibleDates(t *testing.T) {
+	now := time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
+
+	if got := parseAECDateAt("18/07/2024", now); got == nil || got.Format("2006-01-02") != "2024-07-18" {
+		t.Fatalf("valid date: got %v, want 2024-07-18", got)
+	}
+	if got := parseAECDateAt("15/01/2027", now); got == nil || got.Format("2006-01-02") != "2027-01-15" {
+		t.Fatalf("in-year 2027 reform date: got %v, want 2027-01-15", got)
+	}
+	for _, bad := range []string{"14/04/2106", "25/05/2106", "03/01/2028", "31/12/1989", ""} {
+		if got := parseAECDateAt(bad, now); got != nil {
+			t.Fatalf("parseAECDateAt(%q) = %s, want nil", bad, got.Format("2006-01-02"))
+		}
+	}
+
+	// Out-of-window annual-return date falls back to FY end in buildAECIndustryRecord.
+	badTx := time.Date(2106, 5, 25, 0, 0, 0, 0, time.UTC)
+	rec := buildAECIndustryRecord(AECReceiptRow{
+		RecordKind:       aecKindDonationMade,
+		FinancialYear:    "2015-16",
+		FinancialYearEnd: 2016,
+		ReturnType:       aecDonorReturnType,
+		EntityName:       "THE STAR ENTERTAINMENT GROUP LIMITED",
+		CounterpartyName: "ALP",
+		TransactionDate:  &badTx,
+		Value:            5000,
+		Occurrence:       1,
+		SourceURL:        aecAllAnnualDataURL,
+	}, EntityMapping{ABN: "85149629023", StockCode: "SGR", CompanyName: "The Star Entertainment Group", Confidence: 1})
+	if rec.AsOf.Format("2006-01-02") != "2016-06-30" {
+		t.Fatalf("out-of-window tx date should fall back to FY end 2016-06-30, got %s", rec.AsOf.Format("2006-01-02"))
+	}
+	if _, hasTx := rec.Metadata["transaction_date"]; hasTx {
+		t.Fatalf("out-of-window tx date must be omitted from metadata, got %v", rec.Metadata["transaction_date"])
 	}
 }
 

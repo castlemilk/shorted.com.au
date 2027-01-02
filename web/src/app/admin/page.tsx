@@ -2,9 +2,11 @@ import { requireAdmin } from "~/server/admin";
 import { getSyncStatus, type SyncRun } from "~/app/actions/getSyncStatus";
 import { getJobsOverview, type JobsOverview as JobsOverviewData } from "~/app/actions/getJobsOverview";
 import { getHousingCrawl } from "~/app/actions/getHousingCrawl";
+import { getDataFreshness } from "~/app/actions/getDataFreshness";
 import { isStuckRun, isZeroRecordRun, getRunHealth } from "./sync-utils";
 import { JobsOverview } from "./jobs-overview";
 import { HousingCrawlPanel } from "./housing-crawl-panel";
+import { DataFreshnessPanel } from "./data-freshness-panel";
 import Container from "@/components/ui/container";
 import {
   Card,
@@ -248,8 +250,9 @@ export default async function AdminDashboard({ searchParams }: AdminPageProps) {
   const environment = params.environment ?? "all";
   const showLocal = params.showLocal !== "false";
 
-  const [jobsOverview, housingCrawl, runs] = await Promise.all([
+  const [jobsOverview, dataFreshness, housingCrawl, runs] = await Promise.all([
     getJobsOverview(),
+    getDataFreshness(),
     getHousingCrawl(),
     getSyncStatus({
       limit: 20,
@@ -317,6 +320,9 @@ export default async function AdminDashboard({ searchParams }: AdminPageProps) {
 
         {/* PRIMARY: all async jobs */}
         <JobsOverview overview={jobsOverview} />
+
+        {/* Cross-dataset freshness & anomaly visibility */}
+        <DataFreshnessPanel result={dataFreshness} />
 
         {/* Housing-specific truth: catalog coverage is separate from queue rows. */}
         <HousingCrawlPanel result={housingCrawl} />

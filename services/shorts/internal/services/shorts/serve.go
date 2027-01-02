@@ -334,6 +334,13 @@ func (s *ShortsServer) Serve(ctx context.Context, logger *log.Logger, address st
 	// is authenticated by the internal service secret, not a Firebase user.
 	registerHousingCrawlAdminRoute(mux, adminSource, time.Now, os.Getenv)
 
+	// Cross-dataset freshness & anomaly audit (read-only, secret-gated).
+	var dataFreshnessStore shortsstore.DataFreshnessAdminStore
+	if dfStore, ok := s.store.(shortsstore.DataFreshnessAdminStore); ok {
+		dataFreshnessStore = dfStore
+	}
+	registerDataFreshnessAdminRoute(mux, logger, dataFreshnessStore, time.Now)
+
 	// RFC 9728 protected resource metadata. This is the document the
 	// WWW-Authenticate challenge points at, and the first thing an MCP client
 	// fetches when it decides it needs to authenticate — it is how a client

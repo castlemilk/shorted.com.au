@@ -1184,6 +1184,7 @@ module "shorted_job_weekly_report" {
     ENVIRONMENT                 = "production"
     OTEL_EXPORTER_OTLP_ENDPOINT = "https://otlp-gateway-prod-au-southeast-1.grafana.net/otlp"
     OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+    REVALIDATION_URL            = "https://shorted.com.au/api/revalidate"
   }
 
   # GEMINI_API_KEY exists in prod Secret Manager (the old call site passed
@@ -1193,6 +1194,7 @@ module "shorted_job_weekly_report" {
     OPENAI_API_KEY             = "OPENAI_API_KEY"
     GEMINI_API_KEY             = "GEMINI_API_KEY"
     OTEL_EXPORTER_OTLP_HEADERS = "OTEL_EXPORTER_OTLP_HEADERS"
+    REVALIDATION_SECRET        = "REVALIDATION_SECRET"
   }
 
   timeout_seconds = 900 # same as the old module

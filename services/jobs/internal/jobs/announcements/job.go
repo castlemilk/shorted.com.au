@@ -291,8 +291,8 @@ func Run(ctx context.Context, args []string) error {
 		atomic.LoadInt64(&stats.annScanned), atomic.LoadInt64(&stats.annSkipped), atomic.LoadInt64(&stats.annStored),
 		atomic.LoadInt64(&stats.newsScanned), atomic.LoadInt64(&stats.newsSkipped), atomic.LoadInt64(&stats.newsStored))
 
-	if crawlErr != nil {
-		return crawlErr
+	if err := crawlVerdict(len(codes), stats, crawlErr); err != nil {
+		return err
 	}
 
 	// Record sync metrics
@@ -303,6 +303,20 @@ func Run(ctx context.Context, args []string) error {
 		attribute.String("status", "success"),
 	))
 	shortedotel.SyncLastSuccess.Record(ctx, time.Now().Unix(), syncAttrs)
+	return nil
+}
+
+// crawlVerdict ensures a total upstream/crawl failure cannot exit 0 silently.
+// Individual stock crawl errors are tolerated so one bad ticker does not abort
+// ~4.5k others, but when zero stocks succeed and errors were recorded, the run
+// must fail loudly so the cron monitor pages.
+func crawlVerdict(totalCodes int, stats *crawlStats, crawlErr error) error {
+	if crawlErr != nil {
+		return crawlErr
+	}
+	if totalCodes > 0 && stats != nil && stats.processed.Load() == 0 && stats.errors.Load() > 0 {
+		return fmt.Errorf("announcements crawl failed for all %d stocks (%d errors, 0 processed)", totalCodes, stats.errors.Load())
+	}
 	return nil
 }
 

@@ -652,6 +652,7 @@ class DirectExtractor:
         primary = self.ask(self.primary, text, code, usage)
         checker = None
         if self.checker:
+            self._count("checker_attempted")
             try:
                 checker = self.ask(self.checker, text, code, usage)
             except ModelCallError as e:
@@ -661,6 +662,7 @@ class DirectExtractor:
         def arbiter() -> Optional[Answer]:
             if not self.arbiter:
                 return None
+            self._count("arbiter_attempted")
             try:
                 return self.ask(self.arbiter, text, code, usage)
             except ModelCallError as e:
@@ -680,6 +682,29 @@ class DirectExtractor:
     def _count(self, k: str) -> None:
         with self._lock:
             self.stats[k] += 1
+
+
+def secondary_model_errors_fail_run(stats: Counter, min_all_failed: int = 3, min_majority_failed: int = 5) -> Optional[str]:
+    """Return a non-empty failure reason when checker or arbiter model errors look systemic.
+
+    Primary failures raise ModelCallError and trip the run's circuit breaker, but
+    checker and arbiter failures degrade gracefully per document so a single
+    hiccup does not abort a batch. Without this run-end check, a retired model
+    ID (e.g. OpenRouter HTTP 404 across 38/38 arbiter calls) silently exits 0.
+    """
+    for role in ("checker", "arbiter"):
+        failed = stats.get(f"{role}_failed", 0)
+        if failed <= 0:
+            continue
+        attempted = stats.get(f"{role}_attempted", 0)
+        if attempted > 0:
+            if failed >= min_all_failed and failed >= attempted:
+                return f"{role} model failed on all {failed}/{attempted} calls"
+            if failed >= min_majority_failed and failed * 2 >= attempted:
+                return f"{role} model failed on {failed}/{attempted} calls (>=50%)"
+        elif failed >= min_majority_failed:
+            return f"{role} model failed {failed} times (attempts unknown)"
+    return None
 
 
 def summarize(client: OpenRouter, model: str, system_prompt: str, metrics_json: str, page_text: str,

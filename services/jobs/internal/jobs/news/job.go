@@ -507,6 +507,9 @@ func aggregateSources(ctx context.Context, fetcher sourceFetcher, matcher *Stock
 	if stats.sources > 0 && stats.fetched == 0 && stats.sourceFailures == stats.sources {
 		return stats, fmt.Errorf("all %d news sources failed; fetched 0 articles", stats.sources)
 	}
+	if !dryRun && stats.fetched > 0 && stats.storeFailures > 0 && stats.stored == 0 && stats.storeFailures == (stats.sources-stats.sourceFailures) {
+		return stats, fmt.Errorf("all %d fetched news sources failed to store (%d articles fetched, 0 stored)", stats.storeFailures, stats.fetched)
+	}
 
 	return stats, nil
 }
