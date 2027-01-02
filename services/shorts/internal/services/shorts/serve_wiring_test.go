@@ -166,10 +166,11 @@ func TestAdapterOverAStoreWithoutTheAllowlistSaysSo(t *testing.T) {
 // production while the tests, which fake the store directly, passed. Adding a view means
 // adding it here: the build then fails until StoreAdapter forwards it.
 var (
-	_ shorts.AdminAlertsStore      = (*StoreAdapter)(nil)
-	_ shorts.IngestRigAdminStore   = (*StoreAdapter)(nil)
-	_ shorts.CrawlOpsAdminStore    = (*StoreAdapter)(nil)
-	_ shorts.CrawlStatusAdminStore = (*StoreAdapter)(nil)
+	_ shorts.AdminAlertsStore        = (*StoreAdapter)(nil)
+	_ shorts.IngestRigAdminStore     = (*StoreAdapter)(nil)
+	_ shorts.CrawlOpsAdminStore      = (*StoreAdapter)(nil)
+	_ shorts.CrawlStatusAdminStore   = (*StoreAdapter)(nil)
+	_ shorts.DataFreshnessAdminStore = (*StoreAdapter)(nil)
 
 	// The version reads the served version and the version RPCs take by type assertion.
 	_ shorts.StrategyLiveReader    = (*StoreAdapter)(nil)

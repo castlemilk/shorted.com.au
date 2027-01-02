@@ -333,9 +333,15 @@ func buildAECIndustryRecords(rows []AECReceiptRow, index map[string]EntityMappin
 
 func buildAECIndustryRecord(row AECReceiptRow, mapping EntityMapping) IndustryRecord {
 	periodStart, periodEnd, fyEnd := financialYearDates(row.FinancialYearEnd)
+	txDate := row.TransactionDate
+	if txDate != nil && (txDate.Year() < row.FinancialYearEnd-2 || txDate.Year() > row.FinancialYearEnd+1 || txDate.After(time.Now().UTC().AddDate(0, 0, 7))) {
+		log.Printf("[aec] ignoring out-of-window transaction date %s for FY %s (%s); falling back to %s",
+			txDate.Format("2006-01-02"), row.FinancialYear, mapping.StockCode, fyEnd.Format("2006-01-02"))
+		txDate = nil
+	}
 	asOf := fyEnd
-	if row.TransactionDate != nil {
-		asOf = *row.TransactionDate
+	if txDate != nil {
+		asOf = *txDate
 	}
 
 	kindTag := "donation"
@@ -354,8 +360,8 @@ func buildAECIndustryRecord(row AECReceiptRow, mapping EntityMapping) IndustryRe
 		"occurrence":     row.Occurrence,
 		"match_method":   "name_exact",
 	}
-	if row.TransactionDate != nil {
-		metadata["transaction_date"] = row.TransactionDate.Format("2006-01-02")
+	if txDate != nil {
+		metadata["transaction_date"] = txDate.Format("2006-01-02")
 	}
 
 	if row.RecordKind == aecKindDetailedReceipt {
@@ -374,8 +380,8 @@ func buildAECIndustryRecord(row AECReceiptRow, mapping EntityMapping) IndustryRe
 
 	value := row.Value
 	dateStr := ""
-	if row.TransactionDate != nil {
-		dateStr = row.TransactionDate.Format("2006-01-02")
+	if txDate != nil {
+		dateStr = txDate.Format("2006-01-02")
 	}
 	recordID := stableRecordID("aec-"+kindTag,
 		row.FinancialYear, row.EntityName, row.CounterpartyName, row.ReceiptType,

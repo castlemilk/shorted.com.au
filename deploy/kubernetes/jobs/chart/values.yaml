@@ -608,7 +608,7 @@ jobs:
     schedule: "0 11 * * 5"
     timeoutSeconds: 900
     maxRetries: 2
-    profiles: [db, otel]
+    profiles: [db, otel, revalidate]
     secretEnv:
       OPENAI_API_KEY: OPENAI_API_KEY
       GEMINI_API_KEY: GEMINI_API_KEY
@@ -625,7 +625,7 @@ jobs:
     schedule: "0 1 1 * *"
     timeoutSeconds: 900
     maxRetries: 2
-    profiles: [db, otel]
+    profiles: [db, otel, revalidate]
     env:
       REPORT_TYPE: monthly
     secretEnv:

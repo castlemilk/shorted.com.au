@@ -339,6 +339,7 @@ class DirectorExtractor:
             return None, self._count("not_3y")
         if not self.checker:
             return (p, self._count("unchecked")) if p else (None, self._count(f"invalid_{why}"))
+        self._count("checker_attempted")
         try:
             c, cwhy = self.read(self.checker, text, usage)
         except dx.ModelCallError as e:
@@ -351,6 +352,7 @@ class DirectorExtractor:
             return None, self._count(f"invalid_{why}" if why != "not_3y" else "not_3y")
         a, awhy = None, ""
         if self.arbiter:
+            self._count("arbiter_attempted")
             try:
                 a, awhy = self.read(self.arbiter, text, usage)
             except dx.ModelCallError as e:

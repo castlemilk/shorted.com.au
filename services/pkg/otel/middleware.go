@@ -28,6 +28,7 @@ var knownRoutes = []string{
 	"/api/algolia/search",
 	"/api/admin/jobs",
 	"/api/admin/housing-crawl",
+	"/api/admin/data-freshness",
 	"/api/admin/sync-status",
 	"/api/admin/rate-limit-health",
 	"/api/admin/broadcasts",

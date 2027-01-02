@@ -29,6 +29,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -250,14 +251,28 @@ func parseAECFinancialYear(s string) (int, bool) {
 }
 
 // parseAECDate parses the strictly d/mm/yyyy transaction dates; empty cells
-// return nil so callers fall back to the financial-year period end.
+// or implausible upstream typos (before 1990-01-01 or more than 1 year in the
+// future, e.g. AEC CSV century typos like "14/04/2106") return nil so callers
+// fall back to the financial-year period end. Annual-return builders also
+// enforce the tighter [FY-2, FY+1] / today+7d window against FinancialYearEnd.
 func parseAECDate(s string) *time.Time {
+	return parseAECDateAt(s, time.Now().UTC())
+}
+
+func parseAECDateAt(s string, now time.Time) *time.Time {
 	s = cleanAECText(s)
 	if s == "" {
 		return nil
 	}
+	minDate := time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)
+	maxDate := now.UTC().AddDate(1, 0, 0)
 	for _, layout := range []string{"2/01/2006", "02/01/2006"} {
 		if t, err := time.ParseInLocation(layout, s, time.UTC); err == nil {
+			if t.Before(minDate) || t.After(maxDate) {
+				log.Printf("[aec] ignoring implausible transaction date %q (parsed %s, allowed %s..%s)",
+					s, t.Format("2006-01-02"), minDate.Format("2006-01-02"), maxDate.Format("2006-01-02"))
+				return nil
+			}
 			return &t
 		}
 	}
