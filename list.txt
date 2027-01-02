@@ -1,0 +1,41 @@
+ M web/tests/visual/__screenshots__/uplift-home--dark.png
+ M web/tests/visual/__screenshots__/uplift-home--footer-links.png
+ M web/tests/visual/__screenshots__/uplift-home--latest-dark.png
+ M web/tests/visual/__screenshots__/uplift-home--latest-light.png
+ M web/tests/visual/__screenshots__/uplift-home--light.png
+ M web/tests/visual/__screenshots__/uplift-home--menu-products-light.png
+ M web/tests/visual/__screenshots__/uplift-home--menu-views-dark.png
+ M web/tests/visual/__screenshots__/uplift-home--no-report.png
+ M web/tests/visual/__screenshots__/uplift-home--stories.png
+ M web/tests/visual/__screenshots__/uplift-phone--dark.png
+ M web/tests/visual/__screenshots__/uplift-phone--light.png
+ M web/tests/visual/__screenshots__/uplift-phone--lists.png
+ M web/tests/visual/__screenshots__/uplift-phone--row-dark.png
+?? web/tests/visual/__screenshots__/uplift-alerts--choosing-dark.png
+?? web/tests/visual/__screenshots__/uplift-alerts--choosing-light.png
+?? web/tests/visual/__screenshots__/uplift-alerts--visitor-dark.png
+?? web/tests/visual/__screenshots__/uplift-alerts--visitor-light.png
+?? web/tests/visual/__screenshots__/uplift-alerts--yours-dark.png
+?? web/tests/visual/__screenshots__/uplift-alerts--yours-light.png
+?? web/tests/visual/__screenshots__/uplift-flow-accounts--dark.png
+?? web/tests/visual/__screenshots__/uplift-flow-accounts--light.png
+?? web/tests/visual/__screenshots__/uplift-flow-levels--dark.png
+?? web/tests/visual/__screenshots__/uplift-flow-levels--light.png
+?? web/tests/visual/__screenshots__/uplift-flow-ownership--dark.png
+?? web/tests/visual/__screenshots__/uplift-flow-ownership--light.png
+?? web/tests/visual/__screenshots__/uplift-flow-register--dark.png
+?? web/tests/visual/__screenshots__/uplift-flow-register--light.png
+?? web/tests/visual/__screenshots__/uplift-home--added-most.png
+?? web/tests/visual/__screenshots__/uplift-home--field-dark.png
+?? web/tests/visual/__screenshots__/uplift-home--field-light.png
+?? web/tests/visual/__screenshots__/uplift-home--lines-dark.png
+?? web/tests/visual/__screenshots__/uplift-home--lines-light.png
+?? web/tests/visual/__screenshots__/uplift-home--treemap-dark.png
+?? web/tests/visual/__screenshots__/uplift-home--treemap-light.png
+?? web/tests/visual/__screenshots__/uplift-phone--flow.png
+?? web/tests/visual/__screenshots__/uplift-phone--views.png
+?? web/tests/visual/__screenshots__/uplift-search--company-light.png
+?? web/tests/visual/__screenshots__/uplift-search--industry-dark.png
+?? web/tests/visual/__screenshots__/uplift-search--nothing-light.png
+?? web/tests/visual/__screenshots__/uplift-search--open-dark.png
+?? web/tests/visual/__screenshots__/uplift-search--open-light.png
