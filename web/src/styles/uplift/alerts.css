@@ -110,6 +110,8 @@
   font: 500 1rem/1.2 var(--sh-text);
   text-align: center;
   text-decoration: none;
+  /* A long one breaks in the middle, not before its last word. */
+  text-wrap: balance;
   cursor: pointer;
 }
 .sh-al .sh-al-plain {
@@ -127,6 +129,13 @@
 .sh-al .sh-al-plain:hover {
   background: color-mix(in srgb, var(--ink) 86%, var(--tile));
 }
+/* At work. The main button also turns a ring. */
+.sh-al :is(.sh-al-go, .sh-al-plain)[aria-disabled] {
+  cursor: default;
+}
+.sh-al .sh-al-plain[aria-disabled] {
+  opacity: 0.6;
+}
 .sh-al .sh-al-go.is-wide {
   width: 100%;
   min-height: 56px;
@@ -140,6 +149,8 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  /* Its words, not its edge, line up with what is above them. */
+  margin: 0 -4px;
   padding: 0 4px;
   border: 0;
   background: none;
@@ -150,6 +161,9 @@
   text-decoration-color: var(--say);
   text-underline-offset: 5px;
   cursor: pointer;
+}
+.sh-al-link:hover {
+  text-decoration-thickness: 2px;
 }
 .sh-al-spin {
   flex: none;
@@ -198,7 +212,11 @@
   translate: 24px 0;
   background: var(--tile);
 }
+.sh-al-switch:not([aria-busy]):hover {
+  border-color: var(--ink);
+}
 .sh-al-switch[aria-busy] {
+  cursor: default;
   opacity: 0.6;
 }
 
@@ -404,8 +422,11 @@
   border-radius: 24px;
   background: none;
   color: var(--on-say);
-  font: 600 1rem/1 var(--sh-text);
+  font: 600 1rem/1.2 var(--sh-text);
   cursor: pointer;
+}
+.sh-al-who > button:hover {
+  background: color-mix(in srgb, var(--on-say) 12%, transparent);
 }
 
 /* ---- Somewhere to start ---- */
@@ -489,6 +510,10 @@
   background: none;
   color: var(--ink);
   cursor: pointer;
+}
+.sh-al-num button:not([aria-disabled]):hover {
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
 .sh-al-num button[aria-disabled] {
   opacity: 0.4;
@@ -719,6 +744,9 @@
   font: 500 0.9375rem/1.2 var(--sh-text);
   cursor: pointer;
 }
+.sh-al-every button[aria-pressed="false"]:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
 .sh-al-every button[aria-pressed="true"] {
   background: var(--ink);
   color: var(--tile);
@@ -943,8 +971,10 @@
   .sh-al-every > div {
     width: 100%;
   }
+  /* Each as wide as its own words need, so both stay on one line. */
   .sh-al-every button {
-    flex: 1;
+    flex: 1 1 auto;
+    padding: 0 0.5rem;
   }
   .sh-al-group {
     gap: 0.75rem;
