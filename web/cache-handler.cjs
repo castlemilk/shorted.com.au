@@ -9,8 +9,10 @@
  *   absent or redacted (`[SENSITIVE]`) — delegates cleanly to Next's built-in
  *   `FileSystemCache`.
  * - Compresses ISR page entries (`APP_PAGE`, `PAGES`) with gzip (~8:1 ratio)
- *   and caps each Redis entry at 512 KiB compressed with a 6h TTL, keeping
- *   shared Redis memory bounded on `noeviction` instances.
+ *   and caps each Redis entry at 512 KiB compressed with a 2h TTL; on the first
+ *   write from a new `BUILD_ID`, lazily caps superseded build keys to a 120s
+ *   drain TTL via non-blocking `SCAN` so rapid multi-deploy days stay bounded
+ *   on `noeviction` instances without disrupting rolling-update pods.
  * - Scopes all keys to the active Next.js `BUILD_ID` so deploys never read
  *   stale HTML/RSC payloads from an older build.
  * - Never writes empty ISR shells (`data-isr-shell="empty"`) into Redis.
@@ -28,19 +30,22 @@ const FileSystemCacheModule = require("next/dist/server/lib/incremental-cache/fi
 const FileSystemCache = FileSystemCacheModule.default || FileSystemCacheModule;
 
 const NEXT_CACHE_TAGS_HEADER = "x-next-cache-tags";
-const REDIS_TTL_SECONDS = 21_600; // 6 hours
+const REDIS_TTL_SECONDS = 7_200; // 2 hours
+const SUPERSEDED_BUILD_TTL_SECONDS = 120; // 2m drain window for old builds
 const TAGS_TTL_SECONDS = 86_400; // 24 hours
 const TAGS_REFRESH_MS = 5_000;
 const MAX_COMPRESSED_BYTES = 512 * 1024; // 512 KiB compressed
 const REDIS_COMMAND_TIMEOUT_MS = 600;
 const REDIS_CONNECT_TIMEOUT_MS = 2_000;
 const WARN_THROTTLE_MS = 60_000;
+const MAX_PRUNE_SCAN_STEPS = 10;
 const EMPTY_SHELL_RE = /data-isr-shell="empty"|Ownership data is not available yet/i;
 const CACHEABLE_KINDS = new Set(["APP_PAGE", "PAGES"]);
 
 let sharedRedisClient = null;
 let sharedRedisInitAttempted = false;
 let lastWarnAt = 0;
+const prunedBuilds = new Set();
 
 function warnThrottled(message) {
   const now = Date.now();
@@ -190,6 +195,39 @@ function isInvalidatedByTags(tags, lastModified, tagMap) {
   return false;
 }
 
+async function pruneSupersededBuildKeys(redis, activeBuildId, maxScanSteps = MAX_PRUNE_SCAN_STEPS) {
+  if (
+    !redis ||
+    typeof redis.scan !== "function" ||
+    typeof redis.expire !== "function" ||
+    !activeBuildId ||
+    activeBuildId === "dev"
+  ) {
+    return 0;
+  }
+  const activePrefix = `next-isr:v1:${activeBuildId}:`;
+  let cursor = "0";
+  let steps = 0;
+  let expired = 0;
+  try {
+    do {
+      const res = await redis.scan(cursor, "MATCH", "next-isr:v1:*", "COUNT", 100);
+      if (!Array.isArray(res) || res.length < 2) break;
+      cursor = String(res[0]);
+      const keys = Array.isArray(res[1]) ? res[1] : [];
+      for (const key of keys) {
+        if (typeof key !== "string" || key.startsWith(activePrefix)) continue;
+        await redis.expire(key, SUPERSEDED_BUILD_TTL_SECONDS);
+        expired += 1;
+      }
+      steps += 1;
+    } while (cursor !== "0" && steps < maxScanSteps);
+  } catch (err) {
+    warnThrottled(`Redis old-build prune failed: ${err?.message || "error"}`);
+  }
+  return expired;
+}
+
 class RedisIncrementalCacheHandler {
   constructor(ctx = {}, deps = {}) {
     this.local = deps.localCache || new FileSystemCache(ctx);
@@ -302,6 +340,10 @@ class RedisIncrementalCacheHandler {
         return;
       }
       await this.redis.set(this.entryKey(key), compressed, "EX", REDIS_TTL_SECONDS);
+      if (!prunedBuilds.has(this.buildId)) {
+        prunedBuilds.add(this.buildId);
+        void pruneSupersededBuildKeys(this.redis, this.buildId);
+      }
     } catch (err) {
       warnThrottled(`Redis L2 set failed for ${key}: ${err?.message || "error"}`);
     }
@@ -342,4 +384,7 @@ module.exports.encodeEntry = encodeEntry;
 module.exports.decodeEntry = decodeEntry;
 module.exports.isEmptyShellData = isEmptyShellData;
 module.exports.resolveRedisUrl = resolveRedisUrl;
+module.exports.pruneSupersededBuildKeys = pruneSupersededBuildKeys;
 module.exports.MAX_COMPRESSED_BYTES = MAX_COMPRESSED_BYTES;
+module.exports.REDIS_TTL_SECONDS = REDIS_TTL_SECONDS;
+module.exports.SUPERSEDED_BUILD_TTL_SECONDS = SUPERSEDED_BUILD_TTL_SECONDS;

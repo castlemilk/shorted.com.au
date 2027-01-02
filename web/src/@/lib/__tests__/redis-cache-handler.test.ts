@@ -11,6 +11,9 @@ const {
   decodeEntry,
   isEmptyShellData,
   resolveRedisUrl,
+  pruneSupersededBuildKeys,
+  REDIS_TTL_SECONDS,
+  SUPERSEDED_BUILD_TTL_SECONDS,
 } = RedisIncrementalCacheHandler;
 
 interface FakeLocalEntry {
@@ -227,5 +230,42 @@ describe("RedisIncrementalCacheHandler", () => {
     const hit = await handler.get("/reports", { kind: "APP_PAGE" });
     expect(hit?.value).toEqual(data);
     await expect(handler.revalidateTag("reports")).resolves.toBeUndefined();
+  });
+
+  it("caps superseded build keys to a 120s drain TTL without touching active build keys", async () => {
+    const expired = new Map<string, number>();
+    const allKeys = [
+      "next-isr:v1:old-build-1:entry:/ownership",
+      "next-isr:v1:old-build-1:tags",
+      "next-isr:v1:new-build-2:entry:/ownership",
+      "next-isr:v1:new-build-2:tags",
+      "next-isr:v1:old-build-0:entry:/",
+    ];
+    let scanCalls = 0;
+    const fakeRedis = {
+      status: "ready",
+      async scan(cursor: string) {
+        scanCalls += 1;
+        if (cursor === "0") return ["42", allKeys.slice(0, 3)];
+        return ["0", allKeys.slice(3)];
+      },
+      async expire(key: string, ttl: number) {
+        expired.set(key, ttl);
+        return 1;
+      },
+    };
+
+    const count = await pruneSupersededBuildKeys(fakeRedis, "new-build-2");
+    expect(scanCalls).toBe(2);
+    expect(count).toBe(3);
+    expect(REDIS_TTL_SECONDS).toBe(7200);
+    expect(expired.get("next-isr:v1:old-build-1:entry:/ownership")).toBe(SUPERSEDED_BUILD_TTL_SECONDS);
+    expect(expired.get("next-isr:v1:old-build-1:tags")).toBe(SUPERSEDED_BUILD_TTL_SECONDS);
+    expect(expired.get("next-isr:v1:old-build-0:entry:/")).toBe(SUPERSEDED_BUILD_TTL_SECONDS);
+    expect(expired.has("next-isr:v1:new-build-2:entry:/ownership")).toBe(false);
+    expect(expired.has("next-isr:v1:new-build-2:tags")).toBe(false);
+
+    // Never prunes when buildId is "dev"
+    expect(await pruneSupersededBuildKeys(fakeRedis, "dev")).toBe(0);
   });
 });
