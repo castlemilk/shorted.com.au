@@ -3,16 +3,15 @@ import UpliftLayout from "./layout";
 import { SessionProvider } from "next-auth/react";
 import localFont from "next/font/local";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { Explorer } from "~/@/components/uplift/explore/explorer";
 import { HomeQuestions } from "~/@/components/uplift/home/home-questions";
-import { DayTiles } from "~/@/components/uplift/home/day-tiles";
-import { HomeRanking } from "~/@/components/uplift/home/home-ranking";
 import { HomeStory } from "~/@/components/uplift/home/home-story";
-import { LeadTile } from "~/@/components/uplift/home/lead-tile";
 import { LatestList } from "~/@/components/uplift/home/latest-list";
 import { latestRows, type LatestItem } from "~/@/lib/uplift/home-latest";
-import type { HomePicture } from "~/@/lib/uplift/home-pictures";
 import type { Story as HomeStoryItem } from "~/@/lib/uplift/home-story";
-import { readTheDay, type Day, type DayRow } from "~/@/lib/uplift/read-the-day";
+import type { Company } from "~/@/lib/uplift/explore";
+import { readTheDay } from "~/@/lib/uplift/read-the-day";
+import { sectorOf } from "~/@/lib/uplift/sector-of";
 import {
   UPLIFT_HOME_AS_OF,
   upliftHomeRows,
@@ -21,6 +20,7 @@ import {
 import "~/styles/uplift/lists.css";
 import "~/styles/uplift/home.css";
 import "~/styles/uplift/landing.css";
+import "~/styles/uplift/explore.css";
 import { figures, settled } from "./_story-frame";
 
 /**
@@ -32,42 +32,35 @@ const wide = localFont({
   weight: "600",
   variable: "--font-uplift-wide",
 });
-const histories = new Map(upliftHomeRows.map(({ code, series }) => [code, series]));
-const dayRows = upliftHomeStocks.map(({ code, name, pct }): DayRow => ({
-  code,
-  name,
-  pct,
-  series: histories.get(code) ?? { start: "", days: [], values: [] },
+const histories = new Map(upliftHomeRows.map((row) => [row.code, row]));
+const companies = upliftHomeStocks.map((stock): Company => ({
+  ...(histories.get(stock.code) ?? stock),
+  sector: sectorOf(stock.code, stock.industry),
 }));
-const today = readTheDay(dayRows)!;
-const facts = Object.fromEntries(
-  upliftHomeRows.map(({ code, pct }) => [code, { days: Math.round(pct), dollars: pct * 1e8, price: 5 }]),
-);
+const today = readTheDay(companies)!;
+const facts = { LOT: { days: 18, dollars: 1.6e8, price: -4 }, LYC: { days: 11, dollars: 2.1e9, price: 5 } };
 
-const lead = upliftHomeRows[0]!;
-const Ranking = () => (
-  <HomeRanking
-    initialRows={upliftHomeRows}
-    initialStocks={upliftHomeStocks}
+const Explore = ({ initial = companies, headline = today.headline }: { initial?: Company[]; headline?: string | null }) => (
+  <Explorer
+    initial={initial}
+    headline={headline}
+    named={today.named}
     facts={facts}
     leaveOut={[]}
     reported={791}
     asOf={UPLIFT_HOME_AS_OF}
-    lead={lead.code}
   />
 );
-const Top = ({ day = today }: { day?: Day | null }) => (
+
+/** For a story that presses something: the visual run and the phone frames wait until `acted` says it has. */
+const Pressed = () => (
   <>
-    <DayTiles day={day} hasLead={day !== null} />
-    {day && <LeadTile row={lead} whole={day.slots.length < 2} />}
+    <Explore />
+    <i hidden data-visual-ready="false" />
   </>
 );
-const Hero = () => (
-  <>
-    <Top />
-    <Ranking />
-  </>
-);
+const acted = (canvasElement: HTMLElement) =>
+  canvasElement.querySelector("[data-visual-ready]")?.setAttribute("data-visual-ready", "true");
 
 const meta: Meta = {
   title: "Uplift/Home",
@@ -78,9 +71,7 @@ const meta: Meta = {
         <div className={figures.variable}>
           <UpliftLayout>
             <main id="content" className={`sh-home ${wide.variable}`}>
-              <div className="sh-at">
-                <Story />
-              </div>
+              <Story />
             </main>
           </UpliftLayout>
         </div>
@@ -115,67 +106,54 @@ const stillInDark = () => {
   return () => undo.forEach((run) => run());
 };
 
-export const Light: Story = { render: () => <Hero />, beforeEach: still };
-export const Dark: Story = { render: () => <Hero />, beforeEach: stillInDark };
-
-/** Other industries: one with a still picture, and one with none. */
-const industry = (slug: string, word: string, picture: HomePicture | null, codes: string): Day["slots"][number] => ({
-  kind: "industry",
-  industry: { slug, word, picture, codes: codes.split(" ") },
-});
-export const OtherIndustries: Story = {
-  render: () => (
-    <Top
-      day={{
-        headline: "Short sellers are crowded into data centres and biotech.",
-        slots: [industry("ai-data-centres", "data centres", "dishes", "NXT MAQ IFT DXN"), industry("biotech", "biotech", null, "TLX CUV CSL CU6")],
-      }}
-    />
-  ),
-  beforeEach: still,
-};
-/** No industry stands out, so the week's biggest moves take the tiles. */
-export const SpreadOut: Story = {
-  render: () => <Top day={readTheDay(dayRows, [], [])} />,
-  beforeEach: stillInDark,
-};
-export const NoReport: Story = { render: () => <Top day={null} />, beforeEach: still };
-
-/** A row opened, and the list in the other order. */
-export const OpenRow: Story = {
-  render: () => <Ranking />,
-  beforeEach: stillInDark,
-  play: async ({ canvasElement }) => {
+/** Presses a control, and waits for what it asks for. */
+const press =
+  (role: "button" | "radio", ...names: (string | RegExp)[]): NonNullable<Story["play"]> =>
+  async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Change" }));
-    const row = canvas.getByRole("button", { name: /^Lynas Rare Earths/ });
-    await userEvent.click(row);
-    await expect(row).toHaveAttribute("aria-expanded", "true");
-    await expect(canvas.getByRole("link", { name: "Open Lynas Rare Earths" })).toBeVisible();
-    await userEvent.unhover(row);
+    for (const name of names) {
+      const control = canvas.getByRole(role, { name });
+      await userEvent.click(control);
+      await expect(control).toHaveAttribute(role === "radio" ? "aria-checked" : "aria-pressed", "true");
+      await userEvent.unhover(control);
+    }
     await settled(canvasElement.ownerDocument);
-  },
-};
+  };
+/** A view comes with its own code. */
+const drawn =
+  (view: "Treemap" | "Field" | "Lines", mark: string): NonNullable<Story["play"]> =>
+  async (context) => {
+    await press("button", view)(context);
+    await waitFor(() => expect(context.canvasElement.querySelector(mark)).not.toBeNull(), { timeout: 8000 });
+    await settled(context.canvasElement.ownerDocument);
+    acted(context.canvasElement);
+  };
 
-const toTheMap: Story["play"] = async ({ canvasElement }) => {
-  // Its code comes after the page's own.
-  await waitFor(() => expect(canvasElement.querySelector(".sh-rm-tile")).not.toBeNull(), { timeout: 8000 });
-  canvasElement.querySelector(".sh-rm")!.scrollIntoView({ block: "start" });
-  await settled(canvasElement.ownerDocument);
-};
-export const MapLight: Story = { render: () => <Ranking />, beforeEach: still, play: toTheMap };
-export const MapDark: Story = {
-  render: () => <Ranking />,
+export const Light: Story = { render: () => <Explore />, beforeEach: still };
+export const Dark: Story = { render: () => <Explore />, beforeEach: stillInDark };
+export const TreemapLight: Story = { render: () => <Pressed />, beforeEach: still, play: drawn("Treemap", ".sh-ex-tile") };
+export const TreemapDark: Story = { render: () => <Pressed />, beforeEach: stillInDark, play: drawn("Treemap", ".sh-ex-tile") };
+export const FieldLight: Story = { render: () => <Pressed />, beforeEach: still, play: drawn("Field", ".sh-ex-dot") };
+export const FieldDark: Story = { render: () => <Pressed />, beforeEach: stillInDark, play: drawn("Field", ".sh-ex-dot") };
+export const LinesLight: Story = { render: () => <Pressed />, beforeEach: still, play: drawn("Lines", ".sh-ex-end") };
+export const LinesDark: Story = { render: () => <Pressed />, beforeEach: stillInDark, play: drawn("Lines", ".sh-ex-end") };
+
+/** Another question, and a company chosen in its answer. */
+export const AddedMost: Story = {
+  render: () => <Pressed />,
   beforeEach: stillInDark,
   play: async (context) => {
-    await toTheMap?.(context);
-    const canvas = within(context.canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: /^Rio Tinto/ }));
-    // It fades in.
-    await waitFor(() => expect(canvas.getByRole("dialog", { name: "Rio Tinto" })).toBeVisible());
-    await settled(context.canvasElement.ownerDocument);
+    // A phone has a menu in place of the buttons.
+    const menu = within(context.canvasElement).queryByRole("combobox", { name: "Order" });
+    if (menu) await userEvent.selectOptions(menu, "Added most");
+    else await press("radio", "Added most")(context);
+    await expect(within(context.canvasElement).getByText(/^Liontown added most, from 4.95% to 14.53%\.$/)).toBeVisible();
+    await press("button", /^Electro Optic/)(context);
+    acted(context.canvasElement);
   },
 };
+/** Without a report there is still the title and the search. */
+export const NoReport: Story = { render: () => <Explore initial={[]} headline={null} />, beforeEach: still };
 
 const latest: LatestItem[] = [
   { key: "1", kind: "News", day: "2026-12-30", title: "How is WiseTech Global expanding digital export certification?", href: "https://example.com/1", external: true, from: "News from Kalkine", code: "WTC" },
@@ -186,13 +164,13 @@ const latest: LatestItem[] = [
   { key: "6", kind: "Reports", day: "2026-12-14", title: "Lynas’s ninth week of building shorts", href: "/reports/weekly/2026-W51", from: "Weekly report" },
 ];
 const Latest = ({ alone }: { alone?: boolean }) => (
-  <>
+  <div className="sh-at">
     <LatestList
       rows={latestRows(latest, new Set(["WTC", "LYC"]), "2026-12-31", alone ? 6 : 4)}
       wide={alone}
     />
     <HomeQuestions wide={alone} />
-  </>
+  </div>
 );
 /**
  * Whatever was published last. The tile is the same for each; only what is in it changes. The
@@ -208,12 +186,12 @@ const ANY: HomeStoryItem = {
 const LONG_TITLE = "What it means when a company’s short position climbs for nine weeks while its share price keeps rising";
 export const Stories: Story = {
   render: () => (
-    <>
-      <HomeStory story={{ ...ANY, cover: { src: "assets/uplift/v1/atlas/port.webp" } }} />
-      <HomeStory story={{ ...ANY, cover: { src: "assets/uplift/v1/atlas/suburb-900.webp", width: 500, height: 500 } }} />
+    <div className="sh-at">
+      <HomeStory story={{ ...ANY, cover: { src: "/assets/uplift/v1/atlas/port.webp" } }} />
+      <HomeStory story={{ ...ANY, cover: { src: "/assets/uplift/v1/atlas/suburb-900.webp", width: 500, height: 500 } }} />
       <HomeStory story={ANY} />
       <HomeStory story={{ ...ANY, title: LONG_TITLE, standfirst: undefined }} />
-    </>
+    </div>
   ),
   beforeEach: still,
 };
@@ -250,13 +228,13 @@ const openMenu =
     await settled(canvasElement.ownerDocument);
   };
 export const MenuViewsDark: Story = {
-  render: () => <Hero />,
+  render: () => <Explore />,
   beforeEach: stillInDark,
   play: openMenu("Views"),
 };
-export const MenuProductsLight: Story = { render: () => <Hero />, beforeEach: still, play: openMenu("Products") };
+export const MenuProductsLight: Story = { render: () => <Explore />, beforeEach: still, play: openMenu("Products") };
 export const MenuCloses: Story = {
-  render: () => <Hero />,
+  render: () => <Explore />,
   tags: ["no-visual"],
   play: async (context) => {
     await openMenu("Views")(context);

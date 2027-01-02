@@ -32,6 +32,8 @@ export interface HomeStock {
   pct: number;
   /** Percentage points over the period, or null when the two ends cannot be compared. */
   change: number | null;
+  /** The figure that `change` is counted from. */
+  was?: number;
   /** Why `change` is null. */
   note?: string;
   /** Empty when the ASX has not classified the stock. */
@@ -83,7 +85,7 @@ function changeOver(
   code: string,
   first: { date: string; pct: number; issued?: number },
   last: { date: string; pct: number; issued?: number },
-): Pick<HomeStock, "change" | "note"> {
+): Pick<HomeStock, "change" | "was" | "note"> {
   const compared = compareShortPositions(code, first, last);
   if (compared.change === null) {
     return {
@@ -94,7 +96,7 @@ function changeOver(
   if (first.issued && last.issued && Math.abs(last.issued / first.issued - 1) > MAX_REGISTER_CHANGE) {
     return { change: null, note: "Shares on issue changed" };
   }
-  return { change: round(last.pct - first.pct) };
+  return { change: round(last.pct - first.pct), was: round(first.pct) };
 }
 
 /** `leaveOut` names the reports that no line, high or low may take a point from. */
@@ -173,8 +175,17 @@ export function seriesDates({ start, days }: PackedSeries): string[] {
 }
 
 /** A row without its history: what the treemap and the table need of the other ninety. */
-export function toHomeStock({ rank, code, name, pct, change, note, industry }: HomeRow): HomeStock {
-  return { rank, code, name, pct, change, ...(note ? { note } : {}), ...(industry ? { industry } : {}) };
+export function toHomeStock({ rank, code, name, pct, change, was, note, industry }: HomeRow): HomeStock {
+  return {
+    rank,
+    code,
+    name,
+    pct,
+    change,
+    ...(was === undefined ? {} : { was }),
+    ...(note ? { note } : {}),
+    ...(industry ? { industry } : {}),
+  };
 }
 
 /** What a row opens to: the three things its line cannot say. Each only when it is known. */

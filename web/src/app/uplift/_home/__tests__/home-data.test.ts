@@ -66,39 +66,39 @@ beforeEach(() => {
 });
 
 test("reads the day from the newest report, with funds out of the places", async () => {
-  const { day, lead, reported, rows, stocks, asOf, incomplete } = await homeShorts();
-  // No industry of made-up companies is crowded, so the week's moves take the tiles.
-  expect(day).toMatchObject({
-    headline: "Short sellers are spread across the market.",
-    slots: [{ kind: "move", move: { row: { code: "C25" } } }, { kind: "move" }],
-  });
-  expect(lead).toMatchObject({ code: "C01" });
-  expect(stocks.find(({ code }) => code === "C25")!.rank).toBe(16);
+  const { day, reported, companies, asOf, incomplete } = await homeShorts();
+  // No industry of made-up companies is crowded.
+  expect(day).toEqual({ headline: "Short sellers are spread across the market.", named: [] });
+  expect(companies[0]).toMatchObject({ code: "C01", rank: 1, sector: "other" });
+  expect(companies.find(({ code }) => code === "C25")!.rank).toBe(16);
   expect({ asOf, incomplete, reported }).toEqual({ asOf: "2026-12-18", incomplete: false, reported: 781 });
-  expect(rows).toHaveLength(10);
+  // All of them have their figures, and the first ten their history.
+  expect(companies).toHaveLength(30);
+  expect(companies.filter(({ series }) => series)).toEqual(companies.slice(0, 10));
+  expect(companies[20]).toHaveProperty("was");
 });
 
 test("an incomplete newest report drives nothing: the page is the last full one's, and says its date", async () => {
   const real = pctOn;
   hole = "2026-12-18";
-  const { asOf, incomplete, leaveOut, rows, lead, facts } = await homeShorts();
+  const { asOf, incomplete, leaveOut, companies, facts } = await homeShorts();
   hole = "";
   expect({ asOf, incomplete }).toEqual({ asOf: "2026-12-17", incomplete: true });
   expect(leaveOut).toContain("2026-12-18");
   expect(mockReport.mock.calls[0]![0]).toBe("2026-12-17");
-  expect(rows.map(({ rank }) => rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-  expect(lead!.code).toBe("C01");
-  expect(rows[0]!.pct).toBeCloseTo(real(0, "2026-12-17"), 1);
+  expect(companies.slice(0, 10).map(({ rank }) => rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  expect(companies[0]!.code).toBe("C01");
+  expect(companies[0]!.pct).toBeCloseTo(real(0, "2026-12-17"), 1);
   expect(Object.keys(facts)).toHaveLength(30);
 });
 
 test("leaves an incomplete report out of every line, high and low", async () => {
-  const { leaveOut, rows } = await homeShorts();
+  const { leaveOut, companies } = await homeShorts();
   expect(leaveOut).toContain(HOLE);
-  expect(Math.min(...rows.map(({ low }) => low))).toBeGreaterThan(14);
+  expect(Math.min(...companies.slice(0, 10).map(({ low }) => low!))).toBeGreaterThan(14);
 });
 
-test("a row's facts are only those that are known", async () => {
+test("a company's facts are only those that are known", async () => {
   const { facts } = await homeShorts();
   expect(facts.C02).toEqual({ days: 12.3, dollars: Math.round((5500 * 19.5) / 100), price: 10 });
   expect(facts.C01).not.toHaveProperty("days");
@@ -107,14 +107,14 @@ test("a row's facts are only those that are known", async () => {
 
 test("a failed report leaves the list and the day as they are", async () => {
   mockReport.mockRejectedValue(new Error("unavailable"));
-  const { day, facts, reported, rows } = await homeShorts();
-  expect(day!.slots).toHaveLength(2);
+  const { day, facts, reported, companies } = await homeShorts();
+  expect(day).not.toBeNull();
   expect({ facts, reported }).toEqual({ facts: {}, reported: null });
-  expect(rows).toHaveLength(10);
+  expect(companies).toHaveLength(30);
 });
 
-test("no ranking at all leaves no day and no lead", async () => {
+test("no ranking at all leaves no day", async () => {
   mockSeries.mockResolvedValue(undefined);
-  const { day, lead, rows, asOf } = await homeShorts();
-  expect({ day, lead, rows, asOf }).toEqual({ day: null, lead: null, rows: [], asOf: null });
+  const { day, companies, asOf } = await homeShorts();
+  expect({ day, companies, asOf }).toEqual({ day: null, companies: [], asOf: null });
 });

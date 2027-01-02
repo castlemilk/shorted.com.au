@@ -888,8 +888,8 @@ a.sh-ticker:hover {
 .sh-header-search.is-home .sh-find-open--bar {
   position: relative;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border-color: transparent;
   background: color-mix(in srgb, var(--ink) 9%, transparent);
