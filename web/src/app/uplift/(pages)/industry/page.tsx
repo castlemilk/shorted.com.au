@@ -4,6 +4,7 @@ import { bailOnEmptyRender } from "~/app/actions/config";
 import { industryCollection } from "~/app/industry/collection";
 import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { IndustryGlobePanel } from "~/@/components/uplift/markets/industry-globe-panel";
 import { IndustryRanking } from "~/@/components/uplift/markets/industry-ranking";
 import { PageHead } from "~/@/components/uplift/page/page-head";
 import { ButtonLink, Callout, Section } from "~/@/components/uplift/primitives";
@@ -45,7 +46,10 @@ export default async function IndustriesPage() {
       />
 
       {industries.length > 0 ? (
-        <IndustryRanking industries={industries} />
+        <>
+          <IndustryGlobePanel />
+          <IndustryRanking industries={industries} />
+        </>
       ) : (
         <p>The industries did not load. Please try again shortly.</p>
       )}
