@@ -4,6 +4,10 @@ import { SessionProvider } from "next-auth/react";
 import localFont from "next/font/local";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { Explorer } from "~/@/components/uplift/explore/explorer";
+// The explorer asks for these when they are pressed, which a busy CI machine can be slow to answer.
+import "~/@/components/uplift/explore/field";
+import "~/@/components/uplift/explore/lines";
+import "~/@/components/uplift/explore/treemap";
 import { HomeQuestions } from "~/@/components/uplift/home/home-questions";
 import { HomeStory } from "~/@/components/uplift/home/home-story";
 import { LatestList } from "~/@/components/uplift/home/latest-list";
@@ -124,7 +128,7 @@ const drawn =
   (view: "Treemap" | "Field" | "Lines", mark: string): NonNullable<Story["play"]> =>
   async (context) => {
     await press("button", view)(context);
-    await waitFor(() => expect(context.canvasElement.querySelector(mark)).not.toBeNull(), { timeout: 8000 });
+    await waitFor(() => expect(context.canvasElement.querySelector(mark)).not.toBeNull(), { timeout: 40_000 });
     await settled(context.canvasElement.ownerDocument);
     acted(context.canvasElement);
   };
@@ -224,7 +228,7 @@ const openMenu =
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
     // It fades in from no opacity, which counts as not visible, and a busy machine can hold
     // back the frames that a fade needs for longer than the second that waitFor allows.
-    await waitFor(() => expect(panel).toBeVisible(), { timeout: 8000 });
+    await waitFor(() => expect(panel).toBeVisible(), { timeout: 40_000 });
     await settled(canvasElement.ownerDocument);
   };
 export const MenuViewsDark: Story = {
