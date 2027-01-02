@@ -42,6 +42,10 @@ jest.mock("~/@/hooks/use-subscription", () => ({
 jest.mock("~/@/hooks/use-pricing-context", () => ({
   usePricingContext: () => ({ annualAvailable: { premium: false }, loaded: true }),
 }));
+jest.mock("../search/data", () => ({
+  ...jest.requireActual<typeof import("../search/data")>("../search/data"),
+  findStocks: () => Promise.resolve([{ productCode: "BHP", name: "BHP Group", percentageShorted: 0.42 }]),
+}));
 jest.mock("~/@/components/pulse/digest-subscribe-strip", () => ({ DigestSubscribeStrip: () => null }));
 jest.mock("next/dynamic", () => (load: () => Promise<unknown>) => {
   const { MonitorList } = jest.requireActual<typeof import("../alerts/monitor-list")>(
@@ -61,7 +65,8 @@ const open = () =>
 
 async function saveThenDelete() {
   open();
-  fireEvent.change(screen.getByLabelText("ASX code"), { target: { value: "BHP" } });
+  fireEvent.change(screen.getByLabelText("Stock"), { target: { value: "bhp group" } });
+  fireEvent.click(await screen.findByRole("option", { name: /BHP Group/ }));
   fireEvent.click(screen.getByRole("button", { name: "Save alert" }));
   expect(await screen.findByText("Stock alert saved")).toBeInTheDocument();
   fireEvent.click(await screen.findByRole("button", { name: /^Delete .*BHP$/ }));
