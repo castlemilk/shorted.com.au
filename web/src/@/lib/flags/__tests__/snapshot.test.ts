@@ -181,4 +181,39 @@ describe("isFlagOn", () => {
     await isFlagOn(KEY, {});
     expect(JSON.stringify(jest.mocked(console.warn).mock.calls)).not.toContain("test-key");
   });
+
+  it("keeps the snapshot fresh in background on standalone production Node servers (DeepHost)", async () => {
+    jest.useFakeTimers({ doNotFake: ["Date"] });
+    const prevEnv = { NODE_ENV: process.env.NODE_ENV, VERCEL: process.env.VERCEL, NEXT_RUNTIME: process.env.NEXT_RUNTIME };
+    Object.assign(process.env, { NODE_ENV: "production" });
+    delete process.env.VERCEL;
+    delete process.env.NEXT_RUNTIME;
+    try {
+      fetchMock.mockResolvedValueOnce(answer([everyone], '"etag-1"'));
+      expect(await isFlagOn(KEY, {})).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // Advance past FRESH_MS: background interval refreshes via If-None-Match 304 without a visitor waiting.
+      now += 15_000;
+      fetchMock.mockResolvedValueOnce({
+        ok: false,
+        status: 304,
+        headers: new Headers(),
+        body: { cancel: jest.fn().mockResolvedValue(undefined) },
+      } as unknown as Response);
+      await jest.advanceTimersByTimeAsync(15_000);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+      expect((init.headers as Record<string, string>)["If-None-Match"]).toBe('"etag-1"');
+
+      // Visitor arriving later still gets instant true with zero blocking fetch.
+      now += 5_000;
+      expect(await isFlagOn(KEY, {})).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      resetFlaggrSnapshot();
+      Object.assign(process.env, prevEnv);
+      jest.useRealTimers();
+    }
+  });
 });
