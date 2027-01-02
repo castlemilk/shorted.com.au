@@ -46,17 +46,20 @@ test.describe("what a member keeps", { tag: "@alone" }, () => {
     await page.locator("main").getByLabel(/alert/i).filter({ visible: true }).first().click();
     await expect(page).toHaveURL(/\/alerts/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Alerts for");
-    await page.getByRole("switch", { name: "A director buys or sells", exact: true }).click();
+    // The level and this one are on from the start, so the level is what is left.
+    const director = page.getByRole("switch", { name: "A director buys or sells", exact: true });
+    await expect(director).toBeChecked();
+    await director.click();
     await page.getByRole("button", { name: "Turn on this alert" }).click();
     await expect(page.getByText(/^One alert is on for /)).toBeVisible();
 
     const mine = page.locator("#your-alerts");
     // By code until the search has answered with the company's name, so either one.
-    const row = mine.getByRole("switch", { name: /^(WTC|WiseTech.*): A director buys or sells$/ });
+    const row = mine.getByRole("switch", { name: /^(WTC|WiseTech.*): Goes above [\d.]+%$/i });
     await expect(row).toBeChecked();
     await row.click();
     await expect(row).not.toBeChecked();
-    await mine.getByRole("button", { name: /^Stop watching (WTC|WiseTech.*): A director buys or sells$/ }).click();
+    await mine.getByRole("button", { name: /^Stop watching (WTC|WiseTech.*): Goes above [\d.]+%$/i }).click();
     await mine.getByRole("button", { name: "Stop watching", exact: true }).click();
     await expect(row).toHaveCount(0);
   });
