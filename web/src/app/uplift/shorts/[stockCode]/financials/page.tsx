@@ -3,7 +3,7 @@ import Current from "~/app/shorts/[stockCode]/financials/page";
 import { loadStockOrFail } from "~/app/shorts/[stockCode]/stock-page-data";
 import { STOCK_CODE_PATTERN } from "~/app/shorts/[stockCode]/stock-page-shared";
 import { getStockFundamentals } from "~/app/actions/getStockFundamentals";
-import { StatementFlow } from "~/@/components/uplift/stock/statement-flow";
+import { StatementFlowLoader } from "~/@/components/uplift/stock/statement-flow-loader";
 import { cleanCompanyName } from "~/@/lib/company-name";
 import { statementYears } from "~/@/lib/uplift/statement-flow";
 
@@ -34,5 +34,5 @@ async function Accounts({ params }: Parameters<typeof Current>[0]) {
   const years = statementYears(await getStockFundamentals(code).catch(() => null));
   if (years.length === 0) return null;
   const stock = await loadStockOrFail(code);
-  return <StatementFlow company={cleanCompanyName(stock.name || code, code)} years={years} />;
+  return <StatementFlowLoader company={cleanCompanyName(stock.name || code, code)} years={years} />;
 }

@@ -31,7 +31,7 @@ import { BreadcrumbStructuredData } from "~/@/components/seo/breadcrumbs";
 import { JsonLd } from "~/@/components/seo/json-ld";
 import { PageHead } from "~/@/components/uplift/page/page-head";
 import { NoticesTable } from "~/@/components/uplift/people/ownership-tables";
-import { RegisterFlow } from "~/@/components/uplift/people/register-flow";
+import { RegisterFlowLoader } from "~/@/components/uplift/people/register-flow-loader";
 import { StockFunds } from "~/@/components/uplift/people/stock-funds";
 import { ButtonLink, FigureStrip, Section, TextLink } from "~/@/components/uplift/primitives";
 import { StockLogo } from "~/@/components/uplift/stock-logo";
@@ -173,7 +173,7 @@ export default async function RegisterPage({ params }: { params: Promise<{ code:
       </Section>
 
       {flow && (
-        <RegisterFlow
+        <RegisterFlowLoader
           data={flow}
           short={summary.hasShortPct && summary.shortAsOf ? { pct: summary.shortPct, asOf: summary.shortAsOf } : undefined}
           notices={{ total: data.historyTotal, href: allNoticesHref(code) }}
