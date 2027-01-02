@@ -194,6 +194,22 @@ function recordDeepHostSuccess() {
 
 const STATIC_IMMUTABLE_PATH_RE = /^\/(?:_next\/static\/|assets\/|housing-banners\/|favicon\.|icon-\d+\.png$|logo(?:-small)?\.png$|manifest\.json$|robots\.txt$|sitemap.*\.xml$)/i;
 const OG_CARD_PATH_RE = /\/(?:opengraph-image|twitter-image)$/;
+const TRACKING_QUERY_PARAMS = new Set([
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_term",
+  "utm_content",
+  "fbclid",
+  "gclid",
+]);
+
+function onlyTrackingQueryParams(searchParams) {
+  for (const name of searchParams.keys()) {
+    if (!TRACKING_QUERY_PARAMS.has(name)) return false;
+  }
+  return true;
+}
 const PUBLISHED_DOC_MARKERS = new Set(["public-stock-isr-v1", "public-isr-v1"]);
 const PUBLISHED_CACHE_STATES = new Set(["HIT", "REVALIDATED", "PRERENDER", "MISS", "STALE"]);
 const STALE_EDGE_TTL_CAP_SEC = 60;
@@ -326,7 +342,11 @@ function classifyEdgeCachePolicy(request, url) {
   if (!onlyCloudflareCookies(h.get("cookie") || "")) return null;
   if (h.has("rsc") || h.has("next-action") || url.searchParams.has("_rsc")) return null;
 
-  if (!url.pathname.startsWith("/api/") && !url.pathname.startsWith("/_next/") && url.search === "") {
+  if (
+    !url.pathname.startsWith("/api/") &&
+    !url.pathname.startsWith("/_next/") &&
+    (url.search === "" || onlyTrackingQueryParams(url.searchParams))
+  ) {
     return { kind: "html", ttlSec: 21600, cacheKeyUrl: `https://shorted-deephost-edge.internal${url.pathname}` };
   }
   return null;
