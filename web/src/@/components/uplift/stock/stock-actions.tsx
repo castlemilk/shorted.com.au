@@ -18,10 +18,13 @@ export function StockActions({
   code,
   name,
   alertHref,
+  share: canShare = true,
 }: {
   code: string;
   name: string;
   alertHref: string;
+  /** Inside another dialog there is no room for the one that shares. */
+  share?: boolean;
 }) {
   const go = useGo();
   const { status } = useSession();
@@ -71,13 +74,15 @@ export function StockActions({
         aria-label={`Set an alert for ${code}`}
         title="Set alert"
       />
-      <Button
-        icon="share"
-        aria-label={`Share ${code}`}
-        title="Share"
-        ref={shareButton}
-        onClick={() => void share()}
-      />
+      {canShare && (
+        <Button
+          icon="share"
+          aria-label={`Share ${code}`}
+          title="Share"
+          ref={shareButton}
+          onClick={() => void share()}
+        />
+      )}
       <Button
         icon="star"
         aria-label={`Favourite ${code}`}
