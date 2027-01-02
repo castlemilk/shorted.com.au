@@ -195,10 +195,11 @@ function recordDeepHostSuccess() {
 const STATIC_IMMUTABLE_PATH_RE = /^\/(?:_next\/static\/|assets\/|housing-banners\/|favicon\.|icon-\d+\.png$|logo(?:-small)?\.png$|manifest\.json$|robots\.txt$|sitemap.*\.xml$)/i;
 const OG_CARD_PATH_RE = /\/(?:opengraph-image|twitter-image)$/;
 const PUBLISHED_DOC_MARKERS = new Set(["public-stock-isr-v1", "public-isr-v1"]);
-const PUBLISHED_CACHE_STATES = new Set(["HIT", "REVALIDATED", "PRERENDER", "MISS"]);
+const PUBLISHED_CACHE_STATES = new Set(["HIT", "REVALIDATED", "PRERENDER", "MISS", "STALE"]);
+const STALE_EDGE_TTL_CAP_SEC = 60;
 const PUBLIC_OR_SMAXAGE_RE = /(?:^|,)\s*(?:public|s-maxage=[1-9]\d*)\b/i;
 const UNCACHEABLE_HTML_BODY_RE = /data-isr-shell="empty"|__CF\$cv\$?params|\/cdn-cgi\/challenge-platform|\snonce=["']/i;
-const MAX_EDGE_HTML_BYTES = 2 * 1024 * 1024;
+const MAX_EDGE_HTML_BYTES = 4 * 1024 * 1024;
 
 function isCacheableDeepHostHtmlBody(html) {
   return html.includes("</html>") && !UNCACHEABLE_HTML_BODY_RE.test(html);
@@ -291,21 +292,40 @@ function onlyCloudflareCookies(cookieHeader) {
     .every((pair) => /^(?:__cf_bm|cf_clearance|shorted_web_canary)=[A-Za-z0-9._~+/=-]+$/.test(pair.trim()));
 }
 
+function negotiatedImageFormat(acceptHeader) {
+  const accept = (acceptHeader ?? "").toLowerCase();
+  if (accept.includes("image/avif")) return "avif";
+  if (accept.includes("image/webp")) return "webp";
+  return "orig";
+}
+
 function classifyEdgeCachePolicy(request, url) {
   if (request.method !== "GET") return null;
   const h = request.headers;
   if (h.has("authorization") || h.has("proxy-authorization") || h.has("range")) return null;
   if (/(?:^|,)\s*no-store\b/i.test(h.get("cache-control") ?? "")) return null;
 
+  // Public, auth-independent assets & media: safe to serve from PoP cache for
+  // both anonymous and signed-in visitors (isCacheableDeepHostResponse still
+  // rejects any response carrying Set-Cookie or private/no-store Cache-Control).
   if (STATIC_IMMUTABLE_PATH_RE.test(url.pathname)) {
     return { kind: "static", ttlSec: 31536000, cacheKeyUrl: `https://shorted-deephost-edge.internal${url.pathname}${url.search}` };
   }
-  if (!onlyCloudflareCookies(h.get("cookie") || "")) return null;
-  if (h.has("rsc") || h.has("next-action") || url.searchParams.has("_rsc")) return null;
-
+  if (url.pathname === "/_next/image" && url.search !== "") {
+    const fmt = negotiatedImageFormat(h.get("accept"));
+    return {
+      kind: "image",
+      ttlSec: 86400,
+      cacheKeyUrl: `https://shorted-deephost-edge.internal${url.pathname}${url.search}&_dh_fmt=${fmt}`,
+    };
+  }
   if (OG_CARD_PATH_RE.test(url.pathname)) {
     return { kind: "og", ttlSec: 86400, cacheKeyUrl: `https://shorted-deephost-edge.internal${url.pathname}${url.search}` };
   }
+
+  if (!onlyCloudflareCookies(h.get("cookie") || "")) return null;
+  if (h.has("rsc") || h.has("next-action") || url.searchParams.has("_rsc")) return null;
+
   if (!url.pathname.startsWith("/api/") && !url.pathname.startsWith("/_next/") && url.search === "") {
     return { kind: "html", ttlSec: 21600, cacheKeyUrl: `https://shorted-deephost-edge.internal${url.pathname}` };
   }
@@ -325,6 +345,10 @@ function isCacheableDeepHostResponse(response, policy) {
 
   if (policy.kind === "static") {
     return /(?:public|immutable|max-age=[1-9])/i.test(cc);
+  }
+  if (policy.kind === "image") {
+    const ct = (h.get("content-type") ?? "").toLowerCase();
+    return ct.startsWith("image/") && /(?:public|max-age=[1-9])/i.test(cc);
   }
   if (policy.kind === "og") {
     const ct = (h.get("content-type") ?? "").toLowerCase();
@@ -405,7 +429,11 @@ export default {
       try {
         const cached = await popCache.match(cachePolicy.cacheKeyUrl);
         if (cached) {
-          return decorateResponse(cached, "deephost-edge-hit", flagKey, true, started, url.origin, deephostOrigin);
+          const hitResp = decorateResponse(cached, "deephost-edge-hit", flagKey, true, started, url.origin, deephostOrigin);
+          if (cachePolicy.kind === "image") {
+            hitResp.headers.set("vary", "Accept");
+          }
+          return hitResp;
         }
       } catch {
         // Cache API read failure must never block origin fetch.
@@ -455,6 +483,7 @@ export default {
           const storeHeaders = new Headers(toStore.headers);
           storeHeaders.set("cache-control", `public, max-age=${cachePolicy.ttlSec}`);
           storeHeaders.delete("vary");
+          storeHeaders.delete("server-timing");
           safeWaitUntil(
             ctx,
             popCache.put(
@@ -490,11 +519,17 @@ export default {
       if (popCache && cachePolicy && isCacheableDeepHostResponse(decorated, cachePolicy)) {
         const toStore = decorated.clone();
         const storeHeaders = new Headers(toStore.headers);
-        const edgeTtl = cachePolicy.kind === "html"
+        let edgeTtl = cachePolicy.kind === "html"
           ? resolveOriginEdgeTtl(decorated, cachePolicy.ttlSec)
           : cachePolicy.ttlSec;
+        const originCacheState = decorated.headers.get("x-nextjs-cache") ?? decorated.headers.get("x-vercel-cache") ?? "";
+        if (cachePolicy.kind === "html" && originCacheState === "STALE") {
+          edgeTtl = Math.min(edgeTtl, STALE_EDGE_TTL_CAP_SEC);
+        }
         storeHeaders.set("cache-control", `public, max-age=${edgeTtl}`);
         storeHeaders.delete("vary");
+        // Drop the fill's server-timing so subsequent PoP hits report only their own hit latency.
+        storeHeaders.delete("server-timing");
         if (cachePolicy.kind === "html") {
           safeWaitUntil(
             ctx,

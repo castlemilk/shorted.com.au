@@ -133,7 +133,9 @@ async function fetchOriginWithDeepHostFallback(request, env, ctx) {
 }
 const trackingParams = new Set(["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"]);
 const nextVary = new Set(["accept-encoding", "rsc", "next-router-prefetch", "next-router-state-tree", "next-router-segment-prefetch"]);
-const maxDocumentBytes = 2 * 1024 * 1024;
+// /ownership renders ~2.8 MiB uncompressed HTML (~340 KiB gzipped), so cap at 4 MiB
+// (well under Cloudflare KV's 25 MiB limit) instead of dropping /ownership to no-store.
+const maxDocumentBytes = 4 * 1024 * 1024;
 
 // Explicit denylist matching stock_document_request in terraform/modules/cloudflare-edge:
 // modern browsers and Cloudflare's edge attach standard client-hint, privacy and

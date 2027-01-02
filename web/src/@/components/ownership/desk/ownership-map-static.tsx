@@ -22,6 +22,7 @@ import { SectorIcon } from "../workspace/sector-icon";
 import { NOT_AVAILABLE } from "~/@/lib/fundamentals/format";
 import { cn } from "~/@/lib/utils";
 import type { OwnershipMapPage } from "~/app/actions/ownershipDesk";
+import { roundSvg } from "./trim-desk-payload";
 import {
   PHONE_MIN_CELL,
   hasChangeMeasure,
@@ -440,25 +441,27 @@ function CellShape({
     <g
       data-code={cell.code}
       {...interaction}
-      className={cn(
-        interactive && "cursor-pointer focus:outline-none focus-visible:[&>rect]:stroke-[hsl(var(--ring))] focus-visible:[&>rect]:[stroke-width:3]",
-      )}
+      className={
+        interactive
+          ? "cursor-pointer focus:outline-none focus-visible:[&>rect]:stroke-[hsl(var(--ring))] focus-visible:[&>rect]:[stroke-width:3]"
+          : undefined
+      }
     >
       <title>{title}</title>
       <rect
-        x={cell.x0}
-        y={cell.y0}
-        width={width}
-        height={height}
+        x={roundSvg(cell.x0)}
+        y={roundSvg(cell.y0)}
+        width={roundSvg(width)}
+        height={roundSvg(height)}
         fill={fill}
-        stroke={selected ? "hsl(var(--foreground))" : "hsl(var(--background))"}
-        strokeWidth={selected ? 2.5 : 1}
+        stroke={selected ? "hsl(var(--foreground))" : undefined}
+        strokeWidth={selected ? 2.5 : undefined}
       />
       {showLogo ? (
         <image
           href={normalizedLogoUrl(cell.code)}
-          x={cell.x0 + 4}
-          y={cell.y0 + bandOffset + 4}
+          x={roundSvg(cell.x0 + 4)}
+          y={roundSvg(cell.y0 + bandOffset + 4)}
           width={logoSize}
           height={logoSize}
           preserveAspectRatio="xMidYMid meet"
@@ -468,10 +471,11 @@ function CellShape({
       ) : null}
       {showLabel ? (
         <text
-          x={labelX}
-          y={codeY}
-          fontSize={fontSize}
+          x={roundSvg(labelX)}
+          y={roundSvg(codeY)}
+          fontSize={roundSvg(fontSize)}
           fill={ink}
+          stroke="none"
           className="pointer-events-none hidden font-mono font-semibold tabular-nums sm:inline"
         >
           {cell.code}
@@ -479,10 +483,11 @@ function CellShape({
       ) : null}
       {showFigure ? (
         <text
-          x={labelX}
-          y={figureY}
+          x={roundSvg(labelX)}
+          y={roundSvg(figureY)}
           fontSize={figureSize}
           fill={ink}
+          stroke="none"
           className="pointer-events-none hidden font-mono tabular-nums sm:inline"
         >
           {formatLensFigure(lens, cell.value)}
@@ -525,14 +530,20 @@ function SectorShape({
   const fitChars = Math.floor((width - 8 - iconOffset) / 6.6);
   const printed = short.length > fitChars ? `${short.slice(0, Math.max(1, fitChars - 1))}…` : short;
   const bandHeight = Math.min(SECTOR_BAND, height);
+  const sx0 = roundSvg(sector.x0);
+  const sy0 = roundSvg(sector.y0);
+  const sw = roundSvg(width);
+  const sh = roundSvg(height);
+  const sbw = roundSvg(bandWidth);
+  const sbh = roundSvg(bandHeight);
   return (
     <g data-sector={sector.sector}>
       <title>{sectorTitle(sector, lens)}</title>
       <rect
-        x={sector.x0}
-        y={sector.y0}
-        width={width}
-        height={height}
+        x={sx0}
+        y={sy0}
+        width={sw}
+        height={sh}
         fill="none"
         stroke="hsl(var(--foreground))"
         strokeWidth={1.5}
@@ -540,10 +551,10 @@ function SectorShape({
       />
       {showText ? (
         <rect
-          x={sector.x0}
-          y={sector.y0}
-          width={bandWidth}
-          height={bandHeight}
+          x={sx0}
+          y={sy0}
+          width={sbw}
+          height={sbh}
           fill="hsl(var(--background))"
           pointerEvents="none"
         />
@@ -564,17 +575,17 @@ function SectorShape({
           }}
         >
           <rect
-            x={sector.x0}
-            y={sector.y0}
-            width={bandWidth}
-            height={bandHeight}
+            x={sx0}
+            y={sy0}
+            width={sbw}
+            height={sbh}
             fill="transparent"
             pointerEvents="all"
           />
           {showText ? (
             <text
-              x={sector.x0 + 4 + iconOffset}
-              y={sector.y0 + 13}
+              x={roundSvg(sector.x0 + 4 + iconOffset)}
+              y={roundSvg(sector.y0 + 13)}
               fontSize={11}
               className="pointer-events-none hidden font-mono sm:inline"
               fill="hsl(var(--foreground))"
@@ -582,20 +593,20 @@ function SectorShape({
               {printed}
             </text>
           ) : null}
-          {iconOffset > 0 ? <SectorBandIcon x={sector.x0 + 4} y={sector.y0 + 2} industry={label} /> : null}
+          {iconOffset > 0 ? <SectorBandIcon x={roundSvg(sector.x0 + 4)} y={roundSvg(sector.y0 + 2)} industry={label} /> : null}
         </g>
       ) : showText ? (
         <g>
           <text
-            x={sector.x0 + 4 + iconOffset}
-            y={sector.y0 + 13}
+            x={roundSvg(sector.x0 + 4 + iconOffset)}
+            y={roundSvg(sector.y0 + 13)}
             fontSize={11}
             className="pointer-events-none hidden font-mono sm:inline"
             fill="hsl(var(--foreground))"
           >
             {printed}
           </text>
-          {iconOffset > 0 ? <SectorBandIcon x={sector.x0 + 4} y={sector.y0 + 2} industry={label} /> : null}
+          {iconOffset > 0 ? <SectorBandIcon x={roundSvg(sector.x0 + 4)} y={roundSvg(sector.y0 + 2)} industry={label} /> : null}
         </g>
       ) : null}
     </g>
@@ -668,19 +679,21 @@ export function DeskMapFigure({
         style={groupStyle}
         className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
       >
-        {layout.cells.map((cell) => (
-          <CellShape
-            key={cell.code}
-            cell={cell}
-            lens={lens}
-            size={size}
-            scale={scale}
-            selected={cell.code === selected}
-            focused={handlers !== undefined && cell.code === roving}
-            banded={banded.has(cell.code)}
-            handlers={handlers}
-          />
-        ))}
+        <g stroke="hsl(var(--background))" strokeWidth={1}>
+          {layout.cells.map((cell) => (
+            <CellShape
+              key={cell.code}
+              cell={cell}
+              lens={lens}
+              size={size}
+              scale={scale}
+              selected={cell.code === selected}
+              focused={handlers !== undefined && cell.code === roving}
+              banded={banded.has(cell.code)}
+              handlers={handlers}
+            />
+          ))}
+        </g>
         {layout.sectors.map((sector) => (
           <SectorShape key={sector.sector} sector={sector} zoomed={layout.zoomed} lens={lens} handlers={handlers} />
         ))}

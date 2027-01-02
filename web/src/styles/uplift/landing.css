@@ -122,7 +122,8 @@ a.sh-at-tile:active::after {
 .sh-home .sh-range .sh-range-opt.is-active {
   color: var(--tile);
 }
-@supports not (anchor-scope: all) {
+/* Safari too: see motion.css. */
+@supports (not (anchor-scope: all)) or (font: -apple-system-body) {
   .sh-home .sh-range .sh-range-opt.is-active {
     background: var(--ink);
   }
@@ -331,14 +332,13 @@ html:not(.dark) .sh-at-search .sh-icon {
 .sh-lt li p {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 0.25em;
+  gap: 0 0.5rem;
   margin-top: 0.25rem;
   color: var(--ink-muted);
   font-size: 0.9375rem;
   line-height: 1.4;
 }
-.sh-lt li p span {
-  margin-left: 0.5rem;
+.sh-lt .is-hot {
   color: var(--loss);
 }
 .sh-at-more {
@@ -396,6 +396,10 @@ html:not(.dark) .sh-at-search .sh-icon {
   }
   .sh-story.is-none {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* A narrow frame stays wider than it is tall. */
+  .sh-story img {
+    height: clamp(200px, 26vw, 322px);
   }
   .sh-story > div {
     padding-top: 0;

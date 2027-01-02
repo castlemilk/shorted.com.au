@@ -63,6 +63,19 @@ export function pairView(lo: string, hi: string, stockA: Stock, stockB: Stock) {
     description: `Side-by-side ASIC short interest comparison between ${nameA} (ASX:${lo}) and ${nameB} (ASX:${hi}).`,
     ...(asOfIso ? { dateModified: asOfIso } : {}),
     inLanguage: "en-AU",
+    isAccessibleForFree: true,
+    keywords: [
+      `${lo} vs ${hi}`,
+      `${lo} short interest`,
+      `${hi} short interest`,
+      "ASX comparison",
+    ],
+    sourceOrganization: {
+      "@type": "GovernmentOrganization",
+      name: "Australian Securities and Investments Commission",
+      alternateName: "ASIC",
+      url: "https://asic.gov.au/regulatory-resources/markets/short-selling/",
+    },
     isPartOf: {
       "@type": "WebSite",
       name: siteConfig.name,

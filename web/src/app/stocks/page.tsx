@@ -1,6 +1,7 @@
 import { type Metadata } from "next";
 import { Suspense } from "react";
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
+import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
 import { StocksSearchClient } from "./components/stocks-search-client";
 import { CompanyDirectory } from "./components/company-directory";
 import { POPULAR_STOCKS } from "./popular-stocks";
@@ -49,6 +50,12 @@ export const revalidate = 21600;
 export default function StocksPage() {
   return (
     <DashboardLayout>
+      <BreadcrumbListSchema
+        items={[
+          { name: "Home", url: siteConfig.url },
+          { name: "Stocks", url: `${siteConfig.url}/stocks` },
+        ]}
+      />
       {/* SSR, crawlable page header — the single h1 for the directory/search
           surface. Kept server-side so the heading is present for anonymous
           and crawler traffic even before the search client hydrates. */}

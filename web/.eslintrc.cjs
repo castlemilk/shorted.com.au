@@ -5,7 +5,7 @@ const config = {
     project: true,
   },
   plugins: ["@typescript-eslint", "jsx-a11y", "react-hooks"],
-  ignorePatterns: ["**/__mocks__/**", "vendor/**"],
+  ignorePatterns: ["**/__mocks__/**", "vendor/**", "cache-handler.cjs"],
   extends: [
     "plugin:@next/next/recommended",
     "plugin:@typescript-eslint/recommended-type-checked",

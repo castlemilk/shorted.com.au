@@ -11,9 +11,9 @@ import { PulseContent } from "./pulse-content";
 import { loadPulse } from "./load-pulse";
 
 export const metadata: Metadata = {
-  title: "Market Pulse — Unusual ASX Short Flow & Crowded Trades",
+  title: "Market Pulse — Weekly ASX Short Movers & Flow",
   description:
-    "Track daily ASX short-interest movers, crowded squeeze watchlists, sector short concentration, and observed market moves from official ASIC data (T+4).",
+    "Track weekly and daily ASX short-interest big movers, short covering, crowded squeeze watchlists, and sector short concentration from official ASIC data (T+4).",
   keywords: [
     "ASX market pulse",
     "unusual short interest ASX",

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/castlemilk/shorted.com.au/services/pkg/asxcalendar"
 	"io"
 	"net/http"
 	"sort"
@@ -17,8 +18,8 @@ import (
 )
 
 // ASIC endpoints. Unchanged from comprehensive_daily_sync.py (ASIC_DATA_URL /
-// ASIC_BASE_URL).
-const (
+// ASIC_BASE_URL). Declared as vars so package tests can point at httptest servers.
+var (
 	asicIndexURL = "https://download.asic.gov.au/short-selling/short-selling-data.json"
 	asicBaseURL  = "https://download.asic.gov.au/short-selling/"
 )
@@ -38,10 +39,13 @@ func setASICHeaders(req *http.Request, accept string) {
 }
 
 // HTTP timeouts, matching the Python httpx clients: 30s for the index, 60s per
-// CSV.
+// CSV. Direct CSV probes use a tighter per-date timeout and cap lookback so an
+// empty-table backfill never issues thousands of HEAD requests.
 const (
-	indexTimeout = 30 * time.Second
-	fileTimeout  = 60 * time.Second
+	indexTimeout              = 30 * time.Second
+	fileTimeout               = 60 * time.Second
+	probeTimeout              = 10 * time.Second
+	maxDirectProbeTradingDays = 20
 )
 
 // asicFile is one entry of the ASIC index JSON: {"date":20260814,"version":"001"}.
@@ -53,14 +57,19 @@ type asicFile struct {
 // downloadURL builds the CSV URL for an index entry. Byte-identical to
 // generate_download_url(): RR<yyyymmdd>-<version>-SSDailyAggShortPos.csv.
 func (f asicFile) downloadURL() string {
+	return f.downloadURLAt(asicBaseURL)
+}
+
+func (f asicFile) downloadURLAt(baseURL string) string {
+	base := strings.TrimRight(baseURL, "/") + "/"
 	d := strconv.Itoa(f.Date)
 	if len(d) != 8 {
 		// The Python string-sliced blindly; keep the same (degenerate) URL
 		// rather than inventing a different failure mode. A bad entry 404s and
 		// is skipped by the caller.
-		return fmt.Sprintf("%sRR%s-%s-SSDailyAggShortPos.csv", asicBaseURL, d, f.Version)
+		return fmt.Sprintf("%sRR%s-%s-SSDailyAggShortPos.csv", base, d, f.Version)
 	}
-	return fmt.Sprintf("%sRR%s%s%s-%s-SSDailyAggShortPos.csv", asicBaseURL, d[:4], d[4:6], d[6:], f.Version)
+	return fmt.Sprintf("%sRR%s%s%s-%s-SSDailyAggShortPos.csv", base, d[:4], d[4:6], d[6:], f.Version)
 }
 
 // fileName is the last path segment of the download URL.
@@ -69,17 +78,16 @@ func (f asicFile) fileName() string {
 	return u[strings.LastIndex(u, "/")+1:]
 }
 
-// fetchIndex downloads the ASIC file index.
-//
-// A failure is NOT fatal in the Python (it logs and returns an empty list, so
-// the run continues and reports 0 records). Here it is returned as an error and
-// the caller decides — the job treats it as "no files" exactly like the Python,
-// but a shadow run can surface it.
+// fetchIndex downloads the ASIC file index from asicIndexURL.
 func fetchIndex(ctx context.Context, client *http.Client) ([]asicFile, error) {
+	return fetchIndexAt(ctx, client, asicIndexURL)
+}
+
+func fetchIndexAt(ctx context.Context, client *http.Client, indexURL string) ([]asicFile, error) {
 	ctx, cancel := context.WithTimeout(ctx, indexTimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asicIndexURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, indexURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -101,6 +109,143 @@ func fetchIndex(ctx context.Context, client *http.Client) ([]asicFile, error) {
 		return nil, fmt.Errorf("asic index: decode: %w", err)
 	}
 	return files, nil
+}
+
+// probeFileExists checks whether a direct ASIC daily CSV endpoint is published.
+// It prefers a zero-body HEAD request (which ASIC's CloudFront/Cloudflare edge
+// serves cleanly with 200/404 even when short-selling-data.json lags or returns
+// 403), falling back to a ranged GET if a server declines HEAD with 405/501.
+func probeFileExists(ctx context.Context, client *http.Client, fileURL string) (bool, error) {
+	do := func(method string, rangeHeader string) (*http.Response, error) {
+		reqCtx, cancel := context.WithTimeout(ctx, probeTimeout)
+		defer cancel()
+
+		req, err := http.NewRequestWithContext(reqCtx, method, fileURL, nil)
+		if err != nil {
+			return nil, err
+		}
+		setASICHeaders(req, "text/csv, text/plain, */*")
+		if rangeHeader != "" {
+			req.Header.Set("Range", rangeHeader)
+		}
+		return client.Do(req)
+	}
+
+	resp, err := do(http.MethodHead, "")
+	if err != nil {
+		return false, err
+	}
+	if resp.StatusCode == http.StatusMethodNotAllowed || resp.StatusCode == http.StatusNotImplemented {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+		_ = resp.Body.Close()
+		resp, err = do(http.MethodGet, "bytes=0-63")
+		if err != nil {
+			return false, err
+		}
+	}
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+		_ = resp.Body.Close()
+	}()
+
+	switch resp.StatusCode {
+	case http.StatusOK, http.StatusPartialContent:
+		if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/html") {
+			return false, nil
+		}
+		return true, nil
+	case http.StatusNotFound:
+		return false, nil
+	default:
+		return false, fmt.Errorf("probe %s: unexpected status %d", fileURL, resp.StatusCode)
+	}
+}
+
+// probeMissingTradingDays directly probes ASIC's deterministic daily CSV URL
+// (RR<YYYYMMDD>-001-SSDailyAggShortPos.csv) for ASX trading days in
+// [fromDate, toDate] that are not already present in existing.
+//
+// In late December 2026 ASIC stopped refreshing short-selling-data.json at
+// 2026-12-21 (and intermittently returned Cloudflare 403 on the JSON index)
+// while still publishing the daily CSV files on schedule at 11:30 AEDT. Probing
+// recent trading days directly closes both failure modes without changing how
+// index-listed files or multi-version entries are handled.
+func probeMissingTradingDays(
+	ctx context.Context,
+	client *http.Client,
+	baseURL string,
+	fromDate, toDate time.Time,
+	existing []asicFile,
+) ([]asicFile, error) {
+	start := truncateDay(fromDate)
+	end := truncateDay(toDate)
+	if end.Before(start) {
+		return nil, nil
+	}
+
+	seen := make(map[int]struct{}, len(existing))
+	for _, f := range existing {
+		seen[f.Date] = struct{}{}
+	}
+
+	var candidates []time.Time
+	for d := start; !d.After(end); d = d.AddDate(0, 0, 1) {
+		if !asxcalendar.IsTradingDay(d) {
+			continue
+		}
+		if _, ok := seen[yyyymmdd(d)]; ok {
+			continue
+		}
+		candidates = append(candidates, d)
+	}
+	if len(candidates) > maxDirectProbeTradingDays {
+		candidates = candidates[len(candidates)-maxDirectProbeTradingDays:]
+	}
+
+	var found []asicFile
+	var firstErr error
+	// Probe newest-first so returned entries match ASIC index ordering.
+	for i := len(candidates) - 1; i >= 0; i-- {
+		if err := ctx.Err(); err != nil {
+			return found, err
+		}
+		f := asicFile{Date: yyyymmdd(candidates[i]), Version: "001"}
+		ok, err := probeFileExists(ctx, client, f.downloadURLAt(baseURL))
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if ok {
+			found = append(found, f)
+		}
+	}
+	return found, firstErr
+}
+
+// mergeProbedFiles combines directly discovered trading-day files with index
+// entries, keeping newest-first ordering and preserving ASIC's intra-date
+// version order for dates already present in selected.
+func mergeProbedFiles(selected, probed []asicFile) []asicFile {
+	if len(probed) == 0 {
+		return selected
+	}
+	seen := make(map[int]struct{}, len(selected))
+	for _, f := range selected {
+		seen[f.Date] = struct{}{}
+	}
+	out := make([]asicFile, 0, len(selected)+len(probed))
+	for _, f := range probed {
+		if _, ok := seen[f.Date]; !ok {
+			out = append(out, f)
+		}
+	}
+	out = append(out, selected...)
+	sort.SliceStable(out, func(i, j int) bool {
+		return out[i].Date > out[j].Date
+	})
+	return out
 }
 
 // selectFiles keeps the index entries at or after cutoff (an inclusive
