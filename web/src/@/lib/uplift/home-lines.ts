@@ -1,4 +1,4 @@
-import type { HomeRow } from "./home-shorts";
+import type { HomeRow, PackedSeries } from "./home-shorts";
 
 /**
  * The lines in the home page's list. Every one is drawn to the same scale, in percent of its own
@@ -74,6 +74,23 @@ export function lineUp(values: readonly number[], days?: readonly number[]) {
     high: values.indexOf(most),
     low: values.indexOf(least),
   };
+}
+
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+/** A name past this, in percent, would leave the chart. */
+const LAST_NAME = 93;
+
+/** Each month that starts inside a series, and how far along it does, in percent. */
+export function monthStarts({ start, days }: PackedSeries): { name: string; x: number }[] {
+  const reach = days.at(-1)! - days[0]!;
+  const first = new Date(Date.parse(start) + days[0]! * DAY);
+  const starts: { name: string; x: number }[] = [];
+  for (let month = first.getUTCDate() === 1 ? 0 : 1; ; month++) {
+    const at = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + month, 1));
+    const x = ((at.getTime() - first.getTime()) / DAY / reach) * 100;
+    if (!(x <= LAST_NAME)) return starts;
+    starts.push({ name: MONTHS[at.getUTCMonth()]!, x: round(x) });
+  }
 }
 
 /** The height of a line at each of `xs`, for one line to bend into another. */

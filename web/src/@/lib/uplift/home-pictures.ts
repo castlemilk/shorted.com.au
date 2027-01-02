@@ -1,5 +1,4 @@
 import { UPLIFT_ASSETS } from "~/@/components/uplift/assets";
-import { themesForTicker } from "~/@/lib/themes/registry";
 
 /** The home page's pictures: `{name}.webp`, and `{name}-900.webp` for a phone. */
 export type HomePicture =
@@ -35,16 +34,5 @@ const BY_THEME: Record<string, HomePicture> = {
   "energy-oil-gas": "coast",
   "reits-property": "suburb",
 };
-/** For a company that is in no theme. */
-const BY_INDUSTRY: Record<string, HomePicture> = { Materials: "ponds", Energy: "cave" };
 
 export const themePicture = (slug: string): HomePicture | null => BY_THEME[slug] ?? null;
-
-/** What lies under a company's line: its theme's picture, its industry's, or null for none. */
-export function companyPicture(code: string, industry: string | undefined): HomePicture | null {
-  for (const { slug } of themesForTicker(code)) {
-    const picture = themePicture(slug);
-    if (picture) return picture;
-  }
-  return BY_INDUSTRY[industry ?? ""] ?? null;
-}

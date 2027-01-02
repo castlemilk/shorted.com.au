@@ -155,7 +155,8 @@ a.sh-at-tile:active::after {
 .sh-home .sh-range .sh-range-opt.is-active {
   color: var(--tile);
 }
-@supports not (anchor-scope: all) {
+/* Safari too: see motion.css. */
+@supports (not (anchor-scope: all)) or (font: -apple-system-body) {
   .sh-home .sh-range .sh-range-opt.is-active {
     background: var(--ink);
   }
@@ -202,7 +203,8 @@ a.sh-at-tile:active::after {
 .sh-at-say,
 .sh-at-open.is-bare h1 {
   max-width: 8.6em;
-  font: 600 5.25rem/0.98 var(--wide);
+  /* A reader's own letter size counts until a line holds one word. */
+  font: 600 min(5.25rem, 7.2vw) / 0.98 var(--wide);
   letter-spacing: -0.035em;
   text-wrap: wrap;
 }
@@ -210,7 +212,7 @@ a.sh-at-tile:active::after {
   margin-top: 1.25rem;
 }
 .sh-at-open.is-long .sh-at-say {
-  font-size: 4.625rem;
+  font-size: min(4.625rem, 6.4vw);
 }
 .sh-at-search {
   width: min(100%, 520px);
@@ -361,7 +363,7 @@ html:not(.dark) .sh-at-search .sh-icon {
 .sh-at-by {
   margin-top: 1.125rem;
   color: var(--way);
-  font: 600 5.25rem/1 var(--wide);
+  font: 600 min(5.25rem, 7.2vw) / 1 var(--wide);
   letter-spacing: -0.055em;
   white-space: nowrap;
 }
@@ -429,17 +431,18 @@ html:not(.dark) .sh-at-search .sh-icon {
 
 /* ---- The most shorted company ---- */
 .sh-at-lead {
+  --side: 40px;
   grid-column: span 7;
   display: flex;
   flex-direction: column;
   padding-top: 40px;
 }
 .sh-at-lead .sh-at-co {
-  padding: 0 40px;
+  padding: 0 var(--side);
 }
 .sh-at-fig {
   margin: 2.75rem 0 1rem 32px;
-  font: 600 9.5rem/0.9 var(--wide);
+  font: 600 min(9.5rem, 12.6vw) / 0.9 var(--wide);
   letter-spacing: -0.065em;
   white-space: nowrap;
 }
@@ -448,11 +451,16 @@ html:not(.dark) .sh-at-search .sh-icon {
   font: 500 0.5em/1 var(--sh-text);
   letter-spacing: -0.02em;
 }
+/* No picture, no colour and no scale: the line, a flat quiet fill, and its high and low. */
 .sh-at-land {
+  /* Under the low to the base line, and under that to the floor of the tile, for the months. */
+  --sink: 2.125rem;
+  --floor: 3.25rem;
   position: relative;
   display: block;
-  height: 400px;
-  margin-top: auto;
+  height: 25rem;
+  margin: auto var(--side) 0;
+  touch-action: pan-y;
 }
 .sh-at-draw {
   position: absolute;
@@ -467,52 +475,65 @@ html:not(.dark) .sh-at-search .sh-icon {
     clip-path: inset(-20px);
   }
 }
-.sh-at-ground {
+.sh-at-fill,
+.sh-at-plot,
+.sh-at-months {
   position: absolute;
-  inset: 0;
+  inset: 2.125rem 0 var(--floor);
 }
-.sh-at-ground.is-coral {
-  background: var(--say);
-}
-.sh-at-ground img {
-  object-position: 100% 100%;
+.sh-at-fill {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
 .sh-at-plot {
-  position: absolute;
+  bottom: calc(var(--floor) + var(--sink));
 }
 .sh-at-plot path {
   stroke-width: 3;
 }
 .sh-at-plot i {
-  width: 11px;
-  height: 11px;
-  margin: -5.5px;
+  width: 12px;
+  height: 12px;
+  margin: -6px;
+  border-width: 2.5px;
 }
 .sh-at-plot b {
-  --half: 3.75rem;
   position: absolute;
-  left: clamp(var(--half), var(--x), 100% - var(--half));
-  translate: -50% 0;
-  padding: 0.25rem 0.625rem;
-  border-radius: 999px;
-  background: var(--tile);
   font: 500 0.9375rem/1.3 var(--sh-text);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.sh-at-plot b:is(.is-high, .is-low) {
+  right: 0;
+  left: 0;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
+  text-align: right;
+}
+.sh-at-plot b.is-left {
+  text-align: left;
+}
 .sh-at-plot b.is-high {
-  margin-top: -0.75rem;
-  translate: -50% -100%;
-  background: none;
+  padding-bottom: 0.5rem;
+  border-width: 0 0 1px;
+  translate: 0 -100%;
 }
 .sh-at-plot b.is-low {
-  margin-top: 0.875rem;
+  padding-top: 0.5rem;
+}
+.sh-at-months {
+  top: auto;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 32%, transparent);
+}
+.sh-at-months small {
+  position: absolute;
+  top: 0.625rem;
+  color: var(--ink-muted);
+  font: 400 0.875rem/1.3 var(--sh-text);
 }
 /* The day that is pointed at. */
 .sh-at-plot s {
   position: absolute;
   top: 0;
-  bottom: -64px;
+  bottom: calc(-1 * var(--sink));
   width: 1px;
   background: var(--ink);
   opacity: 0.55;
@@ -521,13 +542,17 @@ html:not(.dark) .sh-at-search .sh-icon {
   background: var(--ink);
 }
 .sh-at-plot b.is-at {
-  --half: 4.5rem;
-  top: -2.375rem;
+  --half: 4.75rem;
+  top: -2.125rem;
+  left: clamp(var(--half), var(--x), 100% - var(--half));
+  padding: 0.1875rem 0.625rem;
+  border-radius: 999px;
   background: var(--ink);
   color: var(--tile);
+  translate: -50% 0;
 }
 .sh-at-plot:has(b.is-at) b.is-high {
-  opacity: 0;
+  color: transparent;
 }
 /* What is alone in its line of tiles takes the whole of it. */
 .sh-at-tile.is-whole {
@@ -541,6 +566,9 @@ html:not(.dark) .sh-at-search .sh-icon {
 .sh-ask {
   padding: 40px var(--pad) 36px;
 }
+.sh-rk {
+  container: ranking / inline-size;
+}
 .sh-rk-pick {
   display: flex;
   flex-wrap: wrap;
@@ -549,6 +577,7 @@ html:not(.dark) .sh-at-search .sh-icon {
 }
 .sh-rk-orders {
   display: flex;
+  margin-left: -0.625rem;
 }
 .sh-rk-orders button {
   height: 44px;
@@ -597,10 +626,10 @@ html:not(.dark) .sh-at-search .sh-icon {
 .sh-rk-row {
   position: relative;
   display: grid;
-  grid-template-columns: 40px minmax(5.25rem, 1fr) minmax(0, 190px) 3.875rem;
+  grid-template-columns: 40px minmax(6rem, 1fr) minmax(0, 190px) 3.875rem;
   align-items: center;
   gap: 12px;
-  min-height: 88px;
+  min-height: 5.5rem;
   border-top: 1px solid var(--line);
   /* A row that glides to its new place passes over the others. */
   background: var(--tile);
@@ -659,6 +688,10 @@ a.sh-rk-row:active::before {
   overflow: hidden;
   font: 600 1rem/1.2 var(--sh-text);
   letter-spacing: -0.01em;
+  /* "Pharmaceuticals" is wider than its place. */
+  hyphens: auto;
+  hyphenate-limit-chars: 12 5 4;
+  overflow-wrap: break-word;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -696,7 +729,7 @@ a.sh-rk-row:active::before {
 .sh-rl {
   position: relative;
   display: block;
-  height: 54px;
+  height: 3.375rem;
 }
 .sh-rl.is-up {
   --way: var(--loss);
@@ -1233,14 +1266,13 @@ a.sh-rm-name:hover {
 .sh-lt li p {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 0.25em;
+  gap: 0 0.5rem;
   margin-top: 0.25rem;
   color: var(--ink-muted);
   font-size: 0.9375rem;
   line-height: 1.4;
 }
-.sh-lt li p span {
-  margin-left: 0.5rem;
+.sh-lt .is-hot {
   color: var(--loss);
 }
 .sh-at-more {
@@ -1287,22 +1319,13 @@ a.sh-rm-name:hover {
   padding: 0.375rem 0;
 }
 
-/* Three columns of the ranking need this much room. */
-@media (max-width: 1279px) {
-  .sh-rk-rows {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .sh-rk-rows > li:nth-child(3) > .sh-rk-row {
-    border-top-color: var(--line);
-  }
-}
 @media (max-width: 1199px) {
   .sh-at-say,
   .sh-at-open.is-bare h1 {
-    font-size: 4rem;
+    font-size: min(4rem, 9.2vw);
   }
   .sh-at-open.is-long .sh-at-say {
-    font-size: 3.5rem;
+    font-size: min(3.5rem, 8vw);
   }
   .sh-at-open {
     min-height: 480px;
@@ -1315,24 +1338,22 @@ a.sh-rm-name:hover {
     font-size: 2.75rem;
   }
   .sh-at-by {
-    font-size: 4rem;
+    font-size: min(4rem, 9.2vw);
   }
   .sh-at-place,
   .sh-at-move {
     padding: 28px;
   }
   .sh-at-lead {
+    --side: 28px;
     padding-top: 28px;
-  }
-  .sh-at-lead .sh-at-co {
-    padding: 0 28px;
   }
   .sh-at-fig {
     margin: 1.5rem 0 0.5rem 22px;
-    font-size: 6.5rem;
+    font-size: min(6.5rem, 15vw);
   }
   .sh-at-land {
-    height: 250px;
+    height: 17.5rem;
   }
   .is-plain .sh-at-logos .sh-slogo {
     scale: 0.75;
@@ -1340,6 +1361,10 @@ a.sh-rm-name:hover {
   }
   .sh-story {
     grid-template-columns: 40% minmax(0, 1fr);
+  }
+  /* A narrow frame stays wider than it is tall. */
+  .sh-story img {
+    height: clamp(200px, 26vw, 322px);
   }
   .sh-story > div {
     padding: 12px 32px;
@@ -1437,11 +1462,9 @@ a.sh-rm-name:hover {
     margin: 1.5rem 8px;
   }
   .sh-at-lead.sh-at-lead {
+    --side: 20px;
     min-height: 520px;
     padding-top: 24px;
-  }
-  .sh-at-lead .sh-at-co {
-    padding: 0 20px;
   }
   .sh-at-co {
     gap: 12px;
@@ -1454,7 +1477,7 @@ a.sh-rm-name:hover {
     font-size: min(6rem, 25vw);
   }
   .sh-at-land {
-    height: 260px;
+    height: 16.25rem;
   }
   .sh-rk,
   .sh-rm,
@@ -1470,9 +1493,6 @@ a.sh-rm-name:hover {
     flex-direction: column-reverse;
     align-items: flex-start;
   }
-  .sh-rk-orders {
-    margin-left: -0.625rem;
-  }
   .sh-rk-pick .sh-range-opt {
     flex: 1;
     min-width: 0;
@@ -1487,15 +1507,10 @@ a.sh-rm-name:hover {
     text-align: left;
   }
   .sh-rk-rows {
-    grid-template-columns: minmax(0, 1fr);
     margin-top: 0.5rem;
   }
-  .sh-rk-rows > li:nth-child(n + 2) > .sh-rk-row {
-    border-top-color: var(--line);
-  }
   .sh-rk-row {
-    grid-template-columns: 40px minmax(0, 1fr) minmax(0, 8.25rem) 3.5rem;
-    gap: 10px;
+    gap: 8px;
   }
   .sh-rk-row::before {
     inset: 3px -8px;
@@ -1563,7 +1578,7 @@ a.sh-rm-name:hover {
     border-radius: 16px;
   }
   .sh-story > div {
-    padding: 18px 10px 14px;
+    padding: 18px 6px 14px;
   }
   .sh-story.is-small img {
     order: 0;
@@ -1592,8 +1607,28 @@ a.sh-rm-name:hover {
   }
 }
 
-/* For a reader with large letters a width in em counts in those. The line goes under the words. */
-@media (max-width: 23em) {
+/* The ranking goes by the room in its own tile, counted in the reader's letters. */
+@container ranking (max-width: 72rem) {
+  .sh-rk-rows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sh-rk-rows > li:nth-child(3) > .sh-rk-row {
+    border-top-color: var(--line);
+  }
+}
+@container ranking (max-width: 36rem) {
+  .sh-rk-rows {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sh-rk-rows > li:nth-child(2) > .sh-rk-row {
+    border-top-color: var(--line);
+  }
+  .sh-rk-row {
+    grid-template-columns: 40px minmax(5.75rem, 1fr) minmax(0, 8.25rem) 3.5rem;
+  }
+}
+/* No room beside the name: the line goes under it. */
+@container ranking ((36rem < width <= 47rem) or (width <= 20rem)) {
   .sh-rk-row {
     grid-template-columns: 40px minmax(0, 1fr) auto;
     padding: 14px 0;
@@ -1602,6 +1637,8 @@ a.sh-rm-name:hover {
     grid-column: 1 / -1;
     grid-row: 2;
   }
+}
+@container ranking (max-width: 20rem) {
   .sh-open-name {
     display: none;
   }
@@ -1609,7 +1646,7 @@ a.sh-rm-name:hover {
     display: inline;
   }
 }
-@media (max-width: 20em) {
+@container ranking (max-width: 17rem) {
   .sh-rk-more dl {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -5,7 +5,6 @@ import { latestAsicDataDate } from "~/@/components/home/asic-data-freshness";
 import { industryLabel } from "~/@/lib/industry-placeholder";
 import { isEligibleTopShortsInstrument } from "~/@/lib/top-shorts-filter";
 import { KNOWN_INCOMPLETE, incompleteReports } from "~/@/lib/uplift/home-day";
-import { companyPicture } from "~/@/lib/uplift/home-pictures";
 import {
   HOME_RANKED,
   MAX_REGISTER_CHANGE,
@@ -155,8 +154,6 @@ export async function homeShorts() {
   const ranked = incomplete ? rankedAgain(read) : read;
 
   const day = readTheDay(ranked, topBefore(ranked, dates));
-  const first = ranked[0];
-  const lead = first ? { row: first, picture: companyPicture(first.code, first.industry) } : null;
 
   let facts: Record<string, HomeFacts> = {};
   let reported: number | null = null;
@@ -177,7 +174,7 @@ export async function homeShorts() {
     stocks: ranked.map(toHomeStock),
     leaveOut,
     day,
-    lead,
+    lead: ranked[0] ?? null,
     facts,
     reported,
   };

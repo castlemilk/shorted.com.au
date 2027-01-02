@@ -1,48 +1,65 @@
 "use client";
 
-import { useState, type PointerEvent } from "react";
+import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import Link from "next/link";
-import { linePath, lineUp, pointAlong } from "~/@/lib/uplift/home-lines";
-import type { HomePicture } from "~/@/lib/uplift/home-pictures";
+import { linePath, lineUp, monthStarts, pointAlong } from "~/@/lib/uplift/home-lines";
 import { seriesDates, type HomeRow } from "~/@/lib/uplift/home-shorts";
 import { cx, fixed, shortDate } from "../format";
 import { StockLogo } from "../stock-logo";
-import { MovingPicture } from "./moving-picture";
 
-/** Room over the line for its high, and under it for its low. In pixels, as the words are. */
-const OVER = 40;
-const UNDER = 64;
+const SLIDE_PX = 6;
 
 /**
- * The most shorted company: its figure, and the line of its last three months, which opens onto
- * its industry's picture or, without one, onto coral.
+ * The most shorted company: its figure, and its last three months as one plain line. The high and
+ * the low are its scale, so there is no other. A pointer reads any day, and so does a finger that
+ * slides along it.
  */
 export function LeadTile({
   row,
-  picture,
   whole,
 }: {
   row: HomeRow;
-  picture: HomePicture | null;
   /** Alone in its line of tiles. */
   whole?: boolean;
 }) {
   const { code, name, pct, series } = row;
   const { values } = series;
   const [at, setAt] = useState(-1);
+  const press = useRef<{ x: number; y: number; slid: boolean } | null>(null);
+
   const follow = (event: PointerEvent<HTMLElement>) => {
-    if (event.pointerType === "touch" || values.length < 2) return;
-    const { left, width } = event.currentTarget.getBoundingClientRect();
+    if (event.pointerType === "touch") {
+      const from = press.current;
+      if (!from) return;
+      if (!from.slid) {
+        const across = Math.abs(event.clientX - from.x);
+        if (across <= SLIDE_PX || across <= Math.abs(event.clientY - from.y)) return;
+        from.slid = true;
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      }
+    }
+    const { left, width } = event.currentTarget.querySelector(".sh-at-plot")!.getBoundingClientRect();
     setAt(pointAlong(row, (event.clientX - left) / (width || 1)));
   };
+  const rest = () => setAt(-1);
+
   return (
     <Link
       href={`/shorts/${code}`}
       prefetch={false}
+      draggable={false}
       className={cx("sh-at-tile sh-at-lead", whole && "is-whole")}
       aria-label={`${name}, the most shorted company in Australia, ${fixed(pct, 2)}% sold short${
         values.length > 1 ? `, high ${fixed(row.high, 2)}% and low ${fixed(row.low, 2)}% in three months` : ""
       }`}
+      onPointerDown={(event) => {
+        press.current = { x: event.clientX, y: event.clientY, slid: false };
+      }}
+      onClick={(event) => {
+        // A slide that read the line must not open the page as well.
+        if (event.detail > 0 && press.current?.slid) event.preventDefault();
+        press.current = null;
+      }}
     >
       <div className="sh-at-co">
         <StockLogo code={code} size={52} />
@@ -60,52 +77,57 @@ export function LeadTile({
           className="sh-at-land"
           aria-hidden
           onPointerMove={follow}
-          onPointerLeave={() => setAt(-1)}
+          onPointerLeave={rest}
+          onPointerCancel={rest}
+          onPointerUp={(event) => event.pointerType === "touch" && rest()}
         >
-          <Land row={row} picture={picture} at={at} />
+          <Land row={row} at={at} />
         </span>
       )}
     </Link>
   );
 }
 
-function Land({ row, picture, at }: { row: HomeRow; picture: HomePicture | null; at: number }) {
+function Land({ row, at }: { row: HomeRow; at: number }) {
   const { values, days } = row.series;
   const { xs, ys, high, low } = lineUp(values, days);
-  // The ground goes on to the foot of the tile, so its edge is the line in the room that is left.
-  const edge = xs.map(
-    (x, index) => `${x}% calc(${OVER}px + (100% - ${OVER + UNDER}px) * ${Math.round(ys[index]! * 10) / 1000})`,
-  );
-  const spot = (point: number) => ({ left: `clamp(6px, ${xs[point]}%, calc(100% - 6px))`, top: `${ys[point]}%` });
+  // The fill goes on under the low to the base line, so its edge is the line in the room over that.
+  const edge = xs.map((x, index) => `${x}% calc((100% - var(--sink)) * ${Math.round(ys[index]! * 10) / 1000})`);
+  const spot = (point: number) => ({ left: `${xs[point]}%`, top: `${ys[point]}%` });
   return (
     <span className="sh-at-draw">
-      <span
-        className={cx("sh-at-ground", !picture && "is-coral")}
-        style={{ clipPath: `polygon(${edge.join(",")},100% 100%,0% 100%)` }}
-      >
-        {picture && <MovingPicture name={picture} />}
-      </span>
-      <span className="sh-at-plot" style={{ inset: `${OVER}px 0 ${UNDER}px` }}>
+      <span className="sh-at-fill" style={{ clipPath: `polygon(${edge.join(",")},100% 100%,0% 100%)` }} />
+      <span className="sh-at-plot">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none">
           <path d={linePath(xs, ys)} />
         </svg>
+        {(["high", "low"] as const).map((end) => {
+          const point = end === "high" ? high : low;
+          return (
+            // Its words stand at the end of its rule that is further from the line.
+            <b key={end} className={cx(`is-${end}`, xs[point]! >= 50 && "is-left")} style={{ top: `${ys[point]}%` }}>
+              {end === "high" ? "High" : "Low"} {fixed(values[point], 2)}%
+            </b>
+          );
+        })}
         <i style={spot(high)} />
         <i style={spot(low)} />
-        <b className="is-high" style={{ "--x": `${xs[high]}%`, top: `${ys[high]}%` } as React.CSSProperties}>
-          High {fixed(values[high], 2)}%
-        </b>
-        <b className="is-low" style={{ "--x": `${xs[low]}%`, top: `${ys[low]}%` } as React.CSSProperties}>
-          Low {fixed(values[low], 2)}%
-        </b>
         {at >= 0 && (
           <>
             <s style={{ left: `${xs[at]}%` }} />
             <i className="is-at" style={spot(at)} />
-            <b className="is-at" style={{ "--x": `${xs[at]}%` } as React.CSSProperties}>
+            <b className="is-at" style={{ "--x": `${xs[at]}%` } as CSSProperties}>
               {shortDate(seriesDates(row.series)[at]!)} {fixed(values[at], 2)}%
             </b>
           </>
         )}
+      </span>
+      <span className="sh-at-months">
+        {monthStarts(row.series).map(({ x, name }) => (
+          <small key={name} style={{ left: `${x}%` }}>
+            {name}
+          </small>
+        ))}
       </span>
     </span>
   );
