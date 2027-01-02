@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker from "./public-documents.js";
+import worker, { resetPublicDocumentsDeepHostBreaker } from "./public-documents.js";
 import { signFlaggrTargetCookie } from "./auth-session.js";
 
 const base = "https://shorted.com.au";
@@ -454,4 +454,57 @@ test("caches large (~2.8 MiB) /ownership public HTML under the 4 MiB cap", async
   assert.equal(r1.headers.get("x-shorted-document-cache"), "MISS");
   assert.equal(r2.headers.get("x-shorted-document-cache"), "HIT");
   assert.equal(h.calls.length, 1);
+});
+
+test("caches DeepHost STALE public HTML in local PoP with a 55s cap (skipping KV)", async t => {
+  resetPublicDocumentsDeepHostBreaker();
+  const h = harness(t, () => new Response(body("ownership-hub-v1"), {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "public, s-maxage=21600, stale-while-revalidate=60",
+      "x-nextjs-cache": "STALE",
+    },
+  }), {
+    DEEPHOST_WEB_ORIGIN: "https://deephost.test",
+    WEB_DEEPHOST_PRIMARY_ENABLED: "true",
+  });
+  const r1 = await h.run(page("/ownership"));
+  const r2 = await h.run(page("/ownership?window=91"));
+  assert.equal(r1.headers.get("x-shorted-document-cache"), "MISS");
+  assert.equal(r2.headers.get("x-shorted-document-cache"), "HIT");
+  assert.equal(h.objects.get(base + "/ownership").headers.get("cache-control"), "public, max-age=55");
+  assert.equal(h.calls.length, 1);
+});
+
+test("trips DeepHost circuit breaker after 3 consecutive failures and skips DeepHost during cooldown", async t => {
+  resetPublicDocumentsDeepHostBreaker();
+  t.after(() => resetPublicDocumentsDeepHostBreaker());
+  const seen = [];
+  const h = harness(t, (req) => {
+    const url = typeof req === "string" ? req : req.url;
+    seen.push(url);
+    if (url.startsWith("https://deephost.test/")) {
+      return new Response("upstream down", { status: 503 });
+    }
+    return new Response(body("housing-hub-v1"), { status: 200, headers: { ...publicHeaders } });
+  }, {
+    DEEPHOST_WEB_ORIGIN: "https://deephost.test",
+    WEB_DEEPHOST_PRIMARY_ENABLED: "true",
+  });
+
+  // 3 consecutive DeepHost failures fall back to Vercel and open the breaker.
+  for (let i = 0; i < 3; i += 1) {
+    h.objects.clear();
+    const res = await h.run(page("/housing", { headers: { cookie: "session=signed-in" } }));
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("x-shorted-web-origin"), "vercel-fallback");
+  }
+  const dhCallsBeforeOpen = seen.filter(u => u.startsWith("https://deephost.test/")).length;
+  assert.equal(dhCallsBeforeOpen, 3);
+
+  // 4th request goes straight to Vercel without touching DeepHost.
+  const openRes = await h.run(page("/housing", { headers: { cookie: "session=signed-in" } }));
+  assert.equal(openRes.status, 200);
+  assert.equal(openRes.headers.get("x-shorted-web-origin"), "vercel-circuit-open");
+  assert.equal(seen.filter(u => u.startsWith("https://deephost.test/")).length, 3);
 });
