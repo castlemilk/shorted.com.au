@@ -1,16 +1,26 @@
 /** @jest-environment node */
 import { NextRequest } from "next/server";
 import { setFavourite } from "~/app/actions/favourites";
+import { isFlagOn } from "~/@/lib/flags/read";
 import { auth } from "~/server/auth";
 import { PUT } from "../route";
 
 jest.mock("~/server/auth", () => ({ auth: jest.fn() }));
 jest.mock("~/app/actions/favourites", () => ({ setFavourite: jest.fn() }));
+jest.mock("~/@/lib/flags/read", () => ({ isFlagOn: jest.fn() }));
 
 const put = (body: string) => PUT(new NextRequest("http://localhost/api/favourites", { method: "PUT", body }));
 beforeEach(() => {
   jest.clearAllMocks();
   (auth as jest.Mock).mockResolvedValue({ user: { id: "u1" } });
+  (isFlagOn as jest.Mock).mockResolvedValue(true);
+});
+
+test("it is not there for a member without the redesign", async () => {
+  (isFlagOn as jest.Mock).mockResolvedValue(false);
+  expect((await put('{"code":"GMD","on":true}')).status).toBe(404);
+  expect(isFlagOn).toHaveBeenCalledWith("web-ui-uplift", expect.objectContaining({ userId: "u1" }));
+  expect(setFavourite).not.toHaveBeenCalled();
 });
 
 test("a visitor saves nothing", async () => {
