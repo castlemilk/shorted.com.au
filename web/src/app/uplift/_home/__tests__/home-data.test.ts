@@ -72,7 +72,7 @@ test("reads the day from the newest report, with funds out of the places", async
     headline: "Short sellers are spread across the market.",
     slots: [{ kind: "move", move: { row: { code: "C25" } } }, { kind: "move" }],
   });
-  expect(lead).toMatchObject({ row: { code: "C01" }, picture: null });
+  expect(lead).toMatchObject({ code: "C01" });
   expect(stocks.find(({ code }) => code === "C25")!.rank).toBe(16);
   expect({ asOf, incomplete, reported }).toEqual({ asOf: "2026-12-18", incomplete: false, reported: 781 });
   expect(rows).toHaveLength(10);
@@ -87,7 +87,7 @@ test("an incomplete newest report drives nothing: the page is the last full one'
   expect(leaveOut).toContain("2026-12-18");
   expect(mockReport.mock.calls[0]![0]).toBe("2026-12-17");
   expect(rows.map(({ rank }) => rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-  expect(lead!.row.code).toBe("C01");
+  expect(lead!.code).toBe("C01");
   expect(rows[0]!.pct).toBeCloseTo(real(0, "2026-12-17"), 1);
   expect(Object.keys(facts)).toHaveLength(30);
 });

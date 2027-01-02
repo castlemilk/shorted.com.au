@@ -9,9 +9,9 @@ import type { loadOwnershipActivity, loadOwnershipMap } from "~/app/actions/owne
 /** What the hub states, worked out once for both looks of the page (page.tsx and app/uplift). */
 
 export const HUB_URL = "https://shorted.com.au/ownership";
-export const TITLE = "Who Owns the ASX: Super Funds, Index Funds and Hedge Funds";
+export const TITLE = "Who Owns the ASX: Super, Index & Hedge Funds";
 export const DESCRIPTION =
-  "Which super funds, index funds, hedge funds, banks and other institutions hold ASX stocks: substantial holding notices read from their PDFs, the ASX holdings in the latest files of the index funds and super fund options tracked, and where crowded registers meet high short interest.";
+  "Track which super funds, index funds, hedge funds and banks hold ASX stocks via official substantial holding notices and fund files alongside short interest.";
 export const LLM_SOURCE =
   "ASX substantial holding notices; APRA fund-level statistics; ASX Investment Products report; the holdings files index funds and super fund options publish";
 export const REPORT_SUBJECT = "Ownership data: hub";

@@ -112,7 +112,8 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     HOSTNAME=0.0.0.0 \
     PORT=8080 \
-    NODE_OPTIONS="--max-old-space-size=384"
+    KEEP_ALIVE_TIMEOUT=65000 \
+    NODE_OPTIONS="--max-old-space-size=768"
 
 WORKDIR /app
 
@@ -122,6 +123,7 @@ RUN groupadd --gid 10001 deephost && \
 
 # Copy Next.js standalone bundle (preserves monorepo web/ layout when traced from /repo).
 COPY --from=builder --chown=10001:10001 /repo/web/.next/standalone ./
+COPY --from=builder --chown=10001:10001 /repo/web/cache-handler.cjs ./web/cache-handler.cjs
 COPY --from=builder --chown=10001:10001 /repo/web/.next/static ./web/.next/static
 COPY --from=builder --chown=10001:10001 /repo/web/public ./web/public
 

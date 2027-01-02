@@ -17,6 +17,8 @@ import { LLMMeta } from "@/components/seo/llm-meta";
 import { cn } from "@/lib/utils";
 import { HousingIcon, type HousingIconName } from "@/components/housing/housing-icon";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
+import { siteConfig } from "~/@/config/site";
 import {
   DESCRIPTION,
   HOUSING_JSON_LD,
@@ -119,6 +121,12 @@ export default async function HousingPage() {
         keywords={["Australian house prices", "ABS residential property", "household debt to income"]}
       />
       <JsonLd data={HOUSING_JSON_LD} />
+      <BreadcrumbListSchema
+        items={[
+          { name: "Home", url: siteConfig.url },
+          { name: "Housing", url: URL },
+        ]}
+      />
 
       <div className="mx-auto max-w-6xl space-y-10 px-4 py-8" data-public-document={metrics.length > 0 ? "housing-hub-v1" : undefined}>
         <header>

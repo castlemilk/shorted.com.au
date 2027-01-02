@@ -56,10 +56,10 @@ const Ranking = () => (
     lead={lead.code}
   />
 );
-const Top = ({ day = today, picture = "desert" }: { day?: Day | null; picture?: HomePicture | null }) => (
+const Top = ({ day = today }: { day?: Day | null }) => (
   <>
     <DayTiles day={day} hasLead={day !== null} />
-    {day && <LeadTile row={lead} picture={picture} whole={day.slots.length < 2} />}
+    {day && <LeadTile row={lead} whole={day.slots.length < 2} />}
   </>
 );
 const Hero = () => (
@@ -130,14 +130,13 @@ export const OtherIndustries: Story = {
         headline: "Short sellers are crowded into data centres and biotech.",
         slots: [industry("ai-data-centres", "data centres", "dishes", "NXT MAQ IFT DXN"), industry("biotech", "biotech", null, "TLX CUV CSL CU6")],
       }}
-      picture={null}
     />
   ),
   beforeEach: still,
 };
 /** No industry stands out, so the week's biggest moves take the tiles. */
 export const SpreadOut: Story = {
-  render: () => <Top day={readTheDay(dayRows, [], [])} picture="cave" />,
+  render: () => <Top day={readTheDay(dayRows, [], [])} />,
   beforeEach: stillInDark,
 };
 export const NoReport: Story = { render: () => <Top day={null} />, beforeEach: still };

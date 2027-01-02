@@ -9,7 +9,6 @@ import {
 } from "~/@/components/seo/breadcrumbs";
 import { loadStockOrFail } from "~/app/shorts/[stockCode]/stock-page-data";
 import { JsonLd } from "~/@/components/seo/json-ld";
-import { LLMMeta } from "~/@/components/seo/llm-meta";
 import { safeExternalHref } from "~/@/lib/safe-external-href";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
 import { canonicalSlug, parsePair } from "./pair-code";
@@ -125,7 +124,6 @@ export default async function ComparePage({ params }: PageProps) {
     nameB,
     industryA,
     industryB,
-    asOfIso,
     asOfDisplay,
     sameIndustry,
     moreShorted,
@@ -139,15 +137,6 @@ export default async function ComparePage({ params }: PageProps) {
     <main className="min-h-screen">
       <BreadcrumbStructuredData items={breadcrumbItems} />
       <JsonLd data={webPageSchema} />
-      <LLMMeta
-        title={`${lo} vs ${hi} — ASX Short Interest Comparison`}
-        description={`Side-by-side comparison of ASIC short positions for ${nameA} (${lo}) and ${nameB} (${hi}).`}
-        keywords={[`${lo} vs ${hi}`, `${lo} short interest`, `${hi} short interest`, "ASX comparison"]}
-        url={`${siteConfig.url}/compare/${canonical}`}
-        dataSource="ASIC"
-        dataFrequency="daily"
-        lastUpdated={asOfIso ?? undefined}
-      />
 
       <div className="container mx-auto max-w-4xl px-4 py-8">
         <div className="mb-4">

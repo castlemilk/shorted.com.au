@@ -114,7 +114,7 @@ export default async function UpliftHomePage() {
 
       <div className="sh-at">
         <DayTiles day={day} hasLead={lead !== null} />
-        {lead && <LeadTile {...lead} whole={!day || day.slots.length < 2} />}
+        {lead && <LeadTile row={lead} whole={!day || day.slots.length < 2} />}
         <HomeRanking
           initialRows={rows}
           initialStocks={stocks}
@@ -122,7 +122,7 @@ export default async function UpliftHomePage() {
           leaveOut={leaveOut}
           reported={reported}
           asOf={asOf}
-          lead={lead?.row.code}
+          lead={lead?.code}
           incomplete={incomplete}
         />
         {story && <HomeStory story={story} />}

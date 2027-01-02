@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { THEMES } from "~/@/lib/themes/registry";
-import { companyPicture, hasClip, HOME_ART, themePicture } from "../home-pictures";
+import { hasClip, HOME_ART, themePicture } from "../home-pictures";
 import { readTheDay, type DayRow } from "../read-the-day";
 
 /** Most shorted first. `week` is each one's change since five reports back. */
@@ -72,12 +72,4 @@ test("every theme has a word for a sentence, and every picture its files", () =>
     const files = [`${picture}.webp`, `${picture}-900.webp`, ...(hasClip(picture) ? [`${picture}.mp4`, `${picture}-800.mp4`] : [])];
     for (const file of files) expect([file, existsSync(at(file))]).toEqual([file, true]);
   }
-});
-
-test("a company's line opens onto its theme's picture, its industry's, or none", () => {
-  expect(companyPicture("LYC", "Materials")).toBe("ponds");
-  expect(companyPicture("ZZZ", "Materials")).toBe("ponds");
-  expect(companyPicture("ZZZ", "Energy")).toBe("cave");
-  expect(companyPicture("ZZZ", "Banks")).toBeNull();
-  expect(companyPicture("ZZZ", undefined)).toBeNull();
 });

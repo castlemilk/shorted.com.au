@@ -2,6 +2,7 @@ import { bailOnEmptyRender } from "~/app/actions/config";
 import { loadInspector, loadOwnershipActivity } from "~/app/actions/ownershipDesk";
 import { formatFlowPp } from "~/@/components/ownership/desk/lens-legend";
 import { MovementHeatmap } from "~/@/components/ownership/desk/movement-heatmap";
+import { trimActivityForClient } from "~/@/components/ownership/desk/trim-desk-payload";
 import { Inspector } from "~/@/components/ownership/workspace/inspector";
 import { MethodDisclosure } from "~/@/components/ownership/workspace/method-disclosure";
 import { PageHead } from "~/@/components/uplift/page/page-head";
@@ -53,7 +54,7 @@ export default async function OwnershipActivityPage() {
         }
       >
         <MovementHeatmap
-          initial={activity}
+          initial={trimActivityForClient(activity)}
           loadActivity={loadOwnershipActivity}
           basePath="/ownership/activity"
           variant="full"

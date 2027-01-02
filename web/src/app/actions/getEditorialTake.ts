@@ -1,9 +1,19 @@
 import { createConnectTransport } from "@connectrpc/connect-web";
 import { createClient } from "@connectrpc/connect";
+import { unstable_cache } from "next/cache";
 import { NewsService } from "~/gen/shorts/v1alpha1/news_pb";
-import { type GetEditorialTakeResponse, type ListEditorialTakesResponse } from "~/gen/shorts/v1alpha1/news_pb";
+import {
+  type EditorialTake,
+  type GetEditorialTakeResponse,
+  type ListEditorialTakesResponse,
+} from "~/gen/shorts/v1alpha1/news_pb";
 import { cache } from "react";
-import { SERVER_SHORTS_API_URL, serverFetchWithUserAgent } from "./config";
+import {
+  SERVER_SHORTS_API_URL,
+  serverFetchOutsideNextCache,
+  serverFetchWithUserAgent,
+  skipForBuild,
+} from "./config";
 import { withRetryAndNotFound, withRetryAndThrowNotFound } from "./withRetry";
 import { shortsLatestCacheTags } from "./stockPageCache";
 
@@ -62,4 +72,68 @@ export const listEditorialTakes = cache(
       return await client.listEditorialTakes({ limit, offset, stockCode });
     },
   ),
+);
+
+export interface StockEditorialTakeSummary {
+  slug: string;
+  headline: string;
+  wordCount: number;
+  publishedAtSeconds: number;
+}
+
+const STOCK_EDITORIAL_TAKES_TIMEOUT_MS = 1500;
+
+/**
+ * Published Shorted editorial takes (/news/<slug>) for a single stock's
+ * Overview page. Fast-failing (1.5s hard timeout, no retry) and cached via
+ * unstable_cache so it never stalls stock navigation or ISR regeneration.
+ */
+export const getStockEditorialTakes = cache(
+  async (
+    stockCode: string,
+    limit: number = 3, // eslint-disable-line @typescript-eslint/no-inferrable-types
+  ): Promise<StockEditorialTakeSummary[]> => {
+    if (skipForBuild()) return [];
+    const code = stockCode.toUpperCase();
+    const read = unstable_cache(
+      async (): Promise<StockEditorialTakeSummary[]> => {
+        const transport = createConnectTransport({
+          fetch: (input, init) =>
+            serverFetchOutsideNextCache(input, {
+              ...init,
+              signal: AbortSignal.timeout(STOCK_EDITORIAL_TAKES_TIMEOUT_MS),
+            }),
+          baseUrl: SERVER_SHORTS_API_URL,
+        });
+        const client = createClient(NewsService, transport);
+        const res = await client.listEditorialTakes({
+          limit,
+          offset: 0,
+          stockCode: code,
+        });
+        return (res.takes ?? []).flatMap(
+          (take: EditorialTake): StockEditorialTakeSummary[] => {
+            const seconds = take.publishedAt?.seconds
+              ? Number(take.publishedAt.seconds)
+              : 0;
+            if (!take.slug || !take.headline || seconds <= 0) return [];
+            return [
+              {
+                slug: take.slug,
+                headline: take.headline,
+                wordCount: take.wordCount,
+                publishedAtSeconds: seconds,
+              },
+            ];
+          },
+        );
+      },
+      ["stock-editorial-takes", code, String(limit), "v1"],
+      {
+        revalidate: 3600,
+        tags: [...shortsLatestCacheTags(), `editorial-takes:${code}`],
+      },
+    );
+    return await read();
+  },
 );

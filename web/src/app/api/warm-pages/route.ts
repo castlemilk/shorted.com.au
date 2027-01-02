@@ -83,7 +83,7 @@ export async function GET(request: NextRequest) {
             path,
             status: res.status,
             ms: Date.now() - fetchStart,
-            cache: res.headers.get("x-vercel-cache") ?? undefined,
+            cache: res.headers.get("x-vercel-cache") ?? res.headers.get("x-nextjs-cache") ?? undefined,
           };
         } catch (error) {
           return {

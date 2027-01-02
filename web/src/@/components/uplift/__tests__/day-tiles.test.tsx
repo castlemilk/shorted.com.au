@@ -67,19 +67,35 @@ test("the most shorted company: its figure, its high and its low, and the day un
     },
     1,
   );
-  const { rerender } = render(<LeadTile row={lead} picture={null} />);
+  const { rerender } = render(<LeadTile row={lead} />);
   const tile = screen.getByRole("link", { name: /^Lynas.* 17\.07% sold short, high 17\.17% and low 10\.15%/ });
   expect(tile).toHaveAttribute("href", "/shorts/LYC");
   expect(screen.getByText("High 17.17%")).toBeInTheDocument();
-  expect(tile.querySelector(".sh-at-ground")).toHaveClass("is-coral");
+  // Nothing but the line: no picture, and the months it runs through.
+  expect(tile.querySelector(".sh-at-land img, .sh-at-land video")).toBeNull();
+  expect([...tile.querySelectorAll(".sh-at-months small")].map((month) => month.textContent)).toEqual(["Oct", "Nov", "Dec"]);
+  // Each figure stands away from its ring.
+  expect(screen.getByText("High 17.17%")).toHaveClass("is-left");
+  expect(screen.getByText("Low 10.15%")).not.toHaveClass("is-left");
   const land = tile.querySelector<HTMLElement>(".sh-at-land")!;
-  land.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect;
-  const move = new MouseEvent("pointermove", { bubbles: true, clientX: 52 });
-  Object.assign(move, { pointerType: "mouse" });
-  act(() => void land.dispatchEvent(move));
+  tile.querySelector(".sh-at-plot")!.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect;
+  const point = (type: string, pointerType: string, clientX: number) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, detail: 1 });
+    act(() => void land.dispatchEvent(Object.assign(event, { pointerType })));
+    return event;
+  };
+  point("pointermove", "mouse", 52);
   expect(screen.getByText("10 Nov 17.17%")).toBeInTheDocument();
+  // A finger that slides along the line reads it, and does not open the page.
+  point("pointermove", "mouse", 0);
+  point("pointerdown", "touch", 20);
+  point("pointermove", "touch", 52);
+  expect(screen.getByText("10 Nov 17.17%")).toBeInTheDocument();
+  point("pointerup", "touch", 52);
+  expect(screen.queryByText("10 Nov 17.17%")).toBeNull();
+  expect(point("click", "touch", 52).defaultPrevented).toBe(true);
   // Without its history there is the figure alone.
-  rerender(<LeadTile row={{ ...lead, series: { start: "", days: [], values: [] } }} picture="ponds" />);
+  rerender(<LeadTile row={{ ...lead, series: { start: "", days: [], values: [] } }} />);
   expect(document.querySelector(".sh-at-land")).toBeNull();
 });
 

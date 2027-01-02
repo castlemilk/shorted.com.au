@@ -5,6 +5,7 @@ import {
   heightsAt,
   linePath,
   lineUp,
+  monthStarts,
   pointAlong,
   pointAt,
   shapeOf,
@@ -78,4 +79,16 @@ describe("the day under a pointer", () => {
 
 it("writes dollars short", () => {
   expect([2.14e9, 340.4e6, 4.6e5].map(dollars)).toEqual(["$2.1b", "$340m", "$460k"]);
+});
+
+test("months are named where they start, and not where the name would leave the chart", () => {
+  const from = (start: string, last: number) => monthStarts({ start, days: [0, last], values: [1, 2] });
+  expect(from("2026-09-18", 91)).toEqual([
+    { name: "Oct", x: expect.closeTo(14.3, 1) as number },
+    { name: "Nov", x: expect.closeTo(48.4, 1) as number },
+    { name: "Dec", x: expect.closeTo(81.3, 1) as number },
+  ]);
+  expect(from("2026-10-01", 91).map(({ name }) => name)).toEqual(["Oct", "Nov", "Dec"]);
+  expect(from("2026-12-03", 20)).toEqual([]);
+  expect(from("2026-12-03", 0)).toEqual([]);
 });

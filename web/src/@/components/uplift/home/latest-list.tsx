@@ -32,9 +32,11 @@ export function LatestList({ rows, wide }: { rows: LatestItem[]; wide?: boolean 
               </Link>
             )}
             <p>
-              {from}, <time dateTime={day}>{shortDate(day, newest - Date.parse(day) > ELEVEN_MONTHS)}</time>
-              {note && `. ${note}`}
-              {priceSensitive && <span>Price sensitive</span>}
+              <span>
+                {from}, <time dateTime={day}>{shortDate(day, newest - Date.parse(day) > ELEVEN_MONTHS)}</time>
+                {note && `. ${note}`}
+              </span>
+              {priceSensitive && <span className="is-hot">Price sensitive</span>}
             </p>
           </li>
         ))}
