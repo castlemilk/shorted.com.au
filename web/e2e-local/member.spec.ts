@@ -45,7 +45,7 @@ test.describe("what a member keeps", { tag: "@alone" }, () => {
     await open(page, "/shorts/WTC");
     await page.locator("main").getByLabel(/alert/i).filter({ visible: true }).first().click();
     await expect(page).toHaveURL(/\/alerts/);
-    await expect(page.getByLabel("ASX code")).toHaveValue("WTC");
+    await expect(page.getByLabel("Stock", { exact: true })).toHaveValue("WTC");
     await page.getByRole("button", { name: /^(create|save|set)\b.*alert/i }).click();
     await expect(page.getByText("Stock alert saved")).toBeVisible();
 
@@ -54,6 +54,31 @@ test.describe("what a member keeps", { tag: "@alone" }, () => {
     await page.getByRole("button", { name: /^Delete .*WTC/ }).click();
     await page.getByRole("button", { name: "Delete alert" }).click();
     await expect(page.getByRole("button", { name: /^Delete .*WTC/ })).toHaveCount(0);
+  });
+
+  // Ben, 1 January 2027: alerts should have "search for stockcodes". The field took a code only, and
+  // said that there was no such stock after the alert was sent.
+  test("an alert finds its stock by the company's name", async ({ page }, { project }) => {
+    await open(page, "/alerts");
+    const field = page.getByRole("combobox", { name: "Stock" });
+    if (project.name === "phone") await field.tap();
+    else await field.click();
+    await page.keyboard.type("pilbara");
+    const option = page.getByRole("listbox", { name: "Matching stocks" }).getByRole("option").first();
+    await expect(option).toContainText("PLS");
+    // All of it can be seen and pressed: nothing cuts the list off or lies over it.
+    const [list, screen] = [(await page.getByRole("listbox", { name: "Matching stocks" }).boundingBox())!, page.viewportSize()!];
+    expect(list.x).toBeGreaterThanOrEqual(0);
+    expect(list.x + list.width).toBeLessThanOrEqual(screen.width);
+    if (project.name === "phone") await option.tap();
+    else await page.keyboard.press("Enter");
+    await expect(field).toHaveValue("PLS");
+    await expect(page.getByText("Stock alert saved")).toHaveCount(0);
+    await expect(page.locator("main")).toContainText("Tell me when PLS goes above");
+    await page.getByRole("button", { name: "Save alert" }).click();
+    await expect(page.getByText("Stock alert saved")).toBeVisible();
+    // The test member already has an alert on PLS, above 15%, so the new one is told by its level.
+    await expect(page.getByRole("button", { name: "Pause Short interest above 5%, PLS" })).toBeVisible();
   });
 
   test("the portfolio shows what is held, and lets go of a stock", async ({ page }) => {

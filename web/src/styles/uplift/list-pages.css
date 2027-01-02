@@ -311,9 +311,59 @@
 .sh-mon-fields .sh-field-hint {
   line-height: 18px;
 }
-.sh-mon-code {
-  font-family: var(--sh-mono);
-  text-transform: uppercase;
+/* A stock found as it is typed. Its rows are the site search's. */
+.sh-stockfield-box {
+  position: relative;
+}
+.sh-stockfield .sh-input {
+  scroll-margin-top: 128px;
+  text-overflow: ellipsis;
+}
+.sh-stockfield-list {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 6px);
+  left: 0;
+  width: max(100%, min(400px, 100vw - 88px));
+  max-height: min(324px, 42vh);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: 0 24px 48px -24px rgba(0, 0, 0, 0.45);
+  list-style: none;
+  animation: sh-menu-in var(--dur-fast) var(--ease-out);
+}
+.sh-stockfield-list .sh-find-row {
+  cursor: pointer;
+}
+.sh-stockfield-list mark {
+  background: none;
+  color: var(--coral-ink);
+}
+.sh-stockfield-wait {
+  position: absolute;
+  inset: auto 8px 1px;
+  height: 2px;
+  background: var(--coral);
+  transform-origin: left;
+  animation: sh-wait-line 0.9s var(--ease-out) infinite alternate;
+}
+@media (pointer: coarse) {
+  /* Below 16px an iPhone zooms the page in on the field. */
+  .sh-stockfield .sh-input {
+    height: 44px;
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-stockfield-list,
+  .sh-stockfield-wait {
+    animation: none;
+  }
 }
 .sh-mon-summary {
   padding: 14px 16px;
