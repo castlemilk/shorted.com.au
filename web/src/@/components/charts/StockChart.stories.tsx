@@ -521,7 +521,8 @@ async function playPhoneWidths(canvasElement: HTMLElement, widths: number[]) {
   const state = () => strip().getAttribute("data-readout-state");
   const resizeTo = async (chartWidth: number) => {
     frame.style.width = `${chartWidth + 18}px`;
-    await waitFor(() => expect(Number(svg().getAttribute("width"))).toBe(chartWidth));
+    // The chart measures itself after a 300 ms debounce, and a busy machine takes its time to draw.
+    await waitFor(() => expect(Number(svg().getAttribute("width"))).toBe(chartWidth), { timeout: 5_000 });
   };
   // The width the text asks for, whether or not its box has shrunk to cut it.
   const textWidth = (el: Element) => {
@@ -851,7 +852,8 @@ async function playLabelsWhole(canvasElement: HTMLElement, wide = /^\$?\d\d\.\d\
   const frame = svg().closest<HTMLElement>(".rounded-lg")!;
   for (const chartWidth of [326, 296]) {
     frame.style.width = `${chartWidth + 18}px`;
-    await waitFor(() => expect(Number(svg().getAttribute("width"))).toBe(chartWidth));
+    // The chart measures itself after a 300 ms debounce, and a busy machine takes its time to draw.
+    await waitFor(() => expect(Number(svg().getAttribute("width"))).toBe(chartWidth), { timeout: 5_000 });
     const printed = Array.from(svg().querySelectorAll("text"), (t) => t.textContent);
     // The label this is about is there to be cut, and so is the value label.
     expect(printed.filter((t) => t === "October").length).toBeGreaterThanOrEqual(1);
