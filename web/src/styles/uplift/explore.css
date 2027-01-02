@@ -326,6 +326,9 @@
 .sh-ex-row:hover::before {
   background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
+.sh-ex-row[aria-pressed="true"]::before {
+  background: var(--tile);
+}
 .sh-ex-row:active::before {
   background: var(--held);
 }
@@ -897,6 +900,10 @@
 
 /* No room beside the view: the chosen company opens where it was pressed. */
 @media (max-width: 999px) {
+  /* The card under it says which one is chosen. */
+  .sh-ex-row[aria-pressed="true"]::before {
+    background: none;
+  }
   .sh-ex-body {
     display: block;
   }
