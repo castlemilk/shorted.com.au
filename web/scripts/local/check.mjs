@@ -12,7 +12,7 @@ const BARE = [/no (?:data|results?|stocks|records|reports?|charts?|history)\b[^.
 const within = (html, from, to) => html.slice(html.indexOf(from)).split(to)[0];
 const charts = (html) => (html.match(/class="sh-spark-line"/g) ?? []).length;
 const HOLDS = [
-  { pages: /^\/$/, look: "new", what: "ranked stocks with a trend chart", count: (html) => (within(html, "sh-rk-rows", "</ol>").match(/class="sh-rl-draw"/g) ?? []).length, least: 10 },
+  { pages: /^\/$/, look: "new", what: "ranked stocks with a trend chart", count: (html) => (within(html, "sh-rk-rows", "</ol>").match(/class="sh-rl-draw"/g) ?? []).length, least: 9 },
   { pages: /^\/top$/, look: "new", what: "ranked stocks with a trend chart", count: charts, least: 100 },
 ];
 

@@ -1330,16 +1330,13 @@ html:not(.dark) .sh-footer .sh-footer-base {
   }
 }
 
-/* Landing footer: links on the picture's own sky, the picture below at full width. The picture is never faded or covered.
-   Each scene says how much empty sky its picture has above the subject, so the subject starts just under the links at any width. */
-.sh-footer--pic {
+/* Landing footer: links on the page's own ground, which is the picture's sky, and the picture below at full width. */
+.sh-footer--pic,
+html:not(.dark) .sh-footer--pic {
   display: block;
   overflow: hidden;
   border-top: 0;
-  background: linear-gradient(180deg, #0e0e10 0, var(--sky) 240px);
-}
-html:not(.dark) .sh-footer--pic {
-  background: linear-gradient(180deg, #f5f3ef 0, var(--sky) 240px);
+  background: none;
 }
 .sh-footer--pic .sh-footer-top {
   padding-top: 56px;
@@ -1390,6 +1387,15 @@ html:not(.dark) .sh-footer--pic .sh-footer-col a:focus-visible {
   aspect-ratio: 3 / 2;
   line-height: 0;
   pointer-events: none;
+}
+/* The light one has more sky over the mine, and the links stand on it. */
+html:not(.dark) .sh-footer-pic {
+  margin-top: -150px;
+}
+@media (max-width: 699px) {
+  html:not(.dark) .sh-footer-pic {
+    margin-top: -20px;
+  }
 }
 .sh-footer-pic img {
   display: block;

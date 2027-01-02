@@ -2,7 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { useSession } from "next-auth/react";
-import { listFavourites, setFavourite } from "~/app/actions/favourites";
+import { listFavourites } from "~/app/actions/favourites";
 
 /**
  * The member's favourite stocks, read once and shared by every star and by the search. `null`
@@ -53,6 +53,28 @@ export function useFavourites(ask = true): { codes: readonly string[] | null } {
   return { codes: user && user === owner ? now : null };
 }
 
+/** One save at a time, so that two quick presses end as the second. */
+let saving: Promise<unknown> = Promise.resolve();
+let busy = 0;
+
+/**
+ * Answers the favourites as they now are, or null when the change was not saved. `keepalive`: the
+ * star is filled before this is done, and a member who leaves at once has pressed it all the same.
+ */
+async function send(code: string, on: boolean): Promise<string[] | null> {
+  try {
+    const response = await fetch("/api/favourites", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, on }),
+      keepalive: true,
+    });
+    return response.ok ? ((await response.json()) as { codes: string[] }).codes : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Changes the star at once, and changes it back when it could not be saved. */
 export async function saveFavourite(code: string, on: boolean): Promise<boolean> {
   const before = codes;
@@ -60,7 +82,11 @@ export async function saveFavourite(code: string, on: boolean): Promise<boolean>
   const mine = ++change;
   const without = (codes ?? []).filter((other) => other !== code);
   publish(on ? [...without, code] : without);
-  const next = await setFavourite(code, on).catch(() => null);
+  const sent = busy ? saving.then(() => send(code, on)) : send(code, on);
+  busy += 1;
+  saving = sent;
+  const next = await sent;
+  busy -= 1;
   if (mine === change && user === owner) publish(next ?? before);
   return next !== null;
 }

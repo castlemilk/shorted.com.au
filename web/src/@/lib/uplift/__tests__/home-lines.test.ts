@@ -2,10 +2,10 @@ import type { HomeRow } from "../home-shorts";
 import {
   dayAt,
   dollars,
-  groundUnder,
   heightsAt,
-  landStrength,
   linePath,
+  lineUp,
+  monthStarts,
   pointAlong,
   pointAt,
   shapeOf,
@@ -44,13 +44,13 @@ describe("a line in the list", () => {
     expect(shape.ys[1]).toBe(shape.top);
     expect(shape.ys[2]).toBe(shape.bottom);
     expect(linePath([0, 100], [8, 92])).toBe("M0 8L100 92");
-    expect(groundUnder([0, 100], [8, 20], 92)).toBe("polygon(0% 8%,100% 20%,100% 92%,0% 92%)");
     expect(shapeOf(row([5]), 7)).toBeNull();
   });
 
-  it("gives a low line a faint landscape", () => {
-    expect(landStrength({ top: 40, bottom: 62 } as never)).toBe(0.42);
-    expect(landStrength({ top: 8, bottom: 92 } as never)).toBe(0.94);
+  it("fills its box when it stands alone, by day where days are given", () => {
+    expect(lineUp([5, 9, 2, 6], [0, 1, 5, 10])).toEqual({ xs: [0, 10, 50, 100], ys: [57.1, 0, 100, 42.9], high: 1, low: 2 });
+    expect(lineUp([1, 2, 3]).xs).toEqual([0, 50, 100]);
+    expect(lineUp([4, 4])).toMatchObject({ ys: [50, 50] });
   });
 
   it("reads one line's height where another has its points", () => {
@@ -79,4 +79,16 @@ describe("the day under a pointer", () => {
 
 it("writes dollars short", () => {
   expect([2.14e9, 340.4e6, 4.6e5].map(dollars)).toEqual(["$2.1b", "$340m", "$460k"]);
+});
+
+test("months are named where they start, and not where the name would leave the chart", () => {
+  const from = (start: string, last: number) => monthStarts({ start, days: [0, last], values: [1, 2] });
+  expect(from("2026-09-18", 91)).toEqual([
+    { name: "Oct", x: expect.closeTo(14.3, 1) as number },
+    { name: "Nov", x: expect.closeTo(48.4, 1) as number },
+    { name: "Dec", x: expect.closeTo(81.3, 1) as number },
+  ]);
+  expect(from("2026-10-01", 91).map(({ name }) => name)).toEqual(["Oct", "Nov", "Dec"]);
+  expect(from("2026-12-03", 20)).toEqual([]);
+  expect(from("2026-12-03", 0)).toEqual([]);
 });

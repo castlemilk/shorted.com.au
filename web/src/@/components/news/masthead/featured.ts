@@ -17,6 +17,8 @@ export interface FeaturedItem {
   image?: string;
   /** Short meta facts, joined with dots under the standfirst. */
   meta?: string[];
+  /** The day it came out, YYYY-MM-DD. */
+  date: string;
 }
 
 export const FEATURED: FeaturedItem[] = [
@@ -28,5 +30,6 @@ export const FEATURED: FeaturedItem[] = [
       "Why betting against Australian housing keeps failing — negative gearing, the 1999 CGT switch, the buying power of four banks, and what Japan and China teach about the day it breaks.",
     image: "/assets/features/the-widow-maker/thumbnail-editorial-v2.webp",
     meta: ["4 interactive dashboards", "27 sources", "23 June 2026"],
+    date: "2026-06-23",
   },
 ];
