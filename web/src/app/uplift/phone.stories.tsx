@@ -90,6 +90,7 @@ export const Accounts: Story = { render: () => frames(["pricing-light", "sign-in
 export const People: Story = {
   render: () => frames(["members-light", "register-light", "ownership-light"], "people"),
 };
+export const Flow: Story = { render: () => frames(["light"], "flow-ownership") };
 export const Places: Story = { render: () => frames(["housing-light", "price-drops-light", "economy-light"], "places") };
 export const Reading: Story = { render: () => frames(["report-light", "lesson-light", "glossary-light"], "reading") };
 export const Docs: Story = { render: () => frames(["docs-light", "scan-light", "chat-light"], "docs-chat-and-scans") };
