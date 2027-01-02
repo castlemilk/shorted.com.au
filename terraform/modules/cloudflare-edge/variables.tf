@@ -853,6 +853,9 @@ variable "crawler_redirect_user_agents" {
     "BLEXBot",
     "Amazonbot",
     "Meta-ExternalAgent",
+    "RiverBot",
+    "meta-webindexer",
+    "Epochal-Search",
   ]
 }
 

@@ -40,6 +40,61 @@ test("the edge steers exactly the crawlers robots.txt steers", () => {
   assert.deepEqual(tfListDefault("crawler_redirect_user_agents"), tsListConst("STEERED_CRAWLERS"));
 });
 
+// User-agent strings as the agents send them. Cloudflare's `contains` is a
+// case-sensitive substring match, which is what String.includes does.
+const steeredBy = (userAgent) =>
+  tfListDefault("crawler_redirect_user_agents").filter((name) => userAgent.includes(name));
+
+test("the edge steers the AI index crawlers by the names they send", () => {
+  for (const [name, userAgent] of [
+    ["RiverBot", "RiverBot/1.0 (+https://river.ai/bot)"],
+    [
+      "meta-webindexer",
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 (compatible; meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler))",
+    ],
+    [
+      "Epochal-Search",
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36 (compatible; Epochal-Search/1.0; +https://crawler.epochal.com)",
+    ],
+  ]) {
+    assert.deepEqual(steeredBy(userAgent), [name]);
+  }
+});
+
+test("the edge leaves search engines, link previews, AI assistants and browsers alone", () => {
+  for (const userAgent of [
+    "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.107 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+    "Googlebot-Image/1.0",
+    "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) Chrome/116.0.1938.76 Safari/537.36",
+    "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+    "meta-externalfetcher/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36; compatible; OAI-SearchBot/1.4; +https://openai.com/searchbot",
+    "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot",
+    "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)",
+    "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-User/1.0; +claude-user@anthropic.com)",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0.1 Safari/605.1.15",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1",
+    "Shorted-Public-Documents/1.0",
+    "Shorted-Image-Cache/1.0",
+    "vercel-cron/1.0",
+  ]) {
+    assert.deepEqual(steeredBy(userAgent), [], userAgent);
+  }
+});
+
+test("the redirect expression stays within Cloudflare's 4,096 characters", () => {
+  const agents = tfListDefault("crawler_redirect_user_agents")
+    .map((name) => `http.user_agent contains "${name}"`)
+    .join(" or ");
+  const expr = mainTf
+    .match(/crawler_redirect_expression = <<-EOT([\s\S]*?)EOT/)?.[1]
+    .replace("${local.crawler_redirect_agent_expression}", agents);
+  assert.ok(expr.includes(agents), "the agent list is part of the expression");
+  assert.ok(expr.length < 4096, `${expr.length} characters`);
+});
+
 test("the redirect target is the robots route's data-licence path", () => {
   const path = robotsRoute.match(/export const DATA_LICENCE_PATH = "([^"]+)"/)?.[1];
   assert.ok(path, "DATA_LICENCE_PATH is exported");
