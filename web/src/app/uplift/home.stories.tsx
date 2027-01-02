@@ -143,7 +143,10 @@ export const AddedMost: Story = {
   render: () => <Pressed />,
   beforeEach: stillInDark,
   play: async (context) => {
-    await press("radio", "Added most")(context);
+    // A phone has a menu in place of the buttons.
+    const menu = within(context.canvasElement).queryByRole("combobox", { name: "Order" });
+    if (menu) await userEvent.selectOptions(menu, "Added most");
+    else await press("radio", "Added most")(context);
     await expect(within(context.canvasElement).getByText(/^Liontown added most, from 4.95% to 14.53%\.$/)).toBeVisible();
     await press("button", /^Electro Optic/)(context);
     acted(context.canvasElement);
