@@ -189,11 +189,12 @@ remain specified and unbuilt).
   is used; a notice flow is drawn ink/paper/amber, never red or green.
 - **The uplift's flow chart** (`/ownership/connections` behind `web-ui-uplift`;
   `components/uplift/people/ownership-flow.tsx` over the pure
-  `lib/uplift/flow-chart.ts`) follows ten institutions from their type to the
+  `lib/uplift/flow-chart.ts`, drawn by `lib/uplift/flow-layout.ts` and
+  `components/uplift/flow/`) follows ten institutions from their type to the
   companies they declared 5% or more of. A stake is valued at the votes in its
   latest notice times the last close, and at the disclosed percent of today's
   market cap where the two disagree (a split, a merger). The type's colour
-  (`--hue` in `uplift/people.css`) runs through to the company; none is the
+  (`--hue` in `uplift/flow.css`) runs through to the company; none is the
   red or green of shorting. A box's height comes from its words first, so
   names wrap and are never cut by the chart.
   Its data, `/api/ownership-flow`, is not found without the flag

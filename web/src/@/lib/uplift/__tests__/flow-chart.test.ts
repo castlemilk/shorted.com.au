@@ -1,6 +1,7 @@
 import { interWidth } from "~/@/mocks/inter-widths";
 import { upliftOwnershipFlow as data } from "~/@/mocks/fixtures/uplift-ownership-flow";
-import { PAD, PAD_PAIR, REST, back, choose, chosen, drawFlow, fit, money, wrap, type Column, type DrawOptions, type Picks } from "../flow-chart";
+import { back, choose, chosen, drawFlow, money, type Column, type DrawOptions, type Picks } from "../flow-chart";
+import { PAD, PAD_PAIR, REST, fit, wrap } from "../flow-layout";
 import type { FlowStake, OwnershipFlowData } from "../ownership-flow";
 
 const KINDS = { index_manager: "Index managers", super_fund: "Super funds", bank_broker: "Banks and brokers", active_manager: "Active managers", hedge_fund: "Hedge funds" };

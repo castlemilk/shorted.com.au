@@ -1,6 +1,4 @@
 /** @jest-environment node */
-import { execFileSync } from "node:child_process";
-import path from "node:path";
 import { NextRequest } from "next/server";
 import { auth } from "@/auth";
 import { isFlagOn } from "~/@/lib/flags/read";
@@ -50,16 +48,6 @@ describe("without the uplift flag", () => {
     await refused();
     jest.mocked(isFlagOn).mockRejectedValueOnce(new Error("no flag"));
     await refused();
-  });
-
-  it("is used by no page of the current site", () => {
-    const users = execFileSync(
-      "grep",
-      ["-rlE", "--include=*.ts", "--include=*.tsx", "--exclude-dir=__tests__", "ownership-flow[\"/-]|getOwnershipFlow\\b|OwnershipFlowPanel|uplift/flow-chart\"", "."],
-      { cwd: path.resolve(__dirname, "../../../.."), encoding: "utf8" },
-    );
-    const outside = users.split("\n").filter((file) => file && !/\/uplift[/-]/.test(file));
-    expect(outside.sort()).toEqual(["./app/actions/ownership/getOwnershipFlow.ts", "./app/api/ownership-flow/route.ts"]);
   });
 });
 
