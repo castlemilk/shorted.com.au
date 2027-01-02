@@ -1,0 +1,16 @@
+ M web/tests/visual/__screenshots__/uplift-home--dark.png
+ M web/tests/visual/__screenshots__/uplift-home--footer-links.png
+ M web/tests/visual/__screenshots__/uplift-home--light.png
+ M web/tests/visual/__screenshots__/uplift-home--map-dark.png
+ M web/tests/visual/__screenshots__/uplift-home--map-light.png
+ M web/tests/visual/__screenshots__/uplift-home--menu-products-light.png
+ M web/tests/visual/__screenshots__/uplift-home--menu-views-dark.png
+ M web/tests/visual/__screenshots__/uplift-home--open-row.png
+ M web/tests/visual/__screenshots__/uplift-phone--dark.png
+ M web/tests/visual/__screenshots__/uplift-phone--light.png
+?? web/tests/visual/__screenshots__/uplift-home--latest-dark.png
+?? web/tests/visual/__screenshots__/uplift-home--latest-light.png
+?? web/tests/visual/__screenshots__/uplift-home--no-report.png
+?? web/tests/visual/__screenshots__/uplift-home--other-industries.png
+?? web/tests/visual/__screenshots__/uplift-home--spread-out.png
+?? web/tests/visual/__screenshots__/uplift-home--stories.png
