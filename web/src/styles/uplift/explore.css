@@ -925,7 +925,18 @@
   }
 }
 
+/* Then the views have a line of their own, and the other two share the next. */
+@media (max-width: 1269px) {
+  .sh-ex-pills {
+    flex-basis: 100%;
+  }
+}
+
 @media (max-width: 1279px) {
+  /* What opens the company stays beside what else can be done with it. */
+  .sh-ex-go .sh-open {
+    padding-inline: 20px;
+  }
   .sh-ex-body {
     grid-template-columns: minmax(0, 1fr) 340px;
     gap: 28px;
@@ -966,6 +977,12 @@
 }
 /* With the card beside it the list is at its narrowest: the small charts make way. */
 @media (min-width: 1000px) and (max-width: 1099px) {
+  .sh-ex-say {
+    font-size: 2.875rem;
+  }
+  .sh-ex-say.is-long {
+    font-size: 2.5rem;
+  }
   .sh-ex .sh-ex-row {
     grid-template-columns: 38px 40px minmax(0, 1fr) minmax(0, 28%) 68px 70px;
   }
@@ -1070,9 +1087,10 @@
   .sh-ex-menus {
     width: 100%;
   }
+  /* A longer word has a longer button, so that each has the same room at its sides. */
   .sh-ex-views button {
-    flex: 1;
-    padding: 0;
+    flex: 1 1 auto;
+    padding: 0 6px;
     font-size: 0.9375rem;
   }
   .sh-ex-views svg {
@@ -1231,6 +1249,8 @@
   .sh-ex-change {
     grid-column: 6;
   }
+}
+@media (max-width: 22em) {
   .sh-ex-menus {
     flex-wrap: wrap;
   }
