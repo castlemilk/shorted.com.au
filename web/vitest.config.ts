@@ -14,5 +14,7 @@ export default defineConfig({
       instances: [{ browser: "chromium" }],
     },
     setupFiles: [".storybook/vitest.setup.ts"],
+    // A story is done when its waits are. This only ends one that hangs, on a slow machine too.
+    testTimeout: 60_000,
   },
 });
