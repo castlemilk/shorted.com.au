@@ -44,6 +44,11 @@ import { shortPercentFigure, statedShortPercent } from "~/@/lib/stocks/short-per
 import { type StockDetails } from "~/gen/stocks/v1alpha1/stocks_pb";
 import { getRelatedStocks } from "~/app/actions/getRelatedStocks";
 import { getStockHeadlines } from "~/app/actions/getStockNews";
+import {
+  getStockEditorialTakes,
+  type StockEditorialTakeSummary,
+} from "~/app/actions/getEditorialTake";
+import { fmtDate } from "~/@/components/news/take-related-data";
 import { fetchLatestGrossShortSales } from "~/server/gross-short-sales";
 import { fetchCashRunwayFeed } from "~/server/cash-runway";
 import { fetchCommonwealthGrantsByStock } from "~/server/parliament-v2";
@@ -128,7 +133,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       const industryInfo = industry ? ` Industry: ${industry}.` : "";
       description = stale
         ? `${shortInfo}${industryInfo} Full ${code} short position history, price charts and ASIC data.`
-        : `${shortInfo}${industryInfo} Track ${code}'s short position history, price charts, peer comparison, and ASIC data. Updated daily with T+4 delay.`;
+        : `${shortInfo}${industryInfo} Full ${code} short history, charts & ASIC T+4 data. Updated daily.`;
 
       // Index real companies (named + enriched OR meaningfully shorted), only
       // noindex genuinely thin stubs. Shared with the sitemap so the two never
@@ -263,6 +268,12 @@ const Page = async ({ params }: PageProps) => {
   const marketMovesPromise = getStockMarketMoves(stockCode);
   // Three headlines for the digest; the full feed is the News tab.
   const stockNewsPromise = getStockHeadlines(stockCode, 3);
+  // Original Shorted editorial analysis (/news/<slug>) tagged to this stock.
+  // Fast-failing (1.5s timeout, no retry) and kept outside the critical
+  // Promise.all so a slow or unavailable news service never delays stock navigation.
+  const editorialTakesPromise = getStockEditorialTakes(stockCode, 3).catch(
+    (): StockEditorialTakeSummary[] => [],
+  );
   // Date of the latest ASIC report containing this stock — the schema's
   // "as of". Never `new Date()`: ASIC publishes T+4.
   const latestShortDatePromise = getLatestShortDate(stockCode).catch(
@@ -297,6 +308,7 @@ const Page = async ({ params }: PageProps) => {
   const registerStrip = await registerStripPromise;
   const marketMoves = await marketMovesPromise;
   const newsArticles = await stockNewsPromise;
+  const editorialTakes = await editorialTakesPromise;
   const latestShortDate = await latestShortDatePromise;
   const stockDetails = await stockDetailsPromise;
   const deltas = await deltasPromise;
@@ -614,6 +626,46 @@ const Page = async ({ params }: PageProps) => {
               Full financials →
             </Link>
           </div>
+
+          {editorialTakes.length > 0 && (
+            <section
+              aria-label={`Shorted editorial analysis on ${stockCode}`}
+              className="rounded-lg border bg-card"
+            >
+              <div className="flex items-center justify-between px-4 py-3">
+                <h2 className="text-sm font-medium">
+                  Shorted editorial analysis on {stockCode}
+                </h2>
+                <Link
+                  href="/news"
+                  prefetch={false}
+                  className="text-xs text-primary hover:underline"
+                >
+                  All Shorted Takes
+                </Link>
+              </div>
+              <ul className="divide-y border-t">
+                {editorialTakes.map((take) => {
+                  const published = fmtDate({ seconds: take.publishedAtSeconds });
+                  return (
+                    <li key={take.slug} className="px-4 py-2.5">
+                      <Link
+                        href={`/news/${take.slug}`}
+                        prefetch={false}
+                        className="text-sm font-medium leading-snug hover:text-primary hover:underline"
+                      >
+                        {take.headline}
+                      </Link>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Shorted News Desk{published ? ` · ${published}` : ""}
+                        {take.wordCount > 0 ? ` · ${take.wordCount} words` : ""}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
           {newsArticles.length > 0 && (
             <div className="rounded-lg border bg-card">

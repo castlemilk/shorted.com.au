@@ -48,6 +48,8 @@ import {
 } from "@/components/politicians/politics-icon";
 import { RegisterChangeKind } from "~/gen/shorts/v1alpha1/politicians_pb";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
+import { siteConfig } from "~/@/config/site";
 
 /*
  * THE TWO LONG LISTS ARE STYLED FROM THEIR CONTAINER, NOT ROW BY ROW.
@@ -194,6 +196,12 @@ export default async function PoliticiansPage() {
   return (
     <>
       <JsonLd data={jsonLd} />
+      <BreadcrumbListSchema
+        items={[
+          { name: "Home", url: siteConfig.url },
+          { name: "Politicians", url: URL },
+        ]}
+      />
       <LLMMeta
         title={TITLE}
         description={DESCRIPTION}

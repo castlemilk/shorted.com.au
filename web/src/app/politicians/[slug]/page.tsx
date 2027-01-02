@@ -58,6 +58,8 @@ import {
 } from "@/lib/politics/register-coverage";
 import { SectionIcon } from "@/components/politicians/politics-icon";
 import { JsonLd } from "~/@/components/seo/json-ld";
+import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
+import { siteConfig } from "~/@/config/site";
 
 // Fully server-rendered: this is the SEO asset. The one client island (the
 // declarations filter) receives already-rendered rows, so every published row is
@@ -252,6 +254,13 @@ export default async function PoliticianPage({
   return (
     <>
       <JsonLd data={jsonLd} />
+      <BreadcrumbListSchema
+        items={[
+          { name: "Home", url: siteConfig.url },
+          { name: "Politicians", url: `${siteConfig.url}/politicians` },
+          { name: p.displayName, url },
+        ]}
+      />
       {/*
         THE MACHINE-READABLE TWINS OF THE META DESCRIPTION, BRANCHED ON THE SAME
         PREDICATE.

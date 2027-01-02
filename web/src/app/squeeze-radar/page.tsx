@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { DashboardLayout } from "~/@/components/layouts/dashboard-layout";
+import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-data";
 import { LLMMeta } from "@/components/seo/llm-meta";
+import { siteConfig } from "~/@/config/site";
 import { SqueezeRadarExplorer } from "@/components/squeeze-radar/squeeze-radar-explorer";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { fetchSqueezeRadarFeed } from "~/server/radars";
@@ -41,6 +43,12 @@ export default async function SqueezeRadarPage() {
 
   return (
     <>
+      <BreadcrumbListSchema
+        items={[
+          { name: "Home", url: siteConfig.url },
+          { name: "Squeeze Radar", url: URL },
+        ]}
+      />
       <LLMMeta
         title={TITLE}
         description={DESCRIPTION}

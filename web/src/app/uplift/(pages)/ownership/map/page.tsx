@@ -2,6 +2,7 @@ import { bailOnEmptyRender } from "~/app/actions/config";
 import { loadInspector, loadOwnershipMap, loadStockPanel } from "~/app/actions/ownershipDesk";
 import { FUND_METHOD, NOTICE_METHOD_AFTER, NOTICE_METHOD_BEFORE } from "~/app/ownership/map/map-copy";
 import { OwnershipMap } from "~/@/components/ownership/desk/ownership-map";
+import { trimMapForClient } from "~/@/components/ownership/desk/trim-desk-payload";
 import { Inspector } from "~/@/components/ownership/workspace/inspector";
 import { MethodDisclosure } from "~/@/components/ownership/workspace/method-disclosure";
 import { PageHead } from "~/@/components/uplift/page/page-head";
@@ -26,7 +27,7 @@ export default async function OwnershipMapPage() {
       <ShellMark when={!map.ok} />
       <Bench inspector={<Inspector resolve={loadInspector} emptyText="Select a company to inspect its holding." />}>
         <OwnershipMap
-          initial={map}
+          initial={trimMapForClient(map)}
           loadMap={loadOwnershipMap}
           loadPanel={loadStockPanel}
           basePath="/ownership/map"

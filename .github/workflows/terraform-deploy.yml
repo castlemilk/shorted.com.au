@@ -2274,6 +2274,46 @@ jobs:
           EXPECT_ANONYMOUS_ORIGIN: ""
         run: node scripts/smoke-deephost-web.mjs
 
+      # Prime DeepHost's static ISR pages and top ASX stock pages into its shared
+      # Redis L2 cache so all replicas serve warm hits immediately after deploy (best-effort).
+      - name: Prime DeepHost static pages after deploy
+        continue-on-error: true
+        timeout-minutes: 6
+        if: ${{ !cancelled() && steps.identity.outputs.release == 'true' && steps.web-check.outputs.deploy == 'true' }}
+        env:
+          CACHE_WARM_SECRET: ${{ secrets.CACHE_WARM_SECRET }}
+          REVALIDATION_SECRET: ${{ secrets.REVALIDATION_SECRET }}
+        run: |
+          DEEPHOST_ORIGIN="https://gamma-systems-pty-ltd-shorted-web.apps.deephost.benebsworth.com"
+          CURL_ARGS=(-A "Mozilla/5.0 Shorted-E2E/1.0")
+          if [ -n "${REVALIDATION_SECRET:-}" ]; then
+            CURL_ARGS+=(-H "Authorization: Bearer ${REVALIDATION_SECRET}")
+          fi
+          if [ -n "${CACHE_WARM_SECRET:-}" ]; then
+            CURL_ARGS+=(-H "X-Cache-Warm-Secret: ${CACHE_WARM_SECRET}")
+          fi
+          curl --fail --silent --show-error --max-time 145 "${CURL_ARGS[@]}" \
+            "${DEEPHOST_ORIGIN}/api/static-pages/warm-cache?mode=deploy"
+          echo ""
+          # mode=deploy invalidates build shells; mode=repair renders and primes them into Redis L2.
+          status=000
+          for attempt in 1 2; do
+            status=$(curl --silent --show-error --output /dev/null --write-out "%{http_code}" \
+              --max-time 145 "${CURL_ARGS[@]}" \
+              "${DEEPHOST_ORIGIN}/api/static-pages/warm-cache?mode=repair") || status=000
+            echo "DeepHost shell repair attempt ${attempt}: HTTP ${status}"
+            if [ "$status" = "200" ]; then
+              break
+            fi
+            if [ "$attempt" = "1" ]; then
+              sleep 15
+            fi
+          done
+          # Prime core routes and top 20 ASX stock pages into shared Redis L2.
+          curl --silent --show-error --max-time 90 "${CURL_ARGS[@]}" \
+            "${DEEPHOST_ORIGIN}/api/warm-pages" || true
+          echo ""
+
       # As for Vercel: last, and never a reason to turn a release red.
       - name: Send DeepHost's source maps to Flaggr
         continue-on-error: true

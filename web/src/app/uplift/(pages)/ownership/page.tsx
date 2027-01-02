@@ -25,6 +25,11 @@ import { FundPositions } from "~/@/components/ownership/desk/fund-positions";
 import { MovementHeatmap } from "~/@/components/ownership/desk/movement-heatmap";
 import { OwnershipFlows } from "~/@/components/ownership/desk/ownership-flows";
 import { OwnershipMap } from "~/@/components/ownership/desk/ownership-map";
+import {
+  trimActivityForClient,
+  trimFlowsForClient,
+  trimMapForClient,
+} from "~/@/components/ownership/desk/trim-desk-payload";
 import { OwnershipPlate } from "~/@/components/ownership/ownership-plate";
 import { OwnershipReportError, OwnershipSourceLines } from "~/@/components/ownership/ownership-provenance";
 import { WithheldBreakdown } from "~/@/components/ownership/withheld-breakdown";
@@ -127,7 +132,7 @@ export default async function OwnershipPage() {
             <Pane id="desk-map" title="Market map" href="/ownership/map">
               <div className={FIRST_ROW}>
                 <OwnershipMap
-                  initial={map}
+                  initial={trimMapForClient(map)}
                   loadMap={loadOwnershipMap}
                   loadPanel={loadStockPanel}
                   basePath="/ownership"
@@ -138,13 +143,18 @@ export default async function OwnershipPage() {
             </Pane>
             <Pane id="desk-flows" title="Disclosed exposure" href="/ownership/connections">
               <div className={FIRST_ROW}>
-                <OwnershipFlows initial={flows} loadFlows={loadOwnershipFlows} basePath="/ownership" variant="compact" />
+                <OwnershipFlows
+                  initial={trimFlowsForClient(flows, { compact: true })}
+                  loadFlows={loadOwnershipFlows}
+                  basePath="/ownership"
+                  variant="compact"
+                />
               </div>
             </Pane>
             <Pane id="desk-movement" title="Notice activity" href="/ownership/activity">
               <div className={SECOND_ROW}>
                 <MovementHeatmap
-                  initial={activity}
+                  initial={trimActivityForClient(activity, { compact: true })}
                   loadActivity={loadOwnershipActivity}
                   basePath="/ownership"
                   variant="compact"
