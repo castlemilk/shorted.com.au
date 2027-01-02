@@ -7,7 +7,16 @@ import { createPitGlow, type PitGlow } from "./pit-glow";
 import { useQuietMotion } from "./quiet-motion";
 
 const BASE = `${UPLIFT_ASSETS}/footer`;
-const WIDTHS = [1024, 1536, 2560];
+/** The light one stands on the grey of the home page, and its clip is of that same art. */
+const LIGHT = `${UPLIFT_ASSETS}/atlas/mine`;
+const STILLS = {
+  dark: {
+    src: `${BASE}/mine-1536.webp`,
+    srcSet: [1024, 1536, 2560].map((width) => `${BASE}/mine-${width}.webp ${width}w`).join(", "),
+  },
+  light: { src: `${LIGHT}.webp`, srcSet: `${LIGHT}-1080.webp 1080w, ${LIGHT}.webp 1920w` },
+};
+const CLIPS = { dark: `${BASE}/mine-dark.mp4`, light: `${LIGHT}.mp4` };
 
 /**
  * The open-cut mine under the footer's links: a still, and over it, only while it is on
@@ -26,25 +35,21 @@ export function MinePicture() {
 
   return (
     <div ref={frame} className="sh-footer-pic" aria-hidden>
-      {(["dark", "light"] as const).map((look) => {
-        const name = look === "dark" ? "mine" : "mine-light";
-        return (
-          // Three hand-compressed widths; the optimizer would re-encode a year-cached file.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={look}
-            className={look === "dark" ? "sh-art-night" : "sh-art-dawn"}
-            src={`${BASE}/${name}-1536.webp`}
-            srcSet={WIDTHS.map((width) => `${BASE}/${name}-${width}.webp ${width}w`).join(", ")}
-            sizes="(max-width: 900px) 165vw, 100vw"
-            alt=""
-            width={2560}
-            height={1707}
-            loading="lazy"
-            decoding="async"
-          />
-        );
-      })}
+      {(["dark", "light"] as const).map((look) => (
+        // Hand-compressed widths; the optimizer would re-encode a year-cached file.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={look}
+          className={look === "dark" ? "sh-art-night" : "sh-art-dawn"}
+          {...STILLS[look]}
+          sizes="(max-width: 900px) 165vw, 100vw"
+          alt=""
+          width={2560}
+          height={1707}
+          loading="lazy"
+          decoding="async"
+        />
+      ))}
       <TruckClip key={`clip-${theme}`} theme={theme} moving={moving} />
       <Glow key={`glow-${theme}`} theme={theme} moving={moving} />
     </div>
@@ -54,7 +59,7 @@ export function MinePicture() {
 function TruckClip({ theme, moving }: { theme: "dark" | "light"; moving: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
-  const clip = theme === "dark" ? "mine-dark" : "mine-light";
+  const clip = CLIPS[theme];
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
@@ -64,11 +69,11 @@ function TruckClip({ theme, moving }: { theme: "dark" | "light"; moving: boolean
     }
     // React sets `muted` late, and a clip with sound may not start by itself.
     video.muted = true;
-    if (!video.src) video.src = `${BASE}/${clip}.mp4`;
+    if (!video.src) video.src = clip;
     // Refused by a battery saver, for one: the still stays.
     video.play().catch(() => undefined);
   }, [moving, clip]);
-  const mask = `url(${BASE}/${clip}-mask.webp)`;
+  const mask = `url(${BASE}/mine-${theme}-mask.webp)`;
   return (
     <video
       ref={ref}

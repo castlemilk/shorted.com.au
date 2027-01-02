@@ -76,12 +76,9 @@ test("a member whose plan could not be read is neither offered Premium nor told 
   expect(screen.queryByText("Included in your plan")).toBeNull();
 });
 
-// The home page needs the API to draw, so this reads its source.
-test("the home page makes its offer in one that a Premium member does not see", () => {
+test("the home page makes no offer of its own: the header has it", () => {
   const home = readFileSync(join(__dirname, "../../../../app/uplift/page.tsx"), "utf8");
-  const [, offer] = /<PremiumOffer>([^]*)<\/PremiumOffer>/.exec(home) ?? [];
-  expect(offer).toContain("See Premium");
-  expect(home.replace(offer!, "")).not.toContain('href="/pricing"');
+  expect(home).not.toContain("/pricing");
 });
 
 test("today's look keeps its links", async () => {

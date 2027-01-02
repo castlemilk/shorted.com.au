@@ -75,7 +75,6 @@ body:has(.sh-root) :is(.sh-range-opt, .sh-seg-opt, .sh-tab):active {
 
 /* A tile that is one link darkens as one piece. */
 :is(
-    .sh-tile-card,
     .sh-idea,
     .sh-rd-card,
     .sh-mk-pair,
@@ -91,7 +90,6 @@ body:has(.sh-root) :is(.sh-range-opt, .sh-seg-opt, .sh-tab):active {
     box-shadow var(--dur-press) var(--ease-out);
 }
 :is(
-    .sh-tile-card,
     .sh-idea,
     .sh-rd-card,
     .sh-mk-pair,
@@ -126,8 +124,11 @@ a:is(.sh-menu-item, .sh-find-row, .sh-fig--link):active,
   outline-offset: 2px;
 }
 
-/* The mark under the picked choice slides to the next one. Without anchors it changes at once. */
-@supports (anchor-scope: all) {
+/*
+ * The mark under the picked choice slides to the next one. Without anchors it changes at once, and
+ * in Safari, which says that it has them and then draws no mark.
+ */
+@supports (anchor-scope: all) and (not (font: -apple-system-body)) {
   .sh-range,
   .sh-seg:not(.sh-seg--wrap) {
     position: relative;
