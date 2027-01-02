@@ -1,3 +1,4 @@
+import { cutOff, WIDTHS } from "./fits";
 import { busy, expect, holdPages, open, test } from "./kit";
 import type { Page } from "@playwright/test";
 
@@ -75,6 +76,21 @@ test.describe("search", () => {
     await expect(page.getByText(/nothing matches/i).filter({ visible: true }).last()).toBeVisible();
     await page.getByRole("option", { name: /all results/i }).click();
     await expect(page).toHaveURL(/\/search\?q=zzzzqq/);
+  });
+
+  // Ben, 2 January 2027: "make sure all elements are nicely formatted, i see text cut off".
+  test("no words of it are cut off, whatever is typed", async ({ page }, { project }) => {
+    await open(page, "/about");
+    await wayIn(page).click();
+    const search = page.locator("dialog[open]");
+    for (const text of ["", "pinnacle", "clinuvel", "uranium", "how many shares of qantas frequent flyer"]) {
+      await field(page).fill(text);
+      await expect(search.getByRole("option").first()).toBeVisible();
+      for (const width of WIDTHS[project.name as keyof typeof WIDTHS]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect.poll(() => cutOff(search), { message: `“${text}” at ${width}` }).toEqual([]);
+      }
+    }
   });
 });
 

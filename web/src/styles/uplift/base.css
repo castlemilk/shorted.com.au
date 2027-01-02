@@ -2928,6 +2928,7 @@ a.sh-fig--link:hover {
   padding: 10px 12px 2px;
   color: var(--ink-muted);
   font: 400 14px/1.4 var(--sh-text);
+  gap: 12px;
 }
 .sh-find-clear {
   margin-right: -8px;
@@ -2990,10 +2991,9 @@ a.sh-fig--link:hover {
   font-size: 14px;
   line-height: 1.35;
 }
+/* A long name or a long question takes another line. */
 .sh-find-name > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .sh-find-name > b {
   color: var(--ink);
@@ -3098,9 +3098,12 @@ a.sh-fig--link:hover {
 }
 .sh-find-look p {
   margin: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .sh-find-look h3 {
   margin: 0;
+  overflow-wrap: break-word;
   font: 600 34px/1.08 var(--sh-display);
   letter-spacing: -0.045em;
 }
@@ -3218,8 +3221,8 @@ a.sh-fig--link:hover {
 .sh-find-openit {
   display: inline-flex;
   align-items: center;
-  height: 48px;
-  padding: 0 22px;
+  min-height: 48px;
+  padding: 8px 22px;
   border-radius: 24px;
   background: var(--ink);
   color: var(--surface-raised);
@@ -3245,6 +3248,7 @@ a.sh-fig--link:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
 }
 @media (hover: none), (max-width: 640px) {
   .sh-find-keys,
