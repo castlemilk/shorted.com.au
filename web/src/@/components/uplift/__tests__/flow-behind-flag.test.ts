@@ -17,7 +17,7 @@ it("is used by nothing on the current site", () => {
       "--include=*.css",
       "--exclude-dir=__tests__",
       "--exclude-dir=mocks",
-      "uplift/(flow|ownership-flow|register-flow|statement-flow|short-levels)|api/(ownership-flow|short-levels)|actions/(ownership/getOwnershipFlow|shorts/getShortLevels)",
+      "uplift/([a-z]+/)?(flow|ownership-flow|register-flow|statement-flow|short-levels|levels-flow|levels-panel)|api/(ownership-flow|short-levels)|actions/(ownership/getOwnershipFlow|shorts/getShortLevels)",
       ".",
     ],
     { cwd: path.resolve(__dirname, "../../../.."), encoding: "utf8" },

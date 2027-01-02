@@ -1,3 +1,4 @@
+import "~/styles/uplift/flow.css";
 import "~/styles/uplift/list-pages.css";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import { getTopShortsData } from "~/app/actions/getTopShorts";
@@ -7,6 +8,7 @@ import { BreadcrumbListSchema } from "~/@/components/seo/enhanced-structured-dat
 import { JsonLd } from "~/@/components/seo/json-ld";
 import { fixed, shortDate, signed } from "~/@/components/uplift/format";
 import { PageHead } from "~/@/components/uplift/page/page-head";
+import { LevelsPanel } from "~/@/components/uplift/positions/levels-panel";
 import { PositionList } from "~/@/components/uplift/positions/position-list";
 import {
   ButtonLink,
@@ -96,6 +98,7 @@ export default async function ShortsPage() {
       />
 
       <Figures positions={positions} />
+      <LevelsPanel />
       <PositionList initial={positions} />
 
       <Section id="about-positions" title="About this list">
