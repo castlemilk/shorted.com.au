@@ -3,8 +3,6 @@ import { upliftIndustryGlobe } from "~/@/mocks/fixtures/uplift-industry-globe";
 import { IndustryGlobe } from "../markets/industry-globe";
 import { IndustryGlobePanel } from "../markets/industry-globe-panel";
 
-jest.mock("next-themes", () => ({ useTheme: () => ({ resolvedTheme: "light" }) }));
-
 let near: (() => void) | undefined;
 beforeEach(() => {
   near = undefined;
@@ -62,6 +60,20 @@ describe("the globe", () => {
     expect(rows()).toHaveLength(30);
     fireEvent.change(screen.getByRole("combobox", { name: "Order" }), { target: { value: "cap" } });
     expect(rows()[0]).toHaveTextContent("BHP Group");
+  });
+
+  it("takes the page's new colours when it turns dark", async () => {
+    const page = document.documentElement;
+    const dark = () => page.classList.contains("dark");
+    jest.spyOn(window, "getComputedStyle").mockImplementation(
+      () => ({ getPropertyValue: () => (dark() ? "#000001" : "#fffff1"), fontFamily: "" }) as unknown as CSSStyleDeclaration,
+    );
+    const { container } = render(<IndustryGlobe data={upliftIndustryGlobe} />);
+    const swatch = container.querySelector<HTMLElement>(".sh-globe-list i")!;
+    expect(swatch.style.background).toBe("rgb(255, 255, 241)");
+    page.classList.add("dark");
+    await waitFor(() => expect(swatch.style.background).toBe("rgb(0, 0, 1)"));
+    page.classList.remove("dark");
   });
 
   it("offers the industries as a menu too, which is what a phone shows", () => {

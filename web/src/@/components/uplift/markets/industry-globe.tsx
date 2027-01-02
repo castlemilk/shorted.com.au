@@ -9,7 +9,6 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { useTheme } from "next-themes";
 import type { Vec } from "~/@/lib/uplift/globe-pack";
 import {
   CHANGE_STEPS,
@@ -100,7 +99,6 @@ export function IndustryGlobe({ data }: { data: IndustryGlobeData }) {
   const [tip, setTip] = useState<{ tile?: GlobeTile; region?: GlobeRegion; x: number; y: number } | null>(null);
   const [hidden, setHidden] = useState<GlobeRegion[]>([]);
   const [look, setLook] = useState<GlobeLook | null>(null);
-  const { resolvedTheme } = useTheme();
 
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -216,9 +214,17 @@ export function IndustryGlobe({ data }: { data: IndustryGlobeData }) {
     [redraw],
   );
 
+  // The page's class and not useTheme: that says "dark" before the page has the dark colours to read.
   useEffect(() => {
-    if (stage.current) setLook(readLook(stage.current, resolvedTheme === "dark"));
-  }, [resolvedTheme]);
+    const page = document.documentElement;
+    const read = () => {
+      if (stage.current) setLook(readLook(stage.current, page.classList.contains("dark")));
+    };
+    read();
+    const turned = new MutationObserver(read);
+    turned.observe(page, { attributes: true, attributeFilter: ["class"] });
+    return () => turned.disconnect();
+  }, []);
   useEffect(redraw, [redraw, by, region, picked, look, matches]);
   useEffect(() => {
     const box = stage.current;
