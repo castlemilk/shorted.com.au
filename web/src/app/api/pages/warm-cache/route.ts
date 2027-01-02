@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { type NextRequest, NextResponse } from "next/server";
 import { isCacheWarmAuthorized } from "~/@/lib/cache-warm-auth";
 import { revalidateUpliftTwin } from "~/@/lib/uplift/revalidate";
+import { resolveWarmOrigin } from "~/@/lib/warm-origin";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -30,20 +31,8 @@ export async function GET(request: NextRequest) {
   }
 
   const deploymentHost = process.env.VERCEL_URL?.trim();
-  let origin: string;
-  if (deploymentHost) {
-    try {
-      const url = new URL(`https://${deploymentHost}`);
-      if (!url.hostname.endsWith(".vercel.app") || url.port || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-        return NextResponse.json({ success: false, stage: "origin" }, { status: 503, headers: NO_STORE });
-      }
-      origin = url.origin;
-    } catch {
-      return NextResponse.json({ success: false, stage: "origin" }, { status: 503, headers: NO_STORE });
-    }
-  } else if (["localhost", "127.0.0.1", "[::1]"].includes(request.nextUrl.hostname)) {
-    origin = request.nextUrl.origin;
-  } else {
+  const origin = resolveWarmOrigin(request);
+  if (!origin) {
     // Never forward the caller's warm credential to an untrusted Host header.
     return NextResponse.json({ success: false, stage: "origin" }, { status: 503, headers: NO_STORE });
   }
