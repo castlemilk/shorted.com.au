@@ -14,6 +14,9 @@ import {
   AlertMonitorStatus,
 } from "~/gen/shorts/v1alpha1/alerts_pb";
 import { AlertsService } from "~/gen/shorts/v1alpha1/alerts_pb";
+import { isFlagOn } from "~/@/lib/flags/read";
+import { visitorFrom } from "~/@/lib/flags/visitor";
+import { UPLIFT_FLAG_KEY } from "~/@/lib/uplift/keys";
 import { auth } from "~/server/auth";
 import { createSignedInTransport } from "./auth-transport";
 import {
@@ -273,6 +276,10 @@ export async function setAlertMonitorLevel(
   }
   if (!Number.isFinite(level) || level <= 0 || level > 100) {
     return { ok: false, error: "Enter a threshold between 0 and 100." };
+  }
+  // Part of the redesign alone, so it answers only to someone who has that.
+  if (!(await isFlagOn(UPLIFT_FLAG_KEY, visitorFrom(session.user)))) {
+    return { ok: false, error: UPDATE_FAILED };
   }
 
   try {
