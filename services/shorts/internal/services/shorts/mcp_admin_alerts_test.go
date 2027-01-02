@@ -89,6 +89,9 @@ func (f *fakeAdminAlertsStore) ListAlertMonitors(userID string, limit, offset in
 func (f *fakeAdminAlertsStore) UpdateAlertMonitorStatus(string, string, string, string) (*shortsstore.AlertMonitor, error) {
 	return nil, errors.New("not used by the admin path")
 }
+func (f *fakeAdminAlertsStore) UpdateAlertMonitorThreshold(string, string, float64, string) (*shortsstore.AlertMonitor, error) {
+	return nil, errors.New("not used by the admin path")
+}
 func (f *fakeAdminAlertsStore) RefreshAlertMonitorEmail(userID, email string) error {
 	f.refreshed = append(f.refreshed, userID+"="+email)
 	for _, m := range f.monitors {

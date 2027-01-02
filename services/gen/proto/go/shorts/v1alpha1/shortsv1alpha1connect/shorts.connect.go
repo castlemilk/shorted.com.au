@@ -118,6 +118,9 @@ const (
 	// ShortedStocksServiceUpdateAlertMonitorStatusProcedure is the fully-qualified name of the
 	// ShortedStocksService's UpdateAlertMonitorStatus RPC.
 	ShortedStocksServiceUpdateAlertMonitorStatusProcedure = "/shorts.v1alpha1.ShortedStocksService/UpdateAlertMonitorStatus"
+	// ShortedStocksServiceUpdateAlertMonitorThresholdProcedure is the fully-qualified name of the
+	// ShortedStocksService's UpdateAlertMonitorThreshold RPC.
+	ShortedStocksServiceUpdateAlertMonitorThresholdProcedure = "/shorts.v1alpha1.ShortedStocksService/UpdateAlertMonitorThreshold"
 	// ShortedStocksServiceDeleteAlertMonitorProcedure is the fully-qualified name of the
 	// ShortedStocksService's DeleteAlertMonitor RPC.
 	ShortedStocksServiceDeleteAlertMonitorProcedure = "/shorts.v1alpha1.ShortedStocksService/DeleteAlertMonitor"
@@ -454,6 +457,7 @@ var (
 	shortedStocksServiceListAlertMonitorsMethodDescriptor               = shortedStocksServiceServiceDescriptor.Methods().ByName("ListAlertMonitors")
 	shortedStocksServiceListAlertEventsMethodDescriptor                 = shortedStocksServiceServiceDescriptor.Methods().ByName("ListAlertEvents")
 	shortedStocksServiceUpdateAlertMonitorStatusMethodDescriptor        = shortedStocksServiceServiceDescriptor.Methods().ByName("UpdateAlertMonitorStatus")
+	shortedStocksServiceUpdateAlertMonitorThresholdMethodDescriptor     = shortedStocksServiceServiceDescriptor.Methods().ByName("UpdateAlertMonitorThreshold")
 	shortedStocksServiceDeleteAlertMonitorMethodDescriptor              = shortedStocksServiceServiceDescriptor.Methods().ByName("DeleteAlertMonitor")
 	shortedStocksServicePauseAlertMonitorByTokenMethodDescriptor        = shortedStocksServiceServiceDescriptor.Methods().ByName("PauseAlertMonitorByToken")
 	shortedStocksServiceGetWeeklyReportMethodDescriptor                 = shortedStocksServiceServiceDescriptor.Methods().ByName("GetWeeklyReport")
@@ -616,6 +620,9 @@ type ShortedStocksServiceClient interface {
 	ListAlertEvents(context.Context, *connect.Request[v1alpha1.ListAlertEventsRequest]) (*connect.Response[v1alpha1.ListAlertEventsResponse], error)
 	// Pause or resume one of the current user's monitors. Resuming requires Premium.
 	UpdateAlertMonitorStatus(context.Context, *connect.Request[v1alpha1.UpdateAlertMonitorStatusRequest]) (*connect.Response[v1alpha1.UpdateAlertMonitorStatusResponse], error)
+	// Change the level of one of the current user's monitors: its percentage, points or quarters.
+	// What it has sent keeps the level it was sent for. Requires Premium.
+	UpdateAlertMonitorThreshold(context.Context, *connect.Request[v1alpha1.UpdateAlertMonitorThresholdRequest]) (*connect.Response[v1alpha1.UpdateAlertMonitorThresholdResponse], error)
 	// Delete one of the current user's monitors and its event history.
 	DeleteAlertMonitor(context.Context, *connect.Request[v1alpha1.DeleteAlertMonitorRequest]) (*connect.Response[v1alpha1.DeleteAlertMonitorResponse], error)
 	// Pause the monitor named by a signed email token (one-click unsubscribe). No session.
@@ -1011,6 +1018,12 @@ func NewShortedStocksServiceClient(httpClient connect.HTTPClient, baseURL string
 			httpClient,
 			baseURL+ShortedStocksServiceUpdateAlertMonitorStatusProcedure,
 			connect.WithSchema(shortedStocksServiceUpdateAlertMonitorStatusMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
+		updateAlertMonitorThreshold: connect.NewClient[v1alpha1.UpdateAlertMonitorThresholdRequest, v1alpha1.UpdateAlertMonitorThresholdResponse](
+			httpClient,
+			baseURL+ShortedStocksServiceUpdateAlertMonitorThresholdProcedure,
+			connect.WithSchema(shortedStocksServiceUpdateAlertMonitorThresholdMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
 		deleteAlertMonitor: connect.NewClient[v1alpha1.DeleteAlertMonitorRequest, v1alpha1.DeleteAlertMonitorResponse](
@@ -1652,6 +1665,7 @@ type shortedStocksServiceClient struct {
 	listAlertMonitors               *connect.Client[v1alpha1.ListAlertMonitorsRequest, v1alpha1.ListAlertMonitorsResponse]
 	listAlertEvents                 *connect.Client[v1alpha1.ListAlertEventsRequest, v1alpha1.ListAlertEventsResponse]
 	updateAlertMonitorStatus        *connect.Client[v1alpha1.UpdateAlertMonitorStatusRequest, v1alpha1.UpdateAlertMonitorStatusResponse]
+	updateAlertMonitorThreshold     *connect.Client[v1alpha1.UpdateAlertMonitorThresholdRequest, v1alpha1.UpdateAlertMonitorThresholdResponse]
 	deleteAlertMonitor              *connect.Client[v1alpha1.DeleteAlertMonitorRequest, v1alpha1.DeleteAlertMonitorResponse]
 	pauseAlertMonitorByToken        *connect.Client[v1alpha1.PauseAlertMonitorByTokenRequest, v1alpha1.PauseAlertMonitorByTokenResponse]
 	getWeeklyReport                 *connect.Client[v1alpha1.GetWeeklyReportRequest, v1alpha1.GetWeeklyReportResponse]
@@ -1895,6 +1909,12 @@ func (c *shortedStocksServiceClient) ListAlertEvents(ctx context.Context, req *c
 // UpdateAlertMonitorStatus calls shorts.v1alpha1.ShortedStocksService.UpdateAlertMonitorStatus.
 func (c *shortedStocksServiceClient) UpdateAlertMonitorStatus(ctx context.Context, req *connect.Request[v1alpha1.UpdateAlertMonitorStatusRequest]) (*connect.Response[v1alpha1.UpdateAlertMonitorStatusResponse], error) {
 	return c.updateAlertMonitorStatus.CallUnary(ctx, req)
+}
+
+// UpdateAlertMonitorThreshold calls
+// shorts.v1alpha1.ShortedStocksService.UpdateAlertMonitorThreshold.
+func (c *shortedStocksServiceClient) UpdateAlertMonitorThreshold(ctx context.Context, req *connect.Request[v1alpha1.UpdateAlertMonitorThresholdRequest]) (*connect.Response[v1alpha1.UpdateAlertMonitorThresholdResponse], error) {
+	return c.updateAlertMonitorThreshold.CallUnary(ctx, req)
 }
 
 // DeleteAlertMonitor calls shorts.v1alpha1.ShortedStocksService.DeleteAlertMonitor.
@@ -2465,6 +2485,9 @@ type ShortedStocksServiceHandler interface {
 	ListAlertEvents(context.Context, *connect.Request[v1alpha1.ListAlertEventsRequest]) (*connect.Response[v1alpha1.ListAlertEventsResponse], error)
 	// Pause or resume one of the current user's monitors. Resuming requires Premium.
 	UpdateAlertMonitorStatus(context.Context, *connect.Request[v1alpha1.UpdateAlertMonitorStatusRequest]) (*connect.Response[v1alpha1.UpdateAlertMonitorStatusResponse], error)
+	// Change the level of one of the current user's monitors: its percentage, points or quarters.
+	// What it has sent keeps the level it was sent for. Requires Premium.
+	UpdateAlertMonitorThreshold(context.Context, *connect.Request[v1alpha1.UpdateAlertMonitorThresholdRequest]) (*connect.Response[v1alpha1.UpdateAlertMonitorThresholdResponse], error)
 	// Delete one of the current user's monitors and its event history.
 	DeleteAlertMonitor(context.Context, *connect.Request[v1alpha1.DeleteAlertMonitorRequest]) (*connect.Response[v1alpha1.DeleteAlertMonitorResponse], error)
 	// Pause the monitor named by a signed email token (one-click unsubscribe). No session.
@@ -2856,6 +2879,12 @@ func NewShortedStocksServiceHandler(svc ShortedStocksServiceHandler, opts ...con
 		ShortedStocksServiceUpdateAlertMonitorStatusProcedure,
 		svc.UpdateAlertMonitorStatus,
 		connect.WithSchema(shortedStocksServiceUpdateAlertMonitorStatusMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
+	shortedStocksServiceUpdateAlertMonitorThresholdHandler := connect.NewUnaryHandler(
+		ShortedStocksServiceUpdateAlertMonitorThresholdProcedure,
+		svc.UpdateAlertMonitorThreshold,
+		connect.WithSchema(shortedStocksServiceUpdateAlertMonitorThresholdMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
 	shortedStocksServiceDeleteAlertMonitorHandler := connect.NewUnaryHandler(
@@ -3522,6 +3551,8 @@ func NewShortedStocksServiceHandler(svc ShortedStocksServiceHandler, opts ...con
 			shortedStocksServiceListAlertEventsHandler.ServeHTTP(w, r)
 		case ShortedStocksServiceUpdateAlertMonitorStatusProcedure:
 			shortedStocksServiceUpdateAlertMonitorStatusHandler.ServeHTTP(w, r)
+		case ShortedStocksServiceUpdateAlertMonitorThresholdProcedure:
+			shortedStocksServiceUpdateAlertMonitorThresholdHandler.ServeHTTP(w, r)
 		case ShortedStocksServiceDeleteAlertMonitorProcedure:
 			shortedStocksServiceDeleteAlertMonitorHandler.ServeHTTP(w, r)
 		case ShortedStocksServicePauseAlertMonitorByTokenProcedure:
@@ -3843,6 +3874,10 @@ func (UnimplementedShortedStocksServiceHandler) ListAlertEvents(context.Context,
 
 func (UnimplementedShortedStocksServiceHandler) UpdateAlertMonitorStatus(context.Context, *connect.Request[v1alpha1.UpdateAlertMonitorStatusRequest]) (*connect.Response[v1alpha1.UpdateAlertMonitorStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("shorts.v1alpha1.ShortedStocksService.UpdateAlertMonitorStatus is not implemented"))
+}
+
+func (UnimplementedShortedStocksServiceHandler) UpdateAlertMonitorThreshold(context.Context, *connect.Request[v1alpha1.UpdateAlertMonitorThresholdRequest]) (*connect.Response[v1alpha1.UpdateAlertMonitorThresholdResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("shorts.v1alpha1.ShortedStocksService.UpdateAlertMonitorThreshold is not implemented"))
 }
 
 func (UnimplementedShortedStocksServiceHandler) DeleteAlertMonitor(context.Context, *connect.Request[v1alpha1.DeleteAlertMonitorRequest]) (*connect.Response[v1alpha1.DeleteAlertMonitorResponse], error) {

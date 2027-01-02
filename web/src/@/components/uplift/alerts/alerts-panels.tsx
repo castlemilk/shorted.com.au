@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
@@ -15,10 +15,10 @@ import { StockLogo } from "../stock-logo";
 import { useFavourites } from "../stock/favourites";
 import { AlertChoices } from "./alert-choices";
 import { AlertEmails } from "./alert-emails";
-import { AlertLevel } from "./alert-level";
+import { AlertLevel, SaveLevel } from "./alert-level";
 import { AlertList } from "./alert-list";
 import { AlertPicker, watchedStock } from "./alert-picker";
-import { AlertSaved } from "./alert-saved";
+import { AlertSaved, LevelMoved } from "./alert-saved";
 import { Say } from "./parts";
 import { useAlertSetup, type Watched } from "./use-alert-setup";
 
@@ -110,18 +110,30 @@ export function AlertsPanels({
               <AlertPicker
                 industryNames={industryNames}
                 alertsOn={alertsOn}
-                focused={moved && !setup.result}
+                focused={moved && !setup.result && !setup.moved}
                 onPick={pick}
               />
             </>
           )}
         </section>
         {setup.result && <AlertSaved setup={setup} result={setup.result} />}
+        {setup.moved && !watch && !setup.result && <LevelMoved {...setup.moved} />}
         {!watch && <QuickPicks most={most} onPick={pick} />}
         {watch?.scope === "stock" && !setup.unlevelled && <AlertLevel setup={setup} />}
-        {watch && <AlertChoices setup={setup} />}
+        {watch && (setup.editing ? <SaveLevel setup={setup} /> : <AlertChoices setup={setup} />)}
         <ConfirmAddress />
-        {list.signedIn ? <Mine list={list} names={most} /> : <HowItWorks />}
+        {list.signedIn ? (
+          <Mine
+            list={list}
+            names={most}
+            onChange={(monitor, name) => {
+              setMoved(true);
+              setup.edit(monitor, name);
+            }}
+          />
+        ) : (
+          <HowItWorks />
+        )}
       </div>
       <p className="sh-al-links">
         <TextLink href="/portfolio">Watch a whole portfolio</TextLink>
@@ -213,9 +225,11 @@ function QuickPicks({ most, onPick }: { most: readonly Watched[]; onPick: (watch
 function Mine({
   list,
   names: known,
+  onChange,
 }: {
   list: ReturnType<typeof useAlertMonitors>;
   names: readonly Watched[];
+  onChange: ComponentProps<typeof AlertList>["onChange"];
 }) {
   const sent = useAlertEvents().query;
   const mine = list.query.data;
@@ -230,7 +244,7 @@ function Mine({
       {list.query.isPending ? (
         <Waiting id="your-alerts" title="Your alerts" className="sh-al-mine" />
       ) : mine?.ok ? (
-        <AlertList monitors={mine.monitors} names={names} verified={list.verified} />
+        <AlertList monitors={mine.monitors} names={names} verified={list.verified} onChange={onChange} />
       ) : (
         <section id="your-alerts" className="sh-al-tile sh-al-mine">
           <h2>Your alerts</h2>

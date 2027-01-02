@@ -52,7 +52,7 @@ public final class ShortsProto extends com.google.protobuf.GeneratedFile {
       "1/reports.proto\032\036shorts/v1alpha1/screene" +
       "r.proto\032\034shorts/v1alpha1/search.proto\032\033s" +
       "horts/v1alpha1/stock.proto\032 shorts/v1alp" +
-      "ha1/strategies.proto2\307\255\002\n\024ShortedStocksS" +
+      "ha1/strategies.proto2\330\256\002\n\024ShortedStocksS" +
       "ervice\022\206\003\n\014GetTopShorts\022$.shorts.v1alpha" +
       "1.GetTopShortsRequest\032%.shorts.v1alpha1." +
       "GetTopShortsResponse\"\250\002\332A\023period,limit,o" +
@@ -200,835 +200,838 @@ public final class ShortsProto extends com.google.protobuf.GeneratedFile {
       "sResponse\"\004\200\265\030\002\022\205\001\n\030UpdateAlertMonitorSt" +
       "atus\0220.shorts.v1alpha1.UpdateAlertMonito" +
       "rStatusRequest\0321.shorts.v1alpha1.UpdateA" +
-      "lertMonitorStatusResponse\"\004\200\265\030\002\022s\n\022Delet" +
-      "eAlertMonitor\022*.shorts.v1alpha1.DeleteAl" +
-      "ertMonitorRequest\032+.shorts.v1alpha1.Dele" +
-      "teAlertMonitorResponse\"\004\200\265\030\002\022\205\001\n\030PauseAl" +
-      "ertMonitorByToken\0220.shorts.v1alpha1.Paus" +
-      "eAlertMonitorByTokenRequest\0321.shorts.v1a" +
-      "lpha1.PauseAlertMonitorByTokenResponse\"\004" +
-      "\200\265\030\001\022\352\001\n\017GetWeeklyReport\022\'.shorts.v1alph" +
-      "a1.GetWeeklyReportRequest\032(.shorts.v1alp" +
-      "ha1.GetWeeklyReportResponse\"\203\001\272G|\022\021Get W" +
-      "eekly Report\032gRetrieve a weekly short se" +
-      "lling report with narrative analysis, to" +
-      "p shorted stocks, and biggest movers.\200\265\030" +
-      "\001\022\312\001\n\013ListReports\022#.shorts.v1alpha1.List" +
-      "ReportsRequest\032$.shorts.v1alpha1.ListRep" +
-      "ortsResponse\"p\272Gi\022\014List Reports\032YList pu" +
-      "blished short selling reports with headl" +
-      "ines and summary stats, most recent firs" +
-      "t.\200\265\030\001\022\237\002\n\033GetStockFinancialHighlights\0223" +
-      ".shorts.v1alpha1.GetStockFinancialHighli" +
-      "ghtsRequest\0324.shorts.v1alpha1.GetStockFi" +
-      "nancialHighlightsResponse\"\224\001\272G\214\001\022\036Get St" +
-      "ock Financial Highlights\032jRetrieve extra" +
-      "cted financial metrics (revenue, NPAT, E" +
-      "PS, dividends, etc.) from company financ" +
-      "ial reports.\200\265\030\001\022\312\001\n\014GetStockNews\022$.shor" +
-      "ts.v1alpha1.GetStockNewsRequest\032%.shorts" +
-      ".v1alpha1.GetStockNewsResponse\"m\272Gf\022\016Get" +
-      " Stock News\032TRetrieve recent news articl" +
-      "es, announcements, and analysis for a sp" +
-      "ecific ASX stock.\200\265\030\001\022\337\001\n\016GetRelatedNews" +
-      "\022&.shorts.v1alpha1.GetRelatedNewsRequest" +
-      "\032\'.shorts.v1alpha1.GetRelatedNewsRespons" +
-      "e\"|\272Gu\022\020Get Related News\032aRetrieve news " +
-      "articles semantically related to a stock" +
-      " or a given article, via vector similari" +
-      "ty.\200\265\030\001\022\314\001\n\rGetMarketNews\022%.shorts.v1alp" +
-      "ha1.GetMarketNewsRequest\032&.shorts.v1alph" +
-      "a1.GetMarketNewsResponse\"l\272Ge\022\017Get Marke" +
-      "t News\032RRetrieve recent market-wide news" +
-      " articles and announcements across all A" +
-      "SX stocks.\200\265\030\001\022\264\001\n\020GetEditorialTake\022(.sh" +
-      "orts.v1alpha1.GetEditorialTakeRequest\032)." +
-      "shorts.v1alpha1.GetEditorialTakeResponse" +
-      "\"K\272GD\022\022Get Editorial Take\032.Retrieve a pu" +
-      "blished Shorted Take by URL slug.\200\265\030\001\022\337\001" +
-      "\n\022ListEditorialTakes\022*.shorts.v1alpha1.L" +
-      "istEditorialTakesRequest\032+.shorts.v1alph" +
-      "a1.ListEditorialTakesResponse\"p\272Gi\022\024List" +
-      " Editorial Takes\032QList recent published " +
-      "Shorted Takes, newest first. Optional fi" +
-      "lter by stock code.\200\265\030\001\022\202\001\n\027ListEditoria" +
-      "lTakesAdmin\022/.shorts.v1alpha1.ListEditor" +
-      "ialTakesAdminRequest\0320.shorts.v1alpha1.L" +
-      "istEditorialTakesAdminResponse\"\004\200\265\030\002\022y\n\024" +
-      "PublishEditorialTake\022,.shorts.v1alpha1.P" +
-      "ublishEditorialTakeRequest\032-.shorts.v1al" +
-      "pha1.PublishEditorialTakeResponse\"\004\200\265\030\002\022" +
-      "v\n\023UpdateEditorialTake\022+.shorts.v1alpha1" +
-      ".UpdateEditorialTakeRequest\032,.shorts.v1a" +
-      "lpha1.UpdateEditorialTakeResponse\"\004\200\265\030\002\022" +
-      "v\n\023DeleteEditorialTake\022+.shorts.v1alpha1" +
-      ".DeleteEditorialTakeRequest\032,.shorts.v1a" +
-      "lpha1.DeleteEditorialTakeResponse\"\004\200\265\030\002\022" +
-      "\177\n\026MarkTakeTweetPublished\022..shorts.v1alp" +
-      "ha1.MarkTakeTweetPublishedRequest\032/.shor" +
-      "ts.v1alpha1.MarkTakeTweetPublishedRespon" +
-      "se\"\004\200\265\030\002\022|\n\025ListTweetPublishQueue\022-.shor" +
-      "ts.v1alpha1.ListTweetPublishQueueRequest" +
-      "\032..shorts.v1alpha1.ListTweetPublishQueue" +
-      "Response\"\004\200\265\030\002\022\351\001\n\021GetDirectorTrades\022).s" +
-      "horts.v1alpha1.GetDirectorTradesRequest\032" +
-      "*.shorts.v1alpha1.GetDirectorTradesRespo" +
-      "nse\"}\272Gv\022\023Get Director Trades\032_Retrieve " +
-      "director (insider) trading activity from" +
-      " ASX Appendix 3Y filings for a specific " +
-      "stock.\200\265\030\001\022\344\001\n\022GetDividendHistory\022*.shor" +
-      "ts.v1alpha1.GetDividendHistoryRequest\032+." +
-      "shorts.v1alpha1.GetDividendHistoryRespon" +
-      "se\"u\272Gn\022\024Get Dividend History\032VRetrieve " +
-      "dividend payment history including frank" +
-      "ing credits for a specific ASX stock.\200\265\030" +
-      "\001\022\337\001\n\021GetPeerComparison\022).shorts.v1alpha" +
-      "1.GetPeerComparisonRequest\032*.shorts.v1al" +
-      "pha1.GetPeerComparisonResponse\"s\272Gl\022\023Get" +
-      " Peer Comparison\032UCompare a stock\'s shor" +
-      "t position, price, and fundamentals agai" +
-      "nst its industry peers.\200\265\030\001\022\200\002\n\014ScreenSt" +
-      "ocks\022$.shorts.v1alpha1.ScreenStocksReque" +
-      "st\032%.shorts.v1alpha1.ScreenStocksRespons" +
-      "e\"\242\001\272G\232\001\022\rScreen Stocks\032\210\001Filter and sor" +
-      "t stocks using compound criteria across " +
-      "short positions, price changes, fundamen" +
-      "tals, director trades, and news sentimen" +
-      "t.\200\265\030\001\022\311\002\n\025GetBattlegroundStocks\022-.short" +
-      "s.v1alpha1.GetBattlegroundStocksRequest\032" +
-      "..shorts.v1alpha1.GetBattlegroundStocksR" +
-      "esponse\"\320\001\272G\254\001\022\027Get Battleground Stocks\032" +
-      "\220\001Rank stocks by squeeze risk (days-to-c" +
-      "over, short interest, crowding, momentum" +
-      ") or by bull-vs-bear divergence (price r" +
-      "ising while shorts build).\200\265\030\001\202\323\344\223\002\026\"\021/v" +
-      "1/battlegrounds:\001*\022\343\002\n\017GetStockVerdict\022\'" +
-      ".shorts.v1alpha1.GetStockVerdictRequest\032" +
-      "(.shorts.v1alpha1.GetStockVerdictRespons" +
-      "e\"\374\001\272G\331\001\022\021Get Stock Verdict\032\303\001Composite " +
-      "bear-vs-bull verdict (-100..100) for a s" +
-      "ingle stock, combining short-position tr" +
-      "end and level, director trading, news se" +
-      "ntiment, and squeeze pressure \342\200\224 with a" +
-      " per-component breakdown.\200\265\030\001\202\323\344\223\002\025\"\020/v1" +
-      "/stockVerdict:\001*\022\371\002\n\032GetShortCampaignSco" +
-      "reboard\0222.shorts.v1alpha1.GetShortCampai" +
-      "gnScoreboardRequest\0323.shorts.v1alpha1.Ge" +
-      "tShortCampaignScoreboardResponse\"\361\001\272G\303\001\022" +
-      "\035Get Short Campaign Scoreboard\032\241\001Histori" +
-      "c short campaigns (peak short interest >" +
-      "= 5% over the last 3 years) with price o" +
-      "utcomes 3 and 6 months after the peak, a" +
-      "nd overall short-seller win rates.\200\265\030\001\202\323" +
-      "\344\223\002 \"\033/v1/shortCampaignScoreboard:\001*\022\320\003\n" +
-      "\017ListMarketMoves\022\'.shorts.v1alpha1.ListM" +
-      "arketMovesRequest\032(.shorts.v1alpha1.List" +
-      "MarketMovesResponse\"\351\002\272G\341\002\022\021List Market " +
-      "Moves\032\313\002Published market moves (a stock," +
-      " an index, a sector or the whole market)" +
-      ", newest observation first. Each move ca" +
-      "rries its own observation time, its figu" +
-      "res with has_* flags, its sources and th" +
-      "e model that wrote it. Filter by stock c" +
-      "ode (primary or related), kind, Sydney m" +
-      "arket date and minimum significance; pag" +
-      "e with next_cursor.\200\265\030\001\022\211\002\n\rGetStockGrap" +
-      "h\022%.shorts.v1alpha1.GetStockGraphRequest" +
-      "\032&.shorts.v1alpha1.GetStockGraphResponse" +
-      "\"\250\001\272G\240\001\022\017Get Stock Graph\032\214\001Retrieve a st" +
-      "ock\'s connected people (directors/office" +
-      "rs and their other ASX roles) and semant" +
-      "ically similar companies via vector simi" +
-      "larity.\200\265\030\001\022\232\002\n\020GetEventTimeline\022(.short" +
-      "s.v1alpha1.GetEventTimelineRequest\032).sho" +
-      "rts.v1alpha1.GetEventTimelineResponse\"\260\001" +
-      "\272G\250\001\022\022Get Event Timeline\032\221\001Retrieve a ch" +
-      "ronological feed of events for a stock, " +
-      "merging ASX announcements, director trad" +
-      "es, price-sensitive news, and short posi" +
-      "tion spikes.\200\265\030\001\022\334\002\n\017GetStockSignals\022\'.s" +
-      "horts.v1alpha1.GetStockSignalsRequest\032(." +
-      "shorts.v1alpha1.GetStockSignalsResponse\"" +
-      "\365\001\272G\355\001\022\021Get Stock Signals\032\327\001Retrieve a s" +
-      "tock\'s reputation/risk signals \342\200\224 adver" +
-      "se (court matters, regulator sanctions, " +
-      "complaints) and positive (awards, press)" +
-      ", each with citations, severity and conf" +
-      "idence. Sourced from grounded web resear" +
-      "ch.\200\265\030\001\022\317\002\n\022GetHousingOverview\022*.shorts." +
-      "v1alpha1.GetHousingOverviewRequest\032+.sho" +
-      "rts.v1alpha1.GetHousingOverviewResponse\"" +
-      "\337\001\272G\327\001\022\024Get Housing Overview\032\276\001Latest Au" +
-      "stralian house-price headline metrics by" +
-      " region (national, state, capital city) " +
-      "\342\200\224 mean/median price and price index wi" +
-      "th QoQ and YoY change. Sourced from the " +
-      "ABS Data API and RBA.\200\265\030\001\022\255\002\n\023GetHousePr" +
-      "iceSeries\022+.shorts.v1alpha1.GetHousePric" +
-      "eSeriesRequest\032,.shorts.v1alpha1.GetHous" +
-      "ePriceSeriesResponse\"\272\001\272G\262\001\022\026Get House P" +
-      "rice Series\032\227\001A single house-price time " +
-      "series for a region and measure (nationa" +
-      "l mean price, capital-city median, house" +
-      "hold debt-to-income, price index), quart" +
-      "erly.\200\265\030\001\022\234\002\n\020ListStateSuburbs\022(.shorts." +
-      "v1alpha1.ListStateSuburbsRequest\032).short" +
-      "s.v1alpha1.ListStateSuburbsResponse\"\262\001\272G" +
-      "\252\001\022\022List State Suburbs\032\223\001Every suburb (A" +
-      "BS SAL) in a state with its latest media" +
-      "n house price and key ABS Census demogra" +
-      "phics \342\200\224 powers the state choropleth + " +
-      "suburb list.\200\265\030\001\022\212\002\n\016GetSuburbIndex\022&.sh" +
-      "orts.v1alpha1.GetSuburbIndexRequest\032\'.sh" +
-      "orts.v1alpha1.GetSuburbIndexResponse\"\246\001\272" +
-      "G\236\001\022\020Get Suburb Index\032\211\001Stable sal_code-" +
-      "ordered suburb identity index for one st" +
-      "ate, with an index version used to align" +
-      " compact metric columns and filter masks" +
-      ".\200\265\030\001\022\226\002\n\026GetSuburbMetricColumns\022..short" +
-      "s.v1alpha1.GetSuburbMetricColumnsRequest" +
-      "\032/.shorts.v1alpha1.GetSuburbMetricColumn" +
-      "sResponse\"\232\001\272G\222\001\022\031Get Suburb Metric Colu" +
-      "mns\032uCompact float32 suburb metric colum" +
-      "ns aligned to GetSuburbIndex, with expli" +
-      "cit null masks and a shared index versio" +
-      "n.\200\265\030\001\022\327\001\n\rFilterSuburbs\022%.shorts.v1alph" +
-      "a1.FilterSuburbsRequest\032&.shorts.v1alpha" +
-      "1.FilterSuburbsResponse\"w\272Gp\022\016Filter Sub" +
-      "urbs\032^Packed sal_code-index-aligned bits" +
-      "et for inclusive metric range predicates" +
-      ", ANDed server-side.\200\265\030\001\022\225\002\n\020GetSuburbPr" +
-      "ofile\022(.shorts.v1alpha1.GetSuburbProfile" +
-      "Request\032).shorts.v1alpha1.GetSuburbProfi" +
-      "leResponse\"\253\001\272G\243\001\022\022Get Suburb Profile\032\214\001" +
-      "A single suburb\'s rich profile \342\200\224 ABS C" +
-      "ensus demographics, latest median house " +
-      "price with QoQ/YoY, and state/national c" +
-      "omparison baselines.\200\265\030\001\022\313\002\n\022ListHousing" +
-      "Regions\022*.shorts.v1alpha1.ListHousingReg" +
-      "ionsRequest\032+.shorts.v1alpha1.ListHousin" +
-      "gRegionsResponse\"\333\001\272G\323\001\022\024List Housing Re" +
-      "gions\032\272\001List house-price regions, option" +
-      "ally filtered by region_type, state, or " +
-      "a name query \342\200\224 powers the suburb explo" +
-      "rer. Suburb medians are sourced from sta" +
-      "te Valuer-General offices (CC BY).\200\265\030\001\022\251" +
-      "\003\n\024ListSuburbPriceDrops\022,.shorts.v1alpha" +
-      "1.ListSuburbPriceDropsRequest\032-.shorts.v" +
-      "1alpha1.ListSuburbPriceDropsResponse\"\263\002\272" +
-      "G\253\002\022\027List Suburb Price Drops\032\217\002Suburbs r" +
-      "anked by recent for-sale asking-price re" +
-      "ductions over a rolling window \342\200\224 count" +
-      " of reduced listings plus the average, m" +
-      "edian and largest reduction. A derived a" +
-      "ggregate over realestate.com.au / domain" +
-      ".com.au listing data; individual listing" +
-      "s are not republished.\200\265\030\001\022\347\002\n\026ListSubur" +
-      "bDropListings\022..shorts.v1alpha1.ListSubu" +
-      "rbDropListingsRequest\032/.shorts.v1alpha1." +
-      "ListSuburbDropListingsResponse\"\353\001\272G\343\001\022\031L" +
-      "ist Suburb Drop Listings\032\305\001Recently pric" +
-      "e-reduced for-sale listings in a suburb," +
-      " each deep-linking OUT to the live reale" +
-      "state.com.au / domain.com.au page. Factu" +
-      "al price-change data only; the listing i" +
-      "tself is not reproduced.\200\265\030\001\022\270\003\n\022GetProp" +
-      "ertyHistory\022*.shorts.v1alpha1.GetPropert" +
-      "yHistoryRequest\032+.shorts.v1alpha1.GetPro",
-      "pertyHistoryResponse\"\310\002\272G\237\002\022\024Get Propert" +
-      "y History\032\206\002Full asking-price timeline f" +
-      "or a single physical address (stable add" +
-      "ress_key), across all its listings and r" +
-      "elists on realestate.com.au / domain.com" +
-      ".au. Deep-links OUT to the live portal p" +
-      "age; factual price-change data only, the" +
-      " listing itself is not reproduced.\200\265\030\001\202\323" +
-      "\344\223\002\033\"\026/v1/getPropertyHistory:\001*\022\203\004\n\025List" +
-      "AddressPriceDrops\022-.shorts.v1alpha1.List" +
-      "AddressPriceDropsRequest\032..shorts.v1alph" +
-      "a1.ListAddressPriceDropsResponse\"\212\003\272G\336\002\022" +
-      "\030List Address Price Drops\032\301\002Individual p" +
-      "hysical addresses (deduped by stable add" +
-      "ress_key) ranked by their for-sale askin" +
-      "g-price reduction over a rolling window " +
-      "\342\200\224 from the first observed price to the" +
-      " current active listing. Each entry deep" +
-      "-links to its per-address history page; " +
-      "factual price-change data only, the list" +
-      "ing itself is not reproduced.\200\265\030\001\202\323\344\223\002\036\"" +
-      "\031/v1/listAddressPriceDrops:\001*\022\312\003\n\025GetPri" +
-      "ceDropsOverview\022-.shorts.v1alpha1.GetPri" +
-      "ceDropsOverviewRequest\032..shorts.v1alpha1" +
-      ".GetPriceDropsOverviewResponse\"\321\002\272G\245\002\022\030G" +
-      "et Price Drops Overview\032\210\002Per-state roll" +
-      "up of recent for-sale asking-price reduc" +
-      "tions plus asking/sold price aggregates," +
-      " with a national summary. A derived aggr" +
-      "egate over realestate.com.au / domain.co" +
-      "m.au listing data covering tracked metro" +
-      " suburbs; individual listings are not re" +
-      "published.\200\265\030\001\202\323\344\223\002\036\"\031/v1/getPriceDropsO" +
-      "verview:\001*\022\255\003\n\024ListAgencyPriceStats\022,.sh" +
-      "orts.v1alpha1.ListAgencyPriceStatsReques" +
-      "t\032-.shorts.v1alpha1.ListAgencyPriceStats" +
-      "Response\"\267\002\272G\214\002\022\027List Agency Price Stats" +
-      "\032\360\001Real-estate agencies ranked by recent" +
-      " asking-price reductions across their tr" +
-      "acked for-sale listings \342\200\224 listing coun" +
-      "ts, median asking price, reduction depth" +
-      " and suburbs covered. A derived aggregat" +
-      "e; individual listings are not republish" +
-      "ed.\200\265\030\001\202\323\344\223\002\035\"\030/v1/listAgencyPriceStats:" +
-      "\001*\022\275\003\n\022GetDropIndexSeries\022*.shorts.v1alp" +
-      "ha1.GetDropIndexSeriesRequest\032+.shorts.v" +
-      "1alpha1.GetDropIndexSeriesResponse\"\315\002\272G\244" +
-      "\002\022\025Get Drop Index Series\032\212\002Daily discoun" +
-      "ting index (equal-weighted mean drop rat" +
-      "e + median drop depth) for the price-dro" +
-      "ps chart, at national, state or suburb g" +
-      "rain. Carries panel_suburbs/coverage_rat" +
-      "io/is_gap so a crawl outage renders as a" +
-      " captioned break, not a fake collapse in" +
-      " discounting.\200\265\030\001\202\323\344\223\002\033\"\026/v1/getDropInde" +
-      "xSeries:\001*\022\250\004\n\014ListCouncils\022$.shorts.v1a" +
-      "lpha1.ListCouncilsRequest\032%.shorts.v1alp" +
-      "ha1.ListCouncilsResponse\"\312\003\272G\247\003\022\rList Co" +
-      "uncils\032\225\003Every council (local government" +
-      " area) with a page in one state: ABS est" +
-      "imated resident population and growth, a" +
-      "rea and density, member suburb count, th" +
-      "e council-wide ABS house median, Financi" +
-      "al Assistance Grant per resident, dwelli" +
-      "ng approvals per 1,000 residents over th" +
-      "e last 12 months, SEIFA IRSAD decile, po" +
-      "pulation-weighted flood and bushfire pla" +
-      "nning shares, and a k-floored asking-pri" +
-      "ce drop share.\200\265\030\001\202\323\344\223\002\025\"\020/v1/listCounci" +
-      "ls:\001*\022\267\004\n\021GetCouncilProfile\022).shorts.v1a" +
-      "lpha1.GetCouncilProfileRequest\032*.shorts." +
-      "v1alpha1.GetCouncilProfileResponse\"\312\003\272G\242" +
-      "\003\022\023Get Council Profile\032\212\003Everything held" +
-      " for one council in one response: identi" +
-      "ty (ABS LGA 2024, Wikidata website), cur" +
-      "rent facts, ABS time series (population," +
-      " population components, council-wide hou" +
-      "se and attached medians, dwelling approv" +
-      "als, Financial Assistance Grants), membe" +
-      "r suburbs with overlap shares, hazard an" +
-      "d price rollups, representation, crawl-d" +
-      "erived price drops floored at 3, and nei" +
-      "ghbouring councils.\200\265\030\001\202\323\344\223\002\032\"\025/v1/getCo" +
-      "uncilProfile:\001*\022\315\002\n\022ListEconomicSeries\022*" +
-      ".shorts.v1alpha1.ListEconomicSeriesReque" +
-      "st\032+.shorts.v1alpha1.ListEconomicSeriesR" +
-      "esponse\"\335\001\272G\325\001\022\024List Economic Series\032\274\001C" +
-      "atalog of Australian economic series (pe" +
-      "troleum, trade by state, GDP, labour, CP" +
-      "I, policy rates) with dimensions, units " +
-      "and source attribution. Sourced from ABS" +
-      ", RBA and DCCEEW open data.\200\265\030\001\022\260\002\n\021GetE" +
-      "conomicSeries\022).shorts.v1alpha1.GetEcono" +
-      "micSeriesRequest\032*.shorts.v1alpha1.GetEc" +
-      "onomicSeriesResponse\"\303\001\272G\273\001\022\023Get Economi" +
-      "c Series\032\243\001Time-series observations for " +
-      "named economic series keys (e.g. petrole" +
-      "um.refinery_output.diesel.aus, trade.exp" +
-      "ort_value.total.wa), with unit, frequenc" +
-      "y and licence.\200\265\030\001\022\250\002\n\026ListSeriesCorrela" +
-      "tions\022..shorts.v1alpha1.ListSeriesCorrel" +
-      "ationsRequest\032/.shorts.v1alpha1.ListSeri" +
-      "esCorrelationsResponse\"\254\001\272G\244\001\022\030List Seri" +
-      "es Correlations\032\207\001Precomputed rolling Pe" +
-      "arson correlations between a market-seri" +
-      "es anchor and eligible economic overlays" +
-      ", ranked by absolute correlation.\200\265\030\001\022\205\003" +
-      "\n\022ListStateCompanies\022*.shorts.v1alpha1.L" +
-      "istStateCompaniesRequest\032+.shorts.v1alph" +
-      "a1.ListStateCompaniesResponse\"\225\002\272G\215\002\022\024Li" +
-      "st State Companies\032\364\001ASX-listed companie" +
-      "s operating in a given Australian state," +
-      " ranked by exposure-weighted market cap." +
-      " Exposure is LLM-estimated from company " +
-      "disclosures (operations/revenue split), " +
-      "with a registered-office fallback for co" +
-      "mpanies not yet enriched.\200\265\030\001\022\353\002\n\031GetSta" +
-      "teCompanyAggregates\0221.shorts.v1alpha1.Ge" +
-      "tStateCompanyAggregatesRequest\0322.shorts." +
-      "v1alpha1.GetStateCompanyAggregatesRespon" +
-      "se\"\346\001\272G\336\001\022\034Get State Company Aggregates\032" +
-      "\275\001Per-state aggregates over the company " +
-      "state-exposure layer: company count (wei" +
-      "ght >= 0.2), exposure-weighted market ca" +
-      "p, and exposure-weighted short interest." +
-      " Excludes region=international.\200\265\030\001\022\262\004\n\024" +
-      "GetCompanyTaxProfile\022,.shorts.v1alpha1.G" +
-      "etCompanyTaxProfileRequest\032-.shorts.v1al" +
-      "pha1.GetCompanyTaxProfileResponse\"\274\003\272G\224\003" +
-      "\022\027Get Company Tax Profile\032\370\002An ASX-liste" +
-      "d entity\'s annual corporate-tax profile " +
-      "from the ATO Corporate Tax Transparency " +
-      "dataset (total income, taxable income, t" +
-      "ax payable per income year). Entities ar" +
-      "e matched to ASX codes only on exact ABN" +
-      " or exact normalized-name mapping. Nil/a" +
-      "bsent taxable income or tax payable is m" +
-      "eaningful and often legitimate (losses/o" +
-      "ffsets) \342\200\224 total income is always repor" +
-      "ted.\200\265\030\001\202\323\344\223\002\032\"\025/v1/companyTaxProfile:\001*" +
-      "\022\322\002\n\027GetIndustryIntelligence\022/.shorts.v1" +
-      "alpha1.GetIndustryIntelligenceRequest\0320." +
-      "shorts.v1alpha1.GetIndustryIntelligenceR" +
-      "esponse\"\323\001\272G\250\001\022\031Get Industry Intelligenc" +
-      "e\032\212\001Imported, cited industry intelligenc" +
-      "e records for a Shorted industry. Only p" +
-      "ublic-enabled sources and exact-reviewed" +
-      " records are returned.\200\265\030\001\202\323\344\223\002\035\"\030/v1/in" +
-      "dustryIntelligence:\001*\022\252\004\n\024GetStockFundam" +
-      "entals\022,.shorts.v1alpha1.GetStockFundame" +
-      "ntalsRequest\032-.shorts.v1alpha1.GetStockF" +
-      "undamentalsResponse\"\264\003\272G\254\003\022\026Get Stock Fu" +
-      "ndamentals\032\221\003Per-period reported fundame" +
-      "ntals (income statement, balance sheet a" +
-      "nd cash flow in the company\'s reporting " +
-      "currency, with per-field provenance), ye" +
-      "ar-on-year growth, profitability, levera" +
-      "ge and valuation ratios, collection stat" +
-      "us and the latest results filing for a s" +
-      "tock. Growth compares a series with itse" +
-      "lf one year earlier. Every value carries" +
-      " a has_* flag: a missing figure is absen" +
-      "t, never zero.\200\265\030\001\022\205\003\n\016ListStrategies\022&." +
-      "shorts.v1alpha1.ListStrategiesRequest\032\'." +
-      "shorts.v1alpha1.ListStrategiesResponse\"\241" +
-      "\002\272G\231\002\022\017List Strategies\032\205\002Named stock-pic" +
-      "king strategies (Zanger breakout, CAN SL" +
-      "IM, Minervini trend template, crowded-sh" +
-      "ort breakout, quality compounders) with " +
-      "each rule in the author\'s terms, exactly" +
-      " how it is evaluated, caveats and source" +
-      "s, plus the current S&P/ASX 200 market r" +
-      "egime.\200\265\030\001\022\256\005\n\020GetStrategyPicks\022(.shorts" +
+      "lertMonitorStatusResponse\"\004\200\265\030\002\022\216\001\n\033Upda" +
+      "teAlertMonitorThreshold\0223.shorts.v1alpha" +
+      "1.UpdateAlertMonitorThresholdRequest\0324.s" +
+      "horts.v1alpha1.UpdateAlertMonitorThresho" +
+      "ldResponse\"\004\200\265\030\002\022s\n\022DeleteAlertMonitor\022*" +
+      ".shorts.v1alpha1.DeleteAlertMonitorReque" +
+      "st\032+.shorts.v1alpha1.DeleteAlertMonitorR" +
+      "esponse\"\004\200\265\030\002\022\205\001\n\030PauseAlertMonitorByTok" +
+      "en\0220.shorts.v1alpha1.PauseAlertMonitorBy" +
+      "TokenRequest\0321.shorts.v1alpha1.PauseAler" +
+      "tMonitorByTokenResponse\"\004\200\265\030\001\022\352\001\n\017GetWee" +
+      "klyReport\022\'.shorts.v1alpha1.GetWeeklyRep" +
+      "ortRequest\032(.shorts.v1alpha1.GetWeeklyRe" +
+      "portResponse\"\203\001\272G|\022\021Get Weekly Report\032gR" +
+      "etrieve a weekly short selling report wi" +
+      "th narrative analysis, top shorted stock" +
+      "s, and biggest movers.\200\265\030\001\022\312\001\n\013ListRepor" +
+      "ts\022#.shorts.v1alpha1.ListReportsRequest\032" +
+      "$.shorts.v1alpha1.ListReportsResponse\"p\272" +
+      "Gi\022\014List Reports\032YList published short s" +
+      "elling reports with headlines and summar" +
+      "y stats, most recent first.\200\265\030\001\022\237\002\n\033GetS" +
+      "tockFinancialHighlights\0223.shorts.v1alpha" +
+      "1.GetStockFinancialHighlightsRequest\0324.s" +
+      "horts.v1alpha1.GetStockFinancialHighligh" +
+      "tsResponse\"\224\001\272G\214\001\022\036Get Stock Financial H" +
+      "ighlights\032jRetrieve extracted financial " +
+      "metrics (revenue, NPAT, EPS, dividends, " +
+      "etc.) from company financial reports.\200\265\030" +
+      "\001\022\312\001\n\014GetStockNews\022$.shorts.v1alpha1.Get" +
+      "StockNewsRequest\032%.shorts.v1alpha1.GetSt" +
+      "ockNewsResponse\"m\272Gf\022\016Get Stock News\032TRe" +
+      "trieve recent news articles, announcemen" +
+      "ts, and analysis for a specific ASX stoc" +
+      "k.\200\265\030\001\022\337\001\n\016GetRelatedNews\022&.shorts.v1alp" +
+      "ha1.GetRelatedNewsRequest\032\'.shorts.v1alp" +
+      "ha1.GetRelatedNewsResponse\"|\272Gu\022\020Get Rel" +
+      "ated News\032aRetrieve news articles semant" +
+      "ically related to a stock or a given art" +
+      "icle, via vector similarity.\200\265\030\001\022\314\001\n\rGet" +
+      "MarketNews\022%.shorts.v1alpha1.GetMarketNe" +
+      "wsRequest\032&.shorts.v1alpha1.GetMarketNew" +
+      "sResponse\"l\272Ge\022\017Get Market News\032RRetriev" +
+      "e recent market-wide news articles and a" +
+      "nnouncements across all ASX stocks.\200\265\030\001\022" +
+      "\264\001\n\020GetEditorialTake\022(.shorts.v1alpha1.G" +
+      "etEditorialTakeRequest\032).shorts.v1alpha1" +
+      ".GetEditorialTakeResponse\"K\272GD\022\022Get Edit" +
+      "orial Take\032.Retrieve a published Shorted" +
+      " Take by URL slug.\200\265\030\001\022\337\001\n\022ListEditorial" +
+      "Takes\022*.shorts.v1alpha1.ListEditorialTak" +
+      "esRequest\032+.shorts.v1alpha1.ListEditoria" +
+      "lTakesResponse\"p\272Gi\022\024List Editorial Take" +
+      "s\032QList recent published Shorted Takes, " +
+      "newest first. Optional filter by stock c" +
+      "ode.\200\265\030\001\022\202\001\n\027ListEditorialTakesAdmin\022/.s" +
+      "horts.v1alpha1.ListEditorialTakesAdminRe" +
+      "quest\0320.shorts.v1alpha1.ListEditorialTak" +
+      "esAdminResponse\"\004\200\265\030\002\022y\n\024PublishEditoria" +
+      "lTake\022,.shorts.v1alpha1.PublishEditorial" +
+      "TakeRequest\032-.shorts.v1alpha1.PublishEdi" +
+      "torialTakeResponse\"\004\200\265\030\002\022v\n\023UpdateEditor" +
+      "ialTake\022+.shorts.v1alpha1.UpdateEditoria" +
+      "lTakeRequest\032,.shorts.v1alpha1.UpdateEdi" +
+      "torialTakeResponse\"\004\200\265\030\002\022v\n\023DeleteEditor" +
+      "ialTake\022+.shorts.v1alpha1.DeleteEditoria" +
+      "lTakeRequest\032,.shorts.v1alpha1.DeleteEdi" +
+      "torialTakeResponse\"\004\200\265\030\002\022\177\n\026MarkTakeTwee" +
+      "tPublished\022..shorts.v1alpha1.MarkTakeTwe" +
+      "etPublishedRequest\032/.shorts.v1alpha1.Mar" +
+      "kTakeTweetPublishedResponse\"\004\200\265\030\002\022|\n\025Lis" +
+      "tTweetPublishQueue\022-.shorts.v1alpha1.Lis" +
+      "tTweetPublishQueueRequest\032..shorts.v1alp" +
+      "ha1.ListTweetPublishQueueResponse\"\004\200\265\030\002\022" +
+      "\351\001\n\021GetDirectorTrades\022).shorts.v1alpha1." +
+      "GetDirectorTradesRequest\032*.shorts.v1alph" +
+      "a1.GetDirectorTradesResponse\"}\272Gv\022\023Get D" +
+      "irector Trades\032_Retrieve director (insid" +
+      "er) trading activity from ASX Appendix 3" +
+      "Y filings for a specific stock.\200\265\030\001\022\344\001\n\022" +
+      "GetDividendHistory\022*.shorts.v1alpha1.Get" +
+      "DividendHistoryRequest\032+.shorts.v1alpha1" +
+      ".GetDividendHistoryResponse\"u\272Gn\022\024Get Di" +
+      "vidend History\032VRetrieve dividend paymen" +
+      "t history including franking credits for" +
+      " a specific ASX stock.\200\265\030\001\022\337\001\n\021GetPeerCo" +
+      "mparison\022).shorts.v1alpha1.GetPeerCompar" +
+      "isonRequest\032*.shorts.v1alpha1.GetPeerCom" +
+      "parisonResponse\"s\272Gl\022\023Get Peer Compariso" +
+      "n\032UCompare a stock\'s short position, pri" +
+      "ce, and fundamentals against its industr" +
+      "y peers.\200\265\030\001\022\200\002\n\014ScreenStocks\022$.shorts.v" +
+      "1alpha1.ScreenStocksRequest\032%.shorts.v1a" +
+      "lpha1.ScreenStocksResponse\"\242\001\272G\232\001\022\rScree" +
+      "n Stocks\032\210\001Filter and sort stocks using " +
+      "compound criteria across short positions" +
+      ", price changes, fundamentals, director " +
+      "trades, and news sentiment.\200\265\030\001\022\311\002\n\025GetB" +
+      "attlegroundStocks\022-.shorts.v1alpha1.GetB" +
+      "attlegroundStocksRequest\032..shorts.v1alph" +
+      "a1.GetBattlegroundStocksResponse\"\320\001\272G\254\001\022" +
+      "\027Get Battleground Stocks\032\220\001Rank stocks b" +
+      "y squeeze risk (days-to-cover, short int" +
+      "erest, crowding, momentum) or by bull-vs" +
+      "-bear divergence (price rising while sho" +
+      "rts build).\200\265\030\001\202\323\344\223\002\026\"\021/v1/battlegrounds" +
+      ":\001*\022\343\002\n\017GetStockVerdict\022\'.shorts.v1alpha" +
+      "1.GetStockVerdictRequest\032(.shorts.v1alph" +
+      "a1.GetStockVerdictResponse\"\374\001\272G\331\001\022\021Get S" +
+      "tock Verdict\032\303\001Composite bear-vs-bull ve" +
+      "rdict (-100..100) for a single stock, co" +
+      "mbining short-position trend and level, " +
+      "director trading, news sentiment, and sq" +
+      "ueeze pressure \342\200\224 with a per-component " +
+      "breakdown.\200\265\030\001\202\323\344\223\002\025\"\020/v1/stockVerdict:\001" +
+      "*\022\371\002\n\032GetShortCampaignScoreboard\0222.short" +
+      "s.v1alpha1.GetShortCampaignScoreboardReq" +
+      "uest\0323.shorts.v1alpha1.GetShortCampaignS" +
+      "coreboardResponse\"\361\001\272G\303\001\022\035Get Short Camp" +
+      "aign Scoreboard\032\241\001Historic short campaig" +
+      "ns (peak short interest >= 5% over the l" +
+      "ast 3 years) with price outcomes 3 and 6" +
+      " months after the peak, and overall shor" +
+      "t-seller win rates.\200\265\030\001\202\323\344\223\002 \"\033/v1/short" +
+      "CampaignScoreboard:\001*\022\320\003\n\017ListMarketMove" +
+      "s\022\'.shorts.v1alpha1.ListMarketMovesReque" +
+      "st\032(.shorts.v1alpha1.ListMarketMovesResp" +
+      "onse\"\351\002\272G\341\002\022\021List Market Moves\032\313\002Publish" +
+      "ed market moves (a stock, an index, a se" +
+      "ctor or the whole market), newest observ" +
+      "ation first. Each move carries its own o" +
+      "bservation time, its figures with has_* " +
+      "flags, its sources and the model that wr" +
+      "ote it. Filter by stock code (primary or" +
+      " related), kind, Sydney market date and " +
+      "minimum significance; page with next_cur" +
+      "sor.\200\265\030\001\022\211\002\n\rGetStockGraph\022%.shorts.v1al" +
+      "pha1.GetStockGraphRequest\032&.shorts.v1alp" +
+      "ha1.GetStockGraphResponse\"\250\001\272G\240\001\022\017Get St" +
+      "ock Graph\032\214\001Retrieve a stock\'s connected" +
+      " people (directors/officers and their ot" +
+      "her ASX roles) and semantically similar " +
+      "companies via vector similarity.\200\265\030\001\022\232\002\n" +
+      "\020GetEventTimeline\022(.shorts.v1alpha1.GetE" +
+      "ventTimelineRequest\032).shorts.v1alpha1.Ge" +
+      "tEventTimelineResponse\"\260\001\272G\250\001\022\022Get Event" +
+      " Timeline\032\221\001Retrieve a chronological fee" +
+      "d of events for a stock, merging ASX ann" +
+      "ouncements, director trades, price-sensi" +
+      "tive news, and short position spikes.\200\265\030" +
+      "\001\022\334\002\n\017GetStockSignals\022\'.shorts.v1alpha1." +
+      "GetStockSignalsRequest\032(.shorts.v1alpha1" +
+      ".GetStockSignalsResponse\"\365\001\272G\355\001\022\021Get Sto" +
+      "ck Signals\032\327\001Retrieve a stock\'s reputati" +
+      "on/risk signals \342\200\224 adverse (court matte" +
+      "rs, regulator sanctions, complaints) and" +
+      " positive (awards, press), each with cit" +
+      "ations, severity and confidence. Sourced" +
+      " from grounded web research.\200\265\030\001\022\317\002\n\022Get" +
+      "HousingOverview\022*.shorts.v1alpha1.GetHou" +
+      "singOverviewRequest\032+.shorts.v1alpha1.Ge" +
+      "tHousingOverviewResponse\"\337\001\272G\327\001\022\024Get Hou" +
+      "sing Overview\032\276\001Latest Australian house-" +
+      "price headline metrics by region (nation" +
+      "al, state, capital city) \342\200\224 mean/median" +
+      " price and price index with QoQ and YoY " +
+      "change. Sourced from the ABS Data API an" +
+      "d RBA.\200\265\030\001\022\255\002\n\023GetHousePriceSeries\022+.sho" +
+      "rts.v1alpha1.GetHousePriceSeriesRequest\032" +
+      ",.shorts.v1alpha1.GetHousePriceSeriesRes" +
+      "ponse\"\272\001\272G\262\001\022\026Get House Price Series\032\227\001A" +
+      " single house-price time series for a re" +
+      "gion and measure (national mean price, c" +
+      "apital-city median, household debt-to-in" +
+      "come, price index), quarterly.\200\265\030\001\022\234\002\n\020L" +
+      "istStateSuburbs\022(.shorts.v1alpha1.ListSt" +
+      "ateSuburbsRequest\032).shorts.v1alpha1.List" +
+      "StateSuburbsResponse\"\262\001\272G\252\001\022\022List State " +
+      "Suburbs\032\223\001Every suburb (ABS SAL) in a st" +
+      "ate with its latest median house price a" +
+      "nd key ABS Census demographics \342\200\224 power" +
+      "s the state choropleth + suburb list.\200\265\030" +
+      "\001\022\212\002\n\016GetSuburbIndex\022&.shorts.v1alpha1.G" +
+      "etSuburbIndexRequest\032\'.shorts.v1alpha1.G" +
+      "etSuburbIndexResponse\"\246\001\272G\236\001\022\020Get Suburb" +
+      " Index\032\211\001Stable sal_code-ordered suburb " +
+      "identity index for one state, with an in" +
+      "dex version used to align compact metric" +
+      " columns and filter masks.\200\265\030\001\022\226\002\n\026GetSu" +
+      "burbMetricColumns\022..shorts.v1alpha1.GetS" +
+      "uburbMetricColumnsRequest\032/.shorts.v1alp" +
+      "ha1.GetSuburbMetricColumnsResponse\"\232\001\272G\222" +
+      "\001\022\031Get Suburb Metric Columns\032uCompact fl" +
+      "oat32 suburb metric columns aligned to G" +
+      "etSuburbIndex, with explicit null masks " +
+      "and a shared index version.\200\265\030\001\022\327\001\n\rFilt" +
+      "erSuburbs\022%.shorts.v1alpha1.FilterSuburb" +
+      "sRequest\032&.shorts.v1alpha1.FilterSuburbs" +
+      "Response\"w\272Gp\022\016Filter Suburbs\032^Packed sa" +
+      "l_code-index-aligned bitset for inclusiv" +
+      "e metric range predicates, ANDed server-" +
+      "side.\200\265\030\001\022\225\002\n\020GetSuburbProfile\022(.shorts." +
+      "v1alpha1.GetSuburbProfileRequest\032).short" +
+      "s.v1alpha1.GetSuburbProfileResponse\"\253\001\272G" +
+      "\243\001\022\022Get Suburb Profile\032\214\001A single suburb" +
+      "\'s rich profile \342\200\224 ABS Census demograph" +
+      "ics, latest median house price with QoQ/" +
+      "YoY, and state/national comparison basel" +
+      "ines.\200\265\030\001\022\313\002\n\022ListHousingRegions\022*.short" +
+      "s.v1alpha1.ListHousingRegionsRequest\032+.s" +
+      "horts.v1alpha1.ListHousingRegionsRespons" +
+      "e\"\333\001\272G\323\001\022\024List Housing Regions\032\272\001List ho" +
+      "use-price regions, optionally filtered b" +
+      "y region_type, state, or a name query \342\200" +
+      "\224 powers the suburb explorer. Suburb med" +
+      "ians are sourced from state Valuer-Gener" +
+      "al offices (CC BY).\200\265\030\001\022\251\003\n\024ListSuburbPr" +
+      "iceDrops\022,.shorts.v1alpha1.ListSuburbPri" +
+      "ceDropsRequest\032-.shorts.v1alpha1.ListSub" +
+      "urbPriceDropsResponse\"\263\002\272G\253\002\022\027List Subur" +
+      "b Price Drops\032\217\002Suburbs ranked by recent" +
+      " for-sale asking-price reductions over a" +
+      " rolling window \342\200\224 count of reduced lis" +
+      "tings plus the average, median and large" +
+      "st reduction. A derived aggregate over r" +
+      "ealestate.com.au / domain.com.au listing" +
+      " data; individual listings are not repub" +
+      "lished.\200\265\030\001\022\347\002\n\026ListSuburbDropListings\022." +
+      ".shorts.v1alpha1.ListSuburbDropListingsR" +
+      "equest\032/.shorts.v1alpha1.ListSuburbDropL" +
+      "istingsResponse\"\353\001\272G\343\001\022\031List Suburb Drop" +
+      " Listings\032\305\001Recently price-reduced for-s" +
+      "ale listings in a suburb, each deep-link" +
+      "ing OUT to the live realestate.com.au / " +
+      "domain.com.au page. Factual price-change",
+      " data only; the listing itself is not re" +
+      "produced.\200\265\030\001\022\270\003\n\022GetPropertyHistory\022*.s" +
+      "horts.v1alpha1.GetPropertyHistoryRequest" +
+      "\032+.shorts.v1alpha1.GetPropertyHistoryRes" +
+      "ponse\"\310\002\272G\237\002\022\024Get Property History\032\206\002Ful" +
+      "l asking-price timeline for a single phy" +
+      "sical address (stable address_key), acro" +
+      "ss all its listings and relists on reale" +
+      "state.com.au / domain.com.au. Deep-links" +
+      " OUT to the live portal page; factual pr" +
+      "ice-change data only, the listing itself" +
+      " is not reproduced.\200\265\030\001\202\323\344\223\002\033\"\026/v1/getPr" +
+      "opertyHistory:\001*\022\203\004\n\025ListAddressPriceDro" +
+      "ps\022-.shorts.v1alpha1.ListAddressPriceDro" +
+      "psRequest\032..shorts.v1alpha1.ListAddressP" +
+      "riceDropsResponse\"\212\003\272G\336\002\022\030List Address P" +
+      "rice Drops\032\301\002Individual physical address" +
+      "es (deduped by stable address_key) ranke" +
+      "d by their for-sale asking-price reducti" +
+      "on over a rolling window \342\200\224 from the fi" +
+      "rst observed price to the current active" +
+      " listing. Each entry deep-links to its p" +
+      "er-address history page; factual price-c" +
+      "hange data only, the listing itself is n" +
+      "ot reproduced.\200\265\030\001\202\323\344\223\002\036\"\031/v1/listAddres" +
+      "sPriceDrops:\001*\022\312\003\n\025GetPriceDropsOverview" +
+      "\022-.shorts.v1alpha1.GetPriceDropsOverview" +
+      "Request\032..shorts.v1alpha1.GetPriceDropsO" +
+      "verviewResponse\"\321\002\272G\245\002\022\030Get Price Drops " +
+      "Overview\032\210\002Per-state rollup of recent fo" +
+      "r-sale asking-price reductions plus aski" +
+      "ng/sold price aggregates, with a nationa" +
+      "l summary. A derived aggregate over real" +
+      "estate.com.au / domain.com.au listing da" +
+      "ta covering tracked metro suburbs; indiv" +
+      "idual listings are not republished.\200\265\030\001\202" +
+      "\323\344\223\002\036\"\031/v1/getPriceDropsOverview:\001*\022\255\003\n\024" +
+      "ListAgencyPriceStats\022,.shorts.v1alpha1.L" +
+      "istAgencyPriceStatsRequest\032-.shorts.v1al" +
+      "pha1.ListAgencyPriceStatsResponse\"\267\002\272G\214\002" +
+      "\022\027List Agency Price Stats\032\360\001Real-estate " +
+      "agencies ranked by recent asking-price r" +
+      "eductions across their tracked for-sale " +
+      "listings \342\200\224 listing counts, median aski" +
+      "ng price, reduction depth and suburbs co" +
+      "vered. A derived aggregate; individual l" +
+      "istings are not republished.\200\265\030\001\202\323\344\223\002\035\"\030" +
+      "/v1/listAgencyPriceStats:\001*\022\275\003\n\022GetDropI" +
+      "ndexSeries\022*.shorts.v1alpha1.GetDropInde" +
+      "xSeriesRequest\032+.shorts.v1alpha1.GetDrop" +
+      "IndexSeriesResponse\"\315\002\272G\244\002\022\025Get Drop Ind" +
+      "ex Series\032\212\002Daily discounting index (equ" +
+      "al-weighted mean drop rate + median drop" +
+      " depth) for the price-drops chart, at na" +
+      "tional, state or suburb grain. Carries p" +
+      "anel_suburbs/coverage_ratio/is_gap so a " +
+      "crawl outage renders as a captioned brea" +
+      "k, not a fake collapse in discounting.\200\265" +
+      "\030\001\202\323\344\223\002\033\"\026/v1/getDropIndexSeries:\001*\022\250\004\n\014" +
+      "ListCouncils\022$.shorts.v1alpha1.ListCounc" +
+      "ilsRequest\032%.shorts.v1alpha1.ListCouncil" +
+      "sResponse\"\312\003\272G\247\003\022\rList Councils\032\225\003Every " +
+      "council (local government area) with a p" +
+      "age in one state: ABS estimated resident" +
+      " population and growth, area and density" +
+      ", member suburb count, the council-wide " +
+      "ABS house median, Financial Assistance G" +
+      "rant per resident, dwelling approvals pe" +
+      "r 1,000 residents over the last 12 month" +
+      "s, SEIFA IRSAD decile, population-weight" +
+      "ed flood and bushfire planning shares, a" +
+      "nd a k-floored asking-price drop share.\200" +
+      "\265\030\001\202\323\344\223\002\025\"\020/v1/listCouncils:\001*\022\267\004\n\021GetCo" +
+      "uncilProfile\022).shorts.v1alpha1.GetCounci" +
+      "lProfileRequest\032*.shorts.v1alpha1.GetCou" +
+      "ncilProfileResponse\"\312\003\272G\242\003\022\023Get Council " +
+      "Profile\032\212\003Everything held for one counci" +
+      "l in one response: identity (ABS LGA 202" +
+      "4, Wikidata website), current facts, ABS" +
+      " time series (population, population com" +
+      "ponents, council-wide house and attached" +
+      " medians, dwelling approvals, Financial " +
+      "Assistance Grants), member suburbs with " +
+      "overlap shares, hazard and price rollups" +
+      ", representation, crawl-derived price dr" +
+      "ops floored at 3, and neighbouring counc" +
+      "ils.\200\265\030\001\202\323\344\223\002\032\"\025/v1/getCouncilProfile:\001*" +
+      "\022\315\002\n\022ListEconomicSeries\022*.shorts.v1alpha" +
+      "1.ListEconomicSeriesRequest\032+.shorts.v1a" +
+      "lpha1.ListEconomicSeriesResponse\"\335\001\272G\325\001\022" +
+      "\024List Economic Series\032\274\001Catalog of Austr" +
+      "alian economic series (petroleum, trade " +
+      "by state, GDP, labour, CPI, policy rates" +
+      ") with dimensions, units and source attr" +
+      "ibution. Sourced from ABS, RBA and DCCEE" +
+      "W open data.\200\265\030\001\022\260\002\n\021GetEconomicSeries\022)" +
+      ".shorts.v1alpha1.GetEconomicSeriesReques" +
+      "t\032*.shorts.v1alpha1.GetEconomicSeriesRes" +
+      "ponse\"\303\001\272G\273\001\022\023Get Economic Series\032\243\001Time" +
+      "-series observations for named economic " +
+      "series keys (e.g. petroleum.refinery_out" +
+      "put.diesel.aus, trade.export_value.total" +
+      ".wa), with unit, frequency and licence.\200" +
+      "\265\030\001\022\250\002\n\026ListSeriesCorrelations\022..shorts." +
+      "v1alpha1.ListSeriesCorrelationsRequest\032/" +
+      ".shorts.v1alpha1.ListSeriesCorrelationsR" +
+      "esponse\"\254\001\272G\244\001\022\030List Series Correlations" +
+      "\032\207\001Precomputed rolling Pearson correlati" +
+      "ons between a market-series anchor and e" +
+      "ligible economic overlays, ranked by abs" +
+      "olute correlation.\200\265\030\001\022\205\003\n\022ListStateComp" +
+      "anies\022*.shorts.v1alpha1.ListStateCompani" +
+      "esRequest\032+.shorts.v1alpha1.ListStateCom" +
+      "paniesResponse\"\225\002\272G\215\002\022\024List State Compan" +
+      "ies\032\364\001ASX-listed companies operating in " +
+      "a given Australian state, ranked by expo" +
+      "sure-weighted market cap. Exposure is LL" +
+      "M-estimated from company disclosures (op" +
+      "erations/revenue split), with a register" +
+      "ed-office fallback for companies not yet" +
+      " enriched.\200\265\030\001\022\353\002\n\031GetStateCompanyAggreg" +
+      "ates\0221.shorts.v1alpha1.GetStateCompanyAg" +
+      "gregatesRequest\0322.shorts.v1alpha1.GetSta" +
+      "teCompanyAggregatesResponse\"\346\001\272G\336\001\022\034Get " +
+      "State Company Aggregates\032\275\001Per-state agg" +
+      "regates over the company state-exposure " +
+      "layer: company count (weight >= 0.2), ex" +
+      "posure-weighted market cap, and exposure" +
+      "-weighted short interest. Excludes regio" +
+      "n=international.\200\265\030\001\022\262\004\n\024GetCompanyTaxPr" +
+      "ofile\022,.shorts.v1alpha1.GetCompanyTaxPro" +
+      "fileRequest\032-.shorts.v1alpha1.GetCompany" +
+      "TaxProfileResponse\"\274\003\272G\224\003\022\027Get Company T" +
+      "ax Profile\032\370\002An ASX-listed entity\'s annu" +
+      "al corporate-tax profile from the ATO Co" +
+      "rporate Tax Transparency dataset (total " +
+      "income, taxable income, tax payable per " +
+      "income year). Entities are matched to AS" +
+      "X codes only on exact ABN or exact norma" +
+      "lized-name mapping. Nil/absent taxable i" +
+      "ncome or tax payable is meaningful and o" +
+      "ften legitimate (losses/offsets) \342\200\224 tot" +
+      "al income is always reported.\200\265\030\001\202\323\344\223\002\032\"" +
+      "\025/v1/companyTaxProfile:\001*\022\322\002\n\027GetIndustr" +
+      "yIntelligence\022/.shorts.v1alpha1.GetIndus" +
+      "tryIntelligenceRequest\0320.shorts.v1alpha1" +
+      ".GetIndustryIntelligenceResponse\"\323\001\272G\250\001\022" +
+      "\031Get Industry Intelligence\032\212\001Imported, c" +
+      "ited industry intelligence records for a" +
+      " Shorted industry. Only public-enabled s" +
+      "ources and exact-reviewed records are re" +
+      "turned.\200\265\030\001\202\323\344\223\002\035\"\030/v1/industryIntellige" +
+      "nce:\001*\022\252\004\n\024GetStockFundamentals\022,.shorts" +
+      ".v1alpha1.GetStockFundamentalsRequest\032-." +
+      "shorts.v1alpha1.GetStockFundamentalsResp" +
+      "onse\"\264\003\272G\254\003\022\026Get Stock Fundamentals\032\221\003Pe" +
+      "r-period reported fundamentals (income s" +
+      "tatement, balance sheet and cash flow in" +
+      " the company\'s reporting currency, with " +
+      "per-field provenance), year-on-year grow" +
+      "th, profitability, leverage and valuatio" +
+      "n ratios, collection status and the late" +
+      "st results filing for a stock. Growth co" +
+      "mpares a series with itself one year ear" +
+      "lier. Every value carries a has_* flag: " +
+      "a missing figure is absent, never zero.\200" +
+      "\265\030\001\022\205\003\n\016ListStrategies\022&.shorts.v1alpha1" +
+      ".ListStrategiesRequest\032\'.shorts.v1alpha1" +
+      ".ListStrategiesResponse\"\241\002\272G\231\002\022\017List Str" +
+      "ategies\032\205\002Named stock-picking strategies" +
+      " (Zanger breakout, CAN SLIM, Minervini t" +
+      "rend template, crowded-short breakout, q" +
+      "uality compounders) with each rule in th" +
+      "e author\'s terms, exactly how it is eval" +
+      "uated, caveats and sources, plus the cur" +
+      "rent S&P/ASX 200 market regime.\200\265\030\001\022\256\005\n\020" +
+      "GetStrategyPicks\022(.shorts.v1alpha1.GetSt" +
+      "rategyPicksRequest\032).shorts.v1alpha1.Get" +
+      "StrategyPicksResponse\"\304\004\272G\274\004\022\022Get Strate" +
+      "gy Picks\032\245\004Ranked ASX stocks for one str" +
+      "ategy: status (triggered, setup, unknown" +
+      ", watch), a 0-100 score, a pass / fail /" +
+      " unknown result for every rule, and the " +
+      "reported fundamentals behind each pick. " +
+      "Unknown means the data is missing or not" +
+      " meaningful for the company and never co" +
+      "unts as a pass. Optional sort_by orders " +
+      "by a fundamentals metric. Not financial " +
+      "advice. When the public depth limit is s" +
+      "et, the rows are the top of the default " +
+      "ranking for every HTTP caller, API-token" +
+      " holders included; the viewer field says" +
+      " so. Full depth: GetViewerStrategyPicks." +
+      "\200\265\030\001\022\374\002\n\026GetViewerStrategyPicks\022(.shorts" +
       ".v1alpha1.GetStrategyPicksRequest\032).shor" +
-      "ts.v1alpha1.GetStrategyPicksResponse\"\304\004\272" +
-      "G\274\004\022\022Get Strategy Picks\032\245\004Ranked ASX sto" +
-      "cks for one strategy: status (triggered," +
-      " setup, unknown, watch), a 0-100 score, " +
-      "a pass / fail / unknown result for every" +
-      " rule, and the reported fundamentals beh" +
-      "ind each pick. Unknown means the data is" +
-      " missing or not meaningful for the compa" +
-      "ny and never counts as a pass. Optional " +
-      "sort_by orders by a fundamentals metric." +
-      " Not financial advice. When the public d" +
-      "epth limit is set, the rows are the top " +
-      "of the default ranking for every HTTP ca" +
-      "ller, API-token holders included; the vi" +
-      "ewer field says so. Full depth: GetViewe" +
-      "rStrategyPicks.\200\265\030\001\022\374\002\n\026GetViewerStrateg" +
-      "yPicks\022(.shorts.v1alpha1.GetStrategyPick" +
-      "sRequest\032).shorts.v1alpha1.GetStrategyPi" +
-      "cksResponse\"\214\002\272G\204\002\022\031Get Viewer Strategy " +
-      "Picks\032\346\001The ranked picks of GetStrategyP" +
-      "icks at the signed-in caller\'s full dept" +
-      "h, with the same status, sort, filter an" +
-      "d paging. Requires a bearer token. Not c" +
-      "lamped: the viewer field reports access " +
-      "free or premium. Not financial advice.\200\265" +
-      "\030\002\022\367\002\n\023GetStockStrategyFit\022+.shorts.v1al" +
-      "pha1.GetStockStrategyFitRequest\032,.shorts" +
-      ".v1alpha1.GetStockStrategyFitResponse\"\204\002" +
-      "\272G\374\001\022\026Get Stock Strategy Fit\032\341\001How one A" +
-      "SX stock reads against every stock-picki" +
-      "ng strategy: status (triggered, setup, u" +
-      "nknown, watch, or none when it is not a " +
-      "candidate), score, rank and a pass / fai" +
-      "l / unknown result for every rule. Not f" +
-      "inancial advice.\200\265\030\001\022\231\003\n\022GetStrategyVers" +
-      "ion\022*.shorts.v1alpha1.GetStrategyVersion" +
-      "Request\032+.shorts.v1alpha1.GetStrategyVer" +
-      "sionResponse\"\251\002\272G\241\002\022\024Get Strategy Versio" +
-      "n\032\210\002One published version of a strategy\'" +
-      "s rules, identified by its rules hash (e" +
-      "mpty for the live version): every numeri" +
-      "c parameter, the policies it applies, wh" +
-      "at changed from the version before, and " +
-      "its known issues. An unknown hash is Not" +
-      "Found. Not financial advice.\200\265\030\001\022\337\002\n\024Lis" +
-      "tStrategyVersions\022,.shorts.v1alpha1.List" +
-      "StrategyVersionsRequest\032-.shorts.v1alpha" +
-      "1.ListStrategyVersionsResponse\"\351\001\272G\341\001\022\026L" +
-      "ist Strategy Versions\032\306\001Every published " +
-      "version of the stock-picking strategies\'" +
-      " rules, with its rules hash, engine vers" +
-      "ion, status and known issues. Filter by " +
-      "strategy_id; empty lists every strategy." +
-      " Not financial advice.\200\265\030\001\022\211\004\n\025GetStrate" +
-      "gyDataStatus\022-.shorts.v1alpha1.GetStrate" +
-      "gyDataStatusRequest\032..shorts.v1alpha1.Ge" +
-      "tStrategyDataStatusResponse\"\220\003\272G\210\003\022\030Get " +
-      "Strategy Data Status\032\353\002Where the stock-p" +
-      "icking strategies\' readings come from: t" +
-      "he latest price session and when its pri" +
-      "ce sweep completed, the newest completed" +
-      " snapshot session (the picks read it onc" +
-      "e the source is the snapshot) and when i" +
-      "t completed, the newest ASIC short-posit" +
-      "ion reports with their availability and " +
-      "completeness, and the next scheduled upd" +
-      "ate. Not financial advice.\200\265\030\001\022\351\002\n\030ListS" +
-      "trategySignalEvents\0220.shorts.v1alpha1.Li" +
-      "stStrategySignalEventsRequest\0321.shorts.v" +
-      "1alpha1.ListStrategySignalEventsResponse" +
-      "\"\347\001\272G\337\001\022\033List Strategy Signal Events\032\277\001S" +
-      "tatus changes of one stock-picking strat" +
-      "egy\'s canonical rules version, newest fi" +
-      "rst, from the daily snapshot. Signed-in " +
-      "callers only. Variant versions are never" +
-      " listed. Not financial advice.\200\265\030\002\022\266\002\n\014S" +
-      "aveStrategy\022$.shorts.v1alpha1.SaveStrate" +
-      "gyRequest\032%.shorts.v1alpha1.SaveStrategy" +
-      "Response\"\330\001\272G\320\001\022\rSave Strategy\032\276\001Save a " +
-      "stock-picking strategy to the signed-in " +
-      "caller\'s list. Requires a bearer token. " +
-      "Saving one already saved succeeds. A sav" +
-      "e past the list\'s limit of 20 is refused" +
-      ". Not financial advice.\200\265\030\002\022\203\002\n\016UnsaveSt" +
-      "rategy\022&.shorts.v1alpha1.UnsaveStrategyR" +
-      "equest\032\'.shorts.v1alpha1.UnsaveStrategyR" +
-      "esponse\"\237\001\272G\227\001\022\017Unsave Strategy\032\203\001Remove" +
-      " a stock-picking strategy from the signe" +
-      "d-in caller\'s list. Requires a bearer to" +
-      "ken. Removing one that is not saved succ" +
-      "eeds.\200\265\030\002\022\256\002\n\023ListSavedStrategies\022+.shor" +
-      "ts.v1alpha1.ListSavedStrategiesRequest\032," +
-      ".shorts.v1alpha1.ListSavedStrategiesResp" +
-      "onse\"\273\001\272G\263\001\022\025List Saved Strategies\032\231\001The" +
-      " signed-in caller\'s saved stock-picking " +
-      "strategies, most recent first, each with" +
-      " today\'s status counts. Requires a beare" +
-      "r token. Not financial advice.\200\265\030\002\022\303\004\n\024G" +
-      "etOwnershipOverview\022,.shorts.v1alpha1.Ge" +
-      "tOwnershipOverviewRequest\032-.shorts.v1alp" +
-      "ha1.GetOwnershipOverviewResponse\"\315\003\272G\305\003\022" +
-      "\026Get Ownership Overview\032\252\003Who holds ASX " +
-      "stocks: super funds, index managers, hed" +
-      "ge funds, banks and others by kind, the " +
-      "most crowded registers, stocks crowded b" +
-      "oth long (substantial holders) and short" +
-      " (ASIC short interest), recent substanti" +
-      "al holding notices, super funds\' consens" +
-      "us holdings and index fund ownership. Su" +
-      "bstantial holdings are the voting power " +
-      "stated in ASX Forms 603/604/605; ETF and" +
-      " super fund holdings are the funds\' own " +
-      "disclosures.\200\265\030\001\022\366\002\n\020ListInstitutions\022(." +
-      "shorts.v1alpha1.ListInstitutionsRequest\032" +
-      ").shorts.v1alpha1.ListInstitutionsRespon" +
-      "se\"\214\002\272G\204\002\022\021List Institutions\032\356\001Instituti" +
-      "ons that invest in ASX stocks (super fun" +
-      "ds, index managers, hedge funds, active " +
-      "managers, banks and brokers, sovereign f" +
-      "unds), filterable by kind or name, with " +
-      "their current substantial holdings count" +
-      " and super fund total assets.\200\265\030\001\022\263\002\n\016Ge" +
-      "tInstitution\022&.shorts.v1alpha1.GetInstit" +
-      "utionRequest\032\'.shorts.v1alpha1.GetInstit" +
-      "utionResponse\"\317\001\272G\307\001\022\017Get Institution\032\263\001" +
-      "One institution\'s current substantial ho" +
-      "ldings (from ASX substantial holding not" +
-      "ices), its notices, its products, and th" +
-      "e largest holdings in its ETF or super f" +
-      "und holdings files.\200\265\030\001\022\353\002\n\021GetStockOwne" +
-      "rship\022).shorts.v1alpha1.GetStockOwnershi" +
-      "pRequest\032*.shorts.v1alpha1.GetStockOwner" +
-      "shipResponse\"\376\001\272G\366\001\022\023Get Stock Ownership" +
-      "\032\336\001One ASX stock\'s substantial holders (" +
-      "voting power as stated in their latest F" +
-      "orm 603/604), their notice history, and " +
-      "the index funds and super fund options t" +
-      "hat hold it, with shares held as a perce" +
-      "ntage of shares on issue.\200\265\030\001\022\232\004\n\026ListSu" +
-      "bstantialNotices\022..shorts.v1alpha1.ListS" +
-      "ubstantialNoticesRequest\032/.shorts.v1alph" +
-      "a1.ListSubstantialNoticesResponse\"\236\003\272G\226\003" +
-      "\022\030List Substantial Notices\032\371\002The ASX sub" +
-      "stantial holding notices (Forms 603, 604" +
-      " and 605) read from their PDFs, newest r" +
-      "elease first, filtered by window, event," +
-      " holder kind, stock or registry holder, " +
-      "with a keyset cursor. Each notice carrie" +
-      "s its event (became, increased, decrease" +
-      "d, changed, ceased or nz). For windows o" +
-      "f up to 90 days, on the first page, the " +
-      "window\'s counts by week and its largest " +
-      "moves.\200\265\030\001\022\343\003\n\022ListStockRegisters\022*.shor" +
-      "ts.v1alpha1.ListStockRegistersRequest\032+." +
-      "shorts.v1alpha1.ListStockRegistersRespon" +
-      "se\"\363\002\272G\353\002\022\024List Stock Registers\032\322\002Every " +
-      "ASX stock with a current substantial hol" +
-      "der, with what its notices disclose (eac" +
-      "h interest counted once, not a share of " +
-      "the company), the investors, banks and i" +
-      "ndex funds in it, and its short interest" +
-      ". Filtered by industry, holder kind, min" +
-      "imum interests, minimum short interest a" +
-      "nd code or name, and sorted by any of th" +
-      "ose figures.\200\265\030\001\022\366\003\n\017GetOwnershipMap\022\'.s" +
-      "horts.v1alpha1.GetOwnershipMapRequest\032(." +
-      "shorts.v1alpha1.GetOwnershipMapResponse\"" +
-      "\217\003\272G\207\003\022\021Get Ownership Map\032\361\002Every ASX st" +
-      "ock with a current substantial holder, d" +
-      "rawn for a treemap: its market cap, what" +
-      " its notices disclose (each interest cou" +
-      "nted once, not a share of the company), " +
-      "the investor, hedge fund and index fund " +
-      "shares, its short interest, and the net " +
-      "change in disclosed voting power across " +
-      "the notices released in a window (defaul" +
-      "t: the 91 days to the newest notice).\200\265\030" +
-      "\001\022\276\002\n\021GetOwnershipFlows\022).shorts.v1alpha" +
-      "1.GetOwnershipFlowsRequest\032*.shorts.v1al" +
-      "pha1.GetOwnershipFlowsResponse\"\321\001\272G\311\001\022\023G" +
-      "et Ownership Flows\032\261\001Disclosed exposure " +
-      "by holder kind and industry, estimated a" +
-      "s voting power times market cap, for cur" +
-      "rent holdings; and the same by direction" +
-      " for the notices released in a window.\200\265" +
-      "\030\001\022\347\002\n\024GetOwnershipActivity\022,.shorts.v1a" +
-      "lpha1.GetOwnershipActivityRequest\032-.shor" +
-      "ts.v1alpha1.GetOwnershipActivityResponse" +
-      "\"\361\001\272G\351\001\022\026Get Ownership Activity\032\316\001Each i" +
-      "ndustry\'s substantial holding notices by" +
-      " ISO week, for up to 52 weeks to the new" +
-      "est notice, with the net change in discl" +
-      "osed voting power each week. Weeks with " +
-      "no notice are included with zero counts." +
-      "\200\265\030\001\022\226\003\n\027ListFundPositionChanges\022/.short" +
-      "s.v1alpha1.ListFundPositionChangesReques" +
-      "t\0320.shorts.v1alpha1.ListFundPositionChan" +
-      "gesResponse\"\227\002\272G\217\002\022\032List Fund Position C" +
-      "hanges\032\360\001The change in each stock\'s weig" +
-      "ht across the tracked index funds and su" +
-      "per fund options between two snapshot da" +
-      "tes: the largest rises and falls, and th" +
-      "e stocks new or dropped between them. A " +
-      "weight is the fund\'s, not a share of the" +
-      " company.\200\265\030\001\022\361\001\n\022GetStockFundSeries\022*.s" +
-      "horts.v1alpha1.GetStockFundSeriesRequest" +
-      "\032+.shorts.v1alpha1.GetStockFundSeriesRes" +
-      "ponse\"\201\001\272Gz\022\025Get Stock Fund Series\032aOne " +
-      "stock\'s weight and value in each tracked" +
-      " index fund and super fund option, at ea" +
-      "ch file date.\200\265\030\001\022\257\002\n\tListFunds\022!.shorts" +
-      ".v1alpha1.ListFundsRequest\032\".shorts.v1al" +
-      "pha1.ListFundsResponse\"\332\001\272G\322\001\022\nList Fund" +
-      "s\032\303\001Every tracked index fund and super f" +
-      "und option at its newest holdings file: " +
-      "its sector weights, its ten largest hold" +
-      "ings and the file date. A weight is the " +
-      "fund\'s own, not a share of the company.\200" +
-      "\265\030\001\022\314\002\n\020GetFundPortfolio\022(.shorts.v1alph" +
-      "a1.GetFundPortfolioRequest\032).shorts.v1al" +
-      "pha1.GetFundPortfolioResponse\"\342\001\272G\332\001\022\022Ge" +
-      "t Fund Portfolio\032\303\001One tracked fund\'s ho" +
-      "ldings at a file date, by weight: the fu" +
-      "nd\'s weight, reported units and value, a" +
-      "nd the units as a share of the company\'s" +
-      " shares on issue at the file date when b",
-      "oth are known.\200\265\030\001\022\201\003\n\024CompareFundSnapsh" +
-      "ots\022,.shorts.v1alpha1.CompareFundSnapsho" +
-      "tsRequest\032-.shorts.v1alpha1.CompareFundS" +
-      "napshotsResponse\"\213\002\272G\203\002\022\026Compare Fund Sn" +
-      "apshots\032\350\001Two holdings files of one trac" +
-      "ked fund compared: each holding\'s weight" +
-      " in each file, the change in percentage " +
-      "points, and the holdings new or dropped " +
-      "between them. Weight changes can reflect" +
-      " price moves; they are not a trade recor" +
-      "d.\200\265\030\001\022\346\001\n\025GetParliamentOverview\022-.short" +
-      "s.v1alpha1.GetParliamentOverviewRequest\032" +
-      "..shorts.v1alpha1.GetParliamentOverviewR" +
-      "esponse\"n\272Gg\022\027Get Parliament Overview\032LC" +
-      "ounts and as-at date for the Registers o" +
-      "f Members\' and Senators\' Interests.\200\265\030\001\022" +
-      "\322\001\n\017ListPoliticians\022\'.shorts.v1alpha1.Li" +
-      "stPoliticiansRequest\032(.shorts.v1alpha1.L" +
-      "istPoliticiansResponse\"l\272Ge\022\020List Politi" +
-      "cians\032QFederal parliamentarians covered " +
-      "by the registers, with declared-interest" +
-      " counts.\200\265\030\001\022\354\001\n\rGetPolitician\022%.shorts." +
-      "v1alpha1.GetPoliticianRequest\032&.shorts.v" +
-      "1alpha1.GetPoliticianResponse\"\213\001\272G\203\001\022\016Ge" +
-      "t Politician\032qOne parliamentarian\'s decl" +
-      "ared interests and history. The register" +
-      "s record what is held, never quantity or" +
-      " value.\200\265\030\001\022\354\001\n\024ListStockPoliticians\022,.s" +
-      "horts.v1alpha1.ListStockPoliticiansReque" +
-      "st\032-.shorts.v1alpha1.ListStockPolitician" +
-      "sResponse\"w\272Gp\022\026List Stock Politicians\032V" +
-      "Parliamentarians declaring an interest i" +
-      "n a company, by holder and declaration p" +
-      "eriod.\200\265\030\001\022\346\001\n\024ListPoliticianStocks\022,.sh" +
-      "orts.v1alpha1.ListPoliticianStocksReques" +
-      "t\032-.shorts.v1alpha1.ListPoliticianStocks" +
-      "Response\"q\272Gj\022\026List Politician Stocks\032PM" +
-      "ost-declared ASX-listed companies across" +
-      " federal parliament, counted by people.\200" +
-      "\265\030\001\022\367\001\n\025ListSuburbPoliticians\022-.shorts.v" +
-      "1alpha1.ListSuburbPoliticiansRequest\032..s" +
-      "horts.v1alpha1.ListSuburbPoliticiansResp" +
-      "onse\"\177\272Gx\022\027List Suburb Politicians\032]Parl" +
-      "iamentarians declaring real estate in a " +
-      "suburb. The registers record suburb or a" +
-      "rea only.\200\265\030\001\022\202\002\n\033ListStatePoliticianHol" +
-      "dings\0223.shorts.v1alpha1.ListStatePolitic" +
-      "ianHoldingsRequest\0324.shorts.v1alpha1.Lis" +
-      "tStatePoliticianHoldingsResponse\"x\272Gq\022\036L" +
-      "ist State Politician Holdings\032OCompanies" +
-      " declared by the parliamentarians repres" +
-      "enting one state or territory.\200\265\030\001\022\336\001\n\023L" +
-      "istRegisterChanges\022+.shorts.v1alpha1.Lis" +
-      "tRegisterChangesRequest\032,.shorts.v1alpha" +
-      "1.ListRegisterChangesResponse\"l\272Ge\022\025List" +
-      " Register Changes\032LRows added to or remo" +
-      "ved from the registers. A removal is not" +
-      " a transaction.\200\265\030\001\022\236\002\n\030ListShortInteres" +
-      "tOverlap\0220.shorts.v1alpha1.ListShortInte" +
-      "restOverlapRequest\0321.shorts.v1alpha1.Lis" +
-      "tShortInterestOverlapResponse\"\234\001\272G\224\001\022\033Li" +
-      "st Short Interest Overlap\032uDeclared inte" +
-      "rests in companies carrying short intere" +
-      "st. The short percentage describes the c" +
-      "ompany, not any holding.\200\265\030\001\022\320\002\n\026GetPoli" +
-      "ticianAnalytics\022..shorts.v1alpha1.GetPol" +
-      "iticianAnalyticsRequest\032/.shorts.v1alpha" +
-      "1.GetPoliticianAnalyticsResponse\"\324\001\272G\314\001\022" +
-      "\030Get Politician Analytics\032\257\001How many par" +
-      "liamentarians of each party declare an i" +
-      "nterest in each industry, and how member" +
-      "s are distributed by state. Counts only;" +
-      " the registers record no quantity or val" +
-      "ue.\200\265\030\001\022v\n\023GetRegisterExplorer\022+.shorts." +
-      "v1alpha1.GetRegisterExplorerRequest\032,.sh" +
-      "orts.v1alpha1.GetRegisterExplorerRespons" +
-      "e\"\004\200\265\030\001\022\202\001\n\027ListPoliticianSummaries\022/.sh" +
-      "orts.v1alpha1.ListPoliticianSummariesReq" +
-      "uest\0320.shorts.v1alpha1.ListPoliticianSum" +
-      "mariesResponse\"\004\200\265\030\001\022\221\001\n\034GetPoliticianEx" +
-      "plorerProfile\0224.shorts.v1alpha1.GetPolit" +
-      "icianExplorerProfileRequest\0325.shorts.v1a" +
-      "lpha1.GetPoliticianExplorerProfileRespon" +
-      "se\"\004\200\265\030\001\022s\n\022ComparePoliticians\022*.shorts." +
-      "v1alpha1.ComparePoliticiansRequest\032+.sho" +
-      "rts.v1alpha1.ComparePoliticiansResponse\"" +
-      "\004\200\265\030\001\022\311\002\n\023GetRegisterActivity\022+.shorts.v" +
-      "1alpha1.GetRegisterActivityRequest\032,.sho" +
-      "rts.v1alpha1.GetRegisterActivityResponse" +
-      "\"\326\001\272G\316\001\022\025Get Register Activity\032\264\001Weekly " +
-      "counts of dated register events, the mem" +
-      "bers with the most events, companies fir" +
-      "st declared in the window, and companies" +
-      " whose declarer count changed. Counts an" +
-      "d dates only.\200\265\030\001\022\330\002\n\027ListDistinctiveHol" +
-      "dings\022/.shorts.v1alpha1.ListDistinctiveH" +
-      "oldingsRequest\0320.shorts.v1alpha1.ListDis" +
-      "tinctiveHoldingsResponse\"\331\001\272G\321\001\022\031List Di" +
-      "stinctive Holdings\032\263\001A member\'s currentl" +
-      "y-declared listed companies, each with t" +
-      "he number of members declaring it across" +
-      " the whole register. A count of one mean" +
-      "s no other member currently declares it." +
-      "\200\265\030\001\022\200\003\n\024GetDonationsOverview\022,.shorts.v" +
-      "1alpha1.GetDonationsOverviewRequest\032-.sh" +
-      "orts.v1alpha1.GetDonationsOverviewRespon" +
-      "se\"\212\002\272G\202\002\022\026Get Donations Overview\032\347\001Part" +
-      "y-group funding rollups from AEC annual " +
-      "returns for one financial year, with the" +
-      " available years, corpus counts, and the" +
-      " right-censoring and 2027 reform notes e" +
-      "very surface must render. Amounts are in" +
-      " cents, verbatim as lodged.\200\265\030\001\022\332\002\n\rList" +
-      "TopDonors\022%.shorts.v1alpha1.ListTopDonor" +
-      "sRequest\032&.shorts.v1alpha1.ListTopDonors" +
-      "Response\"\371\001\272G\361\001\022\017List Top Donors\032\335\001Payer" +
-      "s named in itemised AEC receipts into pa" +
-      "rty branches for one financial year, wit" +
-      "h the source\'s receipt-type split (a con" +
-      "ference fee is not a donation) and an AS" +
-      "X code only where an exact or curated na" +
-      "me match exists.\200\265\030\001\022\336\002\n\020ListPartyFundin" +
-      "g\022(.shorts.v1alpha1.ListPartyFundingRequ" +
-      "est\032).shorts.v1alpha1.ListPartyFundingRe" +
-      "sponse\"\364\001\272G\354\001\022\022List Party Funding\032\325\001One " +
-      "party group\'s AEC funding series by fina" +
-      "ncial year, plus that year\'s top payers " +
-      "and listed-company payers. Rows from FY2" +
-      "027 are the reformed scheme and must not" +
-      " be charted continuously with what prece" +
-      "des them.\200\265\030\001\022\214\003\n\024GetPoliticianFunding\022," +
-      ".shorts.v1alpha1.GetPoliticianFundingReq" +
-      "uest\032-.shorts.v1alpha1.GetPoliticianFund" +
-      "ingResponse\"\226\002\272G\216\002\022\026Get Politician Fundi" +
-      "ng\032\363\001AEC returns that NAME one member: t" +
-      "heir annual member/senator returns and t" +
-      "heir election candidate returns includin" +
-      "g lodged nil returns, with the corpus co" +
-      "verage those figures sit inside. Money g" +
-      "iven to a party is never attributed to a" +
-      " member.\200\265\030\001\022\233\004\n\024ListStrategyEvidence\022,." +
-      "shorts.v1alpha1.ListStrategyEvidenceRequ" +
-      "est\032-.shorts.v1alpha1.ListStrategyEviden" +
-      "ceResponse\"\245\003\272G\235\003\022\026List Strategy Evidenc" +
-      "e\032\202\003For every stock-picking strategy: wh" +
-      "ether a backtest is computed, required o" +
-      "r not computable, its chained windows (i" +
-      "n-sample to the freeze, then the recorde" +
-      "d paper track), annual returns against t" +
-      "he S&P/ASX 200 Gross Total Return index," +
-      " and the paper track since the rules fro" +
-      "ze. Hypothetical results from rules appl" +
-      "ied to historical data, not a record of " +
-      "trading. Not financial advice.\200\265\030\001\022\200\004\n\016G" +
-      "etBacktestRun\022&.shorts.v1alpha1.GetBackt" +
-      "estRunRequest\032\'.shorts.v1alpha1.GetBackt" +
-      "estRunResponse\"\234\003\272G\224\003\022\020Get Backtest Run\032" +
-      "\377\002A published backtest of a stock-pickin" +
-      "g strategy\'s canonical rules: weekly equ" +
-      "ity series, windows, annual and monthly " +
-      "tables, coverage by year and month, sens" +
-      "itivity runs, the survivorship statement" +
-      ", recipe lines, trade summary and run id" +
-      "entity. Variant runs are never served. H" +
-      "ypothetical results from rules applied t" +
-      "o historical data, not a record of tradi" +
-      "ng. Not financial advice.\200\265\030\001\022\224\002\n\022ListBa" +
-      "cktestTrades\022*.shorts.v1alpha1.ListBackt" +
-      "estTradesRequest\032+.shorts.v1alpha1.ListB" +
-      "acktestTradesResponse\"\244\001\272G\234\001\022\024List Backt" +
-      "est Trades\032\203\001Trades of one canonical bac" +
-      "ktest run, paged and filterable by stock" +
-      " and exit reason. Requires a bearer toke" +
-      "n. Not financial advice.\200\265\030\002\022\311\002\n\021Compare" +
-      "Strategies\022).shorts.v1alpha1.CompareStra" +
-      "tegiesRequest\032*.shorts.v1alpha1.CompareS" +
-      "trategiesResponse\"\334\001\272G\324\001\022\022Compare Strate" +
-      "gies\032\275\001Two or three canonical stock-pick" +
-      "ing strategies side by side: chained win" +
-      "dows, weekly curves rebased to 100,000 a" +
-      "nd daily-return correlations. Requires a" +
-      " bearer token. Not financial advice.\200\265\030\002" +
-      "\032\025\312A\022api.shorted.com.auB\240\003\n\023com.shorts.v" +
-      "1alpha1B\013ShortsProtoP\001ZYgithub.com/castl" +
-      "emilk/shorted.com.au/services/gen/proto/" +
-      "go/shorts/v1alpha1;shortsv1alpha1\242\002\003SXX\252" +
-      "\002\017Shorts.V1alpha1\312\002\017Shorts\\V1alpha1\342\002\033Sh" +
-      "orts\\V1alpha1\\GPBMetadata\352\002\020Shorts::V1al" +
-      "pha1\272G\302\001\022\177\n\013Shorted API\022\rShorted API\'s\"(" +
-      "\022\016shorted.com.au\032\026support@shorted.com.au" +
-      "*3\n\023Proprietary license\022\034https://shorted" +
-      ".com.au/terms2\002v1\032\034\n\032https://api.shorted" +
-      ".com.au*!:\037\n\035\n\tAuthToken\022\020\n\016\n\004http*\006bear" +
-      "erb\006proto3"
+      "ts.v1alpha1.GetStrategyPicksResponse\"\214\002\272" +
+      "G\204\002\022\031Get Viewer Strategy Picks\032\346\001The ran" +
+      "ked picks of GetStrategyPicks at the sig" +
+      "ned-in caller\'s full depth, with the sam" +
+      "e status, sort, filter and paging. Requi" +
+      "res a bearer token. Not clamped: the vie" +
+      "wer field reports access free or premium" +
+      ". Not financial advice.\200\265\030\002\022\367\002\n\023GetStock" +
+      "StrategyFit\022+.shorts.v1alpha1.GetStockSt" +
+      "rategyFitRequest\032,.shorts.v1alpha1.GetSt" +
+      "ockStrategyFitResponse\"\204\002\272G\374\001\022\026Get Stock" +
+      " Strategy Fit\032\341\001How one ASX stock reads " +
+      "against every stock-picking strategy: st" +
+      "atus (triggered, setup, unknown, watch, " +
+      "or none when it is not a candidate), sco" +
+      "re, rank and a pass / fail / unknown res" +
+      "ult for every rule. Not financial advice" +
+      ".\200\265\030\001\022\231\003\n\022GetStrategyVersion\022*.shorts.v1" +
+      "alpha1.GetStrategyVersionRequest\032+.short" +
+      "s.v1alpha1.GetStrategyVersionResponse\"\251\002" +
+      "\272G\241\002\022\024Get Strategy Version\032\210\002One publish" +
+      "ed version of a strategy\'s rules, identi" +
+      "fied by its rules hash (empty for the li" +
+      "ve version): every numeric parameter, th" +
+      "e policies it applies, what changed from" +
+      " the version before, and its known issue" +
+      "s. An unknown hash is NotFound. Not fina" +
+      "ncial advice.\200\265\030\001\022\337\002\n\024ListStrategyVersio" +
+      "ns\022,.shorts.v1alpha1.ListStrategyVersion" +
+      "sRequest\032-.shorts.v1alpha1.ListStrategyV" +
+      "ersionsResponse\"\351\001\272G\341\001\022\026List Strategy Ve" +
+      "rsions\032\306\001Every published version of the " +
+      "stock-picking strategies\' rules, with it" +
+      "s rules hash, engine version, status and" +
+      " known issues. Filter by strategy_id; em" +
+      "pty lists every strategy. Not financial " +
+      "advice.\200\265\030\001\022\211\004\n\025GetStrategyDataStatus\022-." +
+      "shorts.v1alpha1.GetStrategyDataStatusReq" +
+      "uest\032..shorts.v1alpha1.GetStrategyDataSt" +
+      "atusResponse\"\220\003\272G\210\003\022\030Get Strategy Data S" +
+      "tatus\032\353\002Where the stock-picking strategi" +
+      "es\' readings come from: the latest price" +
+      " session and when its price sweep comple" +
+      "ted, the newest completed snapshot sessi" +
+      "on (the picks read it once the source is" +
+      " the snapshot) and when it completed, th" +
+      "e newest ASIC short-position reports wit" +
+      "h their availability and completeness, a" +
+      "nd the next scheduled update. Not financ" +
+      "ial advice.\200\265\030\001\022\351\002\n\030ListStrategySignalEv" +
+      "ents\0220.shorts.v1alpha1.ListStrategySigna" +
+      "lEventsRequest\0321.shorts.v1alpha1.ListStr" +
+      "ategySignalEventsResponse\"\347\001\272G\337\001\022\033List S" +
+      "trategy Signal Events\032\277\001Status changes o" +
+      "f one stock-picking strategy\'s canonical" +
+      " rules version, newest first, from the d" +
+      "aily snapshot. Signed-in callers only. V" +
+      "ariant versions are never listed. Not fi" +
+      "nancial advice.\200\265\030\002\022\266\002\n\014SaveStrategy\022$.s" +
+      "horts.v1alpha1.SaveStrategyRequest\032%.sho" +
+      "rts.v1alpha1.SaveStrategyResponse\"\330\001\272G\320\001" +
+      "\022\rSave Strategy\032\276\001Save a stock-picking s" +
+      "trategy to the signed-in caller\'s list. " +
+      "Requires a bearer token. Saving one alre" +
+      "ady saved succeeds. A save past the list" +
+      "\'s limit of 20 is refused. Not financial" +
+      " advice.\200\265\030\002\022\203\002\n\016UnsaveStrategy\022&.shorts" +
+      ".v1alpha1.UnsaveStrategyRequest\032\'.shorts" +
+      ".v1alpha1.UnsaveStrategyResponse\"\237\001\272G\227\001\022" +
+      "\017Unsave Strategy\032\203\001Remove a stock-pickin" +
+      "g strategy from the signed-in caller\'s l" +
+      "ist. Requires a bearer token. Removing o" +
+      "ne that is not saved succeeds.\200\265\030\002\022\256\002\n\023L" +
+      "istSavedStrategies\022+.shorts.v1alpha1.Lis" +
+      "tSavedStrategiesRequest\032,.shorts.v1alpha" +
+      "1.ListSavedStrategiesResponse\"\273\001\272G\263\001\022\025Li" +
+      "st Saved Strategies\032\231\001The signed-in call" +
+      "er\'s saved stock-picking strategies, mos" +
+      "t recent first, each with today\'s status" +
+      " counts. Requires a bearer token. Not fi" +
+      "nancial advice.\200\265\030\002\022\303\004\n\024GetOwnershipOver" +
+      "view\022,.shorts.v1alpha1.GetOwnershipOverv" +
+      "iewRequest\032-.shorts.v1alpha1.GetOwnershi" +
+      "pOverviewResponse\"\315\003\272G\305\003\022\026Get Ownership " +
+      "Overview\032\252\003Who holds ASX stocks: super f" +
+      "unds, index managers, hedge funds, banks" +
+      " and others by kind, the most crowded re" +
+      "gisters, stocks crowded both long (subst" +
+      "antial holders) and short (ASIC short in" +
+      "terest), recent substantial holding noti" +
+      "ces, super funds\' consensus holdings and" +
+      " index fund ownership. Substantial holdi" +
+      "ngs are the voting power stated in ASX F" +
+      "orms 603/604/605; ETF and super fund hol" +
+      "dings are the funds\' own disclosures.\200\265\030" +
+      "\001\022\366\002\n\020ListInstitutions\022(.shorts.v1alpha1" +
+      ".ListInstitutionsRequest\032).shorts.v1alph" +
+      "a1.ListInstitutionsResponse\"\214\002\272G\204\002\022\021List" +
+      " Institutions\032\356\001Institutions that invest" +
+      " in ASX stocks (super funds, index manag" +
+      "ers, hedge funds, active managers, banks" +
+      " and brokers, sovereign funds), filterab" +
+      "le by kind or name, with their current s" +
+      "ubstantial holdings count and super fund" +
+      " total assets.\200\265\030\001\022\263\002\n\016GetInstitution\022&." +
+      "shorts.v1alpha1.GetInstitutionRequest\032\'." +
+      "shorts.v1alpha1.GetInstitutionResponse\"\317" +
+      "\001\272G\307\001\022\017Get Institution\032\263\001One institution" +
+      "\'s current substantial holdings (from AS" +
+      "X substantial holding notices), its noti" +
+      "ces, its products, and the largest holdi" +
+      "ngs in its ETF or super fund holdings fi" +
+      "les.\200\265\030\001\022\353\002\n\021GetStockOwnership\022).shorts." +
+      "v1alpha1.GetStockOwnershipRequest\032*.shor" +
+      "ts.v1alpha1.GetStockOwnershipResponse\"\376\001" +
+      "\272G\366\001\022\023Get Stock Ownership\032\336\001One ASX stoc" +
+      "k\'s substantial holders (voting power as" +
+      " stated in their latest Form 603/604), t" +
+      "heir notice history, and the index funds" +
+      " and super fund options that hold it, wi" +
+      "th shares held as a percentage of shares" +
+      " on issue.\200\265\030\001\022\232\004\n\026ListSubstantialNotice" +
+      "s\022..shorts.v1alpha1.ListSubstantialNotic" +
+      "esRequest\032/.shorts.v1alpha1.ListSubstant" +
+      "ialNoticesResponse\"\236\003\272G\226\003\022\030List Substant" +
+      "ial Notices\032\371\002The ASX substantial holdin" +
+      "g notices (Forms 603, 604 and 605) read " +
+      "from their PDFs, newest release first, f" +
+      "iltered by window, event, holder kind, s" +
+      "tock or registry holder, with a keyset c" +
+      "ursor. Each notice carries its event (be" +
+      "came, increased, decreased, changed, cea" +
+      "sed or nz). For windows of up to 90 days" +
+      ", on the first page, the window\'s counts" +
+      " by week and its largest moves.\200\265\030\001\022\343\003\n\022" +
+      "ListStockRegisters\022*.shorts.v1alpha1.Lis" +
+      "tStockRegistersRequest\032+.shorts.v1alpha1" +
+      ".ListStockRegistersResponse\"\363\002\272G\353\002\022\024List" +
+      " Stock Registers\032\322\002Every ASX stock with " +
+      "a current substantial holder, with what " +
+      "its notices disclose (each interest coun" +
+      "ted once, not a share of the company), t" +
+      "he investors, banks and index funds in i" +
+      "t, and its short interest. Filtered by i" +
+      "ndustry, holder kind, minimum interests," +
+      " minimum short interest and code or name" +
+      ", and sorted by any of those figures.\200\265\030" +
+      "\001\022\366\003\n\017GetOwnershipMap\022\'.shorts.v1alpha1." +
+      "GetOwnershipMapRequest\032(.shorts.v1alpha1" +
+      ".GetOwnershipMapResponse\"\217\003\272G\207\003\022\021Get Own" +
+      "ership Map\032\361\002Every ASX stock with a curr" +
+      "ent substantial holder, drawn for a tree" +
+      "map: its market cap, what its notices di" +
+      "sclose (each interest counted once, not " +
+      "a share of the company), the investor, h" +
+      "edge fund and index fund shares, its sho" +
+      "rt interest, and the net change in discl" +
+      "osed voting power across the notices rel" +
+      "eased in a window (default: the 91 days " +
+      "to the newest notice).\200\265\030\001\022\276\002\n\021GetOwners" +
+      "hipFlows\022).shorts.v1alpha1.GetOwnershipF" +
+      "lowsRequest\032*.shorts.v1alpha1.GetOwnersh" +
+      "ipFlowsResponse\"\321\001\272G\311\001\022\023Get Ownership Fl" +
+      "ows\032\261\001Disclosed exposure by holder kind " +
+      "and industry, estimated as voting power " +
+      "times market cap, for current holdings; " +
+      "and the same by direction for the notice" +
+      "s released in a window.\200\265\030\001\022\347\002\n\024GetOwner" +
+      "shipActivity\022,.shorts.v1alpha1.GetOwners" +
+      "hipActivityRequest\032-.shorts.v1alpha1.Get" +
+      "OwnershipActivityResponse\"\361\001\272G\351\001\022\026Get Ow" +
+      "nership Activity\032\316\001Each industry\'s subst" +
+      "antial holding notices by ISO week, for " +
+      "up to 52 weeks to the newest notice, wit" +
+      "h the net change in disclosed voting pow" +
+      "er each week. Weeks with no notice are i" +
+      "ncluded with zero counts.\200\265\030\001\022\226\003\n\027ListFu" +
+      "ndPositionChanges\022/.shorts.v1alpha1.List" +
+      "FundPositionChangesRequest\0320.shorts.v1al" +
+      "pha1.ListFundPositionChangesResponse\"\227\002\272" +
+      "G\217\002\022\032List Fund Position Changes\032\360\001The ch" +
+      "ange in each stock\'s weight across the t" +
+      "racked index funds and super fund option" +
+      "s between two snapshot dates: the larges" +
+      "t rises and falls, and the stocks new or" +
+      " dropped between them. A weight is the f" +
+      "und\'s, not a share of the company.\200\265\030\001\022\361" +
+      "\001\n\022GetStockFundSeries\022*.shorts.v1alpha1." +
+      "GetStockFundSeriesRequest\032+.shorts.v1alp" +
+      "ha1.GetStockFundSeriesResponse\"\201\001\272Gz\022\025Ge" +
+      "t Stock Fund Series\032aOne stock\'s weight " +
+      "and value in each tracked index fund and" +
+      " super fund option, at each file date.\200\265" +
+      "\030\001\022\257\002\n\tListFunds\022!.shorts.v1alpha1.ListF" +
+      "undsRequest\032\".shorts.v1alpha1.ListFundsR" +
+      "esponse\"\332\001\272G\322\001\022\nList Funds\032\303\001Every track" +
+      "ed index fund and super fund option at i" +
+      "ts newest holdings file: its sector weig" +
+      "hts, its ten largest holdings and the fi" +
+      "le date. A weight is the fund\'s own, not" +
+      " a share of the company.\200\265\030\001\022\314\002\n\020GetFund" +
+      "Portfolio\022(.shorts.v1alpha1.GetFundPortf" +
+      "olioRequest\032).shorts.v1alpha1.GetFundPor" +
+      "tfolioResponse\"\342\001\272G\332\001\022\022Get Fund Portfoli" +
+      "o\032\303\001One tracked fund\'s holdings at a fil",
+      "e date, by weight: the fund\'s weight, re" +
+      "ported units and value, and the units as" +
+      " a share of the company\'s shares on issu" +
+      "e at the file date when both are known.\200" +
+      "\265\030\001\022\201\003\n\024CompareFundSnapshots\022,.shorts.v1" +
+      "alpha1.CompareFundSnapshotsRequest\032-.sho" +
+      "rts.v1alpha1.CompareFundSnapshotsRespons" +
+      "e\"\213\002\272G\203\002\022\026Compare Fund Snapshots\032\350\001Two h" +
+      "oldings files of one tracked fund compar" +
+      "ed: each holding\'s weight in each file, " +
+      "the change in percentage points, and the" +
+      " holdings new or dropped between them. W" +
+      "eight changes can reflect price moves; t" +
+      "hey are not a trade record.\200\265\030\001\022\346\001\n\025GetP" +
+      "arliamentOverview\022-.shorts.v1alpha1.GetP" +
+      "arliamentOverviewRequest\032..shorts.v1alph" +
+      "a1.GetParliamentOverviewResponse\"n\272Gg\022\027G" +
+      "et Parliament Overview\032LCounts and as-at" +
+      " date for the Registers of Members\' and " +
+      "Senators\' Interests.\200\265\030\001\022\322\001\n\017ListPolitic" +
+      "ians\022\'.shorts.v1alpha1.ListPoliticiansRe" +
+      "quest\032(.shorts.v1alpha1.ListPoliticiansR" +
+      "esponse\"l\272Ge\022\020List Politicians\032QFederal " +
+      "parliamentarians covered by the register" +
+      "s, with declared-interest counts.\200\265\030\001\022\354\001" +
+      "\n\rGetPolitician\022%.shorts.v1alpha1.GetPol" +
+      "iticianRequest\032&.shorts.v1alpha1.GetPoli" +
+      "ticianResponse\"\213\001\272G\203\001\022\016Get Politician\032qO" +
+      "ne parliamentarian\'s declared interests " +
+      "and history. The registers record what i" +
+      "s held, never quantity or value.\200\265\030\001\022\354\001\n" +
+      "\024ListStockPoliticians\022,.shorts.v1alpha1." +
+      "ListStockPoliticiansRequest\032-.shorts.v1a" +
+      "lpha1.ListStockPoliticiansResponse\"w\272Gp\022" +
+      "\026List Stock Politicians\032VParliamentarian" +
+      "s declaring an interest in a company, by" +
+      " holder and declaration period.\200\265\030\001\022\346\001\n\024" +
+      "ListPoliticianStocks\022,.shorts.v1alpha1.L" +
+      "istPoliticianStocksRequest\032-.shorts.v1al" +
+      "pha1.ListPoliticianStocksResponse\"q\272Gj\022\026" +
+      "List Politician Stocks\032PMost-declared AS" +
+      "X-listed companies across federal parlia" +
+      "ment, counted by people.\200\265\030\001\022\367\001\n\025ListSub" +
+      "urbPoliticians\022-.shorts.v1alpha1.ListSub" +
+      "urbPoliticiansRequest\032..shorts.v1alpha1." +
+      "ListSuburbPoliticiansResponse\"\177\272Gx\022\027List" +
+      " Suburb Politicians\032]Parliamentarians de" +
+      "claring real estate in a suburb. The reg" +
+      "isters record suburb or area only.\200\265\030\001\022\202" +
+      "\002\n\033ListStatePoliticianHoldings\0223.shorts." +
+      "v1alpha1.ListStatePoliticianHoldingsRequ" +
+      "est\0324.shorts.v1alpha1.ListStatePoliticia" +
+      "nHoldingsResponse\"x\272Gq\022\036List State Polit" +
+      "ician Holdings\032OCompanies declared by th" +
+      "e parliamentarians representing one stat" +
+      "e or territory.\200\265\030\001\022\336\001\n\023ListRegisterChan" +
+      "ges\022+.shorts.v1alpha1.ListRegisterChange" +
+      "sRequest\032,.shorts.v1alpha1.ListRegisterC" +
+      "hangesResponse\"l\272Ge\022\025List Register Chang" +
+      "es\032LRows added to or removed from the re" +
+      "gisters. A removal is not a transaction." +
+      "\200\265\030\001\022\236\002\n\030ListShortInterestOverlap\0220.shor" +
+      "ts.v1alpha1.ListShortInterestOverlapRequ" +
+      "est\0321.shorts.v1alpha1.ListShortInterestO" +
+      "verlapResponse\"\234\001\272G\224\001\022\033List Short Intere" +
+      "st Overlap\032uDeclared interests in compan" +
+      "ies carrying short interest. The short p" +
+      "ercentage describes the company, not any" +
+      " holding.\200\265\030\001\022\320\002\n\026GetPoliticianAnalytics" +
+      "\022..shorts.v1alpha1.GetPoliticianAnalytic" +
+      "sRequest\032/.shorts.v1alpha1.GetPolitician" +
+      "AnalyticsResponse\"\324\001\272G\314\001\022\030Get Politician" +
+      " Analytics\032\257\001How many parliamentarians o" +
+      "f each party declare an interest in each" +
+      " industry, and how members are distribut" +
+      "ed by state. Counts only; the registers " +
+      "record no quantity or value.\200\265\030\001\022v\n\023GetR" +
+      "egisterExplorer\022+.shorts.v1alpha1.GetReg" +
+      "isterExplorerRequest\032,.shorts.v1alpha1.G" +
+      "etRegisterExplorerResponse\"\004\200\265\030\001\022\202\001\n\027Lis" +
+      "tPoliticianSummaries\022/.shorts.v1alpha1.L" +
+      "istPoliticianSummariesRequest\0320.shorts.v" +
+      "1alpha1.ListPoliticianSummariesResponse\"" +
+      "\004\200\265\030\001\022\221\001\n\034GetPoliticianExplorerProfile\0224" +
+      ".shorts.v1alpha1.GetPoliticianExplorerPr" +
+      "ofileRequest\0325.shorts.v1alpha1.GetPoliti" +
+      "cianExplorerProfileResponse\"\004\200\265\030\001\022s\n\022Com" +
+      "parePoliticians\022*.shorts.v1alpha1.Compar" +
+      "ePoliticiansRequest\032+.shorts.v1alpha1.Co" +
+      "mparePoliticiansResponse\"\004\200\265\030\001\022\311\002\n\023GetRe" +
+      "gisterActivity\022+.shorts.v1alpha1.GetRegi" +
+      "sterActivityRequest\032,.shorts.v1alpha1.Ge" +
+      "tRegisterActivityResponse\"\326\001\272G\316\001\022\025Get Re" +
+      "gister Activity\032\264\001Weekly counts of dated" +
+      " register events, the members with the m" +
+      "ost events, companies first declared in " +
+      "the window, and companies whose declarer" +
+      " count changed. Counts and dates only.\200\265" +
+      "\030\001\022\330\002\n\027ListDistinctiveHoldings\022/.shorts." +
+      "v1alpha1.ListDistinctiveHoldingsRequest\032" +
+      "0.shorts.v1alpha1.ListDistinctiveHolding" +
+      "sResponse\"\331\001\272G\321\001\022\031List Distinctive Holdi" +
+      "ngs\032\263\001A member\'s currently-declared list" +
+      "ed companies, each with the number of me" +
+      "mbers declaring it across the whole regi" +
+      "ster. A count of one means no other memb" +
+      "er currently declares it.\200\265\030\001\022\200\003\n\024GetDon" +
+      "ationsOverview\022,.shorts.v1alpha1.GetDona" +
+      "tionsOverviewRequest\032-.shorts.v1alpha1.G" +
+      "etDonationsOverviewResponse\"\212\002\272G\202\002\022\026Get " +
+      "Donations Overview\032\347\001Party-group funding" +
+      " rollups from AEC annual returns for one" +
+      " financial year, with the available year" +
+      "s, corpus counts, and the right-censorin" +
+      "g and 2027 reform notes every surface mu" +
+      "st render. Amounts are in cents, verbati" +
+      "m as lodged.\200\265\030\001\022\332\002\n\rListTopDonors\022%.sho" +
+      "rts.v1alpha1.ListTopDonorsRequest\032&.shor" +
+      "ts.v1alpha1.ListTopDonorsResponse\"\371\001\272G\361\001" +
+      "\022\017List Top Donors\032\335\001Payers named in item" +
+      "ised AEC receipts into party branches fo" +
+      "r one financial year, with the source\'s " +
+      "receipt-type split (a conference fee is " +
+      "not a donation) and an ASX code only whe" +
+      "re an exact or curated name match exists" +
+      ".\200\265\030\001\022\336\002\n\020ListPartyFunding\022(.shorts.v1al" +
+      "pha1.ListPartyFundingRequest\032).shorts.v1" +
+      "alpha1.ListPartyFundingResponse\"\364\001\272G\354\001\022\022" +
+      "List Party Funding\032\325\001One party group\'s A" +
+      "EC funding series by financial year, plu" +
+      "s that year\'s top payers and listed-comp" +
+      "any payers. Rows from FY2027 are the ref" +
+      "ormed scheme and must not be charted con" +
+      "tinuously with what precedes them.\200\265\030\001\022\214" +
+      "\003\n\024GetPoliticianFunding\022,.shorts.v1alpha" +
+      "1.GetPoliticianFundingRequest\032-.shorts.v" +
+      "1alpha1.GetPoliticianFundingResponse\"\226\002\272" +
+      "G\216\002\022\026Get Politician Funding\032\363\001AEC return" +
+      "s that NAME one member: their annual mem" +
+      "ber/senator returns and their election c" +
+      "andidate returns including lodged nil re" +
+      "turns, with the corpus coverage those fi" +
+      "gures sit inside. Money given to a party" +
+      " is never attributed to a member.\200\265\030\001\022\233\004" +
+      "\n\024ListStrategyEvidence\022,.shorts.v1alpha1" +
+      ".ListStrategyEvidenceRequest\032-.shorts.v1" +
+      "alpha1.ListStrategyEvidenceResponse\"\245\003\272G" +
+      "\235\003\022\026List Strategy Evidence\032\202\003For every s" +
+      "tock-picking strategy: whether a backtes" +
+      "t is computed, required or not computabl" +
+      "e, its chained windows (in-sample to the" +
+      " freeze, then the recorded paper track)," +
+      " annual returns against the S&P/ASX 200 " +
+      "Gross Total Return index, and the paper " +
+      "track since the rules froze. Hypothetica" +
+      "l results from rules applied to historic" +
+      "al data, not a record of trading. Not fi" +
+      "nancial advice.\200\265\030\001\022\200\004\n\016GetBacktestRun\022&" +
+      ".shorts.v1alpha1.GetBacktestRunRequest\032\'" +
+      ".shorts.v1alpha1.GetBacktestRunResponse\"" +
+      "\234\003\272G\224\003\022\020Get Backtest Run\032\377\002A published b" +
+      "acktest of a stock-picking strategy\'s ca" +
+      "nonical rules: weekly equity series, win" +
+      "dows, annual and monthly tables, coverag" +
+      "e by year and month, sensitivity runs, t" +
+      "he survivorship statement, recipe lines," +
+      " trade summary and run identity. Variant" +
+      " runs are never served. Hypothetical res" +
+      "ults from rules applied to historical da" +
+      "ta, not a record of trading. Not financi" +
+      "al advice.\200\265\030\001\022\224\002\n\022ListBacktestTrades\022*." +
+      "shorts.v1alpha1.ListBacktestTradesReques" +
+      "t\032+.shorts.v1alpha1.ListBacktestTradesRe" +
+      "sponse\"\244\001\272G\234\001\022\024List Backtest Trades\032\203\001Tr" +
+      "ades of one canonical backtest run, page" +
+      "d and filterable by stock and exit reaso" +
+      "n. Requires a bearer token. Not financia" +
+      "l advice.\200\265\030\002\022\311\002\n\021CompareStrategies\022).sh" +
+      "orts.v1alpha1.CompareStrategiesRequest\032*" +
+      ".shorts.v1alpha1.CompareStrategiesRespon" +
+      "se\"\334\001\272G\324\001\022\022Compare Strategies\032\275\001Two or t" +
+      "hree canonical stock-picking strategies " +
+      "side by side: chained windows, weekly cu" +
+      "rves rebased to 100,000 and daily-return" +
+      " correlations. Requires a bearer token. " +
+      "Not financial advice.\200\265\030\002\032\025\312A\022api.shorte" +
+      "d.com.auB\240\003\n\023com.shorts.v1alpha1B\013Shorts" +
+      "ProtoP\001ZYgithub.com/castlemilk/shorted.c" +
+      "om.au/services/gen/proto/go/shorts/v1alp" +
+      "ha1;shortsv1alpha1\242\002\003SXX\252\002\017Shorts.V1alph" +
+      "a1\312\002\017Shorts\\V1alpha1\342\002\033Shorts\\V1alpha1\\G" +
+      "PBMetadata\352\002\020Shorts::V1alpha1\272G\302\001\022\177\n\013Sho" +
+      "rted API\022\rShorted API\'s\"(\022\016shorted.com.a" +
+      "u\032\026support@shorted.com.au*3\n\023Proprietary" +
+      " license\022\034https://shorted.com.au/terms2\002" +
+      "v1\032\034\n\032https://api.shorted.com.au*!:\037\n\035\n\t" +
+      "AuthToken\022\020\n\016\n\004http*\006bearerb\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,

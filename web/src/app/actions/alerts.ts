@@ -258,6 +258,41 @@ export async function setAlertMonitorStatus(
   }
 }
 
+export type UpdateAlertMonitorLevelResult =
+  | { ok: true; monitor: AlertMonitorView }
+  | { ok: false; error: string; reason?: CreateAlertFailure };
+
+/** Give one of the signed-in user's monitors another level. What it has sent stays as it was. */
+export async function setAlertMonitorLevel(
+  id: string,
+  level: number,
+): Promise<UpdateAlertMonitorLevelResult> {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return { ok: false, error: SIGN_IN_TO_MANAGE, reason: "sign-in" };
+  }
+  if (!Number.isFinite(level) || level <= 0 || level > 100) {
+    return { ok: false, error: "Enter a threshold between 0 and 100." };
+  }
+
+  try {
+    const { transport } = await createSignedInTransport({ withEmail: true });
+    const client = createClient(AlertsService, transport);
+    const response = await client.updateAlertMonitorThreshold({ id: id.trim(), threshold: level });
+    if (!response.monitor) {
+      return { ok: false, error: UPDATE_FAILED };
+    }
+    return { ok: true, monitor: monitorToView(response.monitor) };
+  } catch (error) {
+    const reason = createFailure(error);
+    return {
+      ok: false,
+      error: alertErrorMessage(error, UPDATE_FAILED),
+      ...(reason ? { reason } : {}),
+    };
+  }
+}
+
 /** Delete one of the signed-in user's monitors and its event history. */
 export async function deleteAlertMonitor(
   id: string,

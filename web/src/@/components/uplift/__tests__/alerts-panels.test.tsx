@@ -11,6 +11,7 @@ let mockMonitors: unknown;
 const mockCreate = jest.fn();
 const mockDelete = jest.fn();
 const mockStatus = jest.fn();
+const mockLevel = jest.fn();
 const mockHistory = jest.fn();
 const mockStocks = jest.fn();
 
@@ -19,6 +20,7 @@ jest.mock("~/app/actions/alerts", () => ({
   listAlertMonitors: () => Promise.resolve(mockMonitors),
   listAlertEvents: () => Promise.resolve({ ok: true, events: upliftAlertEvents, totalCount: 2 }),
   deleteAlertMonitor: (id: string) => mockDelete(id) as unknown,
+  setAlertMonitorLevel: (...given: unknown[]) => mockLevel(...given) as unknown,
   setAlertMonitorStatus: (...given: unknown[]) => mockStatus(...given) as unknown,
 }));
 jest.mock("~/app/actions/favourites", () => ({ listFavourites: () => Promise.resolve([]), setFavourite: jest.fn() }));
@@ -72,6 +74,7 @@ beforeEach(() => {
   );
   mockDelete.mockReset().mockResolvedValue({ ok: true });
   mockStatus.mockReset();
+  mockLevel.mockReset();
   mockHistory.mockReset().mockImplementation((code: string) => Promise.resolve(upliftAlertHistory(code)));
   mockStocks.mockReset().mockResolvedValue([LYC]);
 });
@@ -312,6 +315,34 @@ describe("the alerts that are there", () => {
     fireEvent.click(button("Stop watching WTC: A director buys or sells"));
     fireEvent.click(button("Stop watching"));
     await waitFor(() => expect(mockDelete).toHaveBeenCalledWith("m2"));
+  });
+
+  it("can be given another level, and say so", async () => {
+    await list();
+    mockLevel.mockResolvedValue({ ok: true, monitor: { ...upliftAlertMonitors[0]!, threshold: 16 } });
+    fireEvent.click(button("Change WTC: Goes above 15%"));
+    const slider = await screen.findByRole("slider");
+    expect(slider).toHaveAttribute("aria-valuenow", "15");
+    expect(button("It’s on 15% now")).toBeDisabled();
+    expect(screen.queryByRole("switch", { name: /buys or sells$/, checked: false })).toBeNull();
+    fireEvent.click(button("Higher"));
+    fireEvent.click(button("Higher"));
+    fireEvent.click(button("Save changes"));
+    expect(await screen.findByText("You’ll hear when WTC goes above 16%.")).toBeInTheDocument();
+    expect(mockLevel).toHaveBeenCalledWith("m1", 16);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it("keep their level when the change did not save", async () => {
+    await list();
+    mockLevel.mockResolvedValue({ ok: false, error: "Could not update the monitor. Try again shortly." });
+    fireEvent.click(button("Change WTC: Goes above 15%"));
+    await screen.findByRole("slider");
+    fireEvent.click(button("Lower"));
+    fireEvent.click(button("Save changes"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("It still has its old level.");
+    fireEvent.click(button("Leave it as it is"));
+    expect(screen.getByText("Which company should we watch?")).toBeInTheDocument();
   });
 
   it("say that they are kept when Premium has ended", async () => {

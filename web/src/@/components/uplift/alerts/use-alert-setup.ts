@@ -3,7 +3,12 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
-import { createAlertMonitor, deleteAlertMonitor, type CreateAlertFailure } from "~/app/actions/alerts";
+import {
+  createAlertMonitor,
+  deleteAlertMonitor,
+  setAlertMonitorLevel,
+  type CreateAlertFailure,
+} from "~/app/actions/alerts";
 import {
   ALERT_EVENTS_QUERY_KEY,
   ALERT_MONITORS_QUERY_KEY,
@@ -85,6 +90,9 @@ export function useAlertSetup(monitors: readonly AlertMonitorView[]) {
   const [saving, setSaving] = useState(0);
   const [problem, setProblem] = useState<AlertOutcome | null>(null);
   const [result, setResult] = useState<AlertResult | null>(null);
+  /** The alert whose level is being changed, in place of setting up new ones. */
+  const [editing, setEditing] = useState<AlertMonitorView | null>(null);
+  const [moved, setMoved] = useState<{ name: string; level: number } | null>(null);
   /** What an address asked for before it was known which stock for. */
   const [asked, setAsked] = useState<readonly AlertCondition[] | null>(null);
   const history = useLevelHistory(watch);
@@ -128,6 +136,47 @@ export function useAlertSetup(monitors: readonly AlertMonitorView[]) {
     setAsked(null);
     setProblem(null);
     setResult(null);
+    setEditing(null);
+    setMoved(null);
+  };
+
+  /** Opens an alert on a stock's level, as it stands. */
+  const edit = (monitor: AlertMonitorView, name: string) => {
+    choose(
+      { scope: "stock", target: monitor.target, name },
+      {
+        scope: "stock",
+        target: monitor.target,
+        on: [LEVEL],
+        numbers: monitor.threshold === null ? {} : { [LEVEL]: monitor.threshold },
+        cadence: monitor.cadence,
+      },
+    );
+    setEditing(monitor);
+  };
+  const leave = () => {
+    setWatch(null);
+    setProblem(null);
+    setNumbers({});
+    setEditing(null);
+  };
+  const saveLevel = async () => {
+    if (!editing || !watch || saving) return;
+    setSaving(1);
+    setProblem(null);
+    const answer = await setAlertMonitorLevel(editing.id, level).catch(() => ({
+      ok: false as const,
+      error: undefined,
+      reason: undefined,
+    }));
+    setSaving(0);
+    if (!answer.ok) {
+      setProblem({ condition: LEVEL, threshold: level, reason: answer.reason, error: answer.error });
+      return;
+    }
+    setMoved({ name: watch.name, level });
+    leave();
+    changed();
   };
 
   /** Starts from an address. Without a target its choices wait for one. */
@@ -227,11 +276,12 @@ export function useAlertSetup(monitors: readonly AlertMonitorView[]) {
     choose,
     begin,
     /** Back to the question, with nothing chosen. */
-    leave: () => {
-      setWatch(null);
-      setProblem(null);
-      setNumbers({});
-    },
+    leave,
+    editing,
+    edit,
+    saveLevel,
+    /** The level that was just changed, to say so. */
+    moved,
     /** A stock's name and figure, for one that came by its code alone. */
     learn: (known: Watched) =>
       setWatch((current) => (current?.target === known.target ? { ...current, ...known } : current)),

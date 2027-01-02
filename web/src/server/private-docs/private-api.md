@@ -150,6 +150,29 @@ curl -X POST 'https://api.shorted.com.au/shorts.v1alpha1.AlertsService/UpdateAle
   -d '{}'
 ```
 
+#### `POST /shorts.v1alpha1.AlertsService/UpdateAlertMonitorThreshold`
+
+Change the level of one of the current user's monitors: its percentage, points or quarters.
+ What it has sent keeps the level it was sent for. Requires Premium.
+
+Who may call it: any signed-in account.
+
+Request body fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string | no | (proto string) |
+| `threshold` | number (double) | no | Above 0 and at most 100, in the unit of the monitor's condition. (proto double) |
+
+```bash
+curl -X POST 'https://api.shorted.com.au/shorts.v1alpha1.AlertsService/UpdateAlertMonitorThreshold' \
+  -A 'my-app/1.0' \
+  -H "Authorization: Bearer $SHORTED_API_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -H 'Connect-Protocol-Version: 1' \
+  -d '{}'
+```
+
 ### shorts.v1alpha1.BillingService
 
 #### `POST /shorts.v1alpha1.BillingService/GetMySubscription`

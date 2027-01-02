@@ -14,6 +14,7 @@ const mockClient = {
   listAlertMonitors: jest.fn(),
   listAlertEvents: jest.fn(),
   updateAlertMonitorStatus: jest.fn(),
+  updateAlertMonitorThreshold: jest.fn(),
   deleteAlertMonitor: jest.fn(),
   pauseAlertMonitorByToken: jest.fn(),
 };
@@ -57,6 +58,7 @@ import {
   deleteAlertMonitor,
   listAlertEvents,
   listAlertMonitors,
+  setAlertMonitorLevel,
   setAlertMonitorStatus,
 } from "../alerts";
 import { pauseAlertByToken } from "../alert-unsubscribe";
@@ -254,6 +256,28 @@ describe("alert server actions", () => {
         ok: false,
         error: "That monitor no longer exists.",
       });
+    });
+  });
+
+  describe("setAlertMonitorLevel", () => {
+    it("says that another alert is on that level already", async () => {
+      mockClient.updateAlertMonitorThreshold.mockRejectedValueOnce(
+        new ConnectError("An identical monitor is already active", Code.AlreadyExists),
+      );
+
+      expect(await setAlertMonitorLevel(" m1 ", 17.5)).toEqual({
+        ok: false,
+        error: "An identical monitor is already active.",
+        reason: "exists",
+      });
+      expect(mockClient.updateAlertMonitorThreshold).toHaveBeenCalledWith({ id: "m1", threshold: 17.5 });
+    });
+
+    it("asks for nothing when the level is not one", async () => {
+      for (const level of [0, -1, 101, Number.NaN]) {
+        expect(await setAlertMonitorLevel("m1", level)).toMatchObject({ ok: false });
+      }
+      expect(mockClient.updateAlertMonitorThreshold).not.toHaveBeenCalled();
     });
   });
 
