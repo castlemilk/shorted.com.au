@@ -23,6 +23,9 @@ sb.mock(import("~/app/actions/client/getTooltipData"));
 // account menu and sign-in button reach them.
 sb.mock(import("~/app/actions/subscription"));
 sb.mock(import("~/app/actions/favourites"));
+// Full mocks, for the same reason: the uplift's alerts page.
+sb.mock(import("~/app/actions/alerts"));
+sb.mock(import("~/app/actions/email-verification"));
 sb.mock(import("~/app/actions/getStock"), { spy: true });
 // Spy mode is safe: getStockData has the same import profile as getStock
 // (connect-web + config + period-utils + withRetry — all browser-safe, no

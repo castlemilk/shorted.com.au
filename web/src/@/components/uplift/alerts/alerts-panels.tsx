@@ -1,90 +1,241 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { PremiumGate } from "~/@/components/premium/premium-gate";
+import { useSession } from "next-auth/react";
 import { DigestSubscribeStrip } from "~/@/components/pulse/digest-subscribe-strip";
-import { industryLabelFromSlug } from "~/app/alerts/alert-builder-model";
-import { useQueryPrefill } from "~/app/alerts/use-alert-builder";
-import { IconTile, Section } from "../primitives";
-import { AlertBuilder } from "./alert-builder";
+import { longDate } from "~/@/lib/uplift/alert-levels";
+import { readAlertStart } from "~/@/lib/uplift/alert-start";
+import { useAlertMonitors } from "~/app/alerts/use-alert-lists";
+import { fixed } from "../format";
+import { SectorIcon, TextLink } from "../primitives";
+import { StockLogo } from "../stock-logo";
+import { useFavourites } from "../stock/favourites";
+import { AlertPicker } from "./alert-picker";
+import { Say, Waiting } from "./parts";
+import { useAlertSetup, type Watched } from "./use-alert-setup";
+import { useStocks } from "./use-stocks";
 
-// Both need the account's session, so neither is drawn on the server.
-const MonitorList = dynamic(() => import("./monitor-list").then((m) => m.MonitorList), {
-  ssr: false,
-  loading: () => <Loading label="Loading your alerts" />,
+// Only an account with an unverified address asks for it.
+const EmailVerificationPrompt = dynamic(
+  () => import("~/@/components/email-verification-prompt").then((m) => m.EmailVerificationPrompt),
+  { ssr: false, loading: () => null },
+);
+
+// Nobody needs these before a choice, or before signing in, so the page comes without them.
+const loadSetUp = () => import("./alert-set-up");
+const SetUp = dynamic(() => loadSetUp().then((m) => m.SetUp), {
+  loading: () => <section className="sh-al-tile sh-al-level" aria-busy />,
 });
-const EventList = dynamic(() => import("./event-list").then((m) => m.EventList), {
+const Mine = dynamic(() => import("./alert-mine").then((m) => m.Mine), {
   ssr: false,
-  loading: () => <Loading label="Loading what has fired" />,
+  loading: () => (
+    <>
+      <Waiting id="your-alerts" title="Your alerts" className="sh-al-mine" />
+      <Waiting title="Emails sent" className="sh-al-sent" />
+    </>
+  ),
 });
 
-function Loading({ label }: { label: string }) {
+const QUICK = 5;
+/** The alerts page. The address can choose for the reader (`readAlertStart`). */
+export function AlertsPanels({
+  industryNames,
+  most,
+}: {
+  industryNames: readonly string[];
+  /** The most shorted companies, for a reader with no stocks of their own. */
+  most: readonly Watched[];
+}) {
+  const list = useAlertMonitors();
+  const monitors = useMemo(() => (list.query.data?.ok ? list.query.data.monitors : []), [list.query.data]);
+  const setup = useAlertSetup(monitors);
+  const { watch, choose, begin, learn } = setup;
+  const [moved, setMoved] = useState(false);
+
+  // Read in the browser, so the page itself stays cached for everyone.
+  const begun = useRef(false);
+  useEffect(() => {
+    if (begun.current) return;
+    begun.current = true;
+    const start = readAlertStart(window.location.search, industryNames);
+    if (start) begin(start);
+  }, [begin, industryNames]);
+
+  // A stock from an address has a code and no name yet.
+  const nameless = watch?.scope === "stock" && watch.name === watch.target ? [watch.target] : [];
+  const [found] = useStocks(nameless);
+  useEffect(() => {
+    if (found) learn(found);
+    // `learn` is new at every drawing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [found]);
+
+  const alertsOn = useMemo(() => {
+    const on = new Map<string, number>();
+    for (const { status, target } of monitors) if (status === "active") on.set(target, (on.get(target) ?? 0) + 1);
+    return on;
+  }, [monitors]);
+
+  const pick = (next: Watched) => {
+    setMoved(true);
+    choose(next);
+  };
+
   return (
-    <p className="sh-muted" role="status">
-      {label}
-    </p>
+    <div className="sh-al">
+      {/* A reader on the way to a choice will want what follows it. */}
+      <div className="sh-al-grid" onFocusCapture={() => void loadSetUp()} onPointerEnter={() => void loadSetUp()}>
+        <section className="sh-al-tile sh-al-open">
+          {watch ? (
+            <Picked setup={setup} moved={moved} onChange={() => { setMoved(true); setup.leave(); }} />
+          ) : (
+            <>
+              <h1>Alerts</h1>
+              <p className="sh-al-big">Which company should we watch?</p>
+              <AlertPicker
+                industryNames={industryNames}
+                alertsOn={alertsOn}
+                focused={moved && !setup.result}
+                onPick={pick}
+              />
+            </>
+          )}
+        </section>
+        {(watch ?? setup.result) && <SetUp setup={setup} />}
+        {!watch && <QuickPicks most={most} onPick={pick} />}
+        <ConfirmAddress />
+        {list.signedIn ? <Mine list={list} names={most} /> : <HowItWorks />}
+      </div>
+      <p className="sh-al-links">
+        <TextLink href="/portfolio">Watch a whole portfolio</TextLink>
+        <TextLink href="/pulse/divergence">Director and holder filings</TextLink>
+        <TextLink href="/industry-intelligence">Industry intelligence</TextLink>
+      </p>
+      <div className="sh-kept">
+        <DigestSubscribeStrip context="alerts" stockCode={watch?.scope === "stock" ? watch.target : undefined} />
+      </div>
+    </div>
   );
 }
 
-/** Everything on the alerts page under its heading. The address can fill in the builder. */
-export function AlertsPanels({ industryNames }: { industryNames: string[] }) {
-  const prefill = useQueryPrefill();
-  const [deleted, setDeleted] = useState<string>();
-  const industry = industryLabelFromSlug(prefill?.industry);
-  const builder = (
-    <AlertBuilder
-      key={prefill?.key ?? "default"}
-      start={{
-        initialIndustry: prefill?.industry,
-        initialStock: prefill?.stock,
-        initialThreshold: prefill?.threshold,
-        initialCondition: prefill?.condition,
-        initialCadence: prefill?.cadence,
-      }}
-      industryNames={industryNames}
-      deleted={deleted}
-    />
-  );
+/** Who is being watched, in place of the question. */
+function Picked({
+  setup,
+  moved,
+  onChange,
+}: {
+  setup: ReturnType<typeof useAlertSetup>;
+  /** The reader chose here, so the keyboard's place goes with the choice. */
+  moved: boolean;
+  onChange: () => void;
+}) {
+  const name = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (moved) name.current?.focus();
+  }, [moved]);
+  const watch = setup.watch!;
+  const stock = watch.scope === "stock";
+  const last = setup.history.points.at(-1);
   return (
     <>
-      <div className="sh-mon-gate">
-        {/* Behind the gate, and until the plan is known, the builder is only to look at. */}
-        <PremiumGate feature="Alerts" plural fallback={<div inert>{builder}</div>}>
-          {builder}
-        </PremiumGate>
-      </div>
-
-      <Section id="your-alerts" title="Your alerts">
-        <MonitorList onDeleted={setDeleted} />
-      </Section>
-      <Section id="fired" title="Fired" sub="What has set off an alert, newest report first.">
-        <EventList />
-      </Section>
-
-      <Section id="what-alerts-watch" title="What an alert can watch">
-        <ul className="sh-mon-kinds">
-          <li className="sh-card">
-            <IconTile name="holders" />
-            <h3>Substantial holder filings</h3>
-            <p>An alert when a Form 603, 604 or 605 notice lands on an ASX stock.</p>
-          </li>
-          <li className="sh-card">
-            <IconTile name="trend-up" />
-            <h3>Short spikes in a stock or in {industry}</h3>
-            <p>Levels crossed in the daily ASIC report, rises of 1.5 points, and top ten entries.</p>
-          </li>
-          <li className="sh-card">
-            <IconTile name="user" />
-            <h3>Director trades and cash runway</h3>
-            <p>Appendix 3Y insider buys, capital raisings, and Appendix 4C and 5B flags.</p>
-          </li>
-        </ul>
-      </Section>
-
-      <div className="sh-kept">
-        <DigestSubscribeStrip context="alerts" stockCode={prefill?.stock} />
+      <h1>{stock ? "Alerts for" : "Alerts for an industry"}</h1>
+      <div className="sh-al-who">
+        {stock ? <StockLogo code={watch.target} size={84} /> : <SectorIcon industry={watch.target} size={84} />}
+        <div>
+          <p ref={name} tabIndex={-1} className="sh-al-name">
+            {watch.name}
+          </p>
+          <p>
+            {!stock
+              ? "Every company in the industry"
+              : last
+                ? `${fixed(last.value, 2)}% sold short on ${longDate(last.date)}`
+                : watch.pct
+                  ? `${fixed(watch.pct, 2)}% sold short`
+                  : setup.unlevelled
+                    ? "No short position reported"
+                    : watch.target}
+          </p>
+        </div>
+        <button type="button" onClick={onChange}>
+          {stock ? "Change company" : "Change industry"}
+        </button>
       </div>
     </>
+  );
+}
+
+function QuickPicks({ most, onPick }: { most: readonly Watched[]; onPick: (watch: Watched) => void }) {
+  const { codes } = useFavourites();
+  const own = useStocks((codes ?? []).slice(0, QUICK));
+  const stocks = own.length > 0 ? own : most.slice(0, QUICK);
+  if (stocks.length === 0) return null;
+  return (
+    <section className="sh-al-tile sh-al-quick" aria-labelledby="alert-quick">
+      <h2 id="alert-quick">
+        {own.length > 0 ? "Or one of your stocks" : "Or start with one of the most shorted"}
+      </h2>
+      <ul>
+        {stocks.map((stock) => (
+          <li key={stock.target}>
+            <button type="button" onClick={() => onPick(stock)}>
+              <StockLogo code={stock.target} size={48} />
+              <span>
+                <b>{stock.name}</b>
+                <small>{stock.pct ? `${fixed(stock.pct, 2)}% sold short` : stock.target}</small>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** For an account whose address is not confirmed. Once seen it stays, to say that it worked. */
+function ConfirmAddress() {
+  const { data: session, status } = useSession();
+  const email = session?.user?.email;
+  const unverified = status === "authenticated" && !!email && session.user.emailVerified !== true;
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (unverified) setSeen(true);
+  }, [unverified]);
+  if (!unverified && !seen) return null;
+  return (
+    <section className="sh-al-tile sh-al-confirm">
+      <Say title={unverified ? "We can’t email you yet." : "You’re all set."}>
+        {unverified
+          ? `Press the link we sent to ${email} when you joined. Until then, alerts are kept here and not emailed.`
+          : undefined}
+      </Say>
+      <div className="sh-kept">
+        <EmailVerificationPrompt id="email-verification" />
+      </div>
+    </section>
+  );
+}
+
+/** What an alert is, for someone who has none. */
+function HowItWorks() {
+  return (
+    <section className="sh-al-tile sh-al-how" aria-labelledby="alerts-how">
+      <div>
+        <h2 id="alerts-how">One short email, only when it happens</h2>
+        <p>
+          ASIC reports every trading day, four days behind. We check each report and write only if
+          something you chose has happened.
+        </p>
+      </div>
+      <figure>
+        <div>
+          <small>From Shorted</small>
+          <b>Example Mining went above 10%</b>
+          <p>9.84% to 10.12% of its shares are sold short, in ASIC’s newest report.</p>
+        </div>
+        <figcaption>An example. The company and its figures are made up.</figcaption>
+      </figure>
+    </section>
   );
 }

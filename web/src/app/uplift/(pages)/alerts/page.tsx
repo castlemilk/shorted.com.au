@@ -1,29 +1,44 @@
-import "~/styles/uplift/list-pages.css";
-import { loadIndustryNames } from "~/app/alerts/industry-names";
+import localFont from "next/font/local";
+import "~/styles/uplift/alerts.css";
+import { formatCompanyName } from "~/@/lib/company-name";
 import { AlertsPanels } from "~/@/components/uplift/alerts/alerts-panels";
-import { PageHead } from "~/@/components/uplift/page/page-head";
-import { ButtonLink } from "~/@/components/uplift/primitives";
+import { isEligibleTopShortsInstrument } from "~/@/lib/top-shorts-filter";
+import { getTopShortsSummary } from "~/app/actions/getTopShorts";
+import { loadIndustryNames } from "~/app/alerts/industry-names";
 
 /** `/alerts` in the uplift. The current one is app/alerts/page.tsx. */
-export { metadata } from "~/app/alerts/page";
+export { metadata } from "~/app/alerts/metadata";
 
 // As app/alerts/page.tsx.
 export const revalidate = 21600;
 
+/** The face of the large words, as on the home page. */
+const wide = localFont({
+  src: "../../../../fonts/archivo/Archivo-Latin-Wide-600.woff2",
+  weight: "600",
+  variable: "--font-uplift-wide",
+  display: "swap",
+});
+
+/** The five most shorted, to start from. Without them the page asks its question alone. */
+async function mostShorted() {
+  const summary = await getTopShortsSummary("3m", 20).catch(() => undefined);
+  return (summary?.timeSeries ?? [])
+    .filter((item) => item != null && isEligibleTopShortsInstrument(item) && item.latestShortPosition > 0)
+    .slice(0, 5)
+    .map(({ productCode, name, latestShortPosition }) => ({
+      scope: "stock" as const,
+      target: productCode,
+      name: formatCompanyName(name, productCode) || productCode,
+      pct: Math.round(latestShortPosition * 100) / 100,
+    }));
+}
+
 export default async function AlertsPage() {
+  const [industryNames, most] = await Promise.all([loadIndustryNames(), mostShorted()]);
   return (
-    <main id="content" className="sh-page sh-page--flat sh-lists">
-      <PageHead
-        kicker="Workspace"
-        title="Short interest alerts"
-        lead="Know when a short position crosses a level, moves sharply between reports or enters its industry’s top ten, for one stock or a whole industry. Each alert is checked against every new ASIC report."
-        actions={
-          <ButtonLink href="/industry-intelligence" iconRight="arrow-right">
-            Industry intelligence
-          </ButtonLink>
-        }
-      />
-      <AlertsPanels industryNames={await loadIndustryNames()} />
+    <main id="content" className={wide.variable}>
+      <AlertsPanels industryNames={industryNames} most={most} />
     </main>
   );
 }

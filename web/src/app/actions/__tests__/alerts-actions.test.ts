@@ -298,6 +298,7 @@ describe("alert server actions", () => {
         ok: false,
         error:
           "You already have the most active alerts allowed. Pause or delete one to add another.",
+        reason: "limit",
       });
     });
 

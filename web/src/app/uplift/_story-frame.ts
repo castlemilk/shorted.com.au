@@ -46,3 +46,17 @@ export function still(): () => void {
     window.matchMedia = ask;
   };
 }
+
+/**
+ * For stories that press something first. The visual run, and the frames in phone.stories.tsx,
+ * would otherwise take their picture half way: they wait while this mark says "false".
+ */
+export const holdThePicture = () => {
+  document.body.dataset.visualReady = "false";
+  return () => {
+    delete document.body.dataset.visualReady;
+  };
+};
+export const takeThePicture = (page: Document) => {
+  page.body.dataset.visualReady = "true";
+};
