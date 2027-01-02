@@ -45,7 +45,7 @@ export function Plot({ series, name }: { series: HomeRow["series"]; name: string
             <b>{tick}%</b>
           </span>
         ))}
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           <path d={linePath(xs, ys)} />
         </svg>
         {at >= 0 && (
