@@ -126,6 +126,9 @@
 .sh-home .sh-ex-pills .sh-range .sh-range-opt.is-active {
   color: var(--surface);
 }
+.sh-home .sh-ex-pills .sh-range-opt:not(.is-active):hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
 .sh-ex-only {
   display: flex;
   flex-basis: 100%;
@@ -157,7 +160,8 @@
   color: var(--loss);
 }
 .sh-ex :is(.sh-ex-missed, .sh-ex-none) button {
-  padding: 8px 0;
+  margin: -6px 0;
+  padding: 14px 0;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -269,6 +273,28 @@
   align-items: center;
   gap: 4px;
   margin-left: auto;
+}
+/* One height and one shape for the three of them: sharing comes from the site's own parts. */
+.sh-ex-tools > button {
+  justify-content: center;
+  height: 44px;
+  border-radius: 22px;
+}
+.sh-ex-tools > .sh-btn--icon {
+  width: 44px;
+}
+.sh-ex-tools > button:not(.sh-btn) {
+  gap: 8px;
+  padding: 0 14px;
+  color: var(--ink);
+  font: 500 1rem/1 var(--sh-text);
+}
+.sh-ex-tools > button:not(.sh-btn):hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.sh-ex-tools > button:not(.sh-btn) svg {
+  width: 18px;
+  height: 18px;
 }
 
 /* ---- The ladder ---- */
@@ -579,8 +605,14 @@
   align-items: center;
   gap: 8px;
 }
-.sh-ex-go .sh-stockacts {
-  position: relative;
+/* What it says while it waits, or with no connection, takes a second line in a narrow card. */
+.sh-ex-go .sh-open {
+  height: auto;
+  min-height: 48px;
+  padding-block: 8px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
 }
 .sh-ex-go .sh-stockacts .sh-btn {
   width: 48px;
@@ -590,6 +622,9 @@
   border-radius: 24px;
   background: color-mix(in srgb, var(--ink) 9%, transparent);
   color: var(--ink);
+}
+.sh-ex-go .sh-stockacts .sh-btn:not(:disabled):hover {
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
 }
 .sh-ex-go .sh-star.is-on {
   color: var(--say);
@@ -1151,6 +1186,14 @@
   }
   .sh-ex-more .sh-btn--ink {
     flex: 1 1 auto;
+  }
+}
+
+/* Sharing hides its word here, and is as round as the two beside it. */
+@media (max-width: 639px) {
+  .sh-ex-tools > button:not(.sh-btn) {
+    width: 44px;
+    padding: 0;
   }
 }
 
