@@ -5,7 +5,7 @@ import { latestAsicDataDate } from "~/@/components/home/asic-data-freshness";
 import { industryLabel } from "~/@/lib/industry-placeholder";
 import { isEligibleTopShortsInstrument } from "~/@/lib/top-shorts-filter";
 import { KNOWN_INCOMPLETE, incompleteReports } from "~/@/lib/uplift/home-day";
-import { companyPicture } from "~/@/lib/uplift/home-pictures";
+import type { Company } from "~/@/lib/uplift/explore";
 import {
   HOME_RANKED,
   MAX_REGISTER_CHANGE,
@@ -18,8 +18,9 @@ import {
   type HomeRow,
 } from "~/@/lib/uplift/home-shorts";
 import { DAY_TOP, readTheDay } from "~/@/lib/uplift/read-the-day";
+import { sectorOf } from "~/@/lib/uplift/sector-of";
 
-/** Rows drawn in the HTML. The list loads the rest ten at a time, as they are asked for. */
+/** Companies that come with their history. The browser reads the others when one is asked for. */
 const FIRST_ROWS = 10;
 /** Of a whole report: the hundred that are ranked, the funds between them, and some to spare. */
 const REPORT_ROWS = 250;
@@ -71,7 +72,7 @@ async function readReport(date: string): Promise<ReadReport | null> {
   };
 }
 
-/** The three figures a row opens to, from the newest report and one about a month before it. */
+/** The three figures a company's card adds to its line, from the newest report and one about a month before it. */
 function factsOf(now: ReadReport, month: ReadReport | null): Record<string, HomeFacts> {
   const facts: Record<string, HomeFacts> = {};
   for (const { code, pct } of now.rows.slice(0, HOME_RANKED)) {
@@ -155,8 +156,10 @@ export async function homeShorts() {
   const ranked = incomplete ? rankedAgain(read) : read;
 
   const day = readTheDay(ranked, topBefore(ranked, dates));
-  const first = ranked[0];
-  const lead = first ? { row: first, picture: companyPicture(first.code, first.industry) } : null;
+  const companies = ranked.map((row, index): Company => ({
+    ...(index < FIRST_ROWS ? row : toHomeStock(row)),
+    sector: sectorOf(row.code, row.industry),
+  }));
 
   let facts: Record<string, HomeFacts> = {};
   let reported: number | null = null;
@@ -173,11 +176,9 @@ export async function homeShorts() {
     lastGood: rankings?.lastGood ?? false,
     /** Whether the newest report was left out, so that rows read later need their places from here. */
     incomplete,
-    rows: ranked.slice(0, FIRST_ROWS),
-    stocks: ranked.map(toHomeStock),
+    companies,
     leaveOut,
     day,
-    lead,
     facts,
     reported,
   };

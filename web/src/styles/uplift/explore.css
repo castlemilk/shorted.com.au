@@ -1,0 +1,1130 @@
+/*
+ * The home page's explorer: a question and its answer over four ways to see the same companies.
+ * It stands on the page's own ground, and only the chosen company has a tile. Coral is what was
+ * added; on the map alone, red is more sold short and green is less, as on every map of the site.
+ */
+.sh-ex {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 20px var(--edge) 72px;
+  color: var(--ink);
+}
+.sh-ex :is(h1, h2, p, ol, dl, dd) {
+  margin: 0;
+  padding: 0;
+}
+.sh-ex ol {
+  list-style: none;
+}
+.sh-ex-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px 48px;
+  min-height: 11.5rem;
+}
+.sh-ex-top > div:first-child {
+  flex: 1;
+  max-width: 56rem;
+  align-self: flex-start;
+}
+.sh-ex-top > .sh-at-search {
+  flex: none;
+}
+.sh-ex h1 {
+  color: inherit;
+  font: 500 1.25rem/1.3 var(--sh-text);
+  letter-spacing: -0.01em;
+}
+/* Two lines of it, whatever it says: another answer does not move the page. */
+.sh-ex-say {
+  min-height: 2em;
+  margin-top: 0.75rem !important;
+  font: 600 3.875rem/1 var(--wide);
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.sh-ex-say.is-long {
+  min-height: 2.214em;
+  font-size: 3.5rem;
+}
+
+/* ---- What is asked ---- */
+.sh-ex-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 1.75rem;
+}
+.sh-ex-views {
+  display: flex;
+  padding: 4px;
+  border-radius: 28px;
+  background: var(--tile);
+}
+.sh-ex-views button,
+.sh-ex-only button,
+.sh-ex-peers button,
+.sh-ex-missed button,
+.sh-ex-none button {
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 500 1rem/1 var(--sh-text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sh-ex-views button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+}
+.sh-ex-views svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.sh-ex-views svg.is-dots {
+  stroke-width: 4.5;
+}
+.sh-ex :is(.sh-ex-views, .sh-ex-only) button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--surface);
+}
+.sh-ex :is(.sh-ex-views, .sh-ex-only) button[aria-pressed="false"]:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.sh-ex-pills {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sh-home .sh-ex-pills .sh-range {
+  padding: 4px;
+  border-radius: 28px;
+  background: var(--tile);
+}
+.sh-home .sh-ex-pills .sh-range-opt {
+  height: 44px;
+  padding: 0 15px;
+  border-radius: 22px;
+  font-size: 1rem;
+}
+.sh-home .sh-ex-pills .sh-range::before {
+  border-radius: 22px;
+}
+.sh-home .sh-ex-pills .sh-range .sh-range-opt.is-active {
+  color: var(--surface);
+}
+.sh-ex-only {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.sh-ex-only button {
+  flex: none;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 20px;
+  font-size: 0.9375rem;
+}
+.sh-ex-only small {
+  margin-left: 3px;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+.sh-ex-only [aria-pressed="true"] small {
+  color: inherit;
+}
+.sh-ex-menus {
+  display: none;
+}
+.sh-ex-missed {
+  padding-top: 14px !important;
+  color: var(--loss);
+}
+.sh-ex :is(.sh-ex-missed, .sh-ex-none) button {
+  padding: 8px 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ---- The view, and the chosen company beside it ---- */
+.sh-ex-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  align-items: start;
+  gap: 44px;
+  padding-top: 22px;
+}
+.sh-ex-view {
+  min-width: 0;
+}
+.sh-ex-side {
+  position: sticky;
+  top: 84px;
+}
+.sh-ex-wait,
+.sh-ex-map {
+  position: relative;
+  height: 690px;
+}
+.sh-ex-none {
+  padding: 48px 0 !important;
+  color: var(--ink-muted);
+  font-size: 1.0625rem;
+}
+.sh-ex-waiting li {
+  display: flex;
+  align-items: center;
+  height: 64px;
+  border-top: 1px solid var(--line);
+}
+.sh-ex-waiting .sh-wait {
+  width: 100%;
+  height: 24px;
+}
+.sh-ex-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 24px;
+  margin-top: 20px;
+  color: var(--ink-muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.sh-ex-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.sh-ex-key [data-key]::before {
+  content: "";
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-right: 8px;
+  border-radius: 50%;
+  vertical-align: -1px;
+  background: var(--ink);
+}
+.sh-ex-key [data-key="up"]::before {
+  background: var(--say);
+}
+.sh-ex-key [data-key="still"]::before {
+  background: var(--tile);
+}
+.sh-ex-key [data-key="down"]::before {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink-muted);
+}
+.sh-ex-depths {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink);
+}
+.sh-ex-depths i {
+  width: 24px;
+  height: 14px;
+}
+.sh-ex-depths i:first-of-type {
+  margin-left: 10px;
+  border-radius: 4px 0 0 4px;
+}
+.sh-ex-depths i:last-of-type {
+  margin-right: 10px;
+  border-radius: 0 4px 4px 0;
+}
+.sh-ex-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+  margin-top: 20px;
+}
+.sh-ex .sh-ex-more .sh-lnk,
+.sh-ex-card .sh-lnk {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--say);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.sh-ex-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* ---- The ladder ---- */
+.sh-ex-scale,
+.sh-ex-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 36.5%) 124px 72px 74px;
+  align-items: center;
+}
+.sh-ex-scale {
+  height: 28px;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+.sh-ex-scale > span:nth-child(2) {
+  position: relative;
+  height: 20px;
+}
+.sh-ex-scale i {
+  position: absolute;
+  font-style: normal;
+  line-height: 20px;
+}
+.sh-ex-scale > span:nth-child(3) {
+  padding-left: 20px;
+}
+.sh-ex-scale > span:nth-child(3)::first-letter {
+  text-transform: uppercase;
+}
+.sh-ex-scale > span:nth-child(n + 4) {
+  text-align: right;
+}
+.sh-ex-scale > span:last-child {
+  padding-right: 8px;
+}
+.sh-ex-ladder li {
+  position: relative;
+  isolation: isolate;
+  border-top: 1px solid var(--line);
+}
+.sh-ex .sh-ex-row {
+  grid-template-columns: 34px 40px minmax(0, 1fr) minmax(0, 36.5%) 124px 72px 74px;
+  height: 64px;
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.sh-ex-row::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -1px 0 0;
+  border-radius: 14px;
+}
+.sh-ex-row:hover::before {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.sh-ex-row:active::before {
+  background: var(--held);
+}
+.sh-ex-row em {
+  padding-left: 8px;
+  color: var(--ink-muted);
+  font-style: normal;
+}
+.sh-ex-name {
+  min-width: 0;
+  padding: 0 12px 0 14px;
+}
+.sh-ex-name :is(b, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+.sh-ex-name b {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.sh-ex-name small {
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+.sh-ex-bar {
+  position: relative;
+  align-self: stretch;
+}
+.sh-ex-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 1px;
+  background: var(--line);
+}
+.sh-ex-bar b {
+  position: absolute;
+  top: calc(50% - 12px);
+  left: 0;
+  height: 24px;
+  border-radius: 3px;
+  background: var(--ink);
+  transition:
+    width var(--dur-glide) var(--glide),
+    left var(--dur-glide) var(--glide);
+}
+.sh-ex-bar b.is-unknown {
+  background: color-mix(in srgb, var(--ink) 42%, var(--surface));
+}
+.sh-ex-bar b.is-added {
+  border-left: 2px solid var(--surface);
+  background: var(--say);
+}
+.sh-ex-bar b.is-dropped {
+  border: 1.5px solid var(--ink-muted);
+  margin-left: 2px;
+  background: none;
+}
+.sh-ex-spark {
+  position: relative;
+  display: block;
+  height: 32px;
+  margin: 0 8px 0 20px;
+}
+.sh-ex-spark svg,
+.sh-ex-draw svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  width: 100%;
+  height: 100%;
+}
+.sh-ex-spark path,
+.sh-ex-draw path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.sh-ex-spark i {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.sh-ex-spark.is-up i {
+  background: var(--say);
+}
+.sh-ex-spark .sh-wait {
+  position: absolute;
+  inset: 12px 0 auto;
+  height: 8px;
+}
+.sh-ex-row strong {
+  font-size: 1.25rem;
+  font-weight: 600;
+  text-align: right;
+}
+.sh-ex-change {
+  padding-right: 8px;
+  color: var(--ink-muted);
+  text-align: right;
+}
+.sh-ex :is(.sh-ex-change, .sh-ex-by b).is-up {
+  color: var(--loss);
+}
+
+/* ---- The chosen company ---- */
+.sh-ex-card {
+  padding: 30px;
+  border-radius: var(--corner);
+  background: var(--tile);
+}
+.sh-ex-co {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.sh-ex-co > div {
+  min-width: 0;
+}
+.sh-ex-card h2 {
+  color: inherit;
+  font: 600 1.25rem/1.2 var(--sh-text);
+  letter-spacing: -0.015em;
+}
+.sh-ex-co p,
+.sh-ex-peers p {
+  margin-top: 3px;
+  color: var(--ink-muted);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+.sh-ex .sh-ex-fig {
+  margin: 1.375rem 0 0 -0.03em;
+  font: 600 5.75rem/1 var(--sh-text);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.06em;
+}
+.sh-ex-fig small {
+  font-size: 0.48em;
+  letter-spacing: 0;
+}
+.sh-ex .sh-ex-by {
+  margin: 0.5rem 0 1.5rem;
+  font-size: 1.0625rem;
+  line-height: 1.4;
+}
+.sh-ex-plot {
+  position: relative;
+  height: 236px;
+}
+.sh-ex-plot.is-empty {
+  display: grid;
+  place-items: center;
+  color: var(--ink-muted);
+}
+.sh-ex-plot.is-empty .sh-wait {
+  width: 100%;
+}
+.sh-ex-draw {
+  position: absolute;
+  inset: 8px 44px 32px 0;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.sh-ex-plot .sh-ex-draw path {
+  stroke-width: 2.5;
+}
+.sh-ex-draw > i {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px;
+  border-radius: 50%;
+  background: var(--say);
+  pointer-events: none;
+}
+.sh-ex-draw > s {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 1px;
+  background: var(--ink-muted);
+}
+.sh-ex-plot .sh-ex-draw > b {
+  position: absolute;
+  bottom: calc(100% - 6px);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--tile);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  translate: -50% 0;
+  pointer-events: none;
+}
+.sh-ex-level {
+  position: absolute;
+  inset-inline: 0;
+  height: 1px;
+  background: var(--line);
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+.sh-ex-level b {
+  position: absolute;
+  top: -0.6em;
+  left: calc(100% + 8px);
+  font-weight: 400;
+  line-height: 1.2;
+}
+.sh-ex-date {
+  position: absolute;
+  bottom: -32px;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  translate: -50% 0;
+}
+.sh-ex-card dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 12px;
+  margin: 1.125rem 0 1.5rem;
+}
+.sh-ex-card dt {
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+.sh-ex-card dd {
+  margin-top: 2px;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.sh-ex-go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sh-ex-go .sh-stockacts {
+  position: relative;
+}
+.sh-ex-go .sh-stockacts .sh-btn {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--ink);
+}
+.sh-ex-go .sh-star.is-on {
+  color: var(--say);
+}
+/* A long name has no room beside what else can be done. */
+.sh-ex-go .sh-open-name.is-long {
+  display: none;
+}
+.sh-ex-go .sh-open-name.is-long + .sh-open-code {
+  display: inline;
+}
+.sh-ex-peers {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.sh-ex-peers > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.sh-ex .sh-ex-peers button {
+  height: 40px;
+  padding: 0 13px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.sh-ex .sh-ex-peers button:hover {
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+/* ---- A company in a drawing ---- */
+.sh-ex .sh-ex-mark {
+  position: absolute;
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.sh-ex-mark.is-dim {
+  opacity: 0.28;
+}
+.sh-ex-mark.is-dim:is(:hover, :focus-visible, .is-on) {
+  opacity: 1;
+}
+
+/* ---- The map ---- */
+.sh-ex-group {
+  position: absolute;
+}
+.sh-ex-group > p {
+  overflow: hidden;
+  height: 24px;
+  padding-left: 2px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sh-ex .sh-ex-tile {
+  overflow: hidden;
+  padding: 6px 0 0 7px;
+  border-radius: 5px;
+  background: var(--tile);
+  line-height: 1.25;
+}
+.sh-ex .sh-ex-tile.is-slim {
+  padding: 5px 0 0 4px;
+}
+.sh-ex-tile > * {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.sh-ex-tile b {
+  font-weight: 600;
+}
+.sh-ex-tile span {
+  font-size: max(0.82em, 11px);
+}
+:is(.sh-ex-tile, .sh-ex-depths i).is-0 {
+  background: var(--tile);
+}
+:is(.sh-ex-tile, .sh-ex-depths i).is-1 {
+  background: var(--tm-loss-1);
+}
+:is(.sh-ex-tile, .sh-ex-depths i).is-2 {
+  background: var(--tm-loss-2);
+}
+:is(.sh-ex-tile, .sh-ex-depths i).is-3 {
+  background: var(--tm-loss-3);
+}
+:is(.sh-ex-tile, .sh-ex-depths i).is--1 {
+  background: var(--tm-gain-1);
+}
+:is(.sh-ex-tile, .sh-ex-depths i).is--2 {
+  background: var(--tm-gain-2);
+}
+:is(.sh-ex-tile, .sh-ex-depths i).is--3 {
+  background: var(--tm-gain-3);
+}
+.sh-ex .sh-ex-tile:is(.is-3, .is--3) {
+  color: var(--on-tm-strong);
+}
+.sh-ex-tile:is(:hover, .is-on) {
+  z-index: 1;
+  box-shadow:
+    inset 0 0 0 3px var(--ink),
+    inset 0 0 0 4px var(--surface);
+}
+
+/* ---- The field ---- */
+.sh-ex-field {
+  position: relative;
+  min-height: 690px;
+}
+.sh-ex-at {
+  position: absolute;
+  inset: 22px auto 0;
+  width: 1px;
+  background: var(--line);
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1;
+}
+.sh-ex-at b {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  font-weight: 400;
+  translate: -50% 0;
+}
+.sh-ex-lane {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.9375rem;
+  line-height: 1.2;
+}
+.sh-ex-lane :is(b, small) {
+  display: block;
+}
+.sh-ex-lane b {
+  font-weight: 600;
+}
+.sh-ex-lane small {
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+.sh-ex .sh-ex-dot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--tile);
+  font-size: 0.71875rem;
+  line-height: 1.15;
+}
+.sh-ex-dot b {
+  font-weight: 600;
+}
+.sh-ex .sh-ex-dot[data-tone="up"] {
+  background: var(--say);
+  color: var(--on-say);
+}
+.sh-ex .sh-ex-dot[data-tone="down"] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--ink-muted);
+}
+.sh-ex .sh-ex-dot:is(:hover, .is-on) {
+  z-index: 1;
+  box-shadow: 0 0 0 3px var(--ink);
+}
+
+/* ---- The lines ---- */
+.sh-ex-lines {
+  --names: 214px;
+  position: relative;
+  height: 690px;
+}
+.sh-ex-lines.is-empty {
+  display: grid;
+  place-items: center;
+  color: var(--ink-muted);
+}
+.sh-ex-lines.is-empty .sh-wait {
+  width: 100%;
+}
+.sh-ex-lines .sh-ex-draw {
+  inset: 24px var(--names) 34px 0;
+  cursor: auto;
+}
+.sh-ex-lines .sh-ex-level b {
+  top: auto;
+  bottom: 4px;
+  left: 0;
+}
+.sh-ex-lines .sh-ex-date {
+  bottom: -34px;
+}
+.sh-ex-lines path {
+  stroke-width: 1.5;
+}
+.sh-ex-lines path.is-rest {
+  stroke: color-mix(in srgb, var(--ink) 34%, var(--surface));
+}
+.sh-ex-lines path.is-led {
+  stroke: var(--say);
+  stroke-width: 2.5;
+}
+.sh-ex-lines path.is-on {
+  stroke-width: 4;
+}
+.sh-ex .sh-ex-end {
+  left: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: var(--names);
+  height: 28px;
+  padding-left: 30px;
+  color: var(--ink-muted);
+  font-size: 0.9375rem;
+  white-space: nowrap;
+  translate: 0 -50%;
+}
+.sh-ex-end b {
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+/* Where the line really ends; its name may have moved to make room. */
+.sh-ex-end svg {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  overflow: visible;
+  width: 30px;
+  height: 1px;
+}
+.sh-ex-lines .sh-ex-end path {
+  stroke: currentcolor;
+  stroke-width: 1;
+}
+.sh-ex-end i {
+  position: absolute;
+  top: calc(50% + var(--from));
+  left: 0;
+  width: 10px;
+  height: 10px;
+  margin: -5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 34%, var(--surface));
+}
+.sh-ex .sh-ex-end:is(.is-on, :hover) {
+  color: var(--ink);
+}
+.sh-ex-end:is(.is-led, .is-on) b {
+  font-weight: 600;
+}
+.sh-ex .sh-ex-end.is-led {
+  color: var(--loss);
+}
+.sh-ex-end.is-led i {
+  background: var(--say);
+}
+.sh-ex-end.is-on i {
+  background: var(--ink);
+}
+
+@media (max-width: 1279px) {
+  .sh-ex-body {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 28px;
+  }
+  .sh-ex-card {
+    padding: 24px;
+  }
+  .sh-ex-say {
+    font-size: 3.25rem;
+  }
+  .sh-ex-say.is-long {
+    font-size: 2.875rem;
+  }
+  .sh-ex .sh-ex-row {
+    grid-template-columns: 34px 40px minmax(0, 1fr) minmax(0, 28%) 84px 68px 70px;
+  }
+  .sh-ex-scale {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 28%) 84px 68px 70px;
+  }
+  .sh-ex-spark {
+    margin-left: 14px;
+  }
+  .sh-ex-scale > span:nth-child(3) {
+    overflow: hidden;
+    padding-left: 14px;
+    white-space: nowrap;
+  }
+  .sh-ex-lines {
+    --names: 190px;
+  }
+}
+
+/* No room beside the view: the chosen company opens where it was pressed. */
+@media (max-width: 999px) {
+  .sh-ex-body {
+    display: block;
+  }
+  .sh-ex-side {
+    display: none;
+  }
+  .sh-ex-top {
+    display: block;
+    min-height: 0;
+  }
+  .sh-ex-top > .sh-at-search {
+    width: 100%;
+    margin-top: 1.25rem;
+  }
+  .sh-ex .sh-ex-card {
+    margin: 6px 0 18px;
+  }
+  .sh-ex-view > .sh-ex-card {
+    margin-top: 18px;
+  }
+  .sh-ex-pills,
+  .sh-ex-only {
+    display: none;
+  }
+  .sh-ex-controls {
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .sh-ex-body {
+    padding-top: 12px;
+  }
+  .sh-ex-menus {
+    display: flex;
+    gap: 6px;
+  }
+  .sh-ex-menus select {
+    appearance: none;
+    min-width: 0;
+    height: 46px;
+    padding: 0 32px 0 15px;
+    border: 0;
+    border-radius: 23px;
+    background: var(--tile)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808080' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E")
+      right 13px center / 14px no-repeat;
+    color: var(--ink);
+    font: 500 1rem/1 var(--sh-text);
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-width: 699px) {
+  .sh-ex {
+    padding-top: 12px;
+    padding-bottom: 48px;
+  }
+  .sh-ex h1 {
+    font-size: 1rem;
+  }
+  /* A narrow phone takes a little off, before a word has to break. */
+  .sh-ex-say {
+    min-height: 0;
+    margin-top: 0.5rem !important;
+    font-size: min(2.5rem, 10.6vw);
+  }
+  .sh-ex-say.is-long {
+    min-height: 0;
+    font-size: min(2.125rem, 9vw);
+    line-height: 1.04;
+  }
+  .sh-ex-controls {
+    gap: 8px;
+    margin-top: 1rem;
+  }
+  .sh-ex-views,
+  .sh-ex-menus {
+    width: 100%;
+  }
+  .sh-ex-views button {
+    flex: 1;
+    padding: 0;
+    font-size: 0.9375rem;
+  }
+  .sh-ex-views svg {
+    display: none;
+  }
+  .sh-ex-menus select {
+    flex: 1 1 0;
+    padding: 0 26px 0 13px;
+    background-position: right 10px center;
+  }
+  .sh-ex-menus select:last-child {
+    flex: 0 0 4.75rem;
+  }
+  .sh-ex-scale {
+    display: none;
+  }
+  /* The bar goes under the words, as wide as the screen. */
+  .sh-ex .sh-ex-row {
+    grid-template:
+      "rank logo name line now change" 46px "bar bar bar bar bar bar" 14px / 26px 36px minmax(
+        0,
+        1fr
+      )
+      64px 58px 54px;
+    height: 80px;
+    padding: 8px 0 12px;
+  }
+  .sh-ex-row em {
+    padding-left: 2px;
+  }
+  .sh-ex-row .sh-slogo {
+    scale: 0.9;
+    transform-origin: left;
+  }
+  .sh-ex-bar {
+    grid-area: bar;
+  }
+  .sh-ex-bar b {
+    top: 0;
+    height: 14px;
+  }
+  .sh-ex-name {
+    padding: 0 6px 0 10px;
+  }
+  .sh-ex-name b {
+    font-size: 1rem;
+  }
+  .sh-ex-name small {
+    display: none;
+  }
+  .sh-ex-spark {
+    height: 22px;
+    margin: 0 4px 0 0;
+  }
+  .sh-ex-row strong {
+    font-size: 1.0625rem;
+  }
+  .sh-ex-change {
+    padding: 0;
+    font-size: 0.875rem;
+  }
+  .sh-ex .sh-ex-card {
+    padding: 22px 20px;
+  }
+  .sh-ex .sh-ex-fig {
+    margin-top: 1rem;
+    font-size: min(4.5rem, 20vw);
+  }
+  .sh-ex-plot {
+    height: 220px;
+  }
+  .sh-ex-wait,
+  .sh-ex-map {
+    height: 560px;
+  }
+  .sh-ex-field {
+    min-height: 0;
+  }
+  .sh-ex-lane {
+    padding-top: 6px;
+  }
+  .sh-ex-lane :is(b, small) {
+    display: inline;
+  }
+  .sh-ex-lane small {
+    float: right;
+  }
+  /* A dot is small for a finger. */
+  .sh-ex-dot::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+  .sh-ex-dot .is-beside {
+    position: absolute;
+    left: calc(100% + 5px);
+    color: var(--ink);
+    font-size: 0.8125rem;
+  }
+  .sh-ex-key [data-key="still"]::before,
+  .sh-ex .sh-ex-dot[data-tone="still"],
+  .sh-ex .sh-ex-dot[data-tone="unknown"] {
+    background: color-mix(in srgb, var(--ink) 55%, var(--surface));
+  }
+  .sh-ex-lines {
+    --names: 106px;
+    height: 440px;
+  }
+  .sh-ex-end svg {
+    display: none;
+  }
+  .sh-ex .sh-ex-end {
+    gap: 5px;
+    padding-left: 14px;
+    font-size: 0.875rem;
+  }
+  .sh-ex-more .sh-btn--ink {
+    flex: 1 1 auto;
+  }
+}
+
+/* For a reader with large letters: a width in em counts in those. */
+@media (max-width: 23em) {
+  .sh-ex .sh-ex-row {
+    grid-template-columns: 26px 36px minmax(0, 1fr) 0 auto auto;
+  }
+  .sh-ex-row .sh-ex-spark {
+    display: none;
+  }
+  .sh-ex-row strong {
+    grid-column: 5;
+    padding-right: 8px;
+  }
+  .sh-ex-change {
+    grid-column: 6;
+  }
+  .sh-ex-menus {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-ex-bar b {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .sh-ex-bar b,
+  .sh-ex-dot,
+  .sh-ex-tile {
+    border: 1px solid;
+  }
+}

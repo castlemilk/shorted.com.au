@@ -4,17 +4,16 @@ import { Suspense } from "react";
 import "~/styles/uplift/lists.css";
 import "~/styles/uplift/home.css";
 import "~/styles/uplift/landing.css";
+import "~/styles/uplift/explore.css";
 import { bailOnEmptyRender } from "~/app/actions/config";
 import {
   DatasetStructuredData,
   EnhancedOrganizationSchema,
 } from "~/@/components/seo/enhanced-structured-data";
 import { LLMMeta } from "~/@/components/seo/llm-meta";
-import { DayTiles } from "~/@/components/uplift/home/day-tiles";
-import { HomeRanking } from "~/@/components/uplift/home/home-ranking";
+import { Explorer } from "~/@/components/uplift/explore/explorer";
 import { HomeQuestions } from "~/@/components/uplift/home/home-questions";
 import { HomeStory } from "~/@/components/uplift/home/home-story";
-import { LeadTile } from "~/@/components/uplift/home/lead-tile";
 import { cx } from "~/@/components/uplift/format";
 import { siteConfig } from "~/@/config/site";
 import { brandImages } from "~/@/lib/seo/brand-images";
@@ -80,10 +79,10 @@ export const metadata: Metadata = {
 
 export default async function UpliftHomePage() {
   const shorts = await homeShorts();
-  const { asOf, asicAsOf, lastGood, incomplete, rows, stocks, leaveOut, day, lead, facts, reported } = shorts;
+  const { asOf, asicAsOf, lastGood, incomplete, companies, leaveOut, day, facts, reported } = shorts;
   const story = theStory();
   // A retry or a saved ranking must not hold the normal day-long window (app/page.tsx).
-  if (rows.length === 0 || lastGood) await bailOnEmptyRender();
+  if (companies.length === 0 || lastGood) await bailOnEmptyRender();
 
   return (
     <main id="content" className={`sh-home ${wide.variable}`}>
@@ -112,22 +111,20 @@ export default async function UpliftHomePage() {
         image={brandImages}
       />
 
+      <Explorer
+        initial={companies}
+        headline={day?.headline ?? null}
+        named={day?.named ?? []}
+        facts={facts}
+        leaveOut={leaveOut}
+        reported={reported}
+        asOf={asOf}
+        incomplete={incomplete}
+      />
       <div className="sh-at">
-        <DayTiles day={day} hasLead={lead !== null} />
-        {lead && <LeadTile {...lead} whole={!day || day.slots.length < 2} />}
-        <HomeRanking
-          initialRows={rows}
-          initialStocks={stocks}
-          facts={facts}
-          leaveOut={leaveOut}
-          reported={reported}
-          asOf={asOf}
-          lead={lead?.row.code}
-          incomplete={incomplete}
-        />
         {story && <HomeStory story={story} />}
         <Suspense fallback={<section className={cx("sh-at-tile sh-lt", !story && "is-wide")} aria-hidden />}>
-          <TheLatest stocks={stocks} story={story?.href} />
+          <TheLatest stocks={companies} story={story?.href} />
         </Suspense>
         <HomeQuestions wide={!story} />
       </div>

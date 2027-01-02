@@ -9,8 +9,10 @@ test.describe("when the API is in trouble", { tag: "@alone" }, () => {
     faults.allow(/^5\d\d /);
     await open(page, "/");
     await stack({ conditions: [{ where: "api", status: 503 }] });
-    const list = page.getByRole("region", { name: "The ranking" });
-    await list.getByText("2Y", { exact: true }).click();
+    const list = page.getByRole("region", { name: "Australia’s most shorted stocks" });
+    const menu = list.getByRole("combobox", { name: "Period" });
+    if (await menu.isVisible()) await menu.selectOption("2y");
+    else await list.getByRole("radio", { name: "2Y" }).click();
     const missed = list.getByText("2Y did not load.");
     await expect(missed).toBeVisible({ timeout: 30_000 });
     // Beside the picker that was pressed, and not under the last row.

@@ -1,8 +1,7 @@
 /*
- * The home page: tiles on one grid, and nothing else. Some say the same things every day (the
- * ranking, the map, the questions); what the others say follows the newest report and the newest
- * article, and none takes a colour, a face or a picture from either. Sizes of words are in rem,
- * and heights are least heights, so a reader's own letter size carries the layout with it.
+ * The home page: its colours and letters, and what stands under the explorer (explore.css): one
+ * story, the latest, and the questions. None takes a colour or a face from what it shows. Sizes of
+ * words are in rem, so a reader's own letter size carries the layout with it.
  */
 :is(.sh-root.sh-root, :root:root):has(.sh-home) {
   --surface: #e9e8e4;
@@ -16,14 +15,6 @@
   --line-subtle: rgb(0 0 0 / 10%);
   --loss: #c2311c;
   --gain: #14704a;
-  --tm-flat: #ecebe7;
-  --tm-loss-1: #ffdcd4;
-  --tm-loss-2: #ffa592;
-  --tm-loss-3: #ff5a3c;
-  --tm-gain-1: #dcede4;
-  --tm-gain-2: #9cd0b6;
-  --tm-gain-3: #45a67c;
-  --on-tm-strong: #150703;
 }
 :is(.dark .sh-root.sh-root, .dark:root:root):has(.sh-home) {
   --surface: #000000;
@@ -37,14 +28,6 @@
   --line-subtle: rgb(255 255 255 / 12%);
   --loss: #ff8a78;
   --gain: #6fd0a0;
-  --tm-flat: #272727;
-  --tm-loss-1: #47211b;
-  --tm-loss-2: #933527;
-  --tm-loss-3: #f0543a;
-  --tm-gain-1: #17302a;
-  --tm-gain-2: #1f5743;
-  --tm-gain-3: #35936a;
-  --on-tm-strong: #150703;
 }
 .sh-home {
   /* The tile that speaks, and the one button that does the thing. */
@@ -54,27 +37,24 @@
   --sh-display: var(--wide);
   --sh-mono: var(--sh-text);
   --glide: cubic-bezier(0.22, 0.8, 0.24, 1);
-  --pad: 32px;
   --corner: 30px;
+  --edge: clamp(20px, 3.75vw, 54px);
 }
 .sh-at {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 12px;
+  gap: 48px 56px;
   max-width: 1440px;
   margin: 0 auto;
-  padding: 24px 20px 12px;
+  padding: 8px var(--edge) 48px;
 }
 .sh-at-tile {
   position: relative;
   grid-column: 1 / -1;
   min-width: 0;
-  border-radius: var(--corner);
-  background: var(--tile);
   color: var(--ink);
 }
 a.sh-at-tile {
-  overflow: hidden;
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -82,8 +62,8 @@ a.sh-at-tile::after {
   content: "";
   position: absolute;
   z-index: 3;
-  inset: 0;
-  border-radius: inherit;
+  inset: -8px;
+  border-radius: var(--corner);
   background: var(--held);
   opacity: 0;
   pointer-events: none;
@@ -94,30 +74,14 @@ a.sh-at-tile:active::after {
   transition-duration: 0s;
 }
 .sh-home a.sh-at-tile:focus-visible {
+  border-radius: 20px;
   outline: 3px solid var(--ink);
-  outline-offset: 3px;
+  outline-offset: 8px;
 }
 .sh-at h2 {
   color: inherit;
   font: 600 2.25rem/1.1 var(--wide);
   letter-spacing: -0.035em;
-}
-.sh-at-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem 2rem;
-}
-.sh-at-head p,
-.sh-at-co small,
-.sh-at-move h2 {
-  color: var(--ink-muted);
-  font: 400 1.0625rem/1.4 var(--sh-text);
-  letter-spacing: 0;
-}
-.sh-at-head > div:first-child > p {
-  margin-top: 0.625rem;
 }
 .sh-at-more {
   display: flex;
@@ -125,14 +89,14 @@ a.sh-at-tile:active::after {
   gap: 0 1.5rem;
   margin-top: 0.75rem;
 }
-.sh-home :is(.sh-at-more, .sh-disc-body, .sh-rk-foot) .sh-lnk {
+.sh-home :is(.sh-at-more, .sh-disc-body) .sh-lnk {
   color: var(--ink);
   text-decoration: underline;
   text-decoration-color: var(--say);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
-.sh-home :is(.sh-at-more, .sh-disc-body, .sh-rk-foot) .sh-lnk:hover {
+.sh-home :is(.sh-at-more, .sh-disc-body) .sh-lnk:hover {
   text-decoration-thickness: 2px;
 }
 .sh-at-more .sh-lnk {
@@ -182,40 +146,9 @@ a.sh-at-tile:active::after {
   scale: var(--press);
 }
 
-/* ---- What the day says, with the search in it ---- */
-.sh-at-open {
-  --focus-ring: var(--on-say);
-  grid-column: span 7;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-height: 600px;
-  padding: 44px 48px 48px;
-  background: var(--say);
-  color: var(--on-say);
-}
-.sh-at-open h1 {
-  color: inherit;
-  font: 500 1.0625rem/1.4 var(--sh-text);
-  letter-spacing: 0;
-}
-.sh-at-say,
-.sh-at-open.is-bare h1 {
-  max-width: 8.6em;
-  font: 600 5.25rem/0.98 var(--wide);
-  letter-spacing: -0.035em;
-  text-wrap: wrap;
-}
-.sh-at-say {
-  margin-top: 1.25rem;
-}
-.sh-at-open.is-long .sh-at-say {
-  font-size: 4.625rem;
-}
+/* ---- The search ---- */
 .sh-at-search {
-  width: min(100%, 520px);
-  margin-top: auto;
-  padding-top: 2rem;
+  width: min(100%, 400px);
 }
 .sh-at-search .sh-search--lg {
   height: 3.75rem;
@@ -240,646 +173,6 @@ html:not(.dark) .sh-at-search .sh-search--lg {
 html:not(.dark) .sh-at-search .sh-search--lg:hover,
 html:not(.dark) .sh-at-search .sh-icon {
   color: #111111;
-}
-
-/* ---- An industry ---- */
-.sh-at-place,
-.sh-at-move {
-  grid-column: span 5;
-  min-height: 600px;
-}
-:is(.sh-at-place, .sh-at-move).is-second,
-.sh-at-lead {
-  min-height: 760px;
-}
-.sh-at-place {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-start;
-  gap: 1rem;
-  padding: 36px;
-  background: #1f1f1f;
-  color: #ffffff;
-}
-.sh-at-pic,
-.sh-at-pic :is(img, video) {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.sh-at-pic {
-  overflow: hidden;
-}
-.sh-at-pic :is(img, video) {
-  object-fit: cover;
-  transition: transform var(--dur-draw) var(--ease-out);
-}
-.sh-at-pic video {
-  opacity: 0;
-  transition:
-    opacity var(--dur-draw) linear,
-    transform var(--dur-draw) var(--ease-out);
-}
-.sh-at-pic video.is-on {
-  opacity: 1;
-}
-.sh-at-pic.is-desert :is(img, video) {
-  object-position: 30% 50%;
-}
-.sh-at-pic.is-pit :is(img, video) {
-  object-position: 62% 50%;
-}
-.sh-at-place:hover .sh-at-pic :is(img, video) {
-  transform: scale(1.03);
-}
-/* It holds the contrast of the words on the picture. Measure again before changing it. */
-.sh-at-place:not(.is-plain)::before {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  inset: 28% 0 0;
-  background-image: linear-gradient(
-    180deg,
-    rgb(0 0 0 / 0%) 0%,
-    rgb(8 8 8 / 62%) 52%,
-    rgb(8 8 8 / 80%) 100%
-  );
-}
-.sh-at-name,
-.sh-at-logos {
-  position: relative;
-  z-index: 2;
-}
-.sh-at-name h2 {
-  font-size: 3.25rem;
-  line-height: 1;
-  letter-spacing: -0.04em;
-}
-.sh-at-name small {
-  display: block;
-  margin-top: 0.375rem;
-  font: 500 1.0625rem/1.4 var(--sh-text);
-}
-.sh-at-logos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.sh-at-logos .sh-slogo {
-  border-radius: 10px;
-}
-/* Without a picture its companies stand in for it. */
-.sh-at-place.is-plain {
-  flex-direction: column;
-  justify-content: space-between;
-  background: var(--bare);
-  color: var(--ink);
-}
-.is-plain .sh-at-logos {
-  gap: 14px;
-}
-.is-plain .sh-at-logos .sh-slogo {
-  border-radius: 22px;
-}
-
-/* ---- The week's biggest rise or fall ---- */
-.sh-at-move {
-  display: flex;
-  flex-direction: column;
-  padding: 40px 36px;
-}
-.sh-at-move h2 {
-  font-weight: 500;
-}
-.sh-at-move.is-up {
-  --way: var(--loss);
-}
-.sh-at-move.is-down {
-  --way: var(--gain);
-}
-.sh-at-by {
-  margin-top: 1.125rem;
-  color: var(--way);
-  font: 600 5.25rem/1 var(--wide);
-  letter-spacing: -0.055em;
-  white-space: nowrap;
-}
-.sh-at-by small {
-  font: 500 1.25rem/1 var(--sh-text);
-  letter-spacing: -0.01em;
-}
-.sh-at-line {
-  position: relative;
-  flex: 1;
-  min-height: 8rem;
-  max-height: 300px;
-  margin: 2.5rem 8px;
-}
-.sh-at-line svg,
-.sh-at-plot svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-.sh-at-line path,
-.sh-at-plot path {
-  fill: none;
-  stroke: var(--way, var(--ink));
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-.sh-at-line path.is-before {
-  stroke: color-mix(in srgb, var(--ink) 30%, transparent);
-}
-:is(.sh-at-line, .sh-at-plot) i {
-  position: absolute;
-  width: 13px;
-  height: 13px;
-  margin: -6.5px;
-  border: 2px solid var(--way, var(--ink));
-  border-radius: 50%;
-  background: var(--tile);
-}
-.sh-at-co {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.sh-at-co > :last-child {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.sh-at-co .sh-slogo {
-  border-radius: 12px;
-}
-.sh-at-co :is(b, h2) {
-  font: 600 1.25rem/1.2 var(--sh-text);
-  letter-spacing: -0.02em;
-}
-.sh-at-co small {
-  font-size: 1rem;
-}
-
-/* ---- The most shorted company ---- */
-.sh-at-lead {
-  grid-column: span 7;
-  display: flex;
-  flex-direction: column;
-  padding-top: 40px;
-}
-.sh-at-lead .sh-at-co {
-  padding: 0 40px;
-}
-.sh-at-fig {
-  margin: 2.75rem 0 1rem 32px;
-  font: 600 9.5rem/0.9 var(--wide);
-  letter-spacing: -0.065em;
-  white-space: nowrap;
-}
-.sh-at-fig small {
-  margin-left: 0.06em;
-  font: 500 0.5em/1 var(--sh-text);
-  letter-spacing: -0.02em;
-}
-.sh-at-land {
-  position: relative;
-  display: block;
-  height: 400px;
-  margin-top: auto;
-}
-.sh-at-draw {
-  position: absolute;
-  inset: 0;
-  animation: sh-draw 1.1s cubic-bezier(0.3, 0.1, 0.2, 1) both;
-}
-@keyframes sh-draw {
-  from {
-    clip-path: inset(-20px 100% -20px -20px);
-  }
-  to {
-    clip-path: inset(-20px);
-  }
-}
-.sh-at-ground {
-  position: absolute;
-  inset: 0;
-}
-.sh-at-ground.is-coral {
-  background: var(--say);
-}
-.sh-at-ground img {
-  object-position: 100% 100%;
-}
-.sh-at-plot {
-  position: absolute;
-}
-.sh-at-plot path {
-  stroke-width: 3;
-}
-.sh-at-plot i {
-  width: 11px;
-  height: 11px;
-  margin: -5.5px;
-}
-.sh-at-plot b {
-  --half: 3.75rem;
-  position: absolute;
-  left: clamp(var(--half), var(--x), 100% - var(--half));
-  translate: -50% 0;
-  padding: 0.25rem 0.625rem;
-  border-radius: 999px;
-  background: var(--tile);
-  font: 500 0.9375rem/1.3 var(--sh-text);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.sh-at-plot b.is-high {
-  margin-top: -0.75rem;
-  translate: -50% -100%;
-  background: none;
-}
-.sh-at-plot b.is-low {
-  margin-top: 0.875rem;
-}
-/* The day that is pointed at. */
-.sh-at-plot s {
-  position: absolute;
-  top: 0;
-  bottom: -64px;
-  width: 1px;
-  background: var(--ink);
-  opacity: 0.55;
-}
-.sh-at-plot i.is-at {
-  background: var(--ink);
-}
-.sh-at-plot b.is-at {
-  --half: 4.5rem;
-  top: -2.375rem;
-  background: var(--ink);
-  color: var(--tile);
-}
-.sh-at-plot:has(b.is-at) b.is-high {
-  opacity: 0;
-}
-/* What is alone in its line of tiles takes the whole of it. */
-.sh-at-tile.is-whole {
-  grid-column: 1 / -1;
-}
-
-/* ---- The ranking ---- */
-.sh-rk,
-.sh-rm,
-.sh-lt,
-.sh-ask {
-  padding: 40px var(--pad) 36px;
-}
-.sh-rk-pick {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1.25rem;
-}
-.sh-rk-orders {
-  display: flex;
-}
-.sh-rk-orders button {
-  height: 44px;
-  padding: 0 0.625rem;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--ink-muted);
-  font: 500 0.875rem/1 var(--sh-text);
-  cursor: pointer;
-}
-.sh-rk-orders button:is(:hover, :active, [aria-pressed="true"]) {
-  color: var(--ink);
-}
-.sh-rk-orders button[aria-pressed="true"] {
-  text-decoration: underline;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 6px;
-}
-.sh-at-head .sh-rk-missed {
-  flex-basis: 100%;
-  color: var(--ink);
-  text-align: right;
-}
-.sh-rk-missed button {
-  min-height: 44px;
-  padding: 0 4px;
-  font: inherit;
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-/* An opened row's panel runs across the whole list, and the rows after it fill the line it left. */
-.sh-rk-rows {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-flow: row dense;
-  gap: 0 40px;
-  margin: 1.25rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-.sh-rk-rows > li {
-  display: contents;
-}
-.sh-rk-row {
-  position: relative;
-  display: grid;
-  grid-template-columns: 40px minmax(5.25rem, 1fr) minmax(0, 190px) 3.875rem;
-  align-items: center;
-  gap: 12px;
-  min-height: 88px;
-  border-top: 1px solid var(--line);
-  /* A row that glides to its new place passes over the others. */
-  background: var(--tile);
-  color: var(--ink);
-  text-decoration: none;
-  cursor: pointer;
-  user-select: none;
-  -webkit-touch-callout: none;
-  -webkit-tap-highlight-color: transparent;
-}
-.sh-rk-rows > li:nth-child(-n + 3) > .sh-rk-row {
-  border-top-color: transparent;
-}
-body:has(.sh-root) a.sh-rk-row:active:not(:disabled) {
-  box-shadow: none;
-}
-.sh-rk-row::before {
-  content: "";
-  position: absolute;
-  inset: 4px -12px;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  opacity: 0;
-  transition:
-    opacity var(--dur-press) ease-out,
-    background-color var(--dur-press) ease-out;
-}
-a.sh-rk-row:hover::before,
-.is-open > .sh-rk-row::before {
-  opacity: 1;
-}
-a.sh-rk-row:active::before {
-  opacity: 1;
-  background: var(--held);
-  transition-duration: 0s;
-}
-.sh-rk-row:focus-visible {
-  z-index: 1;
-  outline-offset: -2px;
-  border-radius: 16px;
-}
-.sh-rk-row > * {
-  position: relative;
-}
-.sh-rk-row > .sh-slogo {
-  border-radius: 9px;
-}
-.sh-rk-id {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.sh-rk-id b {
-  display: -webkit-box;
-  overflow: hidden;
-  font: 600 1rem/1.2 var(--sh-text);
-  letter-spacing: -0.01em;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.sh-rk-id > span {
-  color: var(--ink-muted);
-  font-size: 0.875rem;
-  line-height: 1.3;
-}
-.sh-rk-id .sh-delta {
-  font: 500 0.9375rem/1.3 var(--sh-text);
-}
-.sh-rk-id .sh-num {
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-}
-.sh-rk-id > .sh-rk-day {
-  display: none;
-  color: var(--ink);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.sh-rk-line {
-  position: relative;
-  min-width: 0;
-  touch-action: pan-y;
-}
-.sh-rk-si {
-  justify-self: end;
-  font: 600 1.5rem/1 var(--wide);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.04em;
-}
-
-/* A line. Its box is drawn in percent, so it fits any width without measuring. */
-.sh-rl {
-  position: relative;
-  display: block;
-  height: 54px;
-}
-.sh-rl.is-up {
-  --way: var(--loss);
-}
-.sh-rl.is-down {
-  --way: var(--gain);
-}
-.sh-rl--at {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.sh-rl-plot {
-  position: absolute;
-  inset: 0 3.875rem 0 5px;
-}
-.sh-rl-draw {
-  position: absolute;
-  inset: 0;
-  animation: sh-draw var(--dur-draw) cubic-bezier(0.3, 0.1, 0.2, 1) both;
-}
-/* Once. A row that another order puts elsewhere is taken out and put back, which starts it again. */
-.sh-rl-draw[data-drawn] {
-  animation: none;
-}
-.sh-rl svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-.sh-rl path {
-  fill: none;
-  stroke: var(--way, var(--ink-muted));
-  stroke-width: 2.25;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
-}
-.sh-rl-rail {
-  position: absolute;
-  inset: 50% 0 auto;
-  height: 1px;
-  background: var(--line);
-}
-.sh-rl-ring,
-.sh-rl-now {
-  position: absolute;
-  width: 9px;
-  height: 9px;
-  margin: -4.5px;
-  border: 2px solid var(--way, var(--ink-muted));
-  border-radius: 50%;
-  background: var(--tile);
-}
-.sh-rl-now {
-  --way: var(--ink);
-  background: var(--ink);
-}
-.sh-rl-value {
-  position: absolute;
-  top: 0.125rem;
-  right: 0;
-  font: 500 0.8125rem/1.2 var(--sh-text);
-  font-variant-numeric: tabular-nums;
-}
-.sh-rl-value.is-low {
-  top: auto;
-  bottom: 0.125rem;
-  color: var(--ink-muted);
-}
-.sh-rl-guide {
-  position: absolute;
-  top: -6px;
-  bottom: -6px;
-  width: 1px;
-  background: var(--ink);
-  opacity: 0.4;
-}
-.sh-rl-say {
-  position: absolute;
-  z-index: 3;
-  top: -2.125rem;
-  padding: 0 10px;
-  translate: -50% 0;
-  border-radius: 13px;
-  background: var(--ink);
-  color: var(--tile);
-  font: 600 0.8125rem/1.625rem var(--sh-text);
-  white-space: nowrap;
-}
-.is-touched > .sh-rk-row {
-  z-index: 3;
-}
-
-/* A row opens in place. */
-.sh-rk-more {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows var(--dur-glide) var(--glide);
-}
-.sh-rk-more[data-open="true"] {
-  grid-template-rows: 1fr;
-}
-@starting-style {
-  .sh-rk-more[data-open="true"] {
-    grid-template-rows: 0fr;
-  }
-}
-.sh-rk-more-clip {
-  min-height: 0;
-  overflow: hidden;
-}
-.sh-rk-more-in {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.25rem 2.5rem;
-  margin: 4px 0 12px;
-  padding: 1.5rem 1.75rem;
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--ink) 7%, var(--tile));
-}
-.sh-rk-more-in > p {
-  font: 600 1.25rem/1.25 var(--sh-text);
-  letter-spacing: -0.02em;
-}
-.sh-rk-more-in > p span {
-  display: block;
-  margin-top: 4px;
-  color: var(--ink-muted);
-  font: 400 0.9375rem/1.3 var(--sh-text);
-  letter-spacing: 0;
-}
-.sh-rk-more dl {
-  display: flex;
-  gap: 2.75rem;
-  margin: 0;
-}
-.sh-rk-more dl > div {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-}
-.sh-rk-more dd {
-  margin: 0;
-  font: 600 1.75rem/1.05 var(--wide);
-  letter-spacing: -0.04em;
-  white-space: nowrap;
-}
-.sh-rk-more dt {
-  max-width: 9rem;
-  margin-top: 6px;
-  color: var(--ink-muted);
-  font-size: 0.875rem;
-  line-height: 1.4;
-}
-.sh-rk-more-go {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.sh-rk-more .sh-stockacts {
-  display: flex;
-  gap: 8px;
-}
-.sh-rk-more .sh-stockacts .sh-btn {
-  width: 48px;
-  height: 48px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--tile);
-}
-.sh-rk-more .sh-star.is-on {
-  background: var(--say);
-  color: var(--on-say);
-}
-.sh-rk-more .sh-stockacts-note {
-  top: auto;
-  bottom: calc(100% + 8px);
 }
 
 /* The button that was pressed holds until its page is there. */
@@ -908,29 +201,6 @@ a.sh-rk-row:active::before {
   }
 }
 
-.sh-rk-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 22px;
-  margin-top: 1.25rem;
-}
-.sh-rk-foot .sh-lnk {
-  padding: 12px 0;
-}
-.sh-rk-tools {
-  display: flex;
-  margin-left: auto;
-}
-.sh-rk-tools .sh-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-}
-.sh-rk-none {
-  padding: 3rem 0 1rem;
-}
-
 /* Shapes that wait: as tall as the words they stand for. A slow light passes through them. */
 .sh-wait {
   height: 0.95em;
@@ -938,17 +208,6 @@ a.sh-rk-row:active::before {
   background: color-mix(in srgb, var(--ink) 17%, transparent);
   opacity: 0;
   animation: sh-wind 3.2s ease-in-out calc(200ms + var(--i, 0) * 110ms) infinite;
-}
-.sh-rk-id > .sh-wait {
-  margin: 3px 0;
-}
-.sh-rk-line > .sh-wait {
-  display: block;
-  height: 30px;
-}
-.sh-rk-si > .sh-wait {
-  display: block;
-  height: 1em;
 }
 @keyframes sh-wind {
   0%,
@@ -961,169 +220,21 @@ a.sh-rk-row:active::before {
   }
 }
 
-/* ---- The rest of the hundred ---- */
-.sh-rm-tools {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.sh-rm-tools > button {
-  min-height: 44px;
-  color: var(--ink);
-}
-.sh-rm-phone {
-  display: none;
-}
-.sh-rm-note {
-  margin-top: 0.75rem;
-  font-size: 0.9375rem;
-}
-.sh-rm-map {
-  position: relative;
-  height: 540px;
-  margin-top: 1.25rem;
-}
-.sh-rm-group {
-  position: absolute;
-}
-.sh-rm-name {
-  position: absolute;
-  inset: 0 auto auto 0;
-  overflow: hidden;
-  color: var(--ink-muted);
-  font: 500 13px/24px var(--sh-text);
-  text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-a.sh-rm-name:hover {
-  color: var(--ink);
-  text-decoration: underline;
-}
-.sh-rm-tile {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 7px 8px;
-  overflow: hidden;
-  border-radius: 7px;
-  color: var(--ink);
-  text-decoration: none;
-  -webkit-tap-highlight-color: transparent;
-}
-.sh-rm-tile.sh-tile--g3,
-.sh-rm-tile.sh-tile--l3 {
-  color: var(--on-tm-strong);
-}
-.sh-rm-tile.sh-tile--4 {
-  color: var(--on-heat);
-}
-.sh-rm-tile:is(:hover, .is-open) {
-  box-shadow: inset 0 0 0 2px var(--ink);
-}
-.sh-rm-tile:active {
-  box-shadow:
-    inset 0 0 0 2px var(--ink),
-    inset 0 0 0 1000px rgb(14 14 16 / 30%);
-}
-.sh-rm-tile:focus-visible {
-  outline-offset: -2px;
-}
-.sh-rm-code {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  /* A tile is measured in pixels, and so are the words in it. Its card's grow with the reader's. */
-  font: 600 13px/1.2 var(--sh-text);
-}
-.sh-rm-value {
-  font: 500 14px/1 var(--sh-text);
-  font-variant-numeric: tabular-nums;
-}
-.sh-rm-value.is-big {
-  font-size: 20px;
-  letter-spacing: -0.02em;
-}
-.sh-rm-card {
-  position: absolute;
-  z-index: 5;
-  min-height: 190px;
-  padding: 16px;
-  border-radius: 20px;
-  background: var(--surface-raised);
-  box-shadow:
-    0 18px 50px rgb(0 0 0 / 38%),
-    0 0 0 1px var(--line);
-  animation: sh-grow var(--dur-base) var(--ease-out) both;
-}
-@keyframes sh-grow {
-  from {
-    opacity: 0;
-    scale: 0.9;
-  }
-}
-.sh-rm-card-id {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.sh-rm-card-id > span:last-child {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.sh-rm-card-id :is(b, span span) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sh-rm-card-id b {
-  font: 600 1rem/1.25 var(--sh-text);
-}
-.sh-rm-card-id span span,
-.sh-rm-card dt {
-  color: var(--ink-muted);
-  font-size: 0.8125rem;
-  line-height: 1.35;
-}
-.sh-rm-card dl {
-  display: flex;
-  gap: 24px;
-  margin: 14px 0;
-}
-.sh-rm-card dl > div {
-  display: flex;
-  flex-direction: column-reverse;
-}
-.sh-rm-card dd {
-  margin: 0;
-  font: 600 1.5rem/1.1 var(--wide);
-  letter-spacing: -0.03em;
-}
-.sh-rm-card dd.is-up {
-  color: var(--loss);
-}
-.sh-rm-card dd.is-down {
-  color: var(--gain);
-}
-
 /* ---- One story, whichever it is ---- */
 .sh-story {
-  display: grid;
-  grid-template-columns: 572px minmax(0, 1fr);
-  align-items: center;
-  padding: 14px;
+  grid-column: span 4;
+  display: block;
 }
 .sh-story img {
   width: 100%;
-  height: 322px;
+  height: auto;
+  aspect-ratio: 408 / 300;
   border-radius: 20px;
   object-fit: cover;
 }
 .sh-story > div {
   min-width: 0;
-  padding: 20px 48px;
+  padding-top: 1.25rem;
 }
 .sh-story small {
   color: var(--ink-muted);
@@ -1135,47 +246,35 @@ a.sh-rm-name:hover {
   /* Room for the tails of the last line. */
   margin: 0.75rem 0 0;
   padding-bottom: 0.08em;
-  font-size: 3.25rem;
-  line-height: 1.04;
-  letter-spacing: -0.04em;
+  font-size: 2.25rem;
+  line-height: 1.1;
   text-wrap: balance;
   overflow-wrap: break-word;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
 }
 .sh-story.is-long h2 {
-  font-size: 2.5rem;
-  line-height: 1.08;
+  font-size: 1.875rem;
 }
 .sh-story.is-longer h2 {
-  font-size: 2rem;
-  line-height: 1.14;
-  letter-spacing: -0.03em;
+  font-size: 1.5rem;
+  line-height: 1.16;
+  letter-spacing: -0.025em;
 }
 .sh-story p {
   display: -webkit-box;
   overflow: hidden;
   max-width: 34em;
-  margin-top: 1rem;
+  margin-top: 0.625rem;
   color: var(--ink-muted);
-  font: 400 1.1875rem/1.5 var(--sh-text);
+  font: 400 1.0625rem/1.5 var(--sh-text);
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
 }
-.sh-story.is-small {
-  grid-template-columns: minmax(0, 1fr) 260px;
-  padding: 28px 28px 28px 14px;
-}
+/* A small cover keeps its size. */
 .sh-story.is-small img {
-  order: 1;
-  height: 180px;
-}
-.sh-story.is-none {
-  grid-template-columns: minmax(0, 1fr);
-  padding: 36px 14px;
-}
-.sh-story.is-none h2 {
-  max-width: 20em;
+  width: 260px;
+  max-width: 100%;
 }
 .sh-story:hover h2,
 .sh-lt li a:hover {
@@ -1187,10 +286,9 @@ a.sh-rm-name:hover {
 /* ---- The latest, and the questions ---- */
 .sh-lt,
 .sh-ask {
-  grid-column: span 6;
+  grid-column: span 4;
   display: flex;
   flex-direction: column;
-  padding-bottom: 28px;
 }
 .sh-lt.is-wide,
 .sh-ask.is-wide {
@@ -1205,9 +303,6 @@ a.sh-rm-name:hover {
   position: relative;
   padding: 1.25rem 0;
   border-top: 1px solid var(--line);
-}
-.sh-lt:not(.is-wide) li:first-child {
-  border-top: 0;
 }
 .sh-lt li a {
   color: var(--ink);
@@ -1287,125 +382,45 @@ a.sh-rm-name:hover {
   padding: 0.375rem 0;
 }
 
-/* Three columns of the ranking need this much room. */
-@media (max-width: 1279px) {
-  .sh-rk-rows {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .sh-rk-rows > li:nth-child(3) > .sh-rk-row {
-    border-top-color: var(--line);
-  }
-}
-@media (max-width: 1199px) {
-  .sh-at-say,
-  .sh-at-open.is-bare h1 {
-    font-size: 4rem;
-  }
-  .sh-at-open.is-long .sh-at-say {
-    font-size: 3.5rem;
-  }
-  .sh-at-open {
-    min-height: 480px;
-    padding: 36px 36px 36px;
-  }
-  :is(.sh-at-place, .sh-at-move, .sh-at-lead):is(.is-first, .is-second, .sh-at-lead) {
-    min-height: 480px;
-  }
-  .sh-at-name h2 {
-    font-size: 2.75rem;
-  }
-  .sh-at-by {
-    font-size: 4rem;
-  }
-  .sh-at-place,
-  .sh-at-move {
-    padding: 28px;
-  }
-  .sh-at-lead {
-    padding-top: 28px;
-  }
-  .sh-at-lead .sh-at-co {
-    padding: 0 28px;
-  }
-  .sh-at-fig {
-    margin: 1.5rem 0 0.5rem 22px;
-    font-size: 6.5rem;
-  }
-  .sh-at-land {
-    height: 250px;
-  }
-  .is-plain .sh-at-logos .sh-slogo {
-    scale: 0.75;
-    margin: -14px;
-  }
+/* No room for three. The story lies across the page, over the other two. */
+@media (max-width: 1099px) {
   .sh-story {
-    grid-template-columns: 40% minmax(0, 1fr);
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 44% minmax(0, 1fr);
+    align-items: center;
+    gap: 36px;
+  }
+  .sh-story.is-none {
+    grid-template-columns: minmax(0, 1fr);
   }
   .sh-story > div {
-    padding: 12px 32px;
+    padding-top: 0;
   }
-  .sh-story h2 {
-    font-size: 2.5rem;
-  }
-  .sh-story.is-long h2 {
-    font-size: 2rem;
-  }
-  .sh-story.is-longer h2 {
-    font-size: 1.75rem;
+  .sh-lt,
+  .sh-ask {
+    grid-column: span 6;
   }
   .sh-lt.is-wide ol {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-/* No room for a headline beside a picture: the two industries stand under it, and the company
-   under them. */
-@media (max-width: 999px) and (min-width: 700px) {
-  .sh-at-open,
-  .sh-at-lead {
-    grid-column: 1 / -1;
-  }
-  .sh-at-open {
-    min-height: 420px;
-  }
-  .sh-at-say {
-    max-width: 10em;
-  }
-  .sh-at-place,
-  .sh-at-move {
-    grid-column: span 6;
-  }
-}
 
 @media (max-width: 699px) {
   .sh-home {
-    --pad: 16px;
     --corner: 24px;
+    --edge: 12px;
   }
   .sh-at {
     grid-template-columns: minmax(0, 1fr);
-    padding: 16px 12px 12px;
+    gap: 48px;
+    padding: 0 var(--edge) 32px;
   }
-  .sh-at-tile,
-  .sh-at-tile.is-whole {
+  .sh-at-tile {
     grid-column: 1 / -1;
   }
   .sh-at h2 {
     font-size: 1.875rem;
-  }
-  .sh-at-head > div:first-child > p {
-    font-size: 1rem;
-  }
-  .sh-at-open {
-    min-height: 0;
-    padding: 28px 20px 20px;
-  }
-  /* A narrow phone takes a little off, before a word has to break. */
-  .sh-at-say,
-  .sh-at-open.is-bare h1 {
-    font-size: min(3rem, 13.2vw);
-  }
-  .sh-at-open.is-long .sh-at-say {
-    font-size: min(2.625rem, 11.6vw);
   }
   .sh-at-search .sh-search--lg {
     height: 3.5rem;
@@ -1414,194 +429,25 @@ a.sh-rm-name:hover {
   .sh-at-search kbd {
     display: none;
   }
-  :is(.sh-at-place, .sh-at-move):is(.is-first, .is-second) {
-    min-height: 320px;
-    padding: 24px 20px 22px;
-  }
-  .sh-at-name h2 {
-    font-size: 2.5rem;
-  }
-  .sh-at-logos .sh-slogo {
-    scale: 0.8;
-    margin: -4px;
-  }
-  .is-plain .sh-at-logos .sh-slogo {
-    scale: 0.64;
-    margin: -20px;
-  }
-  .sh-at-by {
-    font-size: 3.75rem;
-  }
-  .sh-at-line {
-    min-height: 7rem;
-    margin: 1.5rem 8px;
-  }
-  .sh-at-lead.sh-at-lead {
-    min-height: 520px;
-    padding-top: 24px;
-  }
-  .sh-at-lead .sh-at-co {
-    padding: 0 20px;
-  }
-  .sh-at-co {
-    gap: 12px;
-  }
-  .sh-at-co h2 {
-    font-size: 1.25rem;
-  }
-  .sh-at-fig {
-    margin: 1.5rem 0 0.5rem 16px;
-    font-size: min(6rem, 25vw);
-  }
-  .sh-at-land {
-    height: 260px;
-  }
-  .sh-rk,
-  .sh-rm,
-  .sh-lt,
-  .sh-ask {
-    padding: 28px var(--pad) 24px;
-  }
-  .sh-rk-pick,
-  .sh-rk-pick .sh-range {
-    width: 100%;
-  }
-  .sh-rk-pick {
-    flex-direction: column-reverse;
-    align-items: flex-start;
-  }
-  .sh-rk-orders {
-    margin-left: -0.625rem;
-  }
-  .sh-rk-pick .sh-range-opt {
-    flex: 1;
-    min-width: 0;
-    height: 40px;
-    padding: 0 2px;
-    border-radius: 20px;
-  }
-  .sh-rk-pick .sh-range::before {
-    border-radius: 20px;
-  }
-  .sh-at-head .sh-rk-missed {
-    text-align: left;
-  }
-  .sh-rk-rows {
-    grid-template-columns: minmax(0, 1fr);
-    margin-top: 0.5rem;
-  }
-  .sh-rk-rows > li:nth-child(n + 2) > .sh-rk-row {
-    border-top-color: var(--line);
-  }
-  .sh-rk-row {
-    grid-template-columns: 40px minmax(0, 1fr) minmax(0, 8.25rem) 3.5rem;
-    gap: 10px;
-  }
-  .sh-rk-row::before {
-    inset: 3px -8px;
-  }
-  .sh-rk-si {
-    font-size: 1.375rem;
-  }
-  .sh-rl-plot {
-    right: 3.625rem;
-  }
-  /* The finger covers what would be said over the line. */
-  .sh-rl-say,
-  .is-touched .sh-rk-id > .sh-rk-sub {
-    display: none;
-  }
-  .is-touched .sh-rk-id > .sh-rk-day {
-    display: block;
-  }
-  .sh-rk-more-in {
-    padding: 1.25rem 1rem 1rem;
-  }
-  .sh-rk-more dl {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-    width: 100%;
-  }
-  .sh-rk-more dd {
-    font-size: 1.375rem;
-    white-space: normal;
-  }
-  .sh-rk-more dt {
-    font-size: 0.8125rem;
-  }
-  .sh-rk-more-go {
-    width: 100%;
-  }
-  .sh-rk-more-go .sh-open {
-    flex: 1;
-    min-width: 0;
-    justify-content: center;
-    padding: 0 12px;
-  }
   .sh-open-name.is-long {
     display: none;
   }
   .sh-open-name.is-long + .sh-open-code {
     display: inline;
   }
-  .sh-rm-wide {
-    display: none;
-  }
-  .sh-rm-phone {
-    display: inline;
-  }
-  .sh-rm-map {
-    height: 620px;
-  }
-  .sh-story.sh-story {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 10px;
-  }
-  .sh-story img {
-    height: 194px;
-    border-radius: 16px;
+  .sh-story {
+    display: block;
   }
   .sh-story > div {
-    padding: 18px 10px 14px;
-  }
-  .sh-story.is-small img {
-    order: 0;
-    width: 150px;
-    height: 104px;
-    margin: 10px 0 0 10px;
-  }
-  .sh-story h2 {
-    font-size: 2.25rem;
-  }
-  .sh-story.is-long h2 {
-    font-size: 1.75rem;
-  }
-  .sh-story.is-longer h2 {
-    font-size: 1.5rem;
-  }
-  .sh-story p {
-    font-size: 1.0625rem;
-    -webkit-line-clamp: 3;
+    padding-top: 1.25rem;
   }
   .sh-lt.is-wide ol {
     grid-template-columns: minmax(0, 1fr);
   }
-  .sh-lt li:first-child {
-    border-top: 0;
-  }
 }
 
-/* For a reader with large letters a width in em counts in those. The line goes under the words. */
+/* For a reader with large letters a width in em counts in those. */
 @media (max-width: 23em) {
-  .sh-rk-row {
-    grid-template-columns: 40px minmax(0, 1fr) auto;
-    padding: 14px 0;
-  }
-  .sh-rk-line {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
   .sh-open-name {
     display: none;
   }
@@ -1609,31 +455,10 @@ a.sh-rm-name:hover {
     display: inline;
   }
 }
-@media (max-width: 20em) {
-  .sh-rk-more dl {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .sh-rk-more-go {
-    flex-wrap: wrap;
-  }
-  .sh-rk-more-go .sh-open {
-    flex-basis: 100%;
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
-  .sh-at-draw,
-  .sh-rl-draw,
-  .sh-rm-card,
   .sh-open-line {
     animation: none;
-  }
-  .sh-rk-more,
-  .sh-at-pic :is(img, video) {
-    transition: none;
-  }
-  .sh-at-place:hover .sh-at-pic :is(img, video) {
-    transform: none;
   }
   .sh-wait {
     animation: none;
