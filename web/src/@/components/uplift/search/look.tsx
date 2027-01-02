@@ -121,7 +121,8 @@ function CompanyLook({ company, open }: { company: FindCompany; open: (label: st
   const { code, name, industry, rank } = company;
   const row = useMonths(code);
   const pct = company.pct ?? (row ? row.pct : undefined);
-  const change = row ? row.change : null;
+  // The ranking has the same three months: one figure, here and on the landing page.
+  const change = company.change !== undefined ? company.change : row ? row.change : null;
   return (
     <div className="sh-find-look">
       <div className="sh-find-who">

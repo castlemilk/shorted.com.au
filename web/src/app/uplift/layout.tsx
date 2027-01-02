@@ -31,12 +31,21 @@ const display = localFont({
   display: "swap",
 });
 
+/** The search's headings and figures, on every page. It is asked for when the search opens. */
+const wide = localFont({
+  src: "../../fonts/archivo/Archivo-Latin-Wide-600.woff2",
+  weight: "600",
+  variable: "--font-uplift-wide",
+  display: "swap",
+  preload: false,
+});
+
 /** Lets Flaggr's analytics compare errors and web vitals between the two looks. */
 const publishFlag = `window.__FLAGGR_FLAGS__=Object.assign(window.__FLAGGR_FLAGS__||{},${serializeJsonLd({ [UPLIFT_FLAG_KEY]: true })})`;
 
 export default function UpliftLayout({ children }: { children: ReactNode }) {
   return (
-    <div className={`sh-root ${text.variable} ${display.variable}`}>
+    <div className={`sh-root ${text.variable} ${display.variable} ${wide.variable}`}>
       <script dangerouslySetInnerHTML={{ __html: `${publishFlag};${MEMBER_HINT_SCRIPT}` }} />
       <a href="#content" className="sh-skip">
         Skip to content

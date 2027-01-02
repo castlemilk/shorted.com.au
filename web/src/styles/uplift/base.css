@@ -2790,6 +2790,8 @@ a.sh-fig--link:hover {
 }
 
 .sh-find {
+  /* The face of the landing page and the alerts. */
+  --sh-display: var(--font-uplift-wide, "Archivo"), var(--sh-text);
   position: fixed;
   inset: 0;
   width: 100%;
@@ -3072,7 +3074,7 @@ a.sh-fig--link:hover {
 }
 .sh-find-msg b {
   color: var(--ink);
-  font: 500 21px/1.25 var(--sh-display);
+  font: 600 21px/1.25 var(--sh-display);
   letter-spacing: -0.03em;
 }
 .sh-find-msg .sh-find-chip {
@@ -3099,7 +3101,7 @@ a.sh-fig--link:hover {
 }
 .sh-find-look h3 {
   margin: 0;
-  font: 500 34px/1.08 var(--sh-display);
+  font: 600 34px/1.08 var(--sh-display);
   letter-spacing: -0.045em;
 }
 .sh-find-look h3 + p {
@@ -3133,7 +3135,7 @@ a.sh-fig--link:hover {
 }
 .sh-find-look .sh-find-big {
   margin: 20px 0 6px -3px;
-  font: 500 72px/1 var(--sh-display);
+  font: 600 72px/1 var(--sh-display);
   letter-spacing: -0.06em;
 }
 .sh-find-big i {

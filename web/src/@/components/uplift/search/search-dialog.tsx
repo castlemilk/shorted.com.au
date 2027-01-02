@@ -399,7 +399,7 @@ export function SearchDialog() {
             <kbd>↓</kbd> move
           </span>
           <span>
-            <kbd>↵</kbd> open
+            <kbd>enter</kbd> open
           </span>
           <span>
             <kbd>/</kbd> search from any page

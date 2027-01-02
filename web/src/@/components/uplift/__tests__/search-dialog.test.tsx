@@ -240,7 +240,8 @@ describe("the redesign's search", () => {
     });
     const box = show();
     expect(await screen.findByText(/4th most shorted on the ASX/)).toBeVisible();
-    expect(await screen.findByText("Three months, up 4.53 points")).toBeVisible();
+    // The ranking's figure, and not one worked out again from the line.
+    expect(await screen.findByText("Three months, up 4.40 points")).toBeVisible();
     expect(screen.getByRole("link", { name: "Set an alert for LTR" })).toHaveAttribute("href", "/alerts?stock=LTR");
     await userEvent.type(box, "uranium");
     expect(screen.getByRole("heading", { name: "Uranium" })).toBeVisible();
