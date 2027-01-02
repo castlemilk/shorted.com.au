@@ -200,6 +200,42 @@ func (s *postgresStore) UpdateAlertMonitorStatus(userID, monitorID, status, user
 	return monitor, nil
 }
 
+// UpdateAlertMonitorThreshold gives a monitor another level and leaves its status as it
+// is. It answers ErrAlertMonitorNotFound when the monitor is not the user's,
+// ErrAlertMonitorNoThreshold when its condition takes no level, and
+// ErrAlertMonitorExists when it would duplicate an active monitor. Its events keep the
+// level they fired on: each holds its own copy. A non-empty userEmail replaces the
+// stored address.
+func (s *postgresStore) UpdateAlertMonitorThreshold(userID, monitorID string, threshold float64, userEmail string) (*AlertMonitor, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	monitor, err := scanAlertMonitor(s.db.QueryRow(ctx, `
+		UPDATE alert_monitors AS m
+		SET threshold = $3,
+		    user_email = COALESCE(NULLIF($4, ''), m.user_email)
+		WHERE m.id = $2 AND m.user_id = $1 AND m.threshold IS NOT NULL
+		RETURNING `+alertMonitorColumns, userID, monitorID, threshold, userEmail))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			var exists bool
+			if qerr := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM alert_monitors WHERE id = $2 AND user_id = $1)`,
+				userID, monitorID).Scan(&exists); qerr != nil {
+				return nil, fmt.Errorf("failed to check alert monitor: %w", qerr)
+			}
+			if !exists {
+				return nil, ErrAlertMonitorNotFound
+			}
+			return nil, ErrAlertMonitorNoThreshold
+		}
+		if isAlertMonitorUniqueViolation(err) {
+			return nil, ErrAlertMonitorExists
+		}
+		return nil, fmt.Errorf("failed to change alert monitor: %w", err)
+	}
+	return monitor, nil
+}
+
 // DeleteAlertMonitor removes one of the user's monitors. Its alert events are
 // removed with it.
 func (s *postgresStore) DeleteAlertMonitor(userID, monitorID string) error {

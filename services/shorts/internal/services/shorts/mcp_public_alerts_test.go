@@ -60,6 +60,9 @@ func (f *publicFakeStore) UpdateAlertMonitorStatus(userID, monitorID, status, us
 	}
 	return nil, shortsstore.ErrAlertMonitorNotFound
 }
+func (f *publicFakeStore) UpdateAlertMonitorThreshold(string, string, float64, string) (*shortsstore.AlertMonitor, error) {
+	return nil, errors.New("not used by the public path")
+}
 func (f *publicFakeStore) RefreshAlertMonitorEmail(string, string) error { return nil }
 func (f *publicFakeStore) DeleteAlertMonitor(userID, monitorID string) error {
 	f.deleted = append(f.deleted, userID+"/"+monitorID)

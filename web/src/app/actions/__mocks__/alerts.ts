@@ -11,4 +11,5 @@ export const createAlertMonitor = fn<typeof actions.createAlertMonitor>(offline)
 export const listAlertMonitors = fn<typeof actions.listAlertMonitors>(offline);
 export const listAlertEvents = fn<typeof actions.listAlertEvents>(offline);
 export const setAlertMonitorStatus = fn<typeof actions.setAlertMonitorStatus>(offline);
+export const setAlertMonitorLevel = fn<typeof actions.setAlertMonitorLevel>(offline);
 export const deleteAlertMonitor = fn<typeof actions.deleteAlertMonitor>(offline);

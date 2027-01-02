@@ -449,6 +449,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/shorts.v1alpha1.UpdateAlertMonitorStatusResponse'
+  /shorts.v1alpha1.AlertsService/UpdateAlertMonitorThreshold:
+    post:
+      tags:
+        - shorts.v1alpha1.AlertsService
+      summary: UpdateAlertMonitorThreshold
+      description: |-
+        Change the level of one of the current user's monitors: its percentage, points or quarters.
+         What it has sent keeps the level it was sent for. Requires Premium.
+      operationId: AlertsService_UpdateAlertMonitorThreshold
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/shorts.v1alpha1.UpdateAlertMonitorThresholdRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/shorts.v1alpha1.UpdateAlertMonitorThresholdResponse'
   /shorts.v1alpha1.BillingService/GetMySubscription:
     post:
       tags:
@@ -22098,6 +22136,31 @@ components:
       title: UpdateAlertMonitorStatusResponse
       additionalProperties: false
       description: Response for UpdateAlertMonitorStatus RPC.
+    shorts.v1alpha1.UpdateAlertMonitorThresholdRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+          description: (proto string)
+        threshold:
+          type: number
+          title: threshold
+          format: double
+          description: Above 0 and at most 100, in the unit of the monitor's condition. (proto double)
+      title: UpdateAlertMonitorThresholdRequest
+      additionalProperties: false
+      description: Request for UpdateAlertMonitorThreshold RPC. Uses auth context for ownership.
+    shorts.v1alpha1.UpdateAlertMonitorThresholdResponse:
+      type: object
+      properties:
+        monitor:
+          title: monitor
+          description: (proto shorts.v1alpha1.AlertMonitor)
+          $ref: '#/components/schemas/shorts.v1alpha1.AlertMonitor'
+      title: UpdateAlertMonitorThresholdResponse
+      additionalProperties: false
+      description: Response for UpdateAlertMonitorThreshold RPC.
     shorts.v1alpha1.UpdateEditorialTakeRequest:
       type: object
       properties:

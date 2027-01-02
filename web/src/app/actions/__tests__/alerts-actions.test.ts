@@ -14,6 +14,7 @@ const mockClient = {
   listAlertMonitors: jest.fn(),
   listAlertEvents: jest.fn(),
   updateAlertMonitorStatus: jest.fn(),
+  updateAlertMonitorThreshold: jest.fn(),
   deleteAlertMonitor: jest.fn(),
   pauseAlertMonitorByToken: jest.fn(),
 };
@@ -39,6 +40,8 @@ jest.mock("@connectrpc/connect-web", () => ({
 }));
 
 jest.mock("~/server/auth", () => ({ auth: jest.fn() }));
+const mockFlagOn = jest.fn<Promise<boolean>, unknown[]>();
+jest.mock("~/@/lib/flags/read", () => ({ isFlagOn: (...given: unknown[]) => mockFlagOn(...given) }));
 
 // The session flag is read once at sign-in, so an unverified session is checked against
 // Firebase. The default is "no account", which keeps the address undeliverable.
@@ -57,6 +60,7 @@ import {
   deleteAlertMonitor,
   listAlertEvents,
   listAlertMonitors,
+  setAlertMonitorLevel,
   setAlertMonitorStatus,
 } from "../alerts";
 import { pauseAlertByToken } from "../alert-unsubscribe";
@@ -89,6 +93,7 @@ describe("alert server actions", () => {
     process.env.INTERNAL_SERVICE_SECRET = "test-secret";
     jest.clearAllMocks();
     mockAuth.mockResolvedValue(SIGNED_IN);
+    mockFlagOn.mockResolvedValue(true);
   });
 
   describe("when signed out", () => {
@@ -254,6 +259,35 @@ describe("alert server actions", () => {
         ok: false,
         error: "That monitor no longer exists.",
       });
+    });
+  });
+
+  describe("setAlertMonitorLevel", () => {
+    it("does nothing for a member without the redesign", async () => {
+      mockFlagOn.mockResolvedValue(false);
+      expect(await setAlertMonitorLevel("m1", 17.5)).toMatchObject({ ok: false });
+      expect(mockFlagOn).toHaveBeenCalledWith("web-ui-uplift", { userId: "u1", email: "trader@example.com" });
+      expect(mockClient.updateAlertMonitorThreshold).not.toHaveBeenCalled();
+    });
+
+    it("says that another alert is on that level already", async () => {
+      mockClient.updateAlertMonitorThreshold.mockRejectedValueOnce(
+        new ConnectError("An identical monitor is already active", Code.AlreadyExists),
+      );
+
+      expect(await setAlertMonitorLevel(" m1 ", 17.5)).toEqual({
+        ok: false,
+        error: "An identical monitor is already active.",
+        reason: "exists",
+      });
+      expect(mockClient.updateAlertMonitorThreshold).toHaveBeenCalledWith({ id: "m1", threshold: 17.5 });
+    });
+
+    it("asks for nothing when the level is not one", async () => {
+      for (const level of [0, -1, 101, Number.NaN]) {
+        expect(await setAlertMonitorLevel("m1", level)).toMatchObject({ ok: false });
+      }
+      expect(mockClient.updateAlertMonitorThreshold).not.toHaveBeenCalled();
     });
   });
 

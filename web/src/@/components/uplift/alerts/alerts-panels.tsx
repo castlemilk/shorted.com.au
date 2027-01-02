@@ -96,16 +96,27 @@ export function AlertsPanels({
               <AlertPicker
                 industryNames={industryNames}
                 alertsOn={alertsOn}
-                focused={moved && !setup.result}
+                focused={moved && !setup.result && !setup.moved}
                 onPick={pick}
               />
             </>
           )}
         </section>
-        {(watch ?? setup.result) && <SetUp setup={setup} />}
+        {(watch ?? setup.result ?? setup.moved) && <SetUp setup={setup} />}
         {!watch && <QuickPicks most={most} onPick={pick} />}
         <ConfirmAddress />
-        {list.signedIn ? <Mine list={list} names={most} /> : <HowItWorks />}
+        {list.signedIn ? (
+          <Mine
+            list={list}
+            names={most}
+            onChange={(monitor, name) => {
+              setMoved(true);
+              setup.edit(monitor, name);
+            }}
+          />
+        ) : (
+          <HowItWorks />
+        )}
       </div>
       <p className="sh-al-links">
         <TextLink href="/portfolio">Watch a whole portfolio</TextLink>

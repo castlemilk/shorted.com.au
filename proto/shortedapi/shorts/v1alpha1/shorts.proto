@@ -434,6 +434,12 @@ service ShortedStocksService {
     option (shortedapi.options.v1.visibility) = VISIBILITY_PRIVATE;
   }
 
+  // Change the level of one of the current user's monitors: its percentage, points or quarters.
+  // What it has sent keeps the level it was sent for. Requires Premium.
+  rpc UpdateAlertMonitorThreshold (UpdateAlertMonitorThresholdRequest) returns (UpdateAlertMonitorThresholdResponse) {
+    option (shortedapi.options.v1.visibility) = VISIBILITY_PRIVATE;
+  }
+
   // Delete one of the current user's monitors and its event history.
   rpc DeleteAlertMonitor (DeleteAlertMonitorRequest) returns (DeleteAlertMonitorResponse) {
     option (shortedapi.options.v1.visibility) = VISIBILITY_PRIVATE;

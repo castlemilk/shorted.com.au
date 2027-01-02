@@ -1,5 +1,6 @@
 "use client";
 
+import type { ComponentProps } from "react";
 import { useAlertEvents, type useAlertMonitors } from "~/app/alerts/use-alert-lists";
 import { AlertEmails } from "./alert-emails";
 import { AlertList } from "./alert-list";
@@ -11,9 +12,11 @@ import { useStocks } from "./use-stocks";
 export function Mine({
   list,
   names: known,
+  onChange,
 }: {
   list: ReturnType<typeof useAlertMonitors>;
   names: readonly Watched[];
+  onChange: ComponentProps<typeof AlertList>["onChange"];
 }) {
   const sent = useAlertEvents().query;
   const mine = list.query.data;
@@ -28,7 +31,7 @@ export function Mine({
       {list.query.isPending ? (
         <Waiting id="your-alerts" title="Your alerts" className="sh-al-mine" />
       ) : mine?.ok ? (
-        <AlertList monitors={mine.monitors} names={names} verified={list.verified} />
+        <AlertList monitors={mine.monitors} names={names} verified={list.verified} onChange={onChange} />
       ) : (
         <section id="your-alerts" className="sh-al-tile sh-al-mine">
           <h2>Your alerts</h2>

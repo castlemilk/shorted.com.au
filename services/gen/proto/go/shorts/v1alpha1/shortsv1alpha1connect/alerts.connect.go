@@ -45,6 +45,9 @@ const (
 	// AlertsServiceUpdateAlertMonitorStatusProcedure is the fully-qualified name of the AlertsService's
 	// UpdateAlertMonitorStatus RPC.
 	AlertsServiceUpdateAlertMonitorStatusProcedure = "/shorts.v1alpha1.AlertsService/UpdateAlertMonitorStatus"
+	// AlertsServiceUpdateAlertMonitorThresholdProcedure is the fully-qualified name of the
+	// AlertsService's UpdateAlertMonitorThreshold RPC.
+	AlertsServiceUpdateAlertMonitorThresholdProcedure = "/shorts.v1alpha1.AlertsService/UpdateAlertMonitorThreshold"
 	// AlertsServiceDeleteAlertMonitorProcedure is the fully-qualified name of the AlertsService's
 	// DeleteAlertMonitor RPC.
 	AlertsServiceDeleteAlertMonitorProcedure = "/shorts.v1alpha1.AlertsService/DeleteAlertMonitor"
@@ -55,13 +58,14 @@ const (
 
 // These variables are the protoreflect.Descriptor objects for the RPCs defined in this package.
 var (
-	alertsServiceServiceDescriptor                        = v1alpha1.File_shorts_v1alpha1_alerts_proto.Services().ByName("AlertsService")
-	alertsServiceCreateAlertMonitorMethodDescriptor       = alertsServiceServiceDescriptor.Methods().ByName("CreateAlertMonitor")
-	alertsServiceListAlertMonitorsMethodDescriptor        = alertsServiceServiceDescriptor.Methods().ByName("ListAlertMonitors")
-	alertsServiceListAlertEventsMethodDescriptor          = alertsServiceServiceDescriptor.Methods().ByName("ListAlertEvents")
-	alertsServiceUpdateAlertMonitorStatusMethodDescriptor = alertsServiceServiceDescriptor.Methods().ByName("UpdateAlertMonitorStatus")
-	alertsServiceDeleteAlertMonitorMethodDescriptor       = alertsServiceServiceDescriptor.Methods().ByName("DeleteAlertMonitor")
-	alertsServicePauseAlertMonitorByTokenMethodDescriptor = alertsServiceServiceDescriptor.Methods().ByName("PauseAlertMonitorByToken")
+	alertsServiceServiceDescriptor                           = v1alpha1.File_shorts_v1alpha1_alerts_proto.Services().ByName("AlertsService")
+	alertsServiceCreateAlertMonitorMethodDescriptor          = alertsServiceServiceDescriptor.Methods().ByName("CreateAlertMonitor")
+	alertsServiceListAlertMonitorsMethodDescriptor           = alertsServiceServiceDescriptor.Methods().ByName("ListAlertMonitors")
+	alertsServiceListAlertEventsMethodDescriptor             = alertsServiceServiceDescriptor.Methods().ByName("ListAlertEvents")
+	alertsServiceUpdateAlertMonitorStatusMethodDescriptor    = alertsServiceServiceDescriptor.Methods().ByName("UpdateAlertMonitorStatus")
+	alertsServiceUpdateAlertMonitorThresholdMethodDescriptor = alertsServiceServiceDescriptor.Methods().ByName("UpdateAlertMonitorThreshold")
+	alertsServiceDeleteAlertMonitorMethodDescriptor          = alertsServiceServiceDescriptor.Methods().ByName("DeleteAlertMonitor")
+	alertsServicePauseAlertMonitorByTokenMethodDescriptor    = alertsServiceServiceDescriptor.Methods().ByName("PauseAlertMonitorByToken")
 )
 
 // AlertsServiceClient is a client for the shorts.v1alpha1.AlertsService service.
@@ -74,6 +78,9 @@ type AlertsServiceClient interface {
 	ListAlertEvents(context.Context, *connect.Request[v1alpha1.ListAlertEventsRequest]) (*connect.Response[v1alpha1.ListAlertEventsResponse], error)
 	// Pause or resume one of the current user's monitors. Resuming requires Premium.
 	UpdateAlertMonitorStatus(context.Context, *connect.Request[v1alpha1.UpdateAlertMonitorStatusRequest]) (*connect.Response[v1alpha1.UpdateAlertMonitorStatusResponse], error)
+	// Change the level of one of the current user's monitors: its percentage, points or quarters.
+	// What it has sent keeps the level it was sent for. Requires Premium.
+	UpdateAlertMonitorThreshold(context.Context, *connect.Request[v1alpha1.UpdateAlertMonitorThresholdRequest]) (*connect.Response[v1alpha1.UpdateAlertMonitorThresholdResponse], error)
 	// Delete one of the current user's monitors and its event history.
 	DeleteAlertMonitor(context.Context, *connect.Request[v1alpha1.DeleteAlertMonitorRequest]) (*connect.Response[v1alpha1.DeleteAlertMonitorResponse], error)
 	// Pause the monitor named by a signed email token (one-click unsubscribe). No session.
@@ -114,6 +121,12 @@ func NewAlertsServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(alertsServiceUpdateAlertMonitorStatusMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
+		updateAlertMonitorThreshold: connect.NewClient[v1alpha1.UpdateAlertMonitorThresholdRequest, v1alpha1.UpdateAlertMonitorThresholdResponse](
+			httpClient,
+			baseURL+AlertsServiceUpdateAlertMonitorThresholdProcedure,
+			connect.WithSchema(alertsServiceUpdateAlertMonitorThresholdMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
 		deleteAlertMonitor: connect.NewClient[v1alpha1.DeleteAlertMonitorRequest, v1alpha1.DeleteAlertMonitorResponse](
 			httpClient,
 			baseURL+AlertsServiceDeleteAlertMonitorProcedure,
@@ -131,12 +144,13 @@ func NewAlertsServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // alertsServiceClient implements AlertsServiceClient.
 type alertsServiceClient struct {
-	createAlertMonitor       *connect.Client[v1alpha1.CreateAlertMonitorRequest, v1alpha1.CreateAlertMonitorResponse]
-	listAlertMonitors        *connect.Client[v1alpha1.ListAlertMonitorsRequest, v1alpha1.ListAlertMonitorsResponse]
-	listAlertEvents          *connect.Client[v1alpha1.ListAlertEventsRequest, v1alpha1.ListAlertEventsResponse]
-	updateAlertMonitorStatus *connect.Client[v1alpha1.UpdateAlertMonitorStatusRequest, v1alpha1.UpdateAlertMonitorStatusResponse]
-	deleteAlertMonitor       *connect.Client[v1alpha1.DeleteAlertMonitorRequest, v1alpha1.DeleteAlertMonitorResponse]
-	pauseAlertMonitorByToken *connect.Client[v1alpha1.PauseAlertMonitorByTokenRequest, v1alpha1.PauseAlertMonitorByTokenResponse]
+	createAlertMonitor          *connect.Client[v1alpha1.CreateAlertMonitorRequest, v1alpha1.CreateAlertMonitorResponse]
+	listAlertMonitors           *connect.Client[v1alpha1.ListAlertMonitorsRequest, v1alpha1.ListAlertMonitorsResponse]
+	listAlertEvents             *connect.Client[v1alpha1.ListAlertEventsRequest, v1alpha1.ListAlertEventsResponse]
+	updateAlertMonitorStatus    *connect.Client[v1alpha1.UpdateAlertMonitorStatusRequest, v1alpha1.UpdateAlertMonitorStatusResponse]
+	updateAlertMonitorThreshold *connect.Client[v1alpha1.UpdateAlertMonitorThresholdRequest, v1alpha1.UpdateAlertMonitorThresholdResponse]
+	deleteAlertMonitor          *connect.Client[v1alpha1.DeleteAlertMonitorRequest, v1alpha1.DeleteAlertMonitorResponse]
+	pauseAlertMonitorByToken    *connect.Client[v1alpha1.PauseAlertMonitorByTokenRequest, v1alpha1.PauseAlertMonitorByTokenResponse]
 }
 
 // CreateAlertMonitor calls shorts.v1alpha1.AlertsService.CreateAlertMonitor.
@@ -159,6 +173,11 @@ func (c *alertsServiceClient) UpdateAlertMonitorStatus(ctx context.Context, req 
 	return c.updateAlertMonitorStatus.CallUnary(ctx, req)
 }
 
+// UpdateAlertMonitorThreshold calls shorts.v1alpha1.AlertsService.UpdateAlertMonitorThreshold.
+func (c *alertsServiceClient) UpdateAlertMonitorThreshold(ctx context.Context, req *connect.Request[v1alpha1.UpdateAlertMonitorThresholdRequest]) (*connect.Response[v1alpha1.UpdateAlertMonitorThresholdResponse], error) {
+	return c.updateAlertMonitorThreshold.CallUnary(ctx, req)
+}
+
 // DeleteAlertMonitor calls shorts.v1alpha1.AlertsService.DeleteAlertMonitor.
 func (c *alertsServiceClient) DeleteAlertMonitor(ctx context.Context, req *connect.Request[v1alpha1.DeleteAlertMonitorRequest]) (*connect.Response[v1alpha1.DeleteAlertMonitorResponse], error) {
 	return c.deleteAlertMonitor.CallUnary(ctx, req)
@@ -179,6 +198,9 @@ type AlertsServiceHandler interface {
 	ListAlertEvents(context.Context, *connect.Request[v1alpha1.ListAlertEventsRequest]) (*connect.Response[v1alpha1.ListAlertEventsResponse], error)
 	// Pause or resume one of the current user's monitors. Resuming requires Premium.
 	UpdateAlertMonitorStatus(context.Context, *connect.Request[v1alpha1.UpdateAlertMonitorStatusRequest]) (*connect.Response[v1alpha1.UpdateAlertMonitorStatusResponse], error)
+	// Change the level of one of the current user's monitors: its percentage, points or quarters.
+	// What it has sent keeps the level it was sent for. Requires Premium.
+	UpdateAlertMonitorThreshold(context.Context, *connect.Request[v1alpha1.UpdateAlertMonitorThresholdRequest]) (*connect.Response[v1alpha1.UpdateAlertMonitorThresholdResponse], error)
 	// Delete one of the current user's monitors and its event history.
 	DeleteAlertMonitor(context.Context, *connect.Request[v1alpha1.DeleteAlertMonitorRequest]) (*connect.Response[v1alpha1.DeleteAlertMonitorResponse], error)
 	// Pause the monitor named by a signed email token (one-click unsubscribe). No session.
@@ -215,6 +237,12 @@ func NewAlertsServiceHandler(svc AlertsServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(alertsServiceUpdateAlertMonitorStatusMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
+	alertsServiceUpdateAlertMonitorThresholdHandler := connect.NewUnaryHandler(
+		AlertsServiceUpdateAlertMonitorThresholdProcedure,
+		svc.UpdateAlertMonitorThreshold,
+		connect.WithSchema(alertsServiceUpdateAlertMonitorThresholdMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
 	alertsServiceDeleteAlertMonitorHandler := connect.NewUnaryHandler(
 		AlertsServiceDeleteAlertMonitorProcedure,
 		svc.DeleteAlertMonitor,
@@ -237,6 +265,8 @@ func NewAlertsServiceHandler(svc AlertsServiceHandler, opts ...connect.HandlerOp
 			alertsServiceListAlertEventsHandler.ServeHTTP(w, r)
 		case AlertsServiceUpdateAlertMonitorStatusProcedure:
 			alertsServiceUpdateAlertMonitorStatusHandler.ServeHTTP(w, r)
+		case AlertsServiceUpdateAlertMonitorThresholdProcedure:
+			alertsServiceUpdateAlertMonitorThresholdHandler.ServeHTTP(w, r)
 		case AlertsServiceDeleteAlertMonitorProcedure:
 			alertsServiceDeleteAlertMonitorHandler.ServeHTTP(w, r)
 		case AlertsServicePauseAlertMonitorByTokenProcedure:
@@ -264,6 +294,10 @@ func (UnimplementedAlertsServiceHandler) ListAlertEvents(context.Context, *conne
 
 func (UnimplementedAlertsServiceHandler) UpdateAlertMonitorStatus(context.Context, *connect.Request[v1alpha1.UpdateAlertMonitorStatusRequest]) (*connect.Response[v1alpha1.UpdateAlertMonitorStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("shorts.v1alpha1.AlertsService.UpdateAlertMonitorStatus is not implemented"))
+}
+
+func (UnimplementedAlertsServiceHandler) UpdateAlertMonitorThreshold(context.Context, *connect.Request[v1alpha1.UpdateAlertMonitorThresholdRequest]) (*connect.Response[v1alpha1.UpdateAlertMonitorThresholdResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("shorts.v1alpha1.AlertsService.UpdateAlertMonitorThreshold is not implemented"))
 }
 
 func (UnimplementedAlertsServiceHandler) DeleteAlertMonitor(context.Context, *connect.Request[v1alpha1.DeleteAlertMonitorRequest]) (*connect.Response[v1alpha1.DeleteAlertMonitorResponse], error) {

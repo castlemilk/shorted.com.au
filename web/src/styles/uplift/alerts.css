@@ -472,6 +472,9 @@
   min-height: 740px;
   overflow: hidden;
 }
+.sh-al-level.is-wide {
+  grid-column: 1 / -1;
+}
 .sh-al-num {
   display: flex;
   align-items: center;
@@ -751,6 +754,9 @@
   background: var(--ink);
   color: var(--tile);
 }
+.sh-al-save > .sh-al-say {
+  margin-bottom: 1.25rem;
+}
 .sh-al-saved .sh-al-rows {
   margin: 0.75rem 0 1rem;
 }
@@ -797,7 +803,17 @@
 .sh-al-group li b {
   font-weight: 500;
 }
-.sh-al-group li.is-off b {
+/* The name of an alert that can be changed is how to change it. */
+.sh-al-group li .sh-al-link {
+  min-height: 0;
+  margin: -10px 0 -10px -4px;
+  padding: 10px 4px;
+  font-size: inherit;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: inherit;
+}
+.sh-al-group li.is-off :is(b, .sh-al-link) {
   color: var(--ink-muted);
 }
 .sh-al-group li.is-asking {
