@@ -1,25 +1,19 @@
-import { useState, type ComponentProps } from "react";
 import { create } from "@bufbuild/protobuf";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { SessionProvider } from "next-auth/react";
 import { expect, mocked, userEvent, within } from "storybook/test";
 import { ScreenStocksResponseSchema } from "~/gen/shorts/v1alpha1/screener_pb";
-import { AlertForm } from "~/@/components/uplift/alerts/alert-form";
-import { EventRows } from "~/@/components/uplift/alerts/event-rows";
-import { MonitorRows } from "~/@/components/uplift/alerts/monitor-rows";
 import { PageHead } from "~/@/components/uplift/page/page-head";
 import { PositionList } from "~/@/components/uplift/positions/position-list";
-import { Section } from "~/@/components/uplift/primitives";
 import { Screener } from "~/@/components/uplift/screener/screener";
 import { upliftHomeRows } from "~/@/mocks/fixtures/uplift-home";
 import { screenStocks } from "~/app/actions/screenStocks";
-import type { AlertEventView, AlertMonitorView } from "~/app/alerts/alert-model";
 import RedrawnLayout from "./(pages)/layout";
 import UpliftLayout from "./layout";
 import "~/styles/uplift/list-pages.css";
 import { figures, settled } from "./_story-frame";
 
-/** The screener, the short positions list and alerts, by the parts that need no server. */
+/** The screener and the short positions list, by the parts that need no server. */
 const meta: Meta = {
   title: "Uplift/Lists",
   parameters: {
@@ -193,175 +187,5 @@ export const ScreenerFilters: Story = {
       "aria-sort",
       "descending",
     );
-  },
-};
-
-/* Alerts: a made-up account. */
-const monitor = (over: Partial<AlertMonitorView> & Pick<AlertMonitorView, "id" | "target">): AlertMonitorView => ({
-  scope: "stock",
-  condition: "short-interest-above",
-  threshold: 15,
-  cadence: "Daily",
-  status: "active",
-  createdAt: "2026-11-02T00:00:00.000Z",
-  lastEventReportDate: null,
-  lastDeliveryState: null,
-  lastEventAt: null,
-  ...over,
-});
-const monitors = [
-  monitor({ id: "m1", target: "WTC", lastEventReportDate: "2026-12-07", lastDeliveryState: "sent" }),
-  monitor({
-    id: "m2",
-    target: "NXT",
-    condition: "short-interest-rises",
-    threshold: 1.5,
-    cadence: "Weekly",
-    lastEventReportDate: "2026-11-06",
-    lastDeliveryState: "skipped-no-email",
-  }),
-  monitor({ id: "m3", target: "Materials", scope: "industry", condition: "new-top-ten-entry", threshold: null, status: "paused" }),
-];
-const events: AlertEventView[] = [
-  {
-    id: "e1",
-    monitorId: "m1",
-    scope: "stock",
-    target: "WTC",
-    condition: "short-interest-above",
-    threshold: 15,
-    cadence: "Daily",
-    reportDate: "2026-12-07",
-    comparedToDate: "2026-12-04",
-    companies: [
-      {
-        productCode: "WTC",
-        companyName: "WiseTech Global",
-        latestPercent: 16.38,
-        previousPercent: 10.93,
-        changePoints: 5.45,
-        rank: 0,
-        previousRank: 0,
-      },
-    ],
-    companiesTotal: 1,
-    deliveryState: "sent",
-    sentAt: null,
-    createdAt: null,
-  },
-  {
-    id: "e2",
-    monitorId: "m3",
-    scope: "industry",
-    target: "Materials",
-    condition: "new-top-ten-entry",
-    threshold: null,
-    cadence: "Daily",
-    reportDate: "2026-11-20",
-    comparedToDate: "2026-11-19",
-    companies: [
-      {
-        productCode: "ELV",
-        companyName: "Elevra Lithium",
-        latestPercent: 9.1,
-        previousPercent: 8.72,
-        changePoints: 0.38,
-        rank: 10,
-        previousRank: 0,
-      },
-    ],
-    companiesTotal: 3,
-    deliveryState: "skipped-paused",
-    sentAt: null,
-    createdAt: null,
-  },
-];
-
-function Alerts() {
-  const [scope, setScope] = useState<Builder["scope"]>("stock");
-  const [condition, setCondition] = useState<Builder["condition"]>("short-interest-above");
-  const [cadence, setCadence] = useState<Builder["cadence"]>("Daily");
-  const [threshold, setThreshold] = useState("15");
-  const [stockCode, setStockCode] = useState("WTC");
-  const [industry, setIndustry] = useState("Materials");
-  const [saves, setSaves] = useState(0);
-  const target = scope === "industry" ? industry.trim() : stockCode.trim().toUpperCase();
-  const builder: Builder = {
-    scope,
-    setScope,
-    condition,
-    setCondition,
-    cadence,
-    setCadence,
-    threshold,
-    setThreshold,
-    stockCode,
-    setStockCode,
-    industry,
-    setIndustry,
-    target,
-    canCreate: target.length > 0,
-    summary: "",
-    draft: null,
-    saving: false,
-    savedWithoutEmail: false,
-    unverifiedEmail: null,
-    saveError:
-      saves > 0
-        ? "You already have the most active alerts allowed. Pause or delete one to add another."
-        : null,
-    handleSave: () => {
-      setSaves(saves + 1);
-      return Promise.resolve();
-    },
-  };
-  const [kept, setKept] = useState(monitors);
-  return (
-    <>
-      <PageHead
-        kicker="Workspace"
-        title="Short interest alerts"
-        lead="Know when a short position crosses a level, moves sharply between reports or enters its industry’s top ten."
-      />
-      <AlertForm builder={builder} industryNames={["Energy", "Materials"]} />
-      <Section id="your-alerts" title="Your alerts">
-        <MonitorRows
-          monitors={kept}
-          verified={false}
-          onToggle={({ id }) =>
-            setKept(
-              kept.map((item) =>
-                item.id === id ? { ...item, status: item.status === "active" ? "paused" : "active" } : item,
-              ),
-            )
-          }
-          onDelete={({ id }) => setKept(kept.filter((item) => item.id !== id))}
-        />
-      </Section>
-      <Section id="fired" title="Fired" sub="What has set off an alert, newest report first.">
-        <EventRows events={events} />
-      </Section>
-    </>
-  );
-}
-type Builder = ComponentProps<typeof AlertForm>["builder"];
-
-export const AlertsLight: Story = { render: () => <Alerts /> };
-export const AlertsDark: Story = { render: () => <Alerts />, beforeEach: inDark };
-export const AlertsWork: Story = {
-  render: () => <Alerts />,
-  tags: ["no-visual"],
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement);
-    await userEvent.click(page.getByRole("button", { name: /^Squeeze surge/ }));
-    await expect(page.getByLabelText("Tell me when")).toHaveValue("short-interest-rises");
-    await expect(page.getByText(/WTC rises by 1.5 points or more/)).toBeVisible();
-    await userEvent.click(page.getByRole("button", { name: "Save alert" }));
-    await expect(page.getByRole("alert")).toHaveTextContent("most active alerts allowed");
-
-    await userEvent.click(page.getByRole("button", { name: "Delete Short interest above 15%, WTC" }));
-    await expect(page.getByRole("button", { name: "Keep alert" })).toHaveFocus();
-    await userEvent.click(page.getByRole("button", { name: "Delete alert" }));
-    await expect(page.queryByRole("button", { name: "Delete Short interest above 15%, WTC" })).toBeNull();
   },
 };

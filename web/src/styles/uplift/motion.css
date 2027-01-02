@@ -23,6 +23,8 @@ body:has(.sh-root)
     button,
     [role="button"],
     a.sh-btn,
+    a.sh-al-go,
+    a.sh-al-plain,
     a.sh-tab,
     a.sh-nav-link,
     a.sh-header-cta,
@@ -48,7 +50,7 @@ body:has(.sh-root)
   -webkit-tap-highlight-color: transparent;
 }
 /* Held: at once. An inset shadow lies over whatever ground the control has. */
-body:has(.sh-root) :where(button, [role="button"], a.sh-btn, a.sh-tab, a.sh-nav-link, a.sh-find-code, a.sh-rd-pill, a.sh-mk-alert, .sh-mk-chips a, .sh-mk-days a, .sh-people-nav a, .sh-rd-letters a, .sh-footer-social a, .sh-keptpage a.inline-flex.rounded-md):active:not(:disabled, [aria-disabled="true"]) {
+body:has(.sh-root) :where(button, [role="button"], a.sh-btn, a.sh-al-go, a.sh-al-plain, a.sh-tab, a.sh-nav-link, a.sh-find-code, a.sh-rd-pill, a.sh-mk-alert, .sh-mk-chips a, .sh-mk-days a, .sh-people-nav a, .sh-rd-letters a, .sh-footer-social a, .sh-keptpage a.inline-flex.rounded-md):active:not(:disabled, [aria-disabled="true"]) {
   box-shadow: inset 0 0 0 100px var(--held);
   transition-duration: 0s;
 }

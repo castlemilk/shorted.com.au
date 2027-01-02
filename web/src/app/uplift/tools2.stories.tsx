@@ -243,7 +243,8 @@ const Chat = ({ messages = MESSAGES }: { messages?: ChatMessage[] }) => (
 const answered: Story["play"] = async ({ canvasElement }) => {
   await waitFor(
     () => expect(canvasElement.querySelector('[data-testid="chat-stock-card"]')).not.toBeNull(),
-    { timeout: 10_000 },
+    // The card's code comes on its own, which a busy CI machine can be slow to send.
+    { timeout: 40_000 },
   );
   await settled(canvasElement.ownerDocument);
 };

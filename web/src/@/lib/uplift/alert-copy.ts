@@ -1,92 +1,130 @@
-import { GROSS_SHORT_FEED_LIVE } from "@/lib/gross-short-feed";
-import type { AlertCadence, AlertCondition, AlertScope } from "~/app/alerts/alert-model";
+import type {
+  AlertCondition,
+  AlertEventCompanyView,
+  AlertEventView,
+  AlertScope,
+} from "~/app/alerts/alert-model";
+import { fixed, shortDate } from "~/@/components/uplift/format";
 
 /** The alerts page's words for the rules in `app/alerts/alert-model.ts`. */
 
 interface AlertRule {
+  scope?: AlertScope;
   condition: AlertCondition;
-  threshold: number | string | null;
+  threshold: number | null;
 }
 
-const quarters = (level: number | string) => `${level} ${Number(level) === 1 ? "quarter" : "quarters"}`;
-const points = (level: number | string) => `${level} ${Number(level) === 1 ? "point" : "points"}`;
+const count = (level: number | null, unit: string) =>
+  `${level ?? "–"} ${unit}${level === 1 ? "" : "s"}`;
+/** Cash is counted in quarters, and small numbers are words. */
+const quarters = (level: number | null) =>
+  level === 1 ? "one quarter" : level === 2 ? "two quarters" : count(level, "quarter");
 
-/** What an alert waits for, as its name: "Short interest above 15%". */
-export function alertName({ condition, threshold }: AlertRule): string {
-  const level = threshold ?? "–";
+/** What an alert waits for, as its name: "Goes above 15%". */
+export function alertName({ scope = "stock", condition, threshold }: AlertRule): string {
+  const any = scope === "industry";
   switch (condition) {
     case "short-interest-above":
-      return `Short interest above ${level}%`;
+      return any ? `Any company goes above ${threshold ?? "–"}%` : `Goes above ${threshold ?? "–"}%`;
     case "short-interest-rises":
-      return `Short interest up ${points(level)} or more`;
+      return `${any ? "Any company jumps" : "Jumps"} ${count(threshold, "point")} in one report`;
     case "new-top-ten-entry":
-      return "New to the top ten";
+      return "A company enters its ten most shorted";
     case "director-trade":
-      return "Director trade";
+      return "A director buys or sells";
     case "substantial-holder":
-      return "Substantial holder notice";
+      return "A large holder buys or sells";
     case "capital-raising":
-      return "Capital raising";
+      return any ? "A company raises money" : "Raises money";
     case "gross-short-spike":
-      return `Daily gross short sales of ${level}% or more`;
+      return `${any ? "Any company has" : "Has"} ${threshold ?? "–"}% sold short in a day`;
     case "cash-runway-below":
-      return `Cash runway of ${quarters(level)} or less`;
+      return any ? "A company is running low on cash" : "Cash is running low";
   }
 }
 
-/** The whole alert as one sentence, for the builder. */
-export function alertSentence({
-  scope,
-  target,
-  condition,
-  threshold,
-  cadence,
-}: AlertRule & { scope: AlertScope; target: string; cadence: AlertCadence }): string {
-  const level = threshold ?? "–";
-  const who =
-    scope === "industry" ? `any company in ${target || "your industry"}` : target || "your stock";
-  const event = ((): string => {
-    switch (condition) {
-      case "short-interest-above":
-        return `${who} goes above ${level}% short`;
-      case "short-interest-rises":
-        return `short interest in ${who} rises by ${points(level)} or more ${cadence === "Weekly" ? "in a week" : "from one report to the next"}`;
-      case "new-top-ten-entry":
-        return `a company enters the ten most shorted in ${target || "your industry"}`;
-      case "director-trade":
-        return `${who} lodges a director trade`;
-      case "substantial-holder":
-        return `a substantial holder notice is lodged for ${who}`;
-      case "capital-raising":
-        return `${who} announces a capital raising`;
-      case "gross-short-spike":
-        return `a day’s gross short sales in ${who} reach ${level}% of its shares`;
-      case "cash-runway-below":
-        return `${who} reports ${quarters(level)} of cash or less`;
-    }
-  })();
-  return `Tell me when ${event}. ${cadence === "Weekly" ? "Checked once a week." : "Checked after each new ASIC report."}`;
+/** Under the name, where the name leaves something out. */
+export function alertDetail({ scope = "stock", condition, threshold }: AlertRule): string {
+  const any = scope === "industry";
+  switch (condition) {
+    case "new-top-ten-entry":
+      return "Ranked by how much is sold short";
+    case "director-trade":
+      return any ? "In any of its companies" : "Shares in their own company";
+    case "substantial-holder":
+      return "Anyone with 5% or more";
+    case "capital-raising":
+      return "By selling new shares";
+    case "cash-runway-below":
+      return `Enough for ${quarters(threshold)} or less`;
+    default:
+      return "";
+  }
 }
 
-/** The choices under "Tell me when", in the order of the current page. */
-const OPTIONS: readonly { value: AlertCondition; label: string; industryOnly?: boolean }[] = [
-  { value: "short-interest-above", label: "Short interest goes above" },
-  { value: "short-interest-rises", label: "Short interest rises by" },
-  { value: "director-trade", label: "A director trades (Appendix 3Y)" },
-  { value: "substantial-holder", label: "A substantial holder lodges a notice (603, 604, 605)" },
-  { value: "capital-raising", label: "A capital raising is announced (placement, SPP, 3B)" },
-  { value: "gross-short-spike", label: "Daily gross short sales reach (T+1)" },
-  { value: "cash-runway-below", label: "Cash runway falls to" },
-  { value: "new-top-ten-entry", label: "A company enters the top ten", industryOnly: true },
+/** What can be switched on beside a stock's level, and for an industry. In the order shown. */
+export const STOCK_CHOICES: readonly AlertCondition[] = [
+  "short-interest-rises",
+  "director-trade",
+  "substantial-holder",
+  "capital-raising",
+  "cash-runway-below",
 ];
-export const CONDITION_OPTIONS = OPTIONS.filter(
-  ({ value }) => value !== "gross-short-spike" || GROSS_SHORT_FEED_LIVE,
-);
+export const INDUSTRY_CHOICES: readonly AlertCondition[] = [
+  "new-top-ten-entry",
+  "short-interest-rises",
+  "short-interest-above",
+  "director-trade",
+  "substantial-holder",
+  "capital-raising",
+  "cash-runway-below",
+];
 
-/** How far the level's slider goes. The box beside it takes any number. */
-export const LEVELS: Partial<Record<AlertCondition, { max: number; step: number }>> = {
-  "short-interest-above": { max: 25, step: 0.5 },
-  "short-interest-rises": { max: 10, step: 0.1 },
-  "gross-short-spike": { max: 5, step: 0.1 },
-  "cash-runway-below": { max: 12, step: 1 },
+/** The number a rule takes when nobody has asked for another. Null for a rule without one. */
+export const USUAL_THRESHOLD: Record<AlertCondition, number | null> = {
+  "short-interest-above": 10,
+  "short-interest-rises": 1.5,
+  "new-top-ten-entry": null,
+  "director-trade": null,
+  "substantial-holder": null,
+  "capital-raising": null,
+  "gross-short-spike": 1,
+  "cash-runway-below": 2,
 };
+
+/** One company in an email that went out: what happened, and the figure and day behind it. */
+export function sentLines(
+  event: Pick<AlertEventView, "condition" | "threshold" | "target" | "reportDate">,
+  company: AlertEventCompanyView,
+  name: string,
+): { what: string; figure: string } {
+  const day = shortDate(event.reportDate);
+  const to = `To ${fixed(company.latestPercent, 2)}%, ${day}`;
+  const filed = company.filingSummary ? `${company.filingSummary}, ${day}` : day;
+  switch (event.condition) {
+    case "short-interest-above":
+      return { what: `${name} went above ${event.threshold ?? "–"}%`, figure: to };
+    case "short-interest-rises":
+      return { what: `${name} jumped ${fixed(company.changePoints, 2)} points`, figure: to };
+    case "new-top-ten-entry":
+      return {
+        what: `${name} entered the ten most shorted in ${event.target}`,
+        figure: company.rank > 0 ? `Number ${company.rank}, ${day}` : to,
+      };
+    case "director-trade":
+      return { what: `A director of ${name} bought or sold`, figure: filed };
+    case "substantial-holder":
+      return { what: `A large holder of ${name} bought or sold`, figure: filed };
+    case "capital-raising":
+      return { what: `${name} is raising money`, figure: filed };
+    case "gross-short-spike":
+      return { what: `${name} had ${event.threshold ?? "–"}% sold short in a day`, figure: day };
+    case "cash-runway-below":
+      return { what: `${name} is running low on cash`, figure: filed };
+  }
+}
+
+const WORDS = "No One Two Three Four Five Six Seven Eight Nine".split(" ");
+/** `Two alerts are`, `One alert is`: the start of a sentence about a few of them. */
+export const alertsAre = (n: number) => `${WORDS[n] ?? n} ${n === 1 ? "alert is" : "alerts are"}`;
+export const alertsOf = (n: number) => `${n} ${n === 1 ? "alert" : "alerts"}`;

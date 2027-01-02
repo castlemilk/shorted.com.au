@@ -50,6 +50,9 @@ export type CreateAlertMonitorInput = {
   cadence: AlertMonitorCadenceInput;
 };
 
+/** Why an alert was not saved, where the page can offer a way on. */
+export type CreateAlertFailure = "sign-in" | "premium" | "exists" | "limit";
+
 export type CreateAlertMonitorResult =
   | {
       ok: true;
@@ -65,7 +68,7 @@ export type CreateAlertMonitorResult =
         createdAt: string | null;
       };
     }
-  | { ok: false; error: string };
+  | { ok: false; error: string; reason?: CreateAlertFailure };
 
 export type ListAlertMonitorsResult =
   | {
@@ -93,7 +96,7 @@ export async function createAlertMonitor(
 ): Promise<CreateAlertMonitorResult> {
   const session = await auth();
   if (!session?.user?.id) {
-    return { ok: false, error: "Sign in to save alerts." };
+    return { ok: false, error: "Sign in to save alerts.", reason: "sign-in" };
   }
 
   const target = normalizeTarget(input.scope, input.target);
@@ -154,9 +157,11 @@ export async function createAlertMonitor(
       },
     };
   } catch (error) {
+    const reason = createFailure(error);
     return {
       ok: false,
       error: mapCreateMonitorError(error),
+      ...(reason ? { reason } : {}),
     };
   }
 }
@@ -301,6 +306,21 @@ function mapCondition(
     case "cash-runway-below":
       return AlertMonitorCondition.CASH_RUNWAY_BELOW;
   }
+}
+
+function createFailure(error: unknown): CreateAlertFailure | undefined {
+  if (!(error instanceof ConnectError)) return undefined;
+  switch (error.code) {
+    case Code.PermissionDenied:
+      return "premium";
+    case Code.AlreadyExists:
+      return "exists";
+    case Code.Unauthenticated:
+      return "sign-in";
+    case Code.ResourceExhausted:
+      return "limit";
+  }
+  return undefined;
 }
 
 function mapCreateMonitorError(error: unknown): string {
