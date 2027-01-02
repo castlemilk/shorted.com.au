@@ -72,6 +72,9 @@ const WIDTHS: readonly (readonly [string, number])[] = [
 ];
 const width = new Map(WIDTHS.flatMap(([letters, size]) => [...letters].map((letter) => [letter, size] as const)));
 
-/** Measures words as the page would, for tests where no font is drawn. */
-export const interWidth = (text: string, size = 14.5) =>
+/** Measures words as the page sets them, every digit as wide as a 0, for tests where no font is drawn. */
+export const interWidth = (text: string, size = 14.5) => lettersWide(text.replace(/\d/g, "0"), size);
+
+/** The same as a canvas measures it: each digit at its own width. */
+export const lettersWide = (text: string, size = 14.5) =>
   Math.ceil(([...text].reduce((sum, letter) => sum + (width.get(letter) ?? 1000), 0) * size) / 1000) + 1;

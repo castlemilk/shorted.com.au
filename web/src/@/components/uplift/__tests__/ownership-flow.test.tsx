@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { upliftOwnershipFlow } from "~/@/mocks/fixtures/uplift-ownership-flow";
-import { interWidth } from "~/@/mocks/inter-widths";
+import { interWidth, lettersWide } from "~/@/mocks/inter-widths";
 import { OwnershipFlow } from "../people/ownership-flow";
 import { OwnershipFlowPanel } from "../people/ownership-flow-panel";
 
@@ -12,7 +12,7 @@ beforeEach(() => {
   jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => wide);
   jest
     .spyOn(HTMLCanvasElement.prototype, "getContext")
-    .mockReturnValue({ measureText: (text: string) => ({ width: interWidth(text) }) } as unknown as RenderingContext);
+    .mockReturnValue({ measureText: (text: string) => ({ width: lettersWide(text) }) } as unknown as RenderingContext);
   global.IntersectionObserver = class {
     constructor(private readonly seen: (entries: { isIntersecting: boolean }[]) => void) {}
     observe() {

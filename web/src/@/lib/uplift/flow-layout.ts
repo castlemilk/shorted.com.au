@@ -82,7 +82,7 @@ export interface FlowLayout {
   columns: { x: number; width: number }[];
 }
 
-/** The width a piece of text takes, in pixels. */
+/** The width a piece of text takes, in pixels, with every digit as wide as a 0. */
 export type Ruler = (text: string) => number;
 
 /** The room beside the words in a box, and in one of a phone's pair. people.css sets the same. */
@@ -134,8 +134,7 @@ export function wrap(name: string, room: number, ruler: Ruler): string[] {
 /** How a box holds its words at a width, and the height that takes. */
 export function fit(name: string, figure: string, width: number, ruler: Ruler, pad = PAD) {
   const room = width - pad.left - pad.right;
-  // Figures are set with digits of one width, and a 1 measured by itself is narrower than that.
-  const figureWide = figure ? APART + ruler(figure.replace(/\d/g, "0")) : 0;
+  const figureWide = figure ? APART + ruler(figure) : 0;
   if (ruler(name) + figureWide <= room) {
     return { lines: [name], inline: true, height: SMALLEST };
   }
