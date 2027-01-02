@@ -75,6 +75,10 @@
 .sh-al b {
   font-weight: 600;
 }
+/* No last word alone on a line. */
+.sh-al :is(p, small) {
+  text-wrap: pretty;
+}
 .sh-al :is(h2, .sh-al-name, .sh-al-saved):focus {
   outline: none;
 }
@@ -913,15 +917,19 @@
   .sh-al-who > :is(.sh-slogo, .sh-sector) {
     zoom: 0.667;
   }
+  /* The longest word of a name and the level beside its two buttons fit the narrowest phone. */
   .sh-al .sh-al-name {
-    font-size: 2rem;
+    font-size: min(2rem, 8.2vw);
   }
   .sh-al-quick ul {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
   }
+  .sh-al-num {
+    gap: 0.5rem;
+  }
   .sh-al-num p {
-    font-size: 5.25rem;
+    font-size: min(5.25rem, 17.5vw);
   }
   .sh-al-chart {
     min-height: 260px;
